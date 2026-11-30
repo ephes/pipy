@@ -266,8 +266,8 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P14 | Context and system baseline | DE20, DE30 | OPEN | None |
 | P15 | Rich canonical fields | DE06–08, DE24, DE33 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
 | P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
-| P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | None |
-| P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | None |
+| P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
+| P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
 | P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | None |
 | P20 | Tool validation/preparation/replay | DE08, DE21, DE24 | OPEN | None |
 | P21 | Unsafe interrupted-error continuation | DE13, DE16, DE24, DE31 | OPEN | None |
@@ -9830,3 +9830,15 @@ diff -u tests/fixtures/durable/env-open-reader-v1.expected.json "$ref/open-reade
 | P15, P43 | [S3](#p15-slice-s3-signed-tool-result-text-2026-11-12) ([0d3816d4](https://github.com/ephes/pipy/commit/0d3816d4b4fe1acecb8beec891bea43a58a3a968)) preserves signed tool-result text. [S4](#p15-slice-s4-the-signed-tool-result-oracle-2026-11-12) ([38d94ec7](https://github.com/ephes/pipy/commit/38d94ec7cebb3ce368560316b715023d3e2e70b4)) adds `signed_bounded_output` to the same reporting phase. Both sides keep the signature after bounding and reopen, preserve the image and unsigned suffix, and omit the signature on the next wire request. | The kept end and the truncation notice differ. Other canonical fields and provider wires remain open. |
 | P41, P43 | S5 ([cc9c5cd1](https://github.com/ephes/pipy/commit/cc9c5cd1d227b335db1310323175b3def953fd64)) makes the ordinary `AgentLoop` the consumer of the turn kernel. The [native kernel equivalence tests](../../tests/durable/test_generation_kernel_equivalence.py) compare it with durable generation's own settlement and admissions. | Durable result transformation belongs to DE22. Budget and unoffered-call admission belong to DE25. |
 | P41, P43 | S6 ([eec7aa55](https://github.com/ephes/pipy/commit/eec7aa55f4de585f5bf7b9266d0702a6171e6d8a)) projects committed facts into agent events. The [native projection tests](../../tests/durable/test_event_projection.py) cover refusal after a later input when a generation could be an earlier run's retry ([5d0b618c](https://github.com/ephes/pipy/commit/5d0b618c2b879953a6e944ae5a57deb1ee3f8257)), including when the generation has an answer. | Product wiring remains open. Correct attribution across reopen needs the persistent input/run/generation link in [DE18/DE19](../durable-plan.md#from-the-bridge-to-an-interactive-session). |
+
+### Pi request interruption (2026-11-30)
+
+P17/P18 remain OPEN. The reference runner archived Pi 1.5.0 `f9a26365`
+from a checkout at `8a35b0d4` and installed its lockfile with Node v26.13.0
+and npm 11.20.0. Two upstream `harness-restart-failure` tests measured
+Faux provider calls before and after SQLite reopen with retries disabled.
+Host death gave [1, 0] and an unanswered submission with reason
+`interrupted`. Clean close gave [1, 1] and a done submission.
+The native headless U04 difference remains with DE17.
+[Reproduction](../durable-reference.md#selected-model-request-cases) ·
+[Expected observations](../../tests/fixtures/durable/request-interruption.expected.json)

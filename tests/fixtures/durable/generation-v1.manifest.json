@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "826761247e571587baac45120648e46ac7369bfaedce056382840a9c4c457a5c"
+    "canonical-checkpoint": "a8b0c7e00d1eed3b5ded64daba1f61c694738c1783f8ba6bd53535c78bbcc15b"
   },
   "closure": {
     "CHANGELOG.md": "affa1cd4c9ca16c13655126d9edb04fbc3ab11dd2cee2a4f027b0515d02c986d",
@@ -11,14 +11,14 @@
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-generation.md": "d96744c96c213e1283ff6a1e2e5594007477b8d221d28bd9e927ce9a9765087b",
-    "docs/durable-reference.md": "cc74bdaeb5fbce48ba43352916cf7db982a4ede6ab796eaec8c8d452e7e1112e",
+    "docs/durable-reference.md": "20410787c6eb90365f92c47d5125d3ecee052ff6da4b6bd38415c2e1ccd6f0d0",
     "docs/durable-restart-parking.md": "adc078f2e55771a2a5884541565daecd9164c28dbe49ede21ba3b809c916e8ac",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "fb6f8cfd0bba1c17a0a6ac41d84ad56d2a38a41f9bbce7876b159806191e86fd",
     "docs/durable-task-runtime.md": "95d8173aa991c242aa3cedcf447ad168fe5fb9c0f322b3b94647b1b82c2fcf3c",
     "docs/harness-spec.md": "6a1e16f39c209c471bcb8a7f5666ece5655285a906de10830d11babf5899b9c0",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "fbe92d72703bf98e5f010d15b27745d0603229c516b0d5791929c479dc7c3cee",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "37e18b1c26b1d3605d6a9de51f805a6e81e45c6e1abe0203d15b74e295814959",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",

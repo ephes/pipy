@@ -1,0 +1,12 @@
+[
+  {
+    "test": "ends the run at once when retries are disabled",
+    "calls": [1, 0],
+    "end": {"status": "unanswered", "reason": "interrupted"}
+  },
+  {
+    "test": "resends after a clean close: a close is not a crash",
+    "calls": [1, 1],
+    "end": {"status": "done"}
+  }
+]

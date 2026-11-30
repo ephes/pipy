@@ -2100,3 +2100,18 @@ claiming Task-state parity. Core/Broad/reference results in the
 [dated ledger](specs/2026-10-19-durable-execution-evidence.md#de14a1-product-retry-continuation)
 belong to their own source epochs. Configuration and receipt attestation must
 validate the actual new leaf and cumulative source closure.
+
+## Selected model request cases
+
+After the pinned `reference` command above succeeds, run the selected upstream
+Vitest cases with the same Node on PATH. Supply a new output directory per run.
+
+```sh
+uv run python scripts/durable_model_cases.py request-interruption \
+  --reference "$scratch/reference" --output "$scratch/request-interruption"
+```
+
+The driver runs both SQLite restart tests with retries disabled. It measures
+each Faux provider's call count and reads the reopened submission status.
+`observed.jsonl` retains the measurements. Exit 0 means they match the
+checked-in fixture. DE17 owns native recovery of in-flight requests (U04).
