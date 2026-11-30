@@ -99,6 +99,9 @@ Pipy paths are relative to `src/pipy_harness/native/` unless they start with
 
 ## Current queue
 
+For the 2026-11-30 status, parked branches, owner decisions and the next
+bounded packages, see the [durable execution plan](durable-plan.md).
+
 The owner requested the full [native durable execution plan](specs/2026-10-19-durable-execution-plan.md)
 on2026-10-19, initially against Pi durable1.3.0. On2026-10-29 the owner changed the target to literal release1.4.0 at
 `4a080252f06caf63a525d7873c5d94d3c23887e0`; see the [release bridge](specs/2026-10-29-durable-release-1.4-bridge.md) and the

@@ -8,6 +8,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Document what can be recovered with `pipy durable`, which work is parked,
+  and the next steps toward interactive recovery in the
+  [durable execution plan](docs/durable-plan.md).
+
 - A committed event projection skeleton,
   `native/durable/event_projection.py`, turns the durable completed snapshots
   into the agent loop's events (run start, the input, each assistant, tool
