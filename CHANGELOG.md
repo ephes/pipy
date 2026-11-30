@@ -8,6 +8,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The internal durable scheduler can mark an ordinary owner and its live
+  foreground descendants in one commit. A running descendant receives its
+  abort signal after publication. A live built-in descendant rejects the
+  whole request, and unrelated ready work can take the first free slot.
+
 - Closing a durable Session rejects outstanding and queued task waits while
   a previously admitted commit finishes storage and publication. A second
   closer can join the same callback cleanup after the first caller cancels.

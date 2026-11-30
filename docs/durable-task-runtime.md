@@ -337,6 +337,59 @@ continuation. Tasks named in its wait retain their state and can finish
 independently. The regression exercises this sequence on Memory and SQLite
 in `tests/durable/test_ordinary_abort_waiting.py`.
 
+## Marking an ordinary owner (DE16e)
+
+The internal scheduler operation `await scheduler.aabort_leaf(owner_id)` also
+accepts an ordinary non-leaf owner while dispatch is enabled. The target needs
+its exact registered definition and must have neither `abandonOnRestart` nor a
+restart abort reason. One Session FIFO transaction walks the final task and
+conversation ownership graph. It marks the owner and every live foreground
+descendant together, following owned conversations and terminal intermediates
+and cutting traversal at background tasks. Each row keeps its current checkpoint
+or held outcome. A live `pi.generation` or `pi.tool` on the walk makes the whole
+request raise `UnsupportedTaskExecution` before it writes any marks.
+
+If a descendant holds the normal run slot, its own mark fences queued runtime
+transactions at FIFO grant. The host commit observers see the mark before the
+phase receives its signal. The request joins that run through cleanup. If its
+stored state is still running, the drain returns it to marked pending before
+releasing the slot. A run outside the marked subtree can
+keep its slot while the request returns. Once the slot is free, an unrelated
+ready task can run on the first reservation even while the marked child and
+owner remain held. DE16j owns bottom-up cleanup and mixed-kind cancellation.
+
+| Order in an existing owned conversation | Native Memory and SQLite | Pi durable 1.5.0 |
+| --- | --- | --- |
+| Create the child before marking its owner | Both rows share the mark commit. The child stays pending. | The owner mark and the child's cascade mark are separate. The child settles aborted. |
+| Mark the owner before creating the child | The new child starts unmarked. Ancestor intent refuses its first normal reservation. | The cascade reaches the new child and settles it aborted. |
+
+Only the independent control enters its normal phase in both orders.
+Native also checks ancestor intent before a runtime write callback and before
+the next phase. The literal Pi barrier holds the child's cascade mark in
+storage and observes zero entries into its next phase. Under D1 the same FIFO
+line covers storage, publication and the grant-time fence.
+[Bridge D1 and U14–U17](specs/2026-11-03-durable-release-1.5-bridge.md#deviation-d1-the-session-line-stays-held-through-storage)
+
+To reproduce the paired runs, use the pinned [reference snapshot](durable-reference.md#reproduction)
+and set `package` to its `snapshot/packages/durable` directory.
+
+```sh
+cp scripts/durable_reference/owner_mark/owner-mark.test.ts "$package/test/"
+cp scripts/durable_reference/waits/waits.config.mts "$package/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config waits.config.mts \
+  --maxWorkers=1 test/harness-cancellation-barrier.test.ts test/owner-mark.test.ts)
+uv run pytest tests/durable/test_owned_abort_fairness.py --basetemp="$scratch/native"
+```
+
+Pi writes `pi-owner-{child,mark}.json` beside the config. Native records
+`native-barrier.json` and `fairness.json` in the relevant case directories.
+The fairness cases put unrelated task and ownership publications on both sides
+of each reservation. A private scheduler mutant vetoed normal candidates when
+the graph changed since the previous turn or another reservation was queued.
+It missed the first free turn in all four store and slot combinations.
+Counting only the publisher commit immediately ahead of that ticket reproduced
+all four misses. Ignoring that one commit let all four controls run.
+
 ## Invocation gate at job start (DE16f)
 
 When an ordinary running leaf's abort mark publishes, the scheduler fences
@@ -355,7 +408,7 @@ finishes its own cleanup and a fresh abort reservation captures the replacement.
 The native Memory and SQLite cases use the transaction behind `TaskRuntime`.
 Their destination conversation belongs to a separate task so the marked run
 satisfies the DE16d strict-leaf rule. DE18 should replay this case through
-the literal handle submit. Descendant cancellation (DE16e) and P10 remain open.
+the literal handle submit. DE16e extends the fence to marked ordinary descendants. P10 remains open.
 
 To reproduce both traces, start in the pipy checkout with the [reference
 runner prerequisites](durable-reference.md#reproduction). The upstream checkout

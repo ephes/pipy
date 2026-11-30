@@ -1,7 +1,6 @@
 # Durable execution: status and next steps
 
-As of 2026-11-30, `main` includes DE16g, DE16h and the DE16e design
-revision (`e2c0bcd7`).
+As of 2026-11-30, the ordinary cancellation slices include DE16d–h.
 **One headless run can survive a process or terminal crash.** Start with
 `pipy durable start` and an explicit SQLite store. After a crash, inspect
 the store and resume with the original workspace and execution profile.
@@ -22,6 +21,7 @@ still uses the synchronous loop and its JSONL tree.
 | Observe stored commits (R15-4 complete) | The Session reports `storage_failed` once with the original error. Its own observers run first, then detachable host observers registered with `observe_commits`, then wait continuations and abort signals. Hosts receive the stored commit before an own observer's error fails the Session. Document publications carry `change` or `retire`. `SessionEnd` carries `closed` or `failed`. [Observer contract](specs/2026-11-03-durable-release-1.5-bridge.md#r15-4-watch-report-and-observer-shapes) |
 | End a completed projection | Healthy close gives `ended`, observed Session failure gives `failed` and cancelled acquisition gives `aborted`. Explicit stop gives `stopped` and a failing consumer gives `listener_error`. The native projection also distinguishes `capture_error` and `loop_closed`. [Projection lifetime](durable-completed-projection.md#private-api) |
 | Cancel an ordinary leaf (DE16d/f) | A retired waiting leaf runs its abort handler from the saved checkpoint while its wait targets can finish independently. After an active leaf's mark publishes, a queued invocation-bound transaction rejects at FIFO grant before its first read. Earlier writes survive. [Waiting leaf](durable-task-runtime.md#cancelling-a-retired-waiting-leaf-de16d) · [Transaction gate](durable-task-runtime.md#invocation-gate-at-job-start-de16f) |
+| Mark an ordinary owner (DE16e) | One FIFO commit marks the live foreground subtree, including its run slot. A live built-in descendant refuses the entire request. Independent work gets the first free turn while the cascade is held. [Owner mark and Pi comparison](durable-task-runtime.md#marking-an-ordinary-owner-de16e) |
 | Cancel one wait or close during a commit (DE16g/h) | A task-terminal or foreground-idle waiter can cancel independently. At close, a receipt selected before the seal still reaches its waiter. Pending waits fail, an admitted commit publishes once, and close joins the active callback before releasing storage. [Wait cancellation](durable-task-runtime.md#cancelling-one-wait-de16g) · [Close ordering](durable-task-runtime.md#closing-with-an-admitted-commit-de16h) |
 | Close a running POSIX bash tool (DE16i) | Live close stops the process group and reaps the direct shell before lease release. **Host SIGKILL remains a DE16 blocker.** An in-group grandchild can still write after another process acquires the SQLite lease. Reopen preserves the unsafe call's uncertain result. The [host-death containment proposal](specs/2026-11-30-durable-host-death-containment.md) would refuse takeover while a descendant holds a dedicated lock. [Process evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i) |
 | Prepare sleep and retry (DE17) | A fake clock exercises early, due, late and backwards time. Sleeping checkpoints retain absolute deadlines across reopen. Pinned traces cover host wake after adoption and a pure classifier computes attempt charges and retry deadlines. Product scheduling and provider behaviour are unchanged. [Clock, wake and backoff](durable-sleep-retry.md) |
@@ -50,7 +50,7 @@ on 2026-10-31. The owner resumed the campaign on 2026-11-30.
 | Branch under `origin/wip/` | Disposition |
 | --- | --- |
 | `durable-de04-checkpoint-20261023` (`3b1c395d`) | The checkpoint/unload implementation landed at `9ce014d1`. [Session checkpoints](durable-session-checkpoints.md) |
-| `durable-paused-20261031` (`5b47b693` code, `35f23ee9` handoff) | The waiting-leaf port landed at `e58ae648`. The interrupted full run and earlier Linux pilot belong to the October candidate. The current DE16e design is tracked below. [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md) |
+| `durable-paused-20261031` (`5b47b693` code, `35f23ee9` handoff) | The waiting-leaf port landed at `e58ae648`. The interrupted full run and earlier Linux pilot belong to the October candidate. DE16e is tracked above. [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md) |
 | `durable-r15-3-20261104` (`1821eac4` code, `5b72bb18` handoff) | Unreviewed snapshot for a machine move. R15-3 landed at `32fe8d2c`. |
 
 The DE13 parent remains parked. Some historical blocked records lack enough
@@ -60,26 +60,19 @@ until a migration or verifier establishes what happened.
 
 ## Next work packages
 
-1. **Resolve the DE16e owner mark.** The proposal rejects the whole mark while a
-   live `pi.generation` or `pi.tool` descendant is in scope and defers mixed-kind
-   cancellation to DE16j. The owner chose the refusal rule; round 3 of the design review is complete.
-   **Accept** when rejection preserves scheduling and all task rows, eligible owners and
-   their live ordinary descendants are marked together, and unrelated ready
-   work gets the first free reservation under continuous publication on Memory and
-   SQLite. **Risk:** a child can start a normal phase after its owner is marked. [Design and fairness witness](specs/2026-11-30-durable-de16-remainder-slices.md#de16e-decision-proposal)
-2. **Finish DE16j–n after DE16e.** Deliver bottom-up cascade, public task
+1. **Finish DE16j–n after DE16e.** Deliver bottom-up cascade, public task
    abort, conversation abort scope, `failFast` sibling cancellation and
    restart abandonment. **Accept** each slice against its Pi trace and
    reopen cases, with child receipts visible before parent cleanup and
    unrelated work preserved. **Risk:** host-SIGKILL containment remains
    open at DE16 acceptance. [Slice dependencies and acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#work-orders)
-3. **Integrate DE17 after DE16 acceptance.** Wire wakeups and retry backoff
+2. **Integrate DE17 after DE16 acceptance.** Wire wakeups and retry backoff
    into the product scheduler and provider. **Accept** when reopen preserves
    the deadline, charges an interrupted request or poll once, reuses the poll
    handle and resends cleanly closed work within policy. **Risk:** clock
    rollback or a stale timer can dispatch an extra paid attempt.
    [Integration cases](specs/2026-11-30-durable-de16-remainder-slices.md#de17-preparation-while-de16-is-open)
-4. **Connect submissions and runs (DE18/DE19).** Persist submission identity,
+3. **Connect submissions and runs (DE18/DE19).** Persist submission identity,
    inbox order and the input/run/generation link, including retries.
    **Accept** when two inputs survive reopen, a retry of the first after the
    second arrives projects onto its original run, and duplicate submission
@@ -99,8 +92,8 @@ final parity audit remain DE44/DE45.
 ## Owner decisions and scope
 
 - **Continue the campaign.** The owner confirmed continuation on 2026-11-30.
-- **DE16e review.** The owner authorized targeted review. The design is
-  parked after two rounds pending the owner's decision on a third.
+- **DE16e owner mark.** On 2026-11-30 the owner approved the reviewed design.
+  Mixed-kind cancellation belongs to DE16j.
 - **Keep the integration defaults.** R15-3 landed first. The ordinary
   executor retains its output window (about 150 KB measured per active call).
   Keep the TUI opt-in behind DE26 streaming. An earlier completed-messages-only

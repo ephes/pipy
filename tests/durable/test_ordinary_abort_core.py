@@ -593,7 +593,6 @@ def test_missing_code_keeps_late_inbound_wait_and_neighbor_progress(
     "boundary",
     [
         "owner",
-        "terminal-child",
         "inbound-marked-wait",
         "restart-reason",
         "abandon",
@@ -607,9 +606,6 @@ def test_strict_leaf_authority_refusal_has_no_write(rig, monkeypatch, boundary):
     scheduler, _passes = owner(rig, [task], monkeypatch)
     if boundary == "owner":
         target = make_child(rig, target, task)
-    elif boundary == "terminal-child":
-        child = make_child(rig, target, task)
-        rig.change(child, lambda row: row.update(state=DONE))
     elif boundary == "inbound-marked-wait":
         other = rig.create(definition(name="other.wait"))
         # Native-only typed graph negative, not fake abort execution evidence.

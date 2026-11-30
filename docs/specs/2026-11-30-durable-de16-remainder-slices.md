@@ -1,10 +1,10 @@
 # DE16 remainder at Pi 1.5.0
 
-**Status.** Proposed implementation order for the paused campaign. DE16a–c supply an
-internal ordinary root-leaf abort. DE16d is a waiting-leaf candidate on the October
-checkpoint. Finish R15-4, then port and qualify DE16d on the current tree before starting
-this sequence. Its 1.4 review and interrupted full run belong to the saved candidate. The
-owner authorized targeted review and implementation of DE16e on 2026-11-30.
+**Status.** The owner approved DE16e implementation on 2026-11-30 after three
+independent design reviews. The ordinary owner mark, atomic built-in refusal,
+and first-free-turn fairness witnesses below are implemented on Memory and
+SQLite. DE16d and DE16f–i have their own delivery evidence. DE16j–n remain open.
+[Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
 
@@ -40,8 +40,8 @@ individually leave P10 and the other parent criteria open.
    any row. Otherwise mark the owner and **every live ordinary descendant in the same
    transaction**, including the slot holder. Preserve each checkpoint and held outcome.
    `_owned_targets` visits both built-in kinds and `_ordinary_capture` validates mixed
-   graphs. But `ordinary_abort._record` excludes built-ins from `_observe`'s signal set,
-   and `_candidate`, `_gated` and `_step` check owned built-in authority through
+   graphs. The implemented `_observe` uses `_ordinary` to exclude built-ins from its
+   signal set, and `_candidate`, `_gated` and `_step` check owned built-in authority through
    `model_call`. DE16j (cascade and bottom-up drain) owns mixed-kind cancellation.
 3. In `scheduler.py`, `_observe` matches the published mark to the physical run by task
    ID, sets `mark_published`, then schedules `_signal_mark` in R15-4 order. The child's
@@ -156,7 +156,7 @@ outcome. A waiting task under cancellation follows ordinary owned work even when
 durable wait names an unrelated task. DE16j also removes DE16e's refusal for live
 built-in descendants: it marks or drains live `pi.generation` and `pi.tool` descendants
 with the same fencing and publication-time signal as ordinary ones, including the
-`ordinary_abort._record` / `_observe` signal path that excludes built-in kinds today.
+`_observe` signal path that excludes built-in kinds today.
 
 **Phase and acceptance.** In proposed `test_owned_abort_cascade.py`, turn the DE16e
 built-in refusal case into a positive case: the owner mark succeeds, the built-in

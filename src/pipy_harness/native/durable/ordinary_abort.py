@@ -1,4 +1,4 @@
-"""Private cooperative ordinary leaf aborts on the existing Session line.
+"""Private cooperative ordinary task aborts on the existing Session line.
 
 Literal Pi durable 1.4 scheduler.ts542–573, 1521–1554, 1858–1935 and
 2390–2397 supply the mark, interrupted-attempt and callback rules. This bounded
@@ -30,15 +30,21 @@ if TYPE_CHECKING:
 Tree = dict[str, Any]
 
 
-def _record(row: Tree, status: str, requested: bool) -> bool:
-    from .generation_tasks import GENERATION_NAME, TOOL_NAME
+def _explicit_ordinary(row: Tree) -> bool:
+    from .scheduler import _ordinary
 
+    return (
+        _ordinary(row)
+        and not row.get("abandonOnRestart", False)
+        and "abortReason" not in row
+    )
+
+
+def _record(row: Tree, status: str, requested: bool) -> bool:
     return (
         row["state"]["status"] == status
         and row["abortRequested"] is requested
-        and row["kind"] not in (GENERATION_NAME, TOOL_NAME)
-        and not row.get("abandonOnRestart", False)
-        and "abortReason" not in row
+        and _explicit_ordinary(row)
     )
 
 
@@ -64,17 +70,23 @@ def _healthy(scheduler: TaskScheduler) -> None:
         raise SessionClosedError()
 
 
-def _admission(scheduler: TaskScheduler, row: Tree) -> _Invocation | None:
+def _admission(
+    scheduler: TaskScheduler, row: Tree, descendants: set[int] | None = None
+) -> _Invocation | None:
     # This final guarded snapshot is the shared admission/capture step. The
     # already-owned Session transaction retains its admitted-commit semantics
     # if close begins after it. No arbitrary callback runs in this condition.
     with scheduler._guard:
         failure, closed, opened = ready(scheduler)
         invocation = scheduler._invocation
-        same = (
-            invocation is not None
-            and invocation.task_id == row["id"]
-            and invocation.execution.mode == "run"
+        run_id = (
+            invocation.task_id
+            if invocation and invocation.execution.mode == "run"
+            else None
+        )
+        same = run_id == row["id"]
+        affected = same or (
+            run_id is not None and descendants is not None and run_id in descendants
         )
         busy = scheduler._enabled or scheduler._draining or invocation is not None
         generation = scheduler._definition_generation
@@ -84,7 +96,7 @@ def _admission(scheduler: TaskScheduler, row: Tree) -> _Invocation | None:
         raise SessionClosedError()
     if not opened:
         raise RuntimeError("Open the scheduler before marking an abort")
-    if busy and not same:
+    if busy and descendants is None and not affected:
         raise RuntimeError("Pause and retire the scheduler before marking an abort")
     if row["state"]["status"] != "terminal":
         from .scheduler import UnsupportedTaskExecution
@@ -94,13 +106,29 @@ def _admission(scheduler: TaskScheduler, row: Tree) -> _Invocation | None:
             raise UnsupportedTaskExecution(
                 "Abort requires the current exact definition"
             )
-    return invocation if same else None
+    _check_run_slot(row, same, leaf=descendants is None)
+    return invocation if affected else None
+
+
+def _check_run_slot(row: Tree, same: bool, *, leaf: bool) -> None:
+    from .scheduler import UnsupportedTaskExecution
+
+    status = row["state"]["status"]
+    if status == "running" and not same:
+        raise UnsupportedTaskExecution("Running abort requires its actual run slot")
+    if same and leaf:
+        if status == "waiting":
+            raise RuntimeError("Pause and retire the scheduler before marking an abort")
+        if status == "pending" and not row["abortRequested"]:
+            raise UnsupportedTaskExecution(
+                "Only a marked handoff may join its run slot"
+            )
 
 
 async def _mark(
     scheduler: TaskScheduler, task_id: int
 ) -> tuple[str, _Invocation | None]:
-    from .scheduler import UnsupportedTaskExecution
+    from .scheduler import UnsupportedTaskExecution, _ordinary
 
     async def change(tx: AsyncTx) -> tuple[str, _Invocation | None]:
         record = await tx.task(task_id)
@@ -110,29 +138,39 @@ async def _mark(
         if row["state"]["status"] == "terminal":
             _admission(scheduler, row)
             return "terminal", None
-        ownership = await _capture_async(tx)
-        status = row["state"]["status"]
-        if not (
-            (_record(row, "pending", row["abortRequested"]))
-            or _record(row, "running", row["abortRequested"])
-            or _waiting(row, row["abortRequested"])
-        ) or not ownership.root_leaf(task_id):
+
+        records: dict[int, TaskRecord] = {}
+        ownership = await _capture_async(tx, records=records)
+        descendants = ownership.owned_targets(task_id)
+        records.update((r.id, r) for r in tx.staged_tasks())
+        rows = [
+            cast(Tree, records[id].to_tree()) for id in (task_id, *(descendants or ()))
+        ]
+        row = rows[0]
+        if descendants is None:
+            if not (
+                _record(row, "pending", row["abortRequested"])
+                or _record(row, "running", row["abortRequested"])
+                or _waiting(row, row["abortRequested"])
+            ) or not ownership.root_leaf(task_id):
+                raise UnsupportedTaskExecution(
+                    "Abort requires an ordinary strict root leaf"
+                )
+        elif not _explicit_ordinary(row):
+            raise UnsupportedTaskExecution("Abort requires an ordinary owner")
+
+        if any(not _ordinary(child) for child in rows):
             raise UnsupportedTaskExecution(
-                "Abort requires an ordinary strict root leaf"
+                "Cannot abort an owner with a live built-in descendant"
             )
-        invocation = _admission(scheduler, row)
-        if status == "waiting" and invocation is not None:
-            raise RuntimeError("Pause and retire the scheduler before marking an abort")
-        if status == "running" and invocation is None:
-            raise UnsupportedTaskExecution("Running abort requires its actual run slot")
-        if invocation is not None and status == "pending" and not row["abortRequested"]:
-            raise UnsupportedTaskExecution(
-                "Only a marked handoff may join its run slot"
-            )
-        if not row["abortRequested"]:
-            marked = {**row, "abortRequested": True}
-            marked.pop("restarts", None)
-            tx.set_task(marked)
+        invocation = _admission(
+            scheduler, row, None if descendants is None else set(descendants)
+        )
+        for current in rows:
+            if not current["abortRequested"]:
+                current["abortRequested"] = True
+                current.pop("restarts", None)
+                tx.set_task(current)
         return "marked", invocation
 
     return await scheduler._session.acommit(change)
@@ -183,6 +221,14 @@ async def request(
         unsubscribe()
 
 
+def _marked_running(row: Tree) -> bool:
+    from .scheduler import _ordinary
+
+    return (
+        row["state"]["status"] == "running" and row["abortRequested"] and _ordinary(row)
+    )
+
+
 async def handoff(scheduler: TaskScheduler, invocation: _Invocation) -> None:
     """Drain-only physical retirement; logical ended is intentionally allowed."""
     from .scheduler import _state
@@ -196,7 +242,7 @@ async def handoff(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         raise SessionFailed(failure) from failure
     if closed:
         return  # Healthy close rewrites stopped rows only after service join.
-    if indexed is None or not _record(cast(Tree, indexed.to_tree()), "running", True):
+    if indexed is None or not _marked_running(cast(Tree, indexed.to_tree())):
         return
 
     async def change(tx: AsyncTx) -> None:
@@ -208,7 +254,7 @@ async def handoff(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         if record is None:
             return
         row = cast(Tree, record.to_tree())
-        if not _record(row, "running", True):
+        if not _marked_running(row):
             return
         # Capture validates the whole graph, but a legitimate late child does
         # not grant abort authority: pending candidate rechecks strict leaf.

@@ -180,13 +180,13 @@ def test_late_complete_graph_is_on_the_same_request_line(rig, monkeypatch, edge,
             # Only published graph rows are compared; no mint/initial rollback claim.
         else:
             jobs["edge"].result(5)
-            if first == "edge":
+            if first == "edge" and edge == "incoming-waiter":
                 with pytest.raises(UnsupportedTaskExecution):
                     jobs["mark"].result(5)
             else:
                 assert jobs["mark"].result(5) == "marked"
     quiet = rig.silence()
-    if rejected_creation:
+    if edge != "incoming-waiter":
         assert mark(scheduler, target) == "marked"
     else:
         with pytest.raises(UnsupportedTaskExecution):

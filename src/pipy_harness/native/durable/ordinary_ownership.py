@@ -399,6 +399,16 @@ class _AsyncOwnedLive:
     waits: Mapping[int, tuple[int, ...]]
     all_waits: Mapping[int, tuple[int, ...]]
 
+    def owned_targets(self, task_id: int) -> tuple[int, ...] | None:
+        """None for a leaf; an owner may have no live foreground descendants."""
+        tasks, conversations = _view(self.tx, self.tasks, self.conversations)
+        children = _graph(tasks, conversations)
+        if task_id not in tasks:
+            raise ValueError("Unknown task")
+        if ("task", task_id) not in children:
+            return None
+        return tuple(_owned_targets(children, tasks, task_id, set()))
+
     def root_leaf(self, task_id: int) -> bool:
         """Strict topology only, including terminal children and marked waits.
 
@@ -488,7 +498,9 @@ class _AsyncOwnedLive:
         return False
 
 
-async def _capture_async(tx: AsyncTx) -> _AsyncOwnedLive:
+async def _capture_async(
+    tx: AsyncTx, *, records: dict[int, TaskRecord] | None = None
+) -> _AsyncOwnedLive:
     if type(tx) is not AsyncTx:
         raise TypeError("Expected an AsyncTx")
     tx._core._enter()
@@ -497,6 +509,8 @@ async def _capture_async(tx: AsyncTx) -> _AsyncOwnedLive:
     all_waits: dict[int, tuple[int, ...]] = {}
 
     def project(record: TaskRecord) -> _Task:
+        if records is not None:
+            records[record.id] = record
         intentions[record.id] = _cancellation_intent(record)
         waits[record.id] = _wait_on(record)
         all_waits[record.id] = _all_wait_on(record)

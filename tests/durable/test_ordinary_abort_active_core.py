@@ -13,7 +13,7 @@ from ordinary_abort_active_core_support import (
     Gate,
     isolated_rig,
 )
-from owned_completing_support import DONE, make_child
+from owned_completing_support import DONE
 
 from pipy_harness.native.durable import ordinary_abort
 from pipy_harness.native.durable.scheduler import (
@@ -235,11 +235,13 @@ def test_real_runtime_transaction_wins_fifo_before_mark(rig, monkeypatch, winner
                 assert request.result(10) == "terminal"
                 assert not invocation.context.signal.cancelled
             else:
-                with pytest.raises(UnsupportedTaskExecution, match="root leaf"):
-                    request.result(10)
-                assert not rig.record(value.target)["abortRequested"]
-                assert len(calls) == 1
+                assert value.marked.wait(10)
+                assert rig.record(value.target)["abortRequested"]
+                assert len(calls) == 1 and rig.record(calls[0])["abortRequested"]
+                assert not request.done()
             value.finally_gate.release.set()
+            if winner == "child":
+                assert request.result(10) == "marked"
         assert value.finished.wait(10)
         value.passes.idle()
         assert rig.record(neighbor) == neighbor_before
@@ -511,7 +513,6 @@ def test_failure_wakes_request_before_cleanup_but_not_lease_close(rig, monkeypat
         "waiting-failFast",
         "sleeping",
         "completing",
-        "child",
     ],
 )
 def test_existing_strict_negative_boundaries_without_publication(
@@ -532,8 +533,6 @@ def test_existing_strict_negative_boundaries_without_publication(
         )
     elif case == "abandon":
         rig.change(value.target, lambda row: row.update(abandonOnRestart=True))
-    elif case == "child":
-        make_child(rig, value.target, value.task)
     else:
         states = {
             "running-no-slot": {"status": "running", "checkpoint": CHECKPOINT},

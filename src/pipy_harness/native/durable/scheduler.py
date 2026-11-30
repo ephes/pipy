@@ -824,7 +824,7 @@ class TaskScheduler:
         await asyncio.shield(waiting)
 
     async def aabort_leaf(self, task_id: int) -> Literal["marked", "terminal"]:
-        """Mark an eligible leaf and join the exact active run's real unwind."""
+        """Mark an ordinary owner or eligible leaf and join the affected run."""
         from .ordinary_abort import ready, request
 
         self._session._refuse_reentry("aabort_leaf")
@@ -1067,26 +1067,21 @@ class TaskScheduler:
         updates = []
         scopes = {}
         retired = []
+        terminal = set()
+        ordinary_marks = set()
         for change in publication.changes:
             if type(change) is StorageWrite:
                 tree = change.to_tree()
                 if tree["type"] == "task":
-                    updates.append(TaskRecord(tree["value"]))
+                    value = cast(Tree, tree["value"])
+                    updates.append(TaskRecord(value))
+                    if value["state"]["status"] == "terminal":
+                        terminal.add(value["id"])
+                    elif value["abortRequested"] and _ordinary(value):
+                        ordinary_marks.add(value["id"])
                 elif tree["type"] == "conversation":
                     conversation = ConversationRecord(tree["value"])
                     scopes[conversation.id] = _conversation(conversation)
-        terminal = {
-            row.id
-            for row in updates
-            if cast(Tree, row.to_tree())["state"]["status"] == "terminal"
-        }
-        from .ordinary_abort import _record
-
-        ordinary_marks = {
-            row.id
-            for row in updates
-            if _record(cast(Tree, row.to_tree()), "running", True)
-        }
         with self._guard:
             self._conversation_scopes.update(scopes)
             invocation = self._invocation
@@ -1094,17 +1089,8 @@ class TaskScheduler:
                 invocation
                 if invocation is not None
                 and invocation.execution.mode == "run"
-                and any(
-                    row.id == invocation.task_id
-                    and row.id in ordinary_marks
-                    and (
-                        row.id not in self._index
-                        or not cast(Tree, self._index[row.id].to_tree())[
-                            "abortRequested"
-                        ]
-                    )
-                    for row in updates
-                )
+                and invocation.task_id in ordinary_marks
+                and not invocation.mark_published
                 else None
             )
             if signal is not None:
