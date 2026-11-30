@@ -71,7 +71,7 @@ def _healthy(scheduler: TaskScheduler) -> None:
 
 
 def _admission(
-    scheduler: TaskScheduler, row: Tree, descendants: set[int] | None = None
+    scheduler: TaskScheduler, row: Tree, descendants: tuple[int, ...] | None
 ) -> _Invocation | None:
     # This final guarded snapshot is the shared admission/capture step. The
     # already-owned Session transaction retains its admitted-commit semantics
@@ -84,10 +84,6 @@ def _admission(
             if invocation and invocation.execution.mode == "run"
             else None
         )
-        same = run_id == row["id"]
-        affected = same or (
-            run_id is not None and descendants is not None and run_id in descendants
-        )
         busy = scheduler._enabled or scheduler._draining or invocation is not None
         generation = scheduler._definition_generation
     if failure is not None:
@@ -96,6 +92,10 @@ def _admission(
         raise SessionClosedError()
     if not opened:
         raise RuntimeError("Open the scheduler before marking an abort")
+    same = run_id == row["id"]
+    affected = same or (
+        run_id is not None and descendants is not None and run_id in descendants
+    )
     if busy and descendants is None and not affected:
         raise RuntimeError("Pause and retire the scheduler before marking an abort")
     if row["state"]["status"] != "terminal":
@@ -131,14 +131,6 @@ async def _mark(
     from .scheduler import UnsupportedTaskExecution, _ordinary
 
     async def change(tx: AsyncTx) -> tuple[str, _Invocation | None]:
-        record = await tx.task(task_id)
-        if record is None:
-            raise ValueError("Unknown task")
-        row = cast(Tree, record.to_tree())
-        if row["state"]["status"] == "terminal":
-            _admission(scheduler, row)
-            return "terminal", None
-
         records: dict[int, TaskRecord] = {}
         ownership = await _capture_async(tx, records=records)
         descendants = ownership.owned_targets(task_id)
@@ -147,6 +139,9 @@ async def _mark(
             cast(Tree, records[id].to_tree()) for id in (task_id, *(descendants or ()))
         ]
         row = rows[0]
+        if row["state"]["status"] == "terminal":
+            _admission(scheduler, row, descendants)
+            return "terminal", None
         if descendants is None:
             if not (
                 _record(row, "pending", row["abortRequested"])
@@ -163,9 +158,7 @@ async def _mark(
             raise UnsupportedTaskExecution(
                 "Cannot abort an owner with a live built-in descendant"
             )
-        invocation = _admission(
-            scheduler, row, None if descendants is None else set(descendants)
-        )
+        invocation = _admission(scheduler, row, descendants)
         for current in rows:
             if not current["abortRequested"]:
                 current["abortRequested"] = True

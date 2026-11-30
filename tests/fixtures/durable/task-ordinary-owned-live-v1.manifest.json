@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "d3276b222dcb5d3c92f0a1ec66406bf040344fa72bb41f620057151bf43a80ca"
+    "orphan_missing_migration": "9a71e6ebcbcd268875d0b26ce670ec02cca6dbe7bd49ff2a412032ee57aa1b91"
   },
   "closure": {
     "CHANGELOG.md": "f5d7068c565a1f3a46e51aa5ecf706e2807ce95c979b35023e4c7fdffbe375c7",
@@ -807,7 +807,7 @@
     "docs/specs/de15b-owned-completing.md": "c6fafdcb744b218933507268cfd58c60c933875665b13ce89e9a19fb5e63fc76",
     "src/pipy_harness/native/agent/turn.py": "18878edef25f1383a08f2c2e086d88fa64400674202554a11823f595f1891df3",
     "src/pipy_harness/native/durable/event_projection.py": "b71ab9f506b427c505509cc5d6a5ae79c11dd00b7e700fcb092a741e942ab77b",
-    "src/pipy_harness/native/durable/ordinary_abort.py": "1d0b6350123381aed5faf9acfb93e201626a4ad712155efa65b54b0e8be0ebc6",
+    "src/pipy_harness/native/durable/ordinary_abort.py": "176862e6ff1a953760967794e529072d799cf020a44573b566782951a630b3a8",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
     "tests/durable/restart_limit_sdk_support.py": "ad733ef601137fb57e22ed606a96cecca60b43ae59508da5bb22cb69d72e5613",

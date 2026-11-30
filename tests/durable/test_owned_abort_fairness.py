@@ -482,7 +482,8 @@ def test_mark_uses_staged_conversation_child(rig, monkeypatch, kind):
         )
 
 
-def test_owner_request_returns_while_unrelated_run_keeps_slot(rig):
+@pytest.mark.parametrize("expected", ["marked", "terminal"])
+def test_owner_request_returns_while_unrelated_run_keeps_slot(rig, expected):
     gate = Gate()
 
     async def run(_row, runtime, _ctx):
@@ -494,18 +495,23 @@ def test_owner_request_returns_while_unrelated_run_keeps_slot(rig):
     parent_task = definition("scope")
     parent = rig.create(parent_task)
     child = make_child(rig, parent, parent_task)
+    if expected == "terminal":
+        rig.change(child, lambda row: row.update(state=DONE))
+        rig.change(parent, lambda row: row.update(state=DONE))
     scheduler = owner(rig, [other, parent_task])
     scheduler.resume()
     try:
         assert gate.entered.wait(10)
+        before = rig.silence()
         with ThreadPoolExecutor() as pool:
             request = pool.submit(mark, scheduler, parent)
             try:
-                assert request.result(5) == "marked"
-                assert (
-                    rig.record(parent)["abortRequested"]
-                    and rig.record(child)["abortRequested"]
-                )
+                assert request.result(5) == expected
+                if expected == "terminal":
+                    rig.assert_silent(before)
+                else:
+                    assert rig.record(parent)["abortRequested"]
+                    assert rig.record(child)["abortRequested"]
                 with scheduler._guard:
                     slot = scheduler._invocation
                 assert slot.task_id == control and not slot.retired.done()
