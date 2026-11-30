@@ -346,8 +346,7 @@ restart abort reason. One Session FIFO transaction walks the final task and
 conversation ownership graph. It marks the owner and every live foreground
 descendant together, following owned conversations and terminal intermediates
 and cutting traversal at background tasks. Each row keeps its current checkpoint
-or held outcome. A live `pi.generation` or `pi.tool` on the walk makes the whole
-request raise `UnsupportedTaskExecution` before it writes any marks.
+or held outcome. DE16j extends this mark to live `pi.generation` and `pi.tool` descendants.
 
 If a descendant holds the normal run slot, its own mark fences queued runtime
 transactions at FIFO grant. The host commit observers see the mark before the
@@ -356,16 +355,12 @@ stored state is still running, the drain returns it to marked pending before
 releasing the slot. A run outside the marked subtree can
 keep its slot while the request returns. Once the slot is free, an unrelated
 ready task can run on the first reservation even while the marked child and
-owner remain held. On resume the
-scheduler derives missing ordinary descendant marks, including below a held failed
-owner, and drains children before their parent enters cleanup. A waiting parent
-ignores unrelated wait targets during its abort. A completing owner retains its
-decided outcome. Mixed-kind cleanup is the second DE16j increment.
+owner remain held by a descendant with a mismatched definition version.
 
 | Order in an existing owned conversation | Native Memory and SQLite | Pi durable 1.5.0 |
 | --- | --- | --- |
-| Create the child before marking its owner | Both rows share the mark commit. The child aborts on resume. | The owner mark and the child's cascade mark are separate. The child settles aborted. |
-| Mark the owner before creating the child | The new child starts unmarked. Reconciliation reaches it before its first reservation. | The cascade reaches the new child and settles it aborted. |
+| Create the child before marking its owner | Both rows share the mark commit. The child drains on resume. | The owner mark and the child's cascade mark are separate. The child settles aborted. |
+| Mark the owner before creating the child | The new child starts unmarked. Reconciliation marks it before its first reservation, which selects abort mode. | The cascade reaches the new child and settles it aborted. |
 
 Only the independent control enters its normal phase in both orders.
 Native also checks ancestor intent before a runtime write callback and before
@@ -394,6 +389,58 @@ It missed the first free turn in all four store and slot combinations.
 Counting only the publisher commit immediately ahead of that ticket reproduced
 all four misses. Ignoring that one commit let all four controls run.
 
+## Draining an owned subtree (DE16j)
+
+On an enabled reservation the scheduler derives any missing marks below an
+explicitly marked ordinary owner or an ordinary owner holding a failed,
+faulted or other non-completed outcome. The same foreground walk crosses a
+terminal intermediary and an owned conversation, and stops at a background
+root. This includes work admitted later into an existing conversation.
+A running normal phase also watches for a newly committed ancestor intent or
+changed ownership edge. Its mark can publish and wake the phase while it
+still holds the physical slot.
+
+An abort reservation and the phase-entry check on the Session line both
+require all live foreground descendants to have settled. A durable wait on an
+unrelated task contributes no hold to a cascade. Each parent's handler can
+read its children's terminal receipts. If work arrives in an owned conversation
+after the handler's entry grant, the next cleanup transaction checks the graph
+again. While that child is live the parent cannot commit its outcome. It
+returns to marked pending and its handler can be entered again after the
+child drains. A completing owner retains its decided outcome through finalization.
+
+Owned generations and tools use their own row marks for the grant-time fence,
+post-publication signal and running-to-pending handoff. Their normal provider
+and model-tool authority checks still apply. The mixed-run test admits a real
+model round, attaches it to an ordinary owner via a Session task replacement
+while its phase holds the slot, then marks the owner. Cleanup records a saved
+tool receipt when present. An interrupted execution with no receipt retains
+the `interrupted` reason. A generation closing its stored tools round records
+one correlated result per call in assistant order.
+
+| Witness | Pi durable 1.5.0 | Native Memory and SQLite |
+| --- | --- | --- |
+| Three levels and an owned conversation | Abort entries run leaf, child, owner. Each lower level has already settled. | The leaf receipt is committed at child entry, and the child receipt at owner entry. The background subtree and unrelated wait target keep their original rows. |
+| Work under failed ownership | A refused cascade commit fails the harness. Reopen derives the missed mark. | A refused derived mark leaves both SQLite rows intact. Resume aborts the child once and finalizes the original failed outcome. |
+| Explicit mark and recovery | The owner and the derived child marks can occupy separate commits. | D1 puts all live rows in the owner mark. A SQLite process killed immediately before COMMIT leaves the original rows. A kill immediately after COMMIT leaves every mark. Passive reopen preserves those rows. Resume runs only cleanup and the second reopen preserves every logical table. |
+
+In the pinned reference snapshot, the following commands retain the upstream
+MemoryStorage calls and the native publications and SQLite process evidence.
+P10 and the broader cancellation contract remain open.
+
+```sh
+cp scripts/durable_reference/cascade/*.mts "$package/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config cascade.config.mts \
+  --maxWorkers=1 test/harness-structured.test.ts:639 test/harness-structured.test.ts:870 \
+  test/harness-structured.test.ts:961 test/harness-ownership.test.ts:675 \
+  test/harness-ownership.test.ts:979)
+uv run pytest tests/durable/test_owned_abort_cascade.py --basetemp="$scratch/cascade"
+```
+
+The Pi setup writes `pi-cascade-*.json` beside its config. The native case
+directories contain `native-cascade.json`, `native-mixed.json`,
+`native-mark-cut.json` or `native-failed-cascade.json`.
+
 ## Invocation gate at job start (DE16f)
 
 When an ordinary running leaf's abort mark publishes, the scheduler fences
@@ -412,7 +459,7 @@ finishes its own cleanup and a fresh abort reservation captures the replacement.
 The native Memory and SQLite cases use the transaction behind `TaskRuntime`.
 Their destination conversation belongs to a separate task so the marked run
 satisfies the DE16d strict-leaf rule. DE18 should replay this case through
-the literal handle submit. DE16e extends the fence to marked ordinary descendants. P10 remains open.
+the literal handle submit. DE16e/j extend the fence to marked foreground descendants. P10 remains open.
 
 To reproduce both traces, start in the pipy checkout with the [reference
 runner prerequisites](durable-reference.md#reproduction). The upstream checkout

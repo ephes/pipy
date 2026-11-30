@@ -4,7 +4,9 @@ import asyncio
 import json
 import signal
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 from ordinary_abort_active_core_support import Gate
@@ -12,13 +14,21 @@ from ordinary_abort_support import ABORTED, mark
 from ordinary_owned_live_support import reopen
 from ordinary_waiting_support import waiting
 from owned_completing_support import DONE, States, make_child
-from restart_policy_live_support import owner
+from restart_policy_live_support import Tickets, owner
 from sqlite_child_support import Child
 from task_migration_support import Rig, definition, sqlite_rows
+from tool_support import definitions
 
+from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.messages import AgentUserMessage
+from pipy_harness.native.durable.canonical_codec import (
+    decode_canonical,
+    encode_canonical,
+)
+from pipy_harness.native.durable.generation import message_entry
 from pipy_harness.native.durable.scheduler import InvocationEnded
 from pipy_harness.native.durable.session_core import CommitCallback
-from pipy_harness.native.durable.storage import StorageWrite
+from pipy_harness.native.durable.storage import Storage, StorageWrite
 
 FAILED = {"status": "failed", "error": {"message": "saved failure"}}
 
@@ -240,6 +250,196 @@ def test_failed_derived_mark_retries_from_held_owner_on_reopen(rig, tmp_path):
     )
 
 
+def assert_fenced_write(rig, monkeypatch, pool, runtime, store):
+    tickets = Tickets(rig.session, monkeypatch)
+    write = Mock()
+    with monkeypatch.context() as patch:
+        reads = []
+        for name in vars(Storage):
+            if not name.startswith("_") and name not in {
+                "commit",
+                "mint_id",
+                "close",
+            }:
+                read = Mock(wraps=getattr(rig.storage, name))
+                patch.setattr(rig.storage, name, read)
+                reads.append(read)
+        late = pool.submit(asyncio.run, runtime.commit(write))
+        tickets.wait(1)
+        store.set()
+        with pytest.raises(InvocationEnded):
+            late.result(5)
+        assert all(read.call_count == 0 for read in reads)
+    write.assert_not_called()
+
+
+def assert_tool_results(rig, task_id, phase, batches):
+    ending = rig.record(task_id)["state"]["outcome"]
+    if phase == "settle":
+        assert ending["result"]["kind"] == "model"
+    if phase == "execute":
+        assert ending["reason"] == "interrupted"
+    entries = [
+        w["value"]
+        for batch in batches
+        for w in batch
+        if w["type"] == "entry" and w["value"]["kind"] == "pi.tool-result"
+    ]
+    assert len(entries) == 2
+    assert (
+        len(
+            {
+                decode_canonical(row["model"][0]).provider_correlation_id
+                for row in entries
+            }
+        )
+        == 2
+    )
+
+
+def hold_builtin_phase(generation, tool, hold, monkeypatch, kind, phase):
+    if kind == generation.name:
+        generation = replace(generation, phases={**generation.phases, "prepare": hold})
+    elif phase == "execute":
+        from pipy_harness.native.durable.tool_execution import _Tool
+
+        async def hold_execute(driver, row, runtime, ctx, *args, **kwargs):
+            await hold(row, runtime, ctx)
+
+        monkeypatch.setattr(_Tool, "run", hold_execute)
+    else:
+        tool = replace(tool, phases={**tool.phases, phase: hold})
+    return generation, tool
+
+
+@pytest.mark.parametrize(
+    "kind, phase",
+    [
+        ("pi.generation", "prepare"),
+        ("pi.tool", "call"),
+        ("pi.tool", "settle"),
+        ("pi.tool", "execute"),
+    ],
+)
+def test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark(
+    rig, tmp_path, monkeypatch, kind, phase
+):
+    generation, tool, snapshot = definitions(tmp_path)
+    scope = definition("mixed.owner")
+    parent = rig.create(scope)
+    entered, published = threading.Event(), threading.Event()
+    cleanup, store = Gate(), threading.Event()
+    runs = []
+
+    async def hold(_row, runtime, ctx):
+        runs.append(runtime)
+        entered.set()
+        await ctx.signal.wait()
+        assert published.is_set()
+        await cleanup.wait()
+
+    generation, tool = hold_builtin_phase(
+        generation, tool, hold, monkeypatch, kind, phase
+    )
+    conv = rig.conversation
+    rig.session.commit(
+        lambda tx: tx.append_entry(
+            conv, message_entry(AgentUserMessage(ProductContent("input")))
+        )
+    )
+    generation_id = in_conversation(rig, conv, generation, encode_canonical(snapshot))
+    rig.change(parent, lambda row: row.update(state=waiting(generation_id)))
+    scheduler = owner(rig, [scope, generation, tool])
+    states = States(rig)
+    batches = trace(rig)
+    scheduler.resume()
+    try:
+        assert entered.wait(5), [
+            (r.id, r.to_tree()["state"]) for r in scheduler.inspect()
+        ]
+        (runtime,) = runs
+
+        # Normal model authority admits a root generation and its genuine tool
+        # round. Adopt that live round using a Session task replacement while
+        # the physical phase is held. Cancellation needs only the new ownership.
+        def adopt(tx):
+            model, scope_row = (
+                tx.task(generation_id).to_tree(),
+                tx.task(parent).to_tree(),
+            )
+            tx.set_task({**model, "owner": parent})
+            tx.set_task(
+                {
+                    **scope_row,
+                    "state": {"status": "completing", "outcome": DONE["outcome"]},
+                }
+            )
+
+        rig.session.commit(adopt)
+        affected = {r.id for r in scheduler.inspect()}
+        assert generation_id in affected and runtime.task_id in affected
+        assert rig.record(runtime.task_id)["kind"] == kind
+        initial = {id: rig.record(id) for id in affected}
+
+        def observe(commit):
+            rows = task_rows(publication_batch(commit))
+            if parent in rows and not published.is_set():
+                assert rows.keys() == affected and all(
+                    r["abortRequested"] for r in rows.values()
+                )
+                assert not runtime.signal.cancelled
+                published.set()
+
+        rig.session.observe_commits(CommitCallback(observe))
+        gate = threading.Event()
+
+        def before(writes):
+            if (
+                parent in task_rows([w.to_tree() for w in writes])
+                and not published.is_set()
+            ):
+                gate.set()
+                assert store.wait(10)
+
+        rig.storage.before_commit = before
+        with ThreadPoolExecutor() as pool:
+            request = pool.submit(mark, scheduler, parent)
+            try:
+                assert gate.wait(5)
+                assert_fenced_write(rig, monkeypatch, pool, runtime, store)
+                assert cleanup.entered.wait(5) and runtime.signal.cancelled
+                assert not request.done()
+                assert all(
+                    rig.record(id) == {**initial[id], "abortRequested": True}
+                    for id in affected
+                )
+            finally:
+                store.set()
+                cleanup.release.set()
+            assert request.result(5) == "marked"
+        assert states.wait(parent, "terminal")["state"] == DONE
+        asyncio.run(scheduler.apause())
+        for id in affected - {parent}:
+            assert rig.record(id)["state"]["outcome"]["status"] == "aborted"
+        if kind == "pi.tool":
+            assert_tool_results(rig, runtime.task_id, phase, batches)
+        (tmp_path / "native-mixed.json").write_text(
+            json.dumps(
+                dict(
+                    kind=kind,
+                    phase=phase,
+                    batches=batches,
+                    stored=[
+                        [w.to_tree() for w in batch] for batch in rig.storage.commits
+                    ],
+                )
+            )
+        )
+    finally:
+        cleanup.release.set()
+        store.set()
+
+
 def test_new_failure_reaches_running_child_waiting_for_signal(rig):
     entered = threading.Event()
     calls = []
@@ -355,3 +555,62 @@ def test_late_child_holds_an_already_entered_abort(rig):
         cleanup.release.set()
     assert states.wait(parent, "terminal")["state"] == ABORTED
     assert rig.record(child)["state"] == ABORTED and seen == [parent, child, parent]
+
+
+def test_abort_orders_existing_results_of_a_blocked_tool_round(
+    rig, tmp_path, monkeypatch
+):
+    from generation_support import Wire
+    from generation_support import definition as generation_definition
+    from owned_completing_support import Passes
+    from tool_support import Keyed
+
+    from pipy_harness.native.durable.storage import EntryQuery
+    from pipy_harness.native.durable.tool_history import ORDER_DOC, ordered_entries
+
+    generation = generation_definition(tmp_path, Wire(("keyed", "unoffered", "later")))
+    invoke = Keyed.invoke
+
+    def terminate_last(port, request, context):
+        actual = invoke(port, request, context)
+        return replace(actual, terminate=request.tool_name == "later")
+
+    monkeypatch.setattr(Keyed, "invoke", terminate_last)
+    _generation, tool, snapshot = definitions(tmp_path)
+    scope = definition("blocked.owner")
+    parent = rig.create(scope)
+    conv = rig.conversation
+    rig.session.commit(
+        lambda tx: tx.append_entry(
+            conv, message_entry(AgentUserMessage(ProductContent("input")))
+        )
+    )
+    model = in_conversation(rig, conv, generation, encode_canonical(snapshot))
+    rig.change(parent, lambda row: row.update(state=waiting(model)))
+    scheduler = owner(rig, [generation, tool, scope])
+    passes = Passes(scheduler, monkeypatch)
+    scheduler.resume()
+    passes.idle()
+    assert rig.record(model)["state"]["checkpoint"]["phase"] == "blocked"
+    rig.change(model, lambda row: row.update(owner=parent))
+    assert mark(scheduler, parent) == "marked"
+    states = States(rig)
+    scheduler.resume()
+    assert states.wait(model, "terminal")["state"]["outcome"]["status"] == "aborted"
+    asyncio.run(scheduler.apause())
+    entries = rig.session.commit(
+        lambda tx: tx.scan_entries(
+            EntryQuery({"conversationId": conv, "order": "ascending"}), 100
+        )
+    ).items
+    index = rig.session.snapshot(ORDER_DOC, conversation_id=conv).value.thaw()
+
+    def names(entries):
+        return [
+            decode_canonical(row.to_tree()["model"][0]).tool_name
+            for row in entries
+            if row.to_tree()["kind"] == "pi.tool-result"
+        ]
+
+    assert names(entries) == ["unoffered", "keyed", "later"]
+    assert names(ordered_entries(entries, index)) == ["keyed", "unoffered", "later"]

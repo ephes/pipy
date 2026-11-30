@@ -1084,7 +1084,7 @@ class TaskScheduler:
                     updates.append(TaskRecord(value))
                     if value["state"]["status"] == "terminal":
                         terminal.add(value["id"])
-                    elif value["abortRequested"] and _ordinary(value):
+                    elif value["abortRequested"]:
                         marks.add(value["id"])
                 elif tree["type"] == "conversation":
                     conversation = ConversationRecord(tree["value"])
@@ -1326,7 +1326,11 @@ class TaskScheduler:
                             or ownership.refuses(id, cascade_only=True)
                         )
                     )
-                    and _ordinary(row)
+                    and (
+                        _ordinary(row)
+                        or row["abortRequested"]
+                        and ownership.refuses(id, cascade_only=True)
+                    )
                     and not ownership.has(id)
                 ):
                     tx.set_task(

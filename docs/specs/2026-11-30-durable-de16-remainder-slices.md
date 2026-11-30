@@ -1,9 +1,9 @@
 # DE16 remainder at Pi 1.5.0
 
 **Status.** The owner approved DE16e implementation on 2026-11-30 after three
-independent design reviews. The ordinary owner mark, atomic built-in refusal,
-and first-free-turn fairness witnesses below are implemented on Memory and
-SQLite. DE16d and DE16f–i have their own delivery evidence. DE16j–n remain open.
+independent design reviews. DE16e and DE16j are implemented on Memory and SQLite. DE16j supersedes
+the original built-in refusal below. DE16d and DE16f–i have their own
+delivery evidence. DE16k–n remain open.
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
@@ -149,7 +149,9 @@ boundary. A dead parent, a stored mark or a reused PID cannot certify cleanup.
 
 ### DE16j — Cascade and bottom-up drain (requires DE16e)
 
-**Ordinary cascade implemented.** Mixed-kind cleanup remains in this work order.
+**Implemented.** The [runtime contract and paired evidence](../durable-task-runtime.md#draining-an-owned-subtree-de16j)
+cover three levels, owned conversations, live mixed-kind fencing, failed derived
+marks and both SQLite process cuts. DE16k owns public task abort.
 
 After DE16e and DE16f, use the same ownership walk in `ordinary_ownership.py`,
 `ordinary_abort.py` and `scheduler.py` to drain marked tasks bottom-up. Reconcile work

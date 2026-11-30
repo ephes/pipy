@@ -61,20 +61,27 @@ def overlay(rows: list[Tree], tx: AsyncTx) -> list[Tree]:
 
 
 async def round_context(
-    tx: AsyncTx, parent: Tree, entries: dict[int, EntryRecord] | None = None
+    tx: AsyncTx,
+    parent: Tree,
+    entries: dict[int, EntryRecord] | None = None,
+    *,
+    aborting: bool = False,
 ) -> tuple[Tree, AgentAssistantMessage, AgentProviderRequestSnapshot]:
     from .generation import ROUND_DOC
 
     if (parent["kind"], parent["version"]) != (
         GENERATION_NAME,
         GENERATION_VERSION,
-    ) or parent["abortRequested"]:
+    ) or parent["abortRequested"] is not aborting:
         refuse()
     state = parent["state"]
     if state["status"] not in ("waiting", "running", "pending"):
         refuse()
+    saved = state["checkpoint"]
+    if aborting and type(saved) is dict and saved.get("phase") == "blocked":
+        saved = {**saved, "phase": "tools"}
     frame = decode_checkpoint(
-        state["checkpoint"],
+        saved,
         name=GENERATION_NAME,
         version=GENERATION_VERSION,
         phase="tools",

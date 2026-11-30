@@ -27,7 +27,7 @@ from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
 from .generation import message_entry
-from .generation_tasks import TOOL_NAME, TOOL_VERSION, _initial
+from .generation_tasks import TOOL_NAME, TOOL_VERSION, _initial, abort_tool
 from .generation_transport import owned_call
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .scheduler import TaskContext, TaskRuntime, TaskTx
@@ -696,23 +696,10 @@ class _Tool:
                     },
                 }
             full = saved["nativeToolOutput"]
-            draft = message_entry(project_tool_output(full, outcome))
-            draft["data"] = (
-                {"nativeToolReceipt": saved}
-                if saved["version"] == 2
-                else {
-                    "nativeToolOutput": saved["nativeToolOutput"],
-                    "call": saved["call"],
-                    "key": saved["key"],
-                }
-            )
-            entry = await tx.append_entry(draft)
+            result = await _append_saved(tx, saved, outcome)
             terminal: Tree = {
                 "status": "terminal",
-                "outcome": {
-                    "status": "completed",
-                    "result": {"kind": "model", "entryId": entry.id},
-                },
+                "outcome": {"status": "completed", "result": result},
             }
             if full["version"] == 2 and full["ending"] in ("failed", "interrupted"):
                 terminal["outcome"].update(status="failed", error=ending_error(full))
@@ -779,8 +766,56 @@ def _safe(handler: Any) -> Any:
     return invoke
 
 
-async def _abort(*args: Any) -> None:
-    refuse()
+async def _append_saved(tx: TaskTx, saved: Tree, outcome: ToolExecutionOutcome) -> Tree:
+    full = saved["nativeToolOutput"]
+    draft = message_entry(project_tool_output(full, outcome))
+    draft["data"] = (
+        {"nativeToolReceipt": saved}
+        if saved["version"] == 2
+        else {"nativeToolOutput": full, "call": saved["call"], "key": saved["key"]}
+    )
+    entry = await tx.append_entry(draft)
+    return {"kind": "model", "entryId": entry.id}
+
+
+async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
+    """An abort never reissues a tool. Preserve its receipt or execution uncertainty."""
+    frame = checkpoint(current["state"]["checkpoint"])
+    terminal: Tree = {"status": "aborted"}
+    if frame["phase"] != "call":
+        raw = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
+        if raw:
+            saved, outcome = receipt(raw)
+            key = frame.get("key") or (frame.get("intent") or {}).get("key")
+            if saved["key"] != key or saved["call"] != current["input"]:
+                refuse()
+            from .scheduler import _tasks
+            from .tool_graph import owned_child, round_context
+
+            parent_id = current.get("owner")
+            if parent_id is None:
+                refuse()
+            parent_record = await tx._tx.task(parent_id)
+            if parent_record is None:
+                refuse()
+            parent = cast(Tree, parent_record.to_tree())
+            value, assistant, _ = await round_context(tx._tx, parent, aborting=True)
+            rows = await _tasks(tx._tx)
+            for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
+                if slot.get("taskId") == current["id"]:
+                    owned_child(parent, value["assistant"], call, slot, rows)
+                    match_result(outcome.result, call)
+                    break
+            else:
+                refuse()
+            terminal["result"] = await _append_saved(tx, saved, outcome)
+        elif (
+            frame["phase"] != "blocked"
+            or frame.get("intent") is not None
+            or current.get("memos", {}).get("pi.tool.call-key")
+        ):
+            terminal["reason"] = "interrupted"
+    return {"status": "terminal", "outcome": terminal}
 
 
 def _capture_tool(
@@ -812,7 +847,7 @@ def _tool_definition(driver: _Tool) -> Task[Any, Any, Any]:
             "execute": _safe(driver.execute),
             "settle": _safe(driver.settle),
         },
-        _abort,
+        abort_tool,
         support=driver.support(),
     )
 

@@ -14,10 +14,7 @@ from owned_completing_support import DONE, HELD, make_child
 from restart_policy_live_support import Tickets, held_line, owner
 from task_migration_support import Rig, definition
 
-from pipy_harness.native.durable.scheduler import (
-    InvocationEnded,
-    UnsupportedTaskExecution,
-)
+from pipy_harness.native.durable.scheduler import InvocationEnded
 from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.native.durable.storage import Storage
 
@@ -472,19 +469,12 @@ def test_mark_uses_staged_conversation_child(rig, monkeypatch, kind):
 
     monkeypatch.setattr(ordinary_abort, "_capture_async", stage)
     publications = batches(rig)
-    before = rig.record(parent)
-    if kind == "pi.tool":
-        with pytest.raises(UnsupportedTaskExecution, match="live built-in"):
-            mark(scheduler, parent)
-        assert publications == [] and rig.record(parent) == before
-        assert rig.storage.task(added[0]) is None
-    else:
-        assert mark(scheduler, parent) == "marked"
-        (batch,) = publications
-        rows = task_rows(batch)
-        assert set(rows) == {parent, added[0]} and all(
-            r["abortRequested"] for r in rows.values()
-        )
+    assert mark(scheduler, parent) == "marked"
+    (batch,) = publications
+    rows = task_rows(batch)
+    assert set(rows) == {parent, added[0]} and all(
+        r["abortRequested"] for r in rows.values()
+    )
 
 
 @pytest.mark.parametrize("expected", ["marked", "terminal"])
@@ -528,57 +518,43 @@ def test_owner_request_returns_while_unrelated_run_keeps_slot(rig, expected):
     assert asyncio.run(scheduler.await_task(control)).to_tree()["state"] == DONE
 
 
-@pytest.mark.parametrize("backend", ["memory", "sqlite"])
 @pytest.mark.parametrize("kind", ["pi.generation", "pi.tool"])
-def test_builtin_refusal_preserves_dispatch(tmp_path, backend, kind):
-    def schedule(rig, request):
-        enters = []
-        sibling_gate = Gate()
+def test_mixed_owner_marks_all_descendants_while_sibling_holds_slot(rig, kind):
+    entered = threading.Event()
+    cleanup = Gate()
 
-        async def phase(row, runtime, _ctx):
-            enters.append(row["kind"])
-            if row["kind"] == "ordinary.sibling":
-                await sibling_gate.wait()
-            await runtime.commit(lambda _tx, _row: DONE)
+    async def phase(_row, _runtime, ctx):
+        entered.set()
+        await ctx.signal.wait()
+        await cleanup.wait()
 
-        scope = definition("ordinary.parent")
-        sibling_task = definition("ordinary.sibling", phase=phase)
-        control_task = definition("ordinary.control", phase=phase)
-        parent = rig.create(scope)
-        sibling = make_child(rig, parent, sibling_task)
-        middle = make_child(rig, parent, scope)
-        make_child(rig, middle, definition(kind))
-        rig.change(middle, lambda row: row.update(state=DONE))
-        rig.change(parent, lambda row: row.update(state=HELD))
-        control = rig.create(control_task)
-        scheduler = owner(rig, [scope, sibling_task, control_task])
-        scheduler.resume()
+    async def abort(_row, runtime, _ctx):
+        await runtime.commit(lambda _tx, _row: ABORTED)
+
+    scope = definition("ordinary.parent")
+    sibling_task = replace(definition("ordinary.sibling", phase=phase), abort=abort)
+    parent = rig.create(scope)
+    sibling = make_child(rig, parent, sibling_task)
+    middle = make_child(rig, parent, scope)
+    builtin = make_child(rig, middle, definition(kind))
+    rig.change(middle, lambda row: row.update(state=DONE))
+    rig.change(parent, lambda row: row.update(state=HELD))
+    scheduler = owner(rig, [scope, sibling_task])
+    scheduler.resume()
+    assert entered.wait(5)
+    publications = batches(rig)
+    with ThreadPoolExecutor() as pool:
+        request = pool.submit(mark, scheduler, parent)
         try:
-            assert sibling_gate.entered.wait(10)
-            with scheduler._guard:
-                slot = scheduler._invocation
-            assert slot.task_id == sibling
-            before = rig.silence()
-            if request:
-                with pytest.raises(UnsupportedTaskExecution, match="live built-in"):
-                    mark(scheduler, parent)
-            rig.assert_silent(before)
-            with scheduler._guard:
-                assert scheduler._invocation is slot and not slot.mark_published
-            assert not slot.context.signal.cancelled and not slot.retired.done()
+            assert cleanup.entered.wait(5) and not request.done()
+            (batch,) = publications
+            rows = task_rows(batch)
+            assert set(rows) == {parent, sibling, builtin}
+            assert all(row["abortRequested"] for row in rows.values())
+            assert rig.record(middle)["state"] == DONE
         finally:
-            sibling_gate.release.set()
-        assert asyncio.run(scheduler.await_task(control)).to_tree()["state"] == DONE
-        assert rig.record(sibling)["state"] == DONE
-        return enters
-
-    traces = []
-    for request in [False, True]:
-        path = tmp_path / str(request)
-        path.mkdir()
-        rig = Rig(backend, path)
-        try:
-            traces.append(schedule(rig, request))
-        finally:
-            rig.close()
-    assert traces[0] == traces[1] == ["ordinary.sibling", "ordinary.control"]
+            cleanup.release.set()
+        assert request.result(5) == "marked"
+    assert asyncio.run(scheduler.await_task(parent)).to_tree()["state"] == DONE
+    assert rig.record(sibling)["state"] == ABORTED
+    assert rig.record(builtin)["state"]["outcome"]["reason"] == "missing_task"

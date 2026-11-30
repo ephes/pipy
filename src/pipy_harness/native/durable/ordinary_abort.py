@@ -128,7 +128,7 @@ def _check_run_slot(row: Tree, same: bool, *, leaf: bool) -> None:
 async def _mark(
     scheduler: TaskScheduler, task_id: int
 ) -> tuple[str, _Invocation | None]:
-    from .scheduler import UnsupportedTaskExecution, _ordinary
+    from .scheduler import UnsupportedTaskExecution
 
     async def change(tx: AsyncTx) -> tuple[str, _Invocation | None]:
         records: dict[int, TaskRecord] = {}
@@ -154,10 +154,6 @@ async def _mark(
         elif not _explicit_ordinary(row):
             raise UnsupportedTaskExecution("Abort requires an ordinary owner")
 
-        if any(not _ordinary(child) for child in rows):
-            raise UnsupportedTaskExecution(
-                "Cannot abort an owner with a live built-in descendant"
-            )
         invocation = _admission(scheduler, row, descendants)
         for current in rows:
             _mark_row(tx, current)
@@ -176,14 +172,11 @@ def _mark_row(tx: AsyncTx, row: Tree) -> None:
 
 def reconcile(tx: AsyncTx, rows: list[Tree], ownership: _AsyncOwnedLive) -> None:
     """Derive missed foreground marks before selecting any normal reservation."""
-    from .scheduler import _ordinary
-
     owners = [id for id, intent in ownership.intentions.items() if intent == "cascade"]
     if owners:
         current = {row["id"]: row for row in rows}
         for id in ownership.cascade_targets(owners):
-            if _ordinary(current[id]):
-                _mark_row(tx, current[id])
+            _mark_row(tx, current[id])
 
 
 async def _retirement(
@@ -232,11 +225,7 @@ async def request(
 
 
 def _marked_running(row: Tree) -> bool:
-    from .scheduler import _ordinary
-
-    return bool(
-        row["state"]["status"] == "running" and row["abortRequested"] and _ordinary(row)
-    )
+    return bool(row["state"]["status"] == "running" and row["abortRequested"])
 
 
 async def handoff(scheduler: TaskScheduler, invocation: _Invocation) -> None:
@@ -288,10 +277,6 @@ def _healthy_close(scheduler: TaskScheduler) -> None:
 
 
 def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
-    from .scheduler import _ordinary
-
-    if not _ordinary(row):
-        return False
     id = row["id"]
     descendants = ownership.owned_targets(id)
     if descendants:

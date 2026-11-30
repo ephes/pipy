@@ -70,7 +70,11 @@ from .checkpoint_codec import CanonicalCheckpoint, decode_checkpoint, encode_che
 from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
-from .generation_tasks import GENERATION_NAME, GENERATION_VERSION, TOOL_TASK
+from .generation_tasks import (
+    GENERATION_NAME,
+    GENERATION_VERSION,
+    TOOL_TASK,
+)
 from .generation_transport import execute_provider, owned_call
 from .provider_checkpoint import (
     PreparedProviderSettings,
@@ -655,7 +659,70 @@ def _safe(
 
 
 async def _abort(record: Tree, runtime: TaskRuntime, context: TaskContext) -> None:
-    _fail()
+    async def finish(tx: TaskTx, current: Tree) -> Tree:
+        if current["state"]["checkpoint"].get("phase") in ("tools", "blocked"):
+            await _close_aborted_round(tx, current)
+        return {"status": "terminal", "outcome": {"status": "aborted"}}
+
+    await runtime.commit(finish, context)
+
+
+async def _close_aborted_round(tx: TaskTx, parent: Tree) -> None:
+    """Close each stored model call before the generation retires its round doc."""
+    from .scheduler import _tasks
+    from .tool_graph import owned_child, result, result_value, round_context
+    from .tool_history import ORDER_DOC
+    from .tool_output_values import INTERRUPTED_TEXT
+
+    value, assistant, _ = await round_context(tx._tx, parent, aborting=True)
+    rows = await _tasks(tx._tx)
+    outputs: list[int | AgentToolResultMessage] = []
+    for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
+        if "taskId" in slot:
+            child = owned_child(parent, value["assistant"], call, slot, rows)
+            state = child["state"]
+            if state["status"] != "terminal":
+                _fail()
+            ending = state["outcome"]
+            if ending["status"] == "aborted" and "result" in ending:
+                found = await tx.entry(ending["result"]["entryId"])
+                if found is None:
+                    _fail()
+                result_value(found, parent, value["assistant"], call, slot)
+                outputs.append(found.id)
+                continue
+            if "result" not in ending:
+                uncertain = ending.get("reason") == "interrupted"
+                outputs.append(
+                    AgentToolResultMessage(
+                        AGENT_TOOL_REQUEST_ID_PREFIX + uuid4().hex,
+                        call.tool_name,
+                        ProductContent(
+                            INTERRUPTED_TEXT
+                            if uncertain
+                            else "Tool call ended without a result"
+                        ),
+                        call.provider_correlation_id,
+                        True,
+                        details={
+                            "code": "interrupted" if uncertain else ending["status"]
+                        },
+                    )
+                )
+                continue
+        entry_id, _message = await result(
+            tx._tx, parent, value["assistant"], call, slot, rows
+        )
+        outputs.append(entry_id)
+    ordered = []
+    for output in outputs:
+        ordered.append(
+            output
+            if isinstance(output, int)
+            else (await tx.append_entry(message_entry(output))).id
+        )
+    index = await tx.doc(ORDER_DOC)
+    index["rounds"][str(value["assistant"])] = ordered
 
 
 def _capture_generation(
@@ -705,7 +772,7 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
             "settle": _safe(driver.settle),
             "tools": _safe(driver.tools),
         },
-        _abort,
+        _safe(_abort),
         support=ExecutionSupport(
             {
                 "family": "generation",

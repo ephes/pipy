@@ -1,6 +1,6 @@
 # Durable execution: status and next steps
 
-As of 2026-11-30, the ordinary cancellation slices include DE16d–h.
+As of 2026-11-30, the ordinary cancellation slices include DE16d–h and DE16j.
 **One headless run can survive a process or terminal crash.** Start with
 `pipy durable start` and an explicit SQLite store. After a crash, inspect
 the store and resume with the original workspace and execution profile.
@@ -21,7 +21,7 @@ still uses the synchronous loop and its JSONL tree.
 | Observe stored commits (R15-4 complete) | The Session reports `storage_failed` once with the original error. Its own observers run first, then detachable host observers registered with `observe_commits`, then wait continuations and abort signals. Hosts receive the stored commit before an own observer's error fails the Session. Document publications carry `change` or `retire`. `SessionEnd` carries `closed` or `failed`. [Observer contract](specs/2026-11-03-durable-release-1.5-bridge.md#r15-4-watch-report-and-observer-shapes) |
 | End a completed projection | Healthy close gives `ended`, observed Session failure gives `failed` and cancelled acquisition gives `aborted`. Explicit stop gives `stopped` and a failing consumer gives `listener_error`. The native projection also distinguishes `capture_error` and `loop_closed`. [Projection lifetime](durable-completed-projection.md#private-api) |
 | Cancel an ordinary leaf (DE16d/f) | A retired waiting leaf runs its abort handler from the saved checkpoint while its wait targets can finish independently. After an active leaf's mark publishes, a queued invocation-bound transaction rejects at FIFO grant before its first read. Earlier writes survive. [Waiting leaf](durable-task-runtime.md#cancelling-a-retired-waiting-leaf-de16d) · [Transaction gate](durable-task-runtime.md#invocation-gate-at-job-start-de16f) |
-| Mark an ordinary owner (DE16e) | One FIFO commit marks the live foreground subtree, including its run slot. A live built-in descendant refuses the entire request. Independent work gets the first free turn while the cascade is held. [Owner mark and Pi comparison](durable-task-runtime.md#marking-an-ordinary-owner-de16e) |
+| Cancel an ordinary owner's subtree (DE16e/j) | One commit marks every live foreground descendant, including generations and tools. Cleanup runs bottom-up and preserves a completing owner's outcome. SQLite process cuts cover both sides of the mark. [Cascade and Pi comparison](durable-task-runtime.md#draining-an-owned-subtree-de16j) |
 | Cancel one wait or close during a commit (DE16g/h) | A task-terminal or foreground-idle waiter can cancel independently. At close, a receipt selected before the seal still reaches its waiter. Pending waits fail, an admitted commit publishes once, and close joins the active callback before releasing storage. [Wait cancellation](durable-task-runtime.md#cancelling-one-wait-de16g) · [Close ordering](durable-task-runtime.md#closing-with-an-admitted-commit-de16h) |
 | Close a running POSIX bash tool (DE16i) | Live close stops the group and reaps the shell. After host death or clean close, SQLite refuses takeover while a descendant holds the inherited guard, including a detached background job. **DE16 remains open** for writers that drop the guard and continue after takeover. [Diagnostics and process evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i) |
 | Prepare sleep and retry (DE17) | A fake clock exercises early, due, late and backwards time. Sleeping checkpoints retain absolute deadlines across reopen. Pinned traces cover host wake after adoption and a pure classifier computes attempt charges and retry deadlines. Product scheduling and provider behaviour are unchanged. [Clock, wake and backoff](durable-sleep-retry.md) |
@@ -60,7 +60,7 @@ until a migration or verifier establishes what happened.
 
 ## Next work packages
 
-1. **Finish DE16j–n after DE16e.** Deliver bottom-up cascade, public task
+1. **Finish DE16k–n.** Deliver public task
    abort, conversation abort scope, `failFast` sibling cancellation and
    restart abandonment. **Accept** each slice against its Pi trace and
    reopen cases, with child receipts visible before parent cleanup and

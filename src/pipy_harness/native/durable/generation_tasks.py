@@ -8,10 +8,13 @@ absent, rather than a placeholder handler claiming successful execution.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .records import safe_integer, shape
 from .tasks import Task, define_task
+
+if TYPE_CHECKING:
+    from .scheduler import TaskContext, TaskRuntime
 
 GENERATION_NAME = "pi.generation"
 GENERATION_VERSION = 1
@@ -40,10 +43,14 @@ def _initial(value: object) -> dict[str, object]:
     return {"phase": "call"}
 
 
-async def _abort(*args: Any) -> None:
-    raise RuntimeError("Durable tool execution requires DE08")
+async def abort_tool(
+    record: dict[str, Any], runtime: TaskRuntime, context: TaskContext
+) -> None:
+    from .tool_execution import settle_aborted_tool
+
+    await runtime.commit(settle_aborted_tool, context)
 
 
 TOOL_TASK: Task[Any, Any, Any] = define_task(
-    TOOL_NAME, TOOL_VERSION, _initial, {}, _abort
+    TOOL_NAME, TOOL_VERSION, _initial, {}, abort_tool
 )
