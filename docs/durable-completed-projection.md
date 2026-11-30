@@ -117,12 +117,18 @@ Terminate controls execution eligibility, not visibility of already committed
 facts: a following unavailable-call error remains visible until an actual
 unfinished earlier slot ends the completed prefix.
 
-Unknown completion formats, newer document versions, unsupported parent/fork/
-head/edit context, foreign links and malformed correlations end only the
-attachment with fixed `capture_error`. A real guarded storage failure keeps
-Session's existing failure/close semantics. `listener_error`, `stopped`,
-`session_closed` and `loop_closed` are the other bounded end tags. Raw backend,
-consumer and material exception text is not carried by these tags. This is not
+The first observed end reason stays fixed. A healthy Session close begins with
+`ended`. A Session failure observed on close or during a guarded read gives
+`failed`, including a failure while capturing the baseline. Cancelling an
+acquisition ends its watch with `aborted` and propagates `CancelledError` to
+the caller. Explicit `stop()` gives `stopped`; a failing consumer gives
+`listener_error`.
+
+Two reasons are native to this projection. `capture_error` covers an
+unreadable projection on a healthy Session, including unknown completion
+formats, newer document versions, unsupported parent/fork/head/edit context,
+foreign links and malformed correlations. `loop_closed` covers loss of the
+consumer loop or its task handoff. All end tags are payload-free. DE28 owns
 the full P28 watch-end/event-stream API.
 
 ## Publication cost debt (DE27/28/41)

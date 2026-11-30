@@ -689,6 +689,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- The durable completed projection reports `ended` on healthy Session close
+  (formerly `session_closed`), `failed` on observed Session failure, and
+  `aborted` when acquisition is cancelled.
+
 - Speed up local test gates without reducing the case inventory: collection
   resolves each test file once, and Scheduler race tests use real
   admission/barrier events. JSON-only task-runtime mutants reuse a

@@ -577,7 +577,7 @@ class DurableProductSession:
         ):
             return False
         if isinstance(error, ProjectionClosed):
-            return error.reason in ("stopped", "session_closed")
+            return error.reason in ("stopped", "ended")
         return self._product_error(error).code == "closed"
 
     def _start_operation(self, selection: DurableRunSelection | None) -> RunOperation:

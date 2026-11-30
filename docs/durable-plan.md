@@ -72,7 +72,9 @@ suite and independent review run separately.
    once before Session failure, and an early stop still fails the comparison.
    **Risk:** an assertion on the final store alone misses the lost event.
    Use this trace to drive the remaining R15-4 observer API, tagged changes
-   and end reasons in the [bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
+   and Session end tags in the [bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
+   The completed projection already distinguishes healthy close (`ended`),
+   observed Session failure (`failed`) and cancelled acquisition (`aborted`).
 4. **Recover the useful DE16d change (60–90 min, after R15-4).** Diff
    `5b47b693` against its base and current `native/durable/ordinary_abort.py`,
    `native/durable/scheduler.py` and the checkpoint's

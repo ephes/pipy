@@ -469,11 +469,10 @@ recorded details:
   only after the host observers got the commit, and the commit stands.
 - Tag document changes in publications (`change` or `retire`) and the Session
   end (`closed` or `failed`).
-- End reasons of the delivered completed projection take the 1.5 kinds where
-  the cause is the same: `session_closed` becomes `ended`, and the projection
-  ends `failed` for a Session failure and `aborted` for a cancelled acquisition
-  where it can observe those causes. Native-only reasons stay documented as
-  native.
+- **Delivered for the completed projection.** A healthy Session close gives
+  `ended` (formerly `session_closed`), an observed Session failure gives
+  `failed`, and cancelling acquisition gives `aborted`. The native-only
+  reasons are `capture_error` and `loop_closed`.
 - New 1.5 observation features (document, conversation and task graph
   observers, windowed views, folded delivery) stay with DE28.
 

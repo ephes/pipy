@@ -20,7 +20,13 @@ from .storage import StorageWrite
 from .tx import RawDocumentChange
 
 EndReason = Literal[
-    "stopped", "session_closed", "listener_error", "capture_error", "loop_closed"
+    "stopped",
+    "ended",
+    "failed",
+    "aborted",
+    "listener_error",
+    "capture_error",
+    "loop_closed",
 ]
 Listener = Callable[[CompletedSnapshot], Awaitable[object]]
 ReadResult: TypeAlias = tuple[CompletedSnapshot, int | None] | EndReason
@@ -141,7 +147,7 @@ class CompletedWatch:
         snapshot = capture(self._session._owner.storage, self._cid)
         first = self._session.subscribe_commits(self._notify)
         try:
-            second = self._session.subscribe_close(lambda: self._end("session_closed"))
+            second = self._session.subscribe_close(self._session_closing)
         except BaseException:
             first()
             raise
@@ -154,6 +160,9 @@ class CompletedWatch:
             for undo in undos:
                 undo()
         return snapshot
+
+    def _session_closing(self) -> None:
+        self._end("failed" if self._session.failure is not None else "ended")
 
     def start(self, listener: Listener) -> None:
         self._on_loop()
@@ -259,10 +268,14 @@ class CompletedWatch:
             return self._session.read_on_line(
                 lambda: (self._register(), None) if register else self._capture()
             )
-        except (SessionClosedError, SessionFailed):
-            return "session_closed"
+        except SessionFailed:
+            return "failed"
+        except SessionClosedError:
+            return "failed" if self._session.failure is not None else "ended"
         except Exception:  # noqa: BLE001 - payload-free read refusal, no execution or retry
-            return "capture_error"
+            # A guarded baseline read can latch and raise the original storage
+            # error before this watch has registered its close listener.
+            return "failed" if self._session.failure is not None else "capture_error"
 
     def _acquired(self, work: asyncio.Task[ReadResult]) -> None:
         # Loop-local receipt only. The worker's actual Session ticket survives
@@ -356,15 +369,19 @@ async def observe_completed(session: Session, conversation_id: int) -> Completed
         # _register rejects any later resource offer after _end has latched.
         result = await asyncio.shield(work)
         if isinstance(result, str):
-            raise ProjectionClosed(result)
-        watch._snapshot = result[0]
-        watch._ready = True
-        watch._kick()
+            watch._end(result)
+        else:
+            watch._snapshot = result[0]
+            watch._ready = True
+            watch._kick()
         with watch._lock:
             reason = watch._reason
         if reason is not None:
             raise ProjectionClosed(reason)
         return watch
+    except asyncio.CancelledError:
+        watch._end("aborted")
+        raise
     except BaseException:
-        watch._end("stopped")
+        watch._end("capture_error")
         raise

@@ -153,7 +153,7 @@ def test_actual_close_during_drain_distinguishes_own_stop_from_observer_error(
             assert (
                 reason == "capture_error"
                 if capture_error
-                else reason in ("stopped", "session_closed")
+                else reason in ("stopped", "ended")
             )
             assert operation.close_requested
             assert not closing.done() and not operation.task.done()

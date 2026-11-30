@@ -75,7 +75,7 @@ def test_real_read_worker_retains_ticket_path_through_cancel_close(
         await asyncio.to_thread(opener, path, tmp_path, "refused")
         assert not exited.is_set()
         if watch is not None:
-            assert await watch.wait_closed() == "session_closed"
+            assert await watch.wait_closed() == "ended"
         release.set()
         with pytest.raises((asyncio.CancelledError, ProjectionClosed)):
             await work
@@ -87,6 +87,35 @@ def test_real_read_worker_retains_ticket_path_through_cancel_close(
         asyncio.run(run())
     finally:
         release.set()
+        session.close(timeout=5)
+
+
+@pytest.mark.parametrize(
+    ("cause", "reason"),
+    [("close", "ended"), ("prior_failure", "failed"), ("baseline_failure", "failed")],
+)
+def test_acquisition_reports_observed_session_end(monkeypatch, cause, reason):
+    backend = MemoryStorage()
+    session = Session(backend)
+    cid = session.commit(lambda tx: tx.create_conversation({"kind": "ownerless"})).id
+    error = OSError("private backend failure")
+
+    def fail_scan(*args):
+        raise error
+
+    try:
+        if cause == "close":
+            session.close()
+        elif cause == "prior_failure":
+            session.fail(error)
+        else:
+            monkeypatch.setattr(backend, "scan_entries", fail_scan)
+
+        with pytest.raises(ProjectionClosed) as caught:
+            asyncio.run(observe_completed(session, cid))
+        assert caught.value.reason == reason
+        assert session.failure is (None if cause == "close" else error)
+    finally:
         session.close(timeout=5)
 
 
@@ -167,7 +196,7 @@ def test_internal_listener_failure_preserves_current_publication_and_reopen(tmp_
         )
         assert published and published[-1].seq > 0
         assert session.failure is not None
-        assert await watch.wait_closed() == "session_closed"
+        assert await watch.wait_closed() == "failed"
         return entry.id
 
     try:
@@ -220,7 +249,7 @@ def test_actual_last_child_fault_never_delivers_unacknowledged_round(
         with monkeypatch.context() as patch:
             install_fault(patch, parent, fault, reached)
             scheduler.resume()
-            assert await asyncio.wait_for(watch.wait_closed(), 10) == "session_closed"
+            assert await asyncio.wait_for(watch.wait_closed(), 10) == "failed"
             end = await asyncio.to_thread(session.wait_closed, timeout=10)
             assert end.reason == "failed" and reached.is_set()
         assert all(
@@ -435,8 +464,11 @@ def test_actual_registered_read_ticket_outlives_done_wrapper_and_host_loop(
     entered, release, exited = threading.Event(), threading.Event(), threading.Event()
     original = CompletedWatch._register
 
+    registered = []
+
     def held(watch):
         snapshot = original(watch)
+        registered.append(watch)
         entered.set()
         try:
             assert release.wait(10)
@@ -452,6 +484,7 @@ def test_actual_registered_read_ticket_outlives_done_wrapper_and_host_loop(
         acquire.cancel()
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(acquire, 1)
+        assert await registered[0].wait_closed() == "aborted"
         assert not exited.is_set()
         assert (
             not session._commit_listeners.copy() and not session._close_listeners.copy()
