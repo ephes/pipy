@@ -1,0 +1,10 @@
+{
+  "pollAt": 1010,
+  "reopenedAt": 1000,
+  "restarts": 1,
+  "status": "unanswered",
+  "reason": "interrupted",
+  "requests": 1,
+  "polls": 1,
+  "cancelledOriginal": true
+}

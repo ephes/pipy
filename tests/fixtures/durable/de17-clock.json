@@ -1,0 +1,42 @@
+{
+  "due": {
+    "armedAt": 1500,
+    "samples": [
+      {
+        "now": 1499,
+        "until": 1500,
+        "calls": 0
+      },
+      {
+        "now": 1000,
+        "until": 1500,
+        "calls": 0
+      }
+    ],
+    "resumed": [
+      1500
+    ]
+  },
+  "late": {
+    "armedAt": 1500,
+    "samples": [
+      {
+        "now": 1499,
+        "until": 1500,
+        "calls": 0
+      },
+      {
+        "now": 1000,
+        "until": 1500,
+        "calls": 0
+      }
+    ],
+    "resumed": [
+      1550
+    ]
+  },
+  "stale": {
+    "disarmed": true,
+    "calls": []
+  }
+}

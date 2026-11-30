@@ -28,6 +28,9 @@ Host death can leave that grandchild able to write after another process
 acquires the SQLite lease. DE16f–h and P10 remain open on this base.
 [Process evidence and Pi comparison](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 
+DE17 preparation has a [manual clock and pinned sleep programs](durable-sleep-retry.md).
+Production scheduling and provider integration follow DE16 acceptance.
+
 ## Parked work
 
 The owner paused the DE00–DE45 campaign on 2026-10-31 because of the weekly
