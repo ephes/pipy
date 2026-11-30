@@ -1,0 +1,179 @@
+{
+  "events": [
+    {
+      "adopted": "open",
+      "inReceipt": false,
+      "wake": {
+        "active": true
+      }
+    },
+    {
+      "adopted": "open",
+      "inReceipt": false,
+      "wake": {
+        "active": false
+      }
+    },
+    {
+      "adopted": "create",
+      "inReceipt": false,
+      "wake": {
+        "active": true
+      }
+    },
+    {
+      "adopted": "asleep",
+      "inReceipt": false,
+      "wake": {
+        "active": false,
+        "at": 2000
+      }
+    },
+    {
+      "adopted": "mixed",
+      "inReceipt": false,
+      "wake": {
+        "active": true,
+        "at": 3000
+      }
+    },
+    {
+      "adopted": "one-left",
+      "inReceipt": false,
+      "wake": {
+        "active": false,
+        "at": 3000
+      }
+    },
+    {
+      "adopted": "idle",
+      "inReceipt": false,
+      "wake": {
+        "active": false
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "name": "asleep",
+      "states": [
+        {
+          "status": "sleeping",
+          "until": 3000,
+          "checkpoint": {
+            "phase": "after",
+            "slept": 1000
+          }
+        },
+        {
+          "status": "sleeping",
+          "until": 2000,
+          "checkpoint": {
+            "phase": "after",
+            "slept": 1000
+          }
+        }
+      ],
+      "wake": {
+        "active": false,
+        "at": 2000
+      }
+    },
+    {
+      "name": "mixed",
+      "states": [
+        {
+          "status": "sleeping",
+          "until": 3000,
+          "checkpoint": {
+            "phase": "after",
+            "slept": 1000
+          }
+        },
+        {
+          "status": "sleeping",
+          "until": 1000,
+          "checkpoint": {
+            "phase": "after",
+            "slept": 1000
+          }
+        }
+      ],
+      "wake": {
+        "active": true,
+        "at": 3000
+      }
+    },
+    {
+      "name": "same-wake",
+      "states": [
+        {
+          "status": "sleeping",
+          "until": 3000,
+          "checkpoint": {
+            "phase": "after",
+            "slept": 1000
+          }
+        },
+        {
+          "status": "sleeping",
+          "until": 999,
+          "checkpoint": {
+            "phase": "after",
+            "slept": 1000
+          }
+        }
+      ],
+      "wake": {
+        "active": true,
+        "at": 3000
+      }
+    },
+    {
+      "name": "one-left",
+      "states": [
+        {
+          "status": "sleeping",
+          "until": 3000,
+          "checkpoint": {
+            "phase": "after",
+            "slept": 1000
+          }
+        },
+        {
+          "status": "terminal",
+          "outcome": {
+            "status": "completed",
+            "result": null
+          }
+        }
+      ],
+      "wake": {
+        "active": false,
+        "at": 3000
+      }
+    },
+    {
+      "name": "idle",
+      "states": [
+        {
+          "status": "terminal",
+          "outcome": {
+            "status": "completed",
+            "result": null
+          }
+        },
+        {
+          "status": "terminal",
+          "outcome": {
+            "status": "completed",
+            "result": null
+          }
+        }
+      ],
+      "wake": {
+        "active": false
+      }
+    }
+  ]
+}

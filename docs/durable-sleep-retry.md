@@ -24,3 +24,18 @@ starts at 1010 before the simulated SQLite host crash. A replacement host
 at 1000 charges it immediately and cancels the original handle with retries
 disabled. The `clock` program also delivers a disarmed invocation timer after
 normal completion and records whether its callback ran.
+
+## Sleeping records and host wake
+
+A sleeping task stores its continuation in `state.checkpoint` and an absolute
+millisecond deadline in `state.until`. A Memory read or SQLite close/reopen
+preserves both across early, backwards, exactly due and late reads.
+
+The `wake` reference program commits synthetic ordinary leaves to a paused Pi
+Harness. At time 1000, sleeps until 2000 and 3000 give
+`{active: false, at: 2000}`. Moving the first deadline to 1000 gives
+`{active: true, at: 3000}`. The callback records which task commit the Session has
+adopted through Pi’s internal commit follower. A subsequent commit with the same wake produces no callback.
+The Python projection covers registered, unmarked leaves. Adoption and timer
+reservation on the native scheduler are later DE17 work. The store-local
+notification in `product_wake.py` serves a separate purpose.

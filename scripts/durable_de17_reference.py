@@ -10,7 +10,7 @@ from tempfile import NamedTemporaryFile
 
 import durable_pi_comparison as reference
 
-PROGRAMS = ("clock", "poll-clock")
+PROGRAMS = ("clock", "poll-clock", "wake")
 
 
 def main() -> int:

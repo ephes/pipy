@@ -29,6 +29,7 @@ acquires the SQLite lease. DE16f–h and P10 remain open on this base.
 [Process evidence and Pi comparison](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 
 DE17 preparation has a [manual clock and pinned sleep programs](durable-sleep-retry.md).
+DE17 preparation has a [manual clock, sleeping records and host wake traces](durable-sleep-retry.md).
 Production scheduling and provider integration follow DE16 acceptance.
 
 ## Parked work
