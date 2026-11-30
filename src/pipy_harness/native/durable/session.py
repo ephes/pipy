@@ -128,10 +128,16 @@ from .storage import (
 
 T = TypeVar("T")
 
-Reporter = Callable[[BaseException, str], None]
-"""Receives ``(error, "session_failed")`` once for the first failure."""
 
-SESSION_FAILED_REPORT: Final = "session_failed"
+@dataclass(frozen=True, slots=True)
+class SessionReport:
+    """Pi 1.5 Session report carrying the original exception."""
+
+    kind: Literal["storage_failed", "listener_error"]
+    error: BaseException
+
+
+Reporter = Callable[[SessionReport], None]
 
 
 class SessionFailed(Exception):
@@ -665,7 +671,7 @@ class SessionLifecycle:
         if reporter is None:
             return
         try:
-            reporter(error, SESSION_FAILED_REPORT)
+            reporter(SessionReport("storage_failed", error))
         except Exception:  # noqa: BLE001 - reports never fail what ran them
             pass
 

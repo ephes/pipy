@@ -80,7 +80,7 @@ def rig(tmp_path):
         reports = []
         session = Session(
             recording,
-            reporter=lambda error, info: reports.append((error, info)),
+            reporter=reports.append,
             now=lambda: 1000.0,
         )
 

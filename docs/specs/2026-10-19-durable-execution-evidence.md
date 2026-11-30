@@ -9759,3 +9759,18 @@ the design record. `just test-full` on the S4 code before the review repairs,
 which touched only the comparison values and docs: the two pi-mono checkout
 tests known since R15-0 failed. No P row closes; all 43 remain OPEN.
 
+### R15-4 Session failure report (2026-11-30)
+
+The Session reporter receives one tagged value with the original exception.
+A fatal read in the native guard test seals admission before the callback,
+which re-enters `close()` and observes the same error at shutdown. The
+backend closes once. A contained host listener error uses the same report
+shape with kind `listener_error`.
+
+The pinned Pi 1.5.0 guard comparison passed all 27 scenarios and 18 negative
+controls (execution `82c28c6f-cac8-4cd4-bb25-782f0ceedd4d`). All 15 U34
+guard declarations and the 12 report-only commit declarations have closed.
+The sync and async commit traces agree on the failure kind. Their remaining
+44 declarations cover cache reads (42 pairs, U18) and the throwing own
+observer (2 pairs, U16). The rest of R15-4 and the full P40 report vocabulary
+remain open.

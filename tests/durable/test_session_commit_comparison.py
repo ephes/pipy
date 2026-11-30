@@ -63,7 +63,8 @@ def test_release_15_declarations_pin_the_current_native_scenarios(traces):
     # recipe projects it now, so native drift fails here before any Pi run.
     m = module()
     rows = m.declared()
-    assert len(rows) == 56
+    assert len(rows) == 44
+    assert {row["bridge"] for row in rows} == {"U16", "U18"}
     for row in rows:
         mode, scenario = row["path"]
         projected = {s["id"]: s for s in m.projection(traces[mode], mode)["scenarios"]}

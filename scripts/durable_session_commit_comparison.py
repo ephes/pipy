@@ -967,7 +967,7 @@ def _effect(effect: Any, ctx: dict[str, Any]) -> None:
             _change(change)
 
 
-REPORTS = {"session_failed", "storage_failed", "listener_error"}
+REPORTS = {"storage_failed", "listener_error"}
 
 
 def _step(step: Any, spec: Any, ctx: dict[str, Any], python: bool) -> None:
@@ -1546,10 +1546,15 @@ class _Run:
         carries = "message" in REFS[label][0]
         return {"kind": label} | ({"message": str(error)} if carries else {})
 
-    def report(self, error: BaseException, kind: str) -> None:
-        visible = self.session.failure is not None
-        report = {"e": "report", "error": self.ref(error), "type": kind}
-        self.backend.log(report | {"failure_visible": visible})
+    def report(self, report: real_session.SessionReport) -> None:
+        self.backend.log(
+            {
+                "e": "report",
+                "error": self.ref(report.error),
+                "type": report.kind,
+                "failure_visible": self.session.failure is not None,
+            }
+        )
 
     def out(self, value: Any) -> Any:
         """Transport of an outcome value; ``None`` is Pi's ``undefined``."""

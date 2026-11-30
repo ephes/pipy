@@ -1664,6 +1664,9 @@ ported conformance batch cases. The Session sends one batch per call (D1) and
 judges the call as Pi's writer does: the guard leaves a commit unjudged (U07),
 and a commit stored before its call raised is published before the Session
 fails (U08). An optional `publishing` scope runs the publication when a backend
-has one. The R15-3 declared divergences are gone; the guard and commit
-scenarios that still differ only in the report kind or the cache reads are
-owned by R15-4 and DE27/DE28/DE45. R15-3 is complete; R15-4 is next.
+has one. R15-3 is complete.
+
+R15-4 has delivered the tagged Session failure report (U34). The guard now
+matches Pi 1.5 across its full comparison. The next slice is delivery to host
+commit observers when an own observer throws (U16). Cache reads in the commit
+comparison belong to DE27/DE28/DE45 (U18).

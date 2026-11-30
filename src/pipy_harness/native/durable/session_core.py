@@ -105,6 +105,7 @@ from .session import (
     SessionEnd,
     SessionFailed,
     SessionLifecycle,
+    SessionReport,
     _LineTicket,
     _view,
 )
@@ -138,8 +139,6 @@ from .tx import (
 )
 
 T = TypeVar("T")
-
-LISTENER_ERROR_REPORT = "listener_error"
 
 
 class CommitCancelled(Exception):
@@ -1384,7 +1383,7 @@ class Session:
         if reporter is None:
             return
         try:
-            reporter(error, LISTENER_ERROR_REPORT)
+            reporter(SessionReport("listener_error", error))
         except Exception:  # noqa: BLE001 - reports never fail what ran them
             pass
 

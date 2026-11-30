@@ -310,8 +310,12 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
     session = Session(
         storage,
         now=lambda: config["clock"],
-        reporter=lambda e, info: reports.append(
-            {"name": type(e).__name__, "message": str(e), "info": info}
+        reporter=lambda report: reports.append(
+            {
+                "name": type(report.error).__name__,
+                "message": str(report.error),
+                "info": {"kind": report.kind},
+            }
         ),
     )
     session.observe_commits(publications.append)

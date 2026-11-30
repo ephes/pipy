@@ -82,7 +82,7 @@ def session(backend: Any) -> tuple[Session, list[Any], list[Any]]:
     published: list[Any] = []
     owned = Session(
         backend,
-        reporter=lambda error, info: reports.append((error, info)),
+        reporter=reports.append,
         now=lambda: 1000.0,
     )
     owned.subscribe_commits(lambda publication: published.append(publication.seq))
@@ -113,7 +113,7 @@ def test_a_batch_stored_before_its_call_raised_is_published_then_fails():
     assert published == [2]  # durable, so published before the failure
     end = owned.wait_closed(timeout=WAIT)
     assert end.reason == "failed" and end.error is raised.value
-    assert [error for error, _ in reports] == [raised.value]
+    assert [report.error for report in reports] == [raised.value]
     with pytest.raises(SessionFailed):
         owned.commit(note)
 
@@ -135,7 +135,7 @@ def test_an_unreceived_batch_fails_the_session_and_publishes_nothing(action, mes
     assert published == []
     end = owned.wait_closed(timeout=WAIT)
     assert end.reason == "failed" and end.error is raised.value
-    assert [error for error, _ in reports] == [raised.value]
+    assert [report.error for report in reports] == [raised.value]
 
 
 def test_the_async_writer_judges_a_raise_after_the_receipt_the_same_way():
@@ -153,7 +153,7 @@ def test_the_async_writer_judges_a_raise_after_the_receipt_the_same_way():
     error = asyncio.run(body())
     assert published == [2]
     assert owned.wait_closed(timeout=WAIT).error is error
-    assert [e for e, _ in reports] == [error]
+    assert [report.error for report in reports] == [error]
 
 
 def test_a_publishing_scope_runs_the_publication_inside_it():
@@ -180,7 +180,7 @@ def test_a_publishing_scope_that_skips_or_raises_fails_the_session(mode, message
     with pytest.raises(RuntimeError, match=message) as raised:
         owned.commit(note)
     assert owned.wait_closed(timeout=WAIT).error is raised.value
-    assert [error for error, _ in reports] == [raised.value]
+    assert [report.error for report in reports] == [raised.value]
     assert published == []
 
 
@@ -212,7 +212,7 @@ def test_a_session_failed_while_the_call_ran_publishes_nothing(action, asynchron
         assert raised.value.cause is first
     assert published == []  # stored, but never published
     assert owned.wait_closed(timeout=WAIT).error is first
-    assert [error for error, _ in reports] == [first]
+    assert [report.error for report in reports] == [first]
 
 
 def test_a_process_control_raise_after_the_receipt_publishes_then_fails():
@@ -246,5 +246,5 @@ def test_an_adoption_failure_after_a_raised_call_fails_with_the_call_error(
     assert raised.value is bug
     end = owned.wait_closed(timeout=WAIT)
     assert str(end.error) == "acknowledgement lost"
-    assert [str(error) for error, _ in reports] == ["acknowledgement lost"]
+    assert [str(report.error) for report in reports] == ["acknowledgement lost"]
     assert published == []

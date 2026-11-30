@@ -3,40 +3,28 @@
   "phase": "session-commit-b3-v1",
   "divergences": [
     {
-      "id": "b3-async-atomic-before-ack",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "async",
-        "atomic-before-ack"
-      ],
-      "reference_sha256": "1c9ffe4a3377f1de40df0fcdf2aefcf6a1b01fcf30dde6298e58bfc1b21fa4cc",
-      "native_sha256": "b4da8852c5c917e6cd43f2d15815bc189b6ac7a48aaefd3e3dee1d16bc0089df"
-    },
-    {
       "id": "b3-async-after-ack-applied",
-      "owner": "R15-4, DE27/DE28/DE45",
-      "bridge": "U34, U18",
-      "reason": "Pi reports storage_failed and serves records from its Session cache; native reports session_failed and reads Storage",
+      "owner": "DE27/DE28/DE45",
+      "bridge": "U18",
+      "reason": "Pi serves records from its Session cache where native reads Storage",
       "path": [
         "async",
         "after-ack-applied"
       ],
       "reference_sha256": "0cb4a624c5ba3b8f6f2f175cf918c4eb20338bc624f73ed91b0a63c1035d0762",
-      "native_sha256": "8015704ce907e8d4f33ca5a9f15359e1e8e2b57ab2fe2cdff317cbf3128b52a8"
+      "native_sha256": "723b15750def69089c70eb5573696f530b349ab956ee5ff17713311d7a35b88e"
     },
     {
       "id": "b3-async-h291-request-error-commit",
-      "owner": "R15-4, DE27/DE28/DE45",
-      "bridge": "U34, U18",
-      "reason": "Pi reports storage_failed and serves records from its Session cache; native reports session_failed and reads Storage",
+      "owner": "DE27/DE28/DE45",
+      "bridge": "U18",
+      "reason": "Pi serves records from its Session cache where native reads Storage",
       "path": [
         "async",
         "h291-request-error-commit"
       ],
       "reference_sha256": "2ccfdf0c91b976a37c7fcecc49f422bb2e555ab64d0f55a6af31d8c6e7bb723a",
-      "native_sha256": "de109d745c32ccda953f0e6b7d1403efa0f1362dd370b9b36af72e23a8cb0c0f"
+      "native_sha256": "f9866df875a08083c77a79b63202a5f049fe4130040bc22b35d75159bedf7b96"
     },
     {
       "id": "b3-async-ingress-no-alias",
@@ -243,54 +231,6 @@
       "native_sha256": "5bd38f47062d79e9812ef90c509d6ec1f94f06556cc174291f155e7675bf946f"
     },
     {
-      "id": "b3-async-h276-caught-read-then-write",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "async",
-        "h276-caught-read-then-write"
-      ],
-      "reference_sha256": "92c70697910b1b4b15dc34afe6748e6db135b18785b634cdd9de027e35c68a7f",
-      "native_sha256": "d562deb6ba156f1bb6237186c55c9aaefd21277c7eb1aa96b3ceb1535ff79a47"
-    },
-    {
-      "id": "b3-async-h276-caught-read-then-return",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "async",
-        "h276-caught-read-then-return"
-      ],
-      "reference_sha256": "00988112b1050ec351b935d194750b6a54899a5753069cb59dcde9be03e893ac",
-      "native_sha256": "38269716afa54e9d81fe57005a3d149d3b5429b739aa2e8a57f9da5cf3476553"
-    },
-    {
-      "id": "b3-async-late-read-discard",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "async",
-        "late-read-discard"
-      ],
-      "reference_sha256": "b3e07b58a6635229a1ac29ae1df09f5f3649fa8fd55f6760e0b68e6d9868e388",
-      "native_sha256": "1c4463d8eea76a65841fc65529b2e0da4531cfa26f386bbeb7052cf4c0fb2614"
-    },
-    {
-      "id": "b3-async-failure-rejects-queued",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "async",
-        "failure-rejects-queued"
-      ],
-      "reference_sha256": "2deccf3ca324c59ccdcd96445d5d6c5d33b98b0ec6d70c4da1a3b13daf5a9042",
-      "native_sha256": "92245ddeacedf2aa169951e2ed63603c70daaf6656142016b30837ee4c1916fc"
-    },
-    {
       "id": "b3-async-commit-before-adopt-publish",
       "owner": "DE27/DE28/DE45",
       "bridge": "U18",
@@ -312,7 +252,7 @@
         "h328-internal-listener-poisons"
       ],
       "reference_sha256": "24cd0300afc6046c3178bdcade30812ab89166d8c5d38afab2a9673e3f68a358",
-      "native_sha256": "5a358babe34cfeb23af5f5382bb255124140569555f9f05e55f53b2eed824e7d"
+      "native_sha256": "3f75288c205141a65437f88378ab1996166e0a5d3167d44e8d26eac3ad8264a8"
     },
     {
       "id": "b3-async-d632-admitted-before-close",
@@ -339,52 +279,28 @@
       "native_sha256": "e807683c92b9ce9df26e3bb7308cdd822d46ca7b5c4b6db8279b8cbed1e87ac4"
     },
     {
-      "id": "b3-async-fail-under-held-line",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "async",
-        "fail-under-held-line"
-      ],
-      "reference_sha256": "897e1d1a3b1c751bc469ed7c07d53193833d72ce25659a7d4b1a1b952ec0c0c3",
-      "native_sha256": "d3dd2b0013746c12a61b8330882c58f51e03fb8cb3e88ae9faaa718cd9f23350"
-    },
-    {
-      "id": "b3-sync-atomic-before-ack",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "sync",
-        "atomic-before-ack"
-      ],
-      "reference_sha256": "1c9ffe4a3377f1de40df0fcdf2aefcf6a1b01fcf30dde6298e58bfc1b21fa4cc",
-      "native_sha256": "b4da8852c5c917e6cd43f2d15815bc189b6ac7a48aaefd3e3dee1d16bc0089df"
-    },
-    {
       "id": "b3-sync-after-ack-applied",
-      "owner": "R15-4, DE27/DE28/DE45",
-      "bridge": "U34, U18",
-      "reason": "Pi reports storage_failed and serves records from its Session cache; native reports session_failed and reads Storage",
+      "owner": "DE27/DE28/DE45",
+      "bridge": "U18",
+      "reason": "Pi serves records from its Session cache where native reads Storage",
       "path": [
         "sync",
         "after-ack-applied"
       ],
       "reference_sha256": "0cb4a624c5ba3b8f6f2f175cf918c4eb20338bc624f73ed91b0a63c1035d0762",
-      "native_sha256": "8015704ce907e8d4f33ca5a9f15359e1e8e2b57ab2fe2cdff317cbf3128b52a8"
+      "native_sha256": "723b15750def69089c70eb5573696f530b349ab956ee5ff17713311d7a35b88e"
     },
     {
       "id": "b3-sync-h291-request-error-commit",
-      "owner": "R15-4, DE27/DE28/DE45",
-      "bridge": "U34, U18",
-      "reason": "Pi reports storage_failed and serves records from its Session cache; native reports session_failed and reads Storage",
+      "owner": "DE27/DE28/DE45",
+      "bridge": "U18",
+      "reason": "Pi serves records from its Session cache where native reads Storage",
       "path": [
         "sync",
         "h291-request-error-commit"
       ],
       "reference_sha256": "2ccfdf0c91b976a37c7fcecc49f422bb2e555ab64d0f55a6af31d8c6e7bb723a",
-      "native_sha256": "de109d745c32ccda953f0e6b7d1403efa0f1362dd370b9b36af72e23a8cb0c0f"
+      "native_sha256": "f9866df875a08083c77a79b63202a5f049fe4130040bc22b35d75159bedf7b96"
     },
     {
       "id": "b3-sync-ingress-no-alias",
@@ -567,54 +483,6 @@
       "native_sha256": "5bd38f47062d79e9812ef90c509d6ec1f94f06556cc174291f155e7675bf946f"
     },
     {
-      "id": "b3-sync-h276-caught-read-then-write",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "sync",
-        "h276-caught-read-then-write"
-      ],
-      "reference_sha256": "92c70697910b1b4b15dc34afe6748e6db135b18785b634cdd9de027e35c68a7f",
-      "native_sha256": "d562deb6ba156f1bb6237186c55c9aaefd21277c7eb1aa96b3ceb1535ff79a47"
-    },
-    {
-      "id": "b3-sync-h276-caught-read-then-return",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "sync",
-        "h276-caught-read-then-return"
-      ],
-      "reference_sha256": "00988112b1050ec351b935d194750b6a54899a5753069cb59dcde9be03e893ac",
-      "native_sha256": "38269716afa54e9d81fe57005a3d149d3b5429b739aa2e8a57f9da5cf3476553"
-    },
-    {
-      "id": "b3-sync-late-read-discard",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "sync",
-        "late-read-discard"
-      ],
-      "reference_sha256": "b3e07b58a6635229a1ac29ae1df09f5f3649fa8fd55f6760e0b68e6d9868e388",
-      "native_sha256": "1c4463d8eea76a65841fc65529b2e0da4531cfa26f386bbeb7052cf4c0fb2614"
-    },
-    {
-      "id": "b3-sync-failure-rejects-queued",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "sync",
-        "failure-rejects-queued"
-      ],
-      "reference_sha256": "2deccf3ca324c59ccdcd96445d5d6c5d33b98b0ec6d70c4da1a3b13daf5a9042",
-      "native_sha256": "92245ddeacedf2aa169951e2ed63603c70daaf6656142016b30837ee4c1916fc"
-    },
-    {
       "id": "b3-sync-commit-before-adopt-publish",
       "owner": "DE27/DE28/DE45",
       "bridge": "U18",
@@ -636,7 +504,7 @@
         "h328-internal-listener-poisons"
       ],
       "reference_sha256": "24cd0300afc6046c3178bdcade30812ab89166d8c5d38afab2a9673e3f68a358",
-      "native_sha256": "5a358babe34cfeb23af5f5382bb255124140569555f9f05e55f53b2eed824e7d"
+      "native_sha256": "3f75288c205141a65437f88378ab1996166e0a5d3167d44e8d26eac3ad8264a8"
     },
     {
       "id": "b3-sync-d632-admitted-before-close",
@@ -661,18 +529,6 @@
       ],
       "reference_sha256": "39459ea3d9c3311faab514a53b45d794d54f411c22a1e952885ad595241cc5de",
       "native_sha256": "e807683c92b9ce9df26e3bb7308cdd822d46ca7b5c4b6db8279b8cbed1e87ac4"
-    },
-    {
-      "id": "b3-sync-fail-under-held-line",
-      "owner": "R15-4",
-      "bridge": "U34",
-      "reason": "Pi reports a failed Storage call as storage_failed; native still reports session_failed",
-      "path": [
-        "sync",
-        "fail-under-held-line"
-      ],
-      "reference_sha256": "897e1d1a3b1c751bc469ed7c07d53193833d72ce25659a7d4b1a1b952ec0c0c3",
-      "native_sha256": "d3dd2b0013746c12a61b8330882c58f51e03fb8cb3e88ae9faaa718cd9f23350"
     }
   ]
 }

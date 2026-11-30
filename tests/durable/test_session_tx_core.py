@@ -33,7 +33,11 @@ from pipy_harness.native.durable.codec import JsonValueError, OwnedJson
 from pipy_harness.native.durable.documents import define_doc
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.records import OMITTED, RecordError
-from pipy_harness.native.durable.session import SessionFailed, SessionLifecycle
+from pipy_harness.native.durable.session import (
+    SessionFailed,
+    SessionLifecycle,
+    SessionReport,
+)
 from pipy_harness.native.durable.storage import (
     ConversationQuery,
     DocumentAddress,
@@ -200,16 +204,13 @@ class Rig:
         self.T = T
         self.inner: Any = MemoryStorage()
         self.store = Store(self.inner)
-        self.reports: list[tuple[BaseException, str]] = []
-        self.owner = SessionLifecycle(self.store, self._report)
+        self.reports: list[SessionReport] = []
+        self.owner = SessionLifecycle(self.store, self.reports.append)
         self.cache = T._DocumentCache()
         self.clock = 1000.0
         self.publications: list[Publication] = []
         self.workers: list[Worker] = []
         self.inits: dict[str, int] = {}
-
-    def _report(self, error: BaseException, info: str) -> None:
-        self.reports.append((error, info))
 
     def now(self) -> float:
         return self.clock

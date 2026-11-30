@@ -316,16 +316,16 @@ class Rig:
         self.inner: Any = seeded()
         self.state = self.inner._state
         self.store = Controlled(self.inner)
-        self.reports: list[tuple[BaseException, str, str]] = []
+        self.reports: list[tuple[real_session.SessionReport, str]] = []
         self.report_hook: Callable[[BaseException], None] | None = None
         self.owner = S.SessionLifecycle(self.store, reporter or self._report)
         self.guard = self.owner.storage
         self.workers: list[Worker] = []
 
-    def _report(self, error: BaseException, info: str) -> None:
-        self.reports.append((error, info, threading.current_thread().name))
+    def _report(self, report: real_session.SessionReport) -> None:
+        self.reports.append((report, threading.current_thread().name))
         if self.report_hook is not None:
-            self.report_hook(error)
+            self.report_hook(report.error)
 
     def witness(self) -> WitnessCondition:
         condition = WitnessCondition()
@@ -339,7 +339,7 @@ class Rig:
         return worker
 
     def reported(self) -> list[BaseException]:
-        return [error for error, _, _ in self.reports]
+        return [report.error for report, _ in self.reports]
 
     def __enter__(self) -> Rig:
         return self
@@ -1018,8 +1018,9 @@ def _reporter(S: types.ModuleType) -> None:
         assert seen[0] == (True, True, None)
         assert type(seen[1]) is S.SessionFailed and seen[1].cause is error
         assert seen[2] == S.SessionEnd("failed", error)
-        assert rig.reports[0][2] == "de02b1a-failing" and len(rig.reports) == 1
-        assert rig.reports[0][1] == "session_failed"
+        [(report, thread)] = rig.reports
+        assert thread == "de02b1a-failing"
+        assert report.kind == "storage_failed" and report.error is error
         assert rig.store.count("close") == 1
 
 

@@ -336,9 +336,7 @@ async def native_case(row: Any, inner: Any, path: Path, backend: str) -> Any:  #
     sentinel = ValueError("second policy")
 
     def make_session() -> Session:
-        session = Session(
-            storage, now=lambda: 1000, reporter=lambda *args: reports.append(args)
-        )
+        session = Session(storage, now=lambda: 1000, reporter=reports.append)
 
         def published(publication: Any) -> None:
             publications.append(publication)

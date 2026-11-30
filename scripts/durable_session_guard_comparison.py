@@ -165,7 +165,6 @@ STEPS = {
 }
 OUTCOME_STEPS = {"call", "probe", "settle", "fail", "raw_read"}
 FACADES = {"default", "cancellable", "cancelled"}
-REPORT_TYPE = real_session.SESSION_FAILED_REPORT
 UNDEFINED = ["undefined"]
 WAIT = 5.0
 """Bound for every native wait/join; negative-control tests may lower it."""
@@ -950,13 +949,13 @@ class _Run:
             "message": str(error),
         }
 
-    def report(self, error: BaseException, kind: str) -> None:
+    def report(self, report: real_session.SessionReport) -> None:
         visible = self.owner.failure is not None
         self.backend.log(
             {
                 "e": "report",
-                "error": self.ref(error),
-                "type": kind,
+                "error": self.ref(report.error),
+                "type": report.kind,
                 "failure_visible": visible,
             }
         )
@@ -1245,7 +1244,7 @@ def _report(error: str) -> Any:
     return {
         "e": "report",
         "error": SCRIPTED[error],
-        "type": REPORT_TYPE,
+        "type": "storage_failed",
         "failure_visible": True,
     }
 

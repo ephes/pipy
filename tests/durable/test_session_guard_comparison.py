@@ -92,6 +92,7 @@ def test_native_recipe_is_complete_meaningful_and_deterministic_20x():
     ):
         reports = [e for e in r[name]["effects"] if e["e"] == "report"]
         assert len(reports) == 1 and reports[0]["failure_visible"] is True, name
+        assert reports[0]["type"] == "storage_failed", name
         assert r[name]["end"]["reason"] == "failed", name
     late = r["pi132-late-read-success"]
     assert step(m, late, "settle", "h1")["outcome"]["error"] == failed("E1")
@@ -402,20 +403,8 @@ def test_closed_guard_manifest_fails_before_runtime_or_output(
     assert not (tmp_path / "output").exists()
 
 
-def test_release_15_declarations_pin_the_current_native_scenarios():
-    # Each declared b1b divergence names its native scenario exactly as the native
-    # recipe projects it now, so native drift fails here before any Pi run.
-    m = module()
-    raw, _ = m.native(m.load(m.INPUT))
-    native = {s["id"]: s for s in m.projection(raw)["scenarios"]}
-    rows = m.declared()
-    assert len(rows) == 15
-    # R15-3 removed its two guard-only commit divergences; what remains is U34.
-    assert {row["owner"] for row in rows} == {"R15-4"}
-    for row in rows:
-        (scenario,) = row["path"]
-        digest = m.o.contract.declared_digest(native[scenario])
-        assert digest == row["native_sha256"], row["id"]
+def test_guard_matches_pi_without_declared_divergences():
+    assert module().declared() == ()
 
 
 def test_current_guard_manifest_is_closed_and_cascades():
@@ -445,10 +434,23 @@ def test_run_controller_classifies_and_attests_0_1_2_without_host_node(
 ):
     # Unit-only bootstrap/child replacements, NOT an actual pinned execution.
     m = module()
-    if mutation != "stale-declared":
-        # The unit reference is the native trace, which no 1.5 declaration
-        # describes; "stale-declared" keeps them and must be refused.
-        monkeypatch.setattr(m, "declared", lambda: ())
+    if mutation == "stale-declared":
+        # A resolved divergence must still be rejected if it is reintroduced.
+        fixture = m.load(m.DIVERGENCES)
+        fixture["divergences"].append(
+            {
+                "id": "b1b-stale",
+                "owner": "R15-4",
+                "bridge": "U34",
+                "reason": "obsolete report kind",
+                "path": ["reentrant-report"],
+                "reference_sha256": "1" * 64,
+                "native_sha256": "2" * 64,
+            }
+        )
+        path = tmp_path / "divergences.json"
+        m.dump(path, fixture)
+        monkeypatch.setattr(m, "DIVERGENCES", path)
     parent = tmp_path / "parent"
     attestations = _unit_bootstrap(m, monkeypatch, parent)
     original = m.native

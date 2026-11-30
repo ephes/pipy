@@ -78,17 +78,12 @@ acceptance and 31 phases.
   row, and the SHA256 of the exact value each side shows. A declaration masks
   only that exact pair, and a passing run requires every declaration to match,
   so a declaration has to go when its owner lands.
-  - `session-guard-b1b-v1`: 15 scenarios where Pi reports `storage_failed`
-    (R15-4, U34). R15-3 removed the 2 where Pi leaves a guard-only commit
-    failure to the writer (U07), and `pi192-failed-then-close-failure` now
-    differs only in the report kind.
-  - `session-commit-b3-v1`: 56 scenario/mode pairs where Pi serves records from
-    its Session cache (DE27/DE28/DE45, U18), reports `storage_failed`
-    (R15-4, U34) or fails the Session for a throwing own observer only after
-    the host observers (R15-4, U16). Since R15-3, native publishes a commit
-    Storage stored before its call rejected (U08), so the two
-    `after-ack-applied` pairs differ only in the report kind and the cache
-    reads.
+  - `session-guard-b1b-v1` matches Pi across all scenarios. The 15 former
+    report-kind differences closed with the tagged Session reporter (U34).
+  - `session-commit-b3-v1` has 44 declared scenario/mode pairs. In 42, Pi
+    serves records from its Session cache (DE27/DE28/DE45, U18). In the
+    other two, Pi delivers a stored commit to host observers before an own
+    observer's error fails the Session (R15-4, U16).
   - `session-documents-a-v1`: two Storage read counts that the cache lowers
     (U18).
   - `canonical-checkpoint-b-v1`: three result leaves that keep the negative
@@ -1099,10 +1094,9 @@ but returns the backend's result or error unjudged, and the Session writer
 fails the Session (see [batch commit](#batch-storage-commit-r15-3)). A Session
 that a guard-only commit failure leaves open ends `open` on both sides; the
 native driver records it at once, because nothing is pending, where the Node
-driver waits two seconds. `tests/fixtures/durable/session-guard-v1.divergences.json`
-declares the 15 scenarios that differ only in the report kind (see the
-[dispositions](#release-15-dispositions-r15-1b)), and `reentrant-report`
-reaches the report through a fatal read. The `commit-exempt` mutant is
+driver waits two seconds. Both callbacks now expose the same failure kind. The
+`reentrant-report` scenario injects a fatal read and witnesses the failure
+from inside the callback. All guard scenarios compare directly against Pi. The `commit-exempt` mutant is
 withdrawn and `commit-guard-fatal` is its successor. The b1a private mutant
 `first-cause-only` no longer shows in this paired recipe, because no b1b
 scenario latches a failure after a first one any more; the b1a guard tests
@@ -1261,10 +1255,9 @@ close predicate and close-listener order in both), leave the Python-only ones
 equal and fail closed (exit2) for a close run on the event loop.
 
 **Release 1.5.** `tests/fixtures/durable/session-commit-v1.divergences.json`
-declares 56 scenario/mode pairs whose native result has not caught up with the
-Session cache, the `storage_failed` report, durable stored commits or the
-observer order (see the [dispositions](#release-15-dispositions-r15-1b)); the
-trace schema accepts the `storage_failed` report.
+declares the 44 scenario/mode pairs with cache-read or observer-order
+differences. Both traces record the callback's report kind in the existing
+`type` field. See the [dispositions](#release-15-dispositions-r15-1b).
 
 `session-commit-v1.manifest.json` closes the b1b inventory plus `tx.py`,
 `session_core.py`, their native test files, this script, the driver, the input

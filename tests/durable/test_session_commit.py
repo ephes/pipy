@@ -382,9 +382,9 @@ class Rig:
         self.M = M
         self.inner = MemoryStorage()
         self.store = Store(self.inner)
-        self.reports: list[tuple[BaseException, str]] = []
+        self.reports: list[real_session.SessionReport] = []
         self.log: list[str] = []
-        self.on_report: Callable[[BaseException, str], None] | None = None
+        self.on_report: real_session.Reporter | None = None
         self.session: Any = M.core.Session(
             self.store, reporter=self._report, now=lambda: 1000.0
         )
@@ -394,11 +394,11 @@ class Rig:
         self.events: list[threading.Event] = []
         self.inits: dict[str, int] = {}
 
-    def _report(self, error: BaseException, info: str) -> None:
-        self.reports.append((error, info))
+    def _report(self, report: real_session.SessionReport) -> None:
+        self.reports.append(report)
         self.log.append("report")
         if self.on_report is not None:
-            self.on_report(error, info)
+            self.on_report(report)
 
     @property
     def owner(self) -> Any:
@@ -1483,7 +1483,7 @@ def _ack_cut(after: bool, request: bool = False) -> Callable[[Mods, Mode], None]
                     await mode.commit(rig, partial(note, conv=conv))
                 end = await mode.closed(rig)
                 assert end.reason == "failed" and end.error is error
-                assert rig.reports == [(error, "session_failed")]
+                assert rig.reports == [M.session.SessionReport("storage_failed", error)]
 
             mode.run(body)
 
@@ -1519,7 +1519,7 @@ def _adopt_failure(M: Mods, mode: Mode) -> None:
             assert len(rig.publications) == published
             end = await mode.closed(rig)
             assert end.reason == "failed" and end.error is bug
-            assert rig.reports == [(bug, "session_failed")]
+            assert rig.reports == [M.session.SessionReport("storage_failed", bug)]
 
         mode.run(body)
 
@@ -1575,7 +1575,7 @@ def _h328(M: Mods, mode: Mode) -> None:
             assert seen == ["host"]  # the rest of the publication is delivered
             end = await mode.closed(rig)
             assert end.reason == "failed" and end.error is bug
-            assert rig.reports == [(bug, "session_failed")]
+            assert rig.reports == [M.session.SessionReport("storage_failed", bug)]
 
         mode.run(body)
 
@@ -1604,8 +1604,8 @@ def _h466(M: Mods, mode: Mode) -> None:
             await mode.close(rig)
             assert seen == ["commit", "close"]
             assert rig.reports == [
-                (commit_error, "listener_error"),
-                (close_error, "listener_error"),
+                M.session.SessionReport("listener_error", commit_error),
+                M.session.SessionReport("listener_error", close_error),
             ]
             assert rig.session.end.reason == "closed"
 
@@ -1631,7 +1631,7 @@ def _h431(M: Mods, mode: Mode) -> None:
             await rig.session.aclose()
             await auntil(lambda: len(rig.reports) == 3, "three reports")
             messages = sorted(
-                (type(e).__name__, str(e), info) for e, info in rig.reports
+                (type(r.error).__name__, str(r.error), r.kind) for r in rig.reports
             )
             assert messages == [
                 ("RuntimeError", "async listener", "listener_error"),
@@ -1745,7 +1745,7 @@ def _reentry_listener(M: Mods, mode: Mode) -> None:
                 lambda publication: rig.session.request_close()
             )
             await mode.commit(rig, partial(note, conv=conv))
-            assert [type(e) for e, _ in rig.reports] == [reentrant, reentrant]
+            assert [type(r.error) for r in rig.reports] == [reentrant, reentrant]
             assert closes == ["close"]
             end = await mode.closed(rig)
             assert end.reason == "closed"
@@ -2481,8 +2481,8 @@ def _nested_close(M: Mods, mode: Mode) -> None:
 
             run_async(body)
             expected = [reentrant]
-        assert [type(error) for error, _ in rig.reports] == expected
-        assert {info for _, info in rig.reports} <= {"listener_error"}
+        assert [type(r.error) for r in rig.reports] == expected
+        assert {r.kind for r in rig.reports} <= {"listener_error"}
         assert session.end.reason == "closed" and rig.store.count("close") == 1
 
 
@@ -2491,8 +2491,8 @@ class Stop(BaseException):
 
 
 def _reporter_stop(rig: Rig, broken: RuntimeError) -> None:
-    def on_report(error: BaseException, info: str) -> None:
-        if error is broken:
+    def on_report(report: real_session.SessionReport) -> None:
+        if report.error is broken:
             raise Stop
 
     rig.on_report = on_report
@@ -2541,7 +2541,7 @@ def _off_loop_reporter(M: Mods, cancel: bool) -> Callable[[Mods, Mode], None]:
             # Exactly once, and it is the reporter's process-control exception.
             assert [type(c["exception"]) for c in handled.contexts] == [Stop]
             assert rig.session.end == M.session.SessionEnd("failed", broken)
-            assert rig.reports == [(broken, "session_failed")]
+            assert rig.reports == [M.session.SessionReport("storage_failed", broken)]
 
     return run
 
@@ -2564,8 +2564,8 @@ def _closed_loop_outcome(failing_hook: bool) -> Callable[[Mods, Mode], None]:
             _reporter_stop(rig, broken)
             stop = Stop(marker)
 
-            def on_report(error: BaseException, info: str) -> None:
-                if error is broken:
+            def on_report(report: real_session.SessionReport) -> None:
+                if report.error is broken:
                     raise stop
 
             rig.on_report = on_report

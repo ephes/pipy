@@ -253,9 +253,10 @@ Python spellings of the first Session (DE02b2b), with no Pi analogue:
   never awaited; a returned coroutine is closed unstarted and handled as a
   `TypeError("Session listeners are synchronous")`, which for an internal
   listener fails the Session. A process-control exception from any listener fails the
-  Session and propagates. The reporter receives `(error, "session_failed")` or
-  `(error, "listener_error")`; reporter exceptions are contained. Listener
-  registries compare callables by identity only.
+  Session and propagates. The reporter receives one `SessionReport` with the
+  original exception in `error`. Its `kind` is `storage_failed` for the first
+  Session failure or `listener_error` for a contained listener error. Reporter
+  exceptions are contained. Listener registries compare callables by identity only.
 - Line hand-off and close. Leaving the line and granting the next ticket are
   one locked step whose waker owns the wake-up, so a new entrant never takes a
   queued ticket's turn or loses its wake-up. The line drains only after the

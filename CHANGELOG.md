@@ -698,6 +698,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (formerly `session_closed`), `failed` on observed Session failure, and
   `aborted` when acquisition is cancelled.
 
+- Durable Session reporters now receive one `SessionReport(kind, error)`.
+  The first failure seals the Session and reports the original exception once
+  with kind `storage_failed`. Host listener errors use `listener_error`.
+
 - Speed up local test gates without reducing the case inventory: collection
   resolves each test file once, and Scheduler race tests use real
   admission/barrier events. JSON-only task-runtime mutants reuse a

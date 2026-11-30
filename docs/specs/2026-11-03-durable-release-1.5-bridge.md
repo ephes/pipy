@@ -194,7 +194,7 @@ v1.5.0, and test names are files under `packages/durable/test/` without the
 
 | ID | Release 1.5 change | Upstream anchor | Class and owner | Effect on pipy |
 | --- | --- | --- | --- | --- |
-| U34 | `onReport(report)` takes one `Report` tagged by `kind` (was `type`) that carries the `error`. `session_failed` is now `storage_failed`, and `task_outdated` uses `task_too_old` or `migration_failed` instead of `incompatible_task`. The `pi.durable.report` telemetry keeps its `type` attribute. | CL Breaking; §10.1 | R: R15-4; A: DE39 | R15-4 reworks the delivered Session reporter, which emits `(error, "session_failed")`; the full report vocabulary is DE39. P40. |
+| U34 | `onReport(report)` takes one `Report` tagged by `kind` (was `type`) that carries the `error`. `session_failed` is now `storage_failed`, and `task_outdated` uses `task_too_old` or `migration_failed` instead of `incompatible_task`. The `pi.durable.report` telemetry keeps its `type` attribute. | CL Breaking; §10.1 | R: R15-4; A: DE39 | The Session reporter emits one tagged report with the original error. The full report vocabulary belongs to DE39. P40. |
 | U35 | `HostCallback` gains `telemetry`: a telemetry adapter that throws while a commit is published is reported as `host_error`, and the commit resolves; a throwing report metric or event is dropped. | CL Breaking, Fixed; §§4, 10.1 | A: DE39 | P40. |
 | U36 | `ReportFrom` in `runtime.report(error, from)` is tagged by `kind`. | CL Breaking; §5.1 | A: DE22, DE39 | No native task report API exists yet. P40. |
 | U37 | `TaskInspection.state` says `pending` (was `ready`). | CL Breaking; §2.2 | A: DE14b; R: R15-1 | The native inspection vocabulary has no `ready`; R15-1 adapts drivers that read Pi's word. P07. |
@@ -455,8 +455,10 @@ recorded details:
 
 ### R15-4: watch, report and observer shapes
 
-- The Session reporter emits a report tagged `storage_failed` that carries the
-  error, once and after the seal, as now.
+- Delivered for the Session reporter (U34). Its callback takes one
+  `SessionReport(kind, error)`. The first failure reports `storage_failed`
+  once after the seal, outside the owner lock, with the original exception.
+  A contained listener error uses the same callback with kind `listener_error`.
 - Rename the private Session-failing listener API first, then make the public
   commit observer `observe_commits(observer)` with `advance` and `end`,
   returning a detachable observation. `end` comes once: `failed` with "session

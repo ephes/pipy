@@ -56,14 +56,13 @@ suite and independent review run separately.
    store, workspace and model on active resume. **Risk:** an arbitrary kill
    during a live request is nondeterministic and may incur a second charge.
    Use the test's controlled cut for the demonstration.
-2. **Deliver the first R15-4 change, the failure report (60–90 min).**
-   Change the reporter and its consumers from the old argument pair to Pi's
-   tagged `storage_failed` report. Start in `native/durable/session.py`,
-   `tests/durable/test_session_storage_guard.py` and the session guard/commit
-   comparison scripts. **Accept** when an injected storage failure seals
-   the Session and reports its original error exactly once, the comparison
-   matches the pinned Pi report kind and unrelated differences remain visible.
-   **Risk:** a callback may re-enter close while the owner is reporting.
+2. **Delivered the first R15-4 change, the failure report.** The Session
+   reporter takes one `SessionReport(kind, error)`. The injected storage fault
+   in `tests/durable/test_session_storage_guard.py` seals the Session and
+   reports the original exception once, even when the callback re-enters
+   `close()`. The guard and commit comparisons match Pi 1.5's `storage_failed`
+   kind. The remaining commit differences cover cache reads and the observer
+   order in package 3. [Comparison details](durable-reference.md#release-15-dispositions-r15-1b)
 3. **Deliver a committed write to observers before reporting failure
    (60–90 min).** Use the existing Pi comparison for a write whose own
    observer throws. Change publication in `native/durable/session_core.py`
