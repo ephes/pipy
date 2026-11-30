@@ -102,6 +102,8 @@ are ready is two inputs with a retry of the first after the second arrived.
 On reopen, `tests/durable/test_event_projection.py` must show each outcome on
 its recorded run and a duplicate submission must create no second run.
 
+The [DE16 remainder slices](specs/2026-11-30-durable-de16-remainder-slices.md) identify which cancellation work can proceed while DE16e is parked and which DE17 fixtures can be prepared in parallel.
+
 The durable scheduler also needs the result transform (DE22) and must apply
 the tool budget at admission (DE25). DE26 supplies committed streaming.
 DE41 establishes one persistence authority for a migrated session. Then
