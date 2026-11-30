@@ -8,6 +8,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable scheduler callers can await a terminal task or an idle foreground
+  scope and cancel their own wait while the shared work continues.
+
 - Add a [headless CLI recovery exercise](docs/durable-headless.md#try-a-crash-after-one-tool-effect)
   that shows one interrupted tool effect and the counts after both resumes.
 

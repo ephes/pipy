@@ -82,7 +82,7 @@ import sys
 import threading
 import traceback
 from collections.abc import Awaitable, Callable, Coroutine, Generator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, Generic, Literal, Protocol, TypeVar, cast, final
@@ -413,6 +413,18 @@ def _retrieved(future: asyncio.Future[Any]) -> None:
 def _resolve_wake(future: asyncio.Future[None]) -> None:
     if not future.done():
         future.set_result(None)
+
+
+def _deliver_wait(
+    done: asyncio.Future[T], value: T | None, error: Exception | None
+) -> None:
+    if done.done():
+        return
+    if error is not None:
+        done.set_exception(error)
+    else:
+        assert value is not None
+        done.set_result(value)
 
 
 def _running_loop() -> asyncio.AbstractEventLoop | None:
@@ -1531,6 +1543,51 @@ class Session:
         return cast(T, value)
 
     # -- listeners and publication -----------------------------------------------
+
+    async def _wait_for_commit(self, read: Callable[[], T | None]) -> T:
+        """Sample on the line, then follow publications until the sample is ready.
+
+        A non-None sample belongs to that publication even if the next commit
+        changes it again. Only the delivery runs on the caller's event loop.
+        """
+        loop = asyncio.get_running_loop()
+        done: asyncio.Future[T] = loop.create_future()
+
+        def notify(value: T | None, error: Exception | None) -> None:
+            try:
+                loop.call_soon_threadsafe(_deliver_wait, done, value, error)
+            except RuntimeError:
+                if not loop.is_closed():
+                    raise
+
+        def follow(_publication: CommitPublication) -> Callable[[], None] | None:
+            try:
+                value = read()
+            except Exception as error:  # noqa: BLE001 - reject just this observation
+                return partial(notify, None, error)
+            return None if value is None else partial(notify, value, None)
+
+        def closing() -> None:
+            failure = self.failure
+            notify(
+                None,
+                SessionClosedError() if failure is None else SessionFailed(failure),
+            )
+
+        with ExitStack() as subscriptions:
+
+            def acquire() -> T | None:
+                value = read()
+                if value is None:
+                    subscriptions.callback(self._follow_commits(follow))
+                    subscriptions.callback(self.subscribe_close(closing))
+                return value
+
+            try:
+                value = await self.aread_on_line(acquire)
+                return value if value is not None else await done
+            finally:
+                done.cancel()
 
     def observe_commits(self, observer: CommitObserver) -> CommitObservation:
         """Observe each stored commit until detached or ended by the Session."""

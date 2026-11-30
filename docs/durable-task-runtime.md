@@ -379,3 +379,42 @@ uv run pytest tests/durable/test_ordinary_abort_active.py -k held_mark \
 The Pi batches are in `$package/held-mark-batches.json`. The two pytest case
 directories contain `held-mark-memory.json` and `held-mark-sqlite.json` with
 task publications, callback observations and the final stored records.
+
+## Cancelling one wait (DE16g)
+
+On an open scheduler, `await scheduler.await_task(id)` resumes dispatch and
+returns the immutable terminal `TaskRecord`. An unknown ID raises `ValueError`.
+`await scheduler.await_idle(conversation_id)` resumes dispatch and returns
+when the conversation's ordinary foreground subtree has no live tasks.
+Omit the ID to cover every ownerless conversation. Traversal follows task
+and conversation ownership through terminal ancestors and skips background subtrees.
+
+The wait reads the current committed state and attaches its listeners during
+one Session FIFO turn. A later commit delivers its result after host commit
+observers. Cancelling the asyncio task while it is queued removes the ticket.
+After attachment, cancellation removes both the commit and close listeners.
+A surviving caller continues to wait for the same run. DE18 will reuse the
+acquisition and cleanup rule for submission waits.
+
+| Witness | Pi durable 1.5.0 | Native Memory and SQLite |
+| --- | --- | --- |
+| One caller gives up | The caller's abort signal rejects with its supplied error. | `Task.cancel("stop waiting")` raises `CancelledError("stop waiting")` before or after attachment. Listener counts return to baseline. |
+| Shared run | One phase entry, no abort marks, survivor gets the completed record. Reopened MemoryStorage returns that record. | One phase entry, no abort marks, same completed record on immediate replay and after SQLite reopen. |
+
+For the raw traces, export tag `v1.5.0` (`f9a26365`) using the reference
+runner as in [DE16f](#invocation-gate-at-job-start-de16f). With `package` set
+to its `snapshot/packages/durable`, run from this repository:
+
+```sh
+cp scripts/durable_reference/waits/waits.config.mts "$package/"
+cp scripts/durable_reference/waits/cancel-one-wait.test.ts "$package/test/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config waits.config.mts \
+  --maxWorkers=1 test/cancel-one-wait.test.ts test/harness-ownership.test.ts:871 \
+  test/harness-lifecycle.test.ts:330)
+uv run pytest tests/durable/test_task_wait_cancellation.py --basetemp="$scratch/waits"
+```
+
+Pi writes `pi-wait-{task,idle}.json` beside its config. The original ownership
+test separately cancels a conversation abort after marking. The lifecycle
+test counts subscriptions during cancelled watch acquisition. Native writes
+`native-wait.json` in each parameterized case directory.

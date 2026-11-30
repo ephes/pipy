@@ -24,8 +24,14 @@ from .definition_generation import (
     publication_name,
 )
 from .documents import Doc, DocFamily, Token
-from .ordinary_ownership import _AsyncOwnedLive, _capture_async
-from .records import OMITTED, EntryRecord, TaskRecord, safe_integer
+from .ordinary_ownership import (
+    _AsyncOwnedLive,
+    _capture_async,
+    _Conversation,
+    _conversation,
+    ordinary_idle,
+)
+from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
 from .restart_policy import RestartPolicy
 from .session import SessionClosedError, SessionFailed
 from .session_core import AsyncTx, CommitPublication, Session, SyncTx, _observer_tasks
@@ -590,6 +596,7 @@ class TaskScheduler:
         self._definition_generation = generation
         self._migration_failures: dict[int, DefinitionBinding] = {}
         self._index: dict[int, TaskRecord] = {}
+        self._conversation_scopes: dict[int, _Conversation] = {}
         self._invocation: _Invocation | None = None
         self._stopped: set[int] = set()
         self._enabled = False
@@ -705,8 +712,12 @@ class TaskScheduler:
             # Commit observation installs replacements. Seed every unchanged row
             # on the line before publication; every value is already owned.
             captured = {r["id"]: TaskRecord(r) for r in rows}
+            scopes = {
+                r["id"]: _conversation(ConversationRecord(r)) for r in conversations
+            }
             with self._guard:
                 old, self._index = self._index, captured
+                self._conversation_scopes = scopes
             del old
             for row in rows:
                 if row["state"]["status"] == "running":
@@ -743,6 +754,34 @@ class TaskScheduler:
                 return
             self._enabled = True
         self._notify()
+
+    async def await_task(self, task_id: int) -> TaskRecord:
+        """Resume scheduling and wait for this task's committed terminal receipt."""
+        target = safe_integer(task_id)
+        self.resume()
+
+        def terminal() -> TaskRecord | None:
+            with self._guard:
+                record = self._index.get(target)
+            if record is None:
+                raise ValueError(f"Task {target} does not exist")
+            state = cast(Tree, record.to_tree()["state"])
+            return record if state["status"] == "terminal" else None
+
+        return await self._session._wait_for_commit(terminal)
+
+    async def await_idle(self, conversation_id: int | None = None) -> None:
+        """Resume and wait for ordinary foreground work in the requested scope."""
+        scope = None if conversation_id is None else safe_integer(conversation_id)
+        self.resume()
+
+        def idle() -> bool | None:
+            with self._guard:
+                records = tuple(self._index.values())
+                conversations = self._conversation_scopes.copy()
+            return True if ordinary_idle(records, conversations, scope) else None
+
+        await self._session._wait_for_commit(idle)
 
     async def apause(self) -> None:
         """Disable dispatch and await real reservation/invocation retirement.
@@ -1026,12 +1065,16 @@ class TaskScheduler:
 
     def _observe(self, publication: CommitPublication) -> Callable[[], None]:
         updates = []
+        scopes = {}
         retired = []
         for change in publication.changes:
             if type(change) is StorageWrite:
                 tree = change.to_tree()
                 if tree["type"] == "task":
                     updates.append(TaskRecord(tree["value"]))
+                elif tree["type"] == "conversation":
+                    conversation = ConversationRecord(tree["value"])
+                    scopes[conversation.id] = _conversation(conversation)
         terminal = {
             row.id
             for row in updates
@@ -1045,6 +1088,7 @@ class TaskScheduler:
             if _record(cast(Tree, row.to_tree()), "running", True)
         }
         with self._guard:
+            self._conversation_scopes.update(scopes)
             invocation = self._invocation
             signal = (
                 invocation

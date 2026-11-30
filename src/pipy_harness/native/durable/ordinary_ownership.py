@@ -274,7 +274,28 @@ def _has(
     children = _graph(tasks, conversations)
     if id not in tasks:
         raise ValueError("Unknown task")
-    pending = list(children.get(("task", id), ()))
+    return _live_below(tasks, children, [("task", id)])
+
+
+def ordinary_idle(
+    records: tuple[TaskRecord, ...],
+    conversations: Mapping[int, _Conversation],
+    conversation_id: int | None,
+) -> bool:
+    tasks = {row.id: _task(row) for row in records}
+    children = _graph(tasks, conversations)
+    roots: list[Node] = [
+        ("conversation", id)
+        for id, conv in conversations.items()
+        if (conv.owner is None if conversation_id is None else id == conversation_id)
+    ]
+    return not _live_below(tasks, children, roots)
+
+
+def _live_below(
+    tasks: Mapping[int, _Task], children: Mapping[Node, list[Node]], roots: list[Node]
+) -> bool:
+    pending = [child for root in roots for child in children.get(root, ())]
     while pending:
         node = pending.pop()
         if node[0] == "task":

@@ -25,7 +25,7 @@ Paths beginning with `native/` here are under `src/pipy_harness/`.
 
 DE16i covers close of a running POSIX bash command and one in-group grandchild.
 Host death can leave that grandchild able to write after another process
-acquires the SQLite lease. DE16f–h and P10 remain open on this base.
+acquires the SQLite lease. DE16h and P10 remain open.
 [Process evidence and Pi comparison](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 
 DE17 preparation has a [manual clock and pinned sleep programs](durable-sleep-retry.md).
@@ -102,6 +102,9 @@ DE16f fences invocation-bound transactions at FIFO grant after an ordinary
 leaf's abort mark publishes. Memory and SQLite exercise the held-mark race.
 The Pi 1.5.0 comparison records the D1 schedule difference. DE18 owns the
 handle-submit replay. [Transaction gate and traces](durable-task-runtime.md#invocation-gate-at-job-start-de16f)
+
+DE16g adds cancellable task-terminal and ordinary-idle waits. The surviving caller
+gets the stored receipt. [Wait semantics and Pi traces](durable-task-runtime.md#cancelling-one-wait-de16g)
 
 ### From the bridge to an interactive session
 
