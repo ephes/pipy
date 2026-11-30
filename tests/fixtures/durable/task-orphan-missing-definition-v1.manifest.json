@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "a4de0a1c2af42830ef6f073d7942b2fd11c3ea2d674a1bbcbd94db8a096c9fae"
+    "definition_publication": "8cf1e8fe89d9a0ea5c4c7a52b3735c95fb1719daac2201b3c1d5402ea5ef6e04"
   },
   "closure": {
     "CHANGELOG.md": "db39edb79cdada178e4d20791fda3fc5d7ec64c93f018367189abaa1de415295",
@@ -622,7 +622,7 @@
     "tests/durable/test_product_faults.py": "3fe7673e7534971e6e160cee7c7ec2f28454afe2ed6d679a251b3c90b516a424",
     "tests/durable/test_product_fences.py": "a83e77f0d7fcb95783371a901a594abf751cea5a2e21159e071a19dbbd037473",
     "tests/durable/test_product_lifecycle.py": "ae91f7cd9832916ce7cfc1d056fe6e27548109c12c4cf250f5e80e1dae8130e3",
-    "tests/durable/test_product_process.py": "58b0d1c95bb2d63c1f0ad18a1f3cf9e1560506ee16177c4bdd8f4e9a7daac407",
+    "tests/durable/test_product_process.py": "7ca9e77335c59e0e8380936383636f988d32ea5e5f231d4d0c9a47c14adbad8d",
     "tests/durable/test_product_profiles.py": "6a93a48f1d745a127a093d710b0efc01edc994ce23d825ef1465ef9bffd1d83a",
     "tests/durable/test_product_session.py": "acf9ef20acff69f8251d7b1d157504548ad104feef45f6b355c4aa323fabf738",
     "tests/durable/test_product_values.py": "7b13d4759837288e3fb2035ab10a0c4af2b1b6fd10d2b0d25e85816574c8a144",

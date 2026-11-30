@@ -370,29 +370,37 @@ def _kernel_start_clock():
 
 
 def _witness_launch(patch, report):
-    # Observe the inputs to the launch record and independently query the actual
-    # shell before _stream_output can reap it (even for a fast background call).
     ns = time_ns()
     patch.setattr(bash_guard, "time_ns", lambda: ns)
     launch = bash._launch_shell
 
     def observed(shell, command, cwd, invocation, guard):
+        # An exited but unreaped shell can already be invisible to getpgid on
+        # Darwin. Stop it before the fixture command until its identity is read.
         before = _kernel_start_clock()
-        proc = launch(shell, command, cwd, invocation, guard)
-        start = bash_guard._process_start(proc.pid)
-        assert before <= start <= _kernel_start_clock()
-        date = datetime.fromtimestamp(ns // 10**9, timezone.utc).strftime(
-            "%Y-%m-%dT%H:%M:%S"
-        )
-        report(
-            dict(
-                invocation=invocation,
-                launched=f"{date}.{ns % 10**9:09d}Z",
-                shell_pid=proc.pid,
-                pgid=os.getpgid(proc.pid),
-                shell_start=start,
+        proc = launch(shell, 'kill -STOP "$$"\n' + command, cwd, invocation, guard)
+        _, status = os.waitpid(proc.pid, os.WUNTRACED)
+        assert os.WIFSTOPPED(status) and os.WSTOPSIG(status) == signal.SIGSTOP
+        try:
+            start = bash_guard._process_start(proc.pid)
+            assert before <= start <= _kernel_start_clock()
+            date = datetime.fromtimestamp(ns // 10**9, timezone.utc).strftime(
+                "%Y-%m-%dT%H:%M:%S"
             )
-        )
+            report(
+                dict(
+                    invocation=invocation,
+                    launched=f"{date}.{ns % 10**9:09d}Z",
+                    shell_pid=proc.pid,
+                    pgid=os.getpgid(proc.pid),
+                    shell_start=start,
+                )
+            )
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        os.kill(proc.pid, signal.SIGCONT)
         return proc
 
     patch.setattr(bash, "_launch_shell", observed)
@@ -520,6 +528,8 @@ async def main():
     await product.submit("input")
     result = await product.resume()
     assert result.status == "terminal"
+    tool = result.completed.messages[2].decode()
+    assert not tool.is_error, tool.content.value
     say("call-completed")
     assert command() == "exit"
 asyncio.run(main())
