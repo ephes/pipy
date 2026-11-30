@@ -166,7 +166,7 @@ v1.5.0, and test names are files under `packages/durable/test/` without the
 | U13 | Group commit: storage overlaps the line, later jobs wait at the keys of unpublished commits, scheduler decisions rerun after such a wait, and at most 256 admitted jobs wait for their outcome. | CL Changed; §§1 invariant 7, 4, 5.4; `group-commit.md`; `session-group-commit`, `harness-group-commit` | V: D1 | The line stays held through storage; revisited at DE45. P01, P43. |
 | U14 | Cancellation is checked when a job starts, which can be earlier than before: an invocation-bound submit queued behind an abort mark that is not stored yet lands, and the abort's cascade then aborts its run. | CL Changed; §4; `harness-ownership` line 1068 | V: D1; A: DE16 | DE16 pins the line-held outcome described under D1. P10. |
 | U15 | A stored commit is published after its storage call settled, in line order, the commits of one call a macrotask apart. The Session's own observers run at publication, `observeCommits()` observers one microtask later and before the waits the commit resolves; the abort signal of a newly marked task fires after the commit observers instead of before them; `onWake` runs in a microtask after the commit that changed it was adopted. | CL Changed; §§4, 5.6 | R: R15-4; A: DE17 | R15-4 orders the delivered publication (DE02b, DE09, DE16c signalling) as own observers, then host commit observers, then wait continuations and abort signals. `onWake` timing belongs to DE17. P10, P28, P08. |
-| U16 | A throwing Durable commit observer fails the Session only after the other observers and the host listeners got the commit, and the commit still stands. When Storage also rejects that commit after adopting it, the storage error fails the Session and the observer's error is reported as `listener_error`. | CL Changed; §§4, 10.1 | R: R15-4 | The delivered Session fails at the internal listener's throw, before host listeners run. P01. |
+| U16 | A throwing Durable commit observer fails the Session only after the other observers and the host listeners got the commit, and the commit still stands. When Storage also rejects that commit after adopting it, the storage error fails the Session and the observer's error is reported as `listener_error`. | CL Changed; §§4, 10.1 | R: R15-4 | Delivered. Both native modes publish to the host before the first own observer error fails the Session. A rejected storage call takes precedence. P01. |
 | U17 | A wait whose commit is still being stored when the Harness closes ends with the closed error; the commit is still stored and published before close completes. Close drains every pending and in-flight call and stores held changes through the writer. | CL Changed; §4; `group-commit.md` §2 | A: DE16 | Applies under D1 too; DE16 close and admitted-commit ordering. P10. |
 | U18 | A normal agent run makes no storage reads: the Session caches recent records, conversation tails and live task documents, and the scheduler keeps a running conversation's context range. Read results are frozen objects shared with these caches. | CL Changed; §4; `session-cached-storage`, `session-conversation-tails`, `harness-context-range` | A: DE27, DE28, DE45 | Performance budgets of P29 and P43. Native reads already return detached owned values, so the frozen-object rule needs no Python change. |
 | U19 | The scheduler's per-commit work no longer grows with the number of conversations (indexed idleness checks, expiry-ordered context ranges, earliest-sleep wake). | CL Changed; `harness-idle-scopes` | A: DE27, DE28, DE45 | Performance budgets of P29 and P43. |
@@ -331,12 +331,12 @@ every phase:
   pass. Withdrawn with successor
   R15-3: the guard mutant `commit-exempt`, since 1.5 does not report a
   guard-only commit failure. Native tests keep the withdrawn behavior.
-- Declared divergences, each pinned to the exact value on both sides and failing
+- Original R15-1b declarations, each pinned to the exact value on both sides and failing
   the run once it no longer matches: `session-guard-b1b-v1` (R15-4 for U34,
   R15-3 for U07 and U08), `session-commit-b3-v1` (DE27/DE28/DE45 for U18, R15-4
   for U34 and U16, R15-3 for U08), `session-documents-a-v1` and
   `canonical-checkpoint-b-v1` (U18), `generation-b-v1` (DE25, U46) and
-  `headless-cli-v1` (DE17, U04). Each is an open item of its owner.
+  `headless-cli-v1` (DE17, U04). See the [current dispositions](../durable-reference.md#release-15-dispositions-r15-1b) for closures since R15-1b.
 
 ### R15-2: restart-limit endings instead of parking and retry
 
@@ -467,8 +467,9 @@ recorded details:
   returns a failing awaitable, is reported, detached and ended
   `listener_error`.
 - Publication order: own observers, then host commit observers, then wait
-  continuations and abort signals. An own observer's error fails the Session
-  only after the host observers got the commit, and the commit stands.
+  continuations and abort signals. Delivered for U16. An own observer's error fails the Session
+  after the host observers receive the stored commit. A storage error after a
+  receipt takes precedence and the own observer error is reported separately.
 - Tag document changes in publications (`change` or `retire`) and the Session
   end (`closed` or `failed`).
 - **Delivered for the completed projection.** A healthy Session close gives

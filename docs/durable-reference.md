@@ -80,10 +80,10 @@ acceptance and 31 phases.
   so a declaration has to go when its owner lands.
   - `session-guard-b1b-v1` matches Pi across all scenarios. The 15 former
     report-kind differences closed with the tagged Session reporter (U34).
-  - `session-commit-b3-v1` has 44 declared scenario/mode pairs. In 42, Pi
-    serves records from its Session cache (DE27/DE28/DE45, U18). In the
-    other two, Pi delivers a stored commit to host observers before an own
-    observer's error fails the Session (R15-4, U16).
+  - `session-commit-b3-v1` has 42 declared scenario/mode pairs where Pi
+    serves records from its Session cache (DE27/DE28/DE45, U18). Both native
+    modes deliver the same stored commit once to the host before an own
+    observer's error closes the Session, matching Pi (U16).
   - `session-documents-a-v1`: two Storage read counts that the cache lowers
     (U18).
   - `canonical-checkpoint-b-v1`: three result leaves that keep the negative
@@ -1144,9 +1144,10 @@ received before its call raised is durable: it is adopted and published, its
 waits resolve, and then the Session fails with the call's error, which the
 commit raises (U08). Should its adoption or the backend's publication scope
 fail as well, the Session still fails with the call's error and the commit
-raises its own error, as Pi's writer settles such a part. An own observer that
-fails during that publication still fails the Session with its own error; the
-observer order and its failure are R15-4's (U16). A refusal, a raise without a receipt, or a result without
+raises its own error, as Pi's writer settles such a part. An own observer's error fails
+the Session after the host observers receive the commit. If Storage also
+raised after the receipt, the observer error is reported as `listener_error`
+and the storage error fails the Session (U16). A refusal, a raise without a receipt, or a result without
 the batch's receipt (`RuntimeError("Storage committed without adopting the
 batch")`) fails the Session and publishes nothing. A backend may provide the
 optional `publishing(publish)` scope; the Session then runs the adoption and
@@ -1235,14 +1236,14 @@ hooks and SQLite.
 (Node against both native modes), 1 for a schema-valid mismatch and2 for invalid
 evidence or a failed prerequisite (`compare` of two native traces of different
 modes is invalid); only `run` writes `result.json` (plus `mismatch-report.json`
-on1). The native recipes run in a bounded child with a 240s deadline. Twenty-four
+on1). The native recipes run in a bounded child with a 240s deadline. Twenty-five
 schema-valid trace mutants (queued cancel running the callback, cancellation
 rolling back a running or admitted commit, FIFO reorder, read-after-write
 allowed, unchecked final owners, reused IDs, a late initializer, a live escaped
 draft, pending operations committed, the callback error lost, a caught read
 committing, a late read leaking, before-ack applied, after-ack adopted,
 publication before the commit returns or on failure, internal listener errors
-reported only or rejecting the commit, host listeners skipping the rest, close
+reported only, rejecting the commit or skipping the host, host listeners skipping the rest, close
 before admitted work, admission after close, close listeners after the report,
 the guard sealed early) each need, in every `run` and whatever the native
 outcome, positive0 (the observed trace against itself) and negative1 (against the
@@ -1255,8 +1256,7 @@ close predicate and close-listener order in both), leave the Python-only ones
 equal and fail closed (exit2) for a close run on the event loop.
 
 **Release 1.5.** `tests/fixtures/durable/session-commit-v1.divergences.json`
-declares the 44 scenario/mode pairs with cache-read or observer-order
-differences. Both traces record the callback's report kind in the existing
+declares the 42 scenario/mode pairs with cache-read differences. Both traces record the callback's report kind in the existing
 `type` field. See the [dispositions](#release-15-dispositions-r15-1b).
 
 `session-commit-v1.manifest.json` closes the b1b inventory plus `tx.py`,

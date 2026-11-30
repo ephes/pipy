@@ -2846,10 +2846,8 @@ MUTANTS: dict[str, dict[str, list[tuple[str, str]]]] = {
     "internal-host-routing": {
         "core": [
             (
-                "            self._contained(partial(listener, publication), self._owner.fail)\n",
-                "            self._contained(\n"
-                "                partial(listener, publication), self._listener_error\n"
-                "            )\n",
+                "            self._owner.fail(listener_error)\n",
+                "            self._listener_error(listener_error)\n",
             )
         ]
     },

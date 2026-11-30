@@ -63,8 +63,8 @@ def test_release_15_declarations_pin_the_current_native_scenarios(traces):
     # recipe projects it now, so native drift fails here before any Pi run.
     m = module()
     rows = m.declared()
-    assert len(rows) == 44
-    assert {row["bridge"] for row in rows} == {"U16", "U18"}
+    assert len(rows) == 42
+    assert {row["bridge"] for row in rows} == {"U18"}
     for row in rows:
         mode, scenario = row["path"]
         projected = {s["id"]: s for s in m.projection(traces[mode], mode)["scenarios"]}
@@ -91,8 +91,22 @@ def test_native_recipe_is_complete_meaningful_and_deterministic(traces):
         s for s in r["d405-assembly-rollback"]["steps"] if s["op"] == "identity"
     ]
     assert [s["outcome"]["value"] for s in identities] == [["bool", True]] * 2
-    poisoned = [e["e"] for e in r["h328-internal-listener-poisons"]["effects"]][6:10]
-    assert poisoned == ["publish", "close-listener", "report", "publish"]
+    for trace in traces.values():
+        poisoned = rows(trace)["h328-internal-listener-poisons"]
+        events = [
+            e
+            for e in poisoned["effects"]
+            if e["e"] in {"publish", "close-listener", "report"}
+        ]
+        assert [(e["e"], e.get("listener")) for e in events] == [
+            ("publish", "L1"),
+            ("publish", "L2"),
+            ("close-listener", "L3"),
+            ("report", None),
+        ]
+        assert events[0]["seq"] == events[1]["seq"]
+        assert events[0]["changes"] == events[1]["changes"]
+        assert events[-1]["type"] == "storage_failed"
     window = [
         s for s in r["busy-line-guard-window"]["steps"] if s["op"] == "guard_read"
     ]

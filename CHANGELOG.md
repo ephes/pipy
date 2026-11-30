@@ -856,6 +856,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   store. A hard-killed host can still leave a running grandchild.
   [Process cleanup and recovery](docs/durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 
+- A stored durable commit reaches host observers before an internal observer's
+  error fails the Session. If Storage also raises after storing the batch,
+  the Session reports the observer error separately and fails with the storage error.
+
 - Keep durable `resume()` errors within the public SDK boundary when explicit
   close races an inspection read. Original and coalesced waiters receive the
   fixed `DurableProductError("closed")`, while admitted work and cleanup retain

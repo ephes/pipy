@@ -1667,6 +1667,6 @@ fails (U08). An optional `publishing` scope runs the publication when a backend
 has one. R15-3 is complete.
 
 R15-4 has delivered the tagged Session failure report (U34). The guard now
-matches Pi 1.5 across its full comparison. The next slice is delivery to host
-commit observers when an own observer throws (U16). Cache reads in the commit
+matches Pi 1.5 across its full comparison. Both native modes also deliver the stored commit to host
+observers before an own observer error fails the Session (U16). Cache reads in the commit
 comparison belong to DE27/DE28/DE45 (U18).

@@ -243,18 +243,6 @@
       "native_sha256": "7f18ed91359730f9bd6f16cdc72d09f9275993241b7330fcf0bd3c4d93ae88ec"
     },
     {
-      "id": "b3-async-h328-internal-listener-poisons",
-      "owner": "R15-4",
-      "bridge": "U16",
-      "reason": "Pi fails the Session for a throwing own observer only after the host observers got the commit",
-      "path": [
-        "async",
-        "h328-internal-listener-poisons"
-      ],
-      "reference_sha256": "24cd0300afc6046c3178bdcade30812ab89166d8c5d38afab2a9673e3f68a358",
-      "native_sha256": "3f75288c205141a65437f88378ab1996166e0a5d3167d44e8d26eac3ad8264a8"
-    },
-    {
       "id": "b3-async-d632-admitted-before-close",
       "owner": "DE27/DE28/DE45",
       "bridge": "U18",
@@ -493,18 +481,6 @@
       ],
       "reference_sha256": "dd61b1fa7fefb14817e060528c1ce681ba4f32fa0cd558954812b4a375f30503",
       "native_sha256": "7f18ed91359730f9bd6f16cdc72d09f9275993241b7330fcf0bd3c4d93ae88ec"
-    },
-    {
-      "id": "b3-sync-h328-internal-listener-poisons",
-      "owner": "R15-4",
-      "bridge": "U16",
-      "reason": "Pi fails the Session for a throwing own observer only after the host observers got the commit",
-      "path": [
-        "sync",
-        "h328-internal-listener-poisons"
-      ],
-      "reference_sha256": "24cd0300afc6046c3178bdcade30812ab89166d8c5d38afab2a9673e3f68a358",
-      "native_sha256": "3f75288c205141a65437f88378ab1996166e0a5d3167d44e8d26eac3ad8264a8"
     },
     {
       "id": "b3-sync-d632-admitted-before-close",

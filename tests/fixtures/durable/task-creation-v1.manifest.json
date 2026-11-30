@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "0d093c2109ab43439727ab2b18297eec19376440127cb0a892aaf74b81c9918c"
+    "documents": "4be8cd680b6a0bef0aa4bf1be47a63992eec5b5049cc009da3322e5e41360468"
   },
   "closure": {
     "docs/durable-session-deltas.md": "8dfe27023c169d132628fd5d054c0278e0ee6ba7a6b2480ad7000a4308949228",
@@ -17,7 +17,7 @@
     "scripts/durable_reference/cases/storage-records.mts": "8cadc1518c07707b4294dd40aa6a5acabc845d8cee5cfe38ab455304cb3011ff",
     "scripts/durable_reference/cases/storage-sqlite.mts": "8524ad73cf3197223e4145dc1bbbce854206b94acc5f506a40bf72a0325ce3df",
     "scripts/durable_reference/cases/task-creation.mts": "3e99560486e0408558beb5482dd9dec4b60ad927dbad2478a1ff87b4f90c2f23",
-    "scripts/durable_session_commit_comparison.py": "2a8b9eb3e400a6abf614d91c457f3ff37add1adecdc740f1a4b67dacf638d4b1",
+    "scripts/durable_session_commit_comparison.py": "8bf846da9270a55919fba1c80e92fd6f9874c56886e3713406c3ff1fb82839a5",
     "scripts/durable_session_guard_comparison.py": "06088a05a1d6f88dbc8b4a2f0e272ecc628b081b24afec66d134ad1b01967ed7",
     "scripts/durable_sqlite_comparison.py": "85c10110838435b3525157f7a647cb7098afdaa8a8a911d0978579f1669ec11d",
     "scripts/durable_sqlite_workload.py": "85e3cc19ea0b5ea477b83dab606e46931a988e756bfdaa5dbf0a644663496708",
@@ -34,7 +34,7 @@
     "src/pipy_harness/native/durable/ownership.py": "2d066029f6cd95df2bbebae0ecc59d49eb1e41894284304fd84ac8d960cfacf0",
     "src/pipy_harness/native/durable/records.py": "4329c216e7d1c31624220fc7d43b1860a89a315cf4ac090139eb9066feeebeea",
     "src/pipy_harness/native/durable/session.py": "1b0a22473c66f85c4e65091d818e98bfee68605c207e049df13b9008f8a51e7c",
-    "src/pipy_harness/native/durable/session_core.py": "6712724128737b1e8d4029dd6db23c7f292b6291b3f442cbe64b59425fb73faf",
+    "src/pipy_harness/native/durable/session_core.py": "8240caf77d574697b93483744ce8b81b92caf213e0c10397a8b29304becc0aea",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
@@ -50,8 +50,8 @@
     "tests/durable/test_memory_comparison.py": "eaaf0f55edf809ee4cd3a494fb95b0541a9d21e211cd126d8941850988c73177",
     "tests/durable/test_memory_storage.py": "189013f5cd4ed31fba58aeebfc57d6ac8a89139dcc2afeb9089da81100ca34de",
     "tests/durable/test_records.py": "0bd8d39c1f97cf7287ea8a2b648d402efaf1e746fd8066d2d6292f4f8f2c7735",
-    "tests/durable/test_session_commit.py": "aa719486301e3dc0929a43256809f48a84fed6b413ac3b4c9496ac8a968f553a",
-    "tests/durable/test_session_commit_comparison.py": "6065d345b2968d2b8df004d5bef7d6e80e4503255e4ea896947b53f6904f5d13",
+    "tests/durable/test_session_commit.py": "58572b4cfc3cb3d791e0970985e1a22e44c6f1c306ed78d5372b403f8c59621f",
+    "tests/durable/test_session_commit_comparison.py": "6c704f193bd13e08a85b85de927639ad2dc7a7d59f57923871c7fe8aeba81354",
     "tests/durable/test_session_deltas.py": "a2211e3574390724119b5739809b657d461e41f6a16f9af0a12d570ac3e0e559",
     "tests/durable/test_session_documents.py": "67e240c15622b315b524fe7d88a567ce716823d7287447ef9f8426d0275aab9c",
     "tests/durable/test_session_guard_comparison.py": "76db2d001bfddba5f5c8c7568bb5df6373bfb2e9692e9a8952854794c78d626e",
@@ -76,7 +76,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.expected.json": "a3aca4ae346e6e5a6dc2fef61d872cc44fb80f214c40ca032d1cfda5cbe66eba",
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
-    "tests/fixtures/durable/session-commit-v1.divergences.json": "8f62db3730fd3c9e6a77413e140ff5b84cd7c891387a42ab14185d210934dfbf",
+    "tests/fixtures/durable/session-commit-v1.divergences.json": "411c4ec09607f00495a1e0484aeb4415b06f3729ba1c8719f9f1244338accc40",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204"
   },
   "reference_sources": {

@@ -248,3 +248,44 @@ def test_an_adoption_failure_after_a_raised_call_fails_with_the_call_error(
     assert str(end.error) == "acknowledgement lost"
     assert [str(report.error) for report in reports] == ["acknowledgement lost"]
     assert published == []
+
+
+def test_storage_failure_after_receipt_wins_over_own_observer_error():
+    backend = Scoped()
+    backend.script = ["raise-after"]
+    owned, reports, published = session(backend)
+    bug = RuntimeError("observer broke")
+
+    def broken(publication):
+        raise bug
+
+    owned.observe_commits(broken)
+    owned.subscribe_close(lambda: backend.events.append("close"))
+    with pytest.raises(RuntimeError, match="acknowledgement lost") as raised:
+        owned.commit(note)
+    assert published == [2]
+    assert backend.events == ["scope-enter", "scope-exit", "close"]
+    assert owned.wait_closed(timeout=WAIT).error is raised.value
+    assert [(r.kind, r.error) for r in reports] == [
+        ("listener_error", bug),
+        ("storage_failed", raised.value),
+    ]
+
+
+def test_listener_report_interrupt_cannot_skip_the_storage_failure():
+    backend = Scoped()
+    backend.script = ["raise-after"]
+
+    def report(event):
+        if event.kind == "listener_error":
+            raise KeyboardInterrupt
+
+    owned = Session(backend, reporter=report)
+
+    def broken(publication):
+        raise RuntimeError("observer broke")
+
+    owned.observe_commits(broken)
+    with pytest.raises(KeyboardInterrupt):
+        owned.commit(note)
+    assert str(owned.wait_closed(timeout=WAIT).error) == "acknowledgement lost"

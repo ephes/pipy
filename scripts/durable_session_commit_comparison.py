@@ -2199,6 +2199,10 @@ MUTATIONS: dict[str, tuple[str, Callable[[Any], None]]] = {
         "h328-internal-listener-poisons",
         _reported_only,
     ),
+    "own-listener-skips-host": (
+        "h328-internal-listener-poisons",
+        _drop(e="publish", listener="L2"),
+    ),
     "internal-listener-rejects-commit": (
         "h328-internal-listener-poisons",
         _set("call", _rejected("scripted", id="B1"), job="j1"),

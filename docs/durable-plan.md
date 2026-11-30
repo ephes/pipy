@@ -67,19 +67,14 @@ suite and independent review run separately.
    in `tests/durable/test_session_storage_guard.py` seals the Session and
    reports the original exception once, even when the callback re-enters
    `close()`. The guard and commit comparisons match Pi 1.5's `storage_failed`
-   kind. The remaining commit differences cover cache reads and the observer
-   order in package 3. [Comparison details](durable-reference.md#release-15-dispositions-r15-1b)
-3. **Deliver a committed write to observers before reporting failure
-   (60–90 min).** Use the existing Pi comparison for a write whose own
-   observer throws. Change publication in `native/durable/session_core.py`
-   and exercise it in `tests/durable/test_session_commit_comparison.py`.
-   **Accept** when both traces show the host listener seeing the stored commit
-   once before Session failure, and an early stop still fails the comparison.
-   **Risk:** an assertion on the final store alone misses the lost event.
-   Use this trace to drive the remaining R15-4 observer API, tagged changes
-   and Session end tags in the [bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
-   The completed projection already distinguishes healthy close (`ended`),
-   observed Session failure (`failed`) and cancelled acquisition (`aborted`).
+   kind. The remaining commit differences cover cache reads. [Comparison details](durable-reference.md#release-15-dispositions-r15-1b)
+3. **Delivered the stored commit before Session failure.** The sync and async
+   commit traces deliver the stored commit once to the host before the Session
+   reports the own observer's error. A negative control drops that host event.
+   The remaining R15-4 work covers the public observer API, tagged document
+   changes and Session ends in the [bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
+   The completed projection distinguishes healthy close (`ended`), observed
+   Session failure (`failed`) and cancelled acquisition (`aborted`).
 4. **Recover the useful DE16d change (60–90 min, after R15-4).** Diff
    `5b47b693` against its base and current `native/durable/ordinary_abort.py`,
    `native/durable/scheduler.py` and the checkpoint's

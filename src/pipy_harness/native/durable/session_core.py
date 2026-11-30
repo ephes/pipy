@@ -1035,18 +1035,26 @@ class Session:
         error, which the commit raises (Pi 1.5 writer, bridge U08). Should its
         adoption or the publication scope fail too, the Session still fails
         with the call's error and the commit raises its own error, as Pi's
-        writer settles such a part. An own observer's failure there is R15-4's
-        (U16) and still fails the Session with its own error.
+        writer settles such a part. An own observer's failure is reported
+        separately when the storage call also failed (U16).
         """
         try:
-            self._settle_admitted(core, writes, seq, publish=publish, cause=rejected)
+            listener_error = self._settle_admitted(
+                core, writes, seq, publish=publish, cause=rejected
+            )
         except BaseException as error:
             if rejected is None:
                 self._unknown_outcome(error)
             raise
         if rejected is not None:
-            self._owner.fail(rejected)
+            try:
+                if listener_error is not None:
+                    self._listener_error(listener_error)
+            finally:
+                self._owner.fail(rejected)
             raise rejected
+        if listener_error is not None:
+            self._owner.fail(listener_error)
 
     def _settle_admitted(
         self,
@@ -1056,7 +1064,7 @@ class Session:
         *,
         publish: bool = True,
         cause: BaseException | None = None,
-    ) -> None:
+    ) -> BaseException | None:
         """Adopt the durable commit, then publish it (Pi #runCommit 757–766).
 
         ``cause`` is the storage call's error of a stored commit (U08): a
@@ -1068,15 +1076,18 @@ class Session:
         """
         scope = self._owner.storage.publishing if publish else None
         if scope is None:
-            self._adopt_and_publish(core, writes, seq, publish, cause)
-            return
+            return self._adopt_and_publish(core, writes, seq, publish, cause)
         ran: list[BaseException | None] = []
+        listener_error = None
 
         def publication() -> None:
+            nonlocal listener_error
             if ran:
                 raise RuntimeError("Storage.publishing ran the publication twice")
             try:
-                self._adopt_and_publish(core, writes, seq, publish, cause)
+                listener_error = self._adopt_and_publish(
+                    core, writes, seq, publish, cause
+                )
             except BaseException as error:  # noqa: BLE001 - raised to the committer below
                 ran.append(error)
             else:
@@ -1096,6 +1107,7 @@ class Session:
             raise missing
         if ran[0] is not None:
             raise ran[0]
+        return listener_error
 
     def _adopt_and_publish(
         self,
@@ -1104,7 +1116,7 @@ class Session:
         seq: Seq,
         publish: bool,
         cause: BaseException | None = None,
-    ) -> None:
+    ) -> BaseException | None:
         try:
             documents = core.adopt(seq)
         except BaseException as error:
@@ -1112,7 +1124,8 @@ class Session:
             self._owner.fail(error if cause is None else cause)
             raise
         if publish:
-            self._publish(seq, core.table_changes(writes), documents)
+            return self._publish(seq, core.table_changes(writes), documents)
+        return None
 
     def _unknown_outcome(self, error: BaseException) -> None:
         # A process-control exception during settlement leaves the durable
@@ -1317,19 +1330,25 @@ class Session:
         seq: Seq,
         tables: tuple[StorageWrite, ...],
         documents: tuple[RawDocumentChange, ...],
-    ) -> None:
+    ) -> BaseException | None:
         with self._owner._cond:
             internal = self._internal_listeners.copy()
             host = self._commit_listeners.copy()
         if not internal and not host:
-            return  # Pi: no listener, no publication
+            return None  # Pi: no listener, no publication
         publication = CommitPublication(seq, (*tables, *documents))
         # The commit is durable: a failing listener neither fails the commit
         # nor skips the others (Pi #publish 806–816).
+        first_error = None
         for listener in internal:
-            self._contained(partial(listener, publication), self._owner.fail)
+            error = self._call_listener(
+                partial(listener, publication), self._owner.fail
+            )
+            if first_error is None:
+                first_error = error
         for listener in host:
             self._contained(partial(listener, publication), self._listener_error)
+        return first_error
 
     def _close_began(self) -> None:
         """Owner close-begin hook: run the close listeners once (Pi #notifyClose)."""
@@ -1362,12 +1381,18 @@ class Session:
     def _contained(
         self, run: Callable[[], object], on_error: Callable[[BaseException], None]
     ) -> None:
-        """Pi ``contained``: a throw, or a Future that fails later, goes to ``on_error``."""
+        error = self._call_listener(run, on_error)
+        if error is not None:
+            on_error(error)
+
+    def _call_listener(
+        self, run: Callable[[], object], on_rejection: Callable[[BaseException], None]
+    ) -> BaseException | None:
+        """Return a synchronous error. A future rejection is delivered separately."""
         try:
             result = run()
         except Exception as error:  # noqa: BLE001 - routed, never fails the runner
-            on_error(error)
-            return
+            return error
         except BaseException as error:
             # Memory may now be behind storage: fail, and let it propagate.
             self._owner.fail(error)
@@ -1375,11 +1400,13 @@ class Session:
         if inspect.iscoroutine(result):
             if _is_unstarted(result):
                 result.close()
-            on_error(TypeError("Session listeners are synchronous"))
+            return TypeError("Session listeners are synchronous")
         elif asyncio.isfuture(result):
-            result.add_done_callback(partial(_future_outcome, on_error))
+            result.add_done_callback(partial(_future_outcome, on_rejection))
         elif inspect.isawaitable(result):
-            on_error(TypeError("Session listeners are synchronous"))
+            return TypeError("Session listeners are synchronous")
+
+        return None
 
     def _listener_error(self, error: BaseException) -> None:
         reporter = self._reporter
