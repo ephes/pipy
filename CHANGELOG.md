@@ -11,6 +11,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Add a [headless CLI recovery exercise](docs/durable-headless.md#try-a-crash-after-one-tool-effect)
   that shows one interrupted tool effect and the counts after both resumes.
 
+- The durable scheduler rejects a queued transaction from an ordinary run as
+  soon as it reaches the Session line after its abort mark. Earlier writes
+  survive, and a same-version replacement can supply the next abort handler
+  while the old run finishes cleanup.
+
 - Document what can be recovered with `pipy durable`, which work is parked,
   and the next steps toward interactive recovery in the
   [durable execution plan](docs/durable-plan.md).

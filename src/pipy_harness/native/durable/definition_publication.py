@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from .definition_generation import DefinitionBinding, DefinitionGeneration
 from .session import SessionClosedError, SessionFailed
+from .task_values import identity
 
 if TYPE_CHECKING:
     from .scheduler import TaskScheduler
@@ -18,6 +19,22 @@ def _ready(failure: BaseException | None, closed: bool, opened: bool) -> None:
         raise SessionClosedError()
     if not opened:
         raise RuntimeError("Open the scheduler before publishing definitions")
+
+
+def _busy(
+    scheduler: TaskScheduler, key: bytes, incoming: DefinitionBinding | None
+) -> bool:
+    # Called under the Session condition. A published mark fences the old
+    # run. Only its own definition can be replaced before it retires.
+    invocation = scheduler._invocation
+    if invocation is None:
+        return scheduler._draining
+    return not (
+        invocation.mark_published
+        and incoming is not None
+        and key == identity(invocation.execution.definition.name)
+        and incoming.captured.version == invocation.execution.definition.version
+    )
 
 
 def publish(
@@ -48,8 +65,8 @@ def publish(
                     raise ValueError("Known task declaration changed; use a new Task")
                 binding = known
         with scheduler._guard:
-            busy = scheduler._draining or scheduler._invocation is not None
-        if busy:
+            blocked = _busy(scheduler, key, incoming)
+        if blocked:
             raise RuntimeError("Task scheduler is busy")
         entries = dict(previous.bindings)
         changed = entries.get(key) is not binding
@@ -64,13 +81,13 @@ def publish(
             failure = scheduler._owner._failure
             closed = scheduler._owner._line_sealed or scheduler._host_done
             opened = scheduler._opened
-            busy = scheduler._draining or scheduler._invocation is not None
-            accepted = failure is None and not closed and opened and not busy
+            blocked = _busy(scheduler, key, incoming)
+            accepted = failure is None and not closed and opened and not blocked
             if accepted:
                 scheduler._definition_generation = candidate
             wake = accepted and scheduler._enabled and (incoming is not None or changed)
         _ready(failure, closed, opened)
-        if busy:
+        if blocked:
             raise RuntimeError("Task scheduler is busy")
         # Keep all displaced references alive until outside the condition; their
         # destructors may still be on the line and must obey reentry refusal.

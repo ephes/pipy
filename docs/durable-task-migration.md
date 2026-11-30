@@ -89,9 +89,13 @@ append; replacing a name preserves its position. The exact built-in names
 `pi.generation`, `pi.tool` and `pi.compaction` refuse these controls. Constructor
 registration remains separate and grants no generic built-in migration authority.
 
-A publication uses the Session line and actual owner condition. Both an admitted
-drain and an active invocation cause a busy `RuntimeError`; inspecting or pausing
-at an earlier time is not admission authority. Enabled publication is best-effort:
+A publication uses the Session line and checks the owner at admission. An
+admitted drain or active invocation normally raises a busy `RuntimeError`.
+Once an ordinary run's abort mark publishes, the host can replace that run's
+definition at the same version while its cleanup finishes. The next reservation
+captures the replacement. [DE16f invocation gate](durable-task-runtime.md#invocation-gate-at-job-start-de16f)
+
+Enabled publication is best-effort:
 a previous wake may already have admitted a pass. Successful installation,
 including the identical-source false ACK, requests the existing wake only when
 enabled. Changed removal does likewise; absent removal returns false without a

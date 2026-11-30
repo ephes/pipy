@@ -71,7 +71,9 @@ counter reset, invocation or Future. Pending state by itself grants no exception
 the real same run-mode slot must still be present. Later abort-mode work refuses
 this active-run route and is never signalled by it. Pausing after reservation does
 not prevent signalling/joining the old run and does not enable its pending abort.
-Definition publication retains its existing busy fence.
+DE16c retained the busy fence for definition publication. The
+[DE16f successor](../durable-task-runtime.md#invocation-gate-at-job-start-de16f)
+allows a same-version replacement of the marked run's own definition during cleanup.
 
 Each request registers a one-shot `Session.subscribe_close` listener before its
 mark transaction, using a concurrent Future for thread-safe close notification.

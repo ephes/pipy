@@ -336,3 +336,46 @@ checkpoint even if a target is still pending. The leaf skips its ordinary
 continuation. Tasks named in its wait retain their state and can finish
 independently. The regression exercises this sequence on Memory and SQLite
 in `tests/durable/test_ordinary_abort_waiting.py`.
+
+## Invocation gate at job start (DE16f)
+
+When an ordinary running leaf's abort mark publishes, the scheduler fences
+the captured run on the Session line. Each invocation-bound transaction checks
+its authority when the FIFO grants its ticket, before reading storage or
+entering its callback. A write that took its turn earlier survives. The run
+retains its slot through physical cleanup and handoff. During that interval
+the host can install a same-name, same-version replacement. The old callback
+finishes its own cleanup and a fresh abort reservation captures the replacement.
+
+| Held-mark case (bridge U14) | Pi durable 1.5.0 | Native (D1) |
+| --- | --- | --- |
+| Job start | The handle submit can start while the mark's storage call is held. | The queued transaction starts after storage and publication, and raises `InvocationEnded` at grant. |
+| Child conversation | One `pi.user` entry. The submission settles `unanswered` with reason `aborted`; inspection shows no live child submission. | Zero callback entries, zero child history entries and zero submission records. The earlier entry remains in the original conversation. |
+
+The native Memory and SQLite cases use the transaction behind `TaskRuntime`.
+Their destination conversation belongs to a separate task so the marked run
+satisfies the DE16d strict-leaf rule. DE18 should replay this case through
+the literal handle submit. Descendant cancellation (DE16e) and P10 remain open.
+
+To reproduce both traces, start in the pipy checkout with the [reference
+runner prerequisites](durable-reference.md#reproduction). The upstream checkout
+used here had HEAD `11296003`. The runner archived tag `v1.5.0` at `f9a26365`
+from it and installed the pinned lockfile in the snapshot. The Vitest config
+resolves workspace packages from those sources. Its observer records the actual
+MemoryStorage batches from the upstream held-mark test.
+
+```sh
+scratch=$(mktemp -d)
+uv run python scripts/durable_pi_comparison.py reference \
+  --pi-source "${PI_MONO_DIR:-$HOME/src/pi-mono}" --output "$scratch/pi"
+package="$scratch/pi/snapshot/packages/durable"
+cp scripts/durable_reference/held_mark/*.mts "$package/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config held-mark.config.mts \
+  test/harness-ownership.test.ts:1068 --maxWorkers=1)
+uv run pytest tests/durable/test_ordinary_abort_active.py -k held_mark \
+  --basetemp="$scratch/native"
+```
+
+The Pi batches are in `$package/held-mark-batches.json`. The two pytest case
+directories contain `held-mark-memory.json` and `held-mark-sqlite.json` with
+task publications, callback observations and the final stored records.

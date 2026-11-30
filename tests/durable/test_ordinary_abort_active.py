@@ -6,11 +6,13 @@ distinct; bounded process cuts do not establish exhaustive lifecycle parity.
 """
 
 import asyncio
+import dataclasses
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from definition_publication_live_support import pause
+from ordinary_abort_active_core_support import Active
 from ordinary_abort_active_support import (
     ActiveCalls,
     ActiveMarkCommit,
@@ -21,10 +23,13 @@ from ordinary_abort_active_support import (
     task_sql,
 )
 from ordinary_abort_support import ABORTED, MISSING, AbortCalls, cold, mark, real_pass
-from restart_policy_live_support import idle
-from task_migration_support import Rig, opener, sqlite_rows
+from owned_completing_support import DONE
+from restart_policy_live_support import Tickets, idle
+from task_migration_support import Rig, definition, opener, sqlite_rows
 
+from pipy_harness.native.durable.scheduler import InvocationEnded
 from pipy_harness.native.durable.session import SessionClosedError, SessionFailed
+from pipy_harness.native.durable.storage import EntryQuery, SubmissionQuery
 
 
 @pytest.fixture
@@ -331,3 +336,104 @@ def test_B3_failure_wakes_request_but_not_physical_cleanup_or_lease(rig, tmp_pat
         failure_type=type(failure).__name__,
         failure_message=str(failure),
     )
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_held_mark_fences_queued_invocation_at_grant(tmp_path, monkeypatch, backend):
+    rig = Rig(backend, tmp_path)
+    active = Active(rig, monkeypatch)
+    stored, release = threading.Event(), threading.Event()
+    entries = []
+    reads = []
+    # DE16e owns descendants of the marked task. Use a real child of a
+    # separate owner as the destination of the private invocation-bound Tx.
+    other = rig.create(definition("child.owner"))
+    child = rig.session.commit(
+        lambda tx: tx.create_conversation({"kind": "task", "taskId": other})
+    ).id
+
+    async def write_first(tx, _row):
+        await tx.append_entry({"kind": "earlier", "data": 1})
+
+    async def late(tx, _row):
+        entries.append("late")
+        await tx.append_entry(child, {"kind": "pi.user", "data": {"text": "late"}})
+        await tx.create_submission(
+            {"conversationId": child, "type": "input", "status": "queued"}
+        )
+
+    async def replacement(_row, runtime, _context):
+        active.calls.append("replacement-abort")
+        await runtime.commit(lambda _tx, _current: DONE)
+
+    def hold(writes):
+        if not stored.is_set() and any(
+            write.to_tree()["type"] == "task"
+            and write.to_tree()["value"]["id"] == active.target
+            and write.to_tree()["value"]["abortRequested"]
+            for write in writes
+        ):
+            stored.set()
+            assert release.wait(10)
+
+    try:
+        invocation = active.start()
+        asyncio.run(active.runtime.commit(write_first))
+        rig.storage.before_commit = hold
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            request = pool.submit(active.request)
+            try:
+                assert stored.wait(5)
+                tickets = Tickets(rig.session, monkeypatch)
+                original_task = rig.storage.task
+
+                def read_task(task_id):
+                    reads.append(task_id)
+                    return original_task(task_id)
+
+                with monkeypatch.context() as patch:
+                    patch.setattr(rig.storage, "task", read_task)
+                    queued = pool.submit(
+                        asyncio.run, active.scheduler._gated(invocation, late)
+                    )
+                    tickets.wait(1)
+                    assert not active.marked.is_set()
+                    assert not active.context.signal.cancelled
+                    release.set()
+                    with pytest.raises(InvocationEnded):
+                        queued.result(5)
+                assert active.marked.is_set() and reads == [] and entries == []
+                assert active.finally_gate.entered.wait(5)
+                assert active.scheduler.install_definition(
+                    dataclasses.replace(active.task, abort=replacement)
+                )
+                assert not invocation.retired.done() and not request.done()
+                assert active.calls == []
+            finally:
+                release.set()
+                active.release()
+            assert request.result(5) == "marked"
+        active.done()
+        assert active.calls == ["run-finally", "replacement-abort"]
+        earlier = rig.storage.scan_entries(
+            EntryQuery({"conversationId": rig.conversation}), 10
+        ).items
+        assert [entry.to_tree()["kind"] for entry in earlier] == ["earlier"]
+        history = rig.storage.scan_entries(EntryQuery({"conversationId": child}), 10)
+        submissions = rig.storage.scan_submissions(SubmissionQuery({}), 10)
+        assert not history.items and not submissions.items
+        evidence(
+            tmp_path,
+            "held-mark-" + backend,
+            task_updates=active.writes,
+            cleanup=active.calls,
+            job_task_reads=reads,
+            callback_entries=entries,
+            destination_entries=list(history.items),
+            submissions=list(submissions.items),
+            earlier_entries=[entry.to_tree() for entry in earlier],
+        )
+    finally:
+        release.set()
+        active.release()
+        rig.close()

@@ -99,6 +99,7 @@ class _Invocation:
     execution: _Execution
     context: TaskContext
     ended: bool = False
+    mark_published: bool = False
     retired: concurrent.futures.Future[None] = field(
         default_factory=concurrent.futures.Future
     )
@@ -1061,6 +1062,10 @@ class TaskScheduler:
                 )
                 else None
             )
+            if signal is not None:
+                # Fence the captured run on the publishing line. Its cooperative
+                # wake and physical retirement still belong to the phase host.
+                signal.mark_published = True
             old = [self._index.get(r.id) for r in updates]
             for row in updates:
                 self._index[row.id] = row
@@ -1448,7 +1453,11 @@ class TaskScheduler:
 
     def _check(self, invocation: _Invocation) -> None:
         with self._guard:
-            if invocation.ended or self._invocation is not invocation:
+            if (
+                invocation.ended
+                or invocation.mark_published
+                or self._invocation is not invocation
+            ):
                 raise InvocationEnded("Task invocation has ended")
             if self._owner._line_sealed:
                 raise SessionClosedError()
@@ -1461,7 +1470,6 @@ class TaskScheduler:
         self._check(invocation)
 
         async def apply(tx: AsyncTx) -> T:
-            self._check(invocation)
             record = await tx.task(invocation.task_id)
             self._check(invocation)
             if record is None:
@@ -1484,6 +1492,7 @@ class TaskScheduler:
 
         return await self._session._acommit(
             apply,
+            at_grant=lambda: self._check(invocation),
             conversation_id=invocation.conversation_id,
             task_id=invocation.task_id,
         )

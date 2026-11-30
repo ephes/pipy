@@ -7,8 +7,8 @@
     "a1": "4e60f839aa3476d4a15451a638bf1851a8d0b48ba6242cf13ffa2cee0fe9acda",
     "a2b": "6392ade0e757710be417022d9121d1d124194d3ce5b5abfaa12726cf63fecd49",
     "b1b": "6f46dffc9be44203c01fb29385cc5b71efb8298e7ee5177e535057287cddc83b",
-    "b3": "59f671f84f8383defef19c5ca148d597a17904a7144e64e4bc8ba37654a04e41",
-    "sqlite": "63ccb63d38ae36c1c0f9bd1055ea18f3f30101d0072e121723c002a953427829"
+    "b3": "3edea1289f8b1fa673992b24d89d1cb0320a0abce5fdc35e0c406c169f10a0b8",
+    "sqlite": "1228892fb0a311f2d6bf26d9a194c0772eda578f172bf982a9079ad72a79b331"
   },
   "closure": {
     "docs/durable-session-deltas.md": "8dfe27023c169d132628fd5d054c0278e0ee6ba7a6b2480ad7000a4308949228",
@@ -36,7 +36,7 @@
     "src/pipy_harness/native/durable/ownership.py": "2d066029f6cd95df2bbebae0ecc59d49eb1e41894284304fd84ac8d960cfacf0",
     "src/pipy_harness/native/durable/records.py": "4329c216e7d1c31624220fc7d43b1860a89a315cf4ac090139eb9066feeebeea",
     "src/pipy_harness/native/durable/session.py": "1b0a22473c66f85c4e65091d818e98bfee68605c207e049df13b9008f8a51e7c",
-    "src/pipy_harness/native/durable/session_core.py": "83f4b4d1879147950b90408ecd61a5dc82c2aeb93f0a306811f59d880e011de9",
+    "src/pipy_harness/native/durable/session_core.py": "6712724128737b1e8d4029dd6db23c7f292b6291b3f442cbe64b59425fb73faf",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",

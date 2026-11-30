@@ -829,6 +829,7 @@ class Session:
         change: Callable[[AsyncTx], T | Awaitable[T]],
         *,
         cancel: CancelView | None = None,
+        at_grant: Callable[[], None] | None = None,
         conversation_id: int | None = None,
         task_id: int | None = None,
     ) -> T:
@@ -851,6 +852,8 @@ class Session:
 
         try:
             self._grant_checks(view)
+            if at_grant is not None:
+                at_grant()
             driver = _AsyncDriver(loop, partial(_driving, ticket))
             core = self._core(driver, view, conversation_id, task_id)
             value: object = change(AsyncTx(core))

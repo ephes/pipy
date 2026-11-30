@@ -96,6 +96,11 @@ suite and independent review run separately.
    The checkpoint's waiting-specific process-kill, close and lease tests
    still belong to its historical qualification.
 
+DE16f fences invocation-bound transactions at FIFO grant after an ordinary
+leaf's abort mark publishes. Memory and SQLite exercise the held-mark race.
+The Pi 1.5.0 comparison records the D1 schedule difference. DE18 owns the
+handle-submit replay. [Transaction gate and traces](durable-task-runtime.md#invocation-gate-at-job-start-de16f)
+
 ### From the bridge to an interactive session
 
 The next **product** dependency identified by S6 is a persistent link between
