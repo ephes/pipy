@@ -4,11 +4,12 @@ import asyncio
 import json
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
 from ordinary_abort_active_core_support import CHECKPOINT, Gate
-from ordinary_abort_support import mark
+from ordinary_abort_support import ABORTED, mark
 from owned_completing_support import DONE, HELD, make_child
 from restart_policy_live_support import Tickets, held_line, owner
 from task_migration_support import Rig, definition
@@ -143,6 +144,8 @@ class FairRuns:
         self.parent = self.rig.create(self.parent_task)
         self.child = make_child(self.rig, self.parent, self.child_task)
         self.rig.change(self.parent, lambda row: row.update(state=HELD))
+        # Version drift holds a real marked leaf through the first free turn.
+        make_child(self.rig, self.child, replace(self.child_task, version=2))
         self.control = self.rig.create(self.control_task)
 
     async def child_phase(self, _row, runtime, ctx):
@@ -321,7 +324,10 @@ def test_new_conversation_child_and_owner_mark_share_fifo(
         normal.append(row["id"])
         await runtime.commit(lambda _tx, _row: DONE)
 
-    task = definition("barrier.work", phase=phase)
+    async def abort(_row, runtime, _ctx):
+        await runtime.commit(lambda _tx, _row: ABORTED)
+
+    task = replace(definition("barrier.work", phase=phase), abort=abort)
     parent = rig.create(task)
     conv = rig.session.commit(
         lambda tx: tx.create_conversation({"kind": "task", "taskId": parent})
@@ -350,14 +356,13 @@ def test_new_conversation_child_and_owner_mark_share_fifo(
     assert set(mark_rows) == ({parent, child} if first == "child" else {parent})
     assert all(r["abortRequested"] for r in mark_rows.values())
 
-    # A later child in the existing conversation has no own mark. Observe its
-    # genuine first candidate check while an independent task can be reserved.
+    # Reconciliation must reach a later child before its first reservation.
     visits = []
     candidate = scheduler._candidate
 
     async def visit(tx, row, *args):
         result = await candidate(tx, row, *args)
-        if row["id"] == child:
+        if row["id"] == child and row["state"]["status"] != "terminal":
             visits.append((row["abortRequested"], result is None))
         return result
 
@@ -365,8 +370,8 @@ def test_new_conversation_child_and_owner_mark_share_fifo(
     control = rig.create(task)
     assert asyncio.run(scheduler.await_task(control)).to_tree()["state"] == DONE
     asyncio.run(scheduler.apause())
-    assert visits and all(v == (first == "child", True) for v in visits)
-    assert normal == [control] and rig.record(child)["state"]["status"] == "pending"
+    assert visits == [(True, False)]
+    assert normal == [control] and rig.record(child)["state"] == ABORTED
     (tmp_path / "native-barrier.json").write_text(
         json.dumps(
             dict(first=first, visits=visits, normal=normal, publications=publications)

@@ -149,6 +149,8 @@ boundary. A dead parent, a stored mark or a reused PID cannot certify cleanup.
 
 ### DE16j — Cascade and bottom-up drain (requires DE16e)
 
+**Ordinary cascade implemented.** Mixed-kind cleanup remains in this work order.
+
 After DE16e and DE16f, use the same ownership walk in `ordinary_ownership.py`,
 `ordinary_abort.py` and `scheduler.py` to drain marked tasks bottom-up. Reconcile work
 admitted later below a marked owner or a held failed owner. Preserve a completing owner's

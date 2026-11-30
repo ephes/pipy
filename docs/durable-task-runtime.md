@@ -356,12 +356,16 @@ stored state is still running, the drain returns it to marked pending before
 releasing the slot. A run outside the marked subtree can
 keep its slot while the request returns. Once the slot is free, an unrelated
 ready task can run on the first reservation even while the marked child and
-owner remain held. DE16j owns bottom-up cleanup and mixed-kind cancellation.
+owner remain held. On resume the
+scheduler derives missing ordinary descendant marks, including below a held failed
+owner, and drains children before their parent enters cleanup. A waiting parent
+ignores unrelated wait targets during its abort. A completing owner retains its
+decided outcome. Mixed-kind cleanup is the second DE16j increment.
 
 | Order in an existing owned conversation | Native Memory and SQLite | Pi durable 1.5.0 |
 | --- | --- | --- |
-| Create the child before marking its owner | Both rows share the mark commit. The child stays pending. | The owner mark and the child's cascade mark are separate. The child settles aborted. |
-| Mark the owner before creating the child | The new child starts unmarked. Ancestor intent refuses its first normal reservation. | The cascade reaches the new child and settles it aborted. |
+| Create the child before marking its owner | Both rows share the mark commit. The child aborts on resume. | The owner mark and the child's cascade mark are separate. The child settles aborted. |
+| Mark the owner before creating the child | The new child starts unmarked. Reconciliation reaches it before its first reservation. | The cascade reaches the new child and settles it aborted. |
 
 Only the independent control enters its normal phase in both orders.
 Native also checks ancestor intent before a runtime write callback and before

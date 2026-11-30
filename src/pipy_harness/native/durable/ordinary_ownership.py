@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any, Never, TypeVar, cast, final
+from typing import Any, Literal, Never, TypeVar, cast, final
 
 from .records import ConversationRecord, Record, TaskRecord
 from .session_core import AsyncTx, SyncTx
@@ -308,21 +308,25 @@ def _live_below(
     return False
 
 
-def _cancellation_intent(record: TaskRecord) -> bool:
+Intent = Literal["cascade", "hold"]
+
+
+def _cancellation_intent(record: TaskRecord) -> Intent | None:
+    from .generation_tasks import GENERATION_NAME, TOOL_NAME
+
     # Literal release 1.4 scheduler.ts2399–2407: decided non-completed
     # outcomes and explicit marks are intent; terminal ancestors never cascade.
     row = cast(dict[str, Any], record.to_tree())
     state = row["state"]
-    return bool(
-        state["status"] != "terminal"
-        and (
-            row["abortRequested"]
-            or (
-                state["status"] == "completing"
-                and state["outcome"]["status"] != "completed"
-            )
-        )
-    )
+    if state["status"] == "terminal" or not (
+        row["abortRequested"]
+        or state["status"] == "completing"
+        and state["outcome"]["status"] != "completed"
+    ):
+        return None
+    if row["kind"] in (GENERATION_NAME, TOOL_NAME) or "abortReason" in row:
+        return "hold"
+    return "cascade"
 
 
 def _all_wait_on(record: TaskRecord) -> tuple[int, ...]:
@@ -395,7 +399,7 @@ class _AsyncOwnedLive:
     tx: AsyncTx
     tasks: Mapping[int, _Task]
     conversations: Mapping[int, _Conversation]
-    intentions: Mapping[int, bool]
+    intentions: Mapping[int, Intent | None]
     waits: Mapping[int, tuple[int, ...]]
     all_waits: Mapping[int, tuple[int, ...]]
 
@@ -408,6 +412,14 @@ class _AsyncOwnedLive:
         if ("task", task_id) not in children:
             return None
         return tuple(_owned_targets(children, tasks, task_id, set()))
+
+    def cascade_targets(self, owners: list[int]) -> Iterator[int]:
+        """Walk overlapping foreground subtrees once on this transaction's overlay."""
+        tasks, conversations = _view(self.tx, self.tasks, self.conversations)
+        children = _graph(tasks, conversations)
+        walked: set[Node] = set()
+        for owner in owners:
+            yield from _owned_targets(children, tasks, owner, walked)
 
     def root_leaf(self, task_id: int) -> bool:
         """Strict topology only, including terminal children and marked waits.
@@ -472,7 +484,7 @@ class _AsyncOwnedLive:
             raise ValueError("Unknown task")
         return all(target in tasks and tasks[target].terminal for target in waits[id])
 
-    def refuses(self, task_id: int) -> bool:
+    def refuses(self, task_id: int, *, cascade_only: bool = False) -> bool:
         tasks, conversations = _view(self.tx, self.tasks, self.conversations)
         parents = _parents(tasks, conversations)
         id = _id(task_id, "task")
@@ -489,7 +501,8 @@ class _AsyncOwnedLive:
         node = parents[("task", id)]
         while node is not None:
             if node[0] == "task":
-                if intentions[node[1]]:
+                intent = intentions[node[1]]
+                if intent == "cascade" or intent is not None and not cascade_only:
                     return True
                 # Its own intent applies above; only outside intent is cut.
                 if tasks[node[1]].background:
@@ -504,7 +517,7 @@ async def _capture_async(
     if type(tx) is not AsyncTx:
         raise TypeError("Expected an AsyncTx")
     tx._core._enter()
-    intentions: dict[int, bool] = {}
+    intentions: dict[int, Intent | None] = {}
     waits: dict[int, tuple[int, ...]] = {}
     all_waits: dict[int, tuple[int, ...]] = {}
 

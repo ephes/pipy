@@ -160,13 +160,30 @@ async def _mark(
             )
         invocation = _admission(scheduler, row, descendants)
         for current in rows:
-            if not current["abortRequested"]:
-                current["abortRequested"] = True
-                current.pop("restarts", None)
-                tx.set_task(current)
+            _mark_row(tx, current)
         return "marked", invocation
 
     return await scheduler._session.acommit(change)
+
+
+def _mark_row(tx: AsyncTx, row: Tree) -> None:
+    if not row["abortRequested"] or "abortReason" in row:
+        marked = {**row, "abortRequested": True}
+        marked.pop("restarts", None)
+        marked.pop("abortReason", None)
+        tx.set_task(marked)
+
+
+def reconcile(tx: AsyncTx, rows: list[Tree], ownership: _AsyncOwnedLive) -> None:
+    """Derive missed foreground marks before selecting any normal reservation."""
+    from .scheduler import _ordinary
+
+    owners = [id for id, intent in ownership.intentions.items() if intent == "cascade"]
+    if owners:
+        current = {row["id"]: row for row in rows}
+        for id in ownership.cascade_targets(owners):
+            if _ordinary(current[id]):
+                _mark_row(tx, current[id])
 
 
 async def _retirement(
@@ -217,7 +234,7 @@ async def request(
 def _marked_running(row: Tree) -> bool:
     from .scheduler import _ordinary
 
-    return (
+    return bool(
         row["state"]["status"] == "running" and row["abortRequested"] and _ordinary(row)
     )
 
@@ -249,8 +266,8 @@ async def handoff(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         row = cast(Tree, record.to_tree())
         if not _marked_running(row):
             return
-        # Capture validates the whole graph, but a legitimate late child does
-        # not grant abort authority: pending candidate rechecks strict leaf.
+        # Capture validates the whole graph. A late child does not
+        # grant cleanup authority: the next reservation checks for live children.
         await _capture_async(tx)
         tx.set_task(
             _state(row, {"status": "pending", "checkpoint": row["state"]["checkpoint"]})
@@ -270,6 +287,27 @@ def _healthy_close(scheduler: TaskScheduler) -> None:
         raise SessionFailed(failure) from failure
 
 
+def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
+    from .scheduler import _ordinary
+
+    if not _ordinary(row):
+        return False
+    id = row["id"]
+    descendants = ownership.owned_targets(id)
+    if descendants:
+        return False
+    if ownership.refuses(id, cascade_only=True):
+        return True
+    if descendants is not None:
+        return _explicit_ordinary(row)
+    # Standalone aborts retain the narrower DE16a/d admission.
+    return (
+        _record(row, "pending", True)
+        or _record(row, "running", True)
+        or _waiting(row, True)
+    ) and ownership.root_leaf(id)
+
+
 def candidate(
     scheduler: TaskScheduler,
     tx: AsyncTx,
@@ -282,8 +320,9 @@ def candidate(
 
     if (
         ownership is None
-        or not (_record(row, "pending", True) or _waiting(row, True))
-        or not ownership.root_leaf(row["id"])
+        or row["state"]["status"] not in ("pending", "waiting", "sleeping")
+        or "abortReason" in row
+        or not _drained(row, ownership)
     ):
         return None
     with scheduler._guard:
@@ -292,7 +331,7 @@ def candidate(
         return None
     if policy.reached(row):
         # The actual abort-attempt cutoff precedes code resolution. It grants
-        # no termination authority for non-leaves, built-ins or restart marks.
+        # no termination authority while live children still hold this task.
         from .restart_policy import number_text
 
         tx.set_task(
@@ -338,10 +377,11 @@ def running(
     definition = invocation.execution.definition
     return (
         ownership is not None
-        and _record(row, "running", True)
+        and _marked_running(row)
+        and "abortReason" not in row
         and identity(row["kind"]) == identity(definition.name)
         and row["version"] == definition.version
-        and ownership.root_leaf(row["id"])
+        and _drained(row, ownership)
     )
 
 
@@ -363,9 +403,9 @@ async def commit(
         # captured record behind this invocation's state-return contract.
         if any(record.id == runtime.task_id for record in tx.staged_tasks()):
             raise UnsupportedTaskExecution("Abort cannot replace its invocation record")
-        if not ownership.root_leaf(runtime.task_id):
+        if not _drained(current, ownership):
             raise UnsupportedTaskExecution(
-                "Abort cleanup must retain a strict root leaf"
+                "Abort cleanup requires drained foreground work"
             )
         runtime._scheduler._check(runtime._invocation)
         if value is None:
@@ -408,7 +448,7 @@ async def _step(
             scheduler._end(invocation)
             # External graph changes cannot turn a caught refusal into forced
             # termination. Retain intent; only a future eligible pass may run.
-            if _record(row, "running", True):
+            if _marked_running(row):
                 tx.set_task(
                     _state(
                         row,

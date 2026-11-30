@@ -26,6 +26,7 @@ from .definition_generation import (
 from .documents import Doc, DocFamily, Token
 from .ordinary_ownership import (
     _AsyncOwnedLive,
+    _cancellation_intent,
     _capture_async,
     _Conversation,
     _conversation,
@@ -104,6 +105,7 @@ class _Invocation:
     conversation_id: int
     execution: _Execution
     context: TaskContext
+    ancestor_changed: asyncio.Event = field(default_factory=asyncio.Event)
     ended: bool = False
     mark_published: bool = False
     retired: concurrent.futures.Future[None] = field(
@@ -140,6 +142,11 @@ async def _conversations(tx: AsyncTx) -> list[Tree]:
         cursor = page.next
         if cursor is None:
             return result
+
+
+def _owner_edge(record: TaskRecord) -> tuple[int | None, bool]:
+    row = cast(Tree, record.to_tree())
+    return row.get("owner"), row["background"]
 
 
 def _ordinary(record: Tree) -> bool:
@@ -731,7 +738,7 @@ class TaskScheduler:
                 from .tool_graph import reconcile
 
                 await reconcile(tx, rows, graph_entries, conversations)
-            self._finalize_owned(tx, rows, ownership)
+            self._finalize_owned(tx, rows, ownership, opening=True)
 
         try:
             ignored: object = await self._session.acommit(
@@ -1068,7 +1075,7 @@ class TaskScheduler:
         scopes = {}
         retired = []
         terminal = set()
-        ordinary_marks = set()
+        marks = set()
         for change in publication.changes:
             if type(change) is StorageWrite:
                 tree = change.to_tree()
@@ -1078,7 +1085,7 @@ class TaskScheduler:
                     if value["state"]["status"] == "terminal":
                         terminal.add(value["id"])
                     elif value["abortRequested"] and _ordinary(value):
-                        ordinary_marks.add(value["id"])
+                        marks.add(value["id"])
                 elif tree["type"] == "conversation":
                     conversation = ConversationRecord(tree["value"])
                     scopes[conversation.id] = _conversation(conversation)
@@ -1089,7 +1096,7 @@ class TaskScheduler:
                 invocation
                 if invocation is not None
                 and invocation.execution.mode == "run"
-                and invocation.task_id in ordinary_marks
+                and invocation.task_id in marks
                 and not invocation.mark_published
                 else None
             )
@@ -1102,19 +1109,43 @@ class TaskScheduler:
                 self._index[row.id] = row
                 if row.id in terminal:
                     retired.append(self._migration_failures.pop(row.id, None))
+            # A failed owner can publish while its child waits for a signal.
+            # The next reservation cannot run until that physical slot unwinds.
+            active = (
+                invocation
+                if invocation is not None
+                and invocation.execution.mode == "run"
+                and not invocation.mark_published
+                else None
+            )
+        derive = (
+            active
+            if active is not None
+            and any(
+                _cancellation_intent(record)
+                or previous is not None
+                and _owner_edge(previous) != _owner_edge(record)
+                for record, previous in zip(updates, old, strict=True)
+            )
+            else None
+        )
         del old
         del retired
-        return lambda: self._wake_after_publication(signal)
+        return lambda: self._wake_after_publication(signal, derive)
 
-    def _wake_after_publication(self, signal: _Invocation | None) -> None:
-        if signal is not None:
-            try:
+    def _wake_after_publication(
+        self, signal: _Invocation | None, derive: _Invocation | None
+    ) -> None:
+        try:
+            if signal is not None:
                 self._loop.call_soon_threadsafe(self._signal_mark, signal)
-            except RuntimeError:
-                with self._guard:
-                    closing = self._owner._line_sealed
-                if not closing:
-                    raise
+            if derive is not None:
+                self._loop.call_soon_threadsafe(derive.ancestor_changed.set)
+        except RuntimeError:
+            with self._guard:
+                closing = self._owner._line_sealed
+            if not closing:
+                raise
         self._notify()
 
     def _signal_mark(self, invocation: _Invocation) -> None:
@@ -1259,6 +1290,10 @@ class TaskScheduler:
         generation: DefinitionGeneration,
         ownership: _AsyncOwnedLive | None,
     ) -> list[Tree]:
+        if ownership is not None:
+            from .ordinary_abort import reconcile as reconcile_abort
+
+            reconcile_abort(tx, rows, ownership)
         if self._tool_execution_enabled(generation):
             from .tool_graph import reconcile
 
@@ -1268,7 +1303,11 @@ class TaskScheduler:
 
     @staticmethod
     def _finalize_owned(
-        tx: AsyncTx, rows: list[Tree], ownership: _AsyncOwnedLive | None
+        tx: AsyncTx,
+        rows: list[Tree],
+        ownership: _AsyncOwnedLive | None,
+        *,
+        opening: bool = False,
     ) -> list[Tree]:
         if ownership is None:
             return rows
@@ -1279,8 +1318,15 @@ class TaskScheduler:
             for id in sorted(current):
                 row = current[id]
                 if (
-                    _ordinary(row)
-                    and row["state"]["status"] == "completing"
+                    row["state"]["status"] == "completing"
+                    and not (
+                        opening
+                        and (
+                            row["abortRequested"]
+                            or ownership.refuses(id, cascade_only=True)
+                        )
+                    )
+                    and _ordinary(row)
                     and not ownership.has(id)
                 ):
                     tx.set_task(
@@ -1330,11 +1376,8 @@ class TaskScheduler:
             return candidate(self, tx, row, ownership, policy, generation)
         if not _execution_ready(row, ownership) or row.get("abandonOnRestart"):
             return None
-        if _ordinary(row):
-            assert ownership is not None
-            # Work below a foreground owner with cancellation intent waits.
-            if ownership.refuses(row["id"]):
-                return None
+        if ownership is not None and ownership.refuses(row["id"]):
+            return None
         if self._cut_off(tx, row, ownership, policy):
             return None
         from .tool_values import blocked_record
@@ -1545,12 +1588,12 @@ class TaskScheduler:
             from .ordinary_abort import running
 
             if not running(invocation, current, ownership):
-                raise InvocationEnded("Abort invocation no longer owns a root leaf")
-        elif _ordinary(current):
-            assert ownership is not None
-            if ownership.refuses(current["id"]):
-                raise InvocationEnded("Foreground owner cancellation intent")
-        elif _model_tool(current) or _owned(current, rows, conversations):
+                raise InvocationEnded("Abort invocation no longer owns drained work")
+        elif ownership is not None and ownership.refuses(current["id"]):
+            raise InvocationEnded("Foreground owner cancellation intent")
+        elif not _ordinary(current) and (
+            _model_tool(current) or _owned(current, rows, conversations)
+        ):
             from .tool_graph import model_call
 
             if await model_call(tx, current, rows, conversations) is None:
@@ -1577,25 +1620,9 @@ class TaskScheduler:
                 return None
             rows, conversations = await _tasks(tx), await _conversations(tx)
             ownership = await _ordinary_capture(tx, rows)
-            if _ordinary(current):
-                assert ownership is not None
-                if ownership.refuses(current["id"]):
-                    # This precedes BOTH error and no-progress handling: a
-                    # refused call cannot manufacture a fault outcome.
-                    self._end(invocation)
-                    tx.set_task(
-                        _state(
-                            current,
-                            {
-                                "status": "pending",
-                                "checkpoint": current["state"]["checkpoint"],
-                            },
-                        )
-                    )
-                    return None
             from .tool_graph import model_call
 
-            if (
+            if (ownership is not None and ownership.refuses(current["id"])) or (
                 not _ordinary(current)
                 and (_model_tool(current) or _owned(current, rows, conversations))
                 and await model_call(tx, current, rows, conversations) is None
@@ -1656,6 +1683,36 @@ class TaskScheduler:
 
             await run(self, invocation)
             return
+        watcher = asyncio.create_task(self._watch_ancestors(invocation))
+        try:
+            await self._run_phases(invocation)
+        finally:
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
+
+    async def _watch_ancestors(self, invocation: _Invocation) -> None:
+        from .ordinary_abort import reconcile
+
+        async def change(tx: AsyncTx) -> None:
+            records: dict[int, TaskRecord] = {}
+            ownership = await _capture_async(tx, records=records)
+            if ownership.refuses(invocation.task_id):
+                reconcile(
+                    tx, [cast(Tree, r.to_tree()) for r in records.values()], ownership
+                )
+
+        try:
+            while True:
+                await invocation.ancestor_changed.wait()
+                invocation.ancestor_changed.clear()
+                settlement: Awaitable[None] = self._session.acommit(change)
+                await settlement
+        except SessionClosedError:
+            return
+        except Exception as error:  # noqa: BLE001 - a failed reconcile seals the Session
+            self._session.fail(error)
+
+    async def _run_phases(self, invocation: _Invocation) -> None:
         runtime = TaskRuntime(self, invocation)
         current = await self._step(invocation)
         while current is not None:

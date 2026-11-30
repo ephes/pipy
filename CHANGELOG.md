@@ -11,7 +11,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its
   abort signal after publication. A live built-in descendant rejects the
-  whole request, and unrelated ready work can take the first free slot.
+  whole request. Ordinary descendants now drain bottom-up, including work
+  admitted later into owned conversations. A completing owner keeps its outcome.
 
 - Durable SQLite reopen now reports `store_guard_held` while a bash
   descendant retains the store guard after host death or clean close. The

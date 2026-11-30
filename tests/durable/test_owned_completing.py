@@ -2,8 +2,10 @@
 
 import asyncio
 import threading
+from dataclasses import replace
 
 import pytest
+from ordinary_abort_support import ABORTED
 from ordinary_owned_live_support import assert_rollback, published, reopen
 from orphan_missing_definition_support import (
     GraphScans,
@@ -199,6 +201,10 @@ def test_actual_completing_close_cold_resume_retires_all_task_docs_once(
     states.unsubscribe()
 
 
+async def abort_child(_row, runtime, _context):
+    await runtime.commit(lambda _tx, _row: ABORTED)
+
+
 @pytest.mark.parametrize("intent", ["faulted", "abort"])
 def test_effective_distant_ancestor_refuses_child_but_background_boundary_runs(
     rig, monkeypatch, intent
@@ -209,7 +215,7 @@ def test_effective_distant_ancestor_refuses_child_but_background_boundary_runs(
         calls.append(task["id"])
         await runtime.commit(lambda tx, row: DONE)
 
-    source = definition("owned.refusal", work)
+    source = replace(definition("owned.refusal", work), abort=abort_child)
     owner = rig.create(source)
     intermediate = make_child(rig, owner, source)
     leaf = make_child(rig, intermediate, source)
@@ -248,9 +254,12 @@ def test_effective_distant_ancestor_refuses_child_but_background_boundary_runs(
     scheduler.resume()
     passes.idle()
     assert calls == [bg, bg_leaf]
-    assert rig.record(leaf)["state"]["status"] == "pending"
-    assert rig.record(leaf)["abortRequested"] is False
-    assert rig.record(owner)["state"]["status"] == "completing"
+    assert rig.record(leaf)["state"] == ABORTED
+    assert rig.record(leaf)["abortRequested"]
+    assert rig.record(owner)["state"]["status"] == "terminal"
+    assert rig.record(owner)["state"]["outcome"]["status"] == (
+        "faulted" if intent == "faulted" else "completed"
+    )
     before = rig.silence()
     scheduler.resume()
     passes.idle()
@@ -284,10 +293,13 @@ def test_inflight_child_refusal_precedes_fault_and_no_progress(
             retired.set()
 
     parent_source = definition("owned.active.parent", parent_phase)
-    child_source = definition("owned.active.child", child_phase)
+    child_source = replace(
+        definition("owned.active.child", child_phase), abort=abort_child
+    )
     parent = rig.create(parent_source)
     child = make_child(rig, parent, child_source)
     rig.change(child, lambda row: row.update(restarts=3, memos={"saved": "same"}))
+    states = States(rig)
     scheduler, passes = start(rig, [parent_source, child_source], monkeypatch)
     scheduler.resume()
     try:
@@ -311,12 +323,16 @@ def test_inflight_child_refusal_precedes_fault_and_no_progress(
     passes.idle()
     value = rig.record(child)
     assert attempted == ["commit refused", "memo refused"] and mutations == []
-    assert value["state"] == {"status": "pending", "checkpoint": {"phase": "start"}}
-    assert value["restarts"] == 3 and value["memos"] == {"saved": "same"}
+    assert value["state"] == ABORTED
+    handoff = next(
+        row
+        for row in states.rows
+        if row["id"] == child and row["state"]["status"] == "pending"
+    )
+    assert handoff["state"]["checkpoint"] == {"phase": "start"}
+    assert handoff["memos"] == {"saved": "same"}
     assert rig.record(parent)["state"]["outcome"]["status"] == "faulted"
-    assert "outcome" not in value["state"]
-    # Exactly the real running->pending retirement is permitted. An additional
-    # refused resume must not add a table/revision/sequence write or mint.
+    states.unsubscribe()
     after = rig.silence()
     assert len(rig.storage.mints) == before[2]
     scheduler.resume()
@@ -486,25 +502,32 @@ def test_pi_prefixed_generic_fault_is_held_and_refuses_child(rig, monkeypatch):
         await runtime.commit(lambda tx, row: DONE)
 
     parent_source = definition("pi.user-fault-parent", parent_phase)
-    child_source = definition("pi.user-fault-child", child_phase)
+    child_source = replace(
+        definition("pi.user-fault-child", child_phase), abort=abort_child
+    )
     parent = rig.create(parent_source)
     child = make_child(rig, parent, child_source)
     token = task_doc()
     rig.session.commit(lambda tx: tx.doc(token, task_id=parent))
+    states = States(rig)
     scheduler, passes = start(rig, [parent_source, child_source], monkeypatch)
     scheduler.resume()
     passes.idle()
     assert calls == ["parent"]
+    assert any(
+        r["id"] == parent and r["state"]["status"] == "completing" for r in states.rows
+    )
+    states.unsubscribe()
     assert rig.record(parent)["state"] == {
-        "status": "completing",
+        "status": "terminal",
         "outcome": {
             "status": "faulted",
             "error": {"message": "actual parent phase failed"},
         },
     }
-    assert rig.record(child)["state"]["status"] == "pending"
-    assert rig.record(child)["abortRequested"] is False
-    assert rig.session.snapshot(token, task_id=parent) is not None
+    assert rig.record(child)["state"] == ABORTED
+    assert rig.record(child)["abortRequested"]
+    assert rig.session.snapshot(token, task_id=parent) is None
     before = rig.silence()
     scheduler.resume()
     passes.idle()
@@ -513,13 +536,13 @@ def test_pi_prefixed_generic_fault_is_held_and_refuses_child(rig, monkeypatch):
         reopen(rig)
         scheduler, passes = start(rig, [parent_source, child_source], monkeypatch)
         assert calls == ["parent"]
-        assert rig.record(parent)["state"]["status"] == "completing"
+        assert rig.record(parent)["state"]["status"] == "terminal"
         before = rig.silence()
         scheduler.resume()
         passes.idle()
         rig.assert_silent(before)
         assert calls == ["parent"]
-        assert rig.session.snapshot(token, task_id=parent) is not None
+        assert rig.session.snapshot(token, task_id=parent) is None
 
 
 def test_held_terminal_intent_keeps_exact_record_validation(rig, monkeypatch):
