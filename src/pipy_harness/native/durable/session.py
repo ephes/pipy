@@ -90,7 +90,7 @@ import math
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from threading import Condition, Lock
 from typing import Final, Literal, TypeVar, final
@@ -349,7 +349,7 @@ class SessionLifecycle:
         self._queue: deque[_LineTicket] = deque()
         self._holder: _LineTicket | None = None
         self._rejected_wakes: list[Callable[[], object]] = []
-        self._closed_wakes: list[Callable[[], object]] = []
+        self._closed_wakes: dict[Callable[[], object], None] = {}
         self._on_close_begin: Callable[[], None] | None = None
         self._on_line_drained: Callable[[], None] | None = None
         self._storage = GuardedStorage(self, None)
@@ -639,7 +639,7 @@ class SessionLifecycle:
             )
             self._close_state = _DONE
             self._cond.notify_all()
-            wakes, self._closed_wakes = self._closed_wakes, []
+            wakes, self._closed_wakes = self._closed_wakes, {}
         _wake_all(wakes)
         if first:
             assert error is not None
@@ -947,11 +947,16 @@ class SessionLifecycle:
         with self._cond:
             if self._close_state is _DONE:
                 return False
-            self._closed_wakes.append(wake)
+            self._closed_wakes[wake] = None
             return True
 
+    def _forget_closed(self, wake: Callable[[], object]) -> None:
+        """Release one caller while the shared drain or invocation join continues."""
+        with self._cond:
+            self._closed_wakes.pop(wake, None)
 
-def _wake_all(wakes: list[Callable[[], object]]) -> None:
+
+def _wake_all(wakes: Iterable[Callable[[], object]]) -> None:
     for wake in wakes:
         try:
             wake()

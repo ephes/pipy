@@ -418,3 +418,43 @@ Pi writes `pi-wait-{task,idle}.json` beside its config. The original ownership
 test separately cancels a conversation abort after marking. The lifecycle
 test counts subscriptions during cancelled watch acquisition. Native writes
 `native-wait.json` in each parameterized case directory.
+
+## Closing with an admitted commit (DE16h)
+
+When the Session seals while a terminal task commit is still inside storage,
+the attached wait raises `SessionClosedError`. A later wait queued on the
+Session line also checks the seal at grant, even if it then sees the terminal
+record. New writes reject at admission. The writer drains its admitted batch
+and publishes its sequence once. The commit observer sees that publication.
+The completed watch has already ended and keeps its last snapshot.
+
+If publication selects a receipt first, a host observer can call
+`request_close()` and the selected receipt still reaches its waiter after
+host observation. Cancelling the first `aclose()` caller releases its wait.
+A second caller joins the shared shutdown. The scheduler signals the active
+phase, waits through its cleanup, and returns the stopped task to pending
+before releasing storage. Shutdown adds no durable abort mark.
+
+| Observation | Pi durable 1.5.0 | Native under D1 |
+| --- | --- | --- |
+| Attached and later wait | Both reject with “Harness is closed”. A new write rejects with “Session is closed”. | Both waits and the new write raise `SessionClosedError`. The later wait gets its turn after the single stored batch publishes. |
+| Publication and watch | One terminal write and one publication. The task-graph watch ends with zero frames from that write. | One terminal write, published at the preceding sequence plus one. The ended completed watch gets zero new frames. |
+| Join and reopen | A cancelled close rejects with “stop waiting”. The second close returns after callback exit. Reopened MemoryStorage shows the terminal value and the other task pending. | The first close raises `CancelledError`. A second in-process SQLite opener is refused during cleanup. Storage closes after the callback exits and the scheduler thread joins. Reopen returns both records unchanged. |
+
+With the [DE16g reference snapshot](#cancelling-one-wait-de16g), copy the
+close program and run the literal group-commit and lifecycle cases alongside it:
+
+```sh
+cp scripts/durable_reference/waits/close-admitted.test.ts "$package/test/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config waits.config.mts \
+  --maxWorkers=1 test/close-admitted.test.ts test/harness-group-commit.test.ts:758 \
+  test/harness-lifecycle.test.ts:235 test/harness-lifecycle.test.ts:280 \
+  test/harness-lifecycle.test.ts:444)
+uv run pytest tests/durable/test_session_batch_writer.py \
+  -k 'close_drains_admitted or wait_selected or seal_wins' --basetemp="$scratch/close"
+```
+
+Pi writes `pi-close-admitted.json` in the durable package. The native Memory
+and SQLite directories contain `native-close.json`. DE26 will extend the
+writer drain to deferred changes. P10 remains open for the wider cancellation
+contract.

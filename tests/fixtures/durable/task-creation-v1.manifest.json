@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "79cb8219ed4ee8a65a1ec5930e6cdda6ccfe011f6cf648f2268deedd03b4189a"
+    "documents": "9befe9f1387c2e4fa8cfdb233fd9ce3ac4b3c593db6dd98019536df28e9cd9d0"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -33,8 +33,8 @@
     "src/pipy_harness/native/durable/memory.py": "5c7c951e45b1d18ce6e8245d3c24a410329a2264f3d6782b6de7462ba1d06301",
     "src/pipy_harness/native/durable/ownership.py": "2d066029f6cd95df2bbebae0ecc59d49eb1e41894284304fd84ac8d960cfacf0",
     "src/pipy_harness/native/durable/records.py": "4329c216e7d1c31624220fc7d43b1860a89a315cf4ac090139eb9066feeebeea",
-    "src/pipy_harness/native/durable/session.py": "a89763b2a3027d5fd04b9f2422da7ca0ac7272da1d288b19964c1a975b97a927",
-    "src/pipy_harness/native/durable/session_core.py": "3b7c12fe871027f9f0745cb2ccc63ecdac93aab76af1a67aaaee8f032746bfb5",
+    "src/pipy_harness/native/durable/session.py": "797101ac218ea7f3e62501948b5644a2755603ca9c1d46e967a01893ca548a50",
+    "src/pipy_harness/native/durable/session_core.py": "fcc9562d39244ed249844aaf6b39cb41813352b0c16a6a59866c848354a2a938",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",

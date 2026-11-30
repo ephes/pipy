@@ -8,6 +8,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Closing a durable Session rejects outstanding and queued task waits while
+  a previously admitted commit finishes storage and publication. A second
+  closer can join the same callback cleanup after the first caller cancels.
+
 - Durable scheduler callers can await a terminal task or an idle foreground
   scope and cancel their own wait while the shared work continues.
 

@@ -502,3 +502,274 @@ def test_reporter_interrupt_during_observer_end_still_finishes_join(monkeypatch)
     owned.request_close()
     assert owned.wait_closed(timeout=WAIT).error is interrupt
     assert escaped.wait(WAIT)
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_close_drains_admitted_commit_and_joins_running_callback(tmp_path, backend):
+    import asyncio
+    import json
+    import threading
+
+    from ordinary_abort_active_core_support import Gate
+    from owned_completing_support import DONE, definition
+    from restart_policy_live_support import owner
+    from task_migration_support import Rig, unexpected_abort
+
+    from pipy_harness.native.durable.completed_projection import observe_completed
+    from pipy_harness.native.durable.ownership import StorageOwnershipError
+    from pipy_harness.native.durable.session import SessionClosedError
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    rig = Rig(backend, tmp_path)
+    session = rig.session
+    cleanup = Gate()
+    active, exited = threading.Event(), threading.Event()
+    entered, release = threading.Event(), threading.Event()
+    trace = []
+
+    async def run(_row, _runtime, context):
+        active.set()
+        try:
+            await context.signal.wait()
+            trace.append("signalled")
+        finally:
+            await cleanup.wait()
+            trace.append("callback-exited")
+            exited.set()
+
+    source = definition("close.active", run)
+    running = rig.create(source)
+    target = rig.create(definition("close.target", unexpected_abort))
+    scheduler = owner(rig, [source])
+
+    close_storage = rig.storage.close
+
+    def close_after_join():
+        trace.append(["storage-close", exited.is_set(), scheduler._thread.is_alive()])
+        close_storage()
+
+    rig.storage.close = close_after_join
+
+    def hold(writes):
+        if any(w.to_tree().get("value", {}).get("id") == target for w in writes):
+            trace.append("storage-entered")
+            entered.set()
+            assert release.wait(WAIT)
+
+    async def exercise():
+        first_wait = asyncio.create_task(scheduler.await_task(target))
+        assert await asyncio.to_thread(active.wait, WAIT)
+        await session.aread_on_line(lambda: None)
+        watch = await observe_completed(session, rig.conversation)
+        baseline = watch.snapshot
+        frames = []
+
+        async def frame(snapshot):
+            frames.append(snapshot)
+
+        watch.start(frame)
+        published = []
+
+        def observe(publication):
+            writes = [w.to_tree() for w in publication.changes]
+            published.append((publication.seq, writes))
+            trace.append(["published", publication.seq, writes])
+
+        session.observe_commits(CommitCallback(observe))
+        # A preceding publication witnesses the next sequential receipt.
+        await session.acommit(lambda tx: tx.create_conversation({"kind": "ownerless"}))
+        await watch.drain()
+        before = published[-1][0]
+        snapshot, frame_count = watch.snapshot, len(frames)
+        assert snapshot is not baseline
+        rig.storage.before_commit = hold
+
+        async def finish(tx):
+            row = await tx.task(target)
+            tx.set_task({**row.to_tree(), "state": DONE})
+
+        write = asyncio.create_task(session.acommit(finish))
+        assert await asyncio.to_thread(entered.wait, WAIT)
+        later = asyncio.create_task(scheduler.await_task(target))
+        await asyncio.sleep(0)
+        with session._owner._cond:
+            assert any(later in t.tasks for t in session._owner._queue)
+        first_close = asyncio.create_task(session.aclose())
+        await asyncio.sleep(0)
+        first_close.cancel("stop waiting")
+        with pytest.raises(asyncio.CancelledError, match="stop waiting"):
+            await first_close
+        with session._owner._cond:
+            assert not session._owner._closed_wakes
+        second = asyncio.create_task(session.aclose())
+        with pytest.raises(SessionClosedError):
+            await session.acommit(lambda _tx: pytest.fail("write after seal"))
+        with pytest.raises(SessionClosedError):
+            await asyncio.wait_for(first_wait, WAIT)
+        trace.append("first-wait-closed")
+        assert await watch.wait_closed() == "ended"
+        assert await asyncio.to_thread(cleanup.entered.wait, WAIT)
+        assert "signalled" in trace
+        assert not second.done() and len(published) == 1
+        release.set()
+        await asyncio.wait_for(write, WAIT)
+        with pytest.raises(SessionClosedError):
+            await asyncio.wait_for(later, WAIT)
+        trace.append("queued-wait-closed")
+        assert [seq for seq, _writes in published] == [before, before + 1]
+        (write_row,) = published[1][1]
+        assert (
+            write_row["value"]["id"] == target and write_row["value"]["state"] == DONE
+        )
+        assert watch.snapshot is snapshot and len(frames) == frame_count
+        assert not second.done() and not rig.storage.closed.is_set()
+        if backend == "sqlite":
+            with pytest.raises(StorageOwnershipError):
+                open_sqlite_storage(str(rig.path), mode="open")
+        cleanup.release.set()
+        await asyncio.wait_for(second, WAIT)
+        assert exited.is_set() and rig.storage.closed.is_set()
+        assert not scheduler._thread.is_alive()
+        assert trace[-2:] == ["callback-exited", ["storage-close", True, False]]
+        trace.append("second-close-returned")
+
+    try:
+        asyncio.run(exercise())
+    finally:
+        release.set()
+        cleanup.release.set()
+        rig.close()
+    rows = _verify_shutdown_records(rig, target, running)
+    trace.append(["final", rows])
+    (tmp_path / "native-close.json").write_text(json.dumps(trace, indent=2))
+
+
+def _verify_shutdown_records(rig, target, running):
+    from owned_completing_support import DONE
+
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    rows = {r.id: r.to_tree() for r in rig.storage.final_tasks}
+    writes = [w.to_tree() for batch in rig.storage.commits for w in batch]
+    tasks = [w["value"] for w in writes if w["type"] == "task"]
+    assert not any(row["abortRequested"] for row in tasks)
+    assert rows[target]["state"] == DONE
+    assert rows[running]["state"]["status"] == "pending"
+    assert tasks.count(rows[target]) == 1
+    if rig.backend == "sqlite":
+        reopened = open_sqlite_storage(str(rig.path), mode="open")
+        try:
+            assert {id: reopened.task(id).to_tree() for id in rows} == rows
+        finally:
+            reopened.close()
+    return rows
+
+
+def test_wait_selected_by_publication_survives_a_host_observer_closing():
+    import asyncio
+
+    async def exercise():
+        session = Session(Scripted())
+        selected = False
+        events = []
+
+        def adopting(_publication):
+            nonlocal selected
+            selected = True
+
+        def host(_publication):
+            events.append("host")
+            session.request_close()
+
+        session._follow_commits(adopting)
+        session.observe_commits(CommitCallback(host))
+        waiter = asyncio.create_task(
+            session._wait_for_commit(lambda: "receipt" if selected else None)
+        )
+        await asyncio.sleep(0)
+        await session.acommit(note)
+        events.append(await asyncio.wait_for(waiter, WAIT))
+        assert events == ["host", "receipt"]
+        await session.aclose()
+
+    asyncio.run(exercise())
+
+
+def test_seal_wins_while_an_earlier_close_listener_is_still_running():
+    import asyncio
+    import threading
+
+    from pipy_harness.native.durable.session import SessionClosedError
+
+    async def exercise():
+        backend = Scripted()
+        session = Session(backend)
+        stored, sealed = threading.Event(), threading.Event()
+        release_storage, release_hook = threading.Event(), threading.Event()
+        publications = []
+
+        def hold_storage():
+            stored.set()
+            assert release_storage.wait(WAIT)
+
+        def hold_hook():
+            sealed.set()
+            assert release_hook.wait(WAIT)
+
+        backend.during = hold_storage
+        session.subscribe_close(hold_hook)
+        session._follow_commits(lambda p: publications.append(p.seq))
+        waiter = asyncio.create_task(
+            session._wait_for_commit(lambda: next(iter(publications), None))
+        )
+        await asyncio.sleep(0)
+        write = asyncio.create_task(session.acommit(note))
+        assert await asyncio.to_thread(stored.wait, WAIT)
+        closer = asyncio.create_task(asyncio.to_thread(session.close, timeout=WAIT))
+        try:
+            assert await asyncio.to_thread(sealed.wait, WAIT)
+            release_storage.set()
+            await asyncio.wait_for(write, WAIT)
+            assert publications == [2] and not closer.done()
+            with pytest.raises(SessionClosedError):
+                await asyncio.wait_for(waiter, WAIT)
+        finally:
+            release_storage.set()
+            release_hook.set()
+            await asyncio.wait_for(closer, WAIT)
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("source", ["own", "host", "continuation"])
+def test_observer_interrupt_cannot_strand_a_selected_receipt(source):
+    import asyncio
+
+    class ObserverInterrupt(BaseException):
+        pass
+
+    async def exercise():
+        session = Session(Scripted())
+        receipts = []
+        session._follow_commits(lambda p: receipts.append(p.seq))
+
+        def interrupt(*_args):
+            raise ObserverInterrupt()
+
+        if source == "continuation":
+            session._follow_commits(lambda _p: interrupt)
+
+        wait = asyncio.create_task(
+            session._wait_for_commit(lambda: next(iter(receipts), None))
+        )
+        await asyncio.sleep(0)
+        if source == "own":
+            session._follow_commits(interrupt)
+        elif source == "host":
+            session.observe_commits(CommitCallback(interrupt))
+        with pytest.raises(ObserverInterrupt) as error:
+            await session.acommit(note)
+        assert (await session.await_closed()).error is error.value
+        assert await asyncio.wait_for(wait, 1) == 2
+
+    asyncio.run(exercise())

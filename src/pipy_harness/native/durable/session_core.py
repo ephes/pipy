@@ -950,6 +950,54 @@ def _refused_awaitable(result: object, message: str) -> TypeError:
 # -- the Session -------------------------------------------------------------------------
 
 
+class _CommitWait(Generic[T]):
+    """Select an outcome under the Session seal, deliver it on the caller's loop."""
+
+    def __init__(self, owner: SessionLifecycle, read: Callable[[], T | None]) -> None:
+        self.owner = owner
+        self.read = read
+        self.loop = asyncio.get_running_loop()
+        self.done: asyncio.Future[T] = self.loop.create_future()
+        self._outcome: tuple[T | None, Exception | None] | None = None
+
+    def _claim(
+        self, value: T | None = None, error: Exception | None = None
+    ) -> _CommitWait[T] | None:
+        with self.owner._cond:
+            if self._outcome is not None:
+                return None
+            if self.owner._line_sealed:
+                cause = self.owner._failure
+                error = SessionClosedError() if cause is None else SessionFailed(cause)
+            if value is None and error is None:
+                return None
+            self._outcome = (value, error)
+        return self
+
+    def post_outcome(self) -> None:
+        with self.owner._cond:
+            outcome = self._outcome
+        assert outcome is not None
+        try:
+            self.loop.call_soon_threadsafe(_deliver_wait, self.done, *outcome)
+        except RuntimeError:
+            if not self.loop.is_closed():
+                raise
+
+    def follow(self, _publication: CommitPublication) -> _CommitWait[T] | None:
+        try:
+            value = self.read()
+        except Exception as error:  # noqa: BLE001 - reject just this observation
+            return self._claim(error=error)
+        # Own observers select on adoption. Host observers run before delivery
+        # and may themselves start close without taking this receipt away.
+        return self._claim(value)
+
+    def closing(self) -> None:
+        if self._claim() is not None:
+            self.post_outcome()
+
+
 @final
 class Session:
     """Private first internal Session: one mutation line over one owner."""
@@ -1550,44 +1598,26 @@ class Session:
         A non-None sample belongs to that publication even if the next commit
         changes it again. Only the delivery runs on the caller's event loop.
         """
-        loop = asyncio.get_running_loop()
-        done: asyncio.Future[T] = loop.create_future()
-
-        def notify(value: T | None, error: Exception | None) -> None:
-            try:
-                loop.call_soon_threadsafe(_deliver_wait, done, value, error)
-            except RuntimeError:
-                if not loop.is_closed():
-                    raise
-
-        def follow(_publication: CommitPublication) -> Callable[[], None] | None:
-            try:
-                value = read()
-            except Exception as error:  # noqa: BLE001 - reject just this observation
-                return partial(notify, None, error)
-            return None if value is None else partial(notify, value, None)
-
-        def closing() -> None:
-            failure = self.failure
-            notify(
-                None,
-                SessionClosedError() if failure is None else SessionFailed(failure),
-            )
-
+        waiter = _CommitWait(self._owner, read)
         with ExitStack() as subscriptions:
 
             def acquire() -> T | None:
+                # A queued read may finish at close, but a queued wait must
+                # still check the seal even when its record is now terminal.
+                self._owner._assert_usable()
                 value = read()
                 if value is None:
-                    subscriptions.callback(self._follow_commits(follow))
-                    subscriptions.callback(self.subscribe_close(closing))
+                    subscriptions.callback(self._follow_commits(waiter.follow))
+                    subscriptions.callback(self.subscribe_close(waiter.closing))
+                else:
+                    self._owner._assert_usable()
                 return value
 
             try:
                 value = await self.aread_on_line(acquire)
-                return value if value is not None else await done
+                return value if value is not None else await waiter.done
             finally:
-                done.cancel()
+                waiter.done.cancel()
 
     def observe_commits(self, observer: CommitObserver) -> CommitObservation:
         """Observe each stored commit until detached or ended by the Session."""
@@ -1655,29 +1685,44 @@ class Session:
         publication = CommitPublication(seq, (*tables, *documents))
         # The commit is durable: a failing listener neither fails the commit
         # nor skips the others (Pi #publish 806–816).
+        selected: list[_CommitWait[Any]] = []
         after_hosts: list[Callable[[], object]] = []
 
         def follow(listener: Callable[..., object]) -> object:
             result = listener(publication)
+            if isinstance(result, _CommitWait):
+                selected.append(result)
+                return None
             if callable(result):
                 after_hosts.append(result)
                 return None
             return result
 
         first_error = None
-        for listener in internal:
-            error = self._call_listener(partial(follow, listener), self._owner.fail)
-            if first_error is None:
-                first_error = error
-        with self._owner._cond:
-            hosts = tuple(self._commit_listeners)
-        for observation in hosts:
-            observation._advance(publication, context)
+        try:
+            for listener in internal:
+                error = self._call_listener(partial(follow, listener), self._owner.fail)
+                if first_error is None:
+                    first_error = error
+            self._advance_commit_observers(publication, context)
+        finally:
+            # Even a process-control interrupt cannot strand a receipt already
+            # selected by an own observer. These only post to waiter loops.
+            for waiter in selected:
+                waiter.post_outcome()
         for continuation in after_hosts:
             error = self._call_listener(continuation, self._owner.fail)
             if first_error is None:
                 first_error = error
         return first_error
+
+    def _advance_commit_observers(
+        self, publication: CommitPublication, context: CancelView | None
+    ) -> None:
+        with self._owner._cond:
+            hosts = tuple(self._commit_listeners)
+        for observation in hosts:
+            observation._advance(publication, context)
 
     def _close_began(self) -> None:
         """Owner close-begin hook: run the close listeners once (Pi #notifyClose)."""
@@ -1813,10 +1858,12 @@ class Session:
     async def _closed(self) -> None:
         loop = asyncio.get_running_loop()
         done: asyncio.Future[None] = loop.create_future()
-        if self._owner._when_closed(
-            partial(loop.call_soon_threadsafe, _resolve_wake, done)
-        ):
-            await done
+        wake = partial(loop.call_soon_threadsafe, _resolve_wake, done)
+        if self._owner._when_closed(wake):
+            try:
+                await done
+            finally:
+                self._owner._forget_closed(wake)
 
 
 def _checked(raw: Token, loaded: CommittedDocument | None) -> CommittedDocument | None:
