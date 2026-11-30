@@ -251,7 +251,7 @@ def test_close_owns_tentative_reservation_before_ack_even_with_held_listener(rig
             release_ack.set()
             release_listener.set()
         closer.result(5)
-    assert session.end.reason == "closed"
+    assert session.end.kind == "closed"
     assert store.latest[0].to_tree()["state"]["status"] == "pending"
 
 
@@ -275,7 +275,7 @@ def test_host_creation_failure_closes_owner(monkeypatch):
     monkeypatch.setattr(threading.Thread, "start", start)
     with pytest.raises(RuntimeError, match="host startup refused"):
         TaskScheduler(session, [])
-    assert session.wait_closed(timeout=5).reason == "failed"
+    assert session.wait_closed(timeout=5).kind == "failed"
 
 
 def test_close_during_host_startup(monkeypatch):
@@ -321,7 +321,7 @@ def test_join_worker_creation_failure_retains_hold_and_retry_closes(monkeypatch)
     assert session.end is None
     assert scheduler._thread.is_alive()
     session.close(timeout=5)
-    assert session.end.reason == "failed"
+    assert session.end.kind == "failed"
     assert not scheduler._thread.is_alive()
 
 
@@ -781,7 +781,7 @@ def test_cancelled_close_waiter_cannot_cancel_invocation_cleanup(rig):
             await closer
         assert session.end is None
         release.set()
-        assert (await asyncio.wait_for(session.await_closed(), 5)).reason == "closed"
+        assert (await asyncio.wait_for(session.await_closed(), 5)).kind == "closed"
 
     try:
         asyncio.run(close())

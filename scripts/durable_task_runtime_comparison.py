@@ -236,7 +236,7 @@ async def native_case(case, backend, folder):
                 "runtimes": len(runtimes),
                 "late_refused": flags["late"],
                 "stored": store.last,
-                "closed": session.end.reason,
+                "closed": session.end.kind,
             }
         ),
     }

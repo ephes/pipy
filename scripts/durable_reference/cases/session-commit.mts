@@ -93,8 +93,11 @@ class ControlledBackend {
 }
 function invoke(s:any,op:string,a:any,ctx:any):Promise<any>{switch(op){case "mint":return s.mintId();case "conversation":return s.conversation(a.id,ctx);case "task":return s.task(a.id,ctx);case "submission":return s.submission(a.id,ctx);case "entry":return s.entry(a.id,ctx);case "scan_entries":return s.scanEntries(a.query,a.limit,a.cursor,ctx);case "find_document":return s.findDocument(a.address,a.at??"current",ctx);case "document":return s.document(a.id,a.at??"current",ctx);default:throw Error("Unknown storage operation");}}
 function change(c:any):any{
- // Release 1.5 tags document changes. A retirement carries no operations; the common shape keeps the empty list 1.4 published.
- if(c.type==="document"){const base={type:"document",record:encode(c.record),conversation:encode(c.conversationId)};if(c.kind==="retire"){assert.ok(!("ops" in c)&&!("value" in c));return {...base,ops:encode([]),retired:true};}assert.equal(c.kind,"change");return {...base,ops:encode(c.ops),version:encode(c.version),value:encode(c.value)};}
+ if(c.type==="document"){
+  const base={type:"document",kind:c.kind,record:encode(c.record),conversation:encode(c.conversationId)};
+  if(c.kind==="retire"){assert.ok(!("ops" in c)&&!("value" in c)&&!("version" in c));return base;}
+  assert.equal(c.kind,"change");return {...base,ops:encode(c.ops),version:encode(c.version),value:encode(c.value)};
+ }
  assert.ok(["conversation","entry","task","submission"].includes(c.type));return {type:c.type,value:encode(c.value)};
 }
 function walk(value:any,path:any[],draft=true):any{let node=value;for(const key of path)node=node[key];if(draft&&node!==null&&typeof node==="object")drafts.add(node);return node;}
@@ -187,7 +190,7 @@ for(const scenario of input.scenarios){
    case "use":try{await exec(step.action,step.tx===undefined?undefined:binds.get(step.tx));record.outcome={status:"fulfilled",value:["undefined"]};}catch(e){rawError(scenario.id,step.id,e);record.outcome={status:"rejected",error:ref(e)};}break;
    case "subscribe":subscribe(scenario.listeners.find((l:any)=>l.id===step.listener));break;
    case "unsubscribe":listeners.get(step.listener)!();break;
-   case "await_end":{const value:any=await deadline(driver.closed,scenario.id+":end");await drain();observed=effects.map(x=>({...x}));end=value.kind==="closed"?{reason:"closed"}:{reason:"failed",error:ref(value.error)};break;}
+   case "await_end":{const value:any=await deadline(driver.closed,scenario.id+":end");await drain();observed=effects.map(x=>({...x}));assert.ok(value.kind==="failed"||value.kind==="closed");assert.equal("error" in value,value.kind==="failed");end=value.kind==="closed"?{kind:"closed"}:{kind:"failed",error:ref(value.error)};break;}
    default:throw Error("Unknown recipe step");}
    steps.push(record);}
  }finally{

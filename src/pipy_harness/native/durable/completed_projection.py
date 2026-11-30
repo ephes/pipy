@@ -17,7 +17,7 @@ from .generation_transport import owned_call
 from .session import SessionClosedError, SessionFailed
 from .session_core import CommitCallback, CommitPublication, Session
 from .storage import StorageWrite
-from .tx import RawDocumentChange
+from .tx import DocumentCommitChange
 
 EndReason = Literal[
     "stopped",
@@ -40,7 +40,7 @@ class ProjectionClosed(RuntimeError):
 
 def _relevant(publication: CommitPublication, cid: int) -> bool:
     for change in publication.changes:
-        if type(change) is RawDocumentChange:
+        if isinstance(change, DocumentCommitChange):
             if change.conversation_id == cid and change.record.to_tree()["kind"] in (
                 "pi.tool.round-order",
                 "pi.generation.round",

@@ -254,7 +254,7 @@ def _exercise(case, folder, owners, observers):
     created = record()
     if failing:
         session.close(timeout=10)
-        closed.append(session.end.reason)
+        closed.append(session.end.kind)
         session, store = open_session("open")
         store.id = task_id
     definitions = (
@@ -316,7 +316,7 @@ def _exercise(case, folder, owners, observers):
     )
     final_record = record()
     session.close(timeout=10)
-    closed.append(session.end.reason)
+    closed.append(session.end.kind)
     trace = observer.snapshot()
     return {
         "id": case["id"],

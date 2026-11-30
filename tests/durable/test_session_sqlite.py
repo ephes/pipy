@@ -27,7 +27,7 @@ from pipy_harness.native.durable.storage import (
     StorageWrite,
     commit_writes,
 )
-from pipy_harness.native.durable.tx import RawDocumentChange
+from pipy_harness.native.durable.tx import DocumentCommitChange
 
 WAIT = 10
 MODES = pytest.mark.parametrize("mode", [SYNC, ASYNC], ids=["sync", "async"])
@@ -180,7 +180,7 @@ def test_mixed_commit_publication_identity_and_fresh_session_reopen(tmp_path, mo
             changes = [
                 change
                 for change in publications[0].changes
-                if type(change) is RawDocumentChange
+                if isinstance(change, DocumentCommitChange)
             ]
             assert len(changes) == 1 and changes[0].value is snap.value
             assert (await mode.snapshot(r, spec)) is snap
@@ -432,7 +432,7 @@ def test_close_and_checkpoint_failure_release_owner_to_fresh_child(
             else:
                 await mode.close(r)
             end = await mode.closed(r)
-            assert end.reason == ("failed" if failing else "closed")
+            assert end.kind == ("failed" if failing else "closed")
 
         mode.run(body)
         monkeypatch.undo()

@@ -485,7 +485,7 @@ def _delegate(index: int) -> Scenario:
                 assert rig.owner.failure is None and not rig.reports
                 if name == "close":
                     assert result is None
-                    assert rig.owner.end == S.SessionEnd("closed")
+                    assert rig.owner.end == S.ClosedSessionEnd()
                     with pytest.raises(StorageClosedError):
                         rig.inner.conversation(1)
                 else:
@@ -595,7 +595,7 @@ def _read_ordinary(role: str) -> Scenario:
             with pytest.raises(S.SessionFailed) as later:
                 rig.guard.conversation(1)
             assert later.value.cause is error and later.value.__cause__ is error
-            assert rig.owner.end == S.SessionEnd("failed", error)
+            assert rig.owner.end == S.FailedSessionEnd(error)
             assert rig.store.count("close") == 1
             assert rig.reported() == [error]
 
@@ -654,7 +654,7 @@ def _mutation_never_exempt(method: str, cancelled: bool) -> Scenario:
                 _healthy_after(rig)
                 return
             assert rig.owner.failure is error
-            assert rig.owner.end == S.SessionEnd("failed", error)
+            assert rig.owner.end == S.FailedSessionEnd(error)
             assert rig.reported() == [error]
 
     return run
@@ -707,7 +707,7 @@ def _pi132(failing: str, late: str) -> Scenario:
                 assert rig.store.results[-1][0] == "close"
                 assert any(name == "scan_entries" for name, _ in rig.store.results)
             assert rig.store.count("close") == 1
-            assert rig.owner.end == S.SessionEnd("failed", error)
+            assert rig.owner.end == S.FailedSessionEnd(error)
             assert rig.owner.failure is error and rig.reported() == [error]
             rig.owner.close(timeout=WAIT)  # shares the settled outcome
             assert rig.store.count("close") == 1
@@ -766,7 +766,7 @@ def _pi156(S: types.ModuleType) -> None:
         assert scans == [(ENTRY_Q, 1, None)]  # the next page never reached it
         assert rig.store.names()[-2:] == ["scan_entries", "close"]
         assert state_at_close == [True]
-        assert rig.owner.end == S.SessionEnd("closed") and rig.owner.failure is None
+        assert rig.owner.end == S.ClosedSessionEnd() and rig.owner.failure is None
         assert not rig.reports
 
 
@@ -793,7 +793,7 @@ def _pi192_race(S: types.ModuleType) -> None:
         late = reading.raised()
         assert type(late) is S.SessionFailed and late.cause is first_error
         assert rig.store.count("close") == 1
-        assert rig.owner.end == S.SessionEnd("failed", first_error)
+        assert rig.owner.end == S.FailedSessionEnd(first_error)
         assert rig.owner.failure is first_error
         assert rig.reported() == [first_error]
         # The close error still reaches closers; the cause is unchanged.
@@ -811,7 +811,7 @@ def _pi192_healthy(S: types.ModuleType) -> None:
         with pytest.raises(RuntimeError) as closing:
             rig.owner.close(timeout=WAIT)
         assert closing.value is close_error
-        assert rig.owner.end == S.SessionEnd("failed", close_error)
+        assert rig.owner.end == S.FailedSessionEnd(close_error)
         assert rig.owner.failure is close_error
         assert rig.reported() == [close_error]
         with pytest.raises(S.SessionFailed) as refused:
@@ -838,7 +838,7 @@ def _fail_twice(S: types.ModuleType) -> None:
         rig.store.fault("close", close_error)
         gate.release.set()
         assert reader.raised().cause is first
-        assert rig.owner.end == S.SessionEnd("failed", first)
+        assert rig.owner.end == S.FailedSessionEnd(first)
         assert rig.reported() == [first]
 
 
@@ -872,7 +872,7 @@ def _closers(S: types.ModuleType) -> None:
         close_gate.release.set()
         assert first.value() is None and patient.value() is None
         assert rig.store.count("close") == 1
-        assert rig.owner.end == S.SessionEnd("closed")
+        assert rig.owner.end == S.ClosedSessionEnd()
         rig.owner.close(timeout=WAIT)
         rig.guard.close()
         assert rig.store.count("close") == 1 and not rig.reports
@@ -901,7 +901,7 @@ def _cancelled_requester(S: types.ModuleType) -> None:
         page = reader.value()  # healthy close: the drained read still succeeds
         assert [item.id for item in page.items] == [7]
         assert rig.store.count("close") == 1
-        assert rig.owner.wait_closed(timeout=WAIT) == S.SessionEnd("closed")
+        assert rig.owner.wait_closed(timeout=WAIT) == S.ClosedSessionEnd()
 
 
 @scenario("closer-synchronous-backend-throw-shared")
@@ -932,7 +932,7 @@ def _pi267(S: types.ModuleType) -> None:
         with pytest.raises(RuntimeError) as raised:
             rig.guard.mint_id()
         assert raised.value is error
-        assert rig.owner.wait_closed(timeout=WAIT) == S.SessionEnd("failed", error)
+        assert rig.owner.wait_closed(timeout=WAIT) == S.FailedSessionEnd(error)
         rig.owner.close(timeout=WAIT)
 
 
@@ -1017,7 +1017,7 @@ def _reporter(S: types.ModuleType) -> None:
         assert failing.raised() is error
         assert seen[0] == (True, True, None)
         assert type(seen[1]) is S.SessionFailed and seen[1].cause is error
-        assert seen[2] == S.SessionEnd("failed", error)
+        assert seen[2] == S.FailedSessionEnd(error)
         [(report, thread)] = rig.reports
         assert thread == "de02b1a-failing"
         assert report.kind == "storage_failed" and report.error is error
@@ -1036,7 +1036,7 @@ def _reporter_base(S: types.ModuleType) -> None:
         with pytest.raises(KeyboardInterrupt):
             rig.owner.fail(error)
         assert rig.owner.failure is error
-        assert rig.owner.end == S.SessionEnd("failed", error)
+        assert rig.owner.end == S.FailedSessionEnd(error)
         assert rig.store.count("close") == 1
 
 
@@ -1052,7 +1052,7 @@ def _base_exception(S: types.ModuleType) -> None:
         assert raised.value is interrupt
         assert rig.owner.failure is interrupt
         assert rig.store.count("close") == 1  # retirement ran in finally
-        assert rig.owner.end == S.SessionEnd("failed", interrupt)
+        assert rig.owner.end == S.FailedSessionEnd(interrupt)
         assert rig.reported() == [interrupt]
 
 
@@ -1069,7 +1069,7 @@ def _base_exception_late(S: types.ModuleType) -> None:
         gate.release.set()
         assert reader.raised() is exit_request
         assert rig.owner.failure is cause and rig.reported() == [cause]
-        assert rig.owner.end == S.SessionEnd("failed", cause)
+        assert rig.owner.end == S.FailedSessionEnd(cause)
 
 
 @scenario("a2b-foreign-point-passes-unchanged-without-hooks")
@@ -1101,7 +1101,7 @@ def _foreign_point(S: types.ModuleType) -> None:
         assert rig.store.calls[0][1][1] is point and hooks == []
         # No error normalisation: a raw RecordError is not a request error.
         assert rig.owner.failure is raised.value
-        assert rig.owner.end == S.SessionEnd("failed", raised.value)
+        assert rig.owner.end == S.FailedSessionEnd(raised.value)
         with pytest.raises(StorageClosedError):
             rig.inner.document(7)  # Memory close linearization unchanged
 
@@ -1121,7 +1121,7 @@ def _closed_refusal(S: types.ModuleType) -> None:
         assert len(rig.store.calls) == before
         with pytest.raises(StorageClosedError):
             rig.inner.mint_id()
-        assert rig.owner.end == S.SessionEnd("closed")
+        assert rig.owner.end == S.ClosedSessionEnd()
 
 
 # Repair r1: final classification and unregistration are one step --------------
@@ -1188,7 +1188,7 @@ def _settle_race(at: str, path: str) -> Scenario:
                 else:
                     assert type(outcome) is StorageRequestError
             assert rig.owner.failure is cause and rig.reported() == [cause]
-            assert rig.owner.wait_closed(timeout=WAIT) == S.SessionEnd("failed", cause)
+            assert rig.owner.wait_closed(timeout=WAIT) == S.FailedSessionEnd(cause)
             assert rig.store.count("close") == 1
 
     return run
@@ -1213,7 +1213,7 @@ def _close_error_inflight(S: types.ModuleType) -> None:
         assert raised.value is interrupt
         assert rig.store.count("close") == 1
         assert rig.owner.failure is interrupt and rig.reported() == [interrupt]
-        assert rig.owner.end == S.SessionEnd("failed", interrupt)
+        assert rig.owner.end == S.FailedSessionEnd(interrupt)
         for _ in range(2):  # every closer sees the recorded close error
             with pytest.raises(SystemExit) as closing:
                 rig.owner.close(timeout=WAIT)
@@ -1312,7 +1312,7 @@ def test_owner_rejects_untrusted_views_and_timeouts() -> None:
         owner.fail("not an exception")  # type: ignore[arg-type]
     assert not owner.sealed and owner.failure is None  # invalid input sealed nothing
     owner.close()
-    assert owner.end == real_session.SessionEnd("closed")
+    assert owner.end == real_session.ClosedSessionEnd()
 
 
 # Item 8: private negative controls ----------------------------------------------------

@@ -921,19 +921,23 @@ def _change(value: Any) -> None:
         ok = kind in tables and type(v.decode(value["value"])) is dict
         require(ok, "Malformed table change")
         return
-    rest = {"retired"} if "retired" in value else {"version", "value"}
-    shape(value, {"type", "record", "conversation", "ops"} | rest, "document change")
+    tag = value.get("kind")
+    require(tag in {"change", "retire"}, "Unknown document change kind")
+    fields = {"type", "kind", "record", "conversation"}
+    shape(
+        value,
+        fields if tag == "retire" else fields | {"ops", "version", "value"},
+        "document change",
+    )
     _value(value["record"])
     _value(value["conversation"])
+    if tag == "retire":
+        return
     _value(value["ops"])
     try:
         own_operations(v.decode(value["ops"]))
     except (TypeError, ValueError):
         require(False, "Malformed document operations")
-    if "retired" in value:
-        require(v.decode(value["ops"]) == [], "Retirement has operations")
-        require(value["retired"] is True, "Malformed retirement")
-        return
     safe_integer(v.decode(value["version"]))
     require(type(v.decode(value["value"])) is dict, "Malformed document value")
 
@@ -1039,12 +1043,12 @@ def _row(row: Any, scenario: Any, script: Any, python: bool) -> None:
         python or used == sorted(ctx["gates"]), "Armed gate not consumed exactly once"
     )
     end = row["end"]
-    failed = type(end) is dict and end.get("reason") == "failed"
-    shape(end, {"reason", "error"} if failed else {"reason"}, "end")
+    failed = type(end) is dict and end.get("kind") == "failed"
+    shape(end, {"kind", "error"} if failed else {"kind"}, "end")
     if failed:
         _ref(end["error"], ctx["errors"])
-    closed = failed or end["reason"] == "closed"
-    require(closed or (python and end["reason"] == "unsettled"), "Unknown end reason")
+    closed = failed or end["kind"] == "closed"
+    require(closed or (python and end["kind"] == "unsettled"), "Unknown end reason")
 
 
 def trace(value: Any) -> Any:
@@ -1589,15 +1593,19 @@ class _Run:
         if type(item) is StorageWrite:
             tree = item.to_tree()
             return {"type": tree["type"], "value": v.encode(tree["value"])}
-        known = type(item) is self.M.tx.RawDocumentChange
+        known = isinstance(item, self.M.tx.DocumentCommitChange)
         require(known, "Unknown publication change")
         record = v.encode(item.record.to_tree())
-        base = {"type": "document", "record": record}
+        base = {"type": "document", "kind": item.kind, "record": record}
         base["conversation"] = _wire(item.conversation_id)
+        if item.kind == "retire":
+            require(
+                not any(hasattr(item, k) for k in ("version", "value", "ops")),
+                "Retirement payload",
+            )
+            return base
+        require(item.kind == "change", "Unknown document change kind")
         base["ops"] = v.encode(item.ops.thaw())
-        if item.value is None:
-            require(item.version is None, "Retired change with a version")
-            return base | {"retired": True}
         value = v.encode(item.value.thaw())
         return base | {"version": v.encode(item.version), "value": value}
 
@@ -1750,7 +1758,7 @@ class _Run:
         }
         self.backend.log(publish | {"changes": changes, "handle_settled": settled})
         documents = (c for c in publication.changes if type(c) is not StorageWrite)
-        values = [c.value for c in documents if c.value is not None]
+        values = [c.value for c in documents if c.kind == "change"]
         if "bind" in spec:
             self.binds[spec["bind"]] = values[0] if values else None
         if "hit" in spec:
@@ -1946,10 +1954,10 @@ class _Run:
                 end = self.session.wait_closed(timeout=self.wait)
             else:
                 end = await asyncio.wait_for(self.session.await_closed(), self.wait)
-            failed = {"error": self.ref(end.error)} if end.reason == "failed" else {}
-            self.end = {"reason": end.reason} | failed
+            failed = {"error": self.ref(end.error)} if end.kind == "failed" else {}
+            self.end = {"kind": end.kind} | failed
         except TimeoutError:
-            self.end = {"reason": "unsettled"}
+            self.end = {"kind": "unsettled"}
         self.effects = self.backend.snapshot()
 
     # -- lifecycle ------------------------------------------------------------------
@@ -2124,7 +2132,7 @@ def _publish_early(row: Any) -> None:
 def _reported_only(row: Any) -> None:
     report = row["effects"][_at(row, e="report")]
     report.update(type="listener_error", failure_visible=False)
-    row["end"] = {"reason": "closed"}
+    row["end"] = {"kind": "closed"}
 
 
 def _publication_ops(row: Any) -> None:
@@ -2133,7 +2141,7 @@ def _publication_ops(row: Any) -> None:
         for e in row["effects"]
         if e["e"] == "publish"
         for c in e["changes"]
-        if c["type"] == "document" and "retired" not in c
+        if c["type"] == "document" and c["kind"] == "change"
     ]
     changed = next(c for c in changes if v.decode(c["ops"]))
     changed["ops"] = v.encode([])

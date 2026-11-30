@@ -29,7 +29,7 @@ from pipy_harness.native.durable.storage import (
     StorageWrite,
     commit_writes,
 )
-from pipy_harness.native.durable.tx import DraftRevoked, RawDocumentChange
+from pipy_harness.native.durable.tx import DocumentCommitChange, DraftRevoked
 
 WAIT = 10
 
@@ -177,7 +177,7 @@ async def commit(r, cb):
 
 
 def docs(publication):
-    return [v for v in publication.changes if type(v) is RawDocumentChange]
+    return [v for v in publication.changes if isinstance(v, DocumentCommitChange)]
 
 
 def test_all_scopes_families_atomic_and_publication_snapshot_identity(rig):
@@ -360,7 +360,7 @@ def test_staged_terminal_precedes_memo_and_invalid_seed(rig):
 
         await commit(r, finish)
         change = docs(r.publications[-1])[0]
-        assert change.value is None and change.version is None
+        assert change.kind == "retire"
         assert await snapshot(r, single, task_id=20) is None
         writes = [w.to_tree() for w in r.store.commits[-1]]
         assert [w["type"] for w in writes] == [
@@ -399,7 +399,7 @@ def test_new_task_document_terminal_skips_scan_and_never_caches(rig):
         for change in changes:
             tree = change.record.to_tree()
             assert tree["createdAt"] == tree["retiredAt"]
-            assert change.value is None and change.conversation_id == 7
+            assert change.kind == "retire" and change.conversation_id == 7
         assert not r.session._cache._documents
 
     r.mode.run(run)
@@ -442,11 +442,7 @@ def test_terminal_retires_257_unknown_kinds_all_pages_and_dedupes(rig, dedupe):
         assert sorted(ids) == list(range(1000, 1257))
         changes = docs(r.publications[-1])
         assert len(changes) == 257 and all(
-            c.value is None
-            and c.version is None
-            and c.ops.thaw() == []
-            and c.conversation_id == 7
-            for c in changes
+            c.kind == "retire" and c.conversation_id == 7 for c in changes
         )
         if dedupe:
             content = next(w for w in writes if w["type"] == "document.change")
@@ -681,7 +677,8 @@ def test_family_retirement_evicts_each_cached_key_and_publication_owner_is_lates
 
         await commit(r, finish)
         assert all(
-            c.conversation_id == 7 and c.value is None for c in docs(r.publications[-1])
+            c.conversation_id == 7 and c.kind == "retire"
+            for c in docs(r.publications[-1])
         )
         assert not r.session._cache._documents
         for key, previous in zip(("", "a", "b"), old, strict=True):

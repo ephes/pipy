@@ -271,7 +271,7 @@ def test_real_storage_fault_seals_owner_and_reopen_uses_actual_state(
         monkeypatch.setattr(sqlite, seam, lambda connection: fault(connection, seam))
     scheduler.resume()
     end = session.wait_closed(timeout=5)
-    assert end.reason == "failed"
+    assert end.kind == "failed"
     with session._owner._cond:
         assert not session._internal_listeners.copy()
         assert not session._commit_listeners.copy()

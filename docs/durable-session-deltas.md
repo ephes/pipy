@@ -81,8 +81,8 @@ pair. A fresh SQLite Session reloads the persisted count and continues its tail.
 Existing validation, complete terminal-task scans, submission resolution,
 table-before-document ordering, one guarded backend admission, adoption and
 publication ordering remain. A dirty document that retires still writes content
-before retirement. Retirement overrides publication with null value/version and
-empty operations and evicts by incarnation. No transient retiring candidate is
+before retirement. A retirement publishes its record and conversation ID with
+`kind="retire"` and evicts by incarnation. No transient retiring candidate is
 installed. Same-transaction retirement/recreation retains its distinct records.
 
 Preparation or late validation failure performs no backend admission or adoption.

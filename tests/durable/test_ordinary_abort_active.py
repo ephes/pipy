@@ -150,7 +150,7 @@ def test_B1_real_mark_rollback_or_lost_ACK_preserves_failure_and_cold_state(
                 calls.release_all()
         rig.close()
     end = rig.session.end
-    assert end.reason == "failed" and str(end.error) == "active-mark-" + stage
+    assert end.kind == "failed" and str(end.error) == "active-mark-" + stage
     opener(rig.path, tmp_path, "failed-mark-retired-" + stage, "opened")
     after_close = sqlite_rows(rig.path)
     evidence(
@@ -289,7 +289,7 @@ def test_B3_cancelled_mark_and_close_observers_cannot_release_held_run_lease(
 
     asyncio.run(scenario())
     assert calls.finalized.is_set() and rig.storage.closed.is_set()
-    assert rig.session.end.reason == "closed"
+    assert rig.session.end.kind == "closed"
     assert not calls.abort_entered.is_set()
     opener(rig.path, tmp_path, "active-close-retired", "opened")
     row = next(r.to_tree() for r in rig.storage.final_tasks if r.id == target)
@@ -304,7 +304,7 @@ def test_B3_cancelled_mark_and_close_observers_cannot_release_held_run_lease(
         calls=calls,
         final_storage_row=row,
         SQL_after_close=sql_evidence(sqlite_rows(rig.path)),
-        closed_reason=rig.session.end.reason,
+        closed_reason=rig.session.end.kind,
     )
 
 
@@ -326,7 +326,7 @@ def test_B3_failure_wakes_request_but_not_physical_cleanup_or_lease(rig, tmp_pat
             calls.release_all()
         rig.close()
     assert calls.finalized.is_set() and rig.storage.closed.is_set()
-    assert rig.session.end.reason == "failed" and rig.session.end.error is failure
+    assert rig.session.end.kind == "failed" and rig.session.end.error is failure
     opener(rig.path, tmp_path, "active-failed-retired", "opened")
     evidence(
         tmp_path,

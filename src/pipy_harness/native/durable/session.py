@@ -91,7 +91,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from threading import Condition, Lock
 from typing import Final, Literal, TypeVar, final
 
@@ -230,11 +230,17 @@ class CancelView:
 
 
 @dataclass(frozen=True, slots=True)
-class SessionEnd:
-    """Terminal outcome: ``closed``, or ``failed`` with the first cause."""
+class ClosedSessionEnd:
+    kind: Literal["closed"] = field(default="closed", init=False)
 
-    reason: Literal["closed", "failed"]
-    error: BaseException | None = None
+
+@dataclass(frozen=True, slots=True)
+class FailedSessionEnd:
+    error: BaseException
+    kind: Literal["failed"] = field(default="failed", init=False)
+
+
+SessionEnd = ClosedSessionEnd | FailedSessionEnd
 
 
 _IDLE: Final = "idle"
@@ -629,9 +635,7 @@ class SessionLifecycle:
             self._close_error = error
             failure = self._failure
             self._end = (
-                SessionEnd("closed")
-                if failure is None
-                else SessionEnd("failed", failure)
+                ClosedSessionEnd() if failure is None else FailedSessionEnd(failure)
             )
             self._close_state = _DONE
             self._cond.notify_all()

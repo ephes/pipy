@@ -1668,5 +1668,6 @@ has one. R15-3 is complete.
 
 R15-4 has delivered the tagged Session failure report (U34). The guard now
 matches Pi 1.5 across its full comparison. Both native modes also deliver the stored commit to host
-observers before an own observer error fails the Session (U16). Cache reads in the commit
-comparison belong to DE27/DE28/DE45 (U18).
+observers before an own observer error fails the Session (U16). The public observer API and ordering (U15/U22), tagged document
+changes (U23) and the tagged Session end (U24) are delivered. Cache reads in
+the commit comparison belong to DE27/DE28/DE45 (U18).

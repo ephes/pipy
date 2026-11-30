@@ -287,7 +287,7 @@ def test_ack_failure_seals_original_owner_and_reuses_persisted_envelope(
     scheduler.open()
     storage.armed = True
     scheduler.resume()
-    assert session.wait_closed(timeout=5).reason == "failed"
+    assert session.wait_closed(timeout=5).kind == "failed"
     assert calls == []
     with pytest.raises((InvocationEnded, SessionClosedError)):
         asyncio.run(runtime_holder[0].memo("late", 2))

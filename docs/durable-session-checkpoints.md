@@ -45,7 +45,7 @@ operations. It does not call the policy. Loaded empty operations retain the old
 committed object and count, with no document write or publication. Structural
 operations that restore an equal value remain nonempty and are persisted. A
 dirty document being retired still runs its policy and writes content before
-retirement; retirement publishes no value or version and empty operations.
+retirement. Its `retire` publication carries the record and conversation ID.
 Clean retire-only and absent-retirement paths do not call a policy.
 
 Policy results must have `type(result) is bool`. `None`, integers, Futures,

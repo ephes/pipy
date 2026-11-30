@@ -423,7 +423,7 @@ def test_creation_empty_and_clean_retirement_skip_policy_dirty_retirement_calls_
         assert calls == (["policy"] if dirty else [])
         assert await snapshot(r, spec) is None
         pub = docs(r.publications[-1])[0]
-        assert pub.value is None and pub.version is None and pub.ops == OwnedJson([])
+        assert pub.kind == "retire"
         await commit(r, retire)
         assert calls == (["policy"] if dirty else [])
 

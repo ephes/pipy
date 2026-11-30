@@ -1626,7 +1626,7 @@ def _docs479(T: types.ModuleType) -> None:
             "id": old,
         }
         retired, created = publication.changes
-        assert retired.value is None and retired.version is None
+        assert retired.kind == "retire"
         assert (
             tree(retired.record)["id"] == old
             and tree(retired.record)["retiredAt"] == publication.seq

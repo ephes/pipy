@@ -131,7 +131,7 @@ def test_actual_tool_and_finalizer_hold_path_until_close_finishes(
             open_sqlite_storage(str(path), mode="open")
         final_release.set()
         end = session.wait_closed(timeout=10)
-        assert end.reason == "closed" and finalized.is_set()
+        assert end.kind == "closed" and finalized.is_set()
         assert not scheduler._thread.is_alive()
         independent_opener(path, tmp_path, "closed", "opened")
         reopened = open_sqlite_storage(str(path), mode="open")

@@ -546,7 +546,9 @@ def _docs605(M: Mods, mode: Mode) -> None:
             assert [t for t in tables] == [w for w in batch if kinds((w,)) == ["entry"]]
             assert all(any(t is w for w in batch) for t in tables)
             documents = [
-                c for c in publication.changes if type(c) is M.tx.RawDocumentChange
+                c
+                for c in publication.changes
+                if isinstance(c, M.tx.DocumentCommitChange)
             ]
             assert publication.changes == (*tables, *documents)
             snapshot = await mode.snapshot(rig, spec, conv)
@@ -717,8 +719,12 @@ def _publication_shapes(M: Mods, mode: Mode) -> None:
             await mode.commit(rig, replace)  # docs 479
             publication = rig.publications[-1]
             retired, created = publication.changes
-            assert retired.record.id == old and retired.value is None
-            assert retired.version is None and retired.conversation_id == conv
+            assert retired.kind == "retire" and created.kind == "change"
+            assert not any(
+                hasattr(retired, name) for name in ("value", "version", "ops")
+            )
+            assert retired.record.id == old
+            assert retired.conversation_id == conv
             assert retired.record.to_tree()["retiredAt"] == publication.seq
             assert created.record.to_tree()["createdAt"] == publication.seq
             assert created.value.thaw()["message"] == "new"
@@ -1483,7 +1489,7 @@ def _ack_cut(after: bool, request: bool = False) -> Callable[[Mods, Mode], None]
                 with pytest.raises(M.session.SessionFailed):
                     await mode.commit(rig, partial(note, conv=conv))
                 end = await mode.closed(rig)
-                assert end.reason == "failed" and end.error is error
+                assert end.kind == "failed" and end.error is error
                 assert rig.reports == [M.session.SessionReport("storage_failed", error)]
 
             mode.run(body)
@@ -1519,7 +1525,7 @@ def _adopt_failure(M: Mods, mode: Mode) -> None:
             assert len(rig.store.commits) == commits + 1  # durable
             assert len(rig.publications) == published
             end = await mode.closed(rig)
-            assert end.reason == "failed" and end.error is bug
+            assert end.kind == "failed" and end.error is bug
             assert rig.reports == [M.session.SessionReport("storage_failed", bug)]
 
         mode.run(body)
@@ -1577,7 +1583,7 @@ def _h328(M: Mods, mode: Mode) -> None:
             assert await mode.commit(rig, partial(note, conv=conv)) > 0
             assert seen == ["host"]  # the rest of the publication is delivered
             end = await mode.closed(rig)
-            assert end.reason == "failed" and end.error is bug
+            assert end.kind == "failed" and end.error is bug
             assert rig.reports == [M.session.SessionReport("storage_failed", bug)]
 
         mode.run(body)
@@ -1612,7 +1618,7 @@ def _h466(M: Mods, mode: Mode) -> None:
                 M.session.SessionReport("listener_error", commit_error),
                 M.session.SessionReport("listener_error", close_error),
             ]
-            assert rig.session.end.reason == "closed"
+            assert rig.session.end.kind == "closed"
 
         mode.run(body)
 
@@ -1660,7 +1666,7 @@ def _internal_coroutine(M: Mods, mode: Mode) -> None:
             rig.session._follow_commits(internal)
             assert await mode.commit(rig, partial(note, conv=conv)) > 0
             end = await mode.closed(rig)
-            assert end.reason == "failed" and type(end.error) is TypeError
+            assert end.kind == "failed" and type(end.error) is TypeError
 
         mode.run(body)
 
@@ -1678,7 +1684,7 @@ def _listener_base(M: Mods, mode: Mode) -> None:
         with pytest.raises(KeyboardInterrupt):
             rig.session.commit(lambda tx: tx.append_entry(conv, {"kind": "note"}))
         end = rig.session.wait_closed(timeout=WAIT)
-        assert end.reason == "failed" and end.error is interrupt
+        assert end.kind == "failed" and end.error is interrupt
 
 
 # -- reentry ------------------------------------------------------------------------------------
@@ -1753,7 +1759,7 @@ def _reentry_listener(M: Mods, mode: Mode) -> None:
             assert [type(r.error) for r in rig.reports] == [reentrant, reentrant]
             assert closes == ["close"]
             end = await mode.closed(rig)
-            assert end.reason == "closed"
+            assert end.kind == "closed"
 
         mode.run(body)
 
@@ -1983,7 +1989,7 @@ def _docs632(M: Mods, mode: Mode) -> None:
             conv, spec = 0, None
             run_async(body)
         assert rig.store.count("close") == 1
-        assert rig.session.end.reason == "closed"
+        assert rig.session.end.kind == "closed"
         with pytest.raises(M.session.SessionClosedError):
             rig.owner.storage.conversation(conv)
         with pytest.raises(StorageClosedError):
@@ -2042,7 +2048,7 @@ def _failure_held(M: Mods, mode: Mode) -> None:
             run_async(body)
         assert rig.store.count("close") == 1
         end = rig.session.wait_closed(timeout=WAIT)
-        assert end.reason == "failed" and end.error is error
+        assert end.kind == "failed" and end.error is error
 
 
 @scenario("close-listeners-run-before-the-failure-report")
@@ -2135,7 +2141,7 @@ def _aclose_same_loop(M: Mods, mode: Mode) -> None:
             go.set()
             await task
             await closer
-            assert (await rig.session.await_closed()).reason == "closed"
+            assert (await rig.session.await_closed()).kind == "closed"
 
         mode.run(body)
 
@@ -2189,11 +2195,11 @@ def _cancelled_close(M: Mods, mode: Mode) -> None:
                 assert rig.store.count("close") == 0
                 go.set()
                 await a
-                assert (await rig.session.await_closed()).reason == "closed"
+                assert (await rig.session.await_closed()).kind == "closed"
                 return conv
 
             conv = run_async(body)
-        assert rig.session.wait_closed(timeout=WAIT).reason == "closed"
+        assert rig.session.wait_closed(timeout=WAIT).kind == "closed"
         assert rig.store.count("close") == 1
         assert rig.store.returned  # the admitted commit settled before close
 
@@ -2312,7 +2318,7 @@ def _two_closers(M: Mods, mode: Mode) -> None:
         window.resume.set()
         closer.value()
         assert calls == ["close"]
-        assert rig.session.end.reason == "closed" and rig.store.count("close") == 1
+        assert rig.session.end.kind == "closed" and rig.store.count("close") == 1
 
 
 @scenario("blocking-backend-close-runs-off-the-event-loop", (ASYNC,))
@@ -2336,7 +2342,7 @@ def _close_off_loop_blocking(M: Mods, mode: Mode) -> None:
             assert ticks == [1] and rig.session.end is None
             gate.release.set()
             end = await asyncio.wait_for(rig.session.await_closed(), WAIT)
-            assert end.reason == "closed"
+            assert end.kind == "closed"
 
         mode.run(body)
         assert rig.store.count("close") == 1
@@ -2363,7 +2369,7 @@ def _close_off_loop_waits(M: Mods, mode: Mode) -> None:
             with pytest.raises(RuntimeError, match="disk gone"):
                 await rig.session.acommit(partial(note, conv=conv))
             end = await asyncio.wait_for(rig.session.await_closed(), WAIT)
-            assert end.reason == "failed" and flushed == ["flushed"]
+            assert end.kind == "failed" and flushed == ["flushed"]
             assert rig.owner._close_error is None
 
         mode.run(body)
@@ -2390,7 +2396,7 @@ def _wait_closed_reentry(M: Mods, mode: Mode) -> None:
                 await note(tx, conv)
 
             await mode.commit(rig, cb)  # admitted before the seal: it settles
-            assert (await mode.closed(rig)).reason == "closed"
+            assert (await mode.closed(rig)).kind == "closed"
 
         mode.run(body)
         assert rig.store.returned  # the admitted commit is durable
@@ -2441,7 +2447,7 @@ def _nested_close_exact(M: Mods, mode: Mode) -> None:
     with Rig(M) as rig:
         rig.session.subscribe_close(rig.session.close)
         rig.session.close(timeout=WAIT)
-        assert rig.session.end.reason == "closed" and rig.reports == []
+        assert rig.session.end.kind == "closed" and rig.reports == []
 
 
 @scenario("close-listeners-reentering-the-session")
@@ -2480,7 +2486,7 @@ def _nested_close(M: Mods, mode: Mode) -> None:
                 await asyncio.wait_for(session.aclose(), WAIT)
                 closing, closed, late = tasks
                 await asyncio.wait_for(closing, WAIT)
-                assert (await asyncio.wait_for(closed, WAIT)).reason == "closed"
+                assert (await asyncio.wait_for(closed, WAIT)).kind == "closed"
                 with pytest.raises(M.session.SessionClosedError):
                     await late
 
@@ -2488,7 +2494,7 @@ def _nested_close(M: Mods, mode: Mode) -> None:
             expected = [reentrant]
         assert [type(r.error) for r in rig.reports] == expected
         assert {r.kind for r in rig.reports} <= {"listener_error"}
-        assert session.end.reason == "closed" and rig.store.count("close") == 1
+        assert session.end.kind == "closed" and rig.store.count("close") == 1
 
 
 class Stop(BaseException):
@@ -2545,7 +2551,7 @@ def _off_loop_reporter(M: Mods, cancel: bool) -> Callable[[Mods, Mode], None]:
             mode.run(body)
             # Exactly once, and it is the reporter's process-control exception.
             assert [type(c["exception"]) for c in handled.contexts] == [Stop]
-            assert rig.session.end == M.session.SessionEnd("failed", broken)
+            assert rig.session.end == M.session.FailedSessionEnd(broken)
             assert rig.reports == [M.session.SessionReport("storage_failed", broken)]
 
     return run
@@ -2605,7 +2611,7 @@ def _closed_loop_outcome(failing_hook: bool) -> Callable[[Mods, Mode], None]:
                     loop.close()
             # Reported exactly once, and nothing raised from the fallback.
             assert buffer.getvalue().count(marker) == 1, buffer.getvalue()
-            assert rig.session.end == M.session.SessionEnd("failed", broken)
+            assert rig.session.end == M.session.FailedSessionEnd(broken)
             with pytest.raises(RuntimeError) as caught:
                 rig.session.close(timeout=WAIT)
             assert caught.value is broken
@@ -2643,7 +2649,7 @@ def _commit_independent(M: Mods, mode: Mode) -> None:
             assert result > 0
             released.set()
             end = await asyncio.wait_for(rig.session.await_closed(), WAIT)
-            assert end.reason == "closed" and rig.owner._close_error is None
+            assert end.kind == "closed" and rig.owner._close_error is None
 
         mode.run(body)
 
@@ -2663,7 +2669,7 @@ def _two_loops(M: Mods, mode: Mode) -> None:
         gate.release.set()
         first.value()
         second.value()
-        assert rig.session.end.reason == "closed" and rig.store.count("close") == 1
+        assert rig.session.end.kind == "closed" and rig.store.count("close") == 1
 
 
 @scenario("callback-error-survives-a-process-control-close-error")
@@ -2699,7 +2705,7 @@ def _callback_error_survives(M: Mods, mode: Mode) -> None:
                 await mode.close(rig)
 
         mode.run(body)
-        assert rig.session.end == M.session.SessionEnd("failed", stop)
+        assert rig.session.end == M.session.FailedSessionEnd(stop)
 
 
 @scenario("inline-close-reporter-exception-still-propagates", (SYNC,))
@@ -2712,7 +2718,7 @@ def _inline_reporter(M: Mods, mode: Mode) -> None:
         with pytest.raises(RuntimeError) as caught:
             rig.session.close(timeout=WAIT)
         assert caught.value is broken
-        assert rig.session.end == M.session.SessionEnd("failed", broken)
+        assert rig.session.end == M.session.FailedSessionEnd(broken)
 
 
 # -- pytest entry points ------------------------------------------------------------------------
@@ -2749,7 +2755,7 @@ def test_owner_without_line_keeps_b1a_close() -> None:
     owner = real_session.SessionLifecycle(store)
     owner.request_close()
     assert owner.sealed and store.count("close") == 1
-    assert owner.end == real_session.SessionEnd("closed")
+    assert owner.end == real_session.ClosedSessionEnd()
 
 
 def test_owner_line_abandon_and_closed_loop_wake_pass_the_line_on() -> None:

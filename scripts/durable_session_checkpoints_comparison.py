@@ -58,7 +58,10 @@ from pipy_harness.native.durable.storage import (  # noqa: E402
     StorageWrite,
     commit_writes,
 )
-from pipy_harness.native.durable.tx import DraftRevoked, RawDocumentChange  # noqa: E402
+from pipy_harness.native.durable.tx import (  # noqa: E402
+    DocumentCommitChange,
+    DraftRevoked,
+)
 
 PHASE = "session-checkpoints-j-v1"
 PROFILE = "binary64-utf16-ordered-required-policy-v2"
@@ -453,7 +456,7 @@ async def native_case(row: Any, inner: Any, path: Path, backend: str) -> Any:  #
                 (
                     change
                     for change in pub.changes
-                    if type(change) is RawDocumentChange
+                    if isinstance(change, DocumentCommitChange)
                     and change.record.to_tree()["kind"] == spec.kind
                 ),
                 None,
@@ -479,7 +482,9 @@ async def native_case(row: Any, inner: Any, path: Path, backend: str) -> Any:  #
         actual_ops = (
             v.decode(recent[0]["ops"])
             if recent
-            else content.get("ops", doc.ops.thaw() if doc else [])
+            else content.get(
+                "ops", doc.ops.thaw() if doc and doc.kind == "change" else []
+            )
         )
         replay = (
             apply_operations(
@@ -498,7 +503,7 @@ async def native_case(row: Any, inner: Any, path: Path, backend: str) -> Any:  #
             else "submitted-delta"
             if content.get("kind") == "delta"
             else "publication"
-            if doc is not None and doc.ops.thaw()
+            if doc is not None and doc.kind == "change" and doc.ops.thaw()
             else "empty-no-content",
         }
         before_unload = len(storage.writes), len(publications)
@@ -517,9 +522,9 @@ async def native_case(row: Any, inner: Any, path: Path, backend: str) -> Any:  #
             "admitted": len(storage.writes) - cut["write"],
             "published": len(publications) - cut["pub"],
             "callbacks": callbacks[cut["callback"] :],
-            "ops": t.profile(doc.ops.thaw() if doc else []),
+            "ops": t.profile(doc.ops.thaw() if doc and doc.kind == "change" else []),
             "publication_value": t.profile(
-                doc.value.thaw() if doc and doc.value is not None else None
+                doc.value.thaw() if doc and doc.kind == "change" else None
             ),
             "write_kind": content.get("kind"),
             "write_value": t.profile(content.get("value")),

@@ -357,7 +357,7 @@ def _exercise(case, folder, owners):
         snapshot("seeded-restarts")
     if case["cold"]:
         session.close(timeout=10)
-        closed.append(session.end.reason)
+        closed.append(session.end.kind)
         session, store = owner("open")
     scheduler = TaskScheduler(session, [available], restart_limit=5)
     scheduler.open()
@@ -369,7 +369,7 @@ def _exercise(case, folder, owners):
     )
     if case["backend"] == "sqlite":
         session.close(timeout=10)
-        closed.append(session.end.reason)
+        closed.append(session.end.kind)
         session, store = owner("open")
         scheduler = TaskScheduler(session, [task] if case["install"] else [available])
         scheduler.open()
@@ -380,7 +380,7 @@ def _exercise(case, folder, owners):
         )
     final_backend = steps[-1]["backend"]
     session.close(timeout=10)
-    closed.append(session.end.reason)
+    closed.append(session.end.kind)
     with lock:
         final_batches, final_minted = copy.deepcopy(batches), list(minted)
     return {

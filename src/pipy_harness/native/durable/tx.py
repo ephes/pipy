@@ -60,7 +60,7 @@ Python spelling, documented decisions:
   swaps entries under the cache lock only after acknowledgement, so a reader
   outside the line sees the old or the new revision and never a candidate.
   Publications share the same owned value and prepared operations; retirement
-  overrides them with no value/version and empty operations.
+  publishes only the retired record and its conversation ID.
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ from collections.abc import (
     MutableMapping,
     MutableSequence,
 )
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from types import CoroutineType
 from typing import (
@@ -348,14 +348,23 @@ class CommittedDocument:
 
 
 @dataclass(frozen=True, slots=True)
-class RawDocumentChange:
-    """Publication of one adopted incarnation; ``value is None`` when retired."""
-
+class DocumentChanged:
     record: DocumentRecord
     conversation_id: int | None
-    version: int | float | None
-    value: OwnedJson | None
+    version: int | float
+    value: OwnedJson
     ops: OwnedJson
+    kind: Literal["change"] = field(default="change", init=False)
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentRetired:
+    record: DocumentRecord
+    conversation_id: int | None
+    kind: Literal["retire"] = field(default="retire", init=False)
+
+
+DocumentCommitChange = DocumentChanged | DocumentRetired
 
 
 def _check_version(raw: Token, record: DocumentRecord, version: int | float) -> None:
@@ -1451,7 +1460,7 @@ class _TxCore:
         """Abort every prepared change: an empty batch or a Storage failure."""
         self._abort()
 
-    def adopt(self, seq: Seq) -> tuple[RawDocumentChange, ...]:
+    def adopt(self, seq: Seq) -> tuple[DocumentCommitChange, ...]:
         """After Storage success: swap cache entries and describe publication."""
         if not self._assembled or self._adopted:
             raise RuntimeError("Adoption requires one assembled, unadopted transaction")
@@ -1461,7 +1470,7 @@ class _TxCore:
             change for plan in self._plans if (change := self._adopt(plan, commit))
         )
 
-    def _adopt(self, plan: _Plan, seq: int) -> RawDocumentChange | None:
+    def _adopt(self, plan: _Plan, seq: int) -> DocumentCommitChange | None:
         committed = type(plan.record) is DocumentRecord
         record = plan.record
         if not committed or plan.retiring:
@@ -1493,11 +1502,9 @@ class _TxCore:
         if plan.retiring:
             if committed:
                 self._cache.evict(plan.key, document.id)
-            return RawDocumentChange(
-                document, plan.conversation_id, None, None, _EMPTY_OPS
-            )
+            return DocumentRetired(document, plan.conversation_id)
         if prepared is not None and _publishes(plan):
-            return RawDocumentChange(
+            return DocumentChanged(
                 document,
                 plan.conversation_id,
                 plan.version,

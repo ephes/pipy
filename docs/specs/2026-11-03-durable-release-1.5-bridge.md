@@ -173,8 +173,8 @@ v1.5.0, and test names are files under `packages/durable/test/` without the
 | U20 | Deferred commits: `{ persistence: { kind: "deferred", withinMs? } }` holds commits that change only existing latest, initial-fork conversation documents. They are adopted and shown at once and stored with the next commit that acquires the document, at the deadline (`settings.progress.persistWithinMs`, default 1,000 ms), at close or at unload. The Harness defers generation partials and running tool progress, so a crash loses up to the window plus the line and I/O delay (§4.1), which the held line of D1 can lengthen; a stream that crashes before its first store leaves no aborted entry and records no usage. | CL Breaking, Added; §§1 invariants 2 and 3, 4.1, 5.6, 8.2, 8.3, 13; `session-deferred-commits`, `harness-deferred-progress` | A: DE26; DE17 for the deadline timer | P27, P19. Native progress currently commits immediately. |
 | U21 | A tool slot's `running` status, a nested call's final arguments and a generation's attempt are stored with the next commit, like progress, so after a crash a slot may show `pending` while its task's checkpoint is at `execute`. | CL Changed; §§8.2, 8.4 | A: DE26 | Touches the presentation of the delivered DE08 intent commit. P27. |
 | U22 | `subscribeCommits(listener)` becomes `observeCommits(observer)` with `advance(publication, context)` and `end(end)`, returning `{ detach() }`, without a value. An observer that throws or rejects is reported, detached and ended `listener_error`. Observers are read when a commit's dispatch runs. A Session close ends synchronous observers `failed` with "session closed", while watches end `ended`; spec §4 still says `ended` for commit observers at close, but the source and the last Breaking entry say `failed`. | CL Breaking, Changed; §§4, 9.1; `session-observers` | R: R15-4 | Delivered by `observe_commits` and the private `_follow_commits` hook. R15-4 follows the source on the close end and records the spec discrepancy. P28. |
-| U23 | `DocumentCommitChange` is tagged: `{ kind: "change", record, conversationId, version, value, ops }` or `{ kind: "retire", record, conversationId }`. | CL Breaking; §4 | R: R15-4 | Reworks the delivered document changes in commit publications. P28. |
-| U24 | `SessionEnd` (`closed`) is tagged by `kind`: `closed`, or `failed` with the error. | CL Breaking; §§4, 10.1 | R: R15-4 | Reworks the delivered Session end value. P01. |
+| U23 | `DocumentCommitChange` is tagged: `{ kind: "change", record, conversationId, version, value, ops }` or `{ kind: "retire", record, conversationId }`. | CL Breaking; §4 | R: R15-4 | Delivered. The retire variant contains only the tag, record and conversation ID. P28. |
+| U24 | `SessionEnd` (`closed`) is tagged by `kind`: `closed`, or `failed` with the error. | CL Breaking; §§4, 10.1 | R: R15-4 | Delivered. The closed variant contains only its tag. P01. |
 
 ### Watches, views and observers
 
@@ -470,8 +470,8 @@ recorded details:
   continuations and abort signals. Delivered for U16. An own observer's error fails the Session
   after the host observers receive the stored commit. A storage error after a
   receipt takes precedence and the own observer error is reported separately.
-- Tag document changes in publications (`change` or `retire`) and the Session
-  end (`closed` or `failed`).
+- Delivered U23 and U24. Both commit traces carry the tagged document change
+  and Session end. The failed end retains its original exception.
 - **Delivered for the completed projection.** A healthy Session close gives
   `ended` (formerly `session_closed`), an observed Session failure gives
   `failed`, and cancelling acquisition gives `aborted`. The native-only

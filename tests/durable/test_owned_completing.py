@@ -396,7 +396,7 @@ def test_final_parent_commit_rollback_vs_real_commit_before_ack_loss(
         with monkeypatch.context() as patch:
             fault.install(patch)
             release.set()
-            assert rig.session.wait_closed(timeout=10).reason == "failed"
+            assert rig.session.wait_closed(timeout=10).kind == "failed"
     finally:
         release.set()
     assert rig.session.failure is fault.error and fault.fired == [cut == "before"]
@@ -458,9 +458,7 @@ def test_cancelled_close_waiter_joins_actual_owned_child_finalizer_and_path(
         with pytest.raises(StorageOwnershipError):
             open_sqlite_storage(str(rig.path), mode="open")
         release.set()
-        assert (
-            await asyncio.wait_for(rig.session.await_closed(), 10)
-        ).reason == "closed"
+        assert (await asyncio.wait_for(rig.session.await_closed(), 10)).kind == "closed"
 
     try:
         asyncio.run(close())

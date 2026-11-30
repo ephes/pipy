@@ -56,7 +56,7 @@ from pipy_harness.native.durable.inspection_read import tasks
 from pipy_harness.native.durable.session_core import CommitCallback  # noqa: E402
 from pipy_harness.native.durable.storage import StorageWrite
 from pipy_harness.native.durable.tool_execution import ToolRegistration
-from pipy_harness.native.durable.tx import RawDocumentChange
+from pipy_harness.native.durable.tx import DocumentCommitChange
 from pipy_harness.sdk import (
     DurableProviderProfile,
     create_durable_product_session,
@@ -188,15 +188,17 @@ def publication_tree(publication):
         if type(change) is StorageWrite:
             changes.append(change.to_tree())
         else:
-            d.require(type(change) is RawDocumentChange, "Unknown product publication")
+            d.require(
+                isinstance(change, DocumentCommitChange), "Unknown product publication"
+            )
             changes.append(
                 {
                     "type": "document",
                     "record": change.record.to_tree(),
                     "conversationId": change.conversation_id,
-                    "version": change.version,
-                    "value": None if change.value is None else change.value.thaw(),
-                    "ops": change.ops.thaw(),
+                    "version": change.version if change.kind == "change" else None,
+                    "value": change.value.thaw() if change.kind == "change" else None,
+                    "ops": change.ops.thaw() if change.kind == "change" else [],
                 }
             )
     return {"seq": publication.seq, "changes": changes}

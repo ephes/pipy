@@ -95,7 +95,7 @@ def test_real_final_tool_commit_fault_seals_owner_and_reopen_reuses_receipt(
     install_fault(monkeypatch, parent, fault, reached)
     scheduler.resume()
     end = session.wait_closed(timeout=10)
-    assert end.reason == "failed" and reached.is_set()
+    assert end.kind == "failed" and reached.is_set()
     assert not scheduler._thread.is_alive()
     before = counts(tmp_path)
     assert before == {"calls": 2, "applications": 2, "prepares": 2, "providers": 1}
@@ -126,7 +126,7 @@ def test_real_final_tool_commit_fault_seals_owner_and_reopen_reuses_receipt(
                 "fault": fault,
                 "tasks": rows,
                 "counts": before,
-                "close_reason": end.reason,
+                "close_reason": end.kind,
             },
             indent=2,
         )

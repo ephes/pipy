@@ -1199,6 +1199,13 @@ A Task already started on that private loop must finish its cancellation cleanup
 for the scheduler thread to join. Register from the host event loop to run
 asynchronous observer code throughout Session shutdown.
 
+**Publication and end values.** A document update has `kind="change"`,
+`record`, `conversation_id`, `version`, `value` and `ops`. A retirement has
+`kind="retire"`, `record` and `conversation_id`. The commit trace preserves
+both tags. The value returned by `wait_closed()` or `await_closed()` is a
+`SessionEnd` with `kind="closed"`, or `kind="failed"` and the original
+exception in `error`.
+
 **Node oracle.** `scripts/durable_reference/cases/session-commit.mts` uses the
 same bounded `SessionImpl` subclass as b1b (a `guarded` getter for off-line
 guard reads and a recording `report`; nothing else is overridden) and closes only

@@ -240,7 +240,7 @@ def test_actual_fixture_failure_still_closes_session(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="fixture discriminator"):
         support.exercise(m.values.CASES[1], tmp_path / "failed")
     assert owners and all(
-        owner.end is not None and owner.end.reason == "closed" for owner in owners
+        owner.end is not None and owner.end.kind == "closed" for owner in owners
     )
     from pipy_harness.native.durable.sqlite import open_sqlite_storage
 

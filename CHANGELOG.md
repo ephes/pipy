@@ -703,6 +703,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (formerly `session_closed`), `failed` on observed Session failure, and
   `aborted` when acquisition is cancelled.
 
+- Durable commit publications identify document updates with `kind="change"`
+  and retirements with `kind="retire"`. Session ends expose `kind="closed"`
+  or `kind="failed"`, with the original exception on the failed variant.
+
 - Durable Sessions expose `observe_commits(observer)`. Hosts receive stored
   commits before scheduler wakes and abort signals, and can detach. A failing
   observer receives its own error and the Session continues delivering to peers.

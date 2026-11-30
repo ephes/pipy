@@ -253,7 +253,7 @@ def test_actual_last_child_fault_never_delivers_unacknowledged_round(
             scheduler.resume()
             assert await asyncio.wait_for(watch.wait_closed(), 10) == "failed"
             end = await asyncio.to_thread(session.wait_closed, timeout=10)
-            assert end.reason == "failed" and reached.is_set()
+            assert end.kind == "failed" and reached.is_set()
         assert all(
             not view.rounds and all(o.task_id != parent for o in view.outcomes)
             for view in seen

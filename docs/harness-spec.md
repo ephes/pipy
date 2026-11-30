@@ -249,10 +249,11 @@ Python spellings of the first Session (DE02b2b), with no Pi analogue:
   `SessionFailed` (Pi runs each one into its health check), runs the close
   listeners before the report, and closes Storage only after the holder leaves.
   Close listeners run on the thread that begins close or latches the failure.
-- Listeners. A listener returning a Future is reported through a done-callback,
-  never awaited; a returned coroutine is closed unstarted and handled as a
-  `TypeError("Session listeners are synchronous")`, which for an internal
-  listener fails the Session. A process-control exception from any listener fails the
+- Commit observers. The Session delivers its own listeners, host observers,
+  then the scheduler continuations. A host observer receives a tagged document
+  change or retirement alongside the table writes. A rejected `advance`
+  awaitable reports the original error and ends the observer. Internal and
+  close listeners require synchronous callbacks or an existing Future. A process-control exception from any listener fails the
   Session and propagates. The reporter receives one `SessionReport` with the
   original exception in `error`. Its `kind` is `storage_failed` for the first
   Session failure or `listener_error` for a contained listener error. Reporter

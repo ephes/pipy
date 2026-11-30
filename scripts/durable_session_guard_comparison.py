@@ -1034,7 +1034,7 @@ class _Run:
                     directive.entered.wait(self.wait)
 
     def end(self, value: Any) -> Any:
-        if value.reason == "closed":
+        if value.kind == "closed":
             return {"reason": "closed"}
         return {"reason": "failed", "error": self.ref(value.error)}
 

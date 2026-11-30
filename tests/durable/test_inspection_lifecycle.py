@@ -130,7 +130,7 @@ def test_inspect_and_resolve_during_real_noncooperative_tool_and_finalizer(tmp_p
         assert closing.value.code == "closed" and not exited.is_set()
         probe(path, tmp_path, "cancelled-close", "busy")
         final_release.set()
-        assert session.wait_closed(timeout=10).reason == "closed"
+        assert session.wait_closed(timeout=10).kind == "closed"
         assert exited.is_set() and not scheduler._thread.is_alive()
         probe(path, tmp_path, "closed", "opened")
     finally:
@@ -167,7 +167,7 @@ def test_cancelled_inspection_waiter_cannot_detach_actual_read_before_close(
         assert session.end is None
         await asyncio.to_thread(probe, path, tmp_path, "read-held", "busy")
         release.set()
-        assert (await session.await_closed()).reason == "closed"
+        assert (await session.await_closed()).kind == "closed"
 
     try:
         asyncio.run(run())

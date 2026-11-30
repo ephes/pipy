@@ -89,7 +89,7 @@ def barriers(scheduler):
 def joined_close(session, store, closed):
     session.close(timeout=10)
     assert store.last is not None
-    closed.append(session.end.reason)
+    closed.append(session.end.kind)
     return store.last
 
 

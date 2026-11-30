@@ -103,6 +103,7 @@ def test_one_batch_per_call_and_the_receipt_seq_is_published():
     assert backend.batches == [1, 1]
     assert published == [2, 3]
     owned.close(timeout=WAIT)
+    assert owned.end.kind == "closed" and not hasattr(owned.end, "error")
     assert reports == []
 
 
@@ -114,7 +115,7 @@ def test_a_batch_stored_before_its_call_raised_is_published_then_fails():
         owned.commit(note)
     assert published == [2]  # durable, so published before the failure
     end = owned.wait_closed(timeout=WAIT)
-    assert end.reason == "failed" and end.error is raised.value
+    assert end.kind == "failed" and end.error is raised.value
     assert [report.error for report in reports] == [raised.value]
     with pytest.raises(SessionFailed):
         owned.commit(note)
@@ -136,7 +137,7 @@ def test_an_unreceived_batch_fails_the_session_and_publishes_nothing(action, mes
         owned.commit(note)
     assert published == []
     end = owned.wait_closed(timeout=WAIT)
-    assert end.reason == "failed" and end.error is raised.value
+    assert end.kind == "failed" and end.error is raised.value
     assert [report.error for report in reports] == [raised.value]
 
 

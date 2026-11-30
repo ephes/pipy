@@ -98,7 +98,7 @@ def _info(task_id, scheduler):
 
 def _close(closed, lifetimes, session, scheduler, store):
     session.close(timeout=10)
-    closed.append(session.end.reason)
+    closed.append(session.end.kind)
     lifetimes.append({"host_thread_alive_after_close": scheduler._thread.is_alive()})
     assert not scheduler._thread.is_alive()
     assert store.last is not None

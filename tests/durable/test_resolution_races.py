@@ -132,7 +132,7 @@ def test_close_while_resolution_read_holds_line_refuses_before_staging(
         release.set()
         worker.join(10)
         assert not worker.is_alive() and results == ["closed"]
-        assert session.wait_closed(timeout=10).reason == "closed"
+        assert session.wait_closed(timeout=10).kind == "closed"
         assert counts(tmp_path) == before
         from pipy_harness.native.durable.sqlite import open_sqlite_storage
 

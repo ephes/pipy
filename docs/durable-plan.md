@@ -38,7 +38,7 @@ preserve earlier work:
 | --- | --- |
 | `durable-de04-checkpoint-20261023` (`3b1c395d`) | Preservation checkpoint before review and integration. The checkpoint/unload implementation subsequently landed on main at `9ce014d1`. [Session checkpoints](durable-session-checkpoints.md) |
 | `durable-paused-20261031` (`5b47b693` code, `35f23ee9` handoff) | DE16d can cancel a waiting ordinary leaf whose invocation has retired. Focused checks and review exist for the saved candidate. The owner interrupted the full run after 3,327 passes and one qualified skip. The earlier Linux pilot failed, and the final candidate lacks exact-head Linux evidence. It needs porting from the old release and fresh acceptance. DE16e, cancellation of owned descendants, stopped **in design** because continuous publications could starve dispatch. [Checkpoint handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md) |
-| `durable-r15-3-20261104` (`1821eac4` code, `5b72bb18` handoff) | Unreviewed snapshot for a machine move. Use the delivered R15-3 commit `32fe8d2c`. R15-4, covering observer order, reports and watch endings, is the next open bridge slice. |
+| `durable-r15-3-20261104` (`1821eac4` code, `5b72bb18` handoff) | Unreviewed snapshot for a machine move. Use the delivered R15-3 commit `32fe8d2c`. The recovery work after R15-3 is tracked under the packages below. |
 
 The DE13 parent is also parked. Some old blocked records lack enough evidence
 to tell whether a tool acted, including the unproved nullable-intent/receipt
@@ -72,7 +72,7 @@ suite and independent review run separately.
    commit traces deliver the stored commit once to the host before the Session
    reports the own observer's error. A negative control drops that host event.
    The detachable public observer API and ordered scheduler wakes are delivered.
-   The remaining R15-4 work covers tagged document changes and Session ends in the [bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
+   The commit comparison also verifies tagged document changes and Session ends in the [bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
    The completed projection distinguishes healthy close (`ended`), observed
    Session failure (`failed`) and cancelled acquisition (`aborted`).
 4. **Recover the useful DE16d change (60–90 min, after R15-4).** Diff

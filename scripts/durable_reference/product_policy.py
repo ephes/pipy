@@ -179,7 +179,7 @@ async def retry_fixture(folder):
     finally:
         await product.close()
     raw["host_alive_after_close"] = product._scheduler._thread.is_alive()
-    raw["end"] = product._session.end.reason
+    raw["end"] = product._session.end.kind
     count = len(wire.calls)
     for material in folder.glob("auth.json*"):
         material.unlink()

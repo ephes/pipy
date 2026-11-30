@@ -178,6 +178,11 @@ def _corruptions(m):
 
     late = at("late-read-discard", "settle", job="j1")
     return {
+        "invalid-document-kind": lambda r: publication(r).update(kind="update"),
+        "retire-with-change-payload": lambda r: publication(r).update(kind="retire"),
+        "closed-with-error": lambda r: r["fail-under-held-line"]["end"].update(
+            kind="closed"
+        ),
         "missing-publication-ops": lambda r: publication(r).pop("ops"),
         "invalid-publication-ops": lambda r: publication(r).update(
             ops=m.v.encode([["unknown"]])
@@ -194,7 +199,7 @@ def _corruptions(m):
             outcome={"status": "unsettled"}
         ),
         "node-unsettled-end": lambda r: r["fail-under-held-line"].update(
-            end={"reason": "unsettled"}
+            end={"kind": "unsettled"}
         ),
         "node-unreached-barrier": lambda r: at("late-read-discard", "await_entered")(
             r
@@ -263,7 +268,7 @@ def test_python_only_unsettled_is_a_valid_mismatch_and_modes_never_mix(
     step(m, rows(native)["late-read-discard"], "settle", job="j1")["outcome"] = {
         "status": "unsettled"
     }
-    rows(native)["fail-under-held-line"]["end"] = {"reason": "unsettled"}
+    rows(native)["fail-under-held-line"]["end"] = {"kind": "unsettled"}
     cli(m, tmp_path, reference, native, 1)
     assert (
         "Native mode drift"

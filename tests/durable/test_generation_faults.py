@@ -79,7 +79,7 @@ def test_generation_storage_failure_seals_and_recovery_uses_actual_commit(
     storage.armed = True
     scheduler.resume()
     try:
-        assert session.wait_closed(timeout=10).reason == "failed"
+        assert session.wait_closed(timeout=10).kind == "failed"
         assert tripped.is_set()
         assert scheduler._host_done and not scheduler._thread.is_alive()
         assert not done.is_set() and publications == []

@@ -122,9 +122,9 @@ from .storage import (
 from .tasks import Task
 from .tx import (
     CommittedDocument,
+    DocumentCommitChange,
     Draft,
     PendingTxOperations,
-    RawDocumentChange,
     TxAffinityError,
     _check_version,
     _clock,
@@ -163,7 +163,7 @@ class CommitPublication:
     """One committed publication: table writes, then adopted document changes."""
 
     seq: int
-    changes: tuple[StorageWrite | RawDocumentChange, ...]
+    changes: tuple[StorageWrite | DocumentCommitChange, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1587,7 +1587,7 @@ class Session:
         self,
         seq: Seq,
         tables: tuple[StorageWrite, ...],
-        documents: tuple[RawDocumentChange, ...],
+        documents: tuple[DocumentCommitChange, ...],
         context: CancelView | None,
     ) -> BaseException | None:
         with self._owner._cond:

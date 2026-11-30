@@ -89,7 +89,7 @@ class Fixture:
     def close(self):
         self.session.close(timeout=10)
         assert self.session.end is not None
-        self.closed.append(self.session.end.reason)
+        self.closed.append(self.session.end.kind)
         self.owners.remove(self.session)
 
     def called(self, kind):

@@ -44,7 +44,7 @@ from pipy_harness.native.durable.storage import (  # noqa: E402
     commit_writes,
 )
 from pipy_harness.native.durable.tasks import define_task  # noqa: E402
-from pipy_harness.native.durable.tx import RawDocumentChange  # noqa: E402
+from pipy_harness.native.durable.tx import DocumentCommitChange  # noqa: E402
 
 
 async def unexecuted_task(*args: Any) -> None:
@@ -678,13 +678,13 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
             {
                 "record": c.record.to_tree(),
                 "conversationId": c.conversation_id,
-                "version": c.version,
-                "value": None if c.value is None else c.value.thaw(),
-                "ops": c.ops.thaw(),
+                "version": c.version if c.kind == "change" else None,
+                "value": c.value.thaw() if c.kind == "change" else None,
+                "ops": c.ops.thaw() if c.kind == "change" else [],
             }
             for p in publications
             for c in p.changes
-            if type(c) is RawDocumentChange
+            if isinstance(c, DocumentCommitChange)
         ]
         profile = {
             "facts": facts,

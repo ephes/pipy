@@ -444,7 +444,7 @@ def test_waiting_real_sqlite_rollback_versus_commit_before_ack_loss(
         with monkeypatch.context() as patch:
             fault.install(patch)
             gate.release.set()
-            assert rig.session.wait_closed(timeout=10).reason == "failed"
+            assert rig.session.wait_closed(timeout=10).kind == "failed"
     finally:
         gate.release.set()
     assert rig.session.failure is fault.error and fault.fired == [cut == "before"]
@@ -575,7 +575,7 @@ def test_cancelled_close_waiter_retains_wait_and_real_finalizer_path_lease(
             open_sqlite_storage(str(rig.path), mode="open")
         release.set()
         await asyncio.wait_for(second_waiter, 10)
-        assert (await rig.session.await_closed()).reason == "closed"
+        assert (await rig.session.await_closed()).kind == "closed"
 
     try:
         asyncio.run(close())

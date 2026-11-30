@@ -491,7 +491,7 @@ async def native_case(case, backend, folder):
                 session, scheduler, task_id, parent["state"]
             )
         await session.aclose()
-        value["close_reason"] = session.end.reason
+        value["close_reason"] = session.end.kind
         if backend != "memory":
             again = Session(open_sqlite_storage(str(path), mode="open"))
             try:
@@ -504,7 +504,7 @@ async def native_case(case, backend, folder):
             finally:
                 await again.aclose()
             d.require(
-                again.end.reason == "closed",
+                again.end.kind == "closed",
                 "Generation reopened owner failed to close",
             )
         value["retained_calls"] = len(wire.calls)

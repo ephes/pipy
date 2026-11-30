@@ -71,7 +71,7 @@ def test_real_resolution_fault_reopen_nonce_first_winner(tmp_path, monkeypatch, 
             scheduler.resolve(target, nonce=nonce)
         assert reached.wait(10)
         end = session.wait_closed(timeout=10)
-        assert end.reason == "failed" and not scheduler._thread.is_alive()
+        assert end.kind == "failed" and not scheduler._thread.is_alive()
     assert counts(tmp_path) == before
     with sqlite3.connect(tmp_path / "session.sqlite") as reader:
         rows = [

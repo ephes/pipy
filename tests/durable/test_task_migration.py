@@ -269,7 +269,7 @@ def test_backend_failure_is_not_migration_failure_or_handler_ack(rig, committed)
         rig.storage.before_commit = fail
     scheduler.resume()
     end = rig.session.wait_closed(timeout=5)
-    assert end.reason == "failed"
+    assert end.kind == "failed"
     assert faults == [True] and calls == [1] and handlers == []
     assert type(rig.session.failure) is RuntimeError
     assert str(rig.session.failure) == "actual migration storage failure"
