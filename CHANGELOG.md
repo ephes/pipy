@@ -63,6 +63,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   parking and same-task retry, and records that the native Session line stays
   held through storage instead of adopting upstream group commit.
 
+- The durable scheduler can cancel an ordinary root leaf waiting for other
+  tasks with `allSettled`. After its run has retired, pause the scheduler,
+  mark the leaf and resume to run its abort handler. The tasks it was waiting
+  for can still finish independently. [Task runtime](docs/durable-task-runtime.md#cancelling-a-retired-waiting-leaf-de16d)
+
 - Add private active ordinary strict root-leaf cancellation with committed
   cooperative signalling, post-mark runtime fences and real callback/finally
   retirement joining. Same-run repeats preserve one physical completion; existing

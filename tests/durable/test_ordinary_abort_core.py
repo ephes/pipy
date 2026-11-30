@@ -10,6 +10,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from ordinary_waiting_support import waiting
 from owned_completing_support import DONE, Passes, States, make_child
 from task_migration_support import ObservedStorage, Rig
 
@@ -66,6 +67,20 @@ async def complete(_row, runtime, _context):
 
 def definition(abort=complete, *, name="ordinary.abort", version=1):
     return define_task(name, version, lambda _: CHECKPOINT, {"start": forbidden}, abort)
+
+
+@pytest.fixture(params=["pending", "waiting"])
+def create_markable_leaf(rig, request):
+    """Typed candidate controls. The waiting regression commits its wait in a phase."""
+
+    def create(task):
+        target = rig.create(task)
+        if request.param == "waiting":
+            dependency = rig.create(definition(name="absent.dependency"))
+            rig.change(target, lambda row: row.update(state=waiting(dependency)))
+        return target
+
+    return create
 
 
 def owner(rig, definitions, monkeypatch, *, limit=5):
@@ -296,10 +311,11 @@ def test_real_candidate_cannot_escape_leaf_or_remove_mark(
 
 @pytest.mark.parametrize("drift", ["missing", "older", "newer"])
 def test_repeat_after_drift_refuses_without_reset_and_hold_needs_exact_version(
-    rig, monkeypatch, drift
+    rig, monkeypatch, drift, create_markable_leaf
 ):
     task = definition()
-    target = rig.create(task)
+    target = create_markable_leaf(task)
+    initial_state = rig.record(target)["state"]
     scheduler, passes = owner(rig, [task], monkeypatch)
     mark(scheduler, target)
     # Typed metadata boundary control, not a claimed prior abort invocation.
@@ -330,7 +346,7 @@ def test_repeat_after_drift_refuses_without_reset_and_hold_needs_exact_version(
         scheduler.resume()
         passes.idle()
         assert rig.record(target)["restarts"] == 2
-        assert rig.record(target)["state"]["status"] == "pending"
+        assert rig.record(target)["state"] == initial_state
     scheduler.install_definition(definition())
     before = rig.silence()
     assert mark(scheduler, target) == "marked"
@@ -361,10 +377,10 @@ def test_first_mark_resets_run_budget_repeat_does_not_reset_abort_budget(
 
 @pytest.mark.parametrize("limit", [2, float("inf")])
 def test_typed_cutoff_precedes_missing_definition_but_infinity_does_not_fault(
-    rig, monkeypatch, limit
+    rig, monkeypatch, limit, create_markable_leaf
 ):
     task = definition()
-    target = rig.create(task)
+    target = create_markable_leaf(task)
     scheduler, passes = owner(rig, [task], monkeypatch, limit=limit)
     mark(scheduler, target)
     rig.change(target, lambda row: row.update(restarts=2))
@@ -521,10 +537,10 @@ def test_present_drift_does_not_borrow_missing_or_migration_authority(
 
 @pytest.mark.parametrize("edge", ["committed", "candidate"])
 def test_missing_code_keeps_late_inbound_wait_and_neighbor_progress(
-    rig, monkeypatch, edge
+    rig, monkeypatch, edge, create_markable_leaf
 ):
     task = definition(forbidden)
-    target = rig.create(task)
+    target = create_markable_leaf(task)
     waiter = rig.create(definition(name="missing.waiter"))
     neighbor_calls = []
 

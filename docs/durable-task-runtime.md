@@ -321,3 +321,18 @@ Pi comparison, Full and Main delivery remain open. Native's extra pending
 transaction, running-versus-pending cut accounting and healthy-close request
 outcome remain raw differences from Pi 4a08. Public abort, owned cascades,
 generic failFast, timers and full DE16/P10/parent acceptance remain open.
+
+## Cancelling a retired waiting leaf (DE16d)
+
+An ordinary task can commit an `allSettled` wait while its phase is still
+unwinding. Await `scheduler.apause()` to let that invocation retire. While
+paused, `await scheduler.aabort_leaf(task_id)` marks the waiting task. It
+must be a strict root leaf with an exact matching definition, just as for
+a pending abort. Its saved checkpoint, wait policy and list of targets stay
+in storage until the scheduler reserves the abort.
+
+On `scheduler.resume()`, the eligible leaf's abort handler receives the saved
+checkpoint even if a target is still pending. The leaf skips its ordinary
+continuation. Tasks named in its wait retain their state and can finish
+independently. The regression exercises this sequence on Memory and SQLite
+in `tests/durable/test_ordinary_abort_waiting.py`.

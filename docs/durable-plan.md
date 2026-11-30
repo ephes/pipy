@@ -85,6 +85,12 @@ suite and independent review run separately.
    work. **Risk:** the checkpoint also contains obsolete CI and tuning
    changes. Keep qualification separate. DE16d delivery still needs a fresh
    full run and the checkpoint's Linux check on the actual candidate.
+   The [ported cancellation](durable-task-runtime.md#cancelling-a-retired-waiting-leaf-de16d)
+   has a focused regression. Run
+   `uv run pytest tests/durable/test_ordinary_abort_waiting.py` to exercise
+   retirement, cancellation and later target completion on Memory and SQLite.
+   The checkpoint's waiting-specific process-kill, close and lease tests
+   still belong to its historical qualification.
 
 ### From the bridge to an interactive session
 
