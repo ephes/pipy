@@ -892,8 +892,9 @@ directories keep their permissions, so keep a store in a private directory.
 `<name>.lock` until it closes. A second owner, in another process or in the same
 process through any path, is refused at once; nothing waits and nothing is
 stolen by age. The kernel releases the lock when the owner exits or is killed.
-The lock file holds diagnostic JSON (process ID, acquisition time, pipy
-version) that only appears in error messages and never decides ownership. The
+The lock file starts with a JSON diagnostic (process ID, acquisition time and
+pipy version). Durable bash appends binary launch records after the first
+4096 bytes. Both diagnostics supply details for error messages. The
 lock is not taken on the database itself: on macOS that makes SQLite report
 "database is locked". A refused second open never opens the owned database,
 because closing any descriptor of it would release the owner's SQLite locks;

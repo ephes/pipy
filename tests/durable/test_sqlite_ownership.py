@@ -34,7 +34,7 @@ from sqlite_child_support import (
     wait_until_zombie,
 )
 
-from pipy_harness.native.durable import ownership, sqlite_connection
+from pipy_harness.native.durable import bash_guard, ownership, sqlite_connection
 from pipy_harness.native.durable.ownership import (
     StorageExistsError,
     StorageNotFoundError,
@@ -2018,10 +2018,11 @@ def test_legacy_store_names_and_unrecognized_guard_contents(tmp_path: Path) -> N
     guard.unlink()  # Layout of a closed pre-guard store
     assert_rows_after_close(path, ["first"])
     assert_rows_after_close(neighbor, ["second"])
-    header = guard.read_bytes()
-    guard.write_bytes(header[:3])  # death during first-time initialization
-    assert_rows_after_close(path, ["first"])
-    assert guard.read_bytes() == header
+    assert guard.read_bytes() == b""
+    for legacy in (b"pip", b"pipy durable bash guard v1\n"):
+        guard.write_bytes(legacy)
+        assert_rows_after_close(path, ["first"])
+        assert guard.read_bytes() == b""
     guard.write_bytes(b"other contents")
     guard.chmod(0o644)
     with pytest.raises(UnsupportedStoragePath, match="Unrecognized"):
@@ -2069,6 +2070,7 @@ def test_guard_lists_successive_launches_and_discards_failed_reservations(
         one = owner.bash_invocation()
         assert one.spawn(first, launch).wait(timeout=15) == 0
         one.completed()
+        assert f"pid {os.getpid()}" in ownership._holder(owner.lock_fd)
         with pytest.raises(OSError, match="spawn failed"):
             owner.bash_invocation().spawn(failed, unavailable)
 
@@ -2091,3 +2093,66 @@ def test_guard_lists_successive_launches_and_discards_failed_reservations(
         owner.close()
         os.close(held)
     ownership.acquire_path(target, "open").close()
+
+
+@pytest.mark.parametrize("incomplete_count", [2, 64])
+def test_guard_bounds_long_launch_history(
+    tmp_path: Path, incomplete_count: int
+) -> None:
+    from pipy_harness.native.tools.base import make_tool_request_id
+
+    target = str(tmp_path / "store.sqlite")
+    owner = ownership.acquire_path(target, "create")
+    held = os.dup(owner._held.guard_fd)
+    incomplete: list[str] = []
+    completed: list[str] = []
+
+    def launch(fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
+        return subprocess.Popen(["/usr/bin/true"], pass_fds=fds)
+
+    try:
+        for index in range(200):
+            identity = make_tool_request_id()
+            invocation = owner.bash_invocation()
+            assert invocation.spawn(identity, launch).wait(timeout=10) == 0
+            if index % 2 == 0 and len(incomplete) < incomplete_count:
+                incomplete.append(identity)
+            else:
+                invocation.completed()
+                completed.append(identity)
+        owner.close()
+        with pytest.raises(ownership.StoreGuardHeld) as busy:
+            ownership.acquire_path(target, "open")
+        message = str(busy.value)
+        shown = message.count("invocation=")
+        assert len(message.encode()) <= bash_guard.DIAGNOSTIC_LIMIT
+        assert f"and {200 - shown} more." in message
+        assert "retry the writable open" in message
+        if incomplete_count == 2:
+            assert all(identity in message for identity in incomplete + completed[-5:])
+            assert shown == 7
+        else:
+            assert 0 < shown < incomplete_count
+            assert all(identity in message for identity in incomplete[:shown])
+            assert "completed call" not in message
+    finally:
+        owner.close()
+        os.close(held)
+
+
+def test_surviving_legacy_guard_reports_its_launch(tmp_path: Path) -> None:
+    from uuid import uuid4
+
+    path = tmp_path / "store.sqlite"
+    make_store(path)
+    identity = uuid4()
+    with sidecar(path, ownership.GUARD_SUFFIX).open("r+b") as legacy:
+        legacy.write(b"pipy durable bash guard v1\n")
+        legacy.write(bash_guard._SLOT.pack(b"BG01", identity.bytes, 0, 123, 123, 0, 1))
+        legacy.flush()
+        fcntl.flock(legacy, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(ownership.StoreGuardHeld) as busy:
+            ownership.acquire_path(str(path), "open")
+        assert str(identity) in str(busy.value)
+    ownership.acquire_path(str(path), "open").close()
+    assert sidecar(path, ownership.GUARD_SUFFIX).read_bytes() == b""

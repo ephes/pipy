@@ -257,13 +257,14 @@ def test_public_hard_kill_exact_reopen_finishes_without_forged_effects(tmp_path,
 # EOF on the other pipe proves this invocation's writer closed, independently
 # of PID reuse or an OS-specific zombie reaping delay.
 _EFFECT_CHILD = """
-import json, os, select, sys
+import errno, json, os, select, sys
 mode, shell = sys.argv[1], int(sys.argv[2])
 if mode == 'wait':
     assert shell == os.getppid()
 if mode.startswith('detached'):
     os.setsid()
-if mode == 'detached-drop':
+if mode in ('detached-drop', 'background'):
+    records = os.stat('product.sqlite.lock')
     guard = os.stat('product.sqlite-wal-shm')
     matches = []
     for name in os.listdir('/dev/fd'):
@@ -272,10 +273,19 @@ if mode == 'detached-drop':
             info = os.fstat(fd)
         except OSError:
             continue
+        assert not os.path.samestat(records, info)
         if os.path.samestat(guard, info):
             matches.append(fd)
     assert len(matches) == 1
-    os.close(matches[0])
+    if mode == 'detached-drop':
+        os.close(matches[0])
+    else:
+        try:
+            os.write(matches[0], b'stray redirect')
+        except OSError as error:
+            assert error.errno == errno.EBADF
+        else:
+            raise AssertionError('inherited guard allowed a write')
 def nonblocking(path, flags):
     return os.open(path, flags | os.O_NONBLOCK)
 with open('starts', 'ab') as starts:

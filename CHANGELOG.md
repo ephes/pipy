@@ -15,8 +15,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 - Durable SQLite reopen now reports `store_guard_held` while a bash
   descendant retains the store guard after host death or clean close. The
-  diagnostic gives the recorded shell and invocation details for possible
-  background or orphaned jobs. [Recovery guidance](docs/durable-tools.md#closing-a-running-posix-bash-tool-de16i)
+  diagnostic prioritizes incomplete calls, includes up to five recent completed
+  launches and counts omitted entries within a 4096-byte limit. Shells inherit
+  a read-only guard. The host keeps launch records in the separate owner lock. [Recovery guidance](docs/durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 
 - Closing a durable Session rejects outstanding and queued task waits while
   a previously admitted commit finishes storage and publication. A second

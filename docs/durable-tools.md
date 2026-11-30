@@ -440,19 +440,23 @@ On macOS and Linux, every writable SQLite opener using this protocol must
 acquire both the existing `<database>.lock` and a persistent, private
 `<database>-wal-shm` before connecting. The second file is the bash guard.
 Its double suffix uses names already reserved by DE03. Only the model-visible
-durable bash shell inherits the guard descriptor. A descendant can retain its
-copy across fork, exec and a change of process group or session. The host
+durable bash shell inherits the read-only guard descriptor. Launch records
+stay in the host's separate `<database>.lock` file. A descendant can retain
+its guard across fork, exec and a change of process group or session. The host
 closes its copy on store close. The kernel releases the guard after the last
 copy closes. Keep both sidecars in place.
 
 A host SIGKILL skips live cleanup. While a descendant holds the guard, a
 writable open reports `store_guard_held`. A normal shell exit can also
 leave a background job running with redirected output. The diagnostic lists
-each candidate invocation's ID, UTC launch time, initial shell PID and PGID,
-and kernel process start time (Mach absolute time on macOS, clock ticks since
-boot on Linux). The guard file retains these records until the next successful
-guard acquisition. A completed invocation points to a possible surviving
-background job. An invocation with no recorded completion may have been
+invocations without a recorded completion first, then up to the five most
+recent completed launches, newest first. It reports the number omitted as
+`and K more`. The 4096-byte limit also applies when incomplete calls alone
+fill the message. Each entry gives the ID, UTC launch time, initial shell PID
+and PGID, and kernel process start time (Mach absolute time on macOS, clock
+ticks since boot on Linux). The next owner clears the records in the owner
+lock after acquiring both locks. A completed invocation points to a possible
+surviving background job. An invocation with no recorded completion may have been
 orphaned by host death. Missing details appear as `unknown`.
 
 These records can be stale. Wait for the job to finish, or independently

@@ -1,7 +1,7 @@
 """Private DE16i launch diagnostics. Only the flock decides admission.
 
-One fixed-size slot per shell attempt in the guard file. Reserve it before
-fork, fill in the child identity after Popen and mark normal return separately.
+The owner lock file holds one fixed-size slot per shell attempt. Reserve it
+before fork, fill in the child identity after Popen and mark return separately.
 An opener can read the slots without SQLite. Every field is numeric or a UUID:
 even a damaged sidecar cannot put command text into a public diagnostic.
 """
@@ -13,7 +13,8 @@ import os
 import struct
 import subprocess
 import sys
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from datetime import datetime, timezone
 from time import time_ns
@@ -29,21 +30,16 @@ _IDENTITY = struct.Struct("!IIQ")
 _UNKNOWN = "invocation=unknown launched=unknown shell_pid=unknown pgid=unknown shell_start=unknown"
 
 
-def begin_epoch(fd: int) -> bool:
-    """Initialize a reserved sidecar or discard a recognized previous epoch."""
-    header = os.pread(fd, len(_HEADER), 0)
-    if not _HEADER.startswith(header):
-        return False
-    # A crash or a short write during first initialization can leave an exact
-    # prefix. Continue from that prefix without truncating an unrecognized file.
-    offset = len(header)
-    while offset < len(_HEADER):
-        written = os.pwrite(fd, _HEADER[offset:], offset)
-        if not written:
-            raise OSError("Incomplete bash guard header")
-        offset += written
-    os.ftruncate(fd, len(_HEADER))
-    return True
+# On-disk offset, independent of changes to the public message budget.
+_RECORDS_OFFSET = 4096
+DIAGNOSTIC_LIMIT = 4096
+_RECENT_COMPLETED = 5
+
+
+def recognized_guard(fd: int) -> bool:
+    # New guards are empty. Older stores have a v1 header (possibly torn
+    # during creation) and may still have launch records after it.
+    return _HEADER.startswith(os.pread(fd, len(_HEADER), 0))
 
 
 def _process_start(pid: int) -> int:
@@ -71,7 +67,9 @@ def _process_start(pid: int) -> int:
 
 
 class BashInvocation:
-    def __init__(self, borrow: Callable[[], AbstractContextManager[int]]) -> None:
+    def __init__(
+        self, borrow: Callable[[], AbstractContextManager[tuple[int, int]]]
+    ) -> None:
         self._borrow = borrow
         self._offset: int | None = None
 
@@ -83,17 +81,18 @@ class BashInvocation:
         # The owner's borrow serializes slot allocation, Popen and close. The
         # shell inherits the already-locked description regardless of whether
         # the host lives long enough to annotate its PID.
-        with self._borrow() as fd:
-            offset = os.fstat(fd).st_size
+        with self._borrow() as (guard_fd, fd):
+            size = os.fstat(fd).st_size
+            offset = max(size, _RECORDS_OFFSET)
             identity = UUID(invocation.removeprefix(AGENT_TOOL_REQUEST_ID_PREFIX))
             slot = _SLOT.pack(_MAGIC, identity.bytes, time_ns(), 0, 0, 0, 0)
             try:
                 if os.pwrite(fd, slot, offset) != len(slot):
                     raise OSError("Incomplete bash launch record")
-                proc = launch((fd,))
+                proc = launch((guard_fd,))
             except OSError:
                 # No shell was launched. Keep subsequent records aligned.
-                os.ftruncate(fd, offset)
+                os.ftruncate(fd, size)
                 raise
             self._offset = offset
             try:
@@ -110,7 +109,7 @@ class BashInvocation:
 
     def completed(self) -> None:
         if self._offset is not None:
-            with self._borrow() as fd:
+            with self._borrow() as (_, fd):
                 try:
                     os.pwrite(fd, b"\x01", self._offset + _SLOT.size - 1)
                 except OSError:
@@ -118,11 +117,7 @@ class BashInvocation:
 
 
 def _candidate(slot: bytes) -> str:
-    if len(slot) != _SLOT.size:
-        return _UNKNOWN
-    magic, identity, ns, pid, pgid, start, complete = _SLOT.unpack(slot)
-    if magic != _MAGIC or complete not in (0, 1):
-        return _UNKNOWN
+    _, identity, ns, pid, pgid, start, complete = _SLOT.unpack(slot)
     seconds, nanos = divmod(ns, 10**9)
     date = datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     state = (
@@ -137,24 +132,56 @@ def _candidate(slot: bytes) -> str:
     )
 
 
-def candidates(fd: int) -> tuple[str, ...]:
-    try:
-        size = os.fstat(fd).st_size
-        records = []
-        for offset in range(len(_HEADER), size, _SLOT.size):
-            row = _candidate(os.pread(fd, _SLOT.size, offset))
-            records.append(row)
-            if row == _UNKNOWN:
-                break  # Damaged or torn tail, possibly sparse.
-        return tuple(records)
-    except OSError:
-        return (_UNKNOWN,)
+def _slots(fd: int, offset: int) -> Iterator[bytes]:
+    size = os.fstat(fd).st_size
+    while offset < size:
+        block = os.pread(fd, min(128 * _SLOT.size, size - offset), offset)
+        for start in range(0, len(block), _SLOT.size):
+            slot = block[start : start + _SLOT.size]
+            if len(slot) != _SLOT.size or not slot.startswith(_MAGIC) or slot[-1] > 1:
+                yield b""  # Torn or damaged tail, possibly sparse.
+                return
+            yield slot
+        if not block:
+            return
+        offset += len(block)
 
 
-def guard_message(records: tuple[str, ...]) -> str:
-    return (
-        "The store guard is held. Launch records may be stale. "
-        + " | ".join(records or (_UNKNOWN,))
-        + ". Wait for the job to exit or independently verify it before stopping it, "
+def guard_message(owner_fd: int, guard_fd: int) -> str:
+    prefix = "The store guard is held. Launch records may be stale. "
+    suffix = (
+        ". Wait for the job to exit or independently verify it before stopping it, "
         "then retry the writable open."
     )
+    pending: list[str] = []
+    recent: deque[bytes] = deque(maxlen=_RECENT_COMPLETED)
+    total = pending_bytes = 0
+    try:
+        fd, offset = owner_fd, _RECORDS_OFFSET
+        if os.fstat(owner_fd).st_size <= offset and recognized_guard(guard_fd):
+            # A surviving pre-upgrade shell can still hold the old guard.
+            fd, offset = guard_fd, len(_HEADER)
+        for slot in _slots(fd, offset):
+            total += 1
+            if slot and slot[-1]:
+                recent.append(slot)
+            elif pending_bytes < DIAGNOSTIC_LIMIT:
+                row = _candidate(slot) if slot else _UNKNOWN
+                pending.append(row)
+                pending_bytes += len(row.encode("ascii"))
+    except OSError:
+        pending.append(_UNKNOWN)
+        total += 1
+
+    rows = pending + [_candidate(slot) for slot in reversed(recent)]
+    # Keep whole identities, the exact omitted count and the recovery advice.
+    # Leave room for the product/inspection error prefix on the CLI.
+    while True:
+        omitted = total - len(rows)
+        body = " | ".join(rows or [_UNKNOWN])
+        if omitted:
+            body += f" | and {omitted} more"
+        message = prefix + body + suffix
+        if len(message.encode("ascii")) <= DIAGNOSTIC_LIMIT - 128:
+            return message
+        rows.pop()

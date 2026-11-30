@@ -96,7 +96,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from .bash_guard import BashInvocation, begin_epoch, candidates, guard_message
+from .bash_guard import (
+    DIAGNOSTIC_LIMIT,
+    BashInvocation,
+    guard_message,
+    recognized_guard,
+)
 from .storage import StorageClosedError
 
 OpenMode = Literal["create", "open"]
@@ -116,7 +121,6 @@ DIRECTORY_MODE = 0o700
 # Longest sidecar suffix; NAME_MAX is 255 bytes on the supported filesystems.
 _NAME_MAX = 255
 _LONGEST_SUFFIX = max(len(suffix) for suffix in (LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS))
-_DIAGNOSTIC_LIMIT = 4096
 # A variable, not a literal sys.platform check, so both branches type-check.
 _PLATFORM = sys.platform
 _DARWIN_MNT_LOCAL = 0x1000
@@ -137,7 +141,7 @@ _LINUX_LOCAL_TYPES = frozenset(
         "zfs",
     }
 )
-_READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+_FILE_FLAGS = os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
 _DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 
 
@@ -164,8 +168,8 @@ class StorageOwnershipError(RuntimeError):
 class StoreGuardHeld(StorageOwnershipError):
     """The owner lock is available but a copy of the bash guard survives."""
 
-    def __init__(self, fd: int) -> None:
-        super().__init__(guard_message(candidates(fd)))
+    def __init__(self, owner_fd: int, guard_fd: int) -> None:
+        super().__init__(guard_message(owner_fd, guard_fd))
 
 
 class StorageForkedError(RuntimeError):
@@ -375,9 +379,15 @@ def _park_if_claimed(
 
 
 def _open_unowned(
-    name: str, dir_fd: int, info: os.stat_result, label: str, held: _Held | None
+    name: str,
+    dir_fd: int,
+    info: os.stat_result,
+    label: str,
+    held: _Held | None,
+    *,
+    access: int = os.O_RDONLY,
 ) -> int:
-    """Open the existing store file ``info`` describes, read-only.
+    """Open the existing store file ``info`` describes.
 
     The caller holds the registry lock until it closes the descriptor, so no
     owner can claim the inode and connect in between. The descriptor is
@@ -385,7 +395,7 @@ def _open_unowned(
     owner's database under ``name`` since it was checked.
     """
 
-    fd = os.open(name, _READ_FLAGS, dir_fd=dir_fd)
+    fd = os.open(name, access | _FILE_FLAGS, dir_fd=dir_fd)
     now = os.fstat(fd)  # On failure the descriptor is left open, never closed.
     _park_if_claimed(fd, now, held, label)
     if (now.st_dev, now.st_ino) != (info.st_dev, info.st_ino):
@@ -664,7 +674,8 @@ def _holder(fd: int) -> str:
     """Bounded diagnostic text from a held lock; it never decides anything."""
 
     try:
-        value = json.loads(os.pread(fd, _DIAGNOSTIC_LIMIT, 0).decode("utf-8"))
+        header = os.pread(fd, DIAGNOSTIC_LIMIT, 0).partition(b"\n")[0]
+        value = json.loads(header.decode("utf-8"))
     except (OSError, ValueError, RecursionError):
         return ""
     pid = value.get("pid") if type(value) is dict else None
@@ -723,12 +734,12 @@ def _after_lock() -> None:
     """Test seam between taking the flock and re-checking the lock file name."""
 
 
-def _flock(fd: int, path: StoragePath, suffix: str, label: str) -> None:
+def _flock(fd: int, path: StoragePath, label: str, owner_fd: int | None) -> None:
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        if suffix == GUARD_SUFFIX:
-            raise StoreGuardHeld(fd) from None
+        if owner_fd is not None:
+            raise StoreGuardHeld(owner_fd, fd) from None
         raise StorageOwnershipError(
             f"The durable store {path.database!r} is owned by another process"
             + _holder(fd)
@@ -744,14 +755,16 @@ def _lock_file(
     path: StoragePath,
     suffix: str,
     database: tuple[int, int] | None,
+    owner_fd: int | None = None,
 ) -> tuple[int, tuple[int, int]]:
     """Open, identify and lock one sidecar while holding the fork/registry lock."""
     name = path.name + suffix
     label = f"lock file {path.sidecar(suffix)!r}"
+    access = os.O_RDONLY if suffix == GUARD_SUFFIX else os.O_RDWR
     try:
         fd = os.open(
             name,
-            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
+            access | os.O_CREAT | _FILE_FLAGS,
             FILE_MODE,
             dir_fd=dir_fd,
         )
@@ -778,7 +791,7 @@ def _lock_file(
             raise StorageOwnershipError(
                 f"The durable store {path.database!r} is already open in this process"
             )
-        _flock(fd, path, suffix, label)
+        _flock(fd, path, label, owner_fd)
         if suffix == LOCK_SUFFIX:
             _after_lock()
         current = _lstat(name, dir_fd)
@@ -799,14 +812,29 @@ def _lock(dir_fd: int, path: StoragePath) -> _Held:
         database_key = None if database is None else (database.st_dev, database.st_ino)
         fd, key = _lock_file(dir_fd, path, LOCK_SUFFIX, database_key)
         try:
-            guard_fd, _ = _lock_file(dir_fd, path, GUARD_SUFFIX, database_key)
+            guard_fd, _ = _lock_file(dir_fd, path, GUARD_SUFFIX, database_key, fd)
             try:
                 # The previous epoch has no remaining guard holder.
-                if not begin_epoch(guard_fd):
+                if not recognized_guard(guard_fd):
                     raise UnsupportedStoragePath("Unrecognized durable bash guard file")
-                _private_fd(guard_fd, "bash guard file")
+                guard = _private_fd(guard_fd, "bash guard file")
+                if guard.st_size:
+                    # Retire v1 records under both locks. Only the read-only
+                    # description holding the flock can reach the next shell.
+                    legacy = _open_unowned(
+                        path.name + GUARD_SUFFIX,
+                        dir_fd,
+                        guard,
+                        "bash guard file",
+                        None,
+                        access=os.O_WRONLY,
+                    )
+                    try:
+                        os.ftruncate(legacy, 0)
+                    finally:
+                        os.close(legacy)
+                os.ftruncate(fd, 0)  # Discard the previous launch records.
                 try:
-                    os.ftruncate(fd, 0)
                     os.pwrite(fd, _diagnostic(), 0)
                 except OSError:
                     pass  # Only the locks decide ownership.
@@ -1010,7 +1038,7 @@ class PathOwner:
         return BashInvocation(self._borrow_guard)
 
     @contextmanager
-    def _borrow_guard(self) -> Iterator[int]:
+    def _borrow_guard(self) -> Iterator[tuple[int, int]]:
         """Keep the guard FD valid through Popen, including concurrent close."""
         if self.forked:
             raise StorageForkedError(
@@ -1019,7 +1047,7 @@ class PathOwner:
         with self._lock:
             if self._closed:
                 raise StorageClosedError("The durable store owner is closed")
-            yield self._held.guard_fd
+            yield self._held.guard_fd, self._held.fd
 
     def pin_in_forked_children(self, value: object) -> None:
         """Keep ``value`` from ever being finalized in a forked child."""
