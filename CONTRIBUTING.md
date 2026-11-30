@@ -126,6 +126,13 @@ crash cuts, backend cases or full-tier matrices were removed. See the
 [duration profile](docs/test-gate-performance.md) for the measurements and the
 remaining costs.
 
+On CPython 3.15, a durable child starts with the native modules its entry
+point uses. Storage imports defer provider re-exports, and the durable SDK
+and CLI defer the interactive product session and adapters. Python 3.11–3.14
+use their usual eager imports. Two six-worker macOS sandbox runs took
+466 / 429 s, down from 558 / 478 s. The [six-worker profile](docs/specs/2026-11-30-test-speed.md)
+ranks the slowest files and individual tests.
+
 A default gate with a single whole test file (besides the smoke set and single guard tests) runs in
 one process; from two whole files on it runs on workers, never more workers
 than selected files, because starting a worker costs only about a second (a

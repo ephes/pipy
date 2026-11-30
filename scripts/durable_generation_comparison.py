@@ -67,6 +67,10 @@ from pipy_harness.native.http import JsonResponse
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.tools.base import ToolDefinition
 
+# The recipe constructs this transport for its openai-completions model.
+# Account for its actual source in a fresh import-only attestation as well.
+importlib.import_module("pipy_harness.native.providers.openai_completions")
+
 PHASE = "generation-b-v1"
 MANIFEST = o.FIXTURES / "generation-v1.manifest.json"
 DRIVER = ROOT / "scripts/durable_reference/cases/generation.mts"

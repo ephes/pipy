@@ -717,6 +717,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- On Python 3.15, durable Storage, SDK and CLI subprocesses load interactive
+  adapters and provider re-exports on demand. On a shared Mac, two six-worker
+  full-suite runs took 466 / 429 s, down from 558 / 478 s.
+  [Sandbox results and gate status](docs/specs/2026-11-30-test-speed.md).
+
 - The durable completed projection reports `ended` on healthy Session close
   (formerly `session_closed`), `failed` on observed Session failure, and
   `aborted` when acquisition is cancelled.

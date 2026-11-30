@@ -1,5 +1,33 @@
 """Native pipy runtime bootstrap."""
 
+# A storage or SDK child can import its own modules without loading every
+# provider and the interactive runtime through these public re-exports.
+__lazy_modules__ = (
+    "pipy_harness.native.conversation",
+    "pipy_harness.native.fake",
+    "pipy_harness.native.models",
+    "pipy_harness.native.openai_codex_provider",
+    "pipy_harness.native.patch_apply",
+    "pipy_harness.native.provider",
+    "pipy_harness.native.provider_registry",
+    "pipy_harness.native.providers.anthropic_messages",
+    "pipy_harness.native.providers.bedrock",
+    "pipy_harness.native.providers.ds4",
+    "pipy_harness.native.providers.google_generative_ai",
+    "pipy_harness.native.providers.mistral",
+    "pipy_harness.native.providers.openai_responses",
+    "pipy_harness.native.providers.openrouter",
+    "pipy_harness.native.read_only_tool",
+    "pipy_harness.native.repl_input",
+    "pipy_harness.native.repl_state",
+    "pipy_harness.native.session",
+    "pipy_harness.native.tool",
+    "pipy_harness.native.tools.registry",
+    "pipy_harness.native.usage",
+    "pipy_harness.native.verification",
+    "pipy_harness.native.workspace_context",
+)
+
 from pipy_harness.native.conversation import (
     NATIVE_TURN_METADATA_KEYS,
     NATIVE_TURN_PAYLOAD_KEYS,

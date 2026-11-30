@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+# The durable subcommand dispatches before constructing an interactive adapter.
+__lazy_modules__ = ("pipy_harness.adapters", "pipy_harness.adapters.native")
+
 import argparse
 import json
 import os

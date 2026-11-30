@@ -8,9 +8,9 @@ its result into collection-time file selection.
 Routing is deliberately conservative. A path either maps to a known set of test
 files or the selection escalates, visibly, to a whole area or to the full tier:
 
-* Runtime source under ``src/`` is imported by almost every test (the
-  ``pipy_harness.native`` package imports most of the runtime), so a source
-  change escalates to the full tier. Durable source escalates to the durable
+* Runtime modules have transitive callers across the suite, including callers
+  through public re-exports, so a source change escalates to the full tier.
+  Durable source escalates to the durable
   area only: tests outside it import durable code at module level, which the
   smoke set covers, but only durable-area tests exercise it.
 * Files hash-pinned by a durable manifest (``closure``, ``verification`` and
