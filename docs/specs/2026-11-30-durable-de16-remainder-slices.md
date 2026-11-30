@@ -4,11 +4,12 @@
 internal ordinary root-leaf abort. DE16d is a waiting-leaf candidate on the October
 checkpoint. Finish R15-4, then port and qualify DE16d on the current tree before starting
 this sequence. Its 1.4 review and interrupted full run belong to the saved candidate. The
-owner decision on DE16e is still open. [Delivery status](../durable-plan.md) ·
+owner authorized targeted review and implementation of DE16e on 2026-11-30.
+[Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
 
 Each slice below is one change of roughly two to four hands-on hours, excluding full-suite
-and review time. DE16f–i can land while DE16e is parked. DE16j–n need its
+and review time. DE16f–i can land independently of DE16e. DE16j–n need its
 descendant-marking primitive. Paths in the work orders are relative to
 `src/pipy_harness/native/durable/` and `tests/durable/`. Test filenames absent on main
 are proposed additions.
@@ -26,21 +27,50 @@ individually leave P10 and the other parent criteria open.
 
 ## DE16e decision proposal
 
-1. Limit the first change to marking ordinary task-owned children and gating their next run phase.
-2. Retain the Session FIFO as the sole admission authority for reconcile, reserve and runtime writes.
-3. On the line, capture the current graph before writing and evaluate the transaction's final overlay, including new edges.
-4. Apply the owner's cancellation intent to each affected current record, preserving its checkpoint and held outcome.
-5. Check ancestor intent at both reservation and phase transition, including the interval before a child's own mark is stored.
-6. Deliver a signal only after the mark publishes, in R15-4 observer order.
-7. Keep the physical invocation slot through callback unwind, cleanup and the joined handoff.
-8. Remove the proposed global dirty-metadata and outstanding-reservation veto on unrelated eligible dispatch.
-9. A continuous stream of unrelated publications can keep that veto set forever despite a ready task and a free slot.
-10. In `ordinary_ownership.py`, `ordinary_abort.py` and `scheduler.py`, make unrelated updates harmless to a decision made from the current on-line graph.
-11. In proposed `test_owned_abort_fairness.py`, keep an unrelated publisher active across successive FIFO turns, with a marked owner/child and a separate control task as the only runnable normal phase.
-12. Count eligible reservation turns, control-phase entries and forbidden child-phase entries with the slot free and scheduling enabled.
-13. Once the earlier FIFO jobs and pending cascade settle, allow one reservation turn with the slot free. Require the control to enter before the publisher stops and count zero forbidden child entries or writes.
-14. Race a new child against the mark in both FIFO orders and compare the child-phase barrier with Pi's `harness-cancellation-barrier`.
-15. Reopen the stopped design only on the owner's decision for a targeted fairness review. Implementation and its code review follow acceptance of that design.
+1. Use the Session FIFO for marking, reconciliation, reservation and runtime writes. In
+   `ordinary_abort.py`, let `_mark` admit an ordinary non-leaf owner. Relax `_admission`'s
+   busy check for this request even when scheduling is enabled, a drain is active or a
+   descendant holds the slot. Keep the Session health, seal and exact target definition
+   checks. Capture only an affected run under the scheduler guard for `request` to join
+   after commit.
+2. Mark the owner and **every live ordinary descendant in the same transaction**, including
+   the slot holder. In `ordinary_ownership.py`, use `_capture_async` before writes and
+   walk `_view`'s final overlay with `_owned_targets`. Include staged edges, traverse owned
+   conversations and terminal intermediates, and stop at background tasks. Preserve each
+   checkpoint and held outcome.
+3. In `scheduler.py`, `_observe` matches the published mark to the physical run by task
+   ID, sets `mark_published`, then schedules `_signal_mark` in R15-4 order. The child's
+   own row thus extends DE16f's grant-time fence to an explicit ancestor mark. Waiting for
+   `_reserve` to mark the child would deadlock a phase awaiting its signal. `_drain`
+   retains the slot through unwind and cleanup, then awaits `ordinary_abort.py`'s
+   `handoff` from marked running to marked pending before retirement.
+4. Keep all three normal-run checks of `ordinary_ownership.py`'s `_AsyncOwnedLive.refuses`
+   in `scheduler.py`. Check ancestor intent in `_candidate` at reservation, in `_gated`
+   via `_require_execution_authority` after reading storage and before the write callback,
+   and in `_step` before the next phase. A fenced run's queued write rejects at FIFO grant
+   before any storage read. Race child creation against the owner mark in both FIFO orders.
+   An earlier child shares the mark commit. Ancestor intent blocks a later child's first
+   normal reservation. Compare both with Pi's `harness-cancellation-barrier`.
+5. In proposed `test_owned_abort_fairness.py`, keep scheduling enabled and an unrelated
+   control ready for the first reservation after the mark. Run once with the slot free and
+   once with the child's normal phase already waiting for its signal. In the latter case,
+   queue a child write behind the held mark. Assert the signal arrives after publication
+   and the write raises `InvocationEnded` at grant with zero reads and callback entries.
+   Hold cleanup and verify the slot stays occupied through handoff.
+6. Keep a publisher committing task rows and new task-owner and owned-conversation edges
+   in an unrelated, ineligible subtree. For **each** reservation ticket, hold the preceding
+   publisher commit on the FIFO, enqueue the ticket and a trailing publisher commit, then
+   release the first commit. Record grant and commit order and keep publishing through
+   control entry. Decide dispatch from the graph at the ticket's turn.
+7. On Memory and SQLite, hold the cascade even after the slot is free. The marked pending
+   child's abort handler is ineligible under `ordinary_abort.py`'s `candidate` and
+   `ordinary_ownership.py`'s `root_leaf`. Require the **first free-slot reservation after
+   publication** to select the control and its phase to enter once while the hold persists.
+   Then reread the marked pending child and nonterminal marked owner, verify their
+   checkpoint or held outcome, and count zero post-mark child normal-phase entries and
+   invocation writes. Repeat with a private mutant restoring October's global dirty-metadata
+   and outstanding-reservation veto. It must fail the first-turn control assertion on the
+   same FIFO schedule.
 
 ## Work orders
 
@@ -107,19 +137,20 @@ boundary. A dead parent, a stored mark or a reused PID cannot certify cleanup.
 
 ### DE16j — Cascade and bottom-up drain (requires DE16e)
 
-After DE16e and DE16f, extend the ordinary child primitive across task and conversation
-edges in `ordinary_ownership.py`, `ordinary_abort.py` and `scheduler.py`. Walk through
-terminal intermediates to live descendants, stop at ordinary background boundaries, and
-revisit work admitted below a held failed owner. Preserve a completing owner's outcome. A
-waiting task under cancellation follows ordinary owned work even when its durable wait
-names an unrelated task.
+After DE16e and DE16f, use the same ownership walk in `ordinary_ownership.py`,
+`ordinary_abort.py` and `scheduler.py` to drain marked tasks bottom-up. Reconcile work
+admitted later below a marked owner or a held failed owner. Preserve a completing owner's
+outcome. A waiting task under cancellation follows ordinary owned work even when its
+durable wait names an unrelated task.
 
 **Phase and acceptance.** In proposed `test_owned_abort_cascade.py`, use Pi's three-level
 bottom-up and owned-conversation cases in `harness-structured` and the failed-cascade
 reopen case in `harness-ownership`. Assert each parent's abort entry sees terminal child
 receipts, the unrelated wait target and background subtree survive, and a child admitted
-before the fence is reached. Cut SQLite between owner and child marks. Reopen twice and
-check stable outcomes and absence of late run commits.
+before the fence is reached. Cut SQLite immediately before and after the atomic owner
+mark commit. On passive reopen, require the original rows before commit and all marks
+together after commit. Resume the marked case and reopen again to check stable outcomes
+and absence of late run commits.
 
 ### DE16k — Public task abort and owned-child access (requires DE16e)
 
@@ -191,7 +222,7 @@ at exhaustion (U02). DE19 owns the run-failure presentation.
 ## DE17 preparation while DE16 is open
 
 The plan orders delivery **DE16 → DE17 → DE18 → DE19**. Three parts of DE17 can be
-prepared and reviewed in isolation while DE16e is parked. Keep production scheduling and
+prepared and reviewed independently of DE16e. Keep production scheduling and
 provider behavior on the existing path until DE16 is accepted.
 
 | Preparatory work | Evidence available before DE16 | Integration after DE16 |

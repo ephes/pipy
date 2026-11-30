@@ -135,9 +135,8 @@ The default switch and final parity audit remain DE44/DE45.
 - **Resume the parked campaign?** The recommendation is to try the headless
   exercise first, then release the next small bridge package if that workflow
   is worth extending. The pause remains in force until the owner resumes it.
-- **Reopen DE16e design review?** When descendant cancellation becomes the
-  blocker, authorize the simplified design for one targeted fairness review,
-  or keep DE16e parked. Resuming DE16d alone does not settle this decision.
+- On 2026-11-30 the owner authorized targeted fairness review and implementation of the
+  [DE16e descendant cancellation design](specs/2026-11-30-durable-de16-remainder-slices.md#de16e-decision-proposal).
 - **Keep the existing integration defaults.** R15-3 already landed first.
   The ordinary executor already retains a window of output (about 150 KB
   measured per active call). Keep the TUI opt-in behind DE26 streaming.
