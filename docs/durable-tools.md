@@ -426,3 +426,49 @@ Existing settlement remains the sole result producer. Opaque/newer receipts and
 intent-less absent/default evidence remain held; no reason label proves origin.
 Valid receipts take priority over irrelevant current progress/restart metadata.
 The native-only audit protocol is not claimed as a Pi API equivalent.
+
+## Closing a running POSIX bash tool (DE16i)
+
+Closing a durable product session signals the running tool. The native bash
+adapter sends SIGKILL to its command's process group and waits for its direct
+shell child. An output read or reporting exception also runs this cleanup.
+The durable executor joins the worker through its finalizer before releasing
+the SQLite lease. A custom executor that ignores cancellation holds close and
+the lease until it returns.
+
+A hard kill of the **host** releases its lease without running the adapter.
+A shell grandchild in its separate group can still apply an effect after a
+different process acquires the store. Reopening twice retains the interrupted,
+uncertain result for the unsafe call and invokes it only once across the run.
+Host-death containment remains a DE16 blocker. The live-close evidence covers
+one shell and its in-group grandchild on a host that permits group signals.
+Commands that detach into a different group are outside that scope.
+
+### Reproduce the comparison
+
+Use the pinned snapshot from the [durable reference runner](durable-reference.md).
+The development Pi checkout used for this comparison was at `11296003c`.
+The runner exported literal `v1.5.0` (`f9a26365`) from its Git objects and
+verified Node 26.13.0 and npm 11.20.0. With that Node on PATH and a fresh
+absolute scratch directory in `$scratch`, run the following from the repo root.
+
+```sh
+uv run python scripts/durable_pi_comparison.py reference \
+  --pi-source "${PI_MONO_DIR:-$HOME/src/pi-mono}" --output "$scratch/reference"
+uv run pytest tests/durable/test_product_process.py -k bash --basetemp="$scratch/native"
+native=$(find "$scratch/native" -name bash-close.json -exec grep -l '"stream_fault": false' {} \;)
+cp scripts/durable_reference/cases/bash-close.mts "$scratch/reference/snapshot/"
+(cd "$scratch/reference/snapshot" && node \
+  --import ./packages/coding-agent/src/experimental/source-resolver.ts bash-close.mts "$native") \
+  > "$scratch/pi-close.json"
+```
+
+Pi's signal-ignoring tool in `harness-lifecycle` deliberately holds its
+handler open. Both traces observe handler entry, close signal, storage held
+during cleanup, handler exit and storage release, in that order. Pi probes
+MemoryStorage. Native uses independent SQLite openers and records the result
+in `bash-close.json` under each close case. Its pipe gate and direct-parent
+wait establish that the grandchild lost the ability to write and the shell
+was reaped. The second cut records a successful write after host death in
+`bash-crash.json`. Neither cut races an admitted commit. Bridge D1's
+single-batch scheduling stays in effect and P10 remains open.

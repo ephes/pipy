@@ -1,18 +1,32 @@
 """Public async factory hard-kill/reopen with independent fake effect ledger."""
 
+import asyncio
 import json
+import os
+import select
+import shlex
 import signal
 import sqlite3
-from contextlib import closing
+import sys
+import threading
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
+from generation_support import Wire
 from sqlite_child_support import Child
+from test_product_session import profile
+from test_tool_lifecycle import independent_opener
 
 from pipy_harness.native.durable import sqlite
 from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.tool_output_values import INTERRUPTED_TEXT
 from pipy_harness.native.durable.tool_values import receipt
+from pipy_harness.native.tools import bash
+from pipy_harness.sdk import (
+    create_durable_product_session,
+    open_durable_product_session,
+)
 
 SUPPORT = str(Path(__file__).parent)
 PROGRAM = r"""
@@ -230,4 +244,228 @@ def test_public_hard_kill_exact_reopen_finishes_without_forged_effects(tmp_path,
             },
             indent=2,
         )
+    )
+
+
+# The shell waits for this one grandchild. Only the test owns the effect writer.
+# EOF on the other pipe proves this invocation's writer closed, independently
+# of PID reuse or an OS-specific zombie reaping delay.
+_EFFECT_CHILD = """
+import json, os, select
+def nonblocking(path, flags):
+    return os.open(path, flags | os.O_NONBLOCK)
+with open('starts', 'ab') as starts:
+    starts.write(b'x')
+with open('effect-gate', 'rb', buffering=0, opener=nonblocking) as gate, open('ready', 'wb', buffering=0, opener=nonblocking) as ready:
+    ready.write(json.dumps([os.getpid(), os.getppid(), os.getpgrp()]).encode())
+    if select.select([gate], [], [], 45)[0] and gate.read(1) == b'x':
+        with open('marker', 'ab') as marker:
+            marker.write(b'x')
+"""
+
+
+class _BashWire(Wire):
+    def post_json(self, url, **kwargs):
+        self.tool_calls = (
+            ()
+            if any(m["role"] == "tool" for m in kwargs["body"]["messages"])
+            else ("bash",)
+        )
+        response = super().post_json(url, **kwargs)
+        if self.tool_calls:
+            command = (
+                shlex.join([sys.executable, "-I", "-c", _EFFECT_CHILD]) + " & wait"
+            )
+            function = response.body["choices"][0]["message"]["tool_calls"][0][
+                "function"
+            ]
+            function["arguments"] = json.dumps({"command": command})
+        return response
+
+
+@contextmanager
+def _effect_pipes(root):
+    for name in ("ready", "effect-gate"):
+        os.mkfifo(root / name)
+    with open(root / "ready", "rb", buffering=0, opener=_nonblocking) as ready:
+        # Bootstrap the writer before the grandchild opens its own reader.
+        with open(root / "effect-gate", "rb", opener=_nonblocking):
+            writer = open(root / "effect-gate", "wb", buffering=0, opener=_nonblocking)
+        with writer:
+            yield ready, writer
+
+
+def _nonblocking(path, flags):
+    return os.open(path, flags | os.O_NONBLOCK)
+
+
+def _pipe_read(pipe):
+    assert select.select([pipe], [], [], 15)[0], "tool process barrier timed out"
+    return os.read(pipe.fileno(), 4096)
+
+
+async def _bash_product(root, *, reopen=False):
+    factory = open_durable_product_session if reopen else create_durable_product_session
+    return await factory(
+        root / "product.sqlite", workspace=root, profile=profile(root, _BashWire())
+    )
+
+
+@pytest.mark.parametrize("stream_fault", [False, True], ids=["close", "read-error"])
+def test_close_joins_bash_group_before_releasing_store(
+    tmp_path, monkeypatch, stream_fault
+):
+    finalizer, release = threading.Event(), threading.Event()
+    events = []
+    invoke = bash.BashTool.invoke
+
+    def held_exit(self, request, context):
+        events.append("handler-enter")
+        try:
+            return invoke(self, request, context)
+        finally:
+            assert context.cancel_event.is_set()
+            events.append("signal")
+            finalizer.set()
+            assert release.wait(30)
+            events.append("handler-exit")
+
+    monkeypatch.setattr(bash.BashTool, "invoke", held_exit)
+    if stream_fault:
+
+        def failed_read(*args, cancel_event, **kwargs):
+            assert cancel_event.wait(30)
+            raise OSError("injected output read failure")
+
+        monkeypatch.setattr(bash, "_read_output_phase", failed_read)
+
+    async def scenario(ready, effect):
+        product = await _bash_product(tmp_path)
+        await product.submit("input")
+        run = asyncio.create_task(product.resume())
+        try:
+            grandchild, shell, group = json.loads(
+                await asyncio.to_thread(_pipe_read, ready)
+            )
+            assert shell == group and grandchild != shell
+            close = asyncio.create_task(product.close())
+            assert await asyncio.to_thread(finalizer.wait, 15)
+            with pytest.raises(ChildProcessError):
+                os.waitpid(shell, os.WNOHANG)
+            assert await asyncio.to_thread(_pipe_read, ready) == b""
+            with pytest.raises(BrokenPipeError):
+                effect.write(b"x")
+            assert not close.done()
+            await asyncio.to_thread(
+                independent_opener,
+                tmp_path / "product.sqlite",
+                tmp_path,
+                "bash-finalizer",
+                "refused",
+            )
+            events.append("storage-held")
+            release.set()
+            await close
+            await asyncio.to_thread(
+                independent_opener,
+                tmp_path / "product.sqlite",
+                tmp_path,
+                "bash-closed",
+                "opened",
+            )
+            events.append("storage-released")
+            assert events == [
+                "handler-enter",
+                "signal",
+                "storage-held",
+                "handler-exit",
+                "storage-released",
+            ]
+            assert not (tmp_path / "marker").exists()
+            (tmp_path / "bash-close.json").write_text(
+                json.dumps(
+                    {
+                        "events": events,
+                        "shell": shell,
+                        "grandchild": grandchild,
+                        "pgid": group,
+                        "waitpid": "ECHILD",
+                        "effect_write": "EPIPE",
+                        "stream_fault": stream_fault,
+                    },
+                    indent=2,
+                )
+            )
+        finally:
+            effect.close()
+            release.set()
+            await product.close()
+            await asyncio.gather(run, return_exceptions=True)
+
+    with _effect_pipes(tmp_path) as pipes:
+        asyncio.run(asyncio.wait_for(scenario(*pipes), 45))
+
+
+def test_host_death_leaves_live_bash_effect_and_uncertain_receipt(tmp_path):
+    program = """
+import asyncio
+from pathlib import Path
+from test_product_process import _bash_product
+async def main():
+    product = await _bash_product(Path(sys.argv[1]))
+    await product.submit("input")
+    await product.resume()
+asyncio.run(main())
+"""
+    with _effect_pipes(tmp_path) as (ready, effect):
+        with Child(program, str(tmp_path), home=tmp_path) as host:
+            grandchild, shell, group = json.loads(_pipe_read(ready))
+            assert shell == group and grandchild != shell and group != host.group
+            host.kill_child_only()
+            assert host.wait() == -signal.SIGKILL
+        independent_opener(tmp_path / "product.sqlite", tmp_path, "host-dead", "opened")
+        assert not (tmp_path / "marker").exists()
+        assert effect.write(b"x") == 1
+        assert _pipe_read(ready) == b""
+        assert (tmp_path / "marker").read_bytes() == b"x"
+
+    async def recover():
+        async with await _bash_product(tmp_path, reopen=True) as product:
+            result = await product.resume()
+            messages = [row.decode() for row in result.completed.messages]
+            assert result.status == "terminal"
+            assert len(messages) == 4 and messages[2].is_error
+            assert INTERRUPTED_TEXT in messages[2].content.value
+            return result.completed.messages
+
+    first = asyncio.run(recover())
+    assert asyncio.run(recover()) == first
+    with closing(sqlite3.connect(tmp_path / "product.sqlite")) as db:
+        entries = (
+            sqlite._decode(row[0]) for row in db.execute("SELECT record FROM entries")
+        )
+        (saved,) = (
+            entry["data"]["nativeToolReceipt"]
+            for entry in entries
+            if "nativeToolReceipt" in (entry.get("data") or {})
+        )
+    receipt(saved)
+    assert saved["nativeToolOutput"]["ending"] == "interrupted"
+    (tmp_path / "bash-crash.json").write_text(
+        json.dumps(
+            {
+                "host": host.evidence(),
+                "shell": shell,
+                "grandchild": grandchild,
+                "pgid": group,
+                "lease_reacquired_before_effect": True,
+                "marker": (tmp_path / "marker").read_text(),
+                "starts": (tmp_path / "starts").read_text(),
+                "recovery": saved["nativeToolOutput"]["recovery"],
+            },
+            indent=2,
+        )
+    )
+    assert (
+        (tmp_path / "starts").read_bytes() == (tmp_path / "marker").read_bytes() == b"x"
     )

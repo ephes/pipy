@@ -439,37 +439,35 @@ def _stream_output(
     """
 
     assert proc.stdout is not None
-    fd = proc.stdout.fileno()
-    selector = selectors.DefaultSelector()
-    selector.register(fd, selectors.EVENT_READ)
-    state = _OutputState(sink=sink, store=store, sanitize=sanitize)
-    deadline = None if timeout is None else time.monotonic() + timeout
-
-    outcome = _read_output_phase(
-        selector,
-        fd,
-        state,
-        cancel_event=cancel_event,
-        deadline=deadline,
-    )
-    if outcome.eof:
-        outcome = _wait_after_stdout_eof(
-            proc, cancel_event=cancel_event, deadline=deadline
-        )
-    if outcome.timed_out or outcome.cancelled:
-        _kill_process_group(proc)
-        _drain_nonblocking(selector, fd, state)
-
-    state.finish_decoder()
-    if finish_store is not None:
-        finish_store()
-    state.emit(force=True)
-    selector.close()
+    # The caller starts a new session for this command. An I/O or sink
+    # exception still belongs to this invocation until its child is reaped.
     try:
-        proc.stdout.close()
-    except OSError:
-        pass
-    proc.wait()
+        with proc.stdout, selectors.DefaultSelector() as selector:
+            fd = proc.stdout.fileno()
+            selector.register(fd, selectors.EVENT_READ)
+            state = _OutputState(sink=sink, store=store, sanitize=sanitize)
+            deadline = None if timeout is None else time.monotonic() + timeout
+            outcome = _read_output_phase(
+                selector, fd, state, cancel_event=cancel_event, deadline=deadline
+            )
+            if outcome.eof:
+                outcome = _wait_after_stdout_eof(
+                    proc, cancel_event=cancel_event, deadline=deadline
+                )
+            if outcome.timed_out or outcome.cancelled:
+                _kill_process_group(proc)
+                _drain_nonblocking(selector, fd, state)
+            state.finish_decoder()
+            if finish_store is not None:
+                finish_store()
+            state.emit(force=True)
+    except BaseException:
+        # After the EOF wait the child PID may already have been reused.
+        if proc.returncode is None:
+            _kill_process_group(proc)
+        raise
+    finally:
+        proc.wait()
     return outcome.timed_out, outcome.cancelled
 
 
@@ -593,7 +591,9 @@ def _partial_results(
 
 def _kill_process_group(proc: subprocess.Popen[bytes]) -> None:
     try:
-        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        # Both shell launchers use start_new_session=True. Target only the
+        # group created for this command while the child PID is still owned.
+        os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError, OSError):
         proc.kill()
 

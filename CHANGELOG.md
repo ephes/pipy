@@ -846,6 +846,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A native bash command whose output stream fails now has its process group
+  killed and its direct child reaped before the durable session releases its
+  store. A hard-killed host can still leave a running grandchild.
+  [Process cleanup and recovery](docs/durable-tools.md#closing-a-running-posix-bash-tool-de16i)
+
 - Keep durable `resume()` errors within the public SDK boundary when explicit
   close races an inspection read. Original and coalesced waiters receive the
   fixed `DurableProductError("closed")`, while admitted work and cleanup retain

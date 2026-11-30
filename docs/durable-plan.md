@@ -22,6 +22,11 @@ summary predates S5/S6. The commits above close those two specific gaps. The
 43 whole parity criteria P01–P43 remain open in the [evidence ledger](specs/2026-10-19-durable-execution-evidence.md).
 Paths beginning with `native/` here are under `src/pipy_harness/`.
 
+DE16i covers close of a running POSIX bash command and one in-group grandchild.
+Host death can leave that grandchild able to write after another process
+acquires the SQLite lease. DE16f–h and P10 remain open on this base.
+[Process evidence and Pi comparison](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
+
 ## Parked work
 
 The owner paused the DE00–DE45 campaign on 2026-10-31 because of the weekly
