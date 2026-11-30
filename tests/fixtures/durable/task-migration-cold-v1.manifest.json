@@ -3,7 +3,7 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "7c0967229467cf919e8ab4655553e39b8a27b9c7b133d6b26277a55f6b78525a"
+    "interrupted": "64e492ced44b16f85f18837001ee08935d41b9e931a338335a3c9e191a6a53a3"
   },
   "closure": {
     "CHANGELOG.md": "db39edb79cdada178e4d20791fda3fc5d7ec64c93f018367189abaa1de415295",
@@ -729,7 +729,7 @@
     "tests/durable/test_restart_limit_values.py": "102c5e5089b7afd3974f5fa98c0dce10be4b3a0ebc5297ccdc7e505b6f05d30b",
     "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618",
     "src/pipy_harness/native/durable/generation_backoff.py": "947d3ef9e59d3fa78c2737cc1b536aec2ed085460637564dbff099ced98c59d0",
-    "src/pipy_harness/native/durable/bash_guard.py": "24ff9b5b36c809fbbc22c0414890ad054da8244953a1a673afeabe135f5f4220"
+    "src/pipy_harness/native/durable/bash_guard.py": "0e53255a635421bca601c3f6d289bdcb74786c4d185c0c804aa14f4e9a9433aa"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",

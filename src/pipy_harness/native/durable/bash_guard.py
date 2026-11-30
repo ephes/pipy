@@ -90,8 +90,9 @@ class BashInvocation:
                 if os.pwrite(fd, slot, offset) != len(slot):
                     raise OSError("Incomplete bash launch record")
                 proc = launch((guard_fd,))
-            except OSError:
-                # No shell was launched. Keep subsequent records aligned.
+            except BaseException:
+                # No shell was launched (OSError, or ValueError for an embedded
+                # NUL byte). Keep subsequent records aligned.
                 os.ftruncate(fd, size)
                 raise
             self._offset = offset

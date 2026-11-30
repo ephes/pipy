@@ -8,7 +8,7 @@
     "a2b": "6392ade0e757710be417022d9121d1d124194d3ce5b5abfaa12726cf63fecd49",
     "b1b": "d72099ad636f307eb362e876f0e9f5ff6ac4c3c5ecfbe894717c08c512d573b5",
     "b3": "1b128c0e8b3585e7f2d3e655fdcd260098f417191ffbcf3b3fa2b9d8b8869ce3",
-    "sqlite": "94c1c4ab4628703f654df6f854021644a8b204b70c3c81df5a325bd8829847dc"
+    "sqlite": "b441943420a75dcde1da318bf33895da5275b3f866e68de9cf3fc559505ab6d3"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -29,7 +29,7 @@
     "src/pipy_harness/native/agent/json_values.py": "0e24fc9412146d31ba9ba75585d32d164a69be49d9f9f2fd08d16b148a2958b3",
     "src/pipy_harness/native/agent/tool_details.py": "92dc8388d8abc006d3638453e9f757bed5dab9b63f708d356d63aea6db8f4295",
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
-    "src/pipy_harness/native/durable/bash_guard.py": "24ff9b5b36c809fbbc22c0414890ad054da8244953a1a673afeabe135f5f4220",
+    "src/pipy_harness/native/durable/bash_guard.py": "0e53255a635421bca601c3f6d289bdcb74786c4d185c0c804aa14f4e9a9433aa",
     "src/pipy_harness/native/durable/codec.py": "6ceedbcb552b811bda5cb6956a31ad32b7a0ff1d3ca2eaf6d11fe46a3f47be24",
     "src/pipy_harness/native/durable/delta_ops.py": "730afea25c0991237e6f42e6c6087d02b1f173ce3d980c8bee2a4f5feadc73f5",
     "src/pipy_harness/native/durable/documents.py": "ea34524e611d1fbb4e19f5bc5d77624e98f8311a67f03acf9afb0e2242960d80",
