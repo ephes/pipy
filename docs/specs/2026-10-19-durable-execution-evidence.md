@@ -264,8 +264,8 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P12 | Inbox selection | DE19, DE30 | OPEN | None |
 | P13 | Failed-run input settlement | DE19 | OPEN | None |
 | P14 | Context and system baseline | DE20, DE30 | OPEN | None |
-| P15 | Rich canonical fields | DE06–08, DE24, DE33 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
-| P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
+| P15 | Rich canonical fields | DE06–08, DE24, DE33 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) |
+| P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) |
 | P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
 | P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
 | P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | None |
@@ -9842,3 +9842,13 @@ Host death gave [1, 0] and an unanswered submission with reason
 The native headless U04 difference remains with DE17.
 [Reproduction](../durable-reference.md#selected-model-request-cases) ·
 [Expected observations](../../tests/fixtures/durable/request-interruption.expected.json)
+
+### Pi answer thinking (2026-11-30)
+
+P15/P16 remain OPEN. The pinned `harness-generation` test sent two requests
+with reasoning `high`. The streamed and polled submissions each pointed to a
+stored assistant answer with `thinkingLevel: "high"`. The Faux provider saw
+two deferred fetches. Removing either stored level fails the fixture check.
+Native poll settlement remains with DE17 (U50).
+[Reproduction](../durable-reference.md#selected-model-request-cases) ·
+[Expected observations](../../tests/fixtures/durable/answer-thinking.expected.json)

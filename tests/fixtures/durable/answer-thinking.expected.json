@@ -1,0 +1,9 @@
+[
+  {
+    "answers": [
+      {"text": "streamed", "requested": "high", "stored": "high"},
+      {"text": "polled", "requested": "high", "stored": "high"}
+    ],
+    "deferredFetches": 2
+  }
+]

@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "5b8d21004783cf1d3b18a9f9f2ceac63a457c19f4b782badb3729ab151441c74"
+    "headless": "cc91184309b446f4ca82629a272344031d72d8718069cdd8a6c2cb1e887cec52"
   },
   "closure": {
     "CHANGELOG.md": "affa1cd4c9ca16c13655126d9edb04fbc3ab11dd2cee2a4f027b0515d02c986d",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "5398f3b5285bd959b24ec6ee89efe54347f91db7e3eefe1ee52dc9fc34471dde",
     "docs/durable-inspection.md": "97393f120fc7830742d0274813fdc17062e1c95ff330140c0c0c244960852864",
     "docs/durable-product-session.md": "f4c40b2e38afcb350b79899eb1e49a559c76ea477665ecea077520f2955b7ba4",
-    "docs/durable-reference.md": "20410787c6eb90365f92c47d5125d3ecee052ff6da4b6bd38415c2e1ccd6f0d0",
+    "docs/durable-reference.md": "c12dae715e0ddd3e48da8645dcd348218a79266336dd64e158a6c33e1a3461a6",
     "docs/durable-restart-parking.md": "adc078f2e55771a2a5884541565daecd9164c28dbe49ede21ba3b809c916e8ac",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "fb6f8cfd0bba1c17a0a6ac41d84ad56d2a38a41f9bbce7876b159806191e86fd",
@@ -26,7 +26,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "c3b09ff0206aae5fc3ce9242093da15dd4cb285e073d369fb3659be406149e30",
     "docs/session-storage.md": "1f47326fe0405f46dcd96e2c1ad109256047b18f833941e11296ba838ec40d1c",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "37e18b1c26b1d3605d6a9de51f805a6e81e45c6e1abe0203d15b74e295814959",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "686cd78a95376da4752b685096adbd5195e90c31f46844dbb5c175656abf22c1",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",

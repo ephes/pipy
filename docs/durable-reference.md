@@ -2115,3 +2115,8 @@ The driver runs both SQLite restart tests with retries disabled. It measures
 each Faux provider's call count and reads the reopened submission status.
 `observed.jsonl` retains the measurements. Exit 0 means they match the
 checked-in fixture. DE17 owns native recovery of in-flight requests (U04).
+
+Use `answer-thinking` with the same command and a new output directory to
+run the upstream streamed/polled generation test. The driver records the
+reasoning option on each model call, reads each submission's stored answer by
+ID and counts deferred fetches. Native poll settlement remains with DE17.

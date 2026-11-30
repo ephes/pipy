@@ -10,12 +10,20 @@ from pathlib import Path
 import durable_pi_comparison as oracle
 
 CASES = {
+    "answer-thinking": (
+        "records the requested thinking level on answers, streamed and polled",
+    ),
     "request-interruption": (
         "ends the run at once when retries are disabled",
         "resends after a clean close: a close is not a crash",
     ),
 }
 ADAPTERS = Path(__file__).parent / "durable_reference"
+
+
+def matches_fixture(case: str, actual: list) -> bool:
+    expected = oracle.load(oracle.FIXTURES / f"{case}.expected.json")
+    return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
 def run(case: str, reference: Path, output: Path) -> int:
@@ -71,8 +79,7 @@ def run(case: str, reference: Path, output: Path) -> int:
         )
 
     actual = [json.loads(line) for line in observed.read_text().splitlines()]
-    expected = oracle.load(oracle.FIXTURES / f"{case}.expected.json")
-    return int(actual != expected)
+    return int(not matches_fixture(case, actual))
 
 
 if __name__ == "__main__":
