@@ -9,7 +9,7 @@ import pytest
 from pipy_harness.native.durable.codec import OwnedJson
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import InvocationEnded, TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import TaskQuery
 from pipy_harness.native.durable.task_values import json_equal
@@ -436,7 +436,7 @@ def test_atomic_terminal_entry_and_all_task_document_retirements(rig):
     session, store = rig
     done = threading.Event()
     publications = []
-    session.subscribe_commits(publications.append)
+    session.observe_commits(CommitCallback(publications.append))
 
     async def phase(task, runtime, context):
         async def finish(tx, current):
@@ -668,7 +668,7 @@ def test_unknown_phase_and_memo_only_no_progress_fault(rig):
         if store.task(ids[-1]).to_tree()["state"]["status"] == "terminal":
             ended.set()
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
     scheduler = TaskScheduler(session, definitions)
     scheduler.open()
     scheduler.resume()
@@ -722,7 +722,7 @@ def test_live_owned_child_prevents_terminal_parent(rig):
             ):
                 completed.set()
 
-    unsubscribe = session.subscribe_commits(observe)
+    unsubscribe = session.observe_commits(CommitCallback(observe)).detach
     scheduler = TaskScheduler(session, [definition, child])
     scheduler.open()
     scheduler.resume()
@@ -849,7 +849,7 @@ def test_close_rewrite_keeps_admitted_checkpoint_and_abort_mark_without_publicat
     scheduler.resume()
     assert phase_ready.wait(5)
     publications = []
-    session.subscribe_commits(publications.append)
+    session.observe_commits(CommitCallback(publications.append))
 
     def mark(tx):
         current = tx.task(id).to_tree()

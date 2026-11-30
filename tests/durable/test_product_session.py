@@ -5,6 +5,7 @@ import asyncio
 import pytest
 from generation_support import SPEC, Wire
 
+from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.sdk import (
     DurableProductError,
     DurableProviderProfile,
@@ -464,7 +465,9 @@ def test_held_child_beyond_terminal_page_returns_and_public_inspect_pages(tmp_pa
                         ):
                             loop.call_soon_threadsafe(blocked.set)
 
-            unsubscribe = product._session.subscribe_commits(publication)
+            unsubscribe = product._session.observe_commits(
+                CommitCallback(publication)
+            ).detach
             try:
                 running = asyncio.create_task(product.resume())
                 try:

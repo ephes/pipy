@@ -97,7 +97,7 @@ def rig(backend, mode):
         reporter=reports.append,
         now=lambda: 1000,
     )
-    session.observe_commits(publications.append)
+    session._follow_commits(publications.append)
     value = SimpleNamespace(
         session=session,
         inner=inner,
@@ -631,7 +631,7 @@ def test_held_commit_exposes_only_committed_family_revision_and_listener_identit
     r.mode.run(first)
     previous = r.session.snapshot(spec, key="k")
     observed = []
-    r.session.observe_commits(
+    r.session._follow_commits(
         lambda publication: observed.append(
             r.session.snapshot(spec, key="k").value is docs(publication)[0].value
         )

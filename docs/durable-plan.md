@@ -71,8 +71,8 @@ suite and independent review run separately.
 3. **Delivered the stored commit before Session failure.** The sync and async
    commit traces deliver the stored commit once to the host before the Session
    reports the own observer's error. A negative control drops that host event.
-   The remaining R15-4 work covers the public observer API, tagged document
-   changes and Session ends in the [bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
+   The detachable public observer API and ordered scheduler wakes are delivered.
+   The remaining R15-4 work covers tagged document changes and Session ends in the [bridge](specs/2026-11-03-durable-release-1.5-bridge.md).
    The completed projection distinguishes healthy close (`ended`), observed
    Session failure (`failed`) and cancelled acquisition (`aborted`).
 4. **Recover the useful DE16d change (60–90 min, after R15-4).** Diff

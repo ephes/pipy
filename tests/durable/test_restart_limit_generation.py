@@ -16,7 +16,7 @@ from generation_support import Wire, admit, definition, seed
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.durable import generation as generation_module
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
@@ -64,7 +64,7 @@ def terminal(session, task_id):
                 ):
                     done.set()
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
     return done
 
 

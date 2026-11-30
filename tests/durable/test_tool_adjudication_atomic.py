@@ -14,6 +14,7 @@ from pipy_harness.native.durable.generation_transport import owned_call
 from pipy_harness.native.durable.inspection_read import peek_document
 from pipy_harness.native.durable.records import TaskId
 from pipy_harness.native.durable.resolution_values import ResolutionError
+from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.native.durable.tool_execution import RECEIPT_DOC
 from pipy_harness.native.durable.tx import TransactionSettled, TxAffinityError
 from pipy_harness.sdk import DurableProductError, open_durable_product_session
@@ -371,7 +372,9 @@ def test_kernel_abort_after_decision_replays_ack_without_retired_receipt(
                         observed.append(row)
                         terminal.set()
 
-            unsubscribe = product._session.subscribe_commits(published)
+            unsubscribe = product._session.observe_commits(
+                CommitCallback(published)
+            ).detach
             try:
                 assert injections == []
                 with lock:

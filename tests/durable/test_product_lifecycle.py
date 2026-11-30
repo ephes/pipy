@@ -13,7 +13,11 @@ from pipy_harness.native.durable import sqlite
 from pipy_harness.native.durable.inspection_values import InspectionError
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.product_wake import ProductWake
-from pipy_harness.native.durable.session_core import ReentrantSessionCall, Session
+from pipy_harness.native.durable.session_core import (
+    CommitCallback,
+    ReentrantSessionCall,
+    Session,
+)
 from pipy_harness.sdk import (
     DurableProductError,
     create_durable_product_session,
@@ -339,7 +343,9 @@ def test_held_commit_between_metadata_read_and_wait_cannot_be_lost(
                         ):
                             blocked.set()
 
-            unsubscribe = product._session.subscribe_commits(publication)
+            unsubscribe = product._session.observe_commits(
+                CommitCallback(publication)
+            ).detach
             try:
                 await product.submit("input")
                 work = asyncio.create_task(product.resume())
@@ -577,7 +583,9 @@ def test_positive_hold_refreshes_parent_after_precommit_metadata_capture(
                     if positive:
                         loop.call_soon_threadsafe(committed.set)
 
-            unsubscribe = product._session.subscribe_commits(publication)
+            unsubscribe = product._session.observe_commits(
+                CommitCallback(publication)
+            ).detach
             try:
                 admission = await product.submit("input")
                 result = await product.resume()

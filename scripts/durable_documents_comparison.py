@@ -318,7 +318,7 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
             }
         ),
     )
-    session.observe_commits(publications.append)
+    session._follow_commits(publications.append)
 
     def make(
         scope: Scope = "session",

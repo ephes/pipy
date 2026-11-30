@@ -33,7 +33,7 @@ from pipy_harness.native.agent.results import (
 from pipy_harness.native.durable.completed_projection import observe_completed
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 
 # The loop's events for one input, a two-call round and the following answer.
 TOOL_RUN = [
@@ -83,7 +83,7 @@ def run_to_terminal(session, tasks, parent):
                 ):
                     terminal.set()
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
     scheduler = TaskScheduler(session, tasks)
     scheduler.open()
     return scheduler, terminal

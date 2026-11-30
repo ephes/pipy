@@ -16,7 +16,7 @@ from pipy_harness.native.durable.completed_projection import (
 )
 from pipy_harness.native.durable.generation import message_entry
 from pipy_harness.native.durable.memory import MemoryStorage
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 
 
@@ -187,8 +187,10 @@ def test_internal_listener_failure_preserves_current_publication_and_reopen(tmp_
             raise AssertionError("Session failure must end async delivery")
 
         watch.start(consume)
-        session.observe_commits(fail)
-        session.subscribe_commits(lambda publication: published.append(publication))
+        session._follow_commits(fail)
+        session.observe_commits(
+            CommitCallback(lambda publication: published.append(publication))
+        )
         entry = await session.acommit(
             lambda tx: tx.append_entry(
                 cid, message_entry(AgentUserMessage(ProductContent("committed")))

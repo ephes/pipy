@@ -53,6 +53,7 @@ from pipy_harness.native.agent.usage import AgentTokenPricing
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.inspection_read import tasks
+from pipy_harness.native.durable.session_core import CommitCallback  # noqa: E402
 from pipy_harness.native.durable.storage import StorageWrite
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.durable.tx import RawDocumentChange
@@ -377,7 +378,7 @@ async def native_case(case, folder, output, env):
         d.require(code == 0 and not stderr, "Product independent commit reader failed")
         independent.append(json.loads(stdout))
 
-    unsubscribe = product._session.subscribe_commits(committed)
+    unsubscribe = product._session.observe_commits(CommitCallback(committed)).detach
     try:
         admission = await product.submit("input")
         pre_resume = {"providers": len(wire.calls), "calls": len(effects["calls"])}

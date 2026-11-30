@@ -15,6 +15,7 @@ from tool_support import CountedWire, InfrastructureFailureFirst, counts
 from pipy_harness.native.durable import adjudication, tool_execution
 from pipy_harness.native.durable.inspection_read import peek_document
 from pipy_harness.native.durable.records import TaskId
+from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.native.durable.storage import DocumentQuery, EntryQuery
 from pipy_harness.native.durable.tool_execution import RECEIPT_DOC
 from pipy_harness.sdk import (
@@ -374,7 +375,9 @@ def test_actual_post_ack_phase_state_and_cold_decision_only_ack(
                             observed.append(value)
                             committed.set()
 
-            unsubscribe = product._session.subscribe_commits(published)
+            unsubscribe = product._session.observe_commits(
+                CommitCallback(published)
+            ).detach
             with lock:
                 state["target"] = task_id
                 state["active"] = True

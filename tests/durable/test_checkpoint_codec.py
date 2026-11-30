@@ -340,7 +340,7 @@ def test_recovery_validates_corrupt_checkpoint_before_actual_phase_effect(tmp_pa
                 if tree.get("value", {}).get("state", {}).get("status") == "terminal":
                     done.set()
 
-        session.observe_commits(observe)
+        session._follow_commits(observe)
         scheduler = TaskScheduler(session, [definition])
         scheduler.open()
         scheduler.resume()

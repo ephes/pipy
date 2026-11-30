@@ -7,6 +7,7 @@ from task_migration_support import sqlite_rows, unexpected_abort
 
 from pipy_harness.native.durable import sqlite
 from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.native.durable.storage import StorageWrite
 from pipy_harness.native.durable.tasks import define_task
 
@@ -41,7 +42,7 @@ class States:
                             self.rows.append(row["value"])
                 self.condition.notify_all()
 
-        self.unsubscribe = rig.session.subscribe_commits(observe)
+        self.unsubscribe = rig.session.observe_commits(CommitCallback(observe)).detach
 
     def wait(self, task_id, status):
         with self.condition:

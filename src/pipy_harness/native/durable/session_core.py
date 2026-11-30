@@ -52,9 +52,9 @@ Python spelling, documented decisions:
   document changes carry the adopted ``OwnedJson`` shared with snapshots.
   Internal listeners run first and an ``Exception`` fails the owner while the
   durable commit still resolves; host commit and close listeners are contained
-  and reported as ``"listener_error"``. A listener returning a Future is
-  reported through a done-callback; a returned coroutine is closed and treated
-  as a ``TypeError``. A process-control exception from a listener fails the
+  and reported as ``"listener_error"``. Host observers can return an awaitable. A
+  rejected advance ends that observer with its original error. Internal and
+  close listeners still require synchronous callbacks or an existing Future. A process-control exception from a listener fails the
   owner and propagates. Listener registries compare callables by identity only.
 * Every cache write (cold load, adoption, explicit unload, close clear) runs while the line is
   held or after it drained; off-line snapshot hits see the old or the new
@@ -85,7 +85,7 @@ from collections.abc import Awaitable, Callable, Coroutine, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Generic, TypeVar, cast, final
+from typing import Any, Generic, Literal, Protocol, TypeVar, cast, final
 
 from .documents import Token
 from .documents import check_scope as _check_scope
@@ -164,6 +164,241 @@ class CommitPublication:
 
     seq: int
     changes: tuple[StorageWrite | RawDocumentChange, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CommitObserverEnd:
+    kind: Literal["failed", "listener_error"]
+    error: BaseException
+
+
+class CommitObserver(Protocol):
+    def advance(
+        self, publication: CommitPublication, context: CancelView | None, /
+    ) -> object: ...
+    def end(self, end: CommitObserverEnd, /) -> object: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CommitCallback:
+    """A commit observer for a consumer interested only in publications."""
+
+    callback: Callable[[CommitPublication], object]
+
+    def advance(
+        self, publication: CommitPublication, context: CancelView | None
+    ) -> object:
+        return self.callback(publication)
+
+    def end(self, end: CommitObserverEnd) -> None:
+        pass
+
+
+@final
+class CommitObservation:
+    """An attachment to a Session. Detach releases both ends without a callback."""
+
+    def __init__(self, session: Session, observer: CommitObserver) -> None:
+        self._guard = session._owner._cond
+        self._attached: tuple[Session, CommitObserver] | None = (session, observer)
+        self._advancing = False
+        self._pending_end: CommitObserverEnd | None = None
+        self._loop = _running_loop()
+
+    def _release(self, end: CommitObserverEnd | None) -> None:
+        with self._guard:
+            attached = self._attached
+            if attached is None:
+                return
+            session, observer = attached
+            self._attached = None
+            session._commit_listeners.pop(self, None)
+            loop, self._loop = self._loop, None
+            if self._advancing:
+                self._pending_end = end
+                return
+        if end is not None:
+            _end_observer(observer, end, loop, session._reporter)
+
+    def detach(self) -> None:
+        self._release(None)
+
+    def _advance(
+        self, publication: CommitPublication, context: CancelView | None
+    ) -> None:
+        with self._guard:
+            attached, loop = self._attached, self._loop
+            if attached is None:
+                return
+            self._advancing = True
+        session, observer = attached
+
+        reporter = session._reporter
+
+        def fault(error: BaseException) -> None:
+            try:
+                _report_listener(reporter, error)
+            finally:
+                self._release(CommitObserverEnd("listener_error", error))
+
+        try:
+            result = observer.advance(publication, context)
+            if inspect.isawaitable(result):
+                _observe_awaitable(result, loop, fault)
+        except Exception as error:  # noqa: BLE001 - a host fault is contained
+            fault(error)
+        except BaseException as error:
+            session.fail(error)
+            raise
+        finally:
+            with self._guard:
+                self._advancing = False
+                end, self._pending_end = self._pending_end, None
+            if end is not None:
+                _end_observer(observer, end, loop, session._reporter)
+
+
+def _report_listener(reporter: Reporter | None, error: BaseException) -> None:
+    if reporter is not None:
+        try:
+            reporter(SessionReport("listener_error", error))
+        except Exception:  # noqa: BLE001 - reporter callbacks are contained
+            pass
+
+
+def _end_observer(
+    observer: CommitObserver,
+    end: CommitObserverEnd,
+    loop: asyncio.AbstractEventLoop | None,
+    reporter: Reporter | None,
+) -> None:
+    try:
+        result = observer.end(end)
+        if inspect.isawaitable(result):
+            _observe_awaitable(result, loop, partial(_report_listener, reporter))
+    except Exception as error:  # noqa: BLE001 - end cannot fail the Session
+        _report_listener(reporter, error)
+
+
+class _ObserverTasks:
+    """Own pending observer tasks. Sync registrations share a loop until idle."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.tasks: set[asyncio.Future[Any]] = set()
+        self.stopping: set[asyncio.Task[Any]] = set()
+        self.private_loop: asyncio.AbstractEventLoop | None = None
+        self.private_jobs = 0
+
+    def borrow_loop(self) -> asyncio.AbstractEventLoop:
+        with self.lock:
+            if self.private_loop is None:
+                loop = asyncio.new_event_loop()
+
+                def serve() -> None:
+                    try:
+                        loop.run_forever()
+                    finally:
+                        loop.run_until_complete(loop.shutdown_asyncgens())
+                        loop.run_until_complete(loop.shutdown_default_executor())
+                        loop.close()
+
+                threading.Thread(
+                    target=serve, daemon=True, name="durable-observer"
+                ).start()
+                self.private_loop = loop
+            self.private_jobs += 1
+            return self.private_loop
+
+    def stop_phase_tasks(self, pending: list[asyncio.Task[Any]]) -> None:
+        # The phase loop is private and joined before Session close. A host task
+        # waiting for that close cannot be part of the join. Only cancel once.
+        with self.lock:
+            stopping = [
+                task
+                for task in pending
+                if task in self.tasks and task not in self.stopping
+            ]
+            self.stopping.update(stopping)
+        for task in stopping:
+            task.cancel()
+
+    def done(
+        self,
+        fault: Callable[[BaseException], None],
+        private: bool,
+        future: asyncio.Future[Any],
+    ) -> None:
+        try:
+            future.result()
+        except asyncio.CancelledError as error:
+            with self.lock:
+                stopped = future in self.stopping
+            if not stopped:
+                fault(error)
+        except Exception as error:  # noqa: BLE001 - observer rejection
+            fault(error)
+        finally:
+            self.finish_task(future, private)
+
+    def finish_task(self, future: asyncio.Future[Any] | None, private: bool) -> None:
+        with self.lock:
+            if future is not None:
+                self.tasks.discard(future)
+                if isinstance(future, asyncio.Task):
+                    self.stopping.discard(future)
+            if private:
+                self.private_jobs -= 1
+                if self.private_jobs == 0:
+                    assert self.private_loop is not None
+                    self.private_loop.stop()
+                    self.private_loop = None
+
+
+_observer_tasks = _ObserverTasks()
+
+
+def _observe_awaitable(
+    result: Awaitable[object],
+    attached_loop: asyncio.AbstractEventLoop | None,
+    fault: Callable[[BaseException], None],
+) -> None:
+    """A Future stays on its owning loop. A cold coroutine uses the host loop."""
+    private = False
+    if isinstance(result, asyncio.Future):
+        loop = result.get_loop()
+    elif attached_loop is not None and attached_loop.is_running():
+        loop = attached_loop
+    else:
+        private = True
+        loop = _observer_tasks.borrow_loop()
+
+    done = partial(_observer_tasks.done, fault, private)
+
+    def start() -> None:
+        try:
+            future = asyncio.ensure_future(result, loop=loop)
+            if isinstance(future, asyncio.Task) or not isinstance(
+                result, asyncio.Future
+            ):
+                with _observer_tasks.lock:
+                    _observer_tasks.tasks.add(future)
+            future.add_done_callback(done)
+        except Exception as error:  # noqa: BLE001 - scheduling is an observer error
+            _observer_tasks.finish_task(None, private)
+            _close_unstarted(result)
+            fault(error)
+
+    if isinstance(result, asyncio.Future) and result.done() and not loop.is_running():
+        done(result)
+    elif loop is _running_loop():
+        start()
+    else:
+        try:
+            loop.call_soon_threadsafe(start)
+        except RuntimeError:
+            _close_unstarted(result)
+            raise
 
 
 # -- async driver and handles ---------------------------------------------------
@@ -688,6 +923,11 @@ def _is_unstarted(value: object) -> bool:
     )
 
 
+def _close_unstarted(value: object) -> None:
+    if _is_unstarted(value):
+        cast(Coroutine[Any, Any, Any], value).close()
+
+
 def _refused_awaitable(result: object, message: str) -> TypeError:
     """A sync callback returned an awaitable: close it if it never started."""
     if _is_unstarted(result):
@@ -711,6 +951,7 @@ class Session:
         "_now",
         "_owner",
         "_reporter",
+        "_phase_loop",
     )
 
     def __init__(
@@ -723,10 +964,11 @@ class Session:
         if not callable(now):
             raise TypeError("Session now must be a millisecond clock")
         self._reporter = reporter
+        self._phase_loop: asyncio.AbstractEventLoop | None = None
         self._now = now
         self._owner = SessionLifecycle(storage, reporter)
         self._cache = _DocumentCache()
-        self._commit_listeners = _Listeners()
+        self._commit_listeners: dict[CommitObservation, None] = {}
         self._internal_listeners = _Listeners()
         self._close_listeners = _Listeners()
         self._close_change: Callable[[SyncTx], None] | None = None
@@ -812,7 +1054,7 @@ class Session:
         except BaseException:
             core.discard()  # _store failed the owner
             raise
-        self._settle_stored(core, writes, seq, rejected, publish=publish)
+        self._settle_stored(core, writes, seq, rejected, view, publish=publish)
         return result
 
     async def acommit(
@@ -865,7 +1107,7 @@ class Session:
             # backend call); the rest is owned, shielded settlement.
             prepared = driver.spawn(core.settle_success())
             settlement = self._settle_async(
-                core, prepared, cast(T, value), ticket, handed_off
+                core, prepared, cast(T, value), ticket, handed_off, view
             )
             try:
                 settle = loop.create_task(settlement)
@@ -952,6 +1194,7 @@ class Session:
         result: T,
         ticket: _LineTicket,
         handed_off: Callable[[], None],
+        view: CancelView | None,
     ) -> T:
         handed_off()
         self._settlement_actor(ticket)
@@ -972,7 +1215,7 @@ class Session:
                 except BaseException:
                     core.discard()  # _store failed the owner
                     raise
-                self._settle_stored(core, writes, seq, rejected)
+                self._settle_stored(core, writes, seq, rejected, view)
         except BaseException:
             self._leave(ticket, raising=True)
             raise
@@ -1025,6 +1268,7 @@ class Session:
         writes: tuple[StorageWrite, ...],
         seq: Seq,
         rejected: BaseException | None,
+        context: CancelView | None,
         *,
         publish: bool = True,
     ) -> None:
@@ -1040,7 +1284,7 @@ class Session:
         """
         try:
             listener_error = self._settle_admitted(
-                core, writes, seq, publish=publish, cause=rejected
+                core, writes, seq, context, publish=publish, cause=rejected
             )
         except BaseException as error:
             if rejected is None:
@@ -1061,6 +1305,7 @@ class Session:
         core: _TxCore,
         writes: tuple[StorageWrite, ...],
         seq: Seq,
+        context: CancelView | None,
         *,
         publish: bool = True,
         cause: BaseException | None = None,
@@ -1076,7 +1321,7 @@ class Session:
         """
         scope = self._owner.storage.publishing if publish else None
         if scope is None:
-            return self._adopt_and_publish(core, writes, seq, publish, cause)
+            return self._adopt_and_publish(core, writes, seq, publish, cause, context)
         ran: list[BaseException | None] = []
         listener_error = None
 
@@ -1086,7 +1331,7 @@ class Session:
                 raise RuntimeError("Storage.publishing ran the publication twice")
             try:
                 listener_error = self._adopt_and_publish(
-                    core, writes, seq, publish, cause
+                    core, writes, seq, publish, cause, context
                 )
             except BaseException as error:  # noqa: BLE001 - raised to the committer below
                 ran.append(error)
@@ -1115,7 +1360,8 @@ class Session:
         writes: tuple[StorageWrite, ...],
         seq: Seq,
         publish: bool,
-        cause: BaseException | None = None,
+        cause: BaseException | None,
+        context: CancelView | None,
     ) -> BaseException | None:
         try:
             documents = core.adopt(seq)
@@ -1124,7 +1370,7 @@ class Session:
             self._owner.fail(error if cause is None else cause)
             raise
         if publish:
-            return self._publish(seq, core.table_changes(writes), documents)
+            return self._publish(seq, core.table_changes(writes), documents, context)
         return None
 
     def _unknown_outcome(self, error: BaseException) -> None:
@@ -1286,16 +1532,28 @@ class Session:
 
     # -- listeners and publication -----------------------------------------------
 
-    def subscribe_commits(
-        self, listener: Callable[[CommitPublication], object]
-    ) -> Callable[[], None]:
-        """Observe complete commits synchronously after adoption; errors reported."""
-        return self._subscribe(self._commit_listeners, listener)
+    def observe_commits(self, observer: CommitObserver) -> CommitObservation:
+        """Observe each stored commit until detached or ended by the Session."""
+        if not callable(getattr(observer, "advance", None)) or not callable(
+            getattr(observer, "end", None)
+        ):
+            raise TypeError("Expected a commit observer with advance and end")
+        observation = CommitObservation(self, observer)
+        with self._owner._cond:
+            failure = self._owner._failure
+            if failure is not None:
+                raise SessionFailed(failure) from failure
+            if self._owner._line_sealed:
+                raise SessionClosedError()
+            if observation._loop is self._phase_loop:
+                observation._loop = None
+            self._commit_listeners[observation] = None
+        return observation
 
-    def observe_commits(
+    def _follow_commits(
         self, listener: Callable[[CommitPublication], object]
     ) -> Callable[[], None]:
-        """Internal listeners: run first; an exception fails the Session."""
+        """Follow adoption first. A returned continuation runs after all host observers."""
         return self._subscribe(self._internal_listeners, listener)
 
     def subscribe_close(self, listener: Callable[[], object]) -> Callable[[], None]:
@@ -1330,24 +1588,38 @@ class Session:
         seq: Seq,
         tables: tuple[StorageWrite, ...],
         documents: tuple[RawDocumentChange, ...],
+        context: CancelView | None,
     ) -> BaseException | None:
         with self._owner._cond:
             internal = self._internal_listeners.copy()
-            host = self._commit_listeners.copy()
-        if not internal and not host:
+            has_hosts = bool(self._commit_listeners)
+        if not internal and not has_hosts:
             return None  # Pi: no listener, no publication
         publication = CommitPublication(seq, (*tables, *documents))
         # The commit is durable: a failing listener neither fails the commit
         # nor skips the others (Pi #publish 806–816).
+        after_hosts: list[Callable[[], object]] = []
+
+        def follow(listener: Callable[..., object]) -> object:
+            result = listener(publication)
+            if callable(result):
+                after_hosts.append(result)
+                return None
+            return result
+
         first_error = None
         for listener in internal:
-            error = self._call_listener(
-                partial(listener, publication), self._owner.fail
-            )
+            error = self._call_listener(partial(follow, listener), self._owner.fail)
             if first_error is None:
                 first_error = error
-        for listener in host:
-            self._contained(partial(listener, publication), self._listener_error)
+        with self._owner._cond:
+            hosts = tuple(self._commit_listeners)
+        for observation in hosts:
+            observation._advance(publication, context)
+        for continuation in after_hosts:
+            error = self._call_listener(continuation, self._owner.fail)
+            if first_error is None:
+                first_error = error
         return first_error
 
     def _close_began(self) -> None:
@@ -1364,19 +1636,35 @@ class Session:
         try:
             if change is not None and healthy:
                 self._run_sync(change, None, publish=False)
+        except BaseException as error:
+            self.fail(error)
+            raise
         finally:
             self._clear_line_state()
 
     def _clear_line_state(self) -> None:
         """Release listener/cache state even when the final rewrite fails."""
         with self._owner._cond:
+            observers = tuple(self._commit_listeners)
+            failure = self._owner._failure
             dropped = (
-                self._commit_listeners.take(),
                 self._internal_listeners.take(),
                 self._close_listeners.take(),
             )
         del dropped  # a listener's __del__ never runs under the owner lock
         self._cache.clear()
+        end = CommitObserverEnd(
+            "failed", RuntimeError("session closed") if failure is None else failure
+        )
+        first_interrupt = None
+        for observer in observers:
+            try:
+                observer._release(end)
+            except BaseException as error:  # noqa: BLE001 - finish ending every observer
+                if first_interrupt is None:
+                    first_interrupt = error
+        if first_interrupt is not None:
+            raise first_interrupt
 
     def _contained(
         self, run: Callable[[], object], on_error: Callable[[BaseException], None]
@@ -1409,13 +1697,7 @@ class Session:
         return None
 
     def _listener_error(self, error: BaseException) -> None:
-        reporter = self._reporter
-        if reporter is None:
-            return
-        try:
-            reporter(SessionReport("listener_error", error))
-        except Exception:  # noqa: BLE001 - reports never fail what ran them
-            pass
+        _report_listener(self._reporter, error)
 
     # -- close ---------------------------------------------------------------------
 

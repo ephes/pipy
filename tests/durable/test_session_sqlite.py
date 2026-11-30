@@ -19,7 +19,7 @@ from test_session_commit import ASYNC, SYNC
 from pipy_harness.native.durable import sqlite, sqlite_connection
 from pipy_harness.native.durable.documents import Doc, define_doc
 from pipy_harness.native.durable.session import SessionFailed
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import (
     DocumentAddress,
@@ -171,7 +171,7 @@ def test_mixed_commit_publication_identity_and_fresh_session_reopen(tmp_path, mo
             assert r.recording.returned[-1] == item.seq
             publications.append(item)
 
-        r.session.subscribe_commits(publish)
+        r.session.observe_commits(CommitCallback(publish))
         value = {"nested": [None, -0.0], "text": "detached"}
 
         async def body():
@@ -229,7 +229,7 @@ def test_real_commit_ack_loss_fails_session_without_adoption_publication_or_retr
     with rig(tmp_path) as r:
         spec = raw()
         publications = []
-        r.session.subscribe_commits(publications.append)
+        r.session.observe_commits(CommitCallback(publications.append))
         error = RuntimeError("after durable COMMIT")
 
         def lose_ack(connection):
@@ -286,7 +286,7 @@ def test_checkpoint_base_count_reset_failure_and_fresh_session_reopen(
         spec = define_doc(
             "sqlite.checkpoint", 1, "session", lambda: {"n": 0}, checkpoint_when=policy
         )
-        r.session.observe_commits(publications.append)
+        r.session._follow_commits(publications.append)
         error = ValueError("checkpoint " + failure)
 
         async def edit(tx):
@@ -598,7 +598,7 @@ def test_loaded_delta_real_failure_keeps_old_cache_and_publication_until_reopen(
     with rig(tmp_path) as r:
         spec = raw()
         publications = []
-        r.session.subscribe_commits(publications.append)
+        r.session.observe_commits(CommitCallback(publications.append))
 
         async def initial():
             async def edit(tx):

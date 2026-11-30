@@ -10,6 +10,7 @@ from task_migration_support import Rig, definition, observe_reservation, pause
 from pipy_harness.native.durable.inspection import inspect_task
 from pipy_harness.native.durable.inspection_values import InspectionSupport
 from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.session_core import CommitCallback
 
 
 @pytest.fixture(params=["memory", "sqlite"])
@@ -675,9 +676,9 @@ def test_real_reconciliation_commits_around_failed_generic_candidate(
 
     from task_migration_support import terminal_tool_watcher
 
-    unsubscribe = rig.session.subscribe_commits(
-        terminal_tool_watcher(terminal_children, waiting_states, parent)
-    )
+    unsubscribe = rig.session.observe_commits(
+        CommitCallback(terminal_tool_watcher(terminal_children, waiting_states, parent))
+    ).detach
     original = scheduler._reserve
     held_once = []
 

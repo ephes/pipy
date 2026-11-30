@@ -86,7 +86,7 @@ def test_unload_after_ack_adoption_publication_and_cancelled_queue_detaches(back
         try:
             await session.acommit(edit)
             old = await session.asnapshot(spec)
-            session.observe_commits(
+            session._follow_commits(
                 lambda _: events.append(("publication", session.snapshot(spec)))
             )
             gate = store.hold("commit")

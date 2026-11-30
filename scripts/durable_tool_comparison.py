@@ -46,7 +46,10 @@ from pipy_harness.native.durable.generation import (
 )
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import (
+    CommitCallback,  # noqa: E402
+    Session,
+)
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery, TaskQuery
 from pipy_harness.native.durable.tool_execution import (
@@ -436,7 +439,7 @@ async def native_case(case, backend, folder):
 
     def scheduler_for(current, policy, missing=False):
         owner[0] = current
-        current.subscribe_commits(observe)
+        current.observe_commits(CommitCallback(observe))
         return TaskScheduler(current, list(definitions(policy, missing)))
 
     try:

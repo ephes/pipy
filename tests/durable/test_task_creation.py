@@ -16,7 +16,11 @@ from pipy_harness.native.durable.codec import JsonValueError, OwnedJson
 from pipy_harness.native.durable.documents import define_doc
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.session import SessionFailed
-from pipy_harness.native.durable.session_core import ReentrantSessionCall, Session
+from pipy_harness.native.durable.session_core import (
+    CommitCallback,
+    ReentrantSessionCall,
+    Session,
+)
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import DocumentAddress
 from pipy_harness.native.durable.tasks import define_task
@@ -54,7 +58,7 @@ def rig(request, tmp_path):
     )
     session = Session(store)
     publications = []
-    session.subscribe_commits(publications.append)
+    session.observe_commits(CommitCallback(publications.append))
     scope = SimpleNamespace(
         session=session, store=store, publications=publications, expected=[]
     )

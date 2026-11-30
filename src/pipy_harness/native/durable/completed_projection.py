@@ -15,7 +15,7 @@ from typing import Any, Literal, TypeAlias
 from .completed_values import CompletedSnapshot, capture
 from .generation_transport import owned_call
 from .session import SessionClosedError, SessionFailed
-from .session_core import CommitPublication, Session
+from .session_core import CommitCallback, CommitPublication, Session
 from .storage import StorageWrite
 from .tx import RawDocumentChange
 
@@ -145,7 +145,7 @@ class CompletedWatch:
     def _register(self) -> CompletedSnapshot:
         """Entire body owns an actual synchronous Session line ticket."""
         snapshot = capture(self._session._owner.storage, self._cid)
-        first = self._session.subscribe_commits(self._notify)
+        first = self._session.observe_commits(CommitCallback(self._notify)).detach
         try:
             second = self._session.subscribe_close(self._session_closing)
         except BaseException:

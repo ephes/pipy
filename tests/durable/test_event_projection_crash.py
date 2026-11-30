@@ -62,7 +62,8 @@ def barrier(publication):
                 assert command()=='release'
 # Registered before the watch, so the cut holds the publication before the
 # projection hears of it.
-session.subscribe_commits(barrier)
+from pipy_harness.native.durable.session_core import CommitCallback
+session.observe_commits(CommitCallback(barrier))
 def on_delivered(key):
     append({'key': key})
     if cut=='settled' and key.startswith('outcome:'):

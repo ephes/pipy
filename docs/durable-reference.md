@@ -1176,6 +1176,29 @@ uv run python scripts/durable_session_commit_comparison.py compare \
   "$scratch/commit/observed.json" "$scratch/commit/native-sync.json"
 ```
 
+**Commit observation (Pi 1.5).** Register an object with
+`session.observe_commits(observer)`. Its synchronous
+`advance(publication, context)` receives the stored changes and the native
+commit's cancellation view (`None` when omitted). Session components update
+their own state first. The host observers attached at dispatch then receive
+the commit in registration order. Scheduler wakes and abort signals follow.
+An observer may detach itself or another observer during dispatch.
+
+`observation.detach()` releases the registration without calling `end`.
+Otherwise `end(reason)` runs once after the last admitted publication. At
+normal close its kind is `failed` with the error message `session closed`.
+On Session failure it carries the original error. A thrown exception or
+rejected awaitable from `advance` is reported as `listener_error`; an
+attached observer is then detached and ended with that error. A late rejection
+after detach still reaches the reporter. An end callback may request close; its own rejection is reported once. Native
+dispatch keeps the Session line held. Callbacks run on the publishing or closing
+thread. Returned Futures keep their owning loop. Coroutines use the registration
+loop, or a shared loop for synchronous registrations. The scheduler drains its
+private loop at shutdown and cancels outstanding observer tasks on that loop.
+A Task already started on that private loop must finish its cancellation cleanup
+for the scheduler thread to join. Register from the host event loop to run
+asynchronous observer code throughout Session shutdown.
+
 **Node oracle.** `scripts/durable_reference/cases/session-commit.mts` uses the
 same bounded `SessionImpl` subclass as b1b (a `guarded` getter for off-line
 guard reads and a recording `report`; nothing else is overridden) and closes only
@@ -1236,14 +1259,14 @@ hooks and SQLite.
 (Node against both native modes), 1 for a schema-valid mismatch and2 for invalid
 evidence or a failed prerequisite (`compare` of two native traces of different
 modes is invalid); only `run` writes `result.json` (plus `mismatch-report.json`
-on1). The native recipes run in a bounded child with a 240s deadline. Twenty-five
+on1). The native recipes run in a bounded child with a 240s deadline. Twenty-eight
 schema-valid trace mutants (queued cancel running the callback, cancellation
 rolling back a running or admitted commit, FIFO reorder, read-after-write
 allowed, unchecked final owners, reused IDs, a late initializer, a live escaped
 draft, pending operations committed, the callback error lost, a caught read
 committing, a late read leaking, before-ack applied, after-ack adopted,
 publication before the commit returns or on failure, internal listener errors
-reported only, rejecting the commit or skipping the host, host listeners skipping the rest, close
+reported only, rejecting the commit or skipping the host, a missing observer end, host listeners skipping the rest, close
 before admitted work, admission after close, close listeners after the report,
 the guard sealed early) each need, in every `run` and whatever the native
 outcome, positive0 (the observed trace against itself) and negative1 (against the

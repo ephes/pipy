@@ -11,6 +11,7 @@ from task_migration_support import Rig
 
 from pipy_harness.native.durable import ordinary_abort
 from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.native.durable.storage import StorageWrite
 from pipy_harness.native.durable.tasks import define_task
 
@@ -85,7 +86,9 @@ class Active:
         self.passes = Passes(self.scheduler, monkeypatch)
         self.states = States(rig)
 
-        self.unsubscribe = rig.session.subscribe_commits(self._observe)
+        self.unsubscribe = rig.session.observe_commits(
+            CommitCallback(self._observe)
+        ).detach
         self.scheduler.open()
 
     def _observe(self, publication):

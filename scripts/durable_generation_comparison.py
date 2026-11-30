@@ -53,7 +53,10 @@ from pipy_harness.native.durable.generation import (
 )
 from pipy_harness.native.durable.memory import MemoryStorage  # noqa:E402
 from pipy_harness.native.durable.scheduler import TaskScheduler  # noqa:E402
-from pipy_harness.native.durable.session_core import Session  # noqa:E402
+from pipy_harness.native.durable.session_core import (
+    CommitCallback,  # noqa: E402
+    Session,  # noqa:E402
+)
 from pipy_harness.native.durable.sqlite import open_sqlite_storage  # noqa:E402
 from pipy_harness.native.durable.storage import EntryQuery
 
@@ -383,7 +386,7 @@ async def native_case(case, backend, folder):
                         )
                         done.set()
 
-        session.subscribe_commits(observe)
+        session.observe_commits(CommitCallback(observe))
         scheduler.resume()
         d.require(await asyncio.to_thread(done.wait, 10), "Generation did not settle")
         tasks = [row.to_tree() for row in scheduler.inspect()]

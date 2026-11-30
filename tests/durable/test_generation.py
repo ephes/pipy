@@ -11,7 +11,7 @@ from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.generation import PROVIDER_DOC, ROUND_DOC, USAGE_DOC
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.sqlite_schema import TABLES
 from pipy_harness.native.durable.storage import EntryQuery
@@ -69,7 +69,7 @@ def test_saved_request_atomic_all_child_admission_and_usage(tmp_path, rig, calls
                     )
                 )
 
-    session.subscribe_commits(persisted)
+    session.observe_commits(CommitCallback(persisted))
     scheduler = TaskScheduler(session, [task])
     scheduler.open()
     assert wire.calls == []

@@ -573,7 +573,7 @@ def test_actual_checkpoint_close_reopen_reconstruct_and_terminal_read_without_au
         ):
             done.set()
 
-    reopened.observe_commits(observe)
+    reopened._follow_commits(observe)
     scheduler = TaskScheduler(reopened, [again])
     scheduler.open()
     assert wire.calls == []

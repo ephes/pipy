@@ -342,7 +342,7 @@ async def native_case(row: Any, inner: Any, path: Path, backend: str) -> Any:  #
             publications.append(publication)
             effects.append("publication")
 
-        session.observe_commits(published)
+        session._follow_commits(published)
         return session
 
     session = make_session()
@@ -675,7 +675,7 @@ async def native_runtime(backend: str, folder: Path) -> Any:  # noqa: C901 - thr
     events: list[str] = []
     storage = Recording(inner, [])
     session = Session(storage, now=lambda: 1000)
-    session.observe_commits(lambda _: events.append("publication"))
+    session._follow_commits(lambda _: events.append("publication"))
     returned: list[Any] = []
     children: list[Any] = []
     refused = []

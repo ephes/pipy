@@ -42,6 +42,7 @@ from pipy_harness.native.durable import session as real_session
 from pipy_harness.native.durable import session_core as real_core
 from pipy_harness.native.durable import tx as real_tx
 from pipy_harness.native.durable.memory import MemoryStorage
+from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.native.durable.storage import (
     EntryQuery,
     StorageClosedError,
@@ -389,7 +390,7 @@ class Rig:
             self.store, reporter=self._report, now=lambda: 1000.0
         )
         self.publications: list[Any] = []
-        self.session.subscribe_commits(self.publications.append)
+        self.session.observe_commits(CommitCallback(self.publications.append))
         self.workers: list[Worker] = []
         self.events: list[threading.Event] = []
         self.inits: dict[str, int] = {}
@@ -527,7 +528,7 @@ def _docs605(M: Mods, mode: Mode) -> None:
             conv = await conversation(rig, mode)
             spec = rig.spec("test.live")
             seen: list[Any] = []
-            rig.session.subscribe_commits(seen.append)
+            rig.session.observe_commits(CommitCallback(seen.append))
 
             async def cb(tx: Any) -> str:
                 (await tx.doc(spec, conversation_id=conv))["message"] = "m"
@@ -1543,7 +1544,7 @@ def _before_publication(M: Mods, mode: Mode) -> None:
                     )
                 )
 
-            rig.session.observe_commits(internal)
+            rig.session._follow_commits(internal)
 
             async def cb(tx: Any) -> None:
                 (await tx.doc(spec, conversation_id=conv))["message"] = "x"
@@ -1569,8 +1570,10 @@ def _h328(M: Mods, mode: Mode) -> None:
             def internal(publication: Any) -> None:
                 raise bug
 
-            rig.session.observe_commits(internal)
-            rig.session.subscribe_commits(lambda publication: seen.append("host"))
+            rig.session._follow_commits(internal)
+            rig.session.observe_commits(
+                CommitCallback(lambda publication: seen.append("host"))
+            )
             assert await mode.commit(rig, partial(note, conv=conv)) > 0
             assert seen == ["host"]  # the rest of the publication is delivered
             end = await mode.closed(rig)
@@ -1596,8 +1599,10 @@ def _h466(M: Mods, mode: Mode) -> None:
             def bad_close() -> None:
                 raise close_error
 
-            rig.session.subscribe_commits(bad_commit)
-            rig.session.subscribe_commits(lambda publication: seen.append("commit"))
+            rig.session.observe_commits(CommitCallback(bad_commit))
+            rig.session.observe_commits(
+                CommitCallback(lambda publication: seen.append("commit"))
+            )
             rig.session.subscribe_close(bad_close)
             rig.session.subscribe_close(lambda: seen.append("close"))
             await mode.commit(rig, partial(note, conv=conv))
@@ -1612,7 +1617,7 @@ def _h466(M: Mods, mode: Mode) -> None:
         mode.run(body)
 
 
-@scenario("h431-awaitable-listeners-reported-never-awaited", (ASYNC,))
+@scenario("h431-rejected-awaitables-reported", (ASYNC,))
 def _h431(M: Mods, mode: Mode) -> None:
     with Rig(M) as rig:
 
@@ -1622,10 +1627,10 @@ def _h431(M: Mods, mode: Mode) -> None:
             async def failing() -> None:
                 raise RuntimeError("async listener")
 
-            rig.session.subscribe_commits(
-                lambda publication: asyncio.ensure_future(failing())
+            rig.session.observe_commits(
+                CommitCallback(lambda publication: asyncio.ensure_future(failing()))
             )
-            rig.session.subscribe_commits(lambda publication: failing())
+            rig.session.observe_commits(CommitCallback(lambda publication: failing()))
             rig.session.subscribe_close(lambda: asyncio.ensure_future(failing()))
             await rig.session.acommit(partial(note, conv=conv))
             await rig.session.aclose()
@@ -1636,7 +1641,7 @@ def _h431(M: Mods, mode: Mode) -> None:
             assert messages == [
                 ("RuntimeError", "async listener", "listener_error"),
                 ("RuntimeError", "async listener", "listener_error"),
-                ("TypeError", "Session listeners are synchronous", "listener_error"),
+                ("RuntimeError", "async listener", "listener_error"),
             ]
 
         mode.run(body)
@@ -1652,7 +1657,7 @@ def _internal_coroutine(M: Mods, mode: Mode) -> None:
             async def internal(publication: Any) -> None:
                 raise AssertionError("never runs")
 
-            rig.session.observe_commits(internal)
+            rig.session._follow_commits(internal)
             assert await mode.commit(rig, partial(note, conv=conv)) > 0
             end = await mode.closed(rig)
             assert end.reason == "failed" and type(end.error) is TypeError
@@ -1669,7 +1674,7 @@ def _listener_base(M: Mods, mode: Mode) -> None:
         def listener(publication: Any) -> None:
             raise interrupt
 
-        rig.session.subscribe_commits(listener)
+        rig.session.observe_commits(CommitCallback(listener))
         with pytest.raises(KeyboardInterrupt):
             rig.session.commit(lambda tx: tx.append_entry(conv, {"kind": "note"}))
         end = rig.session.wait_closed(timeout=WAIT)
@@ -1739,10 +1744,10 @@ def _reentry_listener(M: Mods, mode: Mode) -> None:
             def closer(publication: Any) -> None:
                 rig.session.close()
 
-            rig.session.subscribe_commits(listener)
-            rig.session.subscribe_commits(closer)
-            rig.session.subscribe_commits(
-                lambda publication: rig.session.request_close()
+            rig.session.observe_commits(CommitCallback(listener))
+            rig.session.observe_commits(CommitCallback(closer))
+            rig.session.observe_commits(
+                CommitCallback(lambda publication: rig.session.request_close())
             )
             await mode.commit(rig, partial(note, conv=conv))
             assert [type(r.error) for r in rig.reports] == [reentrant, reentrant]
@@ -1902,8 +1907,8 @@ def _docs622(M: Mods, mode: Mode) -> None:
             assert calls == ["active"]
             for subscribe in (
                 rig.session.subscribe_close,
-                rig.session.subscribe_commits,
-                rig.session.observe_commits,
+                lambda callback: rig.session.observe_commits(CommitCallback(callback)),
+                rig.session._follow_commits,
             ):
                 with pytest.raises(M.session.SessionClosedError, match="closed"):
                     subscribe(lambda *args: None)
@@ -2416,8 +2421,8 @@ def _finalizers(M: Mods, mode: Mode) -> None:
         async def body() -> None:
             conv = await conversation(rig, mode)
             # The registries hold the only references (disposers dropped).
-            rig.session.subscribe_commits(Finalized(rig.owner, seen))
-            rig.session.observe_commits(Finalized(rig.owner, seen))
+            rig.session.observe_commits(CommitCallback(Finalized(rig.owner, seen)))
+            rig.session._follow_commits(Finalized(rig.owner, seen))
             rig.session.subscribe_close(Finalized(rig.owner, seen))
             await mode.commit(rig, partial(note, conv=conv))
             await mode.close(rig)
@@ -2629,8 +2634,8 @@ def _commit_independent(M: Mods, mode: Mode) -> None:
 
         async def body() -> None:
             conv = await conversation(rig, mode)
-            rig.session.subscribe_commits(
-                lambda publication: rig.session.request_close()
+            rig.session.observe_commits(
+                CommitCallback(lambda publication: rig.session.request_close())
             )
             result = await asyncio.wait_for(
                 rig.session.acommit(partial(note, conv=conv)), WAIT

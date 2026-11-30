@@ -12,7 +12,7 @@ from sqlite_child_support import Child
 from tool_support import counts, definitions
 
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import _decode, open_sqlite_storage
 from pipy_harness.native.durable.storage import TaskQuery
 
@@ -117,7 +117,7 @@ def resume(root, parent, *, replay="unsafe", **kwargs):
             ):
                 done.set()
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
     scheduler.open()
     before = counts(root)
     scheduler.resume()

@@ -29,7 +29,10 @@ from pipy_harness.native.durable.memory import MemoryStorage  # noqa: E402
 # Runtime retirement loads this pure dependency; fresh attestation needs it too.
 from pipy_harness.native.durable.ordinary_abort import handoff  # noqa: E402,F401
 from pipy_harness.native.durable.scheduler import TaskScheduler  # noqa: E402
-from pipy_harness.native.durable.session_core import Session  # noqa: E402
+from pipy_harness.native.durable.session_core import (  # noqa: E402
+    CommitCallback,  # noqa: E402
+    Session,  # noqa: E402
+)
 from pipy_harness.native.durable.sqlite import open_sqlite_storage  # noqa: E402
 from pipy_harness.native.durable.storage import (  # noqa: E402
     StorageWrite,
@@ -213,7 +216,7 @@ async def native_case(case, backend, folder):
         if store.task(20).to_tree()["state"]["status"] == "terminal":
             reached.set()
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
     scheduler.resume()
     scheduler.resume()
     try:

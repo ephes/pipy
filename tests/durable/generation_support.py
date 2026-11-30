@@ -9,6 +9,7 @@ from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.durable.canonical_codec import encode_canonical
 from pipy_harness.native.durable.generation import define_generation, message_entry
+from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.native.http import JsonResponse
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.tools.base import ToolDefinition
@@ -120,5 +121,5 @@ def completion(session, task_id):
                         publications.append(publication)
                         done.set()
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
     return done, publications

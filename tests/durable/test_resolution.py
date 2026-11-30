@@ -24,7 +24,7 @@ from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.resolution import AUDIT
 from pipy_harness.native.durable.resolution_values import ResolutionError
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery
 from pipy_harness.native.durable.tool_execution import (
@@ -166,7 +166,7 @@ def test_new_authorized_owned_child_atomic_round_and_private_old_outcome(
             ):
                 done.set()
 
-        session.subscribe_commits(observe)
+        session.observe_commits(CommitCallback(observe))
         nonce = "a" * 32
         result = scheduler.resolve(target, nonce=nonce)
         assert result.source_task_id == old["id"] and result.new_task_id != old["id"]

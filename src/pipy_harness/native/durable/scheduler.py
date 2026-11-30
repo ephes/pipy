@@ -28,7 +28,7 @@ from .ordinary_ownership import _AsyncOwnedLive, _capture_async
 from .records import OMITTED, EntryRecord, TaskRecord, safe_integer
 from .restart_policy import RestartPolicy
 from .session import SessionClosedError, SessionFailed
-from .session_core import AsyncTx, CommitPublication, Session, SyncTx
+from .session_core import AsyncTx, CommitPublication, Session, SyncTx, _observer_tasks
 from .storage import ConversationQuery, EntryQuery, StorageWrite, TaskQuery
 from .task_values import identity, json_equal
 from .tasks import Task, migrate
@@ -617,6 +617,7 @@ class TaskScheduler:
                 self._owner._join_close = self._join
                 self._owner._join_done = False
                 session._close_change = self._rewrite_stopped
+                session._phase_loop = self._loop
                 session._internal_listeners.add(self._observe)
         if refused:
             self._loop.close()
@@ -1023,7 +1024,7 @@ class TaskScheduler:
 
         return await aresolve(self, target, nonce=nonce, new_request=new_request)
 
-    def _observe(self, publication: CommitPublication) -> None:
+    def _observe(self, publication: CommitPublication) -> Callable[[], None]:
         updates = []
         retired = []
         for change in publication.changes:
@@ -1073,6 +1074,9 @@ class TaskScheduler:
                     retired.append(self._migration_failures.pop(row.id, None))
         del old
         del retired
+        return lambda: self._wake_after_publication(signal)
+
+    def _wake_after_publication(self, signal: _Invocation | None) -> None:
         if signal is not None:
             try:
                 self._loop.call_soon_threadsafe(self._signal_mark, signal)
@@ -1661,6 +1665,7 @@ class TaskScheduler:
         while pending := [
             t for t in asyncio.all_tasks() if t is not asyncio.current_task()
         ]:
+            _observer_tasks.stop_phase_tasks(pending)
             await asyncio.gather(*pending, return_exceptions=True)
 
     def _join(self) -> None:

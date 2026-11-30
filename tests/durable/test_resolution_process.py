@@ -15,7 +15,7 @@ from tool_support import counts
 from pipy_harness.native.durable import sqlite
 from pipy_harness.native.durable.resolution import AUDIT
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 
 CHILD = r"""
@@ -100,7 +100,7 @@ def test_resolution_sigkill_before_after_commit_reopen_one_attempt(
             ):
                 done.set()
 
-        session.subscribe_commits(complete)
+        session.observe_commits(CommitCallback(complete))
         owner.resume()
         assert done.wait(10), session.failure
         assert counts(tmp_path) == {

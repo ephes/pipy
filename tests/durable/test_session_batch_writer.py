@@ -15,7 +15,7 @@ import pytest
 
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.session import SessionFailed
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.storage import (
     CommitResult,
     StorageWrite,
@@ -85,7 +85,9 @@ def session(backend: Any) -> tuple[Session, list[Any], list[Any]]:
         reporter=reports.append,
         now=lambda: 1000.0,
     )
-    owned.subscribe_commits(lambda publication: published.append(publication.seq))
+    owned.observe_commits(
+        CommitCallback(lambda publication: published.append(publication.seq))
+    )
     return owned, reports, published
 
 
@@ -159,7 +161,9 @@ def test_the_async_writer_judges_a_raise_after_the_receipt_the_same_way():
 def test_a_publishing_scope_runs_the_publication_inside_it():
     backend = Scoped()
     owned, reports, published = session(backend)
-    owned.subscribe_commits(lambda publication: backend.events.append("observer"))
+    owned.observe_commits(
+        CommitCallback(lambda publication: backend.events.append("observer"))
+    )
     owned.commit(note)
     assert backend.events == ["scope-enter", "observer", "scope-exit"]
     assert published == [2]
@@ -259,7 +263,7 @@ def test_storage_failure_after_receipt_wins_over_own_observer_error():
     def broken(publication):
         raise bug
 
-    owned.observe_commits(broken)
+    owned._follow_commits(broken)
     owned.subscribe_close(lambda: backend.events.append("close"))
     with pytest.raises(RuntimeError, match="acknowledgement lost") as raised:
         owned.commit(note)
@@ -285,7 +289,215 @@ def test_listener_report_interrupt_cannot_skip_the_storage_failure():
     def broken(publication):
         raise RuntimeError("observer broke")
 
-    owned.observe_commits(broken)
+    owned._follow_commits(broken)
     with pytest.raises(KeyboardInterrupt):
         owned.commit(note)
     assert str(owned.wait_closed(timeout=WAIT).error) == "acknowledgement lost"
+
+
+@pytest.mark.parametrize("finish", ["close", "failure", "throw", "detach"])
+def test_commit_observation_dispatch_and_single_end(finish):
+    from types import SimpleNamespace
+
+    from pipy_harness.native.durable.session import CancelLatch
+
+    backend = Scripted()
+    reports = []
+    owned = Session(backend, reporter=reports.append)
+    events = []
+    ends = []
+    bug = RuntimeError("observer fault")
+    context = CancelLatch().view()
+
+    def advance(publication, received):
+        events.append(("host", publication.seq))
+        assert received is context
+        if finish == "throw":
+            raise bug
+
+    observer = SimpleNamespace(advance=advance, end=ends.append)
+    observation = owned.observe_commits(observer)
+
+    def following(publication):
+        events.append(("own", publication.seq))
+        return lambda: events.append(("wait", publication.seq))
+
+    owned._follow_commits(following)
+    owned.commit(note, cancel=context)
+    if finish == "detach":
+        observation.detach()
+        observation.detach()
+    if finish == "failure":
+        owned.fail(bug)
+    else:
+        owned.commit(note, cancel=context)
+    owned.close(timeout=WAIT)
+    observation.detach()
+    assert events[:3] == [("own", 2), ("host", 2), ("wait", 2)]
+    if finish in {"throw", "detach"}:
+        assert events[3:] == [("own", 3), ("wait", 3)]
+    if finish == "detach":
+        assert ends == []
+    else:
+        assert len(ends) == 1
+        (end,) = ends
+        if finish == "throw":
+            assert end.kind == "listener_error" and end.error is bug
+            assert [(r.kind, r.error) for r in reports] == [("listener_error", bug)]
+        else:
+            assert end.kind == "failed"
+            if finish == "failure":
+                assert end.error is bug
+            else:
+                assert str(end.error) == "session closed"
+
+
+def test_commit_observers_are_read_at_dispatch_and_checked_after_detach():
+    from types import SimpleNamespace
+
+    owned = Session(Scripted())
+    seen = []
+
+    def observer(name, action=None):
+        def advance(publication, context):
+            seen.append((name, publication.seq))
+            if action:
+                action()
+
+        return SimpleNamespace(advance=advance, end=lambda end: None)
+
+    removed = owned.observe_commits(observer("removed"))
+
+    def own(publication):
+        removed.detach()
+        owned.observe_commits(observer("late"))
+
+    owned._follow_commits(own)
+    first = observer("first", lambda: second.detach())
+    owned.observe_commits(first)
+    second = owned.observe_commits(observer("second"))
+    owned.commit(note)
+    assert seen == [("first", 2), ("late", 2)]
+    owned.close(timeout=WAIT)
+
+
+@pytest.mark.parametrize("detach", [True, False])
+def test_observer_rejection_after_advance_reports_original_error(detach):
+    import asyncio
+    from types import SimpleNamespace
+
+    async def run():
+        reports, ends = [], []
+        gate = asyncio.Event()
+        reported = asyncio.Event()
+        bug = RuntimeError("late rejection")
+
+        async def reject():
+            await gate.wait()
+            raise bug
+
+        def report(value):
+            reports.append(value)
+            reported.set()
+
+        owned = Session(Scripted(), reporter=report)
+        observation = owned.observe_commits(
+            SimpleNamespace(advance=lambda pub, ctx: reject(), end=ends.append)
+        )
+        await owned.acommit(note)
+        if detach:
+            observation.detach()
+        gate.set()
+        await asyncio.wait_for(reported.wait(), WAIT)
+        await owned.aclose()
+        assert [(r.kind, r.error) for r in reports] == [("listener_error", bug)]
+        assert [(e.kind, e.error) for e in ends] == (
+            [] if detach else [("listener_error", bug)]
+        )
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("as_task", [True, False])
+def test_phase_observer_waiting_for_close_cannot_block_scheduler_join(as_task):
+    import asyncio
+    from types import SimpleNamespace
+
+    from pipy_harness.native.durable.scheduler import TaskScheduler
+
+    async def run():
+        reports, ends = [], []
+        owned = Session(Scripted(), reporter=reports.append)
+        scheduler = TaskScheduler(owned, [])
+        done = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        async def follow_close():
+            try:
+                await owned.await_closed()
+            finally:
+                loop.call_soon_threadsafe(done.set)
+
+        def observe(publication, context):
+            return asyncio.create_task(follow_close()) if as_task else follow_close()
+
+        owned.observe_commits(SimpleNamespace(advance=observe, end=ends.append))
+        job = asyncio.run_coroutine_threadsafe(owned.acommit(note), scheduler._loop)
+        await asyncio.wait_for(asyncio.wrap_future(job), WAIT)
+        await asyncio.wait_for(owned.aclose(), WAIT)
+        await asyncio.wait_for(done.wait(), WAIT)
+        assert reports == []
+        assert [(e.kind, str(e.error)) for e in ends] == [("failed", "session closed")]
+
+    asyncio.run(run())
+
+
+def test_coroutine_end_after_sync_registration_reports_original_exception():
+    import threading
+    from types import SimpleNamespace
+
+    seen = []
+    reported = threading.Event()
+    bug = ValueError("end failed")
+
+    def report(value):
+        seen.append(value)
+        reported.set()
+
+    async def end(reason):
+        raise bug
+
+    owned = Session(Scripted(), reporter=report)
+    owned.observe_commits(SimpleNamespace(advance=lambda *_: None, end=end))
+    owned.close(timeout=WAIT)
+    assert reported.wait(WAIT)
+    assert [(r.kind, r.error) for r in seen] == [("listener_error", bug)]
+
+
+def test_reporter_interrupt_during_observer_end_still_finishes_join(monkeypatch):
+    import threading
+    from types import SimpleNamespace
+
+    from pipy_harness.native.durable.scheduler import TaskScheduler
+
+    interrupt = KeyboardInterrupt("interrupted reporter")
+    escaped = threading.Event()
+
+    def hook(args):
+        if args.exc_value is interrupt:
+            escaped.set()
+
+    monkeypatch.setattr(threading, "excepthook", hook)
+
+    def report(value):
+        raise interrupt
+
+    def broken(end):
+        raise ValueError("end failed")
+
+    owned = Session(Scripted(), reporter=report)
+    TaskScheduler(owned, [])
+    owned.observe_commits(SimpleNamespace(advance=lambda *_: None, end=broken))
+    owned.request_close()
+    assert owned.wait_closed(timeout=WAIT).error is interrupt
+    assert escaped.wait(WAIT)

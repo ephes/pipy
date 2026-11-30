@@ -9,7 +9,7 @@ from pathlib import Path
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
-from pipy_harness.native.durable.storage import TaskQuery
+from pipy_harness.native.durable.storage import StorageWrite, TaskQuery
 from pipy_harness.native.durable.tasks import define_task
 
 DEFAULT_INPUT = object()
@@ -307,6 +307,8 @@ def terminal_tool_watcher(target, waiting, parent):
 
     def publication(value):
         for change in value.changes:
+            if not isinstance(change, StorageWrite):
+                continue
             row = change.to_tree().get("value", {})
             if row.get("kind") == "pi.tool" and row["state"]["status"] == "terminal":
                 target.add(row["id"])

@@ -21,7 +21,10 @@ from pipy_harness.native.durable.scheduler import (
     UnsupportedTaskExecution,
 )
 from pipy_harness.native.durable.session import SessionClosedError, SessionFailed
-from pipy_harness.native.durable.session_core import ReentrantSessionCall
+from pipy_harness.native.durable.session_core import (
+    CommitCallback,
+    ReentrantSessionCall,
+)
 
 
 @pytest.fixture(params=["memory", "sqlite"])
@@ -39,6 +42,23 @@ def active(rig, monkeypatch):
         yield value
     finally:
         value.release()
+
+
+def test_sync_mark_reaches_host_before_scheduler_abort_signal(active):
+    invocation = active.start()
+    visible = []
+
+    def observe(publication):
+        fence = threading.Event()
+        active.scheduler._loop.call_soon_threadsafe(fence.set)
+        assert fence.wait(5)
+        visible.append(invocation.context.signal.cancelled)
+        observation.detach()
+
+    observation = active.rig.session.observe_commits(CommitCallback(observe))
+    active.rig.change(active.target, lambda row: row.update(abortRequested=True))
+    assert visible == [False]
+    assert active.finally_gate.entered.wait(5)
 
 
 def test_mark_publication_signal_finally_join_and_silent_repeat(active):

@@ -689,8 +689,10 @@ class SessionLifecycle:
             return
         with self._cond:
             self._join_done = True
-        self._drain_line()
-        self._close_if_drained()
+        try:
+            self._drain_line()
+        finally:
+            self._close_if_drained()
 
     def _start_join(self) -> None:
         """Claim a join worker; a failed launch remains retryable by close()."""
@@ -911,14 +913,18 @@ class SessionLifecycle:
         self._finish_line()
 
     def _finish_line_and_close(self) -> None:
-        self._finish_line()
-        pending = self._close_if_drained()
+        try:
+            self._finish_line()
+        finally:
+            pending = self._close_if_drained()
         if pending is not None:
             raise pending
 
     def _finish_line(self) -> None:
         """Exclusive terminal line stage, before guard seal and backend close."""
         hook = self._on_line_drained
+        with self._cond:
+            self._close_hook_thread = threading.get_ident()
         try:
             if hook is not None:
                 hook()
@@ -926,6 +932,7 @@ class SessionLifecycle:
             self.fail(error)
         finally:
             with self._cond:
+                self._close_hook_thread = None
                 self._line_finalized = True
                 self._sealed = True
                 if self._close_state is _IDLE:

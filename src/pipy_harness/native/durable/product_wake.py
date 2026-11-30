@@ -6,7 +6,7 @@ import asyncio
 import threading
 from collections.abc import Callable
 
-from .session_core import CommitPublication, Session
+from .session_core import Session
 
 
 class ProductWake:
@@ -24,9 +24,13 @@ class ProductWake:
         self._pending = False
         self._closed = False
         self._unsubscribe: Callable[[], None] | None = None
-        self._unsubscribe = session.subscribe_commits(self._notify)
 
-    def _notify(self, _: CommitPublication) -> None:
+        def queue_wake() -> None:
+            session._contained(self._notify, session._listener_error)
+
+        self._unsubscribe = session._follow_commits(lambda _: queue_wake)
+
+    def _notify(self) -> None:
         if self._loop.is_closed():
             self.stop()
             return

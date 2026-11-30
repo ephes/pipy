@@ -12,7 +12,7 @@ from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.generation import USAGE_DOC
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery
 from pipy_harness.native.durable.tool_execution import (
@@ -115,7 +115,7 @@ def test_actual_parent_owned_children_parent_order_and_new_request(
             if row["id"] == parent and row["state"]["status"] == "terminal":
                 done.set()
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
     scheduler = TaskScheduler(session, [generation, tool])
     try:
         scheduler.open()

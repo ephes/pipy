@@ -14,7 +14,7 @@ from pipy_harness.native.durable.inspection import inspect_task
 from pipy_harness.native.durable.resolution import AUDIT
 from pipy_harness.native.durable.resolution_values import ResolutionError
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 
 
@@ -122,7 +122,7 @@ def test_real_resolution_fault_reopen_nonce_first_winner(tmp_path, monkeypatch, 
             ):
                 done.set()
 
-        reopened.subscribe_commits(completed)
+        reopened.observe_commits(CommitCallback(completed))
         owner.resume()
         assert done.wait(10), reopened.failure
         assert counts(tmp_path) == {

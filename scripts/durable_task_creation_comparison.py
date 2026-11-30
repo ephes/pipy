@@ -149,7 +149,7 @@ async def native_case(case, backend, folder):
     store = Recording(inner)
     session = Session(store, now=lambda: 1000)
     publications = []
-    session.observe_commits(
+    session._follow_commits(
         lambda publication: publications.append(
             [change.to_tree() for change in publication.changes]
         )

@@ -20,7 +20,7 @@ from pipy_harness.native.durable.completed_projection import (
 from pipy_harness.native.durable.generation import message_entry
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery
 from pipy_harness.native.durable.tool_execution import (
@@ -175,7 +175,7 @@ def test_actual_two_owned_tools_next_answer_and_reconnect(
                 ):
                     committed.set()
 
-    session.subscribe_commits(terminal)
+    session.observe_commits(CommitCallback(terminal))
 
     async def run():
         watch = await observe_completed(session, cid)

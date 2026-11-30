@@ -154,7 +154,7 @@ for(const scenario of input.scenarios){
    if(l.hit!==undefined)snapshot(l.hit.doc,l.hit.conversation).then(v=>binds.set(l.hit.bind,v),e=>{driverErrors.push(e);});
    return act();};
   if(l.kind==="internal")listeners.set(l.id,driver.followCommits(fn));
-  else{const observation=driver.observeCommits({advance:fn,end:()=>{}});listeners.set(l.id,()=>observation.detach());}
+  else{const observation=driver.observeCommits({advance:fn,end:(end:any)=>{if(l.record_end)effects.push({e:"observer-end",listener:l.id,kind:end.kind,error:ref(end.error)});}});listeners.set(l.id,()=>observation.detach());}
  };
  for(const l of scenario.listeners??[])if(l.deferred!==true)subscribe(l);
  try{

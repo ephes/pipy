@@ -13,7 +13,7 @@ from pipy_harness.native.durable import sqlite
 from pipy_harness.native.durable import tx as tx_module
 from pipy_harness.native.durable.generation import USAGE_DOC
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery
 
@@ -90,7 +90,7 @@ def test_real_final_tool_commit_fault_seals_owner_and_reopen_reuses_receipt(
             if hasattr(change, "to_tree") and change.to_tree()["type"] == "entry"
         )
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
 
     install_fault(monkeypatch, parent, fault, reached)
     scheduler.resume()

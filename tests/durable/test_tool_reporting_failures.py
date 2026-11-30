@@ -33,7 +33,7 @@ from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.resolution import AUDIT
 from pipy_harness.native.durable.resolution_values import ResolutionError
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import CommitCallback, Session
 from pipy_harness.native.durable.sqlite import _decode, open_sqlite_storage
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
@@ -660,7 +660,7 @@ def test_schema_array_genuine_operator_retry_keeps_nonce_and_new_key(
                     ):
                         done.set()
 
-        session.subscribe_commits(observe)
+        session.observe_commits(CommitCallback(observe))
         result = scheduler.resolve(target, nonce=nonce)
         assert result.source_task_id == old["id"] and result.new_task_id != old["id"]
         assert scheduler.resolve(target, nonce=nonce) == result

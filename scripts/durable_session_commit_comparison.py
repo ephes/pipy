@@ -29,6 +29,7 @@ from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -264,6 +265,7 @@ EFFECT_SHAPES = _rules(
     close-exit: e status ?error
     report: e error type failure_visible
     publish: e listener seq changes handle_settled
+    observer-end: e listener kind error
     close-listener: e listener
     init: e doc
     mark: e mark
@@ -272,7 +274,7 @@ EFFECT_SHAPES = _rules(
 )
 SHAPES = _rules(
     """
-    listener: id kind action ?error ?bind ?hit ?deferred
+    listener: id kind action ?error ?bind ?hit ?deferred ?record_end
     hit: doc bind ?conversation
     scenario: id pi_anchor modes steps ?listeners
     cell: paired native why ?docs
@@ -502,6 +504,10 @@ class _Planner:
             and ("error" in item) == (action != "record")
             and item.get("error", next(iter(self.errors))) in self.errors
             and item.get("deferred", False) in {True, False}
+            and (
+                "record_end" not in item
+                or (item["record_end"] is True and item["kind"] == "commit")
+            )
             and (action != "reject" or self.async_only)
             and (item["kind"] != "close" or not {"bind", "hit"} & item.keys()),
             "Malformed listener",
@@ -951,7 +957,9 @@ def _effect(effect: Any, ctx: dict[str, Any]) -> None:
         if key in effect:
             _value(effect[key])
     names = {
-        "listener": ctx["commit"] if kind == "publish" else ctx["close"],
+        "listener": ctx["commit"]
+        if kind in {"publish", "observer-end"}
+        else ctx["close"],
         "doc": ctx["docs"],
         "mark": ctx["marks"] if kind == "mark" else ctx["caught"],
     }
@@ -960,6 +968,10 @@ def _effect(effect: Any, ctx: dict[str, Any]) -> None:
     if kind == "report":
         typed = type(effect["failure_visible"]) is bool
         require(typed and effect["type"] in REPORTS, "Malformed report")
+    if kind == "observer-end":
+        require(
+            effect["kind"] in {"failed", "listener_error"}, "Malformed observer end"
+        )
     if kind == "publish":
         require(type(effect["handle_settled"]) is bool, "Malformed publish")
         safe_integer(v.decode(effect["seq"]))
@@ -1757,9 +1769,28 @@ class _Run:
         if spec["kind"] == "close":
             dispose = session.subscribe_close(lambda: self._closing(spec))
         else:
-            internal = spec["kind"] == "internal"
-            add = session.observe_commits if internal else session.subscribe_commits
-            dispose = add(lambda publication: self._publication(spec, publication))
+            listener = partial(self._publication, spec)
+            if spec["kind"] == "internal":
+                dispose = session._follow_commits(listener)
+            else:
+
+                def end(reason: Any) -> None:
+                    if spec.get("record_end"):
+                        self.backend.log(
+                            {
+                                "e": "observer-end",
+                                "listener": spec["id"],
+                                "kind": reason.kind,
+                                "error": self.ref(reason.error),
+                            }
+                        )
+
+                dispose = session.observe_commits(
+                    SimpleNamespace(
+                        advance=lambda publication, context: listener(publication),
+                        end=end,
+                    )
+                ).detach
         self.listeners[spec["id"]] = dispose
 
     # -- recipe steps ---------------------------------------------------------------
@@ -2198,6 +2229,10 @@ MUTATIONS: dict[str, tuple[str, Callable[[Any], None]]] = {
     "internal-listener-reported-only": (
         "h328-internal-listener-poisons",
         _reported_only,
+    ),
+    "missing-observer-end": (
+        "h466-host-close-listeners-contained",
+        _drop(e="observer-end", listener="L1"),
     ),
     "own-listener-skips-host": (
         "h328-internal-listener-poisons",

@@ -13,6 +13,7 @@ from pipy_harness.native.durable.generation_transport import owned_call
 from pipy_harness.native.durable.inspection import inspect_task
 from pipy_harness.native.durable.resolution_values import ResolutionError
 from pipy_harness.native.durable.scheduler import InvocationEnded
+from pipy_harness.native.durable.session_core import CommitCallback
 
 
 @pytest.fixture(autouse=True)
@@ -190,7 +191,7 @@ def test_cancelled_resolution_waiter_retains_accepted_atomic_commit(
         ):
             published.set()
 
-    session.subscribe_commits(observe)
+    session.observe_commits(CommitCallback(observe))
 
     async def run():
         waiter = asyncio.create_task(scheduler.aresolve(target, nonce="8" * 32))

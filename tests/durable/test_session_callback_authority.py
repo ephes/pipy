@@ -206,7 +206,7 @@ def test_settlement_identity_precedes_publication_even_with_eager_factory(eager)
             probe(session.aread_on_line(lambda: None))
             seen.append("publication")
 
-        session.observe_commits(listener)
+        session._follow_commits(listener)
         try:
             if eager:
                 loop.set_task_factory(asyncio.eager_task_factory)
@@ -345,7 +345,7 @@ def test_actual_policy_reentry_authority_has_no_inherited_child_authority(
         try:
             await session.acommit(lambda tx: tx.doc(spec))
             old = await session.asnapshot(spec)
-            session.observe_commits(lambda _: events.append("publication"))
+            session._follow_commits(lambda _: events.append("publication"))
             if eager:
                 loop.set_task_factory(asyncio.eager_task_factory)
             async with asyncio.timeout(WAIT):

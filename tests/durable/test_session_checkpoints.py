@@ -433,7 +433,7 @@ def test_creation_empty_and_clean_retirement_skip_policy_dirty_retirement_calls_
 async def checkpoint_witness(session_type, inner, reached):
     session = session_type(inner)
     publications = []
-    session.observe_commits(publications.append)
+    session._follow_commits(publications.append)
 
     def choose(_value, _ops, info):
         reached.append(info.deltas_since_base)

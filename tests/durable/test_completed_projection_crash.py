@@ -31,8 +31,9 @@ def barrier(publication):
                 and tree['value']['state']['status']=='terminal'):
                 say('commit-before-callback',counts=counts(root),seq=publication.seq)
                 assert command()=='release'
+from pipy_harness.native.durable.session_core import CommitCallback
 if cut=='before-callback':
-    session.subscribe_commits(barrier)
+    session.observe_commits(CommitCallback(barrier))
 async def main():
     watch=await observe_completed(session,cid)
     async def consume(view):

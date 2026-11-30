@@ -35,7 +35,10 @@ from pipy_harness.native.durable.records import TaskRecord
 from pipy_harness.native.durable.resolution import AUDIT
 from pipy_harness.native.durable.resolution_values import ResolutionError
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.session_core import (
+    CommitCallback,  # noqa: E402
+    Session,
+)
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery
 from pipy_harness.native.durable.tool_execution import (
@@ -168,7 +171,7 @@ def produce(root, d):
     try:
         replayed = owner.resolve(owner.resolution_target(old["id"]), nonce="7" * 32)
         after_reopen = counts(root)
-        session.subscribe_commits(observe)
+        session.observe_commits(CommitCallback(observe))
         idle = threading.Event()
         reserve = owner._reserve
 
