@@ -33,11 +33,16 @@ individually leave P10 and the other parent criteria open.
    descendant holds the slot. Keep the Session health, seal and exact target definition
    checks. Capture only an affected run under the scheduler guard for `request` to join
    after commit.
-2. Mark the owner and **every live ordinary descendant in the same transaction**, including
-   the slot holder. In `ordinary_ownership.py`, use `_capture_async` before writes and
-   walk `_view`'s final overlay with `_owned_targets`. Include staged edges, traverse owned
-   conversations and terminal intermediates, and stop at background tasks. Preserve each
-   checkpoint and held outcome.
+2. Before writing, use `_capture_async` and walk `_view`'s final overlay with
+   `_owned_targets`. Include staged edges, traverse owned conversations and terminal
+   intermediates, and stop at background tasks. If any live descendant on that walk is
+   `pi.generation` or `pi.tool`, `_mark` raises `UnsupportedTaskExecution` before marking
+   any row. Otherwise mark the owner and **every live ordinary descendant in the same
+   transaction**, including the slot holder. Preserve each checkpoint and held outcome.
+   `_owned_targets` visits both built-in kinds and `_ordinary_capture` validates mixed
+   graphs. But `ordinary_abort._record` excludes built-ins from `_observe`'s signal set,
+   and `_candidate`, `_gated` and `_step` check owned built-in authority through
+   `model_call`. DE16j (cascade and bottom-up drain) owns mixed-kind cancellation.
 3. In `scheduler.py`, `_observe` matches the published mark to the physical run by task
    ID, sets `mark_published`, then schedules `_signal_mark` in R15-4 order. The child's
    own row thus extends DE16f's grant-time fence to an explicit ancestor mark. Waiting for
@@ -68,9 +73,16 @@ individually leave P10 and the other parent criteria open.
    publication** to select the control and its phase to enter once while the hold persists.
    Then reread the marked pending child and nonterminal marked owner, verify their
    checkpoint or held outcome, and count zero post-mark child normal-phase entries and
-   invocation writes. Repeat with a private mutant restoring October's global dirty-metadata
-   and outstanding-reservation veto. It must fail the first-turn control assertion on the
-   same FIFO schedule.
+   invocation writes. Repeat with a private mutant in `_reserve` that skips every normal
+   `_candidate` if any task or ownership row changed since the previous reservation
+   ticket's turn or any reservation ticket is still queued. On the same FIFO schedule
+   the preceding publisher commit must make the first-turn control assertion fail.
+8. On Memory and SQLite, repeat the owner-mark request for each live built-in kind
+   with an ordinary sibling holding the slot at a phase barrier and an unrelated control
+   ready. Require `UnsupportedTaskExecution` and verify that the owner and all descendant
+   rows match their pre-request values before releasing the barrier. The
+   sibling keeps its slot without an abort signal, completes its normal phase, and the
+   same next task runs as in a control run with the mark request omitted.
 
 ## Work orders
 

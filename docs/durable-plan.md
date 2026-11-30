@@ -60,11 +60,10 @@ until a migration or verifier establishes what happened.
 
 ## Next work packages
 
-1. **Resolve the DE16e owner mark.** Two design reviews covered atomic
-   descendant marking and dispatch fairness. Round 2 left open how to handle a live
-   built-in `pi.generation` or `pi.tool` descendant at the owner's mark.
-   The proposal is to reject the mark while either kind is live. The owner
-   decision on round 3 is pending. **Accept** when the built-in case leaves no partial mark, eligible owners and
+1. **Resolve the DE16e owner mark.** The proposal rejects the whole mark while a
+   live `pi.generation` or `pi.tool` descendant is in scope and defers mixed-kind
+   cancellation to DE16j. The owner's decision on round 3 is pending.
+   **Accept** when rejection preserves scheduling and all task rows, eligible owners and
    their live ordinary descendants are marked together, and unrelated ready
    work gets the first free reservation under continuous publication on Memory and
    SQLite. **Risk:** a child can start a normal phase after its owner is marked. [Design and fairness witness](specs/2026-11-30-durable-de16-remainder-slices.md#de16e-decision-proposal)
