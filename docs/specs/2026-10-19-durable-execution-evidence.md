@@ -9837,8 +9837,8 @@ P17/P18 remain OPEN. The reference runner archived Pi 1.5.0 `f9a26365`
 from a checkout at `8a35b0d4` and installed its lockfile with Node v26.13.0
 and npm 11.20.0. Two upstream `harness-restart-failure` tests measured
 Faux provider calls before and after SQLite reopen with retries disabled.
-Host death gave [1, 0] and an unanswered submission with reason
-`interrupted`. Clean close gave [1, 1] and a done submission.
+Host death gave `[1, 0]` and an unanswered submission with reason
+`interrupted`. Clean close gave `[1, 1]` and a done submission.
 The native headless U04 difference remains with DE17.
 [Reproduction](../durable-reference.md#selected-model-request-cases) ·
 [Expected observations](../../tests/fixtures/durable/request-interruption.expected.json)
