@@ -308,6 +308,10 @@ there is no cross-process locking"), so these rules are pipy's own:
   (`StorageOwnershipError`); an in-process registry of lock inodes and
   claimed database inodes refuses it before `flock` is asked, and before any
   descriptor opens the owned database. Lock contents are diagnostics only.
+  DE16i also requires a second private flock on `<database>-wal-shm`. Bash
+  descendants may hold it after the host exits. Writable openers report
+  contention until the last holder closes it.
+  [Guard lifetime and diagnostics](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 - Explicit `create` and `open`, where Pi opens or creates and runs `mkdir -p`
   without modes. `create` refuses an existing database or stale SQLite sidecar
   and removes the database it made if a later step fails, including the flush

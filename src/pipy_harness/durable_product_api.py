@@ -43,6 +43,7 @@ from .native.durable.inspection_values import (
     InspectionSupport,
     TaskInspection,
 )
+from .native.durable.ownership import StoreGuardHeld
 from .native.durable.product_acquisition import acquire
 from .native.durable.product_binding import (
     bound_seed,
@@ -976,6 +977,8 @@ async def _acquire(
 ) -> Session:
     try:
         return await acquire(opener, setup)
+    except StoreGuardHeld as error:
+        raise DurableProductError("store_guard_held", guard=error) from None
     except DurableProductError:
         raise
     except Exception:  # noqa: BLE001 - storage failures never expose paths or payloads

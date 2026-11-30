@@ -139,7 +139,10 @@ class _PinnedPort:
     def invoke(self, request: Any, context: ToolContext) -> Any:
         began = monotonic()
         try:
-            return self.invoke_function(request, context)
+            result = self.invoke_function(request, context)
+            if context._bash_guard is not None:
+                context._bash_guard.completed()
+            return result
         except ToolArgumentError:
             # The shared executor preserves this intentional argument refusal.
             raise
@@ -270,7 +273,13 @@ async def _transport(
     outcome: ToolExecutionOutcome | None = None
     try:
         tool_context = DurableToolContext(
-            workspace, cancel_event=cancelled, call_key=key, _reporter=reporter
+            workspace,
+            cancel_event=cancelled,
+            call_key=key,
+            _reporter=reporter,
+            _bash_guard=runtime._scheduler._owner.bash_invocation()
+            if call.tool_name == "bash"
+            else None,
         )
         try:
             outcome = await owned_call(

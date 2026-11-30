@@ -462,7 +462,7 @@ def inspect_store_task(
 
 
 def _store_read(path: object, read: Callable[[Session], T]) -> T:
-    from .ownership import StorageNotFoundError, StorageOwnershipError
+    from .ownership import StorageNotFoundError, StorageOwnershipError, StoreGuardHeld
     from .sqlite import open_sqlite_storage
     from .sqlite_connection import UnsupportedInspectionVersion
     from .sqlite_schema import NewerStoreError
@@ -473,6 +473,8 @@ def _store_read(path: object, read: Callable[[Session], T]) -> T:
         )
     except StorageNotFoundError:
         raise InspectionError("missing_store") from None
+    except StoreGuardHeld as error:
+        raise InspectionError("store_guard_held", guard=error) from None
     except StorageOwnershipError:
         raise InspectionError("busy") from None
     except (NewerStoreError, UnsupportedInspectionVersion):

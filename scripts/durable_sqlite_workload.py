@@ -66,12 +66,13 @@ RUNTIME_SOURCES = tuple(
         "sqlite_connection",
         "sqlite_schema",
         "ownership",
+        "bash_guard",
         "memory",
         "records",
         "storage",
         "codec",
     )
-)
+) + ("src/pipy_harness/native/agent/identity.py",)
 
 
 class Invalid(ValueError):

@@ -436,13 +436,36 @@ The durable executor joins the worker through its finalizer before releasing
 the SQLite lease. A custom executor that ignores cancellation holds close and
 the lease until it returns.
 
-A hard kill of the **host** releases its lease without running the adapter.
-A shell grandchild in its separate group can still apply an effect after a
-different process acquires the store. Reopening twice retains the interrupted,
-uncertain result for the unsafe call and invokes it only once across the run.
-Host-death containment remains a DE16 blocker. The live-close evidence covers
-one shell and its in-group grandchild on a host that permits group signals.
-Commands that detach into a different group are outside that scope.
+On macOS and Linux, every writable SQLite opener using this protocol must
+acquire both the existing `<database>.lock` and a persistent, private
+`<database>-wal-shm` before connecting. The second file is the bash guard.
+Its double suffix uses names already reserved by DE03. Only the model-visible
+durable bash shell inherits the guard descriptor. A descendant can retain its
+copy across fork, exec and a change of process group or session. The host
+closes its copy on store close. The kernel releases the guard after the last
+copy closes. Keep both sidecars in place.
+
+A host SIGKILL skips live cleanup. While a descendant holds the guard, a
+writable open reports `store_guard_held`. A normal shell exit can also
+leave a background job running with redirected output. The diagnostic lists
+each candidate invocation's ID, UTC launch time, initial shell PID and PGID,
+and kernel process start time (Mach absolute time on macOS, clock ticks since
+boot on Linux). The guard file retains these records until the next successful
+guard acquisition. A completed invocation points to a possible surviving
+background job. An invocation with no recorded completion may have been
+orphaned by host death. Missing details appear as `unknown`.
+
+These records can be stale. Wait for the job to finish, or independently
+identify it before stopping it, then retry the writable open. An idle holder
+can delay takeover indefinitely. Right after live close, an in-group child
+may still be releasing its copy. The process tests retry only guard contention
+for up to 15 seconds.
+
+**Remaining DE16 blocker.** An old writer can act before takeover. A
+descendant that closes or unlocks its guard can also act after takeover.
+Both resumptions of an interrupted unsafe call retain the same uncertain
+receipt and a single invocation. Stronger containment requires an execution
+boundary that covers every writer. [Host-death design](specs/2026-11-30-durable-host-death-containment.md)
 
 ### Reproduce the comparison
 
@@ -469,6 +492,6 @@ during cleanup, handler exit and storage release, in that order. Pi probes
 MemoryStorage. Native uses independent SQLite openers and records the result
 in `bash-close.json` under each close case. Its pipe gate and direct-parent
 wait establish that the grandchild lost the ability to write and the shell
-was reaped. The second cut records a successful write after host death in
-`bash-crash.json`. Neither cut races an admitted commit. Bridge D1's
+was reaped. The host-death cut records the guard refusal followed by a gated write in
+`bash-crash.json`. The detached control drops the guard and writes after takeover. Neither cut races an admitted commit. Bridge D1's
 single-batch scheduling stays in effect and P10 remains open.

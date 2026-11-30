@@ -225,6 +225,7 @@ def _bad_inputs(root: Path) -> list[tuple[object, object, object, type[Exception
         (good + "-shm", "open", "full", StoragePathError),
         (good + "-journal", "create", "full", StoragePathError),
         (good + ".LOCK", "open", "full", StoragePathError),
+        (good + "-WaL-ShM", "open", "full", StoragePathError),
     ]
 
 
@@ -248,7 +249,7 @@ def test_name_length_boundary_leaves_room_for_every_sidecar(tmp_path: Path) -> N
     target = tmp_path / longest
     make_store(target)
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
-        [longest, longest + ".lock"]
+        [longest, longest + "-wal-shm", longest + ".lock"]
     )
 
 
@@ -321,7 +322,7 @@ def test_create_then_open_keeps_every_file_owner_only(tmp_path: Path) -> None:
         )
         put(db.connection(), "one")
         assert mode(tmp_path / "state") == mode(tmp_path / "state" / "nested") == 0o700
-        for suffix in ("", "-wal", "-shm", ".lock"):
+        for suffix in ("", "-wal", "-shm", ".lock", "-wal-shm"):
             assert mode(sidecar(target, suffix)) == 0o600, suffix
         diagnostic = json.loads(sidecar(target, ".lock").read_text())
         assert diagnostic["pid"] == os.getpid() and diagnostic["schema"] == 1
@@ -471,7 +472,10 @@ def test_a_setting_that_does_not_read_back_refuses_the_store(
         open_owned_database(str(target), mode=open_mode)
     monkeypatch.undo()
     if open_mode == "create":
-        assert sorted(p.name for p in tmp_path.iterdir()) == ["store.sqlite.lock"]
+        assert sorted(p.name for p in tmp_path.iterdir()) == [
+            "store.sqlite-wal-shm",
+            "store.sqlite.lock",
+        ]
     else:
         # The refusal came after the lock was taken, so only the lock's
         # diagnostic contents (its acquisition time) may differ.
@@ -640,7 +644,10 @@ def test_a_failed_flush_after_create_removes_the_new_database(
         open_owned_database(str(target), mode="create")
     assert raised.value.errno == errno.EIO
     monkeypatch.undo()
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["store.sqlite.lock"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "store.sqlite-wal-shm",
+        "store.sqlite.lock",
+    ]
     make_store(target, "after")  # the lock is free and create works again
     db = open_owned_database(str(target), mode="open")
     try:
@@ -664,7 +671,10 @@ def test_failed_create_removes_only_its_own_files_and_frees_the_lock(
     monkeypatch.setattr(sqlite_connection, "_configure", failing)
     with pytest.raises(OSError, match="injected configuration failure"):
         open_owned_database(str(target), mode="create")
-    assert sorted(p.name for p in target.parent.iterdir()) == ["store.sqlite.lock"]
+    assert sorted(p.name for p in target.parent.iterdir()) == [
+        "store.sqlite-wal-shm",
+        "store.sqlite.lock",
+    ]
     monkeypatch.undo()
     make_store(target, "after")
 
@@ -856,7 +866,7 @@ def test_hardlinked_database_is_refused_even_unowned(tmp_path: Path) -> None:
     assert tree(tmp_path) == before
 
 
-@pytest.mark.parametrize("suffix", ["-wal", "-shm", "-journal", ".lock"])
+@pytest.mark.parametrize("suffix", ["-wal", "-shm", "-journal", ".lock", "-wal-shm"])
 @pytest.mark.parametrize("kind", ["symlink", "hardlink"])
 def test_linked_sidecar_or_lock_file_is_refused(
     tmp_path: Path, suffix: str, kind: str
@@ -902,7 +912,13 @@ def test_existing_group_and_other_bits_are_reduced_to_owner_only(
     target = tmp_path / "store.sqlite"
     make_store(target, "kept")
     # No -journal: an existing rollback journal refuses the store instead.
-    widened = {"": 0o644, ".lock": 0o664, "-wal": 0o640, "-shm": 0o604}
+    widened = {
+        "": 0o644,
+        ".lock": 0o664,
+        "-wal-shm": 0o644,
+        "-wal": 0o640,
+        "-shm": 0o604,
+    }
     for suffix, bits in widened.items():
         path = sidecar(target, suffix)
         if not path.exists():
@@ -1230,7 +1246,8 @@ def test_sigkill_at_idle_with_committed_wal_then_reopen(
         child.kill_group()
         assert child.process.returncode == -signal.SIGKILL
     files = {
-        suffix: sidecar(target, suffix) for suffix in ("", "-wal", "-shm", ".lock")
+        suffix: sidecar(target, suffix)
+        for suffix in ("", "-wal", "-shm", ".lock", "-wal-shm")
     }
     assert all(mode(path) == 0o600 for path in files.values())
     assert files["-wal"].stat().st_size > 0
@@ -1278,7 +1295,11 @@ def test_umask_never_changes_owner_only_modes(
         assert child.wait() == 0
     assert report["umask"] == oct(int(umask, 8))
     directories = {"a": "0o700", "a/b": "0o700"}
-    lock_and_db = {"a/b/store.sqlite": "0o600", "a/b/store.sqlite.lock": "0o600"}
+    lock_and_db = {
+        "a/b/store.sqlite": "0o600",
+        "a/b/store.sqlite.lock": "0o600",
+        "a/b/store.sqlite-wal-shm": "0o600",
+    }
     assert report["wal"] == {
         **directories,
         **lock_and_db,
@@ -1313,7 +1334,7 @@ listed = subprocess.run(
     capture_output=True, text=True, timeout=60, close_fds=False, check=True,
 )
 store = {}
-for suffix in ("", "-wal", "-shm", ".lock"):
+for suffix in ("", "-wal", "-shm", ".lock", "-wal-shm"):
     info = os.stat(sys.argv[1] + suffix)
     store[suffix] = [info.st_dev, info.st_ino]
 say(
@@ -1335,7 +1356,7 @@ def test_exec_children_inherit_no_store_descriptor(tmp_path: Path, home: Path) -
         assert child.wait() == 0
     inherited = {(dev, ino) for _, dev, ino in listed["inherited"]}
     store = {tuple(identity) for identity in listed["store"].values()}
-    assert len(store) == 4 and not inherited & store
+    assert len(store) == 5 and not inherited & store
     assert listed["inheritable"] is False
 
 
@@ -1711,6 +1732,7 @@ def test_database_swapped_before_connect_is_never_written(
     assert target.read_bytes() == original
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "store.sqlite",
+        "store.sqlite-wal-shm",
         "store.sqlite.lock",
     ]
 
@@ -1773,7 +1795,9 @@ def test_an_owned_database_moved_in_after_the_lock_is_refused_unread(
     assert_rows_after_close(owned, ["first", "second"])
 
 
-@pytest.mark.parametrize("moment", ["gate", "under-lock", "normalize", "lock-file"])
+@pytest.mark.parametrize(
+    "moment", ["gate", "under-lock", "normalize", "lock-file", "guard-file"]
+)
 def test_an_owned_database_renamed_under_a_name_being_opened_keeps_its_locks(
     tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch, moment: str
 ) -> None:
@@ -1788,11 +1812,17 @@ def test_an_owned_database_renamed_under_a_name_being_opened_keeps_its_locks(
     make_store(other, "other")
     if moment == "normalize":
         other.chmod(0o644)  # so the owner-only normalization opens it
-    name = other.name + (".lock" if moment == "lock-file" else "")
+    name = other.name + {"lock-file": ".lock", "guard-file": "-wal-shm"}.get(moment, "")
     racing = tmp_path / name
     # The gate, the re-check under the lock and the normalization open the
     # database in that order; the lock file is opened once.
-    wanted = {"gate": 1, "under-lock": 2, "normalize": 3, "lock-file": 1}[moment]
+    wanted = {
+        "gate": 1,
+        "under-lock": 2,
+        "normalize": 3,
+        "lock-file": 1,
+        "guard-file": 1,
+    }[moment]
     calls = 0
     real_open = os.open
 
@@ -1977,3 +2007,87 @@ def test_a_failed_create_keeps_a_replacement_that_arrives_during_cleanup(
     assert target.read_bytes() == foreign_bytes
     notes = getattr(caught.value, "__notes__", [])
     assert any("changed while open" in note for note in notes), notes
+
+
+def test_legacy_store_names_and_unrecognized_guard_contents(tmp_path: Path) -> None:
+    path = tmp_path / "run.sqlite"
+    neighbor = tmp_path / "run.sqlite.guard"
+    make_store(path, "first")
+    make_store(neighbor, "second")
+    guard = sidecar(path, ownership.GUARD_SUFFIX)
+    guard.unlink()  # Layout of a closed pre-guard store
+    assert_rows_after_close(path, ["first"])
+    assert_rows_after_close(neighbor, ["second"])
+    header = guard.read_bytes()
+    guard.write_bytes(header[:3])  # death during first-time initialization
+    assert_rows_after_close(path, ["first"])
+    assert guard.read_bytes() == header
+    guard.write_bytes(b"other contents")
+    guard.chmod(0o644)
+    with pytest.raises(UnsupportedStoragePath, match="Unrecognized"):
+        open_owned_database(str(path), mode="open")
+    assert guard.read_bytes() == b"other contents" and mode(guard) == 0o644
+
+
+def test_guard_close_error_still_releases_owner_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "run.sqlite"
+    owner = ownership.acquire_path(str(path), "create")
+    guard_fd = owner._held.guard_fd
+    real_close = os.close
+
+    def close(fd: int) -> None:
+        real_close(fd)
+        if fd == guard_fd:
+            raise OSError("injected guard close error")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "close", close)
+        with pytest.raises(OSError, match="injected"):
+            owner.close()
+    ownership.acquire_path(str(path), "open").close()
+
+
+def test_guard_lists_successive_launches_and_discards_failed_reservations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipy_harness.native.tools.base import make_tool_request_id
+
+    target = str(tmp_path / "store.sqlite")
+    owner = ownership.acquire_path(target, "create")
+    held = os.dup(owner._held.guard_fd)
+    first, second, failed = (make_tool_request_id() for _ in range(3))
+
+    def launch(fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
+        return subprocess.Popen([sys.executable, "-I", "-c", "pass"], pass_fds=fds)
+
+    def unavailable(fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
+        raise OSError("spawn failed")
+
+    try:
+        one = owner.bash_invocation()
+        assert one.spawn(first, launch).wait(timeout=15) == 0
+        one.completed()
+        with pytest.raises(OSError, match="spawn failed"):
+            owner.bash_invocation().spawn(failed, unavailable)
+
+        write = os.pwrite
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                os, "pwrite", lambda fd, data, offset: write(fd, data[:2], offset)
+            )
+            with pytest.raises(OSError, match="Incomplete bash launch record"):
+                owner.bash_invocation().spawn(failed, launch)
+
+        assert owner.bash_invocation().spawn(second, launch).wait(timeout=15) == 0
+        owner.close()
+        with pytest.raises(ownership.StoreGuardHeld) as busy:
+            ownership.acquire_path(target, "open")
+        assert first in str(busy.value) and second in str(busy.value)
+        assert failed not in str(busy.value) and "unknown" not in str(busy.value)
+        assert "completed call" in str(busy.value) and "orphaned" in str(busy.value)
+    finally:
+        owner.close()
+        os.close(held)
+    ownership.acquire_path(target, "open").close()

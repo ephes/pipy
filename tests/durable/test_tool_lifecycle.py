@@ -29,8 +29,8 @@ from pipy_harness.native.durable.ownership import StorageOwnershipError
 source=Path(sqlite.__file__)
 try:
     store=open_sqlite_storage(sys.argv[1],mode='open')
-except StorageOwnershipError:
-    say('refused',source=str(source),sha256=hashlib.sha256(source.read_bytes()).hexdigest())
+except StorageOwnershipError as error:
+    say('refused',diagnostic=str(error),source=str(source),sha256=hashlib.sha256(source.read_bytes()).hexdigest())
 else:
     store.close()
     say('opened',source=str(source),sha256=hashlib.sha256(source.read_bytes()).hexdigest())
@@ -49,6 +49,7 @@ def independent_opener(path, root, stage, expected, *, invoke_held=False):
             "process": child.evidence(),
         }
     (root / ("opener-" + stage + ".json")).write_text(json.dumps(value, indent=2))
+    return observed
 
 
 @pytest.mark.parametrize("cooperative", [False, True])

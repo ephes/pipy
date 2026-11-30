@@ -5,8 +5,10 @@ One canonical database path has one owner process from opening through closing
 ``<database>.lock`` sidecar. The lock is not taken on the database file itself:
 on macOS a ``flock`` there makes SQLite's own ``fcntl`` locking report
 "database is locked". Lock contents are diagnostics only and never decide
-ownership; a crashed owner's lock is released by the kernel, and nothing is
-ever stolen by age.
+ownership. A second persistent flock on ``<database>-wal-shm`` is passed only
+to durable bash. A new owner needs both locks, even after a host crash or a
+clean close with a surviving background job. Both names must stay in place
+for as long as any copy is held. Nothing is stolen by age.
 
 Aliases meet the same lock: the parent directory is resolved with ``realpath``
 and the file name kept, so symlinked or relative directories and ``..`` reach
@@ -89,10 +91,12 @@ import stat
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from .bash_guard import BashInvocation, begin_epoch, candidates, guard_message
 from .storage import StorageClosedError
 
 OpenMode = Literal["create", "open"]
@@ -102,13 +106,16 @@ OpenMode = Literal["create", "open"]
 ExistingCheck = Callable[[int, str, int], None]
 
 LOCK_SUFFIX = ".lock"
+# Both suffixes were already reserved by DE03. Neither an old database
+# nor a sidecar of a valid database can occupy this name, even at NAME_MAX.
+GUARD_SUFFIX = "-wal-shm"
 SIDECARS = ("-wal", "-shm", "-journal")
 FILE_MODE = 0o600
 DIRECTORY_MODE = 0o700
 
 # Longest sidecar suffix; NAME_MAX is 255 bytes on the supported filesystems.
 _NAME_MAX = 255
-_LONGEST_SUFFIX = max(len(suffix) for suffix in (LOCK_SUFFIX, *SIDECARS))
+_LONGEST_SUFFIX = max(len(suffix) for suffix in (LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS))
 _DIAGNOSTIC_LIMIT = 4096
 # A variable, not a literal sys.platform check, so both branches type-check.
 _PLATFORM = sys.platform
@@ -154,6 +161,13 @@ class StorageOwnershipError(RuntimeError):
     """Another owner holds the path: another process, or this one via any alias."""
 
 
+class StoreGuardHeld(StorageOwnershipError):
+    """The owner lock is available but a copy of the bash guard survives."""
+
+    def __init__(self, fd: int) -> None:
+        super().__init__(guard_message(candidates(fd)))
+
+
 class StorageForkedError(RuntimeError):
     """An owner inherited through fork() cannot be used in the child."""
 
@@ -192,6 +206,7 @@ class _Held:
 
     key: tuple[int, int]
     fd: int
+    guard_fd: int
     pid: int
     # The owned database inode, claimed before this owner connects.
     database: tuple[int, int] | None = None
@@ -242,7 +257,7 @@ def admit_request(path: object, mode: object) -> StoreRequest:
     head, name = os.path.split(path)
     if name in ("", ".", ".."):
         raise StoragePathError("A durable store path must end in a database file name")
-    if name.lower().endswith((LOCK_SUFFIX, *SIDECARS)):
+    if name.lower().endswith((LOCK_SUFFIX, GUARD_SUFFIX, *SIDECARS)):
         # Never open another store's lock or SQLite sidecar as a database.
         raise StoragePathError(
             "A database file name cannot end in a lock or SQLite sidecar suffix"
@@ -431,9 +446,11 @@ def _precheck(plan: _Plan, mode: OpenMode) -> None:
                 )
     else:
         _precheck_existing(path)
-    lock = _lstat(path.lock)
-    if lock is not None:
-        _refuse_unusable(lock, f"lock file {path.lock!r}")
+    for suffix in (LOCK_SUFFIX, GUARD_SUFFIX):
+        name = path.sidecar(suffix)
+        lock = _lstat(name)
+        if lock is not None:
+            _refuse_unusable(lock, f"lock file {name!r}")
 
 
 # Filesystem classification ----------------------------------------------------
@@ -706,62 +723,99 @@ def _after_lock() -> None:
     """Test seam between taking the flock and re-checking the lock file name."""
 
 
-def _lock(dir_fd: int, path: StoragePath) -> _Held:
-    name = path.name + LOCK_SUFFIX
-    label = f"lock file {path.lock!r}"
-    # Under the registry lock, which is also held across fork(), no lock
-    # descriptor exists in this process without its registry record.
-    with _REGISTRY_LOCK:
-        try:
-            fd = os.open(
-                name,
-                os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
-                FILE_MODE,
-                dir_fd=dir_fd,
+def _flock(fd: int, path: StoragePath, suffix: str, label: str) -> None:
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        if suffix == GUARD_SUFFIX:
+            raise StoreGuardHeld(fd) from None
+        raise StorageOwnershipError(
+            f"The durable store {path.database!r} is owned by another process"
+            + _holder(fd)
+        ) from None
+    except OSError as error:
+        raise UnsupportedStoragePath(
+            f"The filesystem refuses an exclusive lock on the {label}"
+        ) from error
+
+
+def _lock_file(
+    dir_fd: int,
+    path: StoragePath,
+    suffix: str,
+    database: tuple[int, int] | None,
+) -> tuple[int, tuple[int, int]]:
+    """Open, identify and lock one sidecar while holding the fork/registry lock."""
+    name = path.name + suffix
+    label = f"lock file {path.sidecar(suffix)!r}"
+    try:
+        fd = os.open(
+            name,
+            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
+            FILE_MODE,
+            dir_fd=dir_fd,
+        )
+    except OSError as error:
+        if error.errno in (errno.ELOOP, errno.EACCES):
+            raise UnsupportedStoragePath(f"Cannot open the {label}") from error
+        raise
+    info = os.fstat(fd)
+    _park_if_claimed(fd, info, None, label)
+    try:
+        if suffix == GUARD_SUFFIX and fd < 3:
+            # Popen redirects all three standard streams in the model shell.
+            extra = fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 3)
+            os.close(fd)
+            fd = extra
+        # For the new sidecar, preserve an unrelated file's mode as well as
+        # its bytes. Normalize only after recognizing it under its flock.
+        if suffix == GUARD_SUFFIX:
+            _refuse_unusable(info, label, by_name=False)
+        else:
+            _private_fd(fd, label)
+        key = (info.st_dev, info.st_ino)
+        if _owned_here(key, database):
+            raise StorageOwnershipError(
+                f"The durable store {path.database!r} is already open in this process"
             )
-        except OSError as error:
-            if error.errno in (errno.ELOOP, errno.EACCES):
-                raise UnsupportedStoragePath(f"Cannot open the {label}") from error
-            raise
-        # Identified first, like every store descriptor: a rename may have put
-        # another owner's database under the lock name.
-        _park_if_claimed(fd, os.fstat(fd), None, label)
-        try:
-            info = _private_fd(fd, label)
-            key = (info.st_dev, info.st_ino)
-            database = _lstat(path.name, dir_fd)
-            database_key = (
-                None if database is None else (database.st_dev, database.st_ino)
-            )
-            if _owned_here(key, database_key):
-                raise StorageOwnershipError(
-                    f"The durable store {path.database!r} is already open in this process"
-                )
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise StorageOwnershipError(
-                    f"The durable store {path.database!r} is owned by another process"
-                    + _holder(fd)
-                ) from None
-            except OSError as error:
-                raise UnsupportedStoragePath(
-                    f"The filesystem refuses an exclusive lock on the {label}"
-                ) from error
+        _flock(fd, path, suffix, label)
+        if suffix == LOCK_SUFFIX:
             _after_lock()
-            current = _lstat(name, dir_fd)
-            if current is None or (current.st_dev, current.st_ino) != key:
-                raise StorageOwnershipError(
-                    f"The {label} was replaced while it was being locked"
-                )
+        current = _lstat(name, dir_fd)
+        if current is None or (current.st_dev, current.st_ino) != key:
+            raise StorageOwnershipError(
+                f"The {label} was replaced while it was being locked"
+            )
+        return fd, key
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _lock(dir_fd: int, path: StoragePath) -> _Held:
+    # No fork child can inherit a half-registered lock pair.
+    with _REGISTRY_LOCK:
+        database = _lstat(path.name, dir_fd)
+        database_key = None if database is None else (database.st_dev, database.st_ino)
+        fd, key = _lock_file(dir_fd, path, LOCK_SUFFIX, database_key)
+        try:
+            guard_fd, _ = _lock_file(dir_fd, path, GUARD_SUFFIX, database_key)
             try:
-                os.ftruncate(fd, 0)
-                os.pwrite(fd, _diagnostic(), 0)
-            except OSError:
-                pass  # Diagnostic only: the held flock alone is the ownership.
-            held = _Held(key, fd, os.getpid(), database_key)
-            _REGISTRY[key] = held
-            return held
+                # The previous epoch has no remaining guard holder.
+                if not begin_epoch(guard_fd):
+                    raise UnsupportedStoragePath("Unrecognized durable bash guard file")
+                _private_fd(guard_fd, "bash guard file")
+                try:
+                    os.ftruncate(fd, 0)
+                    os.pwrite(fd, _diagnostic(), 0)
+                except OSError:
+                    pass  # Only the locks decide ownership.
+                held = _Held(key, fd, guard_fd, os.getpid(), database_key)
+                _REGISTRY[key] = held
+                return held
+            except BaseException:
+                os.close(guard_fd)
+                raise
         except BaseException:
             os.close(fd)
             raise
@@ -773,15 +827,24 @@ def _unlock(held: _Held) -> None:
     with _REGISTRY_LOCK:
         if _REGISTRY.get(held.key) is held:
             del _REGISTRY[held.key]
+        # Never LOCK_UN the guard: descendant copies share its flock.
         try:
-            # LOCK_UN releases even if a stray inherited copy of this open file
-            # description survives in a child that skipped the fork hooks.
-            fcntl.flock(held.fd, fcntl.LOCK_UN)
+            os.close(held.guard_fd)
         finally:
-            os.close(held.fd)
-            # Still under the registry lock, so nobody claims and connects first.
-            while held.parked:
-                os.close(held.parked.pop())
+            _release_owner_lock(held)
+
+
+def _release_owner_lock(held: _Held) -> None:
+    """Always finish DE03 cleanup under the registry lock."""
+    try:
+        # LOCK_UN releases even if a stray inherited copy of this open file
+        # description survives in a child that skipped the fork hooks.
+        fcntl.flock(held.fd, fcntl.LOCK_UN)
+    finally:
+        os.close(held.fd)
+        # Still under the registry lock, so nobody claims and connects first.
+        while held.parked:
+            os.close(held.parked.pop())
 
 
 def _normalize(
@@ -943,6 +1006,21 @@ class PathOwner:
             if self._closed:
                 raise StorageClosedError("The durable store owner is closed")
 
+    def bash_invocation(self) -> BashInvocation:
+        return BashInvocation(self._borrow_guard)
+
+    @contextmanager
+    def _borrow_guard(self) -> Iterator[int]:
+        """Keep the guard FD valid through Popen, including concurrent close."""
+        if self.forked:
+            raise StorageForkedError(
+                "A durable store owner cannot be used after fork()"
+            )
+        with self._lock:
+            if self._closed:
+                raise StorageClosedError("The durable store owner is closed")
+            yield self._held.guard_fd
+
     def pin_in_forked_children(self, value: object) -> None:
         """Keep ``value`` from ever being finalized in a forked child."""
 
@@ -1082,7 +1160,7 @@ def _fork_child() -> None:
         _pin_forever(held.pinned)
         # Closing (never LOCK_UN) these copies leaves the parent's locks held:
         # flock belongs to the shared description, record locks to the parent.
-        for fd in (held.fd, *held.parked):
+        for fd in (held.fd, held.guard_fd, *held.parked):
             try:
                 os.close(fd)
             except OSError:

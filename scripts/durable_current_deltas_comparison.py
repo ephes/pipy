@@ -78,9 +78,11 @@ CLOSURE = {
         "sqlite_schema",
         "sqlite_connection",
         "ownership",
+        "bash_guard",
     )
 } | {
     "src/pipy_harness/native/agent/json_values.py",
+    "src/pipy_harness/native/agent/identity.py",
     "scripts/durable_current_deltas_comparison.py",
     "scripts/durable_delta_ops_comparison.py",
     "scripts/durable_pi_comparison.py",

@@ -1,6 +1,7 @@
 """Public async factory hard-kill/reopen with independent fake effect ledger."""
 
 import asyncio
+import ctypes
 import json
 import os
 import select
@@ -9,21 +10,26 @@ import signal
 import sqlite3
 import sys
 import threading
+import time
 from contextlib import closing, contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
+from time import time_ns
 
 import pytest
+from cli_process_support import run_cli
 from generation_support import Wire
 from sqlite_child_support import Child
 from test_product_session import profile
 from test_tool_lifecycle import independent_opener
 
-from pipy_harness.native.durable import sqlite
+from pipy_harness.native.durable import bash_guard, sqlite
 from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.tool_output_values import INTERRUPTED_TEXT
 from pipy_harness.native.durable.tool_values import receipt
 from pipy_harness.native.tools import bash
 from pipy_harness.sdk import (
+    DurableProductError,
     create_durable_product_session,
     open_durable_product_session,
 )
@@ -251,13 +257,31 @@ def test_public_hard_kill_exact_reopen_finishes_without_forged_effects(tmp_path,
 # EOF on the other pipe proves this invocation's writer closed, independently
 # of PID reuse or an OS-specific zombie reaping delay.
 _EFFECT_CHILD = """
-import json, os, select
+import json, os, select, sys
+mode, shell = sys.argv[1], int(sys.argv[2])
+if mode == 'wait':
+    assert shell == os.getppid()
+if mode.startswith('detached'):
+    os.setsid()
+if mode == 'detached-drop':
+    guard = os.stat('product.sqlite-wal-shm')
+    matches = []
+    for name in os.listdir('/dev/fd'):
+        fd = int(name)
+        try:
+            info = os.fstat(fd)
+        except OSError:
+            continue
+        if os.path.samestat(guard, info):
+            matches.append(fd)
+    assert len(matches) == 1
+    os.close(matches[0])
 def nonblocking(path, flags):
     return os.open(path, flags | os.O_NONBLOCK)
 with open('starts', 'ab') as starts:
     starts.write(b'x')
 with open('effect-gate', 'rb', buffering=0, opener=nonblocking) as gate, open('ready', 'wb', buffering=0, opener=nonblocking) as ready:
-    ready.write(json.dumps([os.getpid(), os.getppid(), os.getpgrp()]).encode())
+    ready.write(json.dumps([os.getpid(), shell, os.getpgrp()]).encode())
     if select.select([gate], [], [], 45)[0] and gate.read(1) == b'x':
         with open('marker', 'ab') as marker:
             marker.write(b'x')
@@ -265,6 +289,10 @@ with open('effect-gate', 'rb', buffering=0, opener=nonblocking) as gate, open('r
 
 
 class _BashWire(Wire):
+    def __init__(self, mode):
+        super().__init__()
+        self.mode = mode
+
     def post_json(self, url, **kwargs):
         self.tool_calls = (
             ()
@@ -273,9 +301,9 @@ class _BashWire(Wire):
         )
         response = super().post_json(url, **kwargs)
         if self.tool_calls:
-            command = (
-                shlex.join([sys.executable, "-I", "-c", _EFFECT_CHILD]) + " & wait"
-            )
+            command = shlex.join([sys.executable, "-I", "-c", _EFFECT_CHILD, self.mode])
+            command += ' "$$"'
+            command += " & wait" if self.mode == "wait" else " >/dev/null 2>&1 &"
             function = response.body["choices"][0]["message"]["tool_calls"][0][
                 "function"
             ]
@@ -304,11 +332,74 @@ def _pipe_read(pipe):
     return os.read(pipe.fileno(), 4096)
 
 
-async def _bash_product(root, *, reopen=False):
+async def _bash_product(root, *, reopen=False, mode="wait"):
     factory = open_durable_product_session if reopen else create_durable_product_session
     return await factory(
-        root / "product.sqlite", workspace=root, profile=profile(root, _BashWire())
+        root / "product.sqlite", workspace=root, profile=profile(root, _BashWire(mode))
     )
+
+
+async def _reopen_after_guard(root):
+    # EOF on the writer's ready pipe can precede its last close (or shell exit).
+    async with asyncio.timeout(15):
+        while True:
+            try:
+                return await _bash_product(root, reopen=True)
+            except DurableProductError as error:
+                if error.code != "store_guard_held":
+                    raise
+            await asyncio.sleep(0.01)
+
+
+def _kernel_start_clock():
+    if sys.platform == "darwin":
+        ticks = ctypes.CDLL(None).mach_absolute_time
+        ticks.restype = ctypes.c_uint64
+        return ticks()
+    return int(time.clock_gettime(time.CLOCK_BOOTTIME) * os.sysconf("SC_CLK_TCK"))
+
+
+def _witness_launch(patch, report):
+    # Observe the inputs to the launch record and independently query the actual
+    # shell before _stream_output can reap it (even for a fast background call).
+    ns = time_ns()
+    patch.setattr(bash_guard, "time_ns", lambda: ns)
+    launch = bash._launch_shell
+
+    def observed(shell, command, cwd, invocation, guard):
+        before = _kernel_start_clock()
+        proc = launch(shell, command, cwd, invocation, guard)
+        start = bash_guard._process_start(proc.pid)
+        assert before <= start <= _kernel_start_clock()
+        date = datetime.fromtimestamp(ns // 10**9, timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%S"
+        )
+        report(
+            dict(
+                invocation=invocation,
+                launched=f"{date}.{ns % 10**9:09d}Z",
+                shell_pid=proc.pid,
+                pgid=os.getpgid(proc.pid),
+                shell_start=start,
+            )
+        )
+        return proc
+
+    patch.setattr(bash, "_launch_shell", observed)
+
+
+def _assert_guard_diagnostic(message, launch, *, completed):
+    assert "store guard is held" in message
+    assert "records may be stale" in message
+    assert "independently verify" in message and "retry" in message
+    state = (
+        "completed call. A background job may still be running"
+        if completed
+        else "no recorded completion. The call may have been orphaned by host death"
+    )
+    assert state in message
+    for field in ("invocation", "launched", "shell_pid", "pgid", "shell_start"):
+        assert f"{field}={launch[field]}" in message
 
 
 @pytest.mark.parametrize("stream_fault", [False, True], ids=["close", "read-error"])
@@ -366,6 +457,8 @@ def test_close_joins_bash_group_before_releasing_store(
             events.append("storage-held")
             release.set()
             await close
+            async with await _reopen_after_guard(tmp_path):
+                pass
             await asyncio.to_thread(
                 independent_opener,
                 tmp_path / "product.sqlite",
@@ -406,31 +499,43 @@ def test_close_joins_bash_group_before_releasing_store(
         asyncio.run(asyncio.wait_for(scenario(*pipes), 45))
 
 
-def test_host_death_leaves_live_bash_effect_and_uncertain_receipt(tmp_path):
-    program = """
+_BASH_HOST = """
 import asyncio
 from pathlib import Path
-from test_product_process import _bash_product
+import pytest
+from test_product_process import _bash_product, _witness_launch
 async def main():
-    product = await _bash_product(Path(sys.argv[1]))
+    _witness_launch(pytest.MonkeyPatch(), lambda fields: say("launch", **fields))
+    product = await _bash_product(Path(sys.argv[1]), mode=sys.argv[2])
     await product.submit("input")
-    await product.resume()
+    result = await product.resume()
+    assert result.status == "terminal"
+    say("call-completed")
+    assert command() == "exit"
 asyncio.run(main())
 """
+
+
+def test_host_death_leaves_live_bash_effect_and_uncertain_receipt(tmp_path):
     with _effect_pipes(tmp_path) as (ready, effect):
-        with Child(program, str(tmp_path), home=tmp_path) as host:
+        with Child(_BASH_HOST, str(tmp_path), "wait", home=tmp_path) as host:
             grandchild, shell, group = json.loads(_pipe_read(ready))
             assert shell == group and grandchild != shell and group != host.group
+            launch = host.expect("launch", timeout=15)
+            assert launch["shell_pid"] == launch["pgid"] == shell
             host.kill_child_only()
             assert host.wait() == -signal.SIGKILL
-        independent_opener(tmp_path / "product.sqlite", tmp_path, "host-dead", "opened")
+        busy = independent_opener(
+            tmp_path / "product.sqlite", tmp_path, "host-dead", "refused"
+        )
+        _assert_guard_diagnostic(busy["diagnostic"], launch, completed=False)
         assert not (tmp_path / "marker").exists()
         assert effect.write(b"x") == 1
         assert _pipe_read(ready) == b""
         assert (tmp_path / "marker").read_bytes() == b"x"
 
     async def recover():
-        async with await _bash_product(tmp_path, reopen=True) as product:
+        async with await _reopen_after_guard(tmp_path) as product:
             result = await product.resume()
             messages = [row.decode() for row in result.completed.messages]
             assert result.status == "terminal"
@@ -439,16 +544,9 @@ asyncio.run(main())
             return result.completed.messages
 
     first = asyncio.run(recover())
+    saved = _one_bash_receipt(tmp_path)
     assert asyncio.run(recover()) == first
-    with closing(sqlite3.connect(tmp_path / "product.sqlite")) as db:
-        entries = (
-            sqlite._decode(row[0]) for row in db.execute("SELECT record FROM entries")
-        )
-        (saved,) = (
-            entry["data"]["nativeToolReceipt"]
-            for entry in entries
-            if "nativeToolReceipt" in (entry.get("data") or {})
-        )
+    assert _one_bash_receipt(tmp_path) == saved
     receipt(saved)
     assert saved["nativeToolOutput"]["ending"] == "interrupted"
     (tmp_path / "bash-crash.json").write_text(
@@ -458,7 +556,7 @@ asyncio.run(main())
                 "shell": shell,
                 "grandchild": grandchild,
                 "pgid": group,
-                "lease_reacquired_before_effect": True,
+                "guard_refusal_before_effect": busy["diagnostic"],
                 "marker": (tmp_path / "marker").read_text(),
                 "starts": (tmp_path / "starts").read_text(),
                 "recovery": saved["nativeToolOutput"]["recovery"],
@@ -469,3 +567,106 @@ asyncio.run(main())
     assert (
         (tmp_path / "starts").read_bytes() == (tmp_path / "marker").read_bytes() == b"x"
     )
+
+
+def _one_bash_receipt(tmp_path):
+    with closing(sqlite3.connect(tmp_path / "product.sqlite")) as db:
+        entries = (
+            sqlite._decode(row[0]) for row in db.execute("SELECT record FROM entries")
+        )
+        (saved,) = (
+            entry["data"]["nativeToolReceipt"]
+            for entry in entries
+            if "nativeToolReceipt" in (entry.get("data") or {})
+        )
+    return saved
+
+
+@pytest.mark.parametrize("mode", ["detached-hold", "detached-drop"])
+def test_detached_bash_writer_after_shell_exit_and_host_death(tmp_path, mode):
+    with _effect_pipes(tmp_path) as (ready, effect):
+        with Child(_BASH_HOST, str(tmp_path), mode, home=tmp_path) as host:
+            writer, shell, group = json.loads(_pipe_read(ready))
+            assert writer == group and group != shell and group != host.group
+            launch = host.expect("launch", timeout=15)
+            assert launch["shell_pid"] == launch["pgid"] == shell
+            host.expect(
+                "call-completed", timeout=15
+            )  # bash waited for and reaped the shell
+            host.kill_child_only()
+            assert host.wait() == -signal.SIGKILL
+        expected = "refused" if mode == "detached-hold" else "opened"
+        observed = independent_opener(
+            tmp_path / "product.sqlite", tmp_path, mode, expected
+        )
+        if expected == "refused":
+            _assert_guard_diagnostic(observed["diagnostic"], launch, completed=True)
+        assert not (tmp_path / "marker").exists()
+        assert effect.write(b"x") == 1
+        assert _pipe_read(ready) == b""
+        assert (tmp_path / "marker").read_bytes() == b"x"
+        asyncio.run(_reopen_then_close(tmp_path))
+
+
+async def _reopen_then_close(root):
+    async with await _reopen_after_guard(root):
+        pass
+
+
+def test_completed_bash_background_job_holds_guard_after_clean_close(
+    tmp_path, monkeypatch
+):
+    launch = {}
+    _witness_launch(monkeypatch, launch.update)
+
+    async def scenario(ready, effect):
+        async with await _bash_product(tmp_path, mode="background") as product:
+            await product.submit("input")
+            result = await asyncio.wait_for(product.resume(), 15)
+            assert result.status == "terminal"
+            assert not result.completed.messages[2].decode().is_error
+            writer, shell, group = json.loads(
+                await asyncio.to_thread(_pipe_read, ready)
+            )
+            assert writer != shell == group
+        with pytest.raises(DurableProductError) as busy:
+            async with await _bash_product(tmp_path, reopen=True):
+                pass
+        assert busy.value.code == "store_guard_held"
+        assert launch["shell_pid"] == launch["pgid"] == shell
+        _assert_guard_diagnostic(str(busy.value), launch, completed=True)
+        cli = await asyncio.to_thread(
+            run_cli,
+            tmp_path / "cli",
+            "guard-held",
+            ["inspect", "--store", str(tmp_path / "product.sqlite")],
+        )
+        assert cli.returncode == 1 and not cli.stdout
+        _assert_guard_diagnostic(cli.stderr.decode(), launch, completed=True)
+        assert effect.write(b"x") == 1
+        assert await asyncio.to_thread(_pipe_read, ready) == b""
+        await _reopen_then_close(tmp_path)
+        assert (tmp_path / "marker").read_bytes() == b"x"
+
+    with _effect_pipes(tmp_path) as pipes:
+        asyncio.run(scenario(*pipes))
+
+
+def test_bash_reopen_immediately_after_live_close(tmp_path):
+    async def scenario(ready):
+        async with await _bash_product(tmp_path) as product:
+            await product.submit("input")
+            run = asyncio.create_task(product.resume())
+            writer, shell, group = json.loads(
+                await asyncio.to_thread(_pipe_read, ready)
+            )
+            assert writer != shell == group
+        try:
+            await _reopen_then_close(tmp_path)
+            assert await asyncio.to_thread(_pipe_read, ready) == b""
+            assert not (tmp_path / "marker").exists()
+        finally:
+            await asyncio.gather(run, return_exceptions=True)
+
+    with _effect_pipes(tmp_path) as (ready, _effect):
+        asyncio.run(asyncio.wait_for(scenario(ready), 45))

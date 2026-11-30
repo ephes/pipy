@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
 import threading
 import uuid
 from collections.abc import Callable, Mapping
@@ -777,6 +778,18 @@ class NestedToolCalls(Protocol):
         ...
 
 
+class BashLaunchGuard(Protocol):
+    """Invocation-scoped hooks for the durable shell's inherited guard."""
+
+    def spawn(
+        self,
+        invocation: str,
+        launch: Callable[[tuple[int, ...]], subprocess.Popen[bytes]],
+    ) -> subprocess.Popen[bytes]: ...
+
+    def completed(self) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ToolContext:
     """Environment passed to one tool invocation.
@@ -813,6 +826,11 @@ class ToolContext:
     nested_tools: NestedToolCalls | None = field(default=None)
     # The executor's reporter for this invocation (P16); None outside one.
     progress: ToolProgressPort | None = field(default=None, kw_only=True, repr=False)
+
+    # Only the SQLite-backed model bash invocation borrows a store guard.
+    _bash_guard: BashLaunchGuard | None = field(
+        default=None, kw_only=True, repr=False, compare=False
+    )
 
     def retained_output(self) -> RetainedOutputSnapshot:
         """The retained window of this call's live output so far (Pi

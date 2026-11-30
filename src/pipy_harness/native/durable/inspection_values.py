@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from .codec import OwnedJson
 from .records import safe_integer
 from .storage import Cursor
 from .task_values import identity
 from .tasks import Task, capture
+
+if TYPE_CHECKING:
+    from .ownership import StoreGuardHeld
 
 Tree = dict[str, Any]
 STATUSES = {"pending", "running", "waiting", "sleeping", "completing", "terminal"}
@@ -45,18 +48,31 @@ ERRORS = {
     "unavailable",
     "invalid_request",
     "busy",
+    "store_guard_held",
     "missing_store",
     "unsupported_store_version",
     "invalid_store",
 }
 
 
+def _refusal_detail(code: str, guard: StoreGuardHeld | None) -> str:
+    if guard is not None and code == "store_guard_held":
+        from .ownership import StoreGuardHeld
+
+        if type(guard) is StoreGuardHeld:
+            return f"{code}. {guard}"
+    return code
+
+
 class InspectionError(ValueError):
-    def __init__(self, code: str = "unavailable") -> None:
+    def __init__(
+        self, code: str = "unavailable", *, guard: StoreGuardHeld | None = None
+    ) -> None:
         if type(code) is not str or code not in ERRORS:
             code = "unavailable"
         self.code = code
-        super().__init__("Durable inspection unavailable: " + code)
+        self.detail = _refusal_detail(self.code, guard)
+        super().__init__("Durable inspection unavailable: " + self.detail)
 
 
 @dataclass(frozen=True, slots=True)

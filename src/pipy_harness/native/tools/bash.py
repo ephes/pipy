@@ -69,6 +69,7 @@ from pipy_harness.native.agent.content import (
 )
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.tools.base import (
+    BashLaunchGuard,
     ToolContext,
     ToolDefinition,
     ToolExecutionResult,
@@ -190,14 +191,8 @@ class BashTool:
             )
         started = time.monotonic()
         try:
-            proc = subprocess.Popen(  # noqa: S603 - intentional real shell, Pi parity
-                [shell, "-c", command],
-                cwd=cwd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-                env=dict(os.environ),
+            proc = _launch_shell(
+                shell, command, cwd, request.tool_request_id, context._bash_guard
             )
         except OSError:
             return self._result(request, "bash: failed to start command", is_error=True)
@@ -293,6 +288,24 @@ class BashTool:
             details=details,
             structured_content=structured_content,
         )
+
+
+def _launch_shell(
+    shell: str, command: str, cwd: Path, invocation: str, guard: BashLaunchGuard | None
+) -> subprocess.Popen[bytes]:
+    def launch(pass_fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
+        return subprocess.Popen(  # noqa: S603 - intentional real shell, Pi parity
+            [shell, "-c", command],
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env=dict(os.environ),
+            pass_fds=pass_fds,
+        )
+
+    return launch(()) if guard is None else guard.spawn(invocation, launch)
 
 
 class _OutputStore(Protocol):

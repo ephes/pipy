@@ -540,7 +540,7 @@ def test_a_failed_migration_rolls_back_version_probe_table_and_data_then_retries
     assert integrity(target) == [("ok",)]
 
 
-def test_a_failed_first_migration_leaves_only_the_lock_and_create_retries(
+def test_a_failed_first_migration_leaves_only_the_locks_and_create_retries(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     target = tmp_path / "new" / "store.sqlite"
@@ -548,7 +548,10 @@ def test_a_failed_first_migration_leaves_only_the_lock_and_create_retries(
     monkeypatch.setattr(sqlite_schema, "MIGRATIONS", (broken,))
     with pytest.raises(sqlite3.OperationalError, match="syntax error"):
         open_owned_database(str(target), mode="create")
-    assert sorted(p.name for p in target.parent.iterdir()) == ["store.sqlite.lock"]
+    assert sorted(p.name for p in target.parent.iterdir()) == [
+        "store.sqlite-wal-shm",
+        "store.sqlite.lock",
+    ]
     monkeypatch.undo()
     make_store(target, "after")
     assert integrity(target) == [("ok",)]
@@ -616,6 +619,7 @@ def test_opening_a_current_store_writes_nothing(tmp_path: Path) -> None:
     assert digest(target) == before
     assert sorted(p.name for p in tmp_path.iterdir()) == [
         "store.sqlite",
+        "store.sqlite-wal-shm",
         "store.sqlite.lock",
     ]
 

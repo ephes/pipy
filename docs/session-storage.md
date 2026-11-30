@@ -881,7 +881,7 @@ while SQLite switches the new file to WAL can also leave a `-journal`; `open`
 refuses it as a rollback journal, and the same procedure applies.
 
 **Permissions.** Directories created for a store are `0700`. The database, its
-SQLite sidecars and the lock file are `0600` whatever the umask; SQLite gives
+SQLite sidecars and both lock files are `0600` whatever the umask; SQLite gives
 its sidecars the database's mode. An existing file with group or other bits is
 set to `0600` when it is a regular file owned by the user, readable and
 writable by it and with a single link. Symbolic links, hard links, other users'
@@ -899,6 +899,11 @@ lock is not taken on the database itself: on macOS that makes SQLite report
 because closing any descriptor of it would release the owner's SQLite locks;
 for the same reason, do not open an owned store with another SQLite connection
 from the owning process.
+
+Writable opens also require the persistent `<name>-wal-shm` guard, including
+the first open of a pre-guard store. A durable bash descendant can hold it
+after host death or clean close. Keep both lock files in place while any copy
+survives. [Guard lifetime and recovery](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 
 **Aliases.** The directory is resolved with `realpath`, so symbolic-link and
 relative directories and `..` reach the same lock. On case- or
@@ -927,13 +932,16 @@ invalid input, an `open` of a missing path and a store refused before its lock
 is taken have no filesystem effect. Pi durable 1.3.0 has no cross-process
 locking at all, so this remains strictly stronger than the reference.
 
-**Processes and fork.** Every descriptor is close-on-exec. A child forked from
-an owner closes its copy of the lock and cannot use the store. It also never
+**Processes and fork.** Store descriptors are close-on-exec in the host.
+The durable model-visible bash launch explicitly passes its guard to the shell.
+A child forked from an owner by Python closes both lock copies and cannot use
+the store. It also never
 closes the inherited SQLite connection, not even at interpreter exit: closing it
 after the owner's clean close would delete a later owner's write-ahead log by
 name and lose committed transactions. A child forked by native code that skips
 Python's fork hooks keeps a lock copy until it exits or executes another
-program; the owner's close still releases the lock. The record storage refuses
+program; the owner's close still releases the DE03 ownership lock. A surviving copy of
+the bash guard continues to block takeover. The record storage refuses
 a forked child the same way before it waits for anything: every call raises
 `StorageForkedError` and close returns at once, even when another thread of
 the parent was in the middle of a call at the moment of the fork.

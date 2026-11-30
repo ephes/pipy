@@ -2008,7 +2008,7 @@
       "end_line": 1069,
       "scope": "embedded JavaScript tool-result iteration",
       "kind": "manual_non_attribute_consumer",
-      "description": "Actual msg.details \u2192 appendNestedCalls consumer callsite; propagate/select new typed nested evidence.",
+      "description": "Actual msg.details → appendNestedCalls consumer callsite; propagate/select new typed nested evidence.",
       "source_sha256": "b10dbdf0f96b523a1ee6f9e4e49dc01f734f8a743364b5bd008488f04f98f49c",
       "excerpt_sha256": "49da2f8662a58f2b852af4ef2f4572cc4c7abddbd3180e277201ebdbbf9a661f",
       "expression": "        for (const call of calls) {\n          const rows = rendered(call.provider_correlation_id);\n          if (rows) appendRenderedTool(rows, call.provider_correlation_id);\n        }\n      }\n      else if (msg.role === \"tool\") {\n        // A result drawn ahead is shown in its call's box.\n        const id = msg.provider_correlation_id;\n        const rows = rendered(id);\n        const box = rows && \"resultHtmlExpanded\" in rows ? renderedBoxes.get(id) : undefined;\n        const target = box || append(\"Tool result\", msg.output_text || \"\", \"tool\");\n        appendNestedCalls(target, msg.details);\n        appendImages(msg.blocks);\n"
@@ -2177,12 +2177,12 @@
     },
     {
       "path": "src/pipy_harness/native/tools/base.py",
-      "current_sha256": "42e1fae79e8273ab090392cf2dacc96982374b6010a0578b52f61195464e5890",
+      "current_sha256": "54965d91e1b4c6a9b9612593354b7204a4afffd6956f654f37ff4b590132010f",
       "disposition": "Direct ToolExecutionResult owns normal values and applies a stdlib encoding predicate; extension forwarding retains its JSON text-copy policy. Nested/history DTOs copy values only; durable ingress retains exact binary64/plain JSON validation."
     },
     {
       "path": "src/pipy_harness/native/tools/bash.py",
-      "current_sha256": "6ce29629ec62cf814cee13f0d84d3f7a14a2dead8879a4a74e1eba010fc78b09",
+      "current_sha256": "549bb05be051cd9d6cd3b4a34de15b82af6b5de875029b44eeabdbb72f032732",
       "disposition": "Builtin explicit absence uses NO_TOOL_DETAILS; real mapping metadata remains mapping, including error/limited-result branches."
     },
     {

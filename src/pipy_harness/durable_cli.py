@@ -241,7 +241,7 @@ def _drive(
         sys.stderr.write(str(error) + "\n")
         return error.exit_code
     except (DurableProductError, InspectionError) as error:
-        sys.stderr.write("Durable command unavailable: " + error.code + "\n")
+        sys.stderr.write("Durable command unavailable: " + error.detail + "\n")
     except Exception:  # noqa: BLE001 - raw private provider/backend failures stay private
         sys.stderr.write("Durable command unavailable: unavailable\n")
     return 1

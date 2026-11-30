@@ -93,7 +93,7 @@ from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from threading import Condition, Lock
-from typing import Final, Literal, TypeVar, final
+from typing import TYPE_CHECKING, Final, Literal, TypeVar, final
 
 from .records import (
     ConversationId,
@@ -125,6 +125,9 @@ from .storage import (
     SubmissionQuery,
     TaskQuery,
 )
+
+if TYPE_CHECKING:
+    from .bash_guard import BashInvocation
 
 T = TypeVar("T")
 
@@ -358,6 +361,14 @@ class SessionLifecycle:
     def storage(self) -> GuardedStorage:
         """The Storage behind the guard; every component reads and writes through it."""
         return self._storage
+
+    def bash_invocation(self) -> BashInvocation | None:
+        """Borrow the SQLite owner's guard for one native shell launch."""
+        from .sqlite import SqliteStorage
+
+        if isinstance(self._backend, SqliteStorage):
+            return self._backend._database.owner.bash_invocation()
+        return None
 
     @property
     def failure(self) -> BaseException | None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.usage import AgentTokenPricing
 from pipy_harness.native.auth_store import ProviderAuthRequestConfig
@@ -16,7 +16,7 @@ from pipy_harness.native.provider_construction import ConstructionOptions
 
 from .completed_values import CompletedSnapshot
 from .generation import _capture_generation, _Generation, _generation_definition
-from .inspection_values import TaskInspection
+from .inspection_values import TaskInspection, _refusal_detail
 from .provider_checkpoint import FAMILIES
 from .provider_inputs import own_construction_inputs
 from .provider_settings import (
@@ -29,11 +29,16 @@ from .records import RecordError, safe_integer
 from .recovery_catalog import RecoveryCatalog
 from .tasks import Task
 
+if TYPE_CHECKING:
+    from .ownership import StoreGuardHeld
+
 
 class DurableProductError(ValueError):
     """Payload-free product refusal, independent of private transport failures."""
 
-    def __init__(self, code: str = "unavailable") -> None:
+    def __init__(
+        self, code: str = "unavailable", *, guard: StoreGuardHeld | None = None
+    ) -> None:
         allowed = {
             "unavailable",
             "closed",
@@ -49,6 +54,7 @@ class DurableProductError(ValueError):
             "successor_exists",
             "invalid_request",
             "busy",
+            "store_guard_held",
             "stale",
             "conflict",
             "not_supported",
@@ -56,7 +62,8 @@ class DurableProductError(ValueError):
             "retained_control",
         }
         self.code = code if type(code) is str and code in allowed else "unavailable"
-        super().__init__("Durable product unavailable: " + self.code)
+        self.detail = _refusal_detail(self.code, guard)
+        super().__init__("Durable product unavailable: " + self.detail)
 
 
 class UnsupportedDurableCapability(DurableProductError):

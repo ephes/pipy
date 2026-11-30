@@ -127,7 +127,13 @@ CLOSURE = (
     b.CLOSURE
     | {
         "src/pipy_harness/native/durable/" + p + ".py"
-        for p in ("sqlite", "sqlite_connection", "sqlite_schema", "ownership")
+        for p in (
+            "sqlite",
+            "sqlite_connection",
+            "sqlite_schema",
+            "ownership",
+            "bash_guard",
+        )
     }
     | {
         "tests/durable/" + p + ".py"
@@ -144,6 +150,7 @@ CLOSURE = (
         )
     }
     | {
+        "src/pipy_harness/native/agent/identity.py",
         "scripts/durable_sqlite_comparison.py",
         "scripts/durable_sqlite_workload.py",
         "scripts/durable_reference/cases/storage-sqlite.mts",
