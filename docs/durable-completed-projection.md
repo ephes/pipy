@@ -127,8 +127,10 @@ the caller. Explicit `stop()` gives `stopped`; a failing consumer gives
 Two reasons are native to this projection. `capture_error` covers an
 unreadable projection on a healthy Session, including unknown completion
 formats, newer document versions, unsupported parent/fork/head/edit context,
-foreign links and malformed correlations. `loop_closed` covers loss of the
-consumer loop or its task handoff. All end tags are payload-free. DE28 owns
+foreign links and malformed correlations. It also ends an acquisition that
+another unexpected error interrupts, such as an interrupt or a default executor
+that has already shut down. `loop_closed` covers loss of the consumer loop or
+its task handoff. All end tags are payload-free. DE28 owns
 the full P28 watch-end/event-stream API.
 
 ## Publication cost debt (DE27/28/41)

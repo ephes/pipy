@@ -10,7 +10,7 @@
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "a8ba0c21aa500f67ff78dc0e859672c566c4cdb78d1a05bd94dabc18f516f8fd",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
-    "docs/durable-completed-projection.md": "fa985baa5301a5d4c34c1057eeef470a8c7427b339c3785e1904616138844bd7",
+    "docs/durable-completed-projection.md": "ad50116ccf0b2854a8c2564302cbde67b29d01e64f575822608dbf25ecb79b03",
     "docs/durable-generation.md": "d96744c96c213e1283ff6a1e2e5594007477b8d221d28bd9e927ce9a9765087b",
     "docs/durable-reference.md": "a020263e611f533d0f3cf5edaed2d5ed62c963c0a88563bc24cefc202cc076d8",
     "docs/durable-restart-parking.md": "adc078f2e55771a2a5884541565daecd9164c28dbe49ede21ba3b809c916e8ac",

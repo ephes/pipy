@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "726df581fe0b7514315d691a1a87db49b9ec333db66bbb0674d1d10a2d944489"
+    "inspection": "f9e5c7a79f901df17aef2b94c16a35443b98772299e99290b5805846086f282a"
   },
   "closure": {
     "CHANGELOG.md": "b7361276b7a27734b13f60c376acfb0bbbe9461e66521f18e2cf971c7886beba",
@@ -11,7 +11,7 @@
     "docs/backlog.md": "a8ba0c21aa500f67ff78dc0e859672c566c4cdb78d1a05bd94dabc18f516f8fd",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
-    "docs/durable-completed-projection.md": "fa985baa5301a5d4c34c1057eeef470a8c7427b339c3785e1904616138844bd7",
+    "docs/durable-completed-projection.md": "ad50116ccf0b2854a8c2564302cbde67b29d01e64f575822608dbf25ecb79b03",
     "docs/durable-generation.md": "d96744c96c213e1283ff6a1e2e5594007477b8d221d28bd9e927ce9a9765087b",
     "docs/durable-inspection.md": "97393f120fc7830742d0274813fdc17062e1c95ff330140c0c0c244960852864",
     "docs/durable-product-session.md": "f4c40b2e38afcb350b79899eb1e49a559c76ea477665ecea077520f2955b7ba4",
