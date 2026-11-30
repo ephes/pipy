@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "ef70a7fb132dd295cbaae69426f45734d1522956dc1b923f195e018d4a5df619"
+    "headless": "d9ee7fe12bd87c37fad8eddb098ee89896affd0bf98932b034a852a24f785619"
   },
   "closure": {
     "CHANGELOG.md": "affa1cd4c9ca16c13655126d9edb04fbc3ab11dd2cee2a4f027b0515d02c986d",
@@ -26,7 +26,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "c3b09ff0206aae5fc3ce9242093da15dd4cb285e073d369fb3659be406149e30",
     "docs/session-storage.md": "1f47326fe0405f46dcd96e2c1ad109256047b18f833941e11296ba838ec40d1c",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "b22e837c87916d1422bfdc1b314523f6580dc1e7ea187c05ee3c8932d35f11b3",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "fbe92d72703bf98e5f010d15b27745d0603229c516b0d5791929c479dc7c3cee",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",
