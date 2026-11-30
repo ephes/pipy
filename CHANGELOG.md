@@ -8,6 +8,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Add a [headless CLI recovery exercise](docs/durable-headless.md#try-a-crash-after-one-tool-effect)
+  that shows one interrupted tool effect and the counts after both resumes.
+
 - Document what can be recovered with `pipy durable`, which work is parked,
   and the next steps toward interactive recovery in the
   [durable execution plan](docs/durable-plan.md).

@@ -46,6 +46,58 @@ from an empty identity.
 
 ## Recovery and explicit authorization
 
+### Try a crash after one tool effect
+
+From the checkout root, run the CLI process test with a fresh directory for
+its SQLite files and JSON evidence. It uses a fake provider and sends SIGKILL
+after the first tool has applied its effect and before the CLI saves its receipt.
+
+```bash
+proof=$(mktemp -d)
+PYTEST_ADDOPTS="--basetemp=$proof/run" uv run pytest tests/durable/test_cli_process.py -k effect
+uv run python - "$proof/run" <<'PY'
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+path = next(Path(sys.argv[1]).glob("*/cli-kill-proof.json"))
+proof = json.loads(path.read_text())
+key = proof["interrupted_recovery"]["authority"]["intent"]["key"]
+first = proof["result"]["counts"]
+with sqlite3.connect(path.with_name("effects.sqlite")) as db:
+    effects, = db.execute("SELECT count(*) FROM calls WHERE key = ?", (key,)).fetchone()
+    after = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+             for t in ("calls", "applications", "prepares", "providers")}
+print("Interrupted tool invocations:", effects)
+print("Active resume:", first)
+print("Completed reopen:", after)
+assert effects == 1 and after == first
+PY
+```
+
+Expect one passing test. The interrupted tool (`keyed`) and the subsequent tool
+(`later`) each ran once. The script counts the interrupted tool's invocations
+by its call key, so a repeated invocation after resume would show 2. The two
+totals show two calls, two applications, two prepares and two provider requests
+both after active resume and after reopening the completed run without a
+profile.
+
+For your own interrupted run, inspect the store first. Then pass the original
+store, workspace and execution profile to active resume. For example, to recover
+the run from the start command above, from the same directory:
+
+```bash
+pipy durable inspect --store ./run.sqlite --format json
+pipy durable resume --store ./run.sqlite --workspace . \
+  --provider openai-codex --model gpt-6.1-sol --thinking low --no-tools --format json
+```
+
+Use the controlled test for the exercise. Killing a live provider request
+before its receipt is stored can incur another charge on resume.
+
+### Recovery authority
+
 Current profile authority applies before first prepare. Once prepare commits,
 the existing private request envelope pins provider/API/model, target, thinking,
 options, pricing, cache/session and cutoff facts. Credentials remain live through
