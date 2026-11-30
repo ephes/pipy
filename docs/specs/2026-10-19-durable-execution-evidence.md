@@ -251,10 +251,10 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | Requirement | Contract index | Owning slices | Status | Python tests / reference fixtures / review / main commit |
 | --- | --- | --- | --- | --- |
 | P01 | Atomic commit/adoption | DE02–04 | OPEN | None |
-| P02 | SQLite schema and migration | DE03, DE27 | OPEN | None |
-| P03 | Alternative backend semantics | DE02, DE40 | OPEN | None |
+| P02 | SQLite schema and migration | DE03, DE27 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
+| P03 | Alternative backend semantics | DE02, DE40 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
 | P04 | Typed document lifecycle | DE04, DE27 | OPEN | None |
-| P05 | Document migration, forks and cache | DE27, DE30 | OPEN | None |
+| P05 | Document migration, forks and cache | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
 | P06 | Task phases and recovery | DE05, DE14 | OPEN | None |
 | P07 | Definition/restart/blocked behavior | DE14, DE23 | OPEN | None |
 | P08 | Durable sleep and wake | DE17 | OPEN | None |
@@ -280,7 +280,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; full DE28 views/events remain |
 | P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | None |
 | P30 | Compaction | DE29 | OPEN | None |
-| P31 | Fork/reset/handoff | DE27, DE30 | OPEN | None |
+| P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
 | P32 | Per-conversation agents and subagents | DE31 | OPEN | None |
 | P33 | Execution environments | DE32 | OPEN | None |
 | P34 | Built-in tools and images | DE33 | OPEN | None |
@@ -9774,3 +9774,28 @@ The sync and async commit traces agree on the failure kind. Their remaining
 44 declarations cover cache reads (42 pairs, U18) and the throwing own
 observer (2 pairs, U16). The rest of R15-4 and the full P40 report vocabulary
 remain open.
+
+### Batch copy reference (2026-11-30)
+
+The exported Pi storage case ran on Memory and SQLite. Both delivered batch
+indexes 0, 1, 2 at sequences 2, 3, 4. The copy read count 2 after the delta.
+The source read count 1 at sequence 2 and still read 2 after a same-batch
+change/copy was refused with zero receipts. The fixture retains each backend's
+refusal message. The upstream case also checks that the refused conversation
+is absent. Native Memory and SQLite still refuse copy before any batch is
+stored (`test_a_copy_in_any_batch_refuses_the_whole_call_before_any_check`
+in `tests/durable/storage_contract_cases.py`). DE27 owns native copy and
+history. This exercises storage only for P02, P03, P05 and P31.
+
+The working Pi checkout was at `8a35b0d4`. The [reference runner](../durable-reference.md)
+archived v1.5.0 (`f9a26365`) and installed its locked dependencies into a
+private snapshot with Node v26.13.0 and npm 11.20.0. From the pipy root,
+with that Node on PATH and `ref` set to the runner's absolute output directory,
+reproduce the supplemental fixture after a successful reference run:
+
+```sh
+cp scripts/durable_reference/cases/storage-batch-copy.mts "$ref/snapshot/"
+(cd "$ref/snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+  storage-batch-copy.mts) > "$ref/batch-copy.json"
+diff -u tests/fixtures/durable/storage-batch-copy-v1.expected.json "$ref/batch-copy.json"
+```

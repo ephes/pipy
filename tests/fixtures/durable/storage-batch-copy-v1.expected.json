@@ -1,0 +1,119 @@
+{
+  "case": "resolves a batched copy against the state the earlier batches left",
+  "memory": {
+    "commits": [
+      {
+        "receipts": [
+          {
+            "index": 0,
+            "seq": 1
+          }
+        ],
+        "stored": 1
+      },
+      {
+        "receipts": [
+          {
+            "index": 0,
+            "seq": 2
+          },
+          {
+            "index": 1,
+            "seq": 3
+          },
+          {
+            "index": 2,
+            "seq": 4
+          }
+        ],
+        "stored": 3
+      },
+      {
+        "receipts": [],
+        "stored": 0,
+        "refused": "Document copy 6 was rejected"
+      }
+    ],
+    "documents": [
+      {
+        "id": 4,
+        "at": "current",
+        "value": {
+          "count": 2
+        }
+      },
+      {
+        "id": 3,
+        "at": 2,
+        "value": {
+          "count": 1
+        }
+      },
+      {
+        "id": 3,
+        "at": "current",
+        "value": {
+          "count": 2
+        }
+      }
+    ]
+  },
+  "sqlite": {
+    "commits": [
+      {
+        "receipts": [
+          {
+            "index": 0,
+            "seq": 1
+          }
+        ],
+        "stored": 1
+      },
+      {
+        "receipts": [
+          {
+            "index": 0,
+            "seq": 2
+          },
+          {
+            "index": 1,
+            "seq": 3
+          },
+          {
+            "index": 2,
+            "seq": 4
+          }
+        ],
+        "stored": 3
+      },
+      {
+        "receipts": [],
+        "stored": 0,
+        "refused": "Document copy 6 source is changed in the copy batch"
+      }
+    ],
+    "documents": [
+      {
+        "id": 4,
+        "at": "current",
+        "value": {
+          "count": 2
+        }
+      },
+      {
+        "id": 3,
+        "at": 2,
+        "value": {
+          "count": 1
+        }
+      },
+      {
+        "id": 3,
+        "at": "current",
+        "value": {
+          "count": 2
+        }
+      }
+    ]
+  }
+}

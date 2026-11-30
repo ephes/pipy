@@ -17,7 +17,7 @@
     "docs/durable-task-runtime.md": "95d8173aa991c242aa3cedcf447ad168fe5fb9c0f322b3b94647b1b82c2fcf3c",
     "docs/harness-spec.md": "6a1e16f39c209c471bcb8a7f5666ece5655285a906de10830d11babf5899b9c0",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "5a3178009eacca1fdf04b8f5f9c20b7a7716ebfe0238606548cfe2d694c026f8",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "a20b7e01b16eee3ee4682e499fe9446afcf7c72d599daf78f54ca4f1bfd624b9",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",

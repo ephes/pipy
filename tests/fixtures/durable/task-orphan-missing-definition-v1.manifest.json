@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "a734ba951e4a510b152781d5051ee80e4bde23929243775ebacbd06af85ba91b"
+    "definition_publication": "f3a6a32e2f29dea2d9dcfc07641ec6c2d18f69c429750807b5718046ce6c1518"
   },
   "closure": {
     "CHANGELOG.md": "affa1cd4c9ca16c13655126d9edb04fbc3ab11dd2cee2a4f027b0515d02c986d",
@@ -29,7 +29,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "c3b09ff0206aae5fc3ce9242093da15dd4cb285e073d369fb3659be406149e30",
     "docs/session-storage.md": "1f47326fe0405f46dcd96e2c1ad109256047b18f833941e11296ba838ec40d1c",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "5a3178009eacca1fdf04b8f5f9c20b7a7716ebfe0238606548cfe2d694c026f8",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "a20b7e01b16eee3ee4682e499fe9446afcf7c72d599daf78f54ca4f1bfd624b9",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c1-interrupted-continuation-plan.md": "4dadbf722734c313860f1e2a70b081f3663578efe34eeccf7618c26c7aaabc92",
