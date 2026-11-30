@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "5274be6d2c0b6c12eb2c2a1d01425f256df6d549b323f8420b15b0d90c64172d"
+    "inspection": "75cafb23c7dadfe58a583ef0d210c9d25b951ab994fd72dc2faa53aaef0a60a3"
   },
   "closure": {
     "CHANGELOG.md": "affa1cd4c9ca16c13655126d9edb04fbc3ab11dd2cee2a4f027b0515d02c986d",
@@ -639,7 +639,8 @@
     "tests/durable/test_restart_limit_generation.py": "d700ae02ee933487828bbcdf321fc4443e9feae66521824e1b83ab2200c7dda9",
     "tests/durable/test_restart_limit_sdk.py": "58de53d56d97b002d3d33d627ca5315e8e983c98e6285e28f3ef588b0cdc4ff4",
     "tests/durable/test_restart_limit_values.py": "102c5e5089b7afd3974f5fa98c0dce10be4b3a0ebc5297ccdc7e505b6f05d30b",
-    "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618"
+    "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618",
+    "src/pipy_harness/native/durable/generation_backoff.py": "947d3ef9e59d3fa78c2737cc1b536aec2ed085460637564dbff099ced98c59d0"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

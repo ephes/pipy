@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "2c94e386f2d3a8e8224cf64609fb529410a4fe1b444acaf8457ae91e72f95e5f"
+    "retained_reporting": "e5aa69d3dd3de7e12b052f477aefd0fe050dee2c753a3720defe790918aa05f6"
   },
   "closure": {
     "CHANGELOG.md": "affa1cd4c9ca16c13655126d9edb04fbc3ab11dd2cee2a4f027b0515d02c986d",
@@ -719,7 +719,8 @@
     "tests/durable/test_restart_limit_generation.py": "d700ae02ee933487828bbcdf321fc4443e9feae66521824e1b83ab2200c7dda9",
     "tests/durable/test_restart_limit_sdk.py": "58de53d56d97b002d3d33d627ca5315e8e983c98e6285e28f3ef588b0cdc4ff4",
     "tests/durable/test_restart_limit_values.py": "102c5e5089b7afd3974f5fa98c0dce10be4b3a0ebc5297ccdc7e505b6f05d30b",
-    "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618"
+    "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618",
+    "src/pipy_harness/native/durable/generation_backoff.py": "947d3ef9e59d3fa78c2737cc1b536aec2ed085460637564dbff099ced98c59d0"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",

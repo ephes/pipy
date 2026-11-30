@@ -1,0 +1,104 @@
+{
+  "request-crash": {
+    "opens": [
+      {
+        "phase": "request",
+        "attempt": 1,
+        "now": 1000,
+        "restarts": 1,
+        "retry": {
+          "at": 1100,
+          "storedUntil": 1100,
+          "checkpointUntil": 1100,
+          "liveAt": 1100,
+          "liveAttempt": 1,
+          "checkpointAttempt": 1,
+          "next": "request",
+          "requestsBeforeDue": 1,
+          "pollsBeforeDue": 0
+        }
+      }
+    ],
+    "status": "done",
+    "requests": 2,
+    "polls": 0,
+    "samePollHandle": false,
+    "cancelledOriginal": false
+  },
+  "poll-crash": {
+    "opens": [
+      {
+        "phase": "poll",
+        "attempt": 1,
+        "pollAt": 1010,
+        "now": 1000,
+        "restarts": 1,
+        "retry": {
+          "at": 1100,
+          "storedUntil": 1100,
+          "checkpointUntil": 1100,
+          "liveAt": 1100,
+          "liveAttempt": 1,
+          "checkpointAttempt": 1,
+          "next": "poll",
+          "requestsBeforeDue": 1,
+          "pollsBeforeDue": 1,
+          "keptHandle": true
+        }
+      }
+    ],
+    "status": "done",
+    "requests": 1,
+    "polls": 2,
+    "samePollHandle": true,
+    "cancelledOriginal": false
+  },
+  "clean-close": {
+    "opens": [
+      {
+        "phase": "request",
+        "attempt": 1,
+        "now": 1000,
+        "restarts": null
+      }
+    ],
+    "status": "done",
+    "requests": 2,
+    "polls": 0,
+    "samePollHandle": false,
+    "cancelledOriginal": false
+  },
+  "exhausted": {
+    "opens": [
+      {
+        "phase": "request",
+        "attempt": 1,
+        "now": 1000,
+        "restarts": 1,
+        "retry": {
+          "at": 1100,
+          "storedUntil": 1100,
+          "checkpointUntil": 1100,
+          "liveAt": 1100,
+          "liveAttempt": 1,
+          "checkpointAttempt": 1,
+          "next": "request",
+          "requestsBeforeDue": 1,
+          "pollsBeforeDue": 0
+        }
+      },
+      {
+        "phase": "request",
+        "attempt": 2,
+        "now": 1100,
+        "restarts": 1
+      }
+    ],
+    "status": "unanswered",
+    "reason": "interrupted",
+    "requests": 2,
+    "polls": 0,
+    "samePollHandle": false,
+    "cancelledOriginal": false
+  }
+}

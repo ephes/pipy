@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "a37d832d5bdeff1b84610b8bda712dd9794eaef490a614e2a180d8203ba66235"
+    "restart_policy_live": "0bd0bb336a5dec974af302e003063e338957593bf931d5ea91cedab0213dde24"
   },
   "closure": {
     "CHANGELOG.md": "affa1cd4c9ca16c13655126d9edb04fbc3ab11dd2cee2a4f027b0515d02c986d",
@@ -746,7 +746,8 @@
     "tests/durable/test_restart_limit_generation.py": "d700ae02ee933487828bbcdf321fc4443e9feae66521824e1b83ab2200c7dda9",
     "tests/durable/test_restart_limit_sdk.py": "58de53d56d97b002d3d33d627ca5315e8e983c98e6285e28f3ef588b0cdc4ff4",
     "tests/durable/test_restart_limit_values.py": "102c5e5089b7afd3974f5fa98c0dce10be4b3a0ebc5297ccdc7e505b6f05d30b",
-    "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618"
+    "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618",
+    "src/pipy_harness/native/durable/generation_backoff.py": "947d3ef9e59d3fa78c2737cc1b536aec2ed085460637564dbff099ced98c59d0"
   },
   "reference_sources": {
     "packages/durable/src/harness/agent.ts": "0f725e7f1d6ea98edf7f7f2f891b46e46491d87f7cc98aa0e129c473830da014",

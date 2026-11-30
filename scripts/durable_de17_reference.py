@@ -10,7 +10,7 @@ from tempfile import NamedTemporaryFile
 
 import durable_pi_comparison as reference
 
-PROGRAMS = ("clock", "poll-clock", "wake")
+PROGRAMS = ("clock", "poll-clock", "wake", "retry")
 
 
 def main() -> int:
@@ -29,7 +29,8 @@ def main() -> int:
     if version.decode().strip() != config["runtime"]["node"]:
         raise ValueError("Node version differs from verified reference")
     name = f"de17-{args.program}"
-    program = Path(__file__).with_name("durable_reference") / "cases" / f"{name}.mts"
+    driver = "de17-attempts" if args.program in ("poll-clock", "retry") else name
+    program = Path(__file__).with_name("durable_reference") / "cases" / f"{driver}.mts"
     with NamedTemporaryFile(dir=snapshot, suffix=".mts") as copy:
         copy.write(program.read_bytes())
         copy.flush()
@@ -40,6 +41,7 @@ def main() -> int:
                 str(snapshot / reference.RESOLVER),
                 copy.name,
                 str(output),
+                args.program,
             ],
             snapshot,
             output,

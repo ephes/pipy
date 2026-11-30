@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "08dcb8fc78b36b1971b75c1b974efdc6f1ee759538bcbd4b585f2e4cc9d11baf"
+    "normal_details": "b0a6e80d3483491f356661a5f278b9cd564c302976174e089e19512fd557e21a"
   },
   "closure": {
     "CHANGELOG.md": "affa1cd4c9ca16c13655126d9edb04fbc3ab11dd2cee2a4f027b0515d02c986d",
@@ -707,7 +707,8 @@
     "tests/durable/test_restart_limit_generation.py": "d700ae02ee933487828bbcdf321fc4443e9feae66521824e1b83ab2200c7dda9",
     "tests/durable/test_restart_limit_sdk.py": "58de53d56d97b002d3d33d627ca5315e8e983c98e6285e28f3ef588b0cdc4ff4",
     "tests/durable/test_restart_limit_values.py": "102c5e5089b7afd3974f5fa98c0dce10be4b3a0ebc5297ccdc7e505b6f05d30b",
-    "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618"
+    "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618",
+    "src/pipy_harness/native/durable/generation_backoff.py": "947d3ef9e59d3fa78c2737cc1b536aec2ed085460637564dbff099ced98c59d0"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

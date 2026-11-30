@@ -30,6 +30,8 @@ acquires the SQLite lease. DE16f–h and P10 remain open on this base.
 
 DE17 preparation has a [manual clock and pinned sleep programs](durable-sleep-retry.md).
 DE17 preparation has a [manual clock, sleeping records and host wake traces](durable-sleep-retry.md).
+[DE17 preparation](durable-sleep-retry.md) covers the manual clock, host wake
+and generation backoff.
 Production scheduling and provider integration follow DE16 acceptance.
 
 ## Parked work

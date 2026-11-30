@@ -39,3 +39,24 @@ adopted through Pi’s internal commit follower. A subsequent commit with the sa
 The Python projection covers registered, unmarked leaves. Adoption and timer
 reservation on the native scheduler are later DE17 work. The store-local
 notification in `product_wake.py` serves a separate purpose.
+
+## Generation attempts
+
+The pure classifier in `native/durable/generation_backoff.py` runs after the
+restart-limit guard. Its inputs include resolved safe-integer retry settings
+and, for provider errors, the error classification. A clean close resumes
+the pending call. A request or poll cut off in flight consumes an attempt,
+even if the replacement clock precedes the original poll time. For one-based
+attempt *n*, a retry is available through `n == maxRetries`. Its deadline is
+the clock at the charge plus `min(baseDelayMs * 2^(n-1), maxAgentDelayMs)`.
+Pi substitutes its largest safe integer for an unsafe delay before applying the cap.
+A cut-off poll retains the handle. A retryable provider error starts a new
+request. Overflow stays available to the compaction policy.
+
+The `retry` reference program gates real Pi requests and polls against a faux
+provider on SQLite. It records the live retry time and both stored deadlines,
+a clean-close resend, two interrupted requests exhausting one retry, and one
+request with two polls of the same handle. The fixture stops requests before
+a partial is emitted. Applying these decisions to native commits, preserving
+partials, integrating the provider's retry/overflow classification and dispatching
+or cancelling provider work remain DE17 integration.

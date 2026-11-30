@@ -153,6 +153,7 @@
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "76e225e141d1b5d79f7ffcf9340decf8d91a6a4e1ec50284a85139195aa5769c",
     "src/pipy_harness/native/durable/generation.py": "363074dede41adc1a181f92670deb6defcbfcabab00389530b85d794af1038e7",
+    "src/pipy_harness/native/durable/generation_backoff.py": "947d3ef9e59d3fa78c2737cc1b536aec2ed085460637564dbff099ced98c59d0",
     "src/pipy_harness/native/durable/generation_tasks.py": "03974892f248aae607b92aa8d96f217b7da23e27b2ed865c02ace1bbde387a5f",
     "src/pipy_harness/native/durable/generation_transport.py": "c5b5a45f8e1dd33c248c7bf1820d1b845cd2720106fa96c96ae82a5d0ba1f21f",
     "src/pipy_harness/native/durable/inspection.py": "e387736942edb71db4e37ee329f37c63ac87da98611010e0efa670921246d6bf",
