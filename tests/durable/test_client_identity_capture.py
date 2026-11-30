@@ -3,6 +3,7 @@
 import asyncio
 import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from generation_support import SPEC, Wire, admit, completion, seed
@@ -12,7 +13,7 @@ from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.client_identity import ClientAttribution, ClientIdentity
 from pipy_harness.native.durable.canonical_codec import decode_canonical
-from pipy_harness.native.durable.generation import define_generation
+from pipy_harness.native.durable.generation import PROVIDER_DOC, define_generation
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.resolution import AUDIT
 from pipy_harness.native.durable.session_core import Session
@@ -21,6 +22,9 @@ from pipy_harness.native.durable.storage import EntryQuery
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
     define_tool_task,
+)
+from pipy_harness.native.providers.openai_completions import (
+    OpenAIChatCompletionsProvider,
 )
 from pipy_harness.sdk import (
     DurableProductError,
@@ -444,3 +448,65 @@ def test_cancelled_waiter_and_close_join_actual_identity_transport(
         assert len(wire.calls) == 1
 
     asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
+@pytest.mark.parametrize("case", ["default", "host", "request-null"])
+def test_reconstructed_model_receives_pi_fixture_options(tmp_path, monkeypatch, case):
+    isolated(monkeypatch, tmp_path)
+    fixture = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures/durable/model-identity.expected.json"
+    )
+    (row,) = (row for row in json.loads(fixture.read_text()) if row["case"] == case)
+    options = row["options"]
+    attribution = options["identity"]["attribution"]
+    expected = ClientIdentity(
+        attribution=None if attribution is None else ClientAttribution(**attribution)
+    )
+
+    # Observe only the two synthetic options as the actual reconstructed provider
+    # receives them. Its normal complete method still sends the request to Wire.
+    received = []
+    complete = OpenAIChatCompletionsProvider.complete
+
+    def record(provider, request, **kwargs):
+        received.append((request.session_id, request.identity))
+        return complete(provider, request, **kwargs)
+
+    monkeypatch.setattr(OpenAIChatCompletionsProvider, "complete", record)
+    wire = Wire()
+    task = define_generation(
+        SPEC_WITH_TARGET,
+        auth_path=tmp_path / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+        identity=(
+            None
+            if case == "default"
+            else ClientIdentity(
+                attribution=ClientAttribution(
+                    "fixture-host", "https://host.invalid", ("fixture",)
+                )
+            )
+        ),
+    )
+    override = ClientIdentity(attribution=None) if case == "request-null" else None
+    snapshot = snapshot_provider_request(
+        replace(seed(tmp_path).request, identity=override)
+    )
+    session = Session(
+        open_sqlite_storage(str(tmp_path / "identity.sqlite"), mode="create")
+    )
+    try:
+        cid, _, _ = admit(session, task, snapshot)
+
+        def configure(tx):
+            tx.doc(PROVIDER_DOC, conversation_id=cid)["sessionId"] = "identity-fixture"
+
+        session.commit(configure)
+        run_idle(session, [task])
+        assert received == [(options["sessionId"], expected)]
+        assert len(wire.calls) == 1
+    finally:
+        session.close(timeout=10)

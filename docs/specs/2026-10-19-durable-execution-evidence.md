@@ -265,7 +265,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P13 | Failed-run input settlement | DE19 | OPEN | None |
 | P14 | Context and system baseline | DE20, DE30 | OPEN | None |
 | P15 | Rich canonical fields | DE06–08, DE24, DE33 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) |
-| P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) |
+| P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) · [Model identity](#model-identity-2026-11-30) |
 | P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
 | P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
 | P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | None |
@@ -9852,3 +9852,15 @@ two deferred fetches. Removing either stored level fails the fixture check.
 Native poll settlement remains with DE17 (U50).
 [Reproduction](../durable-reference.md#selected-model-request-cases) ·
 [Expected observations](../../tests/fixtures/durable/answer-thinking.expected.json)
+
+### Model identity (2026-11-30)
+
+P16 remains OPEN. Three synthetic calls traversed Pi 1.5.0's Harness task
+`runtime.models.streamSimple` wrapper. The original Models instance received
+each call with the supplied session ID and, respectively, Pi attribution,
+fixture-host attribution and explicit null over the host override. The
+reconstructed native OpenAI completions provider received the same options
+in all three cases. The Pi receiver check is specific to the Models method.
+Other wrapper methods and native wires remain open.
+[Reproduction](../durable-reference.md#selected-model-request-cases) ·
+[Shared fixture](../../tests/fixtures/durable/model-identity.expected.json)

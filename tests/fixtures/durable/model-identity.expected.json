@@ -1,0 +1,26 @@
+[
+  {
+    "case": "default",
+    "receiver": true,
+    "options": {
+      "sessionId": "identity-fixture",
+      "identity": {"attribution": {"name": "pi", "url": "https://pi.dev", "categories": ["cli-agent"]}}
+    }
+  },
+  {
+    "case": "host",
+    "receiver": true,
+    "options": {
+      "sessionId": "identity-fixture",
+      "identity": {"attribution": {"name": "fixture-host", "url": "https://host.invalid", "categories": ["fixture"]}}
+    }
+  },
+  {
+    "case": "request-null",
+    "receiver": true,
+    "options": {
+      "sessionId": "identity-fixture",
+      "identity": {"attribution": null}
+    }
+  }
+]

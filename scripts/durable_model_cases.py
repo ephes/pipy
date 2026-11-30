@@ -10,6 +10,7 @@ from pathlib import Path
 import durable_pi_comparison as oracle
 
 CASES = {
+    "model-identity": ("forwards model identity and keeps the Models receiver",),
     "answer-thinking": (
         "records the requested thinking level on answers, streamed and polled",
     ),

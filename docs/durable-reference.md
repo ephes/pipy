@@ -2120,3 +2120,11 @@ Use `answer-thinking` with the same command and a new output directory to
 run the upstream streamed/polled generation test. The driver records the
 reasoning option on each model call, reads each submission's stored answer by
 ID and counts deferred fetches. Native poll settlement remains with DE17.
+
+Use `model-identity` to exercise the Harness's wrapped `streamSimple` method.
+Three synthetic calls cover default Pi attribution, a host override, and
+request-level `attribution: null` over that host. The fixture includes the
+received identity, a forwarded session ID, and the Pi method receiver check.
+Run `pytest tests/durable/test_client_identity_capture.py -k reconstructed_model`
+to compare the same options at the reconstructed native provider on the
+OpenAI completions wire. Both probes record only synthetic request options.
