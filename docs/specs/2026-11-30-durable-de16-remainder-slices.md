@@ -153,9 +153,14 @@ After DE16e and DE16f, use the same ownership walk in `ordinary_ownership.py`,
 `ordinary_abort.py` and `scheduler.py` to drain marked tasks bottom-up. Reconcile work
 admitted later below a marked owner or a held failed owner. Preserve a completing owner's
 outcome. A waiting task under cancellation follows ordinary owned work even when its
-durable wait names an unrelated task.
+durable wait names an unrelated task. DE16j also removes DE16e's refusal for live
+built-in descendants: it marks or drains live `pi.generation` and `pi.tool` descendants
+with the same fencing and publication-time signal as ordinary ones, including the
+`ordinary_abort._record` / `_observe` signal path that excludes built-in kinds today.
 
-**Phase and acceptance.** In proposed `test_owned_abort_cascade.py`, use Pi's three-level
+**Phase and acceptance.** In proposed `test_owned_abort_cascade.py`, turn the DE16e
+built-in refusal case into a positive case: the owner mark succeeds, the built-in
+descendant is fenced and signalled, and no partial mark is stored. Use Pi's three-level
 bottom-up and owned-conversation cases in `harness-structured` and the failed-cascade
 reopen case in `harness-ownership`. Assert each parent's abort entry sees terminal child
 receipts, the unrelated wait target and background subtree survive, and a child admitted

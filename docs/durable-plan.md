@@ -62,7 +62,7 @@ until a migration or verifier establishes what happened.
 
 1. **Resolve the DE16e owner mark.** The proposal rejects the whole mark while a
    live `pi.generation` or `pi.tool` descendant is in scope and defers mixed-kind
-   cancellation to DE16j. The owner's decision on round 3 is pending.
+   cancellation to DE16j. The owner chose the refusal rule; round 3 of the design review is complete.
    **Accept** when rejection preserves scheduling and all task rows, eligible owners and
    their live ordinary descendants are marked together, and unrelated ready
    work gets the first free reservation under continuous publication on Memory and
