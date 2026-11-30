@@ -282,7 +282,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P30 | Compaction | DE29 | OPEN | None |
 | P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
 | P32 | Per-conversation agents and subagents | DE31 | OPEN | None |
-| P33 | Execution environments | DE32 | OPEN | None |
+| P33 | Execution environments | DE32 | OPEN | [Open reader identity](#open-reader-identity-2026-11-30) |
 | P34 | Built-in tools and images | DE33 | OPEN | None |
 | P35 | Deferred discovery | DE34 | OPEN | None |
 | P36 | Codemode deterministic replay | DE35–36 | OPEN | None |
@@ -9798,4 +9798,26 @@ cp scripts/durable_reference/cases/storage-batch-copy.mts "$ref/snapshot/"
 (cd "$ref/snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
   storage-batch-copy.mts) > "$ref/batch-copy.json"
 diff -u tests/fixtures/durable/storage-batch-copy-v1.expected.json "$ref/batch-copy.json"
+```
+
+### Open reader identity (2026-11-30)
+
+After renaming an open file and replacing its old path, Pi's
+`NodeExecutionEnv` reader still returned `610d0ac3a9ff` at byte offset 4.
+Reopening the path returned `706c61636564`. For lines [1, 3) the held reader
+reported byte offsets [4, 10) and eight decoded bytes, including the
+replacement character for an invalid UTF-8 byte. The
+[Python vector test](../../tests/durable/test_env_reader_vectors.py) compares
+the range and all seven scan fields on both handles, feeding DE32a's scanner
+one, two or three bytes at a time. Production reader identity, remote adapters
+and the rest of P33 stay with DE32b.
+
+Use the same v1.5.0 runner snapshot and environment as for
+[batch copy](#batch-copy-reference-2026-11-30):
+
+```sh
+cp scripts/durable_reference/cases/env-open-reader.mts "$ref/snapshot/"
+(cd "$ref/snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+  env-open-reader.mts) > "$ref/open-reader.json"
+diff -u tests/fixtures/durable/env-open-reader-v1.expected.json "$ref/open-reader.json"
 ```
