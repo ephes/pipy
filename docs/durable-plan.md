@@ -20,6 +20,7 @@ synchronous agent loop and its JSONL tree. [CLI walkthrough](durable-headless.md
 The ledger still labels the two tool-output items “idea” and its integration
 summary predates S5/S6. The commits above close those two specific gaps. The
 43 whole parity criteria P01–P43 remain open in the [evidence ledger](specs/2026-10-19-durable-execution-evidence.md).
+The [durable parity gap analysis](specs/2026-11-30-durable-parity-gap.md) maps each criterion to its remaining work and identifies seven independent evidence and test slices.
 Paths beginning with `native/` here are under `src/pipy_harness/`.
 
 DE16i covers close of a running POSIX bash command and one in-group grandchild.
