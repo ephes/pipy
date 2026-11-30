@@ -5,8 +5,10 @@ import math
 import sys
 import threading
 import time
+from dataclasses import replace
 
 import pytest
+from ordinary_abort_support import ABORTED
 from test_task_runtime import create
 from test_task_runtime import rig as rig
 
@@ -176,14 +178,19 @@ def test_limit_faults_a_generic_task_on_actual_line_without_dispatch(rig, count,
 
 
 def test_limit_fault_holds_an_owner_with_live_ordinary_owned_work(rig):
-    """A faulted owner holds completing while its ordinary owned work is live.
-
-    The fault is cancellation intent, so the owned child waits for its abort
-    cascade, which DE16 owns; it never runs here.
-    """
+    """The child's fresh abort budget drains before the owner's limit fault settles."""
     session, storage = rig
     called = threading.Event()
-    task = definition(called)
+    entered = []
+
+    async def abort(row, runtime, _context):
+        owner = await asyncio.to_thread(
+            session.read_on_line, lambda: storage.task(parent).to_tree()
+        )
+        entered.append((row["id"], row.get("restarts"), owner["state"]))
+        await runtime.commit(lambda _tx, _row: ABORTED)
+
+    task = replace(definition(called), abort=abort)
     parent = create(session, task)
 
     def child_of(tx):
@@ -195,22 +202,21 @@ def test_limit_fault_holds_an_owner_with_live_ordinary_owned_work(rig):
 
     child = session.commit(child_of)
     set_count(session, parent, 5)
-    # The child is at the limit too, but work below an owner with cancellation
-    # intent waits for its cascade instead of ending (upstream drops it from
-    # the reservation before the limit check).
+    # The owner faults first. Its intent takes precedence over the child's
+    # exhausted normal-run budget and starts the child with a fresh abort budget.
     set_count(session, child, 5)
     scheduler = TaskScheduler(session, [task])
     scheduler.open()
-    done = empty_pass(scheduler)
-    scheduler.resume()
-    assert done.wait(5)
+    owner = asyncio.run(asyncio.wait_for(scheduler.await_task(parent), 5)).to_tree()
     asyncio.run(scheduler.apause())
-    owner = session.read_on_line(lambda: storage.task(parent).to_tree())
-    assert owner["state"]["status"] == "completing" and "restarts" not in owner
-    assert owner["state"]["outcome"]["status"] == "faulted"
-    assert owner["state"]["outcome"]["error"]["detail"] == {"reason": "restart_limit"}
-    row = session.read_on_line(lambda: storage.task(child).to_tree())
-    assert row["state"]["status"] == "pending" and row["restarts"] == 5
+    outcome = owner["state"]["outcome"]
+    assert owner["state"]["status"] == "terminal" and "restarts" not in owner
+    assert outcome["status"] == "faulted"
+    assert outcome["error"]["detail"] == {"reason": "restart_limit"}
+    assert entered == [(child, None, {"status": "completing", "outcome": outcome})]
+    assert (
+        session.read_on_line(lambda: storage.task(child).to_tree()["state"]) == ABORTED
+    )
     assert not called.is_set()
 
 

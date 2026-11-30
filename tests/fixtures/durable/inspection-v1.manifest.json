@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "eac1bea79b372cec4a93629e6dca69dc0f5eaccc0daec375dcc015c6601d6b9b"
+    "completed": "23667e7d4fcb1b20cdc815f4457cd11300863bc255d0628c932d76c7178d5d5f"
   },
   "closure": {
     "CHANGELOG.md": "3bc5c80e12fcf10d50ca0b67be29395dbf4b0d94a32b8ef60caf007ab22805b5",
@@ -14,7 +14,7 @@
     "docs/durable-generation.md": "d96744c96c213e1283ff6a1e2e5594007477b8d221d28bd9e927ce9a9765087b",
     "docs/durable-inspection.md": "97393f120fc7830742d0274813fdc17062e1c95ff330140c0c0c244960852864",
     "docs/durable-reference.md": "57c109e45231baad61a83325600e092e36a7c2c45ab1cc7d04be1b16aa9f483f",
-    "docs/durable-restart-parking.md": "adc078f2e55771a2a5884541565daecd9164c28dbe49ede21ba3b809c916e8ac",
+    "docs/durable-restart-parking.md": "1a43ed5955cbb5fb9255f23bee741cb0d7cf01be64f7103c4b42534c268ad746",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "fb6f8cfd0bba1c17a0a6ac41d84ad56d2a38a41f9bbce7876b159806191e86fd",
     "docs/durable-task-runtime.md": "5edcedaa04e39f2e0fa19c553ea916a7ac0482588ec529b1077bb637bdcc6c44",
@@ -528,7 +528,7 @@
     "tests/durable/test_resolution_faults.py": "e0de0dccc8d8f0afce85f30dee16b087b0417549d29faecc35275d48cd035b96",
     "tests/durable/test_resolution_process.py": "a96fda8c07f5376cbe839afd9e4337b6fd911ecd1f84385c8e6b977de5035283",
     "tests/durable/test_resolution_races.py": "88ccac325e9351016f05175baf2a060ba79550aa347129215cf06fdb8d6b8186",
-    "tests/durable/test_restart_policy_runtime.py": "99765098e0583a7b6febed3bc363e7b6ae01a15b0107d0922bc3b59f1619e4aa",
+    "tests/durable/test_restart_policy_runtime.py": "063d7e5a157d779f60ae76f1f835f654fead8c22a3f698cdd098e71178c4532a",
     "tests/durable/test_restart_retained_progress.py": "72a5f2c82b1639e64f0509a09de1dbb51a58e18aa1e4abdf228007bd3d2c9773",
     "tests/durable/test_session_commit.py": "6cfce23f5e687860eb2b490e0c5534e52d0b4fbbe9b0ce6f555bcd63bf6b3d32",
     "tests/durable/test_session_commit_comparison.py": "fa1181091a2f4001820fa6d08c5c3f96b75e9f62fa0fe4c3975fece7a806e72f",

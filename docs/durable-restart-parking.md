@@ -40,7 +40,8 @@ pending migration does not keep an exhausted task alive. Work below an owner
 with cancellation intent still waits for its cascade instead, and an
 abandon-on-restart task stays held. While ordinary owned work of the task is
 live, the fault holds as `completing`, like any other fault, and its owned work
-then waits for the abort cascade that DE16 owns. A stored task at or past the
+drains bottom-up. The child starts with a fresh abort budget. Once it settles,
+the owner finalizes its saved limit fault. A stored task at or past the
 limit, which release 1.4 parked, ends this way at its next reservation.
 
 An abort handler cut off at the limit faults the same way with
