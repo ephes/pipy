@@ -71,9 +71,9 @@ Python spelling, documented decisions:
 * Deferred commits (Pi 1.5 ``CommitPersistence``, bridge U20): a commit
   passed ``persistence=DeferredPersistence()`` that writes one document,
   changing an existing latest, initial-fork conversation document or a task
-  document whose definition opts in (``deferrable``), is adopted in memory
-  and not stored; one that writes more documents stores at once (native
-  rule). Its changes queue per incarnation, pinned in the cache, and are
+  document whose definition opts in (``deferrable``), and that makes no table
+  writes and reads no other held document, is adopted in memory and not
+  stored; any other deferred commit stores at once (native rule). Its changes queue per incarnation, pinned in the cache, and are
   stored with the next writing commit that reads or writes that incarnation,
   at the earliest deadline (``persist_within_ms``, default 1,000 ms), before
   ``unload_documents()`` and at close. Host commit observers see what Storage
