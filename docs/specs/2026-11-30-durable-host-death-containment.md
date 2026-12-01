@@ -74,8 +74,9 @@ returned busy with the FD held and acquired the lock with it dropped. In both
 runs the orphan then wrote its gated marker. This was a kernel probe.
 Product-level acceptance on both platforms belongs to the proposed slice.
 
-**Accepted limit (2026-12-01).** Pi durable 1.5.0 has no store guard and the
-same limit, so DE16/P10 accepts it as documented behaviour.
+**Explicit limit (2026-12-01).** Pi durable 1.5.0 has no store guard and the
+same limit. The DE16/P10 checklist records it as documented behaviour for the
+owner to confirm at acceptance.
 `tests/durable/test_product_process.py::test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain`
 pins it: the running call's shell closes its guard and survives host SIGKILL.
 The first writable reopen succeeds. The new owner settles the call as

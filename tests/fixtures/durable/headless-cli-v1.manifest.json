@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "0f8868d94c2441820a78926ba1e97e2f6459a30955b0f51316e048e43bf3f85c"
+    "product": "8d3acb6d62e3e0f51690655ebadc068383d5ea50c090e3ce075530a615c38a55"
   },
   "closure": {
     "CHANGELOG.md": "d7ca92483e7cc4af6172c1acd1924cb80d03ea20d71706f47e22ca6e5596146a",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "fb6f8cfd0bba1c17a0a6ac41d84ad56d2a38a41f9bbce7876b159806191e86fd",
     "docs/durable-task-runtime.md": "5f78c06294ef488b72524aafce9308373d28de3f2c41ec89b4de0a1b58d0bfb0",
-    "docs/durable-tools.md": "6d404be0ce82bdb45c34d66b43e43f849c788f2ea57d68c8b3b9c75be587436b",
+    "docs/durable-tools.md": "9e7c039b8740a863512cf78daf516aea4fefab979096d49502db4ce5ac056270",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "eac3da4318e0a2be92710f94d62a7a49e4cbbf8e5363bd14b36e046515665b5b",
@@ -561,7 +561,7 @@
     "tests/durable/test_product_faults.py": "3fe7673e7534971e6e160cee7c7ec2f28454afe2ed6d679a251b3c90b516a424",
     "tests/durable/test_product_fences.py": "a83e77f0d7fcb95783371a901a594abf751cea5a2e21159e071a19dbbd037473",
     "tests/durable/test_product_lifecycle.py": "ae91f7cd9832916ce7cfc1d056fe6e27548109c12c4cf250f5e80e1dae8130e3",
-    "tests/durable/test_product_process.py": "22fcab78a39c6d749a310be1a2823d18367884e117ee6bad361cf719a1c32098",
+    "tests/durable/test_product_process.py": "892040686962a2a0513021e82f876b810507cc5b908f8191fa2e73fcfe9087e0",
     "tests/durable/test_product_profiles.py": "6a93a48f1d745a127a093d710b0efc01edc994ce23d825ef1465ef9bffd1d83a",
     "tests/durable/test_product_session.py": "acf9ef20acff69f8251d7b1d157504548ad104feef45f6b355c4aa323fabf738",
     "tests/durable/test_product_values.py": "7b13d4759837288e3fb2035ab10a0c4af2b1b6fd10d2b0d25e85816574c8a144",

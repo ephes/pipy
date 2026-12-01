@@ -467,7 +467,7 @@ can delay takeover indefinitely. Right after live close, an in-group child
 may still be releasing its copy. The process tests retry only guard contention
 for up to 15 seconds.
 
-**Accepted limit, shared with Pi 1.5.0.** An old writer can act before
+**Documented limit, shared with Pi 1.5.0.** An old writer can act before
 takeover. A descendant that closes or unlocks its guard can also act after
 takeover, while the next owner holds the store. Pi has no store guard, spawns
 bash detached and runs no cleanup on host death, so any surviving descendant

@@ -81,7 +81,7 @@ def _observe(rig, conversations):
             observed[conv] = {
                 "inbox": [] if saved is None else saved["value"]["items"],
                 "submissions": {r.id: r.to_tree() for r in rows},
-                "entries": [e.to_tree()["kind"] for e in entries.items],
+                "entries": {e.id: e.to_tree() for e in entries.items},
             }
         return observed
 
@@ -90,6 +90,41 @@ def _observe(rig, conversations):
 
 # Pi's queued inputs withdrawn by each scope; every write stays queued.
 PI_WITHDRAWS = {"task": {"below_input"}, "conversation": {"own_input", "below_input"}}
+
+
+def _assert_preserved(observed, before, queued, withdrawn):
+    rows = {k: v for conv in observed.values() for k, v in conv["submissions"].items()}
+    passive = queued["below_passive"]
+    (below,) = (c for c, v in before.items() if passive in v["submissions"])
+    entry = before[below]["submissions"][passive]["entry"]
+    # Pi-equal: writes, passive entries and inbox items survive.
+    for name in queued.keys() - withdrawn - {"below_passive"}:
+        assert rows[queued[name]]["status"] == "queued", name
+    assert rows[passive] == before[below]["submissions"][passive]
+    # The passive write's own entry is unchanged, as are all others.
+    assert observed[below]["entries"][entry]["kind"] == "note"
+    assert observed[below]["entries"][entry]["data"] == 1
+    for conv in before:
+        assert observed[conv]["entries"] == before[conv]["entries"]
+    # Divergence owned by DE19d: Pi settles these inputs unanswered/aborted
+    # and removes their inbox items. Native leaves them queued.
+    for name in withdrawn:
+        row = rows[queued[name]]
+        assert row["status"] == "queued", name
+        assert {k: row.get(k) for k in PI_WITHDRAWN} != PI_WITHDRAWN
+    for conv in before:
+        assert observed[conv]["inbox"] == before[conv]["inbox"]
+
+
+def _jsonable(observed):
+    return {
+        str(conv): {
+            **value,
+            "submissions": {str(k): v for k, v in value["submissions"].items()},
+            "entries": {str(k): v for k, v in value["entries"].items()},
+        }
+        for conv, value in observed.items()
+    }
 
 
 @pytest.mark.parametrize("scope", ["task", "conversation"])
@@ -161,23 +196,7 @@ def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scop
 
     withdrawn = PI_WITHDRAWS[scope]
     for observed in observations:
-        # Pi-equal: writes, passive entries and inbox items survive.
-        rows = {**observed[own]["submissions"], **observed[below]["submissions"]}
-        for name in queued.keys() - withdrawn - {"below_passive"}:
-            assert rows[queued[name]]["status"] == "queued", name
-        assert (
-            rows[queued["below_passive"]]
-            == (before[below]["submissions"][queued["below_passive"]])
-        )
-        assert "note" in observed[below]["entries"]
-        # Divergence owned by DE19d: Pi settles these inputs unanswered/aborted
-        # and removes their inbox items. Native leaves them queued.
-        for name in withdrawn:
-            row = rows[queued[name]]
-            assert row["status"] == "queued", name
-            assert {k: row.get(k) for k in PI_WITHDRAWN} != PI_WITHDRAWN
-        assert observed[own]["inbox"] == before[own]["inbox"]
-        assert observed[below]["inbox"] == before[below]["inbox"]
+        _assert_preserved(observed, before, queued, withdrawn)
 
     (tmp_path / "native-abort-queued-inbox.json").write_text(
         json.dumps(
@@ -185,11 +204,8 @@ def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scop
                 "backend": rig.backend,
                 "scope": scope,
                 "queued": queued,
-                "before": {str(k): v for k, v in before.items()},
-                "after": [
-                    {str(k): v for k, v in observed.items()}
-                    for observed in observations
-                ],
+                "before": _jsonable(before),
+                "after": [_jsonable(observed) for observed in observations],
                 "pi_withdrawn": sorted(withdrawn),
                 "pi_settlement": PI_WITHDRAWN,
                 "owner": "DE19d",

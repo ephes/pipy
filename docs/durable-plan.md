@@ -79,8 +79,8 @@ until a migration or verifier establishes what happened.
 
 1. **DE16a–n are implemented for the ordinary scheduler. DE16/P10 acceptance
    remains open.** A writer that drops its guard and acts after host SIGKILL
-   and takeover is an accepted limit shared with Pi 1.5.0 and pinned by a
-   test. Queued and passive writes survive abort as in Pi. Two replays remain:
+   and takeover is an explicit limit shared with Pi 1.5.0, pinned by a test,
+   for the owner to confirm at acceptance. Queued and passive writes survive abort as in Pi. Two replays remain:
    queued-input withdrawal on abort (DE19d) and the literal invocation-bound
    handle submit (DE31 handle over DE18d admission, settlement by DE19d).
    Run the integrated gates on a host that permits the process tests.

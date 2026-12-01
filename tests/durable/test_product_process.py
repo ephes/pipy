@@ -675,7 +675,9 @@ def test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain(
                     "drop-owner-held",
                     "refused",
                 )
-                assert "store_guard_held" not in json.dumps(owned)
+                # The new owner's lock refuses, not a guard copy.
+                assert "is owned by another process" in owned["diagnostic"]
+                assert "store guard is held" not in owned["diagnostic"]
                 # The old writer acts after takeover, under the new owner.
                 assert effect.write(b"x") == 1
                 assert await asyncio.to_thread(_pipe_read, ready) == b""

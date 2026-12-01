@@ -4,8 +4,8 @@
 independent design reviews. DE16a–n are implemented for ordinary tasks on Memory and SQLite.
 DE16j supersedes DE16e’s initial built-in refusal. DE16k’s owner-bound abort
 now joins DE16n restart cleanup, preserving the child’s reason. A writer
-that drops its store guard and acts after takeover is now an accepted,
-Pi-equivalent limit with a pinning test. DE16/P10 acceptance still waits for
+that drops its store guard and acts after takeover is now an explicit,
+Pi-equivalent limit with a pinning test; the owner confirms it at acceptance. DE16/P10 acceptance still waits for
 two replays owned by later slices and for integrated validation. See the
 [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01).
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
@@ -48,7 +48,7 @@ where the condition concerns process death.
 | Close with an admitted commit (DE16h, U17) | `test_session_batch_writer.py::test_close_drains_admitted_commit_and_joins_running_callback`, `::test_wait_selected_by_publication_survives_a_host_observer_closing` | — |
 | Live close stops the bash group and reaps the shell before lease release (DE16i) | `test_product_process.py::test_close_joins_bash_group_before_releasing_store`, `::test_bash_reopen_immediately_after_live_close` | — |
 | After host death, takeover is refused while a descendant holds the guard (DE16i) | `test_product_process.py::test_host_death_leaves_live_bash_effect_and_uncertain_receipt`, `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-hold]`, `::test_completed_bash_background_job_holds_guard_after_clean_close`, `test_guard_inspection_redaction.py::test_inspect_refuses_while_guard_is_held_with_damaged_record` | — |
-| Kill the parent with a live subprocess; claim no absence of unowned mutations; isolate the noncooperative tool or name an explicit blocker | Accepted limit, shared with Pi (below). `test_product_process.py::test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain` and `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-drop]` | — |
+| Kill the parent with a live subprocess; claim no absence of unowned mutations; isolate the noncooperative tool or name an explicit blocker | Explicit limit, shared with Pi (below). `test_product_process.py::test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain` and `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-drop]` | Owner confirmation at DE16 acceptance that this documented limit meets the plan's "explicit blocker" alternative. Otherwise a new execution boundary (host-death design) becomes a DE16 prerequisite. |
 | Bottom-up cascade with built-in descendants (DE16j) | `test_owned_abort_cascade.py::test_cleanup_reads_terminal_child_receipts_across_both_edges`, `::test_atomic_owner_mark_reopens_passively_then_drains_once`, `::test_failed_derived_mark_retries_from_held_owner_on_reopen`, `::test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark` | — |
 | Public task abort (DE16k) | `test_public_task_abort.py::test_public_abort_joins_finally_but_not_abort_handler`, `::test_blocked_resolution_and_passive_reopen`, `::test_running_owner_waits_for_direct_child_receipt` | — |
 | Conversation abort scope (DE16l) | `test_conversation_abort.py` (all cases) | — |
@@ -57,7 +57,7 @@ where the condition concerns process death.
 | Restart abandonment (DE16n) | `test_restart_abandonment.py::test_first_pass_only_marks_work_captured_at_open`, `::test_upgrade_down_tree_holds_missing_child_across_reopen`, `::test_reopened_abort_cutoff_precedes_missing_definition` | — |
 | Integrated validation | Per-slice focused tests, durable tier and reviews | `just test-full` and the pinned reference chain on one delivered revision, on a host that permits the process tests (coordinator). |
 
-**Accepted host-death limit.** Pi durable 1.5.0 has the same limit, without
+**Host-death limit shared with Pi.** Pi durable 1.5.0 has the same limit, without
 pipy's guard. Its SQLite storage opens the database in WAL mode with no
 exclusive owner lock (`packages/chord/src/sqlite/node.ts`), so a second
 process can open the store at any time. Its bash executor spawns the command
@@ -193,6 +193,11 @@ live, then check whether it can still write the marker. Reopen must preserve unc
 about an interrupted unsafe effect. If host death or a noncooperative executor defeats
 containment, record that path as a DE16 blocker and demonstrate the surviving effect
 boundary. A dead parent, a stored mark or a reused PID cannot certify cleanup.
+
+**Resolution (2026-12-01).** A writer that drops its guard defeats containment
+after host death. Pi 1.5.0 has the same path. The checklist records it as an
+explicit, documented limit, not as a containment claim, and pins the surviving
+effect boundary: an interrupted, uncertain receipt and a single invocation.
 
 ### DE16j — Cascade and bottom-up drain (requires DE16e)
 
