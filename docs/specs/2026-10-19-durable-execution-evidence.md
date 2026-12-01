@@ -210,7 +210,7 @@ that coverage here. A local validation result is not a landed slice.
 | DE17 | Sleep, retry, deferred poll and wake | OPEN | None; all gates OPEN |
 | DE18 | Submission admission and deduplication | OPEN | None; all gates OPEN |
 | DE19 | Inbox and failed-run policies | OPEN | None; all gates OPEN |
-| DE20 | Historical context and named system state | OPEN | None; all gates OPEN |
+| DE20 | Historical context and named system state | OPEN | DE20a context derivation implemented; [slices](2026-12-01-durable-de20-slices.md); all gates OPEN |
 | DE21 | Registry and agent configuration | OPEN | None; all gates OPEN |
 | DE22 | Durable hooks and first-writer memos | OPEN | None; all gates OPEN |
 | DE23 | Registry/resource reload and handover | OPEN | None; all gates OPEN |

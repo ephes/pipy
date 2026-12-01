@@ -1,0 +1,69 @@
+# Durable conversation context (DE20)
+
+A durable conversation stores its transcript as append-only entries. The model
+context is **derived** from those committed entries. Nothing in it is stored
+separately, so a read at any visible entry gives the same view a fork at that
+entry starts with. The derivation follows Pi 1.5.0 `harness/context.ts`
+(pin `f9a26365`). Code: `src/pipy_harness/native/durable/context.py`.
+[Work orders](specs/2026-12-01-durable-de20-slices.md) ·
+[Generation](durable-generation.md)
+
+## Entries that shape the context
+
+| Entry field | Effect |
+| --- | --- |
+| `model` | Canonical transcript messages (user, assistant, tool result, system) the entry contributes. |
+| `head` | Makes the entry a **head marker**. `"self"` resolves to the entry's own ID (a reset); an earlier ID keeps the history from there (a compaction summary). |
+| `edits` | `{target, action: "omit"}` drops the target's messages, `{target, action: "replace", messages}` substitutes them. |
+| `kind` | `pi.system` marks the entry that writes system sections and tools; other kinds are not interpreted. |
+
+## Derivation
+
+1. **Bounds.** The tail is the newest visible entry, or the requested cutoff
+   `at`. A cutoff that is not visible from the conversation fails with
+   "Entry … is not visible from conversation …". The head marker is the
+   newest visible marker at or before the tail.
+2. **Range.** The visible entries from the marker's `head` (or transcript
+   start) through the tail, oldest first. Fork ancestry is followed by the
+   Storage scan.
+3. **Active entries.** The marker, then the range's entries without a head.
+   Without a marker, the whole range. Older markers in range drop out.
+4. **Edits.** Per target the newest edit anywhere in the range wins, older
+   markers' edits included. Edits before the range no longer apply.
+5. **Contributions.** Each active entry's messages after its edit. Assistant
+   messages that stopped early (`aborted`, `error`) keep their raw entry but
+   contribute nothing. Pi also excludes `deferred`, a stop reason native
+   messages do not have.
+6. **Tool results.** Each assistant's results follow it in call order. They
+   are matched by provider correlation ID among the messages before the next
+   assistant; the first per call wins. A result the history cut off is
+   synthesized as an error result (`details: {"reason": "missing_result"}`,
+   text "Tool result unavailable: history ends before this call completed.",
+   request ID `pipy-tool-missing-<call id>`). A result without its call, for
+   example after a head between a call and its results, is dropped.
+7. **Leading system message.** The first system message moves to the front
+   when only user messages precede it, or when it is the **baseline**: the
+   first `pi.system` entry after the marker, or, without a marker, the first
+   `pi.system` entry when no earlier entry carried a system message (in its
+   own messages or an edit's replacement). An edited or omitted baseline
+   never leads, and a later entry does not take its place. Every other system
+   message stays where it was committed.
+
+The view has the head marker, the active entries, each entry's contribution
+and the ordered messages, system messages included.
+
+## Refusals
+
+The native store keeps model messages as canonical trees. A message that does
+not decode to a transcript message, an out-of-order or out-of-bounds range, a
+marker whose `head` lies after the marker itself and a range without its
+marker raise `ContextError` with a payload-free message. Pi does not check
+these. Native refuses them so a corrupt transcript never reaches a provider.
+
+## Reading
+
+`read_context(storage, conversation_id, at=None)` reads committed state from
+one Storage view (Memory or SQLite, including a reopened store).
+`derive_context(bounds, entries)` is the pure derivation. Pi's incremental
+range reuse (`readContextFrom`, `advanceRange`) is a cache with the same
+result; native derives each read in full.

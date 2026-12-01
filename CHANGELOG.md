@@ -18,6 +18,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   withdraws the queued inputs in scope and keeps queued writes. The CLI exits 1
   for a run that a queued reset ended without an answer.
 
+- Durable conversations derive their model context from committed entries at
+  any visible cutoff (DE20a). The newest head marker, edits, excluded stop
+  reasons, call-order tool results, synthesized missing results and the
+  leading system baseline follow Pi 1.5.0. A cutoff read equals the context
+  of a fork at that entry. [Context](docs/durable-context.md)
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with
