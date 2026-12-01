@@ -20,7 +20,7 @@ from definition_publication_live_support import (
     idle,
     successful_waking_install,
 )
-from ordinary_abort_support import ABORTED
+from ordinary_abort_support import ABORTED, mark
 from ordinary_owned_live_support import complete_task_pages, reopen
 from ordinary_waiting_support import (
     DONE,
@@ -636,6 +636,31 @@ def save_fail_fast_trace(path, rig, **observations):
     path.write_text(json.dumps({**observations, "batches": batches}, indent=2))
 
 
+def test_fail_fast_empty_wait_aborts_from_its_checkpoint(rig, monkeypatch):
+    entries = []
+    wait = fail_fast()
+
+    async def abort(task, runtime, ctx):
+        entries.append(task["state"]["checkpoint"])
+        await abort_member(task, runtime, ctx)
+
+    leaf = replace(definition("checkout", forbidden), abort=abort)
+    id = rig.create(leaf)
+    rig.change(id, lambda row: row.update(state=wait))
+    scheduler, _ = start(rig, [leaf], monkeypatch)
+    assert mark(scheduler, id) == "marked"
+    if rig.backend == "sqlite":
+        reopen(rig)
+        scheduler, _ = start(rig, [leaf], monkeypatch)
+    saved = rig.record(id)
+    assert saved["state"] == wait and saved["abortRequested"]
+    states = States(rig)
+    scheduler.resume()
+    assert states.wait(id, "terminal")["state"] == ABORTED
+    assert entries == [wait["checkpoint"]]
+    states.unsubscribe()
+
+
 def test_fail_fast_held_failure_marks_only_the_wait_subset(rig, monkeypatch, tmp_path):
     ids = {}
     draining, release = threading.Event(), threading.Event()
@@ -865,6 +890,36 @@ def test_fail_fast_marks_during_unrelated_cleanup(rig, monkeypatch):
         FAILED["outcome"],
     ]
     states.unsubscribe()
+
+
+def test_fail_fast_background_member_keeps_its_mark_after_parent_cleanup(
+    rig, monkeypatch
+):
+    entries = []
+
+    async def abort(task, runtime, ctx):
+        entries.append(task["id"])
+        await abort_member(task, runtime, ctx)
+
+    work = replace(definition("checkout.work", forbidden), abort=abort)
+    parent = rig.create(work)
+    failed, sibling = (make_child(rig, parent, work) for _ in range(2))
+    # Task-owned background rows are representable by native record replacement.
+    # An explicit wait names this member even though a parent abort cuts its edge.
+    rig.change(sibling, lambda row: row.update(background=True))
+    rig.change(parent, lambda row: row.update(state=fail_fast(failed, sibling)))
+    rig.change(failed, lambda row: row.update(state=FAILED))
+    scheduler, passes = start(rig, [work], monkeypatch)
+    assert mark(scheduler, parent) == "marked"
+    assert not rig.record(sibling)["abortRequested"]
+    scheduler.resume()
+    passes.idle()
+    assert rig.record(parent)["state"] == ABORTED
+    assert (
+        rig.record(sibling)["abortRequested"]
+        and rig.record(sibling)["state"] == ABORTED
+    )
+    assert entries == [parent, sibling]
 
 
 FAILURE_CUT = """

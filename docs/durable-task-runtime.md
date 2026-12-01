@@ -574,9 +574,14 @@ to wait on foreign tasks.
 A member with a held or terminal `failed`, `faulted`, `aborted` or `orphaned`
 outcome triggers cancellation. Reconciliation preserves each decided failure and
 marks the other live members of this wait set. Their foreground descendants
-drain through the ordinary cascade. The waiting parent and its children outside
+drain through the ordinary cascade. Native task creation makes task-owned
+children foreground. If a stored row represents a directly owned background
+member, its explicit wait-set mark survives cancellation of its waiting parent.
+The waiting parent and its children outside
 the set keep their own state. The parent resumes at its saved checkpoint once
 every named member is terminal. An empty set is ready on the next pass.
+A paused, retired root leaf with an empty wait can still be marked for abort.
+On resume its abort handler receives the saved checkpoint, including after reopen.
 `await runtime.outcomes(ids)` reads detached terminal outcomes in argument order,
 including duplicates, on one invocation-bound Session turn. A missing or live ID
 raises `ValueError`.

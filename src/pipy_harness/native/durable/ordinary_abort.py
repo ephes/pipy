@@ -49,7 +49,11 @@ def _record(row: Tree, status: str, requested: bool) -> bool:
 
 
 def _waiting(row: Tree, requested: bool) -> bool:
-    return _record(row, "waiting", requested) and row["state"]["policy"] == "allSettled"
+    # A strict root leaf has no directly owned members for a failFast wait.
+    state = row["state"]
+    return _record(row, "waiting", requested) and (
+        state["policy"] == "allSettled" or not state["on"]
+    )
 
 
 def ready(scheduler: TaskScheduler) -> tuple[BaseException | None, bool, bool]:

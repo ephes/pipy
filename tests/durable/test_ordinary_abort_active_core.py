@@ -510,7 +510,7 @@ def test_failure_wakes_request_before_cleanup_but_not_lease_close(rig, monkeypat
         "running-no-slot",
         "restart",
         "abandon",
-        "waiting-failFast",
+        "waiting-failFast-missing",
         "sleeping",
         "completing",
     ],
@@ -536,10 +536,10 @@ def test_existing_strict_negative_boundaries_without_publication(
     else:
         states = {
             "running-no-slot": {"status": "running", "checkpoint": CHECKPOINT},
-            "waiting-failFast": {
+            "waiting-failFast-missing": {
                 "status": "waiting",
                 "checkpoint": CHECKPOINT,
-                "on": [],
+                "on": [10**9],
                 "policy": "failFast",
             },
             "sleeping": {"status": "sleeping", "checkpoint": CHECKPOINT, "until": 0},

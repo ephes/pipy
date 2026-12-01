@@ -35,6 +35,7 @@ class _Task:
     terminal: bool
     failed: bool
     fail_fast: tuple[int, ...] | None
+    requested: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +71,7 @@ def _task(record: TaskRecord) -> _Task:
         row["state"]["status"] == "terminal",
         _failed_outcome(row["state"]),
         tuple(row["state"]["on"]) if _fail_fast_wait(row) else None,
+        row["abortRequested"] and "abortReason" not in row,
     )
 
 
@@ -398,6 +400,16 @@ def _direct_members(
 def _fail_fast_targets(tasks: Mapping[int, _Task]) -> set[int]:
     targets: set[int] = set()
     for owner, task in tasks.items():
+        # A native record can name a directly owned background member. Its
+        # waiter can retire first on cancellation; the member's stored request
+        # still owns cleanup of that independent subtree after reopen.
+        if (
+            task.background
+            and task.owner is not None
+            and task.requested
+            and not task.terminal
+        ):
+            targets.add(owner)
         on = task.fail_fast
         if not on or not _direct_members(tasks, owner, on):
             continue
