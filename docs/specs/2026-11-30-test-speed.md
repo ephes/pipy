@@ -181,3 +181,56 @@ per-file marker inventories also matched. All 259 updated digests in 29
 manifests resolve to the changed source or parent manifest. A separate
 44,444-input transport comparison returned the same bytes or the same
 rejection type and message on both revisions.
+
+### Paired runs
+
+Each entry is the elapsed time reported by `/usr/bin/time -p` around
+`just`, inside the heavy slot. Each checkout ran full, default and durable
+in that order, then repeated the sequence. Both used the same locked
+dependencies, local SSD, four workers and ripgrep 15.2. The first candidate
+full run started with generated checkout-local bytecode cleared. All runs
+used the host's ordinary pytest temporary directory unless specified.
+Other jobs shared the machine, and focused checks overlapped some initial
+reference runs. Queueing outside the slot is excluded.
+
+| Gate | Before 1 / 2 (s) | After 1 / 2 (s) | Mean change |
+| --- | ---: | ---: | ---: |
+| Full | 575.01 / 647.69 | 682.97 / 594.73 | +4.5% |
+| Default (full escalation) | 628.86 / 627.57 | 607.43 / 609.55 | -3.1% |
+| Durable | 690.33 / 554.84 | 502.18 / 457.08 | -23.0% |
+
+Durable saved 143.0 s on the two-run mean. The escalated default saved
+19.7 s. Full took 27.5 s longer on average. These runs establish a durable
+tier gain and leave the full-suite speed target open. The same 21,635 IDs
+ran in every full and escalated-default sample, after matching the renamed
+PNG parameter. Durable ran the same 11,710 IDs. All compared IDs retained
+their pass, call failure, skip and teardown-error outcomes.
+
+| Full-suite file (mean worker seconds) | Before | After |
+| --- | ---: | ---: |
+| `durable/test_session_guard_comparison.py` | 105.6 | 52.3 |
+| `durable/test_sqlite_storage.py` | 80.7 | 61.3 |
+| `durable/test_draft_tracker_comparison.py` | 46.9 | 37.9 |
+| `test_native_mcp_http_content_coding.py` | 13.3 | 0.5 |
+| `test_native_openai_chatgpt_sign_in.py` | 12.1 | 6.6 |
+| `test_parity_probe_trust.py` | 11.9 | 51.0 |
+| `test_docs_build.py` | 125.6 | 125.6 |
+
+The registration mutant fell from about 77 to 25 s. Among the remaining
+durable costs, the session delta and interrupted SDK files averaged 86.8
+and 84.3 worker seconds after the change. The two preview deadlines
+accounted for about 122 worker seconds per full run.
+
+Full and escalated default reported 26 failed, 21,421 passed, 188 skipped
+and 686 teardown errors in every sample. Durable reported 3 failed,
+11,641 passed, 66 skipped and 299 teardown errors. The process-inspection
+guard encounters sandbox-denied `ps`. Other failures exercise process
+groups and signal cleanup, the two preview refreshes and the legacy parity
+score (47/49). The measured PATH used ripgrep 15.2. The ripgrep 16
+global-excludes failure recorded in round 1 did not occur in these pairs.
+
+An AST comparison found all 380 original assert expressions in the six
+changed test modules, plus three new ones. The fresh-interpreter export
+probe passed on Python 3.11.15 and 3.14.10 with the locked dependencies.
+The sibling `logs/` directory holds each JUnit report, its top 80 phases,
+the `*-files.tsv` rankings and the cross-check of individual outcomes.
