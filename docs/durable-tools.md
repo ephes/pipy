@@ -473,7 +473,7 @@ takeover, while the next owner holds the store. Pi has no store guard, spawns
 bash detached and runs no cleanup on host death, so any surviving descendant
 can act. Both resumptions of an interrupted unsafe call retain the same
 uncertain receipt and a single invocation.
-`test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain`
+`test_bash_writer_dropping_guard_acts_after_takeover_and_stays_uncertain`
 pins this: the shell closes its guard, the host dies, the first reopen
 succeeds and the old writer writes its marker afterwards. Stronger containment
 requires an execution boundary that covers every writer.

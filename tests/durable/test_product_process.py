@@ -636,7 +636,7 @@ def test_detached_bash_writer_after_shell_exit_and_host_death(tmp_path, mode):
         asyncio.run(_reopen_then_close(tmp_path))
 
 
-def test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain(
+def test_bash_writer_dropping_guard_acts_after_takeover_and_stays_uncertain(
     tmp_path,
 ):
     """Pin the accepted DE16/P10 limit, which Pi 1.5.0 shares.

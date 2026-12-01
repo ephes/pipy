@@ -168,6 +168,14 @@ def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scop
         "below_passive": _admit(rig, below, "write", {"kind": "note", "data": 1}),
     }
     before = _observe(rig, (own, below))
+    assert [i["id"] for i in before[own]["inbox"]] == [
+        queued["own_input"],
+        queued["own_write"],
+    ]
+    assert [i["id"] for i in before[below]["inbox"]] == [
+        queued["below_input"],
+        queued["below_write"],
+    ]
     rows = {**before[own]["submissions"], **before[below]["submissions"]}
     assert rows[queued["below_passive"]]["status"] == "done"
     assert all(
