@@ -3,10 +3,10 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "6472febc57737346c3295c40e5e0e153ccd124597aafa0162ec576b28239f638"
+    "retained_reporting": "62a630c3a64d697651e111681ca0c5d8d2e86eae2bdb6ab05789211e95eba192"
   },
   "closure": {
-    "CHANGELOG.md": "ba897f6015d1454ace4e9cd30c741fe9894aa7050295dc4abc110b98839f6cd6",
+    "CHANGELOG.md": "e289c4d9a8b3a304a52facf936d6313cfc1eab2ebe2d9a47c1868944c67eb3b4",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -390,7 +390,7 @@
     "src/pipy_harness/native/repl/selector_actions.py": "5310d9c40982e0b0fd075e27a3f2bd72eb775f8a9be7498c4483c7e77512f370",
     "src/pipy_harness/native/repl/session_command_port.py": "2b3442491bfb15d688048a59f472ec57198b3c23a2c7bf9cc11b0e8cca7baf7c",
     "src/pipy_harness/native/repl/session_commands.py": "d05ed04a9468a63739a2193d1eb03f7f21329f997012b1ee22a6b7b7eaa89f2b",
-    "src/pipy_harness/native/repl/session_transfer.py": "c21948d7e8c41a952f93c211c91db9d58162b66c08772d242460649dffb1eaaf",
+    "src/pipy_harness/native/repl/session_transfer.py": "6879225e49f18e254540244b60397a2c49053507baf8b1f2764efa0301406540",
     "src/pipy_harness/native/repl/session_transition.py": "441e5e48bec905152a3dd859fbf0f0bd6060b57e84519a728820a34344cf6732",
     "src/pipy_harness/native/repl/settings_actions.py": "722871c427f6af690d46b47828585e75bc74cc6affe6ed0e3a15dcb2fb79c3b5",
     "src/pipy_harness/native/repl/turn_leaves.py": "e77e84ab406cf7c4099c83717c82fd7bf530f269c6b2d443dc8b44d521140374",

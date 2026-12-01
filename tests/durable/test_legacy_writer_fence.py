@@ -1,6 +1,7 @@
 """Cross-process DE41 admission for the existing native JSONL writers."""
 
 import hashlib
+import io
 import os
 import subprocess
 import sys
@@ -829,3 +830,37 @@ def test_already_active_maps_backing_file_errors_to_a_load_failure(
     with pytest.raises(ProductSessionTransitionError) as caught:
         _already_active(tree, None, tree.session_id)  # type: ignore[arg-type]
     assert caught.value.failure.stage == "load"
+
+
+def test_export_and_import_commands_report_an_unlockable_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipy_harness.native.agent import ProductContent
+    from pipy_harness.native.repl import session_transfer
+    from pipy_harness.native.session_writer_fence import WriterFenceUnavailable
+
+    def unlockable(*_args: object, **_kwargs: object) -> None:
+        raise WriterFenceUnavailable("native session file cannot be locked: x")
+
+    monkeypatch.setattr(session_transfer, "export_native_branch_to_jsonl", unlockable)
+    monkeypatch.setattr(session_transfer, "import_native_session_jsonl", unlockable)
+    tree = NativeSessionTree.create(tmp_path, persist=False)
+    tree.append_custom("payload")
+    messages: list[str] = []
+    session_transfer.export_session(
+        ProductContent("out.jsonl"),
+        session_tree=tree,
+        cwd=tmp_path,
+        system_prompt="",
+        diagnostic=messages.append,
+    )
+    staged = session_transfer.stage_import_session(
+        tmp_path / "in.jsonl",
+        cwd=tmp_path,
+        input_stream=io.StringIO(),
+        error_stream=io.StringIO(),
+        current_session_dir=lambda: tmp_path,
+        diagnostic=messages.append,
+    )
+    assert staged is None
+    assert messages == ["pipy: native session file cannot be locked: x"] * 2

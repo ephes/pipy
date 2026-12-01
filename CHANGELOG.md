@@ -72,8 +72,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   writable reopen, fork/import targets and picker mutations for that ID.
   Deleting or replacing a session file that a pipy writer has open is
   refused, and an append after the file was removed fails instead of
-  recreating it. Without hard links, imports use the kernel's no-replace
-  rename and fail where that is missing too. The ordinary TUI still uses JSONL.
+  recreating it. Each writer also holds a shared `flock` on its own session
+  file; if that lock cannot be taken, opening, creating, deleting and
+  replacing the session fail with a lock error. Without hard links, imports
+  use the kernel's no-replace rename and fail where that is missing too. The ordinary TUI still uses JSONL.
   [Session tree](docs/session-tree.md#native-writer-lifetime)
 
 - The internal durable scheduler can mark an ordinary owner and its live

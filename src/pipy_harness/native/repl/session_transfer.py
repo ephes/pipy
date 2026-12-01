@@ -49,7 +49,10 @@ from pipy_harness.native.repl.session_transition import ProductSessionTransition
 from pipy_harness.native.repl.turn_leaves import CANCEL_JOIN_TIMEOUT_SECONDS
 from pipy_harness.native.session_tree import NativeSessionTree
 from pipy_harness.native.session_tree_commands import sanitize_label_text
-from pipy_harness.native.session_writer_fence import LegacyWriterBusy
+from pipy_harness.native.session_writer_fence import (
+    LegacyWriterBusy,
+    WriterFenceUnavailable,
+)
 from pipy_harness.native.tool_renderer_lookup import ToolRendererLookup
 from pipy_harness.native.tui import TURN_ABORTED, TerminalUi
 
@@ -94,7 +97,7 @@ def export_session(
                 tool_renderers=None if tool_renderers is None else tool_renderers(),
             )
             diagnostic(f"pipy: exported native session HTML to {exported}.")
-    except (NativeExportError, LegacyWriterBusy) as exc:
+    except (NativeExportError, LegacyWriterBusy, WriterFenceUnavailable) as exc:
         diagnostic(f"pipy: {exc}")
 
 
@@ -141,7 +144,7 @@ def stage_import_session(
             source_path,
             session_dir=current_session_dir(),
         )
-    except (NativeExportError, LegacyWriterBusy) as exc:
+    except (NativeExportError, LegacyWriterBusy, WriterFenceUnavailable) as exc:
         if not isinstance(exc, InvalidSessionCwdError):
             diagnostic(f"pipy: {exc}")
             return None
@@ -159,7 +162,11 @@ def stage_import_session(
                 session_dir=current_session_dir(),
                 missing_cwd=cwd,
             )
-        except (NativeExportError, LegacyWriterBusy) as second_exc:
+        except (
+            NativeExportError,
+            LegacyWriterBusy,
+            WriterFenceUnavailable,
+        ) as second_exc:
             diagnostic(f"pipy: {second_exc}")
             return None
 
