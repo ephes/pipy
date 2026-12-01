@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import base64
 import copy
-import errno
 import io
 import json
 import os
@@ -40,6 +39,7 @@ from pipy_harness.native.session_writer_fence import (
     claim_directory,
     claim_identity,
     guard_replacement,
+    rename_no_replace,
 )
 
 if TYPE_CHECKING:
@@ -595,7 +595,7 @@ def _publish_import(complete: Path, path: Path) -> Path:
                 except OSError:
                     # Some mounts (FUSE, SMB, exFAT) refuse hard links.
                     linkable = False
-            _rename_into_free_name(complete, candidate)
+            rename_no_replace(complete, candidate)
             return candidate
         except FileExistsError:
             continue
@@ -605,33 +605,6 @@ def _publish_import(complete: Path, path: Path) -> Path:
                 f"could not publish import at {candidate}: {reason}"
             ) from exc
     raise NativeExportError(f"could not choose a unique import path for {path}")
-
-
-def _rename_into_free_name(complete: Path, candidate: Path) -> None:
-    """Rename without ever replacing an existing name, or raise ``OSError``.
-
-    Without hard links, only the kernel's no-replace rename publishes the
-    completed file atomically against every creator, including processes
-    outside the directory claim, and without a visible empty placeholder.
-    """
-
-    import ctypes
-
-    libc = ctypes.CDLL(None, use_errno=True)
-    source, target = os.fsencode(complete), os.fsencode(candidate)
-    if sys.platform == "darwin" and hasattr(libc, "renamex_np"):
-        rename_excl = 0x00000004
-        result = libc.renamex_np(source, target, ctypes.c_uint(rename_excl))
-    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
-        at_fdcwd, rename_noreplace = -100, 1
-        result = libc.renameat2(
-            at_fdcwd, source, at_fdcwd, target, ctypes.c_uint(rename_noreplace)
-        )
-    else:
-        raise OSError(errno.ENOTSUP, "no exclusive rename on this platform")
-    if result != 0:
-        code = ctypes.get_errno()
-        raise OSError(code, os.strerror(code), str(candidate))
 
 
 def resolve_github_token(

@@ -2087,7 +2087,7 @@
     },
     {
       "path": "src/pipy_harness/native/export_distribution.py",
-      "current_sha256": "f35afa92c611e6df538d1912cf98451d3dc98e3dd9b0fc762d86d639ea0f9a9e",
+      "current_sha256": "3a304e6d41e8738019fbac88a9627daff110714f0ca620e518b562509e95a8fc",
       "disposition": "Embedded JavaScript reads actual typed field or legacy nested details; full generic details remain original."
     },
     {
@@ -2147,7 +2147,7 @@
     },
     {
       "path": "src/pipy_harness/native/repl/collaborators.py",
-      "current_sha256": "2f9e037b6c9880608421e3f8f815214d6eb3285cad2aba73066d46026340a59c",
+      "current_sha256": "5d94881df5856c539645b606b3dec936ebf993af315794668e4ec4cb414c412a",
       "disposition": "Render completion forwards finite evidence along with exact original details."
     },
     {
@@ -2157,7 +2157,7 @@
     },
     {
       "path": "src/pipy_harness/native/session_tree.py",
-      "current_sha256": "edd3b9cd5d2d55b747dc95c7377ff56ceb91240c3b3da42b1cf62355127f01ee",
+      "current_sha256": "c55adde1bfd114d78c557ef1b784db663d7b29987bbe1f40c8bb3cd170f2408a",
       "disposition": "Normal JSONL key-presence decoding/writing; optional typed field; old record interpretation does not invent null presence."
     },
     {

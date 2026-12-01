@@ -8,12 +8,14 @@ of a new tree. No routing record is read or published by this slice.
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import hashlib
 import json
 import os
 import pwd
 import stat
+import sys
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from itertools import chain
@@ -162,6 +164,35 @@ def claim_directory(directory: Path, *, exclusive: bool = False) -> Iterator[Non
         yield
     finally:
         os.close(fd)
+
+
+def rename_no_replace(source: Path, target: Path) -> None:
+    """Rename without ever replacing an existing name, or raise ``OSError``.
+
+    Without hard links, only the kernel's no-replace rename publishes a
+    completed file atomically against every creator, including processes
+    outside the directory claim, and without a visible empty placeholder.
+    An existing target raises ``FileExistsError``; a platform or filesystem
+    without the operation raises ``ENOTSUP``, ``EINVAL`` or ``ENOSYS``.
+    """
+
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    old, new = os.fsencode(source), os.fsencode(target)
+    if sys.platform == "darwin" and hasattr(libc, "renamex_np"):
+        rename_excl = 0x00000004
+        result = libc.renamex_np(old, new, ctypes.c_uint(rename_excl))
+    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+        at_fdcwd, rename_noreplace = -100, 1
+        result = libc.renameat2(
+            at_fdcwd, old, at_fdcwd, new, ctypes.c_uint(rename_noreplace)
+        )
+    else:
+        raise OSError(errno.ENOTSUP, "no exclusive rename on this platform")
+    if result != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(target))
 
 
 def stored_identity(handle: TextIO) -> str | None:

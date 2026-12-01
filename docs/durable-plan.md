@@ -106,7 +106,8 @@ until a migration or verifier establishes what happened.
 ### From the bridge to an interactive session
 
 The DE41 rehearsal now preserves every native v1 branch through a private
-staged round trip. Legacy writers participate in a cross-process fence.
+staged round trip. Legacy writers participate in a cross-process fence, and
+new session files are published without replacing any name.
 Product migration and activation remain open.
 
 After DE18/DE19, the scheduler needs result transformation (DE22), tool

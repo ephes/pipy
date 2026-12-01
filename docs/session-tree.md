@@ -1337,6 +1337,16 @@ picker or `/resume rename` releases the tree it opened for the rename.
 The synchronous SDK borrows a tree explicitly supplied to
 `create_product_session`; the caller owns its writer lifetime. Short catalog
 directory locks order appends and creates against replacement and deletion.
+A new session locks and writes its header under a private hidden name
+(`.pipy-session-*.tmp`) in the catalog directory and then publishes it to its
+final name with a hard link, or the kernel's no-replace rename where links are
+refused. The final name never shows an empty or partial file and is never
+deleted when the header write fails: cleanup only removes the private name.
+The writer keeps the published inode open. Without either operation, the
+session file is created in place; a failed header write there removes the
+file only if it is still the one created, and a foreign rename between that
+check and the removal is a documented residual risk. A process killed during
+creation can leave a hidden `.tmp` file, which listings ignore.
 The import command publishes a completed copy under a unique name with a hard
 link, holding the catalog directory exclusively. Where the filesystem refuses
 hard links, it uses the kernel's no-replace rename (`renamex_np` with

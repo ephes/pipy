@@ -463,7 +463,7 @@ def test_import_publication_failure_is_an_export_error(
 
     monkeypatch.setattr(os, "link", refuse)
     monkeypatch.setattr(
-        export_distribution, "_rename_into_free_name", lambda *_args: refuse()
+        export_distribution, "rename_no_replace", lambda *_args: refuse()
     )
     with pytest.raises(NativeExportError, match="could not publish"):
         import_native_session_jsonl(tree.path, session_dir=imports)
@@ -762,7 +762,10 @@ def test_jsonl_export_from_a_live_session_can_refresh_its_output(
 def _failing_session_flock(
     monkeypatch: pytest.MonkeyPatch, directory: Path, operation: int
 ) -> None:
-    """Make flock fail with ENOLCK for ``operation`` on session files only."""
+    """Make flock fail with ENOLCK for ``operation`` on session files only.
+
+    A new session's header is locked under its private staging name.
+    """
     import errno
     import fcntl
 
@@ -773,7 +776,8 @@ def _failing_session_flock(
             info = os.fstat(fd)
             if any(
                 os.path.samestat(info, entry.stat())
-                for entry in directory.glob("*.jsonl")
+                for pattern in ("*.jsonl", ".pipy-session-*")
+                for entry in directory.glob(pattern)
             ):
                 raise OSError(errno.ENOLCK, "No locks available")
         real_flock(fd, op)
@@ -810,7 +814,7 @@ def test_writer_admission_fails_closed_when_the_file_lock_errors(
         NativeSessionTree.open(existing.path)
     with pytest.raises(WriterFenceUnavailable, match="lock"):
         NativeSessionTree.create(tmp_path, session_dir=tmp_path)
-    assert list(tmp_path.glob("*.jsonl")) == [existing.path]
+    assert list(tmp_path.iterdir()) == [existing.path]
 
 
 def test_already_active_maps_backing_file_errors_to_a_load_failure(
