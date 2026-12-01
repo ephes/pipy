@@ -33,9 +33,13 @@ class _Task:
     owner: int | None
     background: bool
     terminal: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _WaitFacts:
     failed: bool
     fail_fast: tuple[int, ...] | None
-    requested: bool
+    requested_background_member: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,9 +73,18 @@ def _task(record: TaskRecord) -> _Task:
         row.get("owner"),
         row["background"],
         row["state"]["status"] == "terminal",
+    )
+
+
+def _wait_facts(record: TaskRecord) -> _WaitFacts:
+    row = cast(dict[str, Any], record.to_tree())
+    return _WaitFacts(
         _failed_outcome(row["state"]),
         tuple(row["state"]["on"]) if _fail_fast_wait(row) else None,
-        row["abortRequested"] and "abortReason" not in row,
+        row["background"]
+        and "owner" in row
+        and row["abortRequested"]
+        and "abortReason" not in row,
     )
 
 
@@ -397,29 +410,6 @@ def _direct_members(
     return all(id in tasks and tasks[id].owner == owner for id in on)
 
 
-def _fail_fast_targets(tasks: Mapping[int, _Task]) -> set[int]:
-    targets: set[int] = set()
-    for owner, task in tasks.items():
-        # A native record can name a directly owned background member. Its
-        # waiter can retire first on cancellation; the member's stored request
-        # still owns cleanup of that independent subtree after reopen.
-        if (
-            task.background
-            and task.owner is not None
-            and task.requested
-            and not task.terminal
-        ):
-            targets.add(owner)
-        on = task.fail_fast
-        if not on or not _direct_members(tasks, owner, on):
-            continue
-        if any(tasks[id].failed for id in on):
-            targets.update(
-                id for id in on if not tasks[id].terminal and not tasks[id].failed
-            )
-    return targets
-
-
 def _wait_cycle(
     tasks: Mapping[int, _Task],
     children: Mapping[Node, list[Node]],
@@ -455,6 +445,7 @@ class _AsyncOwnedLive:
     intentions: Mapping[int, Intent | None]
     waits: Mapping[int, tuple[int, ...]]
     all_waits: Mapping[int, tuple[int, ...]]
+    wait_facts: Mapping[int, _WaitFacts]
 
     def owned_targets(self, task_id: int) -> tuple[int, ...] | None:
         """None for a leaf; an owner may have no live foreground descendants."""
@@ -510,9 +501,32 @@ class _AsyncOwnedLive:
         waits.update((record.id, _wait_on(record)) for record in self.tx.staged_tasks())
         return tasks, children, waits
 
-    def fail_fast_targets(self) -> set[int]:
-        tasks, _ = _view(self.tx, self.tasks, self.conversations)
-        return _fail_fast_targets(tasks)
+    def _wait_facts_view(self) -> Mapping[int, _WaitFacts]:
+        staged = self.tx.staged_tasks()
+        if not staged:
+            return self.wait_facts
+        return {**self.wait_facts, **{r.id: _wait_facts(r) for r in staged}}
+
+    def fail_fast_targets(self, tasks: Mapping[int, _Task] | None = None) -> set[int]:
+        if tasks is None:
+            tasks, _ = _view(self.tx, self.tasks, self.conversations)
+        facts = self._wait_facts_view()
+        targets: set[int] = set()
+        for id, member in facts.items():
+            # A native directly owned background member can outlive its
+            # cancelled waiter. Its durable mark still owns its cleanup.
+            if member.requested_background_member and not tasks[id].terminal:
+                targets.add(id)
+            on = member.fail_fast
+            if (
+                on
+                and _direct_members(tasks, id, on)
+                and any(facts[t].failed for t in on)
+            ):
+                targets.update(
+                    t for t in on if not tasks[t].terminal and not facts[t].failed
+                )
+        return targets
 
     def wait_refusal(
         self, task_id: int, on: tuple[int, ...], *, fail_fast: bool
@@ -543,7 +557,7 @@ class _AsyncOwnedLive:
         id = _id(task_id, "task")
         if id not in tasks:
             raise ValueError("Unknown task")
-        on = tasks[id].fail_fast
+        on = self._wait_facts_view()[id].fail_fast
         if on is not None and not _direct_members(tasks, id, on):
             return False
         return all(target in tasks and tasks[target].terminal for target in waits[id])
@@ -556,7 +570,7 @@ class _AsyncOwnedLive:
             raise ValueError("Unknown task")
         # A failed wait directly requests its live members, including an
         # explicitly named background task. Their foreground subtrees follow.
-        siblings = _fail_fast_targets(tasks)
+        siblings = self.fail_fast_targets(tasks)
         if id in siblings:
             return True
         # An outside intent does not enter a background root's subtree.
@@ -591,6 +605,7 @@ async def _capture_async(
     intentions: dict[int, Intent | None] = {}
     waits: dict[int, tuple[int, ...]] = {}
     all_waits: dict[int, tuple[int, ...]] = {}
+    wait_facts: dict[int, _WaitFacts] = {}
 
     def project(record: TaskRecord) -> _Task:
         if records is not None:
@@ -598,6 +613,7 @@ async def _capture_async(
         intentions[record.id] = _cancellation_intent(record)
         waits[record.id] = _wait_on(record)
         all_waits[record.id] = _all_wait_on(record)
+        wait_facts[record.id] = _wait_facts(record)
         return _task(record)
 
     tasks = await _ascan(
@@ -620,4 +636,5 @@ async def _capture_async(
         MappingProxyType(intentions),
         MappingProxyType(waits),
         MappingProxyType(all_waits),
+        MappingProxyType(wait_facts),
     )

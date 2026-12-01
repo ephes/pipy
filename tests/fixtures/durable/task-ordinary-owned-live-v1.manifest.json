@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "2501c462d3553543ce698d700fd1c92d2b71df4a261bc72b6abd3dfe0ceed032"
+    "orphan_missing_migration": "73f86302a2d280efd9eea1a5f2b4f9b5fe439134c968f32e664f6d03cf74134c"
   },
   "closure": {
     "CHANGELOG.md": "6ada1d502cdbddf617da801496bf4a85fbac7ba3144f430f7b15f120e8238767",
@@ -793,7 +793,7 @@
     "scripts/durable_reference/cases/pi_ordinary_owned_live_reference.mts": "ade4ffe417306d881438e645061691d434597ebb43efa39448bd41a393963942",
     "scripts/durable_reference/ordinary_owned_live_native.py": "c7a382df197f9f92a526a16e8a4130472761ab4f04df01a090d27b05360e100b",
     "scripts/durable_reference/ordinary_owned_live_values.py": "e7a6516a48aa8555cdfc9066967f7f341afed3158b8a44bed80fa513cfe581c1",
-    "src/pipy_harness/native/durable/ordinary_ownership.py": "061e6dd08f7b743a9de7b01219a0d5f8977675155c664c1f473062edd293b8db",
+    "src/pipy_harness/native/durable/ordinary_ownership.py": "37b761c4b42be914488fbd4f20333edbb11200005aa866992049593b9bcfdd04",
     "tests/durable/ordinary_owned_live_reference_support.py": "7107598a7fbcf0e14d2402909a8037fe8bf80ad439028ce699a343281d8adba6",
     "tests/durable/ordinary_owned_live_support.py": "dea7e3228a9c7f9b57ff62e00e3ab53c06a70fcd213b00c22ee26643e0298ff6",
     "tests/durable/test_ordinary_owned_live.py": "bb11f8a44171f971f33bf29899e642602cdc220c8b27664d9c07eb4cff19380c",
