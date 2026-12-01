@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "13e0dc09ec0459990d37b260268bc4aaefc6f3cae6f4393cb78908a8250982a0"
+    "orphan_missing_migration": "0b363234ea6388129069983c96b73eeddb418a92d1bf1613bc095beefc0ca0f9"
   },
   "closure": {
     "CHANGELOG.md": "fb28035722b101d94c65761015b9a34a13171bba94521afb38075877a9efe88f",
@@ -283,7 +283,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "b0e7b1ad85b1a208a180d4190e6f13dc9732871c6252aa12b7ffc68dde52c3b3",
+    "src/pipy_harness/native/durable/scheduler.py": "2056c6efcf3161ac36b5ea160f9aec1abb9632c08f8590b50a0a97e1b1a1fce0",
     "src/pipy_harness/native/durable/session.py": "0ea78993c620fea9e677c06d175588c96de1b9ff1ef73d1c920b3317ddf15c9c",
     "src/pipy_harness/native/durable/session_core.py": "a79bdc1684957b94189bb9e5c5fc373b5603bb08f9e0261ed4a1952390238ec7",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
@@ -824,7 +824,8 @@
     "src/pipy_harness/native/session_writer_fence.py": "f9d85db0496c0e726d2a4e7fa0c5b5ca1bb985ab24565d9773d9892787abfb30",
     "src/pipy_harness/native/durable/context.py": "5fbeeb56d78868a2b86e2f653287d8b8028e28bf7574e45ca8a64723a9246db5",
     "src/pipy_harness/native/durable/prompt.py": "89a72154b2a53389f0a6252ef2be53909ddb0c235873a94a2c1e5604391f3c8e",
-    "src/pipy_harness/native/durable/entry_reads.py": "98dd1fa5ee738519d491e3bfe3c9e48cb8e0480ac105f1bf400f662ee12455aa"
+    "src/pipy_harness/native/durable/entry_reads.py": "98dd1fa5ee738519d491e3bfe3c9e48cb8e0480ac105f1bf400f662ee12455aa",
+    "src/pipy_harness/native/durable/scheduler_tool_admission.py": "e2e71be7ec9e50d8a594b5a58a14d57d01f954694486f42e2a0a282fe03d4c51"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",
