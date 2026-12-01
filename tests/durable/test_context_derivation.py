@@ -743,15 +743,15 @@ def test_native_derivation_reproduces_the_pinned_pi_views() -> None:
 
 
 class _HeldMemory(MemoryStorage):
-    """Memory whose head lookup lets a concurrent commit try to slip in."""
+    """Memory whose range scan (after the bounds) lets a commit try to slip in."""
 
     hold: Callable[[], None] | None = None
 
-    def find_latest_head_marker(self, *args: Any, **kwargs: Any) -> Any:
-        if self.hold is not None:
+    def scan_entries(self, query: Any, limit: int, cursor: Any = None) -> Any:
+        if self.hold is not None and limit > 1:
             hold, self.hold = self.hold, None
             hold()
-        return super().find_latest_head_marker(*args, **kwargs)
+        return super().scan_entries(query, limit, cursor)
 
 
 def test_a_commit_cannot_fall_between_bounds_and_range() -> None:
@@ -786,11 +786,12 @@ def test_a_commit_cannot_fall_between_bounds_and_range() -> None:
             thread = threading.Thread(target=reset)
             writer.append(thread)
             thread.start()
-            # The line holds the commit until this read has scanned its range.
+            # Bounds are captured; the line holds the commit until the scan ends.
             assert not committed.wait(0.3)
 
         storage.hold = hold
         view = read_session_context(session, cid)
+        assert storage.hold is None, "the range scan was held"
         assert ids(view.entries) == [old.id] and view.head is None
         writer[0].join(10)
         assert committed.is_set()

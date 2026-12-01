@@ -99,8 +99,8 @@ form `aread_session_context`) reads on the Session line, like Pi
 `readOnLine`. No commit falls between the head-marker lookup and the range
 scan. This matters because a commit may store an entry ID minted before the
 tail. `read_context(storage, conversation_id, at=None)` performs the same read
-on a Storage that nothing writes meanwhile, such as a closed or reopened
-store.
+on an open Storage that receives no writes during the read, such as a
+store reopened after its Session closed.
 `derive_context(bounds, entries)` is the pure derivation. Pi's incremental
 range reuse (`readContextFrom`, `advanceRange`) is a cache with the same
 result; native derives each read in full.

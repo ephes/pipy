@@ -3,7 +3,7 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "f61ebaefaac0f847f5e0c208c535251b90ba1edddad247b0ebab60ee9453c5fd"
+    "tools": "66124901feb172098e2bc71e82d8e63050ac8dc85c0f81351ef0a579c10014f5"
   },
   "closure": {
     "CHANGELOG.md": "f5df13c11b0eec5e888b9c4fade9933f00290bfe4718735c07248fbc78481c6f",
@@ -595,7 +595,7 @@
     "src/pipy_harness/native/durable/scheduler_timers.py": "dc4bc4ddc26b89f20b8777f707e09323aa9ec9c9e9eed5c9ef8a4ef5a8abca26",
     "src/pipy_harness/native/durable/scheduler_wake.py": "928b372984a41609d7b4518f0e0a0d948f024063cf157830c49da1b885f91d21",
     "src/pipy_harness/native/session_writer_fence.py": "f9d85db0496c0e726d2a4e7fa0c5b5ca1bb985ab24565d9773d9892787abfb30",
-    "src/pipy_harness/native/durable/context.py": "f140bbe04d49f05e983943c03800d6ae4689aae60baa5e8e3f2c73616f93ce81",
+    "src/pipy_harness/native/durable/context.py": "d6b538785cb0d38cfc0688486b5b104721aa3b70c06adba5ff6d66cd72f1c1f6",
     "src/pipy_harness/native/durable/prompt.py": "89a72154b2a53389f0a6252ef2be53909ddb0c235873a94a2c1e5604391f3c8e"
   },
   "reference_sources": {

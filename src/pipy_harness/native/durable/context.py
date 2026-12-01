@@ -21,8 +21,8 @@ A conversation's context is derived from its committed entries alone:
 
 The derivation is pure. :func:`read_session_context` captures the bounds
 and scans the range on the Session line, so no commit falls between them;
-:func:`read_context` does the same over a Storage nothing writes meanwhile
-(a closed or reopened store). Model messages are canonical trees
+:func:`read_context` does the same over an open Storage that receives no
+writes during the read (a store reopened after its Session closed). Model messages are canonical trees
 (``canonical_codec``); one that does not decode to a transcript message is
 corrupt and refuses, so nothing malformed reaches a provider.
 """
