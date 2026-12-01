@@ -33,12 +33,32 @@ class _Task:
     owner: int | None
     background: bool
     terminal: bool
+    failed: bool
+    fail_fast: tuple[int, ...] | None
 
 
 @dataclass(frozen=True, slots=True)
 class _Conversation:
     owner: int | None
     owner_conversation: int | None
+
+
+def _failed_outcome(state: dict[str, Any]) -> bool:
+    return bool(
+        state["status"] in ("completing", "terminal")
+        and state["outcome"]["status"] != "completed"
+    )
+
+
+def _fail_fast_wait(row: dict[str, Any]) -> bool:
+    from .generation_tasks import GENERATION_NAME, TOOL_NAME
+
+    state = row["state"]
+    return bool(
+        state["status"] == "waiting"
+        and state["policy"] == "failFast"
+        and row["kind"] not in (GENERATION_NAME, TOOL_NAME)
+    )
 
 
 def _task(record: TaskRecord) -> _Task:
@@ -48,6 +68,8 @@ def _task(record: TaskRecord) -> _Task:
         row.get("owner"),
         row["background"],
         row["state"]["status"] == "terminal",
+        _failed_outcome(row["state"]),
+        tuple(row["state"]["on"]) if _fail_fast_wait(row) else None,
     )
 
 
@@ -367,6 +389,25 @@ def _owned_targets(
         pending.extend(children.get(node, ()))
 
 
+def _direct_members(
+    tasks: Mapping[int, _Task], owner: int, on: tuple[int, ...]
+) -> bool:
+    return all(id in tasks and tasks[id].owner == owner for id in on)
+
+
+def _fail_fast_targets(tasks: Mapping[int, _Task]) -> set[int]:
+    targets: set[int] = set()
+    for owner, task in tasks.items():
+        on = task.fail_fast
+        if not on or not _direct_members(tasks, owner, on):
+            continue
+        if any(tasks[id].failed for id in on):
+            targets.update(
+                id for id in on if not tasks[id].terminal and not tasks[id].failed
+            )
+    return targets
+
+
 def _wait_cycle(
     tasks: Mapping[int, _Task],
     children: Mapping[Node, list[Node]],
@@ -457,13 +498,21 @@ class _AsyncOwnedLive:
         waits.update((record.id, _wait_on(record)) for record in self.tx.staged_tasks())
         return tasks, children, waits
 
-    def wait_refusal(self, task_id: int, on: tuple[int, ...]) -> str | None:
+    def fail_fast_targets(self) -> set[int]:
+        tasks, _ = _view(self.tx, self.tasks, self.conversations)
+        return _fail_fast_targets(tasks)
+
+    def wait_refusal(
+        self, task_id: int, on: tuple[int, ...], *, fail_fast: bool
+    ) -> str | None:
         tasks, children, waits = self._wait_view()
         id = _id(task_id, "task")
         if id not in tasks:
             raise ValueError("Unknown task")
         if any(target not in tasks for target in on):
             return "Task wait target does not exist"
+        if fail_fast and not _direct_members(tasks, id, on):
+            return "A failFast wait requires directly owned tasks"
         # Direct foreground children already hold their owner. Native typed
         # records can also represent owned background tasks; an explicit on
         # edge must not disappear merely because ownership cuts that subtree.
@@ -482,6 +531,9 @@ class _AsyncOwnedLive:
         id = _id(task_id, "task")
         if id not in tasks:
             raise ValueError("Unknown task")
+        on = tasks[id].fail_fast
+        if on is not None and not _direct_members(tasks, id, on):
+            return False
         return all(target in tasks and tasks[target].terminal for target in waits[id])
 
     def refuses(self, task_id: int, *, cascade_only: bool = False) -> bool:
@@ -490,6 +542,11 @@ class _AsyncOwnedLive:
         id = _id(task_id, "task")
         if id not in tasks:
             raise ValueError("Unknown task")
+        # A failed wait directly requests its live members, including an
+        # explicitly named background task. Their foreground subtrees follow.
+        siblings = _fail_fast_targets(tasks)
+        if id in siblings:
+            return True
         # An outside intent does not enter a background root's subtree.
         if tasks[id].background:
             return False
@@ -501,6 +558,8 @@ class _AsyncOwnedLive:
         node = parents[("task", id)]
         while node is not None:
             if node[0] == "task":
+                if node[1] in siblings:
+                    return True
                 intent = intentions[node[1]]
                 if intent == "cascade" or intent is not None and not cascade_only:
                     return True

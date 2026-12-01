@@ -173,9 +173,12 @@ def _mark_row(tx: AsyncTx, row: Tree) -> None:
 def reconcile(tx: AsyncTx, rows: list[Tree], ownership: _AsyncOwnedLive) -> None:
     """Derive missed foreground marks before selecting any normal reservation."""
     owners = [id for id, intent in ownership.intentions.items() if intent == "cascade"]
-    if owners:
+    siblings = ownership.fail_fast_targets()
+    if owners or siblings:
         current = {row["id"]: row for row in rows}
-        for id in ownership.cascade_targets(owners):
+        for id in siblings:
+            _mark_row(tx, current[id])
+        for id in ownership.cascade_targets([*owners, *siblings]):
             _mark_row(tx, current[id])
 
 

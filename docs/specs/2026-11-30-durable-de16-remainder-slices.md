@@ -1,9 +1,9 @@
 # DE16 remainder at Pi 1.5.0
 
 **Status.** The owner approved DE16e implementation on 2026-11-30 after three
-independent design reviews. DE16e and DE16j are implemented on Memory and SQLite. DE16j supersedes
+independent design reviews. DE16e, DE16j and DE16m are implemented on Memory and SQLite. DE16j supersedes
 the original built-in refusal below. DE16d and DE16f–i have their own
-delivery evidence. DE16k–n remain open.
+delivery evidence. DE16k, DE16l and DE16n remain open.
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
@@ -208,6 +208,10 @@ passive-write preservation when DE18/DE19 supply those records, before claiming 
 public conversation contract.
 
 ### DE16m — Generic failFast and sibling abort (requires DE16e)
+
+**Implemented on Memory and SQLite.** The [runtime contract and paired traces](../durable-task-runtime.md#ordinary-failfast-waits-de16m)
+cover held failure, sequential subsets, active sibling cancellation and SQLite reopen
+between the failure commit and its derived marks. P10 remains open.
 
 After DE16j, extend the existing ordinary wait validator and reconciler in
 `ordinary_ownership.py` and `scheduler.py`. Admit `failFast` only on directly owned

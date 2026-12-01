@@ -587,7 +587,7 @@ def test_unsupported_records_preserved_without_dispatch(rig):
             {
                 "status": "waiting",
                 "checkpoint": {"phase": "start"},
-                "on": [],
+                "on": [10**9],
                 "policy": "failFast",
             },
             {"status": "sleeping", "checkpoint": {"phase": "start"}, "until": 0},

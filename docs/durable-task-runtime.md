@@ -62,7 +62,7 @@ entries; a held completing outcome keeps those documents available.
 Unknown/incompatible definitions, unsupported abort-marked work and sleeping
 records remain inspectable and durable. The internal DE16a implementation adds
 only the terminal-only ordinary root-leaf abort subset described below. Ordinary allSettled waits are resumable when every named
-target is terminal; generic failFast remains unsupported. Ordinary generic ownership and completing
+target is terminal. [DE16m](#ordinary-failfast-waits-de16m) also supports failFast on directly owned tasks. Ordinary generic ownership and completing
 outcomes have the bounded [DE15b consumer](specs/de15b-owned-completing.md).
 Reserved model/tool graphs keep their exact existing authority; other unsupported
 joins refuse before a phase or terminal outcome. [Cold generic migration](durable-task-migration.md) is supplied by DE14b1;
@@ -212,8 +212,8 @@ Before fault/no-progress handling, the phase-step decision preserves its checkpo
 and restart count in pending, including a propagated InvocationEnded or a swallowed
 refusal followed by a no-progress return. Actual finalizers still join before
 close releases backend/lease ownership. Ordinary allSettled waiting and cycle
-rejection have the bounded DE15c consumer below; failFast, abort cascade and whole
-DE14/DE15/P09/P10 acceptance remain open.
+rejection have the bounded DE15c consumer below. Later slices add failFast (DE16m)
+and abort cascades (DE16j). DE14/DE15/P09/P10 acceptance remains open.
 
 ## Ordinary allSettled waiting (DE15c)
 
@@ -234,8 +234,7 @@ retains its own wait edges. Abort-marked historical waiters contribute ownership
 edges without their on edges. Traversal is iterative and evaluates no task code.
 
 Unknown targets and cycles raise UnsupportedTaskExecution before publication;
-malformed states retain RecordError. Generic failFast is refused up front until
-DE16 provides actual cancellation/settlement. Intentional earlier ID allocation
+malformed states retain RecordError. DE16m adds the direct-ownership check for failFast. Intentional earlier ID allocation
 is distinct from durable table rollback. Existing current-token, Session-line,
 FIFO, close, restart and reserved generation/tool checks remain authoritative.
 Private native development on immutable tree7ec9 passed Primary206 + retained223
@@ -246,7 +245,7 @@ source epoch. Independent CODE R1 was accepted as advisory with 0 Critical,
 473→581f integration retained all nine separately corrected upstream test pins.
 Joint 4b088 focused 709 and combined b06 finite 27/whole-quality checks remain
 separate source epochs; they do not rebind 7ec9 or establish a new paired profile.
-Full P09/failFast/DE16 and all 43 parent criteria are not closed. See the
+This historical checkpoint left P09, failFast, DE16 and all 43 parent criteria open. See the
 [bounded specification](specs/de15c-ordinary-waiting.md) for the historical
 checkpoint and integrated source boundary.
 
@@ -288,7 +287,7 @@ program per Native/Pi4a08 lane, with initial1/docinitial1/run0/abort0/migrate0
 including Native postclose. It is not a cold-crash, internal-counter or durable
 Pi uninstall-ACK proof. The external fixture review is a separate gate. These
 scoped receipts do not themselves establish a final-source Full or delivery.
-Generic failFast, full DE16 and all 43 parent criteria remain open; physical
+At that checkpoint generic failFast, full DE16 and all 43 parent criteria remained open; physical
 interrupted-abort observations belong to actual Broad cuts, not typed controls.
 
 
@@ -320,7 +319,7 @@ upgrade it or supply independent CODE. At this status checkpoint CODE, public
 Pi comparison, Full and Main delivery remain open. Native's extra pending
 transaction, running-versus-pending cut accounting and healthy-close request
 outcome remain raw differences from Pi 4a08. Public abort, owned cascades,
-generic failFast, timers and full DE16/P10/parent acceptance remain open.
+generic failFast, timers and full DE16/P10/parent acceptance were open at that checkpoint.
 
 ## Cancelling a retired waiting leaf (DE16d)
 
@@ -562,3 +561,48 @@ Pi writes `pi-close-admitted.json` in the durable package. The native Memory
 and SQLite directories contain `native-close.json`. DE26 will extend the
 writer drain to deferred changes. P10 remains open for the wider cancellation
 contract.
+
+
+## Ordinary failFast waits (DE16m)
+
+An ordinary phase can commit a waiting state with `policy: "failFast"`. Each ID
+in `on` must belong directly to the waiting task, including children created
+in that commit. Missing and foreign IDs reject the transaction. Both policies
+use the final staged ownership and wait graph for cycle checks. Use `allSettled`
+to wait on foreign tasks.
+
+A member with a held or terminal `failed`, `faulted`, `aborted` or `orphaned`
+outcome triggers cancellation. Reconciliation preserves each decided failure and
+marks the other live members of this wait set. Their foreground descendants
+drain through the ordinary cascade. The waiting parent and its children outside
+the set keep their own state. The parent resumes at its saved checkpoint once
+every named member is terminal. An empty set is ready on the next pass.
+`await runtime.outcomes(ids)` reads detached terminal outcomes in argument order,
+including duplicates, on one invocation-bound Session turn. A missing or live ID
+raises `ValueError`.
+
+| Barrier | Pi durable 1.5.0 | Native Memory and SQLite |
+| --- | --- | --- |
+| A payment holds its failure while a grandchild drains | The sibling settles aborted while the grandchild's cleanup is held. The outside child can already be running. | The sibling's abort receipt and the failing child's held outcome are visible together at grandchild cleanup. With one slot and the outside definition withheld, the outside child stays pending. The resumed parent holds its own completion until that child settles. |
+| Two successive wait sets | The second payment can finish during the first wait. The next checkpoint joins payments two and three. | A previously settled member releases its place in the second wait. The last member releases the checkpoint, which reads both outcomes in reverse ID order. |
+| Failure committed before sibling mark | A seeded SQLite failure survives close and reopen. Only cleanup runs for the live sibling. | A SQLite writer exits immediately after the failure COMMIT. Passive reopen sees the failure and the unmarked sibling. Resume derives the mark, and a second reopen preserves every logical table. |
+
+Under D1, a native reservation can publish sibling marks and the first abort
+reservation in one batch. A failure published while a sibling is running also
+wakes reconciliation before that slot retires. The sibling observes its own
+published mark before its signal.
+
+With the [reference runner snapshot](durable-reference.md#reproduction) at
+`v1.5.0` (`f9a26365`), set `package` to its `snapshot/packages/durable`:
+
+```sh
+cp scripts/durable_reference/fail_fast/*.mts "$package/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config fail-fast.config.mts \
+  --maxWorkers=1 test/harness-structured.test.ts:372 test/harness-structured.test.ts:386 \
+  test/harness-structured.test.ts:707 test/harness-structured.test.ts:1106)
+uv run pytest tests/durable/test_ordinary_waiting.py -k fail_fast --basetemp="$scratch/native"
+```
+
+Pi writes the MemoryStorage or SQLite batch calls to `pi-fail-fast-*.json` beside
+the config. The native case directories retain `native-held.json`,
+`native-subsets.json`, `native-active.json` and `native-reopen.json`.

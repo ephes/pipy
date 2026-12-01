@@ -30,6 +30,8 @@ from .ordinary_ownership import (
     _capture_async,
     _Conversation,
     _conversation,
+    _fail_fast_wait,
+    _failed_outcome,
     ordinary_idle,
 )
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
@@ -105,7 +107,7 @@ class _Invocation:
     conversation_id: int
     execution: _Execution
     context: TaskContext
-    ancestor_changed: asyncio.Event = field(default_factory=asyncio.Event)
+    cancellation_changed: asyncio.Event = field(default_factory=asyncio.Event)
     ended: bool = False
     mark_published: bool = False
     retired: concurrent.futures.Future[None] = field(
@@ -144,9 +146,35 @@ async def _conversations(tx: AsyncTx) -> list[Tree]:
             return result
 
 
-def _owner_edge(record: TaskRecord) -> tuple[int | None, bool]:
+def _cancellation_changed(
+    record: TaskRecord, previous: TaskRecord | None, *, watch_ancestors: bool
+) -> bool:
     row = cast(Tree, record.to_tree())
-    return row.get("owner"), row["background"]
+    old = None if previous is None else cast(Tree, previous.to_tree())
+    if watch_ancestors and (
+        _cancellation_intent(record)
+        or old is not None
+        and (old.get("owner"), old["background"])
+        != (row.get("owner"), row["background"])
+    ):
+        return True
+    # A mark alone preserves the wait and its outcome. Do not start a second
+    # storage read behind the published fence for that already-signalled run.
+    if _fail_fast_wait(row):
+        return bool(
+            old is None
+            or old["state"].get("policy") != "failFast"
+            or old["state"]["on"] != row["state"]["on"]
+        )
+    return (
+        "owner" in row
+        and _failed_outcome(row["state"])
+        and (
+            old is None
+            or old.get("owner") != row["owner"]
+            or not _failed_outcome(old["state"])
+        )
+    )
 
 
 def _ordinary(record: Tree) -> bool:
@@ -168,9 +196,9 @@ def _ordinary_wait(
         return False
     # Preserve exact typed-state validation before inspecting graph semantics.
     TaskRecord(_state(current, state))
-    if state["policy"] != "allSettled":
-        raise UnsupportedTaskExecution("Ordinary failFast waits require DE16")
-    refusal = ownership.wait_refusal(current["id"], tuple(state["on"]))
+    refusal = ownership.wait_refusal(
+        current["id"], tuple(state["on"]), fail_fast=state["policy"] == "failFast"
+    )
     if refusal is not None:
         raise UnsupportedTaskExecution(refusal)
     return True
@@ -180,11 +208,7 @@ def _execution_ready(row: Tree, ownership: _AsyncOwnedLive | None) -> bool:
     state = row["state"]
     if state["status"] == "pending":
         return True
-    if (
-        state["status"] != "waiting"
-        or not _ordinary(row)
-        or state["policy"] != "allSettled"
-    ):
+    if state["status"] != "waiting" or not _ordinary(row):
         return False
     assert ownership is not None
     return ownership.waiting_ready(row["id"])
@@ -466,6 +490,26 @@ class TaskRuntime:
             self._invocation, cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply)
         )
         del ignored
+
+    async def outcomes(
+        self, ids: Iterable[int], context: TaskContext | None = None
+    ) -> list[Tree]:
+        """Read detached terminal receipts on one invocation-bound Session turn."""
+        requested = tuple(ids)
+
+        async def read(tx: AsyncTx, _current: Tree) -> list[Tree]:
+            result = []
+            for id in requested:
+                record = await tx.task(id)
+                state = (
+                    None if record is None else cast(Tree, record.to_tree())["state"]
+                )
+                if state is None or state["status"] != "terminal":
+                    raise ValueError(f"Task {id} is not terminal")
+                result.append(state["outcome"])
+            return result
+
+        return await self._scheduler._gated(self._invocation, read)
 
     async def memo(
         self, name: str, candidate: object = OMITTED, context: TaskContext | None = None
@@ -1109,22 +1153,18 @@ class TaskScheduler:
                 self._index[row.id] = row
                 if row.id in terminal:
                     retired.append(self._migration_failures.pop(row.id, None))
-            # A failed owner can publish while its child waits for a signal.
-            # The next reservation cannot run until that physical slot unwinds.
-            active = (
-                invocation
-                if invocation is not None
+            watch_ancestors = (
+                invocation is not None
                 and invocation.execution.mode == "run"
                 and not invocation.mark_published
-                else None
             )
+        # A failure or a new wait can publish while any phase holds the slot.
+        # Reconcile marks independently of that phase's physical retirement.
         derive = (
-            active
-            if active is not None
+            invocation
+            if invocation is not None
             and any(
-                _cancellation_intent(record)
-                or previous is not None
-                and _owner_edge(previous) != _owner_edge(record)
+                _cancellation_changed(record, previous, watch_ancestors=watch_ancestors)
                 for record, previous in zip(updates, old, strict=True)
             )
             else None
@@ -1140,7 +1180,7 @@ class TaskScheduler:
             if signal is not None:
                 self._loop.call_soon_threadsafe(self._signal_mark, signal)
             if derive is not None:
-                self._loop.call_soon_threadsafe(derive.ancestor_changed.set)
+                self._loop.call_soon_threadsafe(derive.cancellation_changed.set)
         except RuntimeError:
             with self._guard:
                 closing = self._owner._line_sealed
@@ -1682,33 +1722,36 @@ class TaskScheduler:
             return None
 
     async def _run(self, invocation: _Invocation) -> None:
-        if invocation.execution.mode == "abort":
-            from .ordinary_abort import run
-
-            await run(self, invocation)
-            return
-        watcher = asyncio.create_task(self._watch_ancestors(invocation))
+        watcher = asyncio.create_task(self._watch_cancellation(invocation))
         try:
-            await self._run_phases(invocation)
+            if invocation.execution.mode == "abort":
+                from .ordinary_abort import run
+
+                await run(self, invocation)
+            else:
+                await self._run_phases(invocation)
         finally:
             watcher.cancel()
             await asyncio.gather(watcher, return_exceptions=True)
 
-    async def _watch_ancestors(self, invocation: _Invocation) -> None:
+    async def _watch_cancellation(self, invocation: _Invocation) -> None:
         from .ordinary_abort import reconcile
 
         async def change(tx: AsyncTx) -> None:
             records: dict[int, TaskRecord] = {}
             ownership = await _capture_async(tx, records=records)
-            if ownership.refuses(invocation.task_id):
+            if ownership.fail_fast_targets() or (
+                invocation.execution.mode == "run"
+                and ownership.refuses(invocation.task_id)
+            ):
                 reconcile(
                     tx, [cast(Tree, r.to_tree()) for r in records.values()], ownership
                 )
 
         try:
             while True:
-                await invocation.ancestor_changed.wait()
-                invocation.ancestor_changed.clear()
+                await invocation.cancellation_changed.wait()
+                invocation.cancellation_changed.clear()
                 settlement: Awaitable[None] = self._session.acommit(change)
                 await settlement
         except SessionClosedError:

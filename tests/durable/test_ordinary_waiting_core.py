@@ -148,18 +148,16 @@ def test_every_nonterminal_target_blocks_and_faulted_terminal_releases(
     states.unsubscribe()
 
 
+@pytest.mark.parametrize("policy", ["allSettled", "failFast"])
 @pytest.mark.parametrize("members", ["empty", "duplicate-terminal"])
 def test_empty_and_duplicate_terminal_waits_preserve_checkpoint(
-    rig, monkeypatch, members
+    rig, monkeypatch, members, policy
 ):
-    target = rig.create(definition("missing-terminal", forbidden))
-    rig.change(target, lambda row: row.update(state=FAULTED))
-    on = [] if members == "empty" else [target, target]
     calls = []
 
     async def first(task, runtime, context):
         calls.append("start")
-        await runtime.commit(lambda tx, row: wait(on))
+        await runtime.commit(lambda tx, row: wait(on, policy=policy))
 
     async def finish(task, runtime, context):
         calls.append(task["state"]["checkpoint"])
@@ -169,13 +167,19 @@ def test_empty_and_duplicate_terminal_waits_preserve_checkpoint(
         "pi.user-empty", first, phases={"start": first, "finish": finish}
     )
     root = rig.create(source)
+    target = make_child(rig, root, definition("missing-terminal", forbidden))
+    rig.change(target, lambda row: row.update(state=FAULTED))
+    on = [] if members == "empty" else [target, target]
     states = States(rig)
     scheduler, passes = start(rig, [source], monkeypatch)
     scheduler.resume()
     assert states.wait(root, "terminal")["state"] == DONE
     passes.idle()
     assert calls == ["start", CHECKPOINT]
-    assert any(row["id"] == root and row["state"] == wait(on) for row in states.rows)
+    assert any(
+        row["id"] == root and row["state"] == wait(on, policy=policy)
+        for row in states.rows
+    )
     states.unsubscribe()
 
 
@@ -183,7 +187,7 @@ def test_empty_and_duplicate_terminal_waits_preserve_checkpoint(
     "case",
     [
         "unknown",
-        "failFast-empty",
+        "failFast-missing",
         "failFast-failed",
         "boolean-id",
         "missing-policy",
@@ -201,8 +205,8 @@ def test_refusal_is_typed_and_durable_no_write_without_poisoning_owner(
         state["on"] = [10**9]
     elif case.startswith("failFast"):
         state["policy"] = "failFast"
-        if case == "failFast-empty":
-            state["on"] = []
+        if case == "failFast-missing":
+            state["on"] = [10**9]
     else:
         expected = RecordError
         if case == "boolean-id":

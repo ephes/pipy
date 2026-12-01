@@ -6,8 +6,10 @@ not an added public task mutation API or historical producer claim.
 """
 
 import asyncio
+import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 import pytest
 from definition_publication_live_support import (
@@ -18,6 +20,7 @@ from definition_publication_live_support import (
     idle,
     successful_waking_install,
 )
+from ordinary_abort_support import ABORTED
 from ordinary_owned_live_support import complete_task_pages, reopen
 from ordinary_waiting_support import (
     DONE,
@@ -33,7 +36,9 @@ from orphan_missing_definition_support import (
     sqlite_document_rows,
     unrelated_history,
 )
+from owned_completing_support import make_child
 from restart_policy_live_support import Tickets, held_line
+from sqlite_child_support import Child
 from task_migration_support import Rig, opener, sqlite_rows
 
 from pipy_harness.native.durable.documents import define_doc
@@ -592,3 +597,321 @@ def test_cancelled_close_waiter_retains_wait_and_real_finalizer_path_lease(
         }
     finally:
         cold.close()
+
+
+FAILED = {
+    "status": "terminal",
+    "outcome": {"status": "failed", "error": {"message": "declined"}},
+}
+
+
+def fail_fast(*members):
+    return {
+        **waiting(*members),
+        "policy": "failFast",
+        "checkpoint": {"phase": "finish", "members": list(members)},
+    }
+
+
+async def finish_with_receipts(task, runtime, context):
+    ids = task["state"]["checkpoint"]["members"]
+    receipts = await runtime.outcomes(ids, context)
+    await runtime.commit(
+        lambda tx, row: {
+            "status": "terminal",
+            "outcome": {
+                "status": "completed",
+                "result": receipts,
+            },
+        }
+    )
+
+
+async def abort_member(task, runtime, _context):
+    await runtime.commit(lambda tx, row: ABORTED)
+
+
+def save_fail_fast_trace(path, rig, **observations):
+    batches = [[write.to_tree() for write in batch] for batch in rig.storage.commits]
+    path.write_text(json.dumps({**observations, "batches": batches}, indent=2))
+
+
+def test_fail_fast_held_failure_marks_only_the_wait_subset(rig, monkeypatch, tmp_path):
+    ids = {}
+    draining, release = threading.Event(), threading.Event()
+
+    async def hold_cleanup(task, runtime, ctx):
+        draining.set()
+        assert await asyncio.to_thread(release.wait, 10)
+        await abort_member(task, runtime, ctx)
+
+    leaf = replace(definition("payment.leaf", forbidden), abort=hold_cleanup)
+    sibling = replace(definition("payment.sibling", forbidden), abort=abort_member)
+    outside = definition("payment.outside", forbidden)
+
+    async def decline(task, runtime, ctx):
+        async def change(tx, row):
+            ids["leaf"] = await tx.create_task(leaf, None)
+            return {"status": "running", "checkpoint": {"phase": "decide"}}
+
+        await runtime.commit(change)
+
+    async def decide(task, runtime, ctx):
+        await runtime.commit(lambda tx, row: FAILED)
+
+    payment = definition(
+        "payment.declined", decline, phases={"start": decline, "decide": decide}
+    )
+
+    async def checkout(task, runtime, ctx):
+        async def create(tx, row):
+            for name, child in (
+                ("failed", payment),
+                ("sibling", sibling),
+                ("outside", outside),
+            ):
+                ids[name] = await tx.create_task(child, None)
+            return fail_fast(ids["sibling"], ids["failed"], ids["sibling"])
+
+        await runtime.commit(create)
+
+    parent = definition(
+        "checkout", checkout, phases={"start": checkout, "finish": finish_with_receipts}
+    )
+    root = rig.create(parent)
+    states = States(rig)
+    scheduler, _ = start(rig, [parent, payment, sibling, leaf], monkeypatch)
+    scheduler.resume()
+    try:
+        assert draining.wait(10)
+        barrier = {name: rig.record(id) for name, id in {"parent": root, **ids}.items()}
+        assert barrier["failed"]["state"] == {**FAILED, "status": "completing"}
+        assert barrier["sibling"]["state"] == ABORTED
+        assert barrier["parent"]["state"] == fail_fast(
+            ids["sibling"], ids["failed"], ids["sibling"]
+        )
+        assert {k for k, row in barrier.items() if row["abortRequested"]} == {
+            "sibling",
+            "leaf",
+        }
+    finally:
+        release.set()
+    states.wait(root, "completing")
+    result = [ABORTED["outcome"], FAILED["outcome"], ABORTED["outcome"]]
+    held = rig.record(root)["state"]
+    assert held == {
+        "status": "completing",
+        "outcome": {"status": "completed", "result": result},
+    }
+    assert rig.record(ids["outside"]) == barrier["outside"]
+    rig.change(ids["outside"], lambda row: row.update(state=DONE))
+    assert states.wait(root, "terminal")["state"] == {**held, "status": "terminal"}
+    states.unsubscribe()
+    save_fail_fast_trace(
+        tmp_path / "native-held.json", rig, barrier=barrier, receipts=result
+    )
+
+
+def test_fail_fast_sequential_subsets(rig, monkeypatch, tmp_path):
+    member = definition("payment.pending", forbidden)
+    ids = []
+    rounds = []
+
+    async def checkout(task, runtime, ctx):
+        async def create(tx, row):
+            for _ in range(3):
+                ids.append(await tx.create_task(member, None))
+            return waiting(ids[0], phase="next")
+
+        await runtime.commit(create)
+
+    async def next_subset(task, runtime, ctx):
+        rounds.append(task["state"]["checkpoint"])
+        for unavailable in (ids[2], 10**9):
+            with pytest.raises(ValueError, match="is not terminal"):
+                await runtime.outcomes([ids[1], unavailable], ctx)
+        detached = await runtime.outcomes([ids[1]], ctx)
+        detached[0]["result"] = "local copy"
+        await runtime.commit(lambda tx, row: fail_fast(ids[2], ids[1]))
+
+    parent = definition(
+        "checkout",
+        checkout,
+        phases={
+            "start": checkout,
+            "next": next_subset,
+            "finish": finish_with_receipts,
+        },
+    )
+    root = rig.create(parent)
+    states = States(rig)
+    scheduler, _ = start(rig, [parent], monkeypatch)
+    scheduler.resume()
+    states.wait(root, "waiting")
+
+    # The second member finishes while only the first is awaited.
+    def complete(index):
+        rig.change(
+            ids[index],
+            lambda row: row.update(
+                state={
+                    "status": "terminal",
+                    "outcome": {"status": "completed", "result": index},
+                }
+            ),
+        )
+
+    complete(1)
+    assert rig.record(root)["state"] == waiting(ids[0], phase="next")
+    complete(0)
+    with states.condition:
+        assert states.condition.wait_for(
+            lambda: any(
+                row["id"] == root and row["state"] == fail_fast(ids[2], ids[1])
+                for row in states.rows
+            ),
+            10,
+        )
+    assert rig.record(root)["state"] == fail_fast(ids[2], ids[1])
+    complete(2)
+    states.wait(root, "terminal")
+    states.unsubscribe()
+    assert rounds == [waiting(phase="next")["checkpoint"]]
+    result = rig.record(root)["state"]["outcome"]["result"]
+    assert result == [{"status": "completed", "result": i} for i in (2, 1)]
+    assert not any(rig.record(id)["abortRequested"] for id in (root, *ids))
+    save_fail_fast_trace(tmp_path / "native-subsets.json", rig, receipts=result)
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        FAILED["outcome"],
+        {"status": "faulted", "error": {"message": "fault"}},
+        {"status": "orphaned", "reason": "missing_task"},
+        {"status": "aborted"},
+    ],
+    ids=["failed", "faulted", "orphaned", "aborted"],
+)
+def test_fail_fast_active_subset_member_receives_its_mark(
+    rig, monkeypatch, tmp_path, outcome
+):
+    entered = threading.Event()
+    signals = []
+
+    async def active(task, runtime, ctx):
+        entered.set()
+        await ctx.signal.wait()
+        signals.append(
+            (await asyncio.to_thread(rig.record, task["id"]))["abortRequested"]
+        )
+
+    member = replace(definition("payment.running", active), abort=abort_member)
+    absent = definition("payment.pending", forbidden)
+    parent = definition("checkout", forbidden, phases={"finish": finish_with_receipts})
+    root = rig.create(parent)
+    first, second = (make_child(rig, root, source) for source in (member, absent))
+    rig.change(root, lambda row: row.update(state=fail_fast(second, first)))
+    scheduler, passes = start(rig, [parent, member], monkeypatch)
+    scheduler.resume()
+    assert entered.wait(10)
+    rig.change(
+        second, lambda row: row.update(state={"status": "terminal", "outcome": outcome})
+    )
+    passes.idle()
+    assert signals == [True]
+    result = rig.record(root)["state"]["outcome"]["result"]
+    assert result == [outcome, ABORTED["outcome"]]
+    save_fail_fast_trace(tmp_path / "native-active.json", rig, receipts=result)
+
+
+def test_fail_fast_marks_during_unrelated_cleanup(rig, monkeypatch):
+    entered, release = threading.Event(), threading.Event()
+
+    async def hold_cleanup(task, runtime, ctx):
+        entered.set()
+        assert await asyncio.to_thread(release.wait, 10)
+        await abort_member(task, runtime, ctx)
+
+    other = replace(definition("other", forbidden), abort=hold_cleanup)
+    other_id = rig.create(other)
+    rig.change(other_id, lambda row: row.update(abortRequested=True))
+    member = replace(definition("payment", forbidden), abort=abort_member)
+    parent = definition("checkout", forbidden, phases={"finish": finish_with_receipts})
+    root = rig.create(parent)
+    failed, sibling = (make_child(rig, root, member) for _ in range(2))
+    rig.change(root, lambda row: row.update(state=fail_fast(sibling, failed)))
+    states = States(rig)
+    scheduler, _ = start(rig, [other, parent, member], monkeypatch)
+    scheduler.resume()
+    try:
+        assert entered.wait(10)
+        rig.change(failed, lambda row: row.update(state=FAILED))
+        assert states.wait(sibling, "pending")["abortRequested"]
+        assert rig.record(other_id)["state"]["status"] == "running"
+    finally:
+        release.set()
+    assert states.wait(root, "terminal")["state"]["outcome"]["result"] == [
+        ABORTED["outcome"],
+        FAILED["outcome"],
+    ]
+    states.unsubscribe()
+
+
+FAILURE_CUT = """
+from pipy_harness.native.durable import sqlite
+from pipy_harness.native.durable.session_core import Session
+path, target, failed = sys.argv[1:]
+session = Session(sqlite.open_sqlite_storage(path, mode="open"))
+def stop(connection):
+    say("committed", in_transaction=connection.in_transaction)
+    os._exit(73)
+sqlite._after_commit = stop
+def change(tx):
+    tx.set_task({**tx.task(int(target)).to_tree(), "state": json.loads(failed)})
+session.commit(change)
+"""
+
+
+@pytest.mark.parametrize("rig", ["sqlite"], indirect=True)
+def test_fail_fast_reopens_between_failure_and_sibling_mark(rig, monkeypatch, tmp_path):
+    member = replace(definition("payment", forbidden), abort=abort_member)
+    parent = definition("checkout", forbidden, phases={"finish": finish_with_receipts})
+    root = rig.create(parent)
+    first, second = (make_child(rig, root, member) for _ in range(2))
+    wait = fail_fast(second, first)
+    rig.change(root, lambda row: row.update(state=wait))
+    rig.close()
+    with Child(
+        FAILURE_CUT, str(rig.path), str(first), json.dumps(FAILED), home=tmp_path
+    ) as child:
+        assert child.expect("committed")["in_transaction"] is False
+        assert child.wait() == 73
+        evidence = child.evidence()
+    reopen(rig)
+    scheduler, passes = start(rig, [parent, member], monkeypatch)
+    saved = [rig.record(id) for id in (root, first, second)]
+    assert [row["abortRequested"] for row in saved] == [False, False, False]
+    assert [row["state"] for row in saved] == [
+        wait,
+        FAILED,
+        {"status": "pending", "checkpoint": {"phase": "start"}},
+    ]
+    scheduler.resume()
+    passes.idle()
+    final = [rig.record(id) for id in (root, first, second)]
+    assert [row["abortRequested"] for row in final] == [False, False, True]
+    assert final[0]["state"]["outcome"]["result"] == [
+        ABORTED["outcome"],
+        FAILED["outcome"],
+    ]
+    assert final[1] == saved[1] and final[2]["state"] == ABORTED
+    save_fail_fast_trace(
+        tmp_path / "native-reopen.json", rig, process=evidence, saved=saved, final=final
+    )
+    stable = sqlite_rows(rig.path)
+    reopen(rig)
+    scheduler, passes = start(rig, [parent, member], monkeypatch)
+    scheduler.resume()
+    passes.idle()
+    assert sqlite_rows(rig.path) == stable
