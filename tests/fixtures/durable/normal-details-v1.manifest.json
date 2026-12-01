@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "161f3fbdf8a6f7ad86ba5bdfcb45ad937e058fa2fbba6a811f94ddb80984e30e"
+    "headless": "37191ffb834dabffcc3279d0d9ad06a6c7310ba8aca0bdf8bdffcda49a176da1"
   },
   "closure": {
     "CHANGELOG.md": "4ab8fe20f813e3624594eb6bf227122642ae3eb0713dc509c860d208f30618b5",
@@ -534,7 +534,7 @@
     "tests/durable/test_cli_output.py": "36455e3f9718d2ee28cf82fb60dde2ee761d89a3538eab6ce40106faac7466d9",
     "tests/durable/test_cli_output_lifecycle.py": "2adfbac9eac1a46d1f2398c951ae3fc8ea0c453d6b77da12b0332f44ac3a3573",
     "tests/durable/test_cli_paths.py": "13b9af25da9c50436fe3f10e1ca3236f64cf6d8fd9ba04dca6297bfa0ff76b37",
-    "tests/durable/test_cli_process.py": "8719f5f71c62c7e0c0b2cf3f5be8c536c8e131323149eb8802f3a188f643ce51",
+    "tests/durable/test_cli_process.py": "be150e9b15c8ea94bd4e10408649abdad28f3d1a8da8912bb370e6bd802935af",
     "tests/durable/test_cli_profile_recovery.py": "8a5cf9cd13899989761b22a062e1a70863ed848b3b9081746e2bea9e4d646277",
     "tests/durable/test_cli_profiles.py": "0244e8247dfa8514c060988fa29e0cca8e1cb3de8f4fb62f4d53bc00b39b1962",
     "tests/durable/test_cli_shared_io.py": "8430f6d75dcc65f3104034b6dde1810a5cbe8f102024dbe31cb657dec29d101b",
@@ -567,7 +567,7 @@
     "tests/durable/test_product_faults.py": "3fe7673e7534971e6e160cee7c7ec2f28454afe2ed6d679a251b3c90b516a424",
     "tests/durable/test_product_fences.py": "a83e77f0d7fcb95783371a901a594abf751cea5a2e21159e071a19dbbd037473",
     "tests/durable/test_product_lifecycle.py": "ae91f7cd9832916ce7cfc1d056fe6e27548109c12c4cf250f5e80e1dae8130e3",
-    "tests/durable/test_product_process.py": "7ca9e77335c59e0e8380936383636f988d32ea5e5f231d4d0c9a47c14adbad8d",
+    "tests/durable/test_product_process.py": "d80a4b25d4e21ee4a8a8c0639cf8fc4721f2fed80c6adf544729d99b12d5ed5e",
     "tests/durable/test_product_profiles.py": "6a93a48f1d745a127a093d710b0efc01edc994ce23d825ef1465ef9bffd1d83a",
     "tests/durable/test_product_session.py": "acf9ef20acff69f8251d7b1d157504548ad104feef45f6b355c4aa323fabf738",
     "tests/durable/test_product_values.py": "7b13d4759837288e3fb2035ab10a0c4af2b1b6fd10d2b0d25e85816574c8a144",

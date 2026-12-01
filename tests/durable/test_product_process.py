@@ -146,6 +146,8 @@ def interrupted_authority(root, cut):
     child = execute[0]
     intent = child["state"]["checkpoint"]["intent"]
     return {
+        "conversation_id": child["conversationId"],
+        "generation_id": child["owner"],
         "task_id": child["id"],
         "intent": intent,
         "effects": interrupted_effects(root, intent["key"]),

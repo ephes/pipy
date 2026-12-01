@@ -66,6 +66,44 @@ say('reopened',before=before,counts=finished,task=first['task_id'],output=first,
 )
 
 
+def assert_interrupted_result_on_original_call(output, authority, entry_id):
+    """Follow the killed tool's owner and call slot in this single-round fixture."""
+    completed = output["completed"]
+    assert completed["conversation_id"] == authority["conversation_id"]
+    assert output["task_id"] == authority["generation_id"]
+    call = authority["intent"]["call"]
+    messages = completed["messages"]
+    (assistant,) = [row for row in messages if row["entry_id"] == call["assistant"]]
+    assert assistant["conversation_id"] == authority["conversation_id"]
+    assert assistant["by_task_id"] == authority["generation_id"]
+    calls = assistant["message"]["tool_calls"]
+    (slot,) = [
+        i
+        for i, item in enumerate(calls)
+        if item["provider_correlation_id"] == call["callId"]
+    ]
+    (tool_round,) = [
+        row
+        for row in completed["rounds"]
+        if row["assistant_id"] == assistant["entry_id"]
+    ]
+    assert tool_round["result_ids"][slot] == entry_id
+    assert sum(row["result_ids"].count(entry_id) for row in completed["rounds"]) == 1
+    (result,) = [
+        row
+        for row in messages
+        if row["message"]["role"] == "tool_result"
+        and row["message"]["provider_correlation_id"] == call["callId"]
+    ]
+    assert [row for row in messages if row["by_task_id"] == authority["task_id"]] == [
+        result
+    ]
+    assert result["conversation_id"] == authority["conversation_id"]
+    assert result["entry_id"] == entry_id
+    assert result["message"]["is_error"] is True
+    assert result["tool_execution"]["ending"] == "interrupted"
+
+
 @pytest.mark.parametrize(
     "cut",
     [
@@ -104,6 +142,13 @@ def test_actual_cli_hard_kill_reopen_recovery_and_reuse(tmp_path, cut):
         child.wait_stdout_eof()
         reopened = child.evidence()
     interrupted = assert_interrupted_recovery(tmp_path, authority)
+    if interrupted is not None:
+        entry_id = interrupted["outcome"]["result"]["entryId"]
+        for output in (result["output"], result["again"]):
+            assert_interrupted_result_on_original_call(output, authority, entry_id)
+        expected = 1 if cut == "effect" else 0
+        assert len(authority["effects"]["calls"]) == expected
+        assert len(authority["effects"]["applications"]) == expected
     (tmp_path / "cli-kill-proof.json").write_text(
         json.dumps(
             {

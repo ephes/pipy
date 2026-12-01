@@ -1,0 +1,144 @@
+# From a headless durable run to an opt-in TUI
+
+The next interactive acceptance is a user returning after a tool call was
+interrupted. The reopened transcript must place one result under the original
+call, and the next typed prompt must start a distinct run in the same session.
+The owner kept the TUI opt-in **after DE26 streaming**. Today only the headless
+single-run part can be exercised on the durable product. This proposal keeps
+the Pi 1.5 pin and the milestone dependencies. [Owner decisions](../durable-plan.md#owner-decisions-and-scope) ·
+[DE00–DE45 and milestones](2026-10-19-durable-execution-plan.md#milestone-d--native-adoption-migration-and-final-parity-gate)
+
+## Where session state lives today
+
+Paths below are relative to `src/pipy_harness/`.
+
+| Path through the product | Reads, writes and recovery boundary |
+| --- | --- |
+| Ordinary terminal startup | `cli.py::_resolve_native_startup_session` calls `native/session_tree_commands.py::resolve_startup_session` for new, continue, resume picker, explicit ID/path and fork. `native/session_tree.py::NativeSessionTree.create` writes the header. The default file is `~/.local/state/pipy/native-sessions/--<encoded-cwd>--/<timestamp>_<id>.jsonl`. `--session-dir` or `PI_SESSION_DIR` can select another root. With persistence disabled the run can use an in-memory tree. |
+| Ordinary turn and reopen | `native/coding/session.py::CodingSession.run` enters the REPL. `native/repl/wiring.py::_compose_product_session` connects `CodingProductSessionCoordinator` to the selected tree. Its callbacks load `tree.build_coding_context()`, record starting model/thinking settings and call `tree.append_message()`, or persist a compaction. `_append_entry` updates indices/leaf and `_write_entry` appends JSONL. `NativeSessionTree.open` rebuilds all branches, labels and name. The reopened leaf is the last stored entry, even if the user moved the in-memory cursor afterwards. Active history is a branch/compaction projection of that tree. |
+| Other legacy writers | `native/repl/session_commands.py::SessionCommandEffects` switches, names, forks and clones trees. The startup and in-session pickers can rename/delete another session. RPC, synchronous SDK and extension writes must enter the same authority check. `product_api.py` opens under `CanonicalSessionLeaseRegistry.claim` with `strict=True`. The registry in `native/repl/session_transition.py` is process-local. Ordinary CLI open is permissive and can skip malformed records. |
+| Durable admission and execution | `cli.py::main` dispatches the explicit `durable` family before ordinary tree resolution. `durable_cli.py::_execute` calls the factories in `durable_product_api.py`. Create commits a header bound to the exact store path and workspace with an ownerless conversation. `DurableProductSession.submit` commits one user entry, generation task and both initial pointers together. `resume` dispatches against that graph. A second submit currently refuses even after completion. |
+| Durable store and readback | `native/durable/sqlite.py::open_sqlite_storage`, `ownership.py::PathOwner` and `session_core.py::Session` own storage, its lease and the commit line. Entries, tasks, documents, checkpoints and receipts persist in the caller's SQLite store. `open_durable_product_session` validates the existing store and `product_binding.header` without dispatch. `durable inspect` calls `durable_cli.inspect_metadata` for passive metadata. `observe_completed` returns the committed conversation view. `event_projection.py::CommittedEventProjection` can adapt replacement snapshots to existing agent events, but has no product TUI consumer and refuses ambiguous retry attribution. |
+
+The summary-safe workflow archive (`pipy-session`, `PIPY_SESSION_DIR`) is
+separate from both product stores. Raw tree content includes image blocks,
+tool results and private prompts. Keep migration and its evidence local.
+[Session tree](../session-tree.md) · [Archive policy](../session-storage.md) ·
+[Durable product session](../durable-product-session.md) · [Headless CLI](../durable-headless.md)
+
+## DE41 decision proposal
+
+| Variant | Consequence for one migrated session |
+| --- | --- |
+| **Recommend an explicit copy, validate and activate into SQLite.** | Keep the stable logical session ID. A single routing record selects the active store and generation. SQLite owns subsequent history **and** execution. The original JSONL can be retained as a frozen pre-migration snapshot. This needs a writer fence shared by all entry points and a lossless representation for imported history. |
+| Adopt the DE40 portable JSONL storage backend as the sole destination. | The same Session transactions, sidecars and commit markers must pass storage conformance and crash tests first. The ordinary append-only tree has a different format. This variant still needs historical import, identity mapping and an activation fence. |
+| Mirror execution into SQLite and append the visible transcript to the old tree. | A kill between the two commits gives competing answers to whether an input or result exists. Replaying a second append can duplicate the result. A rebuildable, explicit export from the active authority is viable. Treating the mirror as a writable resume source violates DE41. |
+
+**Fence before copy.** Route every writable open, create-by-ID, picker mutation,
+resume, fork/import target and headless exact-path open through the ownership
+decision. Hold a cross-process lease for the writer's lifetime. Migration
+requires exclusive source and destination leases in a stable order and a
+recheck of identity and routing under those leases. A cached picker result, a
+second path spelling, or a stale handle cannot grant write authority. Until
+legacy writers participate, require them to be stopped and exclude concurrent
+incompatible binaries from migration. The existing per-tree RLock and
+process-local SDK registry cannot enforce this protocol.
+
+**Preserve the whole tree.** Strict-read the locked source. Retain the original
+header/parentSession, every entry in append order, string IDs and parent links
+on inactive branches, compaction cuts and system checkpoints, labels, custom
+records, tool details/signatures and image bytes. Keep the legacy IDs addressable
+beside durable numeric IDs. Imported tool exchanges are historical entries with
+no runnable tasks, invented receipts, usage charges or pending effects.
+Compare every branch and its projected context after a private round-trip
+export, including header-only trees and older record shapes in version 1.
+Retain the source fields that the typed reader omits, or refuse a lossy copy.
+Unknown versions or an invalid tail refuse activation. The existing
+`export_distribution.export_native_branch_to_jsonl` deliberately linearizes
+and redacts the active branch. It cannot supply the migration copy.
+
+**Activation and crash tests.** Stage at a private, versioned destination
+whose *final path* is already the path bound in its header. Keep staged stores
+ineligible for direct product open until selected. Flush the validated store,
+then atomically replace and durably sync one routing record naming its
+identity, path and source fingerprint. Publishing that record is the cut.
+Resolve it under the same fences on each write admission.
+
+| Kill/reopen cut | Expected winner and assertion |
+| --- | --- |
+| Before copy, during copy, or after validation before activation | The legacy tree is the sole writer. Staging is invisible to resume, picker and direct store opens. Retry can discard or reuse validated staging only after rechecking the source fingerprint. |
+| During marker replacement or before its directory sync | After process death or power loss, recover the complete old or new record. Follow the selected writer only. A corrupt marker, missing selected target or identity mismatch refuses writes and reports recovery required. |
+| After activation before acknowledgement or cleanup | Repeating migration returns the same binding. Opening the old identity resolves to the selected store or refuses; it cannot start a second tree. Kill after the first new commit and check its result survives repeated reopen. |
+| Explicit rollback | Before any new commit, validate the frozen source, fence both sides and atomically reselect it. After new writes, rollback requires a validated reverse migration preserving those writes. Refuse when live tasks or state cannot be represented. Never reactivate a stale snapshot by deleting the marker. |
+
+## Separately deliverable work
+
+These are review boundaries. Preparation can proceed while DE16k–n and
+DE17–DE19 are in flight. Shipping a parent slice still requires the
+predecessors in the [execution plan](2026-10-19-durable-execution-plan.md).
+
+| Order | Work and acceptance | Depends on |
+| --- | --- | --- |
+| 1 | **Pin the headless part of DE42.** At the real tool-effect cut, capture the committed conversation, owner generation, assistant entry, tool task and call ID. On active resume and a second profile-free reopen, match the single projected result in that round/slot to the stored receipt. Compare the independent effect count. | Existing DE12/DE13 process fixture only. Delivered with this note. |
+| 2 | Build a strict, read-only DE41 import fixture with divergent branches, old compactions, custom records and images. Compare a staged round trip, including off-branch references. Inject truncation and version mismatch before testing any activation. | Legacy strict reader. Independent of 1 and scheduling. |
+| 3 | Prepare DE22 replay cases against the ordinary turn kernel. Cover transformed success, error and interruption, thrown hook, replay before the consuming commit, and first-writer memo. Only run pure transforms in the fixture. Effectful callbacks need an explicit replay contract. | Existing `native/agent/turn.py::transform_tool_result` and generation kernel equivalence tests. Product hooks wait for DE20/DE21 and DE22. |
+| 4 | Prepare DE25 admission vectors with zero/one remaining, multiple calls and reversed completion order. Compare shared call-order decisions with the ordinary kernel. For an unoffered call, pin Pi 1.5 U46: a flagged tool task retains its round slot and settles `tool_unavailable` without resolving the tool. Persist admission, policy/budget and slots atomically; reopen cannot spend twice. | Pure vectors are independent. Wiring needs DE18 submission policy, DE22–DE24 and migrations to `pi.tool` v3 and `pi.generation` v2. Controls, handoff and abort also need their scheduler/inbox contracts. |
+| 5 | Prepare DE26 projection/reducer fixtures with a fake clock and replacement snapshots. Exercise coalesced partials, terminal replacement, slow readers, last stored progress on crash and exact usage settlement. A tentative paint cannot accept input or settle a tool. | Synthetic fixtures and existing S6 fact keys are available now. Real run/retry links require DE17–DE19; tool progress/flush requires DE25. Implement Pi 1.5 deferred-store boundaries at reader/deadline/close/unload; a crash may lose the unstored window. |
+| 6 | Install and test the DE41 writer fence on every legacy path. Then add staging, validation, activation and guarded reverse migration in separate changes. Race an already-open writer, two migrators and a stale picker against every activation cut. | Fixture 2; activate only with the milestone C product capabilities and DE40 storage obligations met. Use the same Session authority for rendering, input and recovery. |
+| 7 | Connect the DE42 opt-in startup/reopen to the existing session controller, reducer and terminal renderer. Build the transcript from a committed baseline and keyed updates, without feeding replay through `_persist_agent_message`. Project queue, retry, compaction and task state; disconnect releases the watcher and joins the owner. Pass the PTY exercise below. | DE26 committed streaming, DE41, durable submission/inbox and run links, cancellation and scoped recovery. |
+| 8 | DE43 passes the same store between JSON/RPC, sync SDK, viewer and TUI. DE44 switches defaults after cross-mode acceptance. DE45 audits P01–P43 and measures group commit. | DE42 → DE43 → DE44 → DE45. The single tool-cut scenario covers one cell of DE42. |
+
+[Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
+[Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
+
+## DE42 process acceptance
+
+From the checkout, run the two existing legs separately. The first sends
+SIGKILL to a real headless product process after an unsafe tool writes its
+effect. The second supplies an in-memory `ResumeContext` and drives the
+ordinary terminal through its resume banner, subsequent prompts and compaction
+at two sizes. Only the headless leg reopens an on-disk session.
+
+```sh
+uv run pytest -q 'tests/durable/test_cli_process.py::test_actual_cli_hard_kill_reopen_recovery_and_reuse[effect]'
+uv run pytest -q tests/test_native_resume_compact_pty.py
+```
+
+For the combined DE42 case, run the following sequence in a POSIX pytest
+process test on Linux and macOS. Select the real future opt-in start/reopen
+entry point; a missing entry point keeps this acceptance open.
+
+1. Give each test its own workspace, HOME, config, theme, sessions root,
+   SQLite store and effects database. Set `PIPY_NATIVE_SESSIONS_ROOT` to a
+   private state root (the default tree location appends `native-sessions`).
+   Use the real child/PTY pattern in
+   `tests/test_native_project_trust_tui_pty.py`, or a private tmux pane as in
+   `scripts/tmux_tui_input_verify.sh`. Bind the fake wire and counted tool
+   from `tests/durable/tool_support.py` at the provider/tool boundary. Give
+   the effect barrier a separate pipe so terminal input cannot release it.
+2. Start the TUI. Wait for the prompt followed by bracketed-paste readiness
+   using `tests/pty_sync.py::wait_for_fd_input_ready_after`. Type prompt A.
+   Wait for the tool's barrier after its independent effect commits and before
+   its receipt commits. Kill only the TUI child with SIGKILL and reap it.
+   Before active resume, read A's *stored* submission/run link and the IDs
+   in work item 1 from the stopped store. A timeout, an orderly exit or an
+   unreached barrier fails the case.
+3. Reopen the exact session in a fresh PTY/process with the original profile.
+   Check its persisted conversation/run and the original tool task. Drive
+   the supported resume action. For this interrupted unsafe tool expect one
+   uncertain error receipt; the independent invocation and effect counts for
+   its key must both stay at one. Use the assistant entry and its ordered call
+   slot to locate the result. Verify one logical result row under A in the
+   reconstructed transcript and rendered scrollback. Compare screen cells or
+   final scrollback, since raw repaint bytes can repeat text.
+4. After the recovered answer and a fresh input-ready acknowledgement, type a
+   unique prompt B. Have the fake wire answer B with a distinct marker. Require
+   one newly accepted submission and run linked to B in the same conversation,
+   the visible answer and ready editor, and A's result still attached only to A.
+   Verify no writable legacy tree for that identity. Repeat reopen, verify both
+   rows and effect counts, then send EOF, wait for exit and verify terminal
+   mode restoration on clean disconnect. Close PTYs and reap all children.
+5. For full DE42, repeat at a stored-stream boundary and in a subagent tool
+   call. Check retry of A after B against the durable run link, plus abort,
+   picker and tree/fork behavior. Use timeouts only as failure bounds. Store
+   synthetic screen/ID evidence under the test temp root.
