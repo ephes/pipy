@@ -668,10 +668,13 @@ def test_fail_fast_held_failure_marks_only_the_wait_subset(rig, monkeypatch, tmp
             for name, child in (
                 ("failed", payment),
                 ("sibling", sibling),
+                ("second", sibling),
                 ("outside", outside),
             ):
                 ids[name] = await tx.create_task(child, None)
-            return fail_fast(ids["sibling"], ids["failed"], ids["sibling"])
+            return fail_fast(
+                ids["second"], ids["failed"], ids["sibling"], ids["second"]
+            )
 
         await runtime.commit(create)
 
@@ -686,18 +689,24 @@ def test_fail_fast_held_failure_marks_only_the_wait_subset(rig, monkeypatch, tmp
         assert draining.wait(10)
         barrier = {name: rig.record(id) for name, id in {"parent": root, **ids}.items()}
         assert barrier["failed"]["state"] == {**FAILED, "status": "completing"}
-        assert barrier["sibling"]["state"] == ABORTED
+        assert barrier["sibling"]["state"] == barrier["second"]["state"] == ABORTED
         assert barrier["parent"]["state"] == fail_fast(
-            ids["sibling"], ids["failed"], ids["sibling"]
+            ids["second"], ids["failed"], ids["sibling"], ids["second"]
         )
         assert {k for k, row in barrier.items() if row["abortRequested"]} == {
             "sibling",
+            "second",
             "leaf",
         }
     finally:
         release.set()
     states.wait(root, "completing")
-    result = [ABORTED["outcome"], FAILED["outcome"], ABORTED["outcome"]]
+    result = [
+        ABORTED["outcome"],
+        FAILED["outcome"],
+        ABORTED["outcome"],
+        ABORTED["outcome"],
+    ]
     held = rig.record(root)["state"]
     assert held == {
         "status": "completing",
