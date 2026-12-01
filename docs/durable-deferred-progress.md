@@ -113,8 +113,8 @@ block. Conversion and readers join adjacent blocks of one kind once per run
 
 Open (U58): every commit still prepares and replays through the generic draft
 Tracker, whose cost grows with the whole partial document, not only with the
-new text. Making Tracker preparation proportional to the change is a
-Tracker-wide task outside this slice.
+new text. Coordinator decision (2026-12-01): making Tracker preparation
+proportional to the change is a separate later slice, outside DE26.
 
 Every commit that consumes or clears the partial reads it in a writing
 commit, so it stores the held text with its own changes. This covers the
@@ -147,13 +147,13 @@ without reading it in a writing commit.
   is DE42. The ordinary TUI is unchanged.
 - Product settings do not expose `persistWithinMs` or `partialIntervalMs`
   yet; the product uses the defaults.
-- Open: the close drain with a scheduler rides the scheduler's executor
-  close runner, as the close-time task rewrite already does. If a host shuts
-  that executor down with `cancel_futures=True` while the drain is queued,
-  close does not finish and held changes stay unstored. Without a scheduler,
-  a backend close claimed on the loop after an executor shutdown runs inline
-  on the loop. A general "close never on the loop" design belongs to a
-  separate change.
+- Documented limit (coordinator decision, 2026-12-01): the close drain with
+  a scheduler rides the scheduler's executor close runner, as the close-time
+  task rewrite already does. If a host shuts that executor down with
+  `cancel_futures=True` while the drain is queued, close does not finish and
+  held changes stay unstored. Without a scheduler, a backend close claimed on
+  the loop after an executor shutdown runs inline on the loop. A general
+  "close never on the loop" change is a separate later slice.
 
 ## Evidence
 

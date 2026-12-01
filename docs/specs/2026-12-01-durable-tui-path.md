@@ -126,7 +126,11 @@ and stores them at the next reader, the deadline, unload and close; SQLite
 SIGKILL cuts lose only the unstored window. Generation partials now stream
 as throttled deferred commits, tested on real generation. Tool output
 progress, U21 slot/attempt presentation and run links remain open. See
-[deferred progress commits](../durable-deferred-progress.md).
+[deferred progress commits](../durable-deferred-progress.md). Coordinator
+decisions (2026-12-01): a close whose scheduler executor a host cancels with
+`cancel_futures` stays a documented limit, and a general "close never on the
+loop" change is a separate later slice; U58 Tracker cost that grows with the
+partial document is a separate later slice too.
 
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
