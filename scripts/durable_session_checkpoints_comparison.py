@@ -932,16 +932,17 @@ def trace(value: Any, reference: bool) -> Any:
         type(value["backends"]) is list and len(value["backends"]) == 3,
         "checkpoint backends",
     )
+    cases = recipe()["cases"]
     for lane, backend in zip(value["backends"], BACKENDS, strict=True):
         d.shape(lane, {"backend", "cases", "runtime"}, "checkpoint backend")
         runtime_shape(lane["runtime"])
         d.require(
             lane["backend"] == backend
             and type(lane["cases"]) is list
-            and len(lane["cases"]) == len(recipe()["cases"]),
+            and len(lane["cases"]) == len(cases),
             "checkpoint backend inventory",
         )
-        for row, definition in zip(lane["cases"], recipe()["cases"], strict=True):
+        for row, definition in zip(lane["cases"], cases, strict=True):
             d.shape(
                 row,
                 {"id", "creation", "steps", "facts", "final", "fresh"},

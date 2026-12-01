@@ -16,7 +16,7 @@
   },
   "closure": {
     "docs/durable-draft-tracker.md": "bb8d1e2b0e5b9e4716b9266b59826b68654e29a25db3054ed09566c7bffb92ac",
-    "scripts/durable_draft_tracker_comparison.py": "1650f800164725f6e89836a2f4e2a31a590856e2422a40ca18e8b5cce506c60f",
+    "scripts/durable_draft_tracker_comparison.py": "1189120039c21dc9e7c299ddddd8336510ae04ce1279c402010e817f7ef25a1f",
     "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
     "scripts/durable_reference/cases/draft-tracker.mts": "a667fda7e1e73b5b4b89b4cc3f43060251df708b2c46e4b2abed09f5373bb436",
     "scripts/durable_reference_acceptance.py": "3ff9b55474c60526ebf204905c0436031892e0aa160ad8a3c6885e2a1af4120a",
@@ -27,7 +27,7 @@
     "src/pipy_harness/native/durable/delta_ops.py": "730afea25c0991237e6f42e6c6087d02b1f173ce3d980c8bee2a4f5feadc73f5",
     "src/pipy_harness/native/durable/draft_tracker.py": "8b19f015b6e01b7942ad699a3d64d69c897c623671eec491e5c296fcc3799288",
     "tests/durable/test_draft_tracker.py": "1105e5fd1e87d7d04389308936423c0cfa73334d8ba3942e210c1c4276753abd",
-    "tests/durable/test_draft_tracker_comparison.py": "e44e85800d6a70ffe8586dfc8b15e975df7c39b56afd5c0a9fab5c8e9de67bc4",
+    "tests/durable/test_draft_tracker_comparison.py": "957ec3713eeed010d7e5070fa319eaf863e372ef6d65309d6c48dabf46ed3c2d",
     "tests/fixtures/durable/draft-tracker-v1.input.json": "307a7a63401b5c46b0a381e2c0a4e94e5932ec7ab4415b35e36ee17bafc543a2"
   }
 }

@@ -116,3 +116,68 @@ The check used a different worker count and is excluded from the timing pairs.
 The sibling `logs/` directory holds each full JUnit report, the terminal
 top 80 and all per-file and per-test TSVs under `before-{1,2}` and
 `final-{1,2}`. The `after-{1,2}` logs are the superseded import experiment.
+
+## Round 2
+
+The reference checkout is `df697fa7` on the same arm64 Mac with CPython
+3.15.2, pytest 9.0.3 and xdist 3.8.0. Each tier uses four workers and
+`--dist=loadfile`. The branch's actual default gate escalates to full against
+`origin/main` (`cc967929`). A separate clean-checkout default measurement
+uses `--pipy-base=HEAD` to select the smoke set.
+
+In the first full baseline JUnit, 21,635 cases account for 2,185.6 worker
+seconds. Even perfect distribution would need at least 546.4 of its 575.0 s.
+The 28.6 s balance also includes collection, worker startup and reporting.
+Most of the available savings are inside test phases.
+
+### Changes
+
+- Storage and durable SDK children on CPython 3.15 resolve outer runner, agent
+  loop and interactive SDK exports on demand. The durable CLI also defers
+  interactive imports. The fresh-interpreter regression resolves public exports
+  and checks that a kernel import leaves the runner unloaded.
+- In the reopen storage contract fixture, each worker creates and closes a real
+  empty SQLite database once. Each store starts from a separate file copy and
+  opens its own connection and lock. Every commit still closes and reopens the
+  store. The ordinary SQLite lane creates a database for each store. The two
+  corruption matrices copy a closed, seeded store for each case, then execute
+  the original SQL damage, real open and reader assertions on that copy.
+- Checkpoint verification loads the recipe once per trace. The transport
+  checks lowercase hexadecimal spelling by decoding and re-encoding it. The
+  draft projector caches up to 256 short UTF-16 property spellings when
+  classifying JavaScript array indices. Draft mutation cases reuse the native
+  observations and edit separate copies.
+- The guard recipe drives a synchronous lifecycle with owned threads. At final
+  observation and cleanup it polls for completion immediately when all its
+  actors have exited. A live actor retains the existing wait budget. The
+  unmodified and mutant recipes still execute all steps and join their
+  threads.
+- Each test's native theme file uses its isolated home. Two HTTP test servers
+  check for shutdown every 10 ms. The durable selection reuses the already
+  resolved paths when selecting representative matrix cases. The controller
+  sends file markers to tier workers together with the selection, so each
+  worker can apply the same markers without scanning the repository. One oversized
+  PNG parameter uses the ID `png-at-base64-limit` in place of its 14 MB
+  escaped bytes. Its input, size threshold, MIME type and assertions are
+  identical.
+
+### Focused checks
+
+Ten alternating fresh-interpreter samples per checkout (median wall time)
+put the storage import at 57 → 26 ms, the durable SDK factory import at
+214 → 163 ms and durable CLI help at 274 → 250 ms. Source-map probes
+matched the reference for tool execution, generation, product, task
+creation and runtime, checkpoint, completed, inspection and four headless
+child routes. The registration mutant still started and reaped 144 recipe
+threads. The terminal wait change applies after the recorded recipe steps.
+
+The six changed test modules ran ten times each with four workers. Every
+call passed. Each repeat of the SQLite module had four teardown errors
+from the sandbox denying `ps`. The other five modules ran with both
+pytest-plugin regression modules and reported seven such errors per
+repeat. Full, default, durable and smoke routing plans matched the
+reference, including partial selections and matrix representatives. The
+per-file marker inventories also matched. All 259 updated digests in 29
+manifests resolve to the changed source or parent manifest. A separate
+44,444-input transport comparison returned the same bytes or the same
+rejection type and message on both revisions.

@@ -1144,13 +1144,21 @@ class _Run:
         except Exception as error:  # noqa: BLE001 - recorded outcome
             record["outcome"] = {"status": "rejected", "error": self.ref(error)}
 
+    def close_wait(self) -> float:
+        """Only live recipe threads can advance this synchronous lifecycle."""
+        return (
+            self.wait
+            if any(thread.is_alive() for thread in self.threads.values())
+            else 0.0
+        )
+
     def cleanup(self) -> None:
         for directive in self.backend.directives.values():
             directive.release.set()
         if self.backend.close_directive is not None:
             self.backend.close_directive.release.set()
         try:
-            self.owner.close(timeout=self.wait)
+            self.owner.close(timeout=self.close_wait())
         except BaseException:  # noqa: BLE001 - cleanup only; outcomes already recorded
             pass
         for thread in self.threads.values():
@@ -1183,7 +1191,7 @@ def native(
                         end = {"reason": "open"}
                     else:
                         try:
-                            end = run.end(owner.wait_closed(timeout=run.wait))
+                            end = run.end(owner.wait_closed(timeout=run.close_wait()))
                         except TimeoutError:
                             end = {"reason": "unsettled"}
                     effects = run.backend.snapshot()

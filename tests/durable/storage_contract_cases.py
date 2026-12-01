@@ -32,6 +32,7 @@ instead of one store's authority.
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 import stat
 import threading
@@ -308,13 +309,29 @@ class MemoryBackend:
         pass
 
 
+_EMPTY_DATABASE = pytest.StashKey[Path]()
+
+
+def _closed_empty_database(
+    session: pytest.Session, tmp_path_factory: pytest.TempPathFactory
+) -> Path:
+    """One cleanly closed, real create for this worker's reopen cases."""
+    if _EMPTY_DATABASE not in session.stash:
+        path = tmp_path_factory.mktemp("sqlite-template") / "empty.sqlite"
+        open_sqlite_storage(str(path), mode="create").close()
+        for suffix in ("-wal", "-shm", "-journal"):
+            assert not Path(f"{path}{suffix}").exists()
+        session.stash[_EMPTY_DATABASE] = path
+    return session.stash[_EMPTY_DATABASE]
+
+
 class SqliteBackend:
     def __init__(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, reopen: bool
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, template: Path | None
     ) -> None:
-        self.name = "reopen" if reopen else "sqlite"
+        self.name = "reopen" if template is not None else "sqlite"
         self._monkeypatch = monkeypatch
-        self._reopen = reopen
+        self._template = template
         self._root = tmp_path / "stores"
         self._paths: list[Path] = []
         self._stores: list[Any] = []
@@ -326,8 +343,11 @@ class SqliteBackend:
     def new(self) -> Any:
         path = self._root / f"store-{len(self._paths)}.sqlite"
         self._paths.append(path)
-        if self._reopen:
-            open_sqlite_storage(str(path), mode="create").close()
+        if self._template is not None:
+            # The first operation on this backend already opens a closed database.
+            # Only the main file is reusable. Every owner takes its own lock.
+            self._root.mkdir(mode=0o700, exist_ok=True)
+            shutil.copy(self._template, path)
             store: Any = Reopening(str(path))
         else:
             store = open_sqlite_storage(str(path), mode="create")
@@ -387,13 +407,22 @@ class SqliteBackend:
 
 @pytest.fixture
 def backend(
-    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
 ) -> Any:
     kind = request.param
     made: Any = (
         MemoryBackend(tmp_path, monkeypatch)
         if kind == "memory"
-        else SqliteBackend(tmp_path, monkeypatch, reopen=kind == "reopen")
+        else SqliteBackend(
+            tmp_path,
+            monkeypatch,
+            template=_closed_empty_database(request.session, tmp_path_factory)
+            if kind == "reopen"
+            else None,
+        )
     )
     yield made
     made.finish()

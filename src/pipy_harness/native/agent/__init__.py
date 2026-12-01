@@ -1,5 +1,18 @@
 """Canonical, mode-neutral types for the reusable native agent loop."""
 
+# Kernel children often need only json_values. Resolve the public loop types
+# when callers request them.
+__lazy_modules__ = (
+    "pipy_harness.native.agent.content",
+    "pipy_harness.native.agent.events",
+    "pipy_harness.native.agent.identity",
+    "pipy_harness.native.agent.messages",
+    "pipy_harness.native.agent.nested_record",
+    "pipy_harness.native.agent.ports",
+    "pipy_harness.native.agent.results",
+    "pipy_harness.native.agent.tool_details",
+)
+
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.events import (
     AgentEvent,

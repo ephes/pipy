@@ -39,6 +39,7 @@ _REPO = pytest.StashKey[routing.Repo]()
 _WORKERS = pytest.StashKey[str]()
 # workerinput key that carries the controller's selection to xdist workers.
 _WORKER_SELECTION = "pipy_tier_selection"
+_WORKER_MARKERS = "pipy_file_markers"
 
 MARKERS = {
     "durable": "durable-area test (tests/durable/ or a test file that mentions durable)",
@@ -165,6 +166,11 @@ def pytest_configure_node(node: Any) -> None:
     selection = node.config.stash.get(_SELECTION, None)
     if selection is not None:
         node.workerinput[_WORKER_SELECTION] = selection.to_payload()
+        # The controller already owns the checkout snapshot for this tier.
+        # Avoid having every worker read and classify the same test/helper tree.
+        node.workerinput[_WORKER_MARKERS] = {
+            path: sorted(names) for path, names in _repo(node.config).categories.items()
+        }
 
 
 def _rel(config: pytest.Config, path: Path) -> str | None:
@@ -201,7 +207,8 @@ def pytest_collection_modifyitems(
     smoke = set(routing.SMOKE_TESTS)
     selection = config.stash.get(_SELECTION, None)
     partial = selection.partial if selection is not None else {}
-    markers_by_file: dict[str, set[str]] = {}
+    workerinput = getattr(config, "workerinput", {})
+    markers_by_file: dict[str, list[str]] = workerinput.get(_WORKER_MARKERS, {})
     relative_by_path: dict[Path, str | None] = {}
     keep: list[pytest.Item] = []
     dropped: list[pytest.Item] = []
@@ -213,8 +220,8 @@ def pytest_collection_modifyitems(
             keep.append(item)
             continue
         if rel not in markers_by_file:
-            markers_by_file[rel] = repo.markers(rel)
-        for name in sorted(markers_by_file[rel]):
+            markers_by_file[rel] = sorted(repo.markers(rel))
+        for name in markers_by_file[rel]:
             item.add_marker(name)
         ids = _node_ids(rel, item)
         if not ids.isdisjoint(smoke):
@@ -224,14 +231,14 @@ def pytest_collection_modifyitems(
         else:
             keep.append(item)
     if selection is not None and selection.matrices:
-        keep = _cut_matrices(config, keep, selection.matrices, dropped)
+        keep = _cut_matrices(relative_by_path, keep, selection.matrices, dropped)
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = keep
 
 
 def _cut_matrices(
-    config: pytest.Config,
+    relative_by_path: dict[Path, str | None],
     items: list[pytest.Item],
     matrices: dict[str, frozenset[str]],
     dropped: list[pytest.Item],
@@ -245,7 +252,7 @@ def _cut_matrices(
     keep: list[pytest.Item] = []
     seen: dict[str, set[str]] = {}
     for item in items:
-        rel = _rel(config, item.path)
+        rel = relative_by_path[item.path]
         group = None if rel is None else _matrix_group(rel, item)
         if group is None or group not in matrices:
             keep.append(item)

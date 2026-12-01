@@ -19,6 +19,11 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 
+@pytest.fixture(scope="module")
+def native_rows():
+    return m.native(m.recipes())
+
+
 def test_closed_manifest_and_all_recipe_shapes():
     assert set(m.manifest()["closure"]) == m.CLOSURE
     inputs = m.recipes()
@@ -28,8 +33,8 @@ def test_closed_manifest_and_all_recipe_shapes():
 
 
 @pytest.mark.parametrize("index", [0, 1, 2, 3, 4, 5, 6, 7])
-def test_schema_valid_semantic_mutants_mismatch(index):
-    actual = m.native(m.recipes())
+def test_schema_valid_semantic_mutants_mismatch(index, native_rows):
+    actual = native_rows
     mutant = copy.deepcopy(actual)
     mutant[index]["replay"] = m.profile("wrong replay")
     assert m.compare(actual, actual) == 0
@@ -116,8 +121,8 @@ def test_cli_refusals_use_private_fake_checkout(tmp_path, boundary):
     assert not (tmp_path / "absent").exists()
 
 
-def test_compare_cli_zero_one_two(tmp_path):
-    expected = m.native(m.recipes())
+def test_compare_cli_zero_one_two(tmp_path, native_rows):
+    expected = native_rows
     paths = [tmp_path / name for name in ("expected.json", "actual.json")]
     paths[0].write_text(json.dumps(expected))
     for code in (0, 1, 2):
@@ -418,9 +423,9 @@ def test_pinned_source_byte_drift_refuses_private_snapshot(monkeypatch, tmp_path
         ({"a": 1, "b": 2}, {"b": 2, "a": 1}),
     ],
 )
-def test_strict_typed_profile_negative_controls(left, right):
+def test_strict_typed_profile_negative_controls(left, right, native_rows):
     assert json.dumps(m.profile(left)) != json.dumps(m.profile(right))
-    rows = m.native(m.recipes())
+    rows = copy.deepcopy(native_rows)
     other = copy.deepcopy(rows)
     rows[0]["replay"], other[0]["replay"] = m.profile(left), m.profile(right)
     assert m.compare(rows, other) == 1
@@ -554,6 +559,7 @@ def test_private_projection_mutants_fail_designated_controls(before, after, cont
     tree = ast.parse(SCRIPT.read_text())
     names = {
         "index_key",
+        "_short_index_key",
         "comparison_profile",
         "profile_equivalent",
         "projection_controls",

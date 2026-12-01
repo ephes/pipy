@@ -12,7 +12,12 @@ Session/scheduler, admission-only submit and explicit asynchronous resume.
 from __future__ import annotations
 
 # Durable-only callers do not need to initialize the interactive product session.
-__lazy_modules__ = ("pipy_harness.product_api",)
+__lazy_modules__ = (
+    "pipy_harness.native.coding.state",
+    "pipy_harness.native.mcp.options",
+    "pipy_harness.native.session_builtins",
+    "pipy_harness.product_api",
+)
 
 from pipy_harness.durable_product_api import (
     DurableProductSession,

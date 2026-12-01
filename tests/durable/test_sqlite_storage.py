@@ -16,6 +16,7 @@ import inspect
 import json
 import random
 import re
+import shutil
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -800,6 +801,23 @@ _DAMAGE: dict[str, tuple[str, tuple[Any, ...], tuple[str, ...], str, str]] = {
 }
 
 
+@pytest.fixture(scope="module")
+def healthy_rows(tmp_path_factory):
+    store, path = _store(tmp_path_factory.mktemp("healthy-rows"))
+    try:
+        commit(store, entry(2, head=2), task(3), submission(4))
+    finally:
+        store.close()
+    _integrity(path)
+    return path
+
+
+@pytest.fixture
+def rows_to_damage(healthy_rows, tmp_path):
+    # Each reader damages and reopens its own copy of the cleanly closed store.
+    return shutil.copy(healthy_rows, str(tmp_path / "store.sqlite"))
+
+
 @pytest.mark.parametrize(
     "damage,read",
     [
@@ -808,11 +826,11 @@ _DAMAGE: dict[str, tuple[str, tuple[Any, ...], tuple[str, ...], str, str]] = {
         for read in reads
     ],
 )
-def test_damaged_rows_are_storage_corruption_on_every_read(tmp_path, damage, read):
+def test_damaged_rows_are_storage_corruption_on_every_read(
+    rows_to_damage, damage, read
+):
     sql, params, _, healthy, message = _DAMAGE[damage]
-    store, path = _store(tmp_path)
-    commit(store, entry(2, head=2), task(3), submission(4))
-    store.close()
+    path = rows_to_damage
     _raw(path, (_UNCHECKED, ()), (sql, params))
     store = open_sqlite_storage(path, mode="open")
     try:
@@ -1185,7 +1203,7 @@ def _sees(result: Any, id: int) -> bool:
     ],
 )
 def test_values_of_another_storage_class_are_refused_by_every_read(
-    tmp_path, damage, read
+    rows_to_damage, damage, read
 ):
     """Every read that reaches the row refuses it before decoding anything; a
     read that cannot reach it (an equality filter on that column) returns
@@ -1193,9 +1211,7 @@ def test_values_of_another_storage_class_are_refused_by_every_read(
 
     table, column, value, stored, reaches, _ = _CLASSES[damage]
     holder, row, healthy = _HOLDER[table]
-    store, path = _store(tmp_path)
-    commit(store, entry(2, head=2), task(3), submission(4))
-    store.close()
+    path = rows_to_damage
     # The fixture's one request binding has no ID of its own: all of its rows.
     where = "1" if table == "submission_requests" else f"id = {row}"
     assert store_in_strict_column(path, table, column, value, where) == [stored]

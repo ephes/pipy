@@ -593,7 +593,11 @@ def without_pillow(monkeypatch: pytest.MonkeyPatch) -> None:
         (_with_size(_JPEG, "image/jpeg", 10, 2001), "image/jpeg"),
         (_with_size(_WEBP_ANIMATED, "image/webp", 4000, 3000), "image/webp"),
         # 4.5 MB of base64 or more.
-        (_png_of(10, 10, pad=9 * 1024 * 1024 * 3 // 8), "image/png"),
+        pytest.param(
+            _png_of(10, 10, pad=9 * 1024 * 1024 * 3 // 8),
+            "image/png",
+            id="png-at-base64-limit",
+        ),
         # A file that is not a complete image cannot be decoded: cut short,
         # a broken checksum, no or broken pixel data, no frame.
         (_PNG[:33], "image/png"),

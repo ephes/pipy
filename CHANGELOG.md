@@ -761,6 +761,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- The test tiers reuse the isolated test home for theme state and the native
+  draft-tracker observations for independent mutation cases. Durable children
+  on Python 3.15 defer additional runner and interactive SDK imports.
+  [Four-worker measurements](docs/specs/2026-11-30-test-speed.md#round-2).
+
 - On Python 3.15, durable Storage, SDK and CLI subprocesses load interactive
   adapters and provider re-exports on demand. On a shared Mac, two six-worker
   full-suite runs took 466 / 429 s, down from 558 / 478 s.

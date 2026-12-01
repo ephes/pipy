@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "39e2384d027c5321edadd3725fbf303b1ceac8a42da5c3ac33fdd061bbed93a0"
+    "documents": "159d65977d89cc84b0a1335fbd766db1ebd820f86949e8b13e5c991efbeff43e"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -18,10 +18,10 @@
     "scripts/durable_reference/cases/storage-sqlite.mts": "8524ad73cf3197223e4145dc1bbbce854206b94acc5f506a40bf72a0325ce3df",
     "scripts/durable_reference/cases/task-creation.mts": "3e99560486e0408558beb5482dd9dec4b60ad927dbad2478a1ff87b4f90c2f23",
     "scripts/durable_session_commit_comparison.py": "1974212db42ecdfaa8b6a6c20fe95e2812c75c6a2a56135968f3db30fc311076",
-    "scripts/durable_session_guard_comparison.py": "327c00783b270fda3f54e233c64adbcf49aa70877ca6814cef2ec8cb823dfe3e",
+    "scripts/durable_session_guard_comparison.py": "1e42779de1131073c7cc6cd9283c56cb51a1507d0853e0c3c916e572757cc8cd",
     "scripts/durable_sqlite_comparison.py": "55e3c5c20079e6fed5131d38a9427b36286470bcf5dde5c9caa8601e3e22aa7c",
     "scripts/durable_sqlite_workload.py": "c8bf2399f809fb0b187d0c003917c32dff7a82090119b1644816aaea6294131f",
-    "scripts/durable_storage_comparison.py": "209674ac88437d413d00945beb0f3d1e83875e65cf986e24ff70baa71e96be96",
+    "scripts/durable_storage_comparison.py": "c53ab1fd340d86c3cb9114657e5561c8b8c79918ea1ced96b1964ce892be965e",
     "scripts/durable_task_creation_comparison.py": "5c34f8ed49cdfbdc71a3b58db32f162d8a99dcb81deb574826a73b2898e8bae0",
     "src/pipy_harness/native/agent/identity.py": "e609a909f1ab82302e59067f6ea4244fb29cbc19fefa2cee56cd3dfb969efe93",
     "src/pipy_harness/native/agent/json_values.py": "0e24fc9412146d31ba9ba75585d32d164a69be49d9f9f2fd08d16b148a2958b3",
@@ -44,7 +44,7 @@
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
     "src/pipy_harness/native/durable/tx.py": "0177fa13bec2fabf7049055acc5ab8c4d0bc290c7bcc42003e558e4a5f74721a",
     "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
-    "tests/durable/storage_contract_cases.py": "4ab05b50284afae3f1345eafe1ab712bf925f1b32ec01d717403f9849c600332",
+    "tests/durable/storage_contract_cases.py": "b53de8715944641aef394f28e597140cd4d51c2de3d660ed57cbe3c3bc78cd0c",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",
     "tests/durable/test_document_definitions.py": "04ef93da1f98bf952667aa34b35d6da4516b99f1e4281c6f8dd1029a8dedab02",
     "tests/durable/test_documents_comparison.py": "23b75db695f5d80a147934f7ea40596dc1e3fde26818ca7c00acac0efd860de2",
@@ -64,7 +64,7 @@
     "tests/durable/test_sqlite_documents.py": "dd0dbc07cd2c34d84479e87597078a8aab3625647b5a471ea6c65593a665f2b2",
     "tests/durable/test_sqlite_ownership.py": "28a00ec53b6424e6ffea9e0e6d5ad2331be89ee7b0b978efbf23e0946efefce0",
     "tests/durable/test_sqlite_schema.py": "cedd6f9345ede7750f3e9c896f01f0a96ad26aa5748846c2aaf4165e3801a67a",
-    "tests/durable/test_sqlite_storage.py": "cf1716e05ee604050a6b2cdb673b5118234d52ecd5081641188c2b94a36f882e",
+    "tests/durable/test_sqlite_storage.py": "d0cc084e045ea3d8815261290b49999662014c5bdd5faf3a2cfd067b88ff3e8e",
     "tests/durable/test_sqlite_workload.py": "5f0b29b49efd44e361a412f64dbceab77446a195515101f2e87acfae6855865b",
     "tests/durable/test_storage_contract.py": "f3bc323bd3bc40d92ed6f1d457c3416473edea4cb65d92724847bd7138a65f2b",
     "tests/durable/test_task_creation.py": "ea4dea306278e86a831a9f41e3bb5d3448399f54569f81ad25872908891f1920",

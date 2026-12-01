@@ -3,9 +3,8 @@
 Pytest names temporary directories ``<prefix><N>`` and finds ``N`` by listing
 the whole base temporary directory and taking the highest number in use for the
 prefix (``_pytest.pathlib.make_numbered_dir``). Every ``tmp_path`` and every
-``mktemp`` call adds entries there (the autouse fixtures in ``tests/conftest.py``
-call ``mktemp`` twice per test), so a test late in a run lists thousands of
-entries three times: the cost grows quadratically with the number of tests in
+``mktemp`` call adds entries there (including the isolated home for every test), so a test late
+in a run repeatedly lists thousands of entries: the cost grows quadratically with the number of tests in
 one process. ``tmp_path`` uses the test's name as the prefix, so a cache per
 prefix does not help.
 

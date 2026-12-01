@@ -23,14 +23,18 @@ from pipy_harness.native.auth_store import clear_stored_command_results
 pytest_plugins = ["mcp_fake_server_guard"]
 
 
+@pytest.fixture
+def _isolated_home_dir(tmp_path_factory):  # type: ignore[no-untyped-def]
+    return tmp_path_factory.mktemp("isolated-home")
+
+
 @pytest.fixture(autouse=True)
-def _isolated_user_home(tmp_path_factory, monkeypatch):  # type: ignore[no-untyped-def]
-    fake_home = tmp_path_factory.mktemp("isolated-home")
+def _isolated_user_home(_isolated_home_dir, monkeypatch):  # type: ignore[no-untyped-def]
     # Only set HOME via the env so individual tests can still override it via
     # ``monkeypatch.setenv("HOME", ...)``. ``Path.home()`` reads ``HOME`` on
     # POSIX, so this keeps both the chrome's global resource discovery and
     # ``resolve_session_root()`` aligned with the per-test isolation.
-    monkeypatch.setenv("HOME", str(fake_home))
+    monkeypatch.setenv("HOME", str(_isolated_home_dir))
     # Isolate the settings/config home too. The global config root resolves via
     # PIPY_CONFIG_HOME -> ${XDG_CONFIG_HOME}/pipy -> ~/.pipy (when present) ->
     # ~/.config/pipy, so a test that builds a session without injecting a
@@ -40,7 +44,6 @@ def _isolated_user_home(tmp_path_factory, monkeypatch):  # type: ignore[no-untyp
     # tests that need a specific config home still set PIPY_CONFIG_HOME themselves.
     monkeypatch.delenv("PIPY_CONFIG_HOME", raising=False)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
-    return fake_home
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +58,7 @@ def _fresh_stored_command_results():  # type: ignore[no-untyped-def]
 
 
 @pytest.fixture(autouse=True)
-def _isolated_chrome_theme(tmp_path_factory):  # type: ignore[no-untyped-def]
+def _isolated_chrome_theme(_isolated_home_dir):  # type: ignore[no-untyped-def]
     """Pin chrome theme resolution to a deterministic, empty baseline per test.
 
     The theme picker (the ``/settings`` Theme row, via ``select_theme``)
@@ -82,7 +85,7 @@ def _isolated_chrome_theme(tmp_path_factory):  # type: ignore[no-untyped-def]
         key: os.environ.get(key) for key in ("PIPY_THEME", "PIPY_NATIVE_THEME_PATH")
     }
     os.environ.pop("PIPY_THEME", None)
-    fresh_store = tmp_path_factory.mktemp("native-theme") / "native-theme.json"
+    fresh_store = _isolated_home_dir / "native-theme.json"
     os.environ["PIPY_NATIVE_THEME_PATH"] = str(fresh_store)
     try:
         yield

@@ -133,6 +133,12 @@ use their usual eager imports. Two six-worker macOS sandbox runs took
 466 / 429 s, down from 558 / 478 s. The [six-worker profile](docs/specs/2026-11-30-test-speed.md)
 ranks the slowest files and individual tests.
 
+The four-worker follow-up measures full, durable and the branch's actual
+default selection separately. For a smoke-only timing in a clean checkout,
+use `just test --pipy-base=HEAD -n 4`. Check the selection header before
+comparing default runs. See the [round 2 profile](docs/specs/2026-11-30-test-speed.md#round-2)
+for the run conditions and case inventories.
+
 A default gate with a single whole test file (besides the smoke set and single guard tests) runs in
 one process; from two whole files on it runs on workers, never more workers
 than selected files, because starting a worker costs only about a second (a

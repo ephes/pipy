@@ -9,6 +9,7 @@ import math
 import shutil
 import struct
 import sys
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -150,6 +151,11 @@ def index_key(units: str) -> int | None:
     """JS array-index spelling, inspecting at most ten UTF-16 units."""
     if not 4 <= len(units) <= 40:
         return None
+    return _short_index_key(units)
+
+
+@lru_cache(maxsize=256)
+def _short_index_key(units: str) -> int | None:
     key = bytes.fromhex(units).decode("utf-16-be", "surrogatepass")
     if key == "0":
         return 0

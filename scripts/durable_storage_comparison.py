@@ -97,8 +97,12 @@ def require(ok: bool, message: str) -> None:
 
 def unhex(value: Any, *, size: int | None = None) -> bytes:
     require(type(value) is str and len(value) % 2 == 0, "Invalid hex transport")
-    require(all(x in "0123456789abcdef" for x in value), "Invalid hex transport")
-    result = bytes.fromhex(value)
+    try:
+        result = bytes.fromhex(value)
+    except ValueError:
+        raise o.EvidenceError("Invalid hex transport") from None
+    # fromhex also accepts whitespace and uppercase letters.
+    require(result.hex() == value, "Invalid hex transport")
     require(size is None or len(result) == size, "Invalid scalar width")
     return result
 
