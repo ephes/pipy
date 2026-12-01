@@ -15,6 +15,7 @@ import pytest
 from generation_support import Wire
 from test_initial_submission_identity import create, stores  # noqa: F401
 from test_product_session import profile, tools
+from test_submission_inbox import withdraw
 
 from pipy_harness import durable_product_api as api
 from pipy_harness.native.agent.content import ProductContent
@@ -1036,5 +1037,30 @@ def test_deferred_boundary_waits_while_any_task_is_live(tmp_path):
             assert started is False
             assert await asyncio.to_thread(p._session.read_on_line, raw) == before
             assert [i["id"] for i in before[0]] == [queued]
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+@pytest.mark.usefixtures("stores")
+def test_deferred_boundary_writes_nothing_when_the_transcript_is_unreadable(
+    tmp_path,
+):
+    async def exercise():
+        wire = Script()
+        async with await create(tmp_path / "session.sqlite", wire) as p:
+            await p.submit("first")
+            await p.resume()
+            (queued,) = await inject(p, {"mode": "followUp", "content": "a"})
+            await asyncio.to_thread(
+                p._session.commit,
+                lambda tx: tx.append_entry(p._conversation_id, {"kind": "pi.future"}),
+            )
+            for _ in range(2):
+                with pytest.raises(api.DurableProductError):
+                    await p.resume()
+            row = (await p.submission_status(queued)).to_tree()
+            assert row["status"] == "queued"
+            assert await withdraw(p, queued) == "aborted"
+            assert len(wire.bodies) == 1
 
     asyncio.run(asyncio.wait_for(exercise(), 30))

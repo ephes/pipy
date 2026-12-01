@@ -163,8 +163,10 @@ in another shape `unanswered` with reason `not_supported` before it selects
 users, so such an item takes no slot and such a reset does not end the run. The
 event projection also refuses a run that a queued reset ended, and CLI final
 text skips application messages. The event projection refuses
-snapshots with boundary-placed entries, including adjacent inputs of one run,
-until DE19c attributes them to runs. CLI JSON marks a placed application entry
+snapshots with entries a generation placed, application entries and adjacent
+inputs of one run, until DE19c attributes them to runs. A deferred idle
+boundary that places a single plain input is projected like an ordinary
+admission, which it equals. CLI JSON marks a placed application entry
 with `"application": true`. A run that a queued reset ended without a successor
 still completes its generation with the tool-calling assistant, as Pi does; CLI
 presentation of that ending waits for public busy admission.

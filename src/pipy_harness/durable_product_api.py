@@ -27,6 +27,7 @@ from .native.durable.completed_projection import (
     ProjectionClosed,
     observe_completed,
 )
+from .native.durable.completed_values import capture
 from .native.durable.generation import message_entry
 from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import owned_call
@@ -912,6 +913,8 @@ class DurableProductSession:
         saved = peek_document(storage, INBOX, value["conversation"])
         if saved is None or not saved["value"]["items"]:
             return False
+        # The run's result must be readable before the boundary writes.
+        capture(storage, value["conversation"])
         return RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
 
     def _successor(self, root: Tree) -> Tree | None:

@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "a4ab03fd61e52cd7ababc66997a44e731c3bd55c11ca57f4deac612da43710f9"
+    "task-runtime": "79b9cd2575475605b7bdb5c8a4677960c2bf2d096b59342d81044519a2146ba9"
   },
   "closure": {
     "CHANGELOG.md": "2c269a5df7c8f1c182dbc071ec5c48dc9b5444b589b24ca18ce5405837e89019",
@@ -49,7 +49,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "d2ec63bc4d1dd7109781fcf9a543593efdfa3cd2ac5ebe5f3a4a2bd5081e1be7",
     "src/pipy_harness/durable_cli.py": "8de7398cdc410923cfd7603a7669d92adbe78671ed0d262a3ad1ce4ab49b0cd2",
-    "src/pipy_harness/durable_product_api.py": "8f50a46c38fa7065126749a5a0df3e953b7a9d9ad82e3db4423ad926fd5c0125",
+    "src/pipy_harness/durable_product_api.py": "413c2d5d15fc75cc662fa0417b072a174baf99c6206e5a6c9f64092e6e4bd9fc",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -176,7 +176,7 @@
     "src/pipy_harness/native/durable/memory.py": "5c7c951e45b1d18ce6e8245d3c24a410329a2264f3d6782b6de7462ba1d06301",
     "src/pipy_harness/native/durable/ownership.py": "5ecc1933733ab36be36635d541262d821a91ff766dc7f6cf09ad7db4b7e00155",
     "src/pipy_harness/native/durable/product_acquisition.py": "de4821ca3c0c41dbad56a91174762efe8a1678462c198814e8c2cf7d12926e7d",
-    "src/pipy_harness/native/durable/product_binding.py": "2c9d36bf64855b256fe04a23438c0a0d51124eb30e196dfe0afe868f93a4f018",
+    "src/pipy_harness/native/durable/product_binding.py": "a2eb7bac628103801e72e0e0043e348e3cb2d4286e43ee9e674242fd63c9951d",
     "src/pipy_harness/native/durable/product_values.py": "01d18fa2ce222441498a51814f447e04e2a49befcd6b5a3f1d8b1fc590707d5d",
     "src/pipy_harness/native/durable/product_wake.py": "3619c76e4c2bdcb8599e226cac3e319ad45ee3176707dd10c1b57b2b2b541258",
     "src/pipy_harness/native/durable/provider_checkpoint.py": "56cf33434219766cf09651929a8526ca0a6dc1b10729ce9a7ef9cc742b89fedb",

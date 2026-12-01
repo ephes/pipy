@@ -302,13 +302,20 @@ def owns_round(storage: Storage, value: Tree, generation: int) -> bool:
         storage, value
     ):
         return True
-    saved = peek_document(storage, RUN, value["conversation"], key=str(generation))
-    run = None if saved is None else saved["value"]
-    return (
-        type(run) is dict
-        and run.get("runId") == generation
-        and run.get("taskId") == generation
-    )
+    try:
+        run = run_membership(storage, value["conversation"], generation)
+    except DurableProductError:
+        return False
+    # Every persisted input names this run.
+    for sid in run["inputs"]:
+        found = storage.submission(SubmissionId(safe_integer(sid)))
+        fields = {} if found is None else found.to_tree()
+        if (fields.get("conversationId"), fields.get("runId")) != (
+            value["conversation"],
+            generation,
+        ):
+            return False
+    return type(run.get("first")) is int
 
 
 def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:
