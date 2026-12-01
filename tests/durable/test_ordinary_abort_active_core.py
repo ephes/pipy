@@ -14,6 +14,7 @@ from ordinary_abort_active_core_support import (
     isolated_rig,
 )
 from owned_completing_support import DONE
+from restart_policy_live_support import Tickets
 
 from pipy_harness.native.durable import ordinary_abort
 from pipy_harness.native.durable.scheduler import (
@@ -227,8 +228,11 @@ def test_real_runtime_transaction_wins_fifo_before_mark(rig, monkeypatch, winner
     try:
         invocation = value.start()
         assert commit.entered.wait(10)
+        tickets = Tickets(rig.session, monkeypatch)
         with ThreadPoolExecutor() as pool:
             request = pool.submit(value.request)
+            # The abort request is queued behind the held result transaction.
+            tickets.wait(1)
             commit.release.set()
             assert committed.wait(10)
             if winner == "terminal":

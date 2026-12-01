@@ -42,7 +42,7 @@ where the condition concerns process death.
 | --- | --- | --- |
 | Abort mark commits before signal and join; no run write after the mark (DE16a–c) | `test_ordinary_abort.py::test_mark_ACK_is_real_intent_without_dispatch_and_repeat_is_silent`, `test_ordinary_abort_active.py::test_B1_real_mark_COMMIT_precedes_signal_and_late_write_admission`, `::test_B2_four_positive_SIGKILL_boundaries_have_distinct_cold_authority` | — |
 | No runtime write after a normal invocation ends; close keeps resumable work unaborted | `test_task_runtime.py::test_runtime_queued_before_end_refuses_when_executed_after_end`, `::test_close_joins_finally_and_latest_checkpoint` | — |
-| Abort races a completing result, registry publication, a new child and close | `test_ordinary_abort_active_core.py::test_real_runtime_transaction_wins_fifo_before_mark`, `test_ordinary_abort.py::test_definition_and_request_take_actual_FIFO_order`, `test_owned_abort_fairness.py::test_new_conversation_child_and_owner_mark_share_fifo`, `test_ordinary_abort.py::test_cancelled_mark_waiter_and_close_join_worker_before_lease_release` | — |
+| Abort races a completing result, registry publication, a new child and close | `test_ordinary_abort_active_core.py::test_real_runtime_transaction_wins_fifo_before_mark` (the abort request is observed queued behind the held result commit), `test_ordinary_abort.py::test_definition_and_request_take_actual_FIFO_order`, `test_owned_abort_fairness.py::test_new_conversation_child_and_owner_mark_share_fifo`, `test_ordinary_abort.py::test_cancelled_mark_waiter_and_close_join_worker_before_lease_release` | — |
 | A retired waiting leaf aborts from its checkpoint (DE16d) | `test_ordinary_abort_waiting.py::test_abort_retired_waiter_while_target_is_pending` | — |
 | Owner mark in one commit, fair reservation (DE16e) | `test_owned_abort_fairness.py::test_first_free_reservation_selects_control`, `::test_new_conversation_child_and_owner_mark_share_fifo`, `::test_mixed_owner_marks_all_descendants_while_sibling_holds_slot` | — |
 | Job-start gate under D1 (DE16f, U14) | `test_ordinary_abort_active.py::test_held_mark_fences_queued_invocation_at_grant` with the existing invocation-bound transaction | Literal handle-submit replay. Native has no invocation-bound conversation handle. It needs DE31's handle admitting through DE18d's shared in-commit admission. Under D1 the late submit must still reject before admission, with no run or submission. Pi instead admits it and settles it `unanswered/aborted`. Settling a run admitted before a mark is DE19d's failed-run policy, not part of this replay. |
@@ -54,7 +54,7 @@ where the condition concerns process death.
 | Bottom-up cascade with built-in descendants (DE16j) | `test_owned_abort_cascade.py::test_cleanup_reads_terminal_child_receipts_across_both_edges`, `::test_atomic_owner_mark_reopens_passively_then_drains_once`, `::test_failed_derived_mark_retries_from_held_owner_on_reopen`, `::test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark` | — |
 | Public task abort (DE16k) | `test_public_task_abort.py::test_public_abort_joins_finally_but_not_abort_handler`, `::test_blocked_resolution_and_passive_reopen`, `::test_running_owner_waits_for_direct_child_receipt` | — |
 | Conversation abort scope (DE16l) | `test_conversation_abort.py` (all cases) | — |
-| Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_pins_input_withdrawal`: queued writes and a passive entry survive both scopes and two SQLite reopens, and the owner's own queued input survives an owner abort, as in Pi | Withdrawal of queued inputs in scope: below the owner for an owner abort, and also the conversation's own for a conversation abort. Pi settles them `unanswered/aborted`. The test pins native's `queued`. DE19d owns the change. |
+| Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_pins_input_withdrawal` (public task abort of a waiting owner, and conversation abort): queued writes and a passive entry survive both scopes and two SQLite reopens, and the owner's own queued input survives an owner abort, as in Pi | Withdrawal of queued inputs in scope: below the owner for an owner abort, and also the conversation's own for a conversation abort. Pi settles them `unanswered/aborted`. The test pins native's `queued`. DE19d owns the change. |
 | failFast (DE16m) | `test_ordinary_waiting.py::test_fail_fast_held_failure_marks_only_the_wait_subset`, `::test_fail_fast_sequential_subsets`, `::test_fail_fast_reopens_between_failure_and_sibling_mark` | — |
 | Restart abandonment (DE16n) | `test_restart_abandonment.py::test_first_pass_only_marks_work_captured_at_open`, `::test_upgrade_down_tree_holds_missing_child_across_reopen`, `::test_reopened_abort_cutoff_precedes_missing_definition` | — |
 | Integrated validation | Per-slice focused tests, durable tier and reviews | `just test-full` and the pinned reference chain on one delivered revision, on a host that permits the process tests (coordinator). |
@@ -148,8 +148,9 @@ mark and replace the task definition while cleanup is held.
 the invocation fence and check it at the next job's start. Require rejection before
 callback entry, zero entries in the child conversation, zero submission records and
 survival of the earlier write. Use an existing invocation-bound transaction for the native
-gate until DE18 supplies the literal handle submit, then replay the same case through that
-API. Record both schedules explicitly.
+gate until a DE31 invocation-bound conversation handle admits through DE18d's shared
+in-commit admission, then replay the same case through that API. Record both schedules
+explicitly.
 
 ### DE16g — Cancel one in-memory wait (without DE16e)
 
@@ -267,9 +268,9 @@ and background-inclusive scopes from Pi's `harness-ownership` and `harness-struc
 Hold a foreground cleanup open, cancel the caller after the mark and wait from a second
 observer. Default abort leaves background work live, the surviving wait observes
 foreground drain, and a later abort of an idle scope creates no new work. Use an ordinary
-task in a real conversation for this phase. Replay Pi's queued-input withdrawal and
-passive-write preservation when DE18/DE19 supply those records, before claiming the full
-public conversation contract.
+task in a real conversation for this phase. With the DE19a inbox,
+`test_abort_queued_inbox.py` replays passive-write preservation. Queued-input withdrawal
+waits for DE19d, before claiming the full public conversation contract.
 
 ### DE16m — Generic failFast and sibling abort (requires DE16e)
 

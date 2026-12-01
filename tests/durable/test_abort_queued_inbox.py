@@ -19,10 +19,10 @@ import threading
 from dataclasses import replace
 
 import pytest
-from ordinary_abort_support import mark
+from ordinary_abort_support import ABORTED
 from ordinary_owned_live_support import reopen
 from ordinary_waiting_support import waiting
-from owned_completing_support import DONE, States
+from owned_completing_support import States
 from restart_policy_live_support import owner
 from task_migration_support import Rig, definition
 from tool_support import definitions
@@ -137,7 +137,11 @@ def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scop
         await ctx.signal.wait()
 
     generation = replace(generation, phases={**generation.phases, "prepare": hold})
-    task = definition("inbox.owner")
+
+    async def abort(_row, runtime, _context):
+        await runtime.commit(lambda _tx, _row: ABORTED)
+
+    task = replace(definition("inbox.owner"), abort=abort)
     parent = rig.create(task)
     own = rig.conversation
     first = _generation(rig, own, generation, snapshot)
@@ -150,13 +154,12 @@ def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scop
     scheduler.resume()
     assert entered.wait(5)
 
-    # As in the DE16j built-in case, adopt the live root generation and
-    # hold the owner's completed outcome. A pending generation keeps the
-    # owned conversation busy; the held slot keeps it from starting.
+    # As in the DE16j built-in case, adopt the live root generation; the
+    # owner keeps waiting on it. A pending generation keeps the owned
+    # conversation busy; the held slot keeps it from starting.
     def adopt(tx):
-        model, scope_row = tx.task(first).to_tree(), tx.task(parent).to_tree()
+        model = tx.task(first).to_tree()
         tx.set_task({**model, "owner": parent})
-        tx.set_task({**scope_row, "state": DONE | {"status": "completing"}})
 
     rig.session.commit(adopt)
     second = _generation(rig, below, generation, snapshot)
@@ -184,11 +187,11 @@ def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scop
         if name != "below_passive"
     )
     if scope == "task":
-        assert mark(scheduler, parent) == "marked"
+        assert asyncio.run(scheduler.aabort_task(parent)) == "marked"
     else:
         # Returns once the conversation's foreground work is idle.
         asyncio.run(asyncio.wait_for(scheduler.aabort_conversation(own), 10))
-    assert states.wait(parent, "terminal")["state"] == DONE
+    assert states.wait(parent, "terminal")["state"] == ABORTED
     for model in (first, second):
         assert states.wait(model, "terminal")["state"]["outcome"]["status"] == (
             "aborted"
