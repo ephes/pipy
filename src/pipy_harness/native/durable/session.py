@@ -320,6 +320,7 @@ class SessionLifecycle:
         "_line_sealed",
         "_on_close_begin",
         "_on_line_drained",
+        "_drain_off_loop",
         "_queue",
         "_rejected_wakes",
         "_reporter",
@@ -355,6 +356,9 @@ class SessionLifecycle:
         self._closed_wakes: dict[Callable[[], object], None] = {}
         self._on_close_begin: Callable[[], None] | None = None
         self._on_line_drained: Callable[[], None] | None = None
+        # Whether the line-drained hook has Storage work (held changes) that
+        # must leave an event-loop thread, as a backend close does.
+        self._drain_off_loop: Callable[[], bool] | None = None
         self._storage = GuardedStorage(self, None)
 
     @property
@@ -922,7 +926,10 @@ class SessionLifecycle:
         if not run:
             return
         runner = self._close_runner
-        if self._join_close is not None and runner is not None:
+        off_loop = self._drain_off_loop
+        if runner is not None and (
+            self._join_close is not None or (off_loop is not None and off_loop())
+        ):
             if runner(self._finish_line_and_close):
                 return
         self._finish_line()

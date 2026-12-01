@@ -75,10 +75,12 @@ A timer fire on an event-loop thread, or delivered inline by the host while
 the line is held, runs the store on a short-lived thread once the line is
 free. A delivery of a superseded timer stores nothing. When Storage refuses a
 deadline batch before the backend, the Session fails, since nothing else
-would store it on time. `aunload_documents()` and `aclose()` make the held
-batch's Storage call off the event loop. A commit admitted while `aclose()`
-starts can still leave a hold that the close drain stores on the closing
-thread.
+would store it on time. `aunload_documents()` makes the held batch's Storage
+call off the event loop and keeps the line through storage and settlement,
+even when its caller is cancelled; publication runs on the loop. When the
+close drain finds held changes on an event-loop thread, it runs with the
+backend close as owned executor work, as a scheduler's close already does.
+The clock is read once per deferred commit, before adoption.
 
 ## Generation partials
 

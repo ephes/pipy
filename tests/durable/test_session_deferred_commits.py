@@ -979,7 +979,7 @@ def test_a_raising_host_disarm_still_ends_close_and_observers(rig):
     ended = []
 
     class Observer:
-        def advance(self, publication):
+        def advance(self, publication, context):
             pass
 
         def end(self, end):
@@ -997,4 +997,136 @@ def test_a_raising_host_disarm_still_ends_close_and_observers(rig):
     rig.append("held")
     rig.session.close(timeout=10)
     assert rig.session.end is not None and rig.session.end.kind == "closed"
-    assert len(ended) == 1
+    assert [end.kind for end in ended] == ["failed"]  # ended by close cleanup
+    reopened = rig.reopened()
+    try:
+        tree = reopened.document(DocumentId(rig.record_id)).to_tree()
+        assert tree["value"] == {"text": "held"}
+    finally:
+        if rig.kind != "memory":
+            reopened.close()
+
+
+# -- review round 2 -------------------------------------------------------------------
+
+
+def test_a_cancelled_async_unload_keeps_the_line_through_its_store(kind, tmp_path):
+    import threading
+
+    rig = Rig(kind, tmp_path)
+    entered, release = threading.Event(), threading.Event()
+    original = rig.storage.commit
+
+    def gated(batches, on_stored):
+        if not entered.is_set():
+            entered.set()
+            assert release.wait(10)
+        return original(batches, on_stored)
+
+    rig.append("a")
+
+    async def run():
+        rig.storage.commit = gated
+        unload = asyncio.ensure_future(rig.session.aunload_documents())
+        while not entered.is_set():
+            await asyncio.sleep(0.01)
+        unload.cancel()
+
+        async def change(tx):
+            (await tx.doc(TEXT, conversation_id=rig.cid))["text"] += "b"
+
+        append = asyncio.ensure_future(rig.session.acommit(change))
+        await asyncio.sleep(0.05)
+        assert not append.done()  # the line is still the unload's
+        release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await unload
+        await append
+
+    try:
+        asyncio.run(run())
+        assert rig.stored_value() == {"text": "ab"}
+        assert rig.session.failure is None
+    finally:
+        release.set()
+        rig.close()
+
+
+def test_a_clock_read_once_per_deferred_commit(rig):
+    calls = []
+
+    def clock():
+        calls.append(None)
+        if len(calls) > 1:
+            raise RuntimeError("second read")
+        return rig.clock
+
+    rig.session._now = clock
+    rig.append("held")
+    assert rig.session.failure is None
+    assert rig.armed() == [1000]
+
+
+def test_the_close_drain_stores_a_late_hold_off_the_loop(kind, tmp_path):
+    import threading
+
+    rig = Rig(kind, tmp_path)
+    threads = []
+    original = rig.storage.commit
+
+    def commit(batches, on_stored):
+        threads.append(threading.get_ident())
+        return original(batches, on_stored)
+
+    async def run():
+        rig.storage.commit = commit
+        inside, release = asyncio.Event(), asyncio.Event()
+
+        async def change(tx):
+            (await tx.doc(TEXT, conversation_id=rig.cid))["text"] += "late"
+            inside.set()
+            await release.wait()
+
+        held = asyncio.ensure_future(rig.session.acommit(change, persistence=DEFERRED))
+        await inside.wait()
+        closing = asyncio.ensure_future(rig.session.aclose())
+        await asyncio.sleep(0.05)
+        release.set()
+        await held
+        await closing
+        return threading.get_ident()
+
+    loop_thread = asyncio.run(run())
+    assert threads and loop_thread not in threads
+    reopened = rig.reopened()
+    try:
+        tree = reopened.document(DocumentId(rig.record_id)).to_tree()
+        assert tree["value"] == {"text": "late"}
+    finally:
+        if rig.kind != "memory":
+            reopened.close()
+
+
+def test_an_observer_of_an_async_held_store_cannot_reenter_the_line(rig):
+    from pipy_harness.native.durable.session_core import ReentrantSessionCall
+
+    seen = []
+
+    class Observer:
+        def advance(self, publication, context):
+            try:
+                rig.session.read_on_line(lambda: None)
+            except BaseException as error:  # noqa: BLE001 - recorded
+                seen.append(type(error))
+
+        def end(self, end):
+            pass
+
+    rig.session.observe_commits(Observer())
+    rig.append("held")
+
+    async def run():
+        await asyncio.wait_for(rig.session.aunload_documents(), 10)
+
+    asyncio.run(run())
+    assert seen == [ReentrantSessionCall]

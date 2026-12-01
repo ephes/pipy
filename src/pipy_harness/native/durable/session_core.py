@@ -189,6 +189,14 @@ def persist_within(ms: object) -> float:
     return DEFAULT_PERSIST_WITHIN_MS
 
 
+_HeldBatch = tuple[
+    tuple[HeldDocument, ...],
+    tuple[StorageWrite, ...],
+    tuple[DocumentCommitChange, ...],
+    tuple[tuple[CommittedDocument, bool], ...],
+]
+
+
 class _HoldTimer:
     """The armed store of held documents; ``fired`` once its job is queued."""
 
@@ -1109,6 +1117,8 @@ class Session:
         self._close_listeners = _Listeners()
         self._close_change: Callable[[SyncTx], None] | None = None
         self._owner._bind_line(self._close_began, self._line_drained, _close_off_loop)
+        # Finding held changes at the drain, close takes it off an event loop.
+        self._owner._drain_off_loop = lambda: bool(self._holds)
 
     # -- lifecycle views -------------------------------------------------------
 
@@ -1577,7 +1587,8 @@ class Session:
             return False
         try:
             # Before adoption: a failing clock fails only this commit.
-            deadline = self._now() + within
+            now = self._now()
+            deadline = now + within
         except BaseException:
             core.discard()
             raise
@@ -1589,7 +1600,7 @@ class Session:
             # what no hold records; Storage would miss it.
             self._owner.fail(error)
             raise
-        self._arm_hold_timer()
+        self._arm_hold_timer(now)
         return True
 
     def _record_holds(self, plans: tuple[Any, ...], deadline: float) -> None:
@@ -1630,8 +1641,11 @@ class Session:
                 self._cache.unpin(hold.key)
         self._arm_hold_timer()
 
-    def _arm_hold_timer(self) -> None:
-        """Keep one timer for the earliest deadline; once fired it stays."""
+    def _arm_hold_timer(self, now: float | None = None) -> None:
+        """Keep one timer for the earliest deadline; once fired it stays.
+
+        Never raises for the clock: an adopted hold must not fail its commit.
+        """
         if self._owner._line_sealed:
             return  # Close stores what is held itself.
         at = min((hold.deadline for hold in self._holds.values()), default=math.inf)
@@ -1643,6 +1657,12 @@ class Session:
             self._disarm(armed)
         if at == math.inf:
             return
+        if now is None:
+            try:
+                now = self._now()
+            except Exception as error:  # noqa: BLE001 - store as soon as possible
+                self._listener_error(error)
+                now = at
         timer = _HoldTimer(at)
 
         def due() -> None:
@@ -1651,8 +1671,9 @@ class Session:
             timer.fired = True
             self._deadline_due(timer)
 
+        # The job fences on identity; it runs on the line only after this.
+        timer.disarm = self._arm(due, max(0.0, at - now))
         self._hold_timer = timer
-        timer.disarm = self._arm(due, max(0.0, at - self._now()))
 
     def _disarm(self, timer: _HoldTimer) -> None:
         """Cancel ``timer``; a host disarm that raises is reported, not raised."""
@@ -1714,9 +1735,41 @@ class Session:
         Memory has them already, so only host commit observers see the store.
         A failure fails the Session, as every Storage failure does.
         """
+        prepared = self._prepare_held()
+        if prepared is not None:
+            seq, rejected = self._store(prepared[1])
+            self._settle_held(prepared, seq, rejected)
+
+    async def _store_holds_async(self) -> bool:
+        """``_store_holds`` with the Storage call off the loop; True if any.
+
+        The line stays owned through storage and settlement, even when the
+        caller is cancelled; settlement and publication run on the loop.
+        """
+        prepared = self._prepare_held()
+        if prepared is None:
+            return False
+        loop = asyncio.get_running_loop()
+        store = loop.run_in_executor(None, self._store, prepared[1])
+        cancelled = False
+        while True:
+            try:
+                seq, rejected = await asyncio.shield(store)
+                break
+            except asyncio.CancelledError:
+                cancelled = True
+                if store.done():
+                    seq, rejected = store.result()
+                    break
+        self._settle_held(prepared, seq, rejected)
+        if cancelled:
+            raise asyncio.CancelledError()
+        return True
+
+    def _prepare_held(self) -> _HeldBatch | None:
         holds = tuple(self._holds.values())
         if not holds or self._owner.failure is not None:
-            return
+            return None
         writes, changes, values = [], [], []
         for hold in holds:
             cached = self._cache.get(hold.key)
@@ -1737,8 +1790,12 @@ class Session:
                 )
             )
             values.append((cached, content["kind"] == "base"))
-        batch = tuple(writes)
-        seq, rejected = self._store(batch)
+        return holds, tuple(writes), tuple(changes), tuple(values)
+
+    def _settle_held(
+        self, prepared: _HeldBatch, seq: Seq, rejected: BaseException | None
+    ) -> None:
+        holds, _, changes, values = prepared
 
         def adopt() -> BaseException | None:
             for hold, (cached, base) in zip(holds, values, strict=True):
@@ -1754,7 +1811,7 @@ class Session:
             with self._owner._cond:
                 has_hosts = bool(self._commit_listeners)
             if has_hosts:
-                publication = CommitPublication(seq, tuple(changes))
+                publication = CommitPublication(seq, changes)
                 self._advance_commit_observers(publication, None)
             return None
 
@@ -1853,14 +1910,6 @@ class Session:
         # The held batch's Storage call runs off the loop; the line stays ours.
         await self._store_holds_async()
         self._cache.clear()
-        return True
-
-    async def _store_holds_async(self) -> bool:
-        """Store held changes with the Storage call off the loop; True if any."""
-        if not self._holds:
-            return False
-        loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, self._store_holds)
         return True
 
     def read_on_line(self, job: Callable[[], T]) -> T:
@@ -2207,16 +2256,6 @@ class Session:
             self._owner.request_close()  # Pi's nested close: never waits on itself
             return
         self._refuse_reentry("aclose")
-        if self._holds:
-            # Store what is held off the loop first; the drain at close then
-            # finds nothing, unless a commit admitted meanwhile held more.
-            try:
-                stored: bool = await self._on_line_async(
-                    "aclose", self._store_holds_async
-                )
-                del stored
-            except (SessionClosedError, SessionFailed):
-                pass  # already closing or failed: close reports its own end
         self._owner.request_close()
         await self._closed()
         error = self._owner._close_error
