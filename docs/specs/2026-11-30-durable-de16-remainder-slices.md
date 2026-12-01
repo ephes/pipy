@@ -5,7 +5,7 @@ independent design reviews. DE16a–n are implemented for ordinary tasks on Memo
 DE16j supersedes DE16e’s initial built-in refusal. DE16k’s owner-bound abort
 now joins DE16n restart cleanup, preserving the child’s reason. A writer
 that drops its store guard and acts after takeover is now an explicit,
-Pi-equivalent limit with a pinning test; the owner confirms it at acceptance. DE16/P10 acceptance still waits for
+Pi-equivalent limit with a pinning test, accepted on 2026-12-01 as a known limit. DE16/P10 acceptance still waits for
 two replays owned by later slices and for integrated validation. See the
 [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01).
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
@@ -51,7 +51,7 @@ where the condition concerns process death.
 | Close with an admitted commit (DE16h, U17) | `test_session_batch_writer.py::test_close_drains_admitted_commit_and_joins_running_callback`, `::test_wait_selected_by_publication_survives_a_host_observer_closing` | — |
 | Live close stops the bash group and reaps the shell before lease release (DE16i) | `test_product_process.py::test_close_joins_bash_group_before_releasing_store`, `::test_bash_reopen_immediately_after_live_close` | — |
 | After host death, takeover is refused while a descendant holds the guard (DE16i) | `test_product_process.py::test_host_death_leaves_live_bash_effect_and_uncertain_receipt`, `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-hold]`, `::test_completed_bash_background_job_holds_guard_after_clean_close`, `test_guard_inspection_redaction.py::test_inspect_refuses_while_guard_is_held_with_damaged_record` | — |
-| Kill the parent with a live subprocess; claim no absence of unowned mutations; isolate the noncooperative tool or name an explicit blocker | Explicit limit, shared with Pi (below). `test_product_process.py::test_bash_writer_dropping_guard_acts_after_takeover_and_stays_uncertain` and `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-drop]` | Owner confirmation at DE16 acceptance that this documented limit meets the plan's "explicit blocker" alternative. Otherwise a new execution boundary (host-death design) becomes a DE16 prerequisite. |
+| Kill the parent with a live subprocess; claim no absence of unowned mutations; isolate the noncooperative tool or name an explicit blocker | Explicit limit, shared with Pi (below). `test_product_process.py::test_bash_writer_dropping_guard_acts_after_takeover_and_stays_uncertain` and `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-drop]` | Accepted on 2026-12-01 as the plan's "explicit blocker" alternative: the limit matches Pi 1.5.0, is documented and pinned. No process supervisor is planned. |
 | Bottom-up cascade with built-in descendants (DE16j) | `test_owned_abort_cascade.py::test_cleanup_reads_terminal_child_receipts_across_both_edges`, `::test_atomic_owner_mark_reopens_passively_then_drains_once`, `::test_failed_derived_mark_retries_from_held_owner_on_reopen`, `::test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark` | — |
 | Public task abort (DE16k) | `test_public_task_abort.py::test_public_abort_joins_finally_but_not_abort_handler`, `::test_blocked_resolution_and_passive_reopen`, `::test_running_owner_waits_for_direct_child_receipt` | — |
 | Conversation abort scope (DE16l) | `test_conversation_abort.py` (all cases) | — |
@@ -72,9 +72,9 @@ Native refuses takeover while any guard copy is held. Once the last copy is
 closed, the old writer can act under the new owner. The receipt stays
 interrupted and uncertain, and the tool still has one invocation. Closing the
 gap needs a new execution boundary covering every writer (the mechanism table
-in the host-death design). This goes beyond Pi parity. If the owner confirms
-the documented limit at DE16 acceptance, that boundary stays a separate
-product decision. Otherwise it becomes a DE16 prerequisite.
+in the host-death design). This goes beyond Pi parity. On 2026-12-01 the documented limit was accepted
+for DE16, so no such boundary (for example a cgroup or kqueue supervisor) is
+planned.
 
 ## DE16e decision proposal
 
@@ -318,8 +318,10 @@ at exhaustion (U02). DE19 owns the run-failure presentation.
 ## DE17 preparation while DE16 is open
 
 The plan orders delivery **DE16 → DE17 → DE18 → DE19**. Three parts of DE17 can be
-prepared and reviewed independently of DE16e. Keep production scheduling and
-provider behavior on the existing path until DE16 is accepted.
+prepared and reviewed independently of DE16e. DE17 now runs on the implemented
+DE16a–n scheduler on main. Downstream integration can proceed there, while the
+remaining replays in the acceptance checklist gate only the final DE16/P10
+acceptance.
 
 | Preparatory work | Evidence available before DE16 | Integration after DE16 |
 | --- | --- | --- |

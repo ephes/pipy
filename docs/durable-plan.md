@@ -79,8 +79,8 @@ until a migration or verifier establishes what happened.
 
 1. **DE16a–n are implemented for the ordinary scheduler. DE16/P10 acceptance
    remains open.** A writer that drops its guard and acts after host SIGKILL
-   and takeover is an explicit limit shared with Pi 1.5.0, pinned by a test,
-   for the owner to confirm at acceptance. Queued and passive writes survive abort as in Pi. Two replays remain:
+   and takeover is an explicit limit shared with Pi 1.5.0, pinned by a test
+   and accepted as a known limit on 2026-12-01. Queued and passive writes survive abort as in Pi. Two replays remain:
    queued-input withdrawal on abort (DE19d) and the literal invocation-bound
    handle submit (a DE31 handle over DE18d admission; under D1 it must reject
    before admission).
@@ -119,6 +119,8 @@ DE26 has fake-clock vectors for deferred progress, crash recovery and terminal r
 ## Owner decisions and scope
 
 - **Continue the campaign.** The owner confirmed continuation on 2026-11-30.
+- **Host-death limit.** On 2026-12-01 the guard-dropping writer limit, shared
+  with Pi 1.5.0, was accepted for DE16. Do not build a process supervisor.
 - **DE16e owner mark.** On 2026-11-30 the owner approved the reviewed design.
   Mixed-kind cancellation belongs to DE16j.
 - **Keep the integration defaults.** R15-3 landed first. The ordinary
