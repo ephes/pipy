@@ -1,16 +1,18 @@
 # DE16i follow-up: durable bash after host death
 
-**Decision proposed.** On macOS and Linux, refuse store takeover while a
+**Shipped in DE16i (2026-11-30).** On macOS and Linux, refuse store takeover while a
 descendant still holds an inherited, store-specific lock. This gives the
 DE16i grandchild a testable ownership boundary without a PID lookup or a new
 dependency. Arbitrary bash can close the descriptor and keep writing. DE16
-therefore retains an explicit blocker for noncooperative tools.
+therefore retains an explicit limit for noncooperative tools, accepted on
+2026-12-01.
 
-Today, bash starts a new session. Closing a running call kills the shell's process group,
+*Situation before the guard (historical).* Bash starts a new session. Closing a running call kills the shell's process group,
 waits for the shell and joins the worker before releasing the store. Host
-SIGKILL skips that code. The DE16i test kills only the host, waits for an
-independent SQLite opener to **open and close**, then releases the grandchild
-to write a marker. Two resumes preserve one interrupted, uncertain result and
+SIGKILL skips that code. The original DE16i test killed only the host, waited
+for an independent SQLite opener to **open and close**, then released the
+grandchild to write a marker. With the guard, the current test requires that
+open to be refused while the grandchild holds the guard. Two resumes preserve one interrupted, uncertain result and
 one invocation. The receipt describes recovery. It tells us nothing about
 which processes can still write. [DE16i evidence](../durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 · [DE16 acceptance](2026-10-19-durable-execution-plan.md)
