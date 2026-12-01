@@ -75,8 +75,8 @@ runs the orphan then wrote its gated marker. This was a kernel probe.
 Product-level acceptance on both platforms belongs to the proposed slice.
 
 **Explicit limit (2026-12-01).** Pi durable 1.5.0 has no store guard and the
-same limit. The DE16/P10 checklist records it as documented behaviour for the
-owner to confirm at acceptance.
+same limit. The DE16/P10 checklist records it as documented behaviour. On
+2026-12-01 it was accepted as a known limit for DE16.
 `tests/durable/test_product_process.py::test_bash_writer_dropping_guard_acts_after_takeover_and_stays_uncertain`
 pins it: the running call's shell closes its guard and survives host SIGKILL.
 The first writable reopen succeeds. The new owner settles the call as
@@ -91,6 +91,5 @@ extra FDs, and same-user commands that unlock or replace the guard can all
 outlive takeover. Keep unrestricted bash effects uncertain and ineligible for
 automatic replay. A general claim about absence of unowned mutations requires
 enforced isolation of the effect destination or a stronger execution boundary
-covering every writer. That goes beyond Pi parity. If the owner declines the
-documented limit at DE16 acceptance, one of the mechanisms above becomes a
-DE16 prerequisite.
+covering every writer. That goes beyond Pi parity. Because the documented limit was accepted on
+2026-12-01, none of the mechanisms above is planned for DE16.

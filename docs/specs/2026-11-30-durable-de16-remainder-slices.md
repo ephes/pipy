@@ -319,9 +319,10 @@ at exhaustion (U02). DE19 owns the run-failure presentation.
 
 The plan orders delivery **DE16 → DE17 → DE18 → DE19**. Three parts of DE17 can be
 prepared and reviewed independently of DE16e. DE17 now runs on the implemented
-DE16a–n scheduler on main. Downstream integration can proceed there, while the
-remaining replays in the acceptance checklist gate only the final DE16/P10
-acceptance.
+DE16a–n scheduler on main, and DE18/DE19 implementation can build on it. The
+formal dependencies are unchanged: DE17 and Milestone B are accepted only after
+DE16/P10 acceptance, which still waits for the remaining replays in the
+acceptance checklist (DE19d withdrawal and the DE31 handle submit).
 
 | Preparatory work | Evidence available before DE16 | Integration after DE16 |
 | --- | --- | --- |

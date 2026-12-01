@@ -87,7 +87,8 @@ until a migration or verifier establishes what happened.
    Run the integrated gates on a host that permits the process tests.
    [Acceptance checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) ·
    [Host-death evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
-2. **Accept DE17 with DE16.** DE17 is on main. Scheduler timers, sleeping
+2. **Accept DE17 with DE16.** DE17 is on main and later slices build on it;
+   its formal acceptance follows DE16/P10 acceptance. Scheduler timers, sleeping
    reservations, host wake and provider recovery run on the DE16k–n
    scheduler, including timers armed by owned cleanup invocations. Charge, partial retention and deferred poll/cancel are
    exercised against pinned Pi traces and SQLite process death. **Accept** when reopen preserves
