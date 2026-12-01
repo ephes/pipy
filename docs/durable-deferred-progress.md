@@ -82,9 +82,10 @@ backend close on a scheduler's close runner, as that close already does;
 without a scheduler it runs on an own non-daemon thread, independent of the
 loop and its executor.
 
-A deferred commit reads the clock twice. The deadline read comes before
-adoption: if it raises, the commit fails and nothing is held. The arming read
-comes after adoption, so an overdue hold is due at once. If it raises an
+A deferred commit reads the clock for its deadline before adoption: if that
+raises, the commit fails and nothing is held. When the commit then arms or
+replaces a finite timer, it reads the clock again, so an overdue hold is due
+at once. If it raises an
 `Exception`, the error is reported and the timer is armed at once. Any other
 exception arms the timer, fails the Session (which then stores nothing) and
 propagates.
@@ -146,6 +147,13 @@ without reading it in a writing commit.
   is DE42. The ordinary TUI is unchanged.
 - Product settings do not expose `persistWithinMs` or `partialIntervalMs`
   yet; the product uses the defaults.
+- Open: the close drain with a scheduler rides the scheduler's executor
+  close runner, as the close-time task rewrite already does. If a host shuts
+  that executor down with `cancel_futures=True` while the drain is queued,
+  close does not finish and held changes stay unstored. Without a scheduler,
+  a backend close claimed on the loop after an executor shutdown runs inline
+  on the loop. A general "close never on the loop" design belongs to a
+  separate change.
 
 ## Evidence
 

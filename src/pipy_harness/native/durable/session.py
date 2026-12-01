@@ -934,18 +934,19 @@ class SessionLifecycle:
             # Held changes to store at close, reached on an event-loop thread:
             # drain and close on an own non-daemon thread, independent of the
             # loop and its executor (which may be stopping or shut down).
-            threading.Thread(
-                target=self._finish_line_and_close_detached,
+            # An escaping process-control error goes to threading.excepthook.
+            worker = threading.Thread(
+                target=self._finish_line_and_close,
                 name="pipy-durable-close",
-            ).start()
-            return
+                daemon=False,
+            )
+            try:
+                worker.start()
+            except RuntimeError:  # no thread: drain here, as without holds
+                pass
+            else:
+                return
         self._finish_line()
-
-    def _finish_line_and_close_detached(self) -> None:
-        try:
-            self._finish_line_and_close()
-        except BaseException:  # noqa: BLE001, S110 - closers read the shared outcome
-            pass
 
     def _finish_line_and_close(self) -> None:
         try:

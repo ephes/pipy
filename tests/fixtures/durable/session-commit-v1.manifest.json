@@ -5,7 +5,7 @@
   "baseline_manifest_sha256": "498e48f06cba0a4ce2ad09038a000cd6092222fa20da18dbf39db7709a65d4e3",
   "a1_manifest_sha256": "9d9c7aefdfe9c0ca3cbdde4f9706136e5597fea29b052e276b10f6150d3e8327",
   "a2b_manifest_sha256": "4fe58943fec75c19bb3a79b0e33169e744557598e129fb4171f5790e5c3db6e7",
-  "b1b_manifest_sha256": "306c2b24c4fd22f7023a35e6b09b9b378f9139c95970ae29e425b3caf568a6cb",
+  "b1b_manifest_sha256": "52f8fe49f77796f5b01e50620dde0c870112fee5b03f454c078a3df96aff1dc9",
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
     "scripts/durable_reference/cases/session-commit.mts": "99889d33db6019331c480211a4080e00b64f6bde878dbcb7e638beb81da2acda",
@@ -24,7 +24,7 @@
     "src/pipy_harness/native/durable/draft_tracker.py": "8b19f015b6e01b7942ad699a3d64d69c897c623671eec491e5c296fcc3799288",
     "src/pipy_harness/native/durable/memory.py": "5c7c951e45b1d18ce6e8245d3c24a410329a2264f3d6782b6de7462ba1d06301",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
-    "src/pipy_harness/native/durable/session.py": "8b14651af48c01dcb93a45211ec172685970de7f96f03f79aa1ab43b00ebb63c",
+    "src/pipy_harness/native/durable/session.py": "0ea78993c620fea9e677c06d175588c96de1b9ff1ef73d1c920b3317ddf15c9c",
     "src/pipy_harness/native/durable/session_core.py": "a79bdc1684957b94189bb9e5c5fc373b5603bb08f9e0261ed4a1952390238ec7",
     "src/pipy_harness/native/durable/storage.py": "1aee41b528440946117dfc0a78dfdf2af61baeecf2a806337bdf4ef1f4d93374",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
