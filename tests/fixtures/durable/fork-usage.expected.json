@@ -1,0 +1,93 @@
+{
+  "atFork": {
+    "models": {},
+    "tools": {}
+  },
+  "parent": {
+    "models": {
+      "fixture/model": {
+        "input": 2,
+        "output": 4,
+        "cacheRead": 6,
+        "cacheWrite": 8,
+        "totalTokens": 20,
+        "cost": {
+          "input": 2,
+          "output": 4,
+          "cacheRead": 6,
+          "cacheWrite": 8,
+          "total": 14
+        }
+      }
+    },
+    "tools": {
+      "fixture-tool": {
+        "input": 7,
+        "output": 14,
+        "cacheRead": 21,
+        "cacheWrite": 28,
+        "totalTokens": 70,
+        "cost": {
+          "input": 7,
+          "output": 14,
+          "cacheRead": 21,
+          "cacheWrite": 28,
+          "total": 49
+        }
+      }
+    }
+  },
+  "child": {
+    "models": {
+      "fixture/model": {
+        "input": 3,
+        "output": 6,
+        "cacheRead": 9,
+        "cacheWrite": 12,
+        "totalTokens": 30,
+        "cost": {
+          "input": 3,
+          "output": 6,
+          "cacheRead": 9,
+          "cacheWrite": 12,
+          "total": 21
+        }
+      }
+    },
+    "tools": {}
+  },
+  "session": {
+    "models": {
+      "fixture/model": {
+        "input": 5,
+        "output": 10,
+        "cacheRead": 15,
+        "cacheWrite": 20,
+        "totalTokens": 50,
+        "cost": {
+          "input": 5,
+          "output": 10,
+          "cacheRead": 15,
+          "cacheWrite": 20,
+          "total": 35
+        }
+      }
+    },
+    "tools": {
+      "fixture-tool": {
+        "input": 7,
+        "output": 14,
+        "cacheRead": 21,
+        "cacheWrite": 28,
+        "totalTokens": 70,
+        "cost": {
+          "input": 7,
+          "output": 14,
+          "cacheRead": 21,
+          "cacheWrite": 28,
+          "total": 49
+        }
+      }
+    }
+  }
+}

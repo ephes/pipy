@@ -86,3 +86,22 @@ are in progress on other branches. DE16k–n, DE17 and DE18/19 retain their
 own acceptance cases. The guard and paused-open cases supply native evidence. The observer case also has a pinned Pi capture.
 All 43 durable criteria remain OPEN under the closure rule above.
 [Round 2 evidence](2026-10-19-durable-execution-evidence.md#round-2-native-evidence-2026-12-01)
+
+## Round 3 (2026-12-01)
+
+Round 2 is the branch tip `7dd90818` on `08a676bb`. Main at `98683a69`
+also has DE16j's bottom-up drain and DE16m's sibling cancellation. DE16e
+supplies persisted ownership edges and the guard fences SQLite takeover.
+DE16k/l and DE18a are in integration. The following observations use
+ordinary completion, typed documents and usage accounting. Each can run
+on the Round 2 base without a public abort, a retry, or an inbox.
+
+| Criteria | Independent slice and acceptance | Work still owned elsewhere |
+| --- | --- | --- |
+| P29, P32 | Compare the live task IDs before and after an ordinary owner completes. Reopen SQLite, append an entry to its owned conversation, and check its visibility in child and parent. | DE28 graph subscriptions and cache budgets, DE31 subagent selection and execution. |
+| P02, P04, P05, P31 | Recreate one rewindable document at its old address. Compare current reads at the old, retired and recreated stages across SQLite reopen. In Pi, fork at each entry after reopen to identify the incarnation visible at that point. | DE27 native historical reads and document copies, DE30 product forks, reset and handoff. |
+| P19, P31 | In Pi, charge model and tool usage to the parent, fork at an entry, and charge the child. Compare both conversations' buckets and the session total after reopen. | Native fork spend, partial provider usage and compaction accounting remain with DE26 and DE29–31. |
+
+All 43 criteria remain OPEN. The independent evidence below does not exercise
+DE16k–n, DE17 or DE18/19.
+[Round 3 evidence](2026-10-19-durable-execution-evidence.md#round-3-evidence-2026-12-01)

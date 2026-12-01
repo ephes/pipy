@@ -251,10 +251,10 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | Requirement | Contract index | Owning slices | Status | Python tests / reference fixtures / review / main commit |
 | --- | --- | --- | --- | --- |
 | P01 | Atomic commit/adoption | DE02–04 | OPEN | [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
-| P02 | SQLite schema and migration | DE03, DE27 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
+| P02 | SQLite schema and migration | DE03, DE27 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) |
 | P03 | Alternative backend semantics | DE02, DE40 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
-| P04 | Typed document lifecycle | DE04, DE27 | OPEN | None |
-| P05 | Document migration, forks and cache | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
+| P04 | Typed document lifecycle | DE04, DE27 | OPEN | [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) |
+| P05 | Document migration, forks and cache | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) |
 | P06 | Task phases and recovery | DE05, DE14 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) |
 | P07 | Definition/restart/blocked behavior | DE14, DE23 | OPEN | None |
 | P08 | Durable sleep and wake | DE17 | OPEN | None |
@@ -268,7 +268,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) · [Model identity](#model-identity-2026-11-30) |
 | P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
 | P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
-| P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | None |
+| P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | [Fork usage after reopen](#fork-usage-after-reopen) |
 | P20 | Tool validation/preparation/replay | DE08, DE21, DE24 | OPEN | None |
 | P21 | Unsafe interrupted-error continuation | DE13, DE16, DE24, DE31 | OPEN | None |
 | P22 | Tool rounds and controls | DE25, DE30 | OPEN | None |
@@ -278,10 +278,10 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P26 | Reload and version transitions | DE23, DE32 | OPEN | None |
 | P27 | Committed live progress | DE26, DE32–33 | OPEN | None |
 | P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; full DE28 views/events remain · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
-| P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | None |
+| P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) |
 | P30 | Compaction | DE29 | OPEN | None |
-| P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
-| P32 | Per-conversation agents and subagents | DE31 | OPEN | None |
+| P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) · [Fork usage after reopen](#fork-usage-after-reopen) |
+| P32 | Per-conversation agents and subagents | DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) |
 | P33 | Execution environments | DE32 | OPEN | [Open reader identity](#open-reader-identity-2026-11-30) |
 | P34 | Built-in tools and images | DE33 | OPEN | None |
 | P35 | Deferred discovery | DE34 | OPEN | None |
@@ -9926,4 +9926,72 @@ cp scripts/durable_reference/cases/observer-failure-reopen.mts "$snapshot/"
   observer-failure-reopen.mts) > "$snapshot/observer-failure-reopen.json"
 diff -u tests/fixtures/durable/observer-failure-reopen.expected.json "$snapshot/observer-failure-reopen.json"
 uv run pytest -q tests/durable/test_observer_failure_reopen.py
+```
+
+### Round 3 evidence (2026-12-01)
+
+Branch evidence on top of `7dd90818`. All 43 criteria remain OPEN.
+[Scope and owners](2026-11-30-durable-parity-gap.md#round-3-2026-12-01)
+
+#### Owned conversation after completion
+
+The [native SQLite test](../../tests/durable/test_owned_conversation_reopen.py)
+and [Pi graph case](../../scripts/durable_reference/cases/owned-conversation-reopen.mts)
+start with two pending ordinary tasks in one conversation. Both show the
+member's edge to the owner, two completed outcomes and an empty live set.
+Pi's graph also lists the child conversation on the owner. Native reads
+the live set via `inspect_live`. After reopen the child accepts a new
+entry. A further SQLite open finds that entry under the child only and
+retains the child's original owner edge.
+[Pi observations](../../tests/fixtures/durable/owned-conversation-reopen.expected.json)
+
+P29 gains the comparison of the live set and owner edge. Native graph
+subscriptions and cache bounds remain open. P32 gains a write to the
+owned conversation after ordinary completion. Subagent execution,
+agent/environment selection and cancellation remain with DE31.
+
+#### Document incarnations at four cutoffs
+
+The [Pi Session case](../../scripts/durable_reference/cases/document-incarnations.mts)
+commits an entry with each change to one rewindable document, closing and
+reopening SQLite between changes. An update produces a delta, retirement
+leaves the address absent, and recreation stores a new base. After the last
+reopen Pi forks at each entry. The four child snapshots return `old`,
+`updated`, absent, and `new`.
+[Pi observations](../../tests/fixtures/durable/document-incarnations.expected.json)
+
+The [native Session test](../../tests/durable/test_document_incarnations.py)
+compares its cold current reads with these values. The first update keeps
+the document ID and reaches one delta. Recreation uses a different ID
+and starts at zero deltas. P02/P04 gain this SQLite and typed-document
+comparison. For P05/P31 the fork results are Pi evidence only. Native
+as-of reconstruction, copy and reclamation remain with DE27/DE30.
+
+#### Fork usage after reopen
+
+The [Pi accounting case](../../scripts/durable_reference/cases/fork-usage.mts)
+uses `recordUsage` in real transactions with synthetic charges. A parent
+with model and tool usage forks at the charged entry. The child's two
+buckets start empty. A charge against the same model in the child then
+survives SQLite reopen. Parent and child retain separate reported model
+cost totals of 14 and 21. Session usage reports 35 for that model and 49
+for the tool charged only to the parent. The supplied cost totals differ
+from the sums of their components. The driver asserts every bucket and
+counter. This adds Pi evidence for P19/P31. Native fork accounting and
+provider-to-storage delivery of partial usage remain open.
+[Pi observations](../../tests/fixtures/durable/fork-usage.expected.json)
+
+Reproduce the three supplemental cases with Node 26.13.0 and the locked
+dependencies of the [verified Pi 1.5.0 snapshot](../durable-reference.md#reproduction).
+From the pipy root, set `snapshot` to a private copy of that snapshot:
+
+```sh
+set -e
+for case_name in owned-conversation-reopen document-incarnations fork-usage; do
+  cp "scripts/durable_reference/cases/$case_name.mts" "$snapshot/"
+  (cd "$snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+    "$case_name.mts") > "$snapshot/$case_name.json"
+  diff -u "tests/fixtures/durable/$case_name.expected.json" "$snapshot/$case_name.json"
+done
+uv run pytest -q tests/durable/test_owned_conversation_reopen.py tests/durable/test_document_incarnations.py
 ```

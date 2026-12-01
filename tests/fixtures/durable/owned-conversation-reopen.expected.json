@@ -1,0 +1,26 @@
+{
+  "pending": [
+    {
+      "status": "pending",
+      "inRoot": true,
+      "owner": null
+    },
+    {
+      "status": "pending",
+      "inRoot": true,
+      "owner": "owner"
+    }
+  ],
+  "outcomes": [
+    "completed",
+    "completed"
+  ],
+  "after": [],
+  "entry": {
+    "kind": "after-owner",
+    "data": {
+      "n": 17
+    }
+  },
+  "visibleInRoot": false
+}
