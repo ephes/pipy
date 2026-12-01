@@ -53,6 +53,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   generation sleeps in a retry or waits for its tool charges no attempt.
   All durable parity criteria stay open.
 
+- The durable product session can start a run without a new input:
+  `submit_continue()` is admitted only while idle, places inputs an earlier
+  run left queued first and adds no entry. A context with nothing to answer,
+  including an empty conversation, ends the run `nothing_to_answer` without a
+  provider request instead of faulting the generation; the run ends like
+  other failed runs, with `runFailure` and `afterFailedRun` applied.
+  `submit(..., when_idle="reject")` refuses an idle conversation with `idle`
+  before writing. Product submit and an internal admission inside the
+  caller's own transaction share one admission path, which must come before
+  that commit's first table write and is stored or lost with it.
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with

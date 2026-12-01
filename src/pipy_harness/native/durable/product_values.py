@@ -57,6 +57,7 @@ class DurableProductError(ValueError):
             "successor_exists",
             "invalid_request",
             "busy",
+            "idle",
             "store_guard_held",
             "stale",
             "conflict",

@@ -7,8 +7,9 @@ the terminal task and retains the ordered input membership.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import Any, Literal, TypeVar, cast
 
 from .documents import Doc, DocFamily, define_doc, define_doc_family
 from .generation_transport import owned_call
@@ -17,6 +18,7 @@ from .session_core import AsyncTx, CommitPublication, Session, SyncTx
 from .storage import Storage, StorageWrite, TaskQuery
 
 Tree = dict[str, Any]
+T = TypeVar("T")
 RUN: DocFamily[object, Tree] = define_doc_family(
     "pipy.run",
     1,
@@ -48,6 +50,39 @@ def doc_stored(tx: SyncTx | AsyncTx, token: Any, cid: int, key: object = None) -
 
     storage = cast(Storage, tx._core._storage)
     return peek_document(storage, token, cid, key=key) is not None
+
+
+class ForeignTransaction(RuntimeError):
+    """Pi ``Error("The transaction belongs to another Session")``."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The transaction belongs to another Session or is not an acommit()"
+            " transaction"
+        )
+
+
+async def admit_in(
+    session: Session, tx: object, admit: Callable[[AsyncTx], Awaitable[T]]
+) -> T:
+    """Pi ``Submissions.admit``: the caller's own commit, before a table write.
+
+    Checked on every path, including no-key admissions that read no table,
+    and held until ``admit`` returns, so a concurrent admission is refused.
+    """
+    if not session.owns_transaction(tx):
+        raise ForeignTransaction()
+    owned = cast(AsyncTx, tx)
+    owned._core.admits("submit")
+    try:
+        result = await admit(owned)
+    except BaseException as error:
+        # A rejection before any write may be caught; a later failure, also
+        # a cancellation, refuses the whole commit.
+        owned._core.admitted(error)
+        raise
+    owned._core.admitted()
+    return result
 
 
 def request_key(request_id: str | None) -> str | None:
@@ -109,6 +144,43 @@ def start_run(
     )
     if answer is not None:
         tx.settle_submission(placed.id, {"status": "done", "answer": answer})
+    return placed
+
+
+async def open_run(
+    tx: AsyncTx,
+    cid: int,
+    entry: int,
+    generation: int,
+    key: str | None,
+    *,
+    clear_failure: bool,
+) -> SubmissionRecord:
+    """``start_run`` for an idle input admitted on an ``acommit()`` line."""
+    placed = await tx.create_submission(
+        {
+            "conversationId": cid,
+            "type": "input",
+            "status": "placed",
+            "entry": entry,
+            "requestId": OMITTED if key is None else key,
+            "runId": generation,
+        }
+    )
+    run = await tx.doc(RUN, conversation_id=cid, key=str(generation), seed=None)
+    if run:
+        raise ValueError("Run already exists")
+    if clear_failure:
+        del (await tx.doc(LIVE, conversation_id=cid))["runFailure"]
+    run.update(
+        {
+            "runId": generation,
+            "taskId": generation,
+            "first": entry,
+            "inputs": [placed.id],
+            "active": True,
+        }
+    )
     return placed
 
 
@@ -191,9 +263,11 @@ async def active_run(tx: AsyncTx, cid: int, generation: int) -> Any:
         if (
             fields.get("conversationId"),
             fields.get("runId"),
-            fields.get("type"),
             fields.get("status"),
-        ) != (cid, generation, "input", "placed"):
+        ) != (cid, generation, "placed") or fields.get("type") not in (
+            "input",
+            "continue",
+        ):
             raise ValueError("Invalid placed input")
     return run
 
@@ -405,6 +479,74 @@ async def start_successor(
         if "runFailure" in live:
             del live["runFailure"]
     return task_id
+
+
+async def start_continue(
+    tx: AsyncTx,
+    cid: int,
+    key: str | None,
+    modes: tuple[str, str],
+    template: Any,
+    failure: Tree | None,
+) -> SubmissionRecord:
+    """Pi admitSubmission's idle continue: kept items first, then the continue.
+
+    Items an earlier run left queued are placed by a final boundary and join
+    the new run; the continue places no entry. The run's first entry is the
+    latest run's failure's, else the first entry the boundary placed. Callers check
+    that the conversation is idle and peek ``runFailure``, so admission
+    creates no empty live document; the boundary is read before any write.
+    """
+    from .canonical_codec import encode_canonical
+    from .inbox import apply_boundary, prepare_boundary, queue_modes
+    from .product_binding import seed
+    from .recovery_catalog import HEADER
+    from .resolution import GENERATION_ADMISSION
+
+    binding = await tx.doc(HEADER)
+    latest = binding.get("latest_generation")
+    prepared = await prepare_boundary(tx, cid, queue_modes(modes))
+    placed = await apply_boundary(tx, prepared, "final")
+    # The seed carries request settings; the history is the committed context.
+    start = template if not placed.users else seed(template, placed.users[0].message)
+    task_id = await tx.create_task(
+        GENERATION_ADMISSION,
+        encode_canonical(start),
+        ownership={"kind": "conversation"},
+        conversation_id=cid,
+    )
+    for user in placed.users:
+        tx.place_submission(user.id, user.entry, run_id=task_id)
+    continued = await tx.create_submission(
+        {
+            "conversationId": cid,
+            "type": "continue",
+            "status": "placed",
+            "requestId": OMITTED if key is None else key,
+            "runId": task_id,
+        }
+    )
+    run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
+    if run:
+        raise ValueError("Run already exists")
+    first = placed.first
+    if failure is not None and "first" in failure and failure["taskId"] == latest:
+        # Only the latest run's failure: a continue-policy successor that
+        # answered keeps an older one (DE19d).
+        first = failure["first"]
+    run.update(
+        {
+            "runId": task_id,
+            "taskId": task_id,
+            **({} if first is None else {"first": first}),
+            "inputs": [*(user.id for user in placed.users), continued.id],
+            "active": True,
+        }
+    )
+    binding["latest_generation"] = task_id
+    if failure is not None:
+        del (await tx.doc(LIVE, conversation_id=cid))["runFailure"]
+    return continued
 
 
 async def idle_boundary(

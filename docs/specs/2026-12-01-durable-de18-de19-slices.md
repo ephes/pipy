@@ -171,7 +171,7 @@ A's retry request, and the retry answer, usage and events attributed only to A. 
 its own run and result. Legacy single-root stores use only validated header/audit edges.
 Missing or conflicting evidence keeps S6's refusal.
 
-### DE18d — admit in the caller's commit and continue (ready after DE19b)
+### DE18d — admit in the caller's commit and continue (implemented)
 
 Share admission between both entry points. Require the caller's own Session transaction
 before its first table write, including for no-key submissions. Extend record validation to
@@ -187,6 +187,52 @@ whenIdle=reject before any write. In an empty context a continue ends nothing_to
 with zero provider calls. On both stores cut before/after the outer commit, reopen and
 repeat the key. Verify one run and no extra entry.
 
+**DE18d delivery.** `test_submission_in_commit.py` admits inside the caller's
+`acommit()` with a host document write before and a host entry after it, in
+one commit. A raising callback leaves no entry, run, submission or header
+change. A foreign, wrapped or synchronous transaction, an admission after a
+table write (also a second one, also a continue) and idle input with
+`when_idle="reject"` are refused before any write; a busy continue is refused
+in the commit and through the product, after request-ID deduplication. A
+continue in an empty conversation and after an answer ends
+`nothing_to_answer` with zero provider calls and records `runFailure`. A
+continue after kept items places the first follow-up, joins its run and both
+settle with one answer. Memory and SQLite cut the outer commit for an input
+and a continue on either side of storage, reopen twice and repeat the key:
+one run, the host entry only after a stored commit, no extra entry. Review
+follow-ups pin two concurrent admissions on one transaction, an admission
+failing or cancelled after its first write (the commit is refused), a kept
+input leading a continue's run before any input, a steer placed after a
+continue, a tool session's first input after a continue, an unkeyed legacy
+store and the same-key race keeping the first caller's payload. SQLite
+SIGKILL on either side of COMMIT keeps integrity and replays to one run. At
+the pin, the 36 upstream cases of `harness-submit-in-commit.test.ts` and
+`harness-continue.test.ts` pass (snapshot of `f9a26365`, Node 26.14.0).
+Native differences: admission writes only and the run waits for an explicit
+`resume()`; busy input stays refused rather than steering; the in-commit form
+is internal until DE31/DE43; no telemetry spans. Continue of an aborted tool
+round and of a cut-off answer with tool calls are not pinned yet.
+
+**DE18d on DE19d and DE20 (carried 2026-12-01).** `nothing_to_answer` ends
+the run through DE19d's failed-run path in the commit that ends the
+generation, so `afterFailedRun` keeps, withdraws (`run_failed`) or continues
+(final boundary, successor keeps the failure) the queued items. An input
+admitted behind kept items takes DE19d's queued path inside the shared
+admission, also in the caller's commit. A continue after a model error
+follows the policy: kept items are placed ahead of it under `keep`, only the
+failed input is owed under `withdraw`, and under `continue` the successor ran
+already. The continue's run opens at the failure's first entry only when
+`runFailure` names the latest run. DE20's derived context returns an empty
+history for a conversation without entries, which the answerability check
+ends `nothing_to_answer`. `test_continue_failed_run.py` pins all three
+policies for both endings on Memory and SQLite, an in-commit input behind
+kept items, and a cut on either side of the `nothing_to_answer` commit under
+`continue` with two reopens and a replay that requests only the follow-up.
+
+Coordinator decisions (2026-12-01): the public host-commit API (like Pi
+`harness.commit`) comes with DE31/DE43, not DE18d. A different request ID
+next to a running admission stays `busy`, as the DE18a test pins, for now.
+
 ### DE19d — failed-run policy and conversation abort (implemented)
 
 After DE19b, record the ending task ID, settled input IDs, reason and optional detail/first
@@ -199,7 +245,7 @@ conversation that contains the aborted task (Pi `harness-ownership`; native
 pin `tests/durable/test_abort_queued_inbox.py`). Aborting a generation alone leaves the inbox
 available. Connect public conversation abort only after DE16k–n supply its scope and joins.
 Real interrupted/abandoned failure reasons also need DE17/DE16. Ordinary model-failure
-policy can precede them. Explicit continue after a failure also requires DE18d.
+policy can precede them. Explicit continue after a failure came with DE18d.
 
 Files: `submissions.py`, `inbox.py`, `generation.py`, `session_core.py`,
 `tests/durable/test_submission_settlement.py`, then the opt-in adapter in
@@ -226,9 +272,10 @@ in its mark's commit, a task abort those below the cancelled owner, and both
 keep writes and the owner's own queue. The CLI exit code reports a run that a
 queued reset ended without a successor as failed. Open: Pi's `orphaned` ending and the run end of a generation abort
 handler cut off at the limit (both written by sync scheduler code), the
-`no_model`, `nothing_to_answer` and `turn_limit` endings (no native path), and
+`no_model` and `turn_limit` endings (no native path), and
 a public conversation abort of a bare generation root, which DE16l still
-refuses. Explicit continue after a failure remains DE18d.
+refuses. DE18d added `nothing_to_answer` and explicit continue after a
+failure on this path.
 
 ## Weg zur opt-in-TUI
 

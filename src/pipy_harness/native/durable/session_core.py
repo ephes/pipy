@@ -1467,6 +1467,14 @@ class Session:
         if view is not None and view.cancelled:
             raise CommitCancelled()
 
+    def owns_transaction(self, tx: object) -> bool:
+        """Pi ``ownsTransaction``: an exact async transaction of this Session.
+
+        A wrapper, a synchronous transaction or one of another Session is
+        refused, so an in-commit admission joins only its caller's commit.
+        """
+        return type(tx) is AsyncTx and tx._core._cache is self._cache
+
     def _assert_healthy(self) -> None:
         failure = self._owner.failure
         if failure is not None:

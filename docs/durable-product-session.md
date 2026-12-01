@@ -228,6 +228,62 @@ with `"application": true`. A run that a queued reset ended without a successor
 still completes its generation with the tool-calling assistant, as Pi does; CLI
 presentation of that ending waits for public busy admission.
 
+DE18d shares one admission between `submit()`, `submit_continue()` and an
+internal admission inside the caller's own `acommit()` transaction (Pi
+`submit(tx, draft)`). The in-commit form accepts only an exact async
+transaction of the product's Session, and only before that commit's first
+table write, another admission's included; two admissions awaited
+concurrently on one transaction are refused the same way. Otherwise it raises
+before it reads or writes, even for a submission without a request ID, and
+the callback may catch that refusal. An admission that fails after its first
+table write, a cancellation included, refuses the whole commit even if the
+callback catches the failure. The admission is
+stored or lost with the caller's commit: a callback that raises after it, or
+a cut before COMMIT, leaves no entry, submission, run document or header
+change. It only writes; the run still needs an explicit `resume()`. A
+request ID is looked up first, so a repeat returns the saved receipt before
+any busy or idle refusal, and a different type conflicts. Busy input stays
+refused (`already_admitted`). `when_idle="reject"` refuses an idle
+conversation with `idle` before any write. Behind items a failed run kept, an
+input takes DE19d's path in the same admission: it is queued and a final
+boundary places the kept items first. The in-commit form is not public yet:
+the public host-commit API (like Pi `harness.commit`) comes with the DE31
+conversation handle or the DE43 SDK, not with DE18d. A different request ID
+answers `busy` while another admission is running (pinned by the DE18a test);
+that stays as it is for now.
+
+A continue (`submit_continue()`) starts a run on the context as it is. It is
+admitted only while the conversation is idle (`busy` otherwise). A final
+boundary first places items an earlier run left queued, which join the
+continue's run ahead of it; the continue adds no entry and its record has no
+`entry`. Steers a later postTools boundary places follow it in the run. The
+run opens at the failed run's first entry when `runFailure` names the latest
+run, else at the first entry the boundary placed. A
+continue may be the conversation's first submission: the header then records
+only `latest_generation`, and the run's generation is seeded with the
+template, and a later input still sets the initial binding. A session with
+tools still refuses a second input until DE19c, but admits an idle continue.
+So does an older unkeyed store with its single input, once that generation
+has ended (`busy` before).
+When the generation prepares, a context whose last replayed message
+(stopped turns are not replayed) is not a user message or tool result has
+nothing to answer: the run ends without a provider request, its inputs settle
+`unanswered`/`nothing_to_answer`, `runFailure` records it and the generation
+fails with that reason. This also covers an empty conversation, which
+previously faulted the generation. The run ends through DE19d's failed-run
+path in that commit, so `afterFailedRun` applies as for a model error: `keep`
+leaves queued items, `withdraw` settles queued inputs `run_failed`, and
+`continue` places them with a final boundary and starts the successor, which
+keeps the failure.
+
+After a model error (or another failure the policy decides) the conversation
+is idle, so `submit_continue()` follows DE19d's policy: under `keep` the
+continue's final boundary places the kept items ahead of it, under `withdraw`
+nothing is left queued and the continue's run reopens the failed run's
+inputs' context, and under `continue` a successor already runs, so the
+continue is `busy`. Stopped turns are not replayed, so the failed input is
+still owed an answer and the provider is called.
+
 ## Public API and boundaries
 
 The factories and `DurableProductSession`, `DurableProviderProfile`,
@@ -239,7 +295,8 @@ The factories and `DurableProductSession`, `DurableProviderProfile`,
 | --- | --- |
 | `await create_durable_product_session(path, workspace=..., profile=...)` | Create one empty product header and actual ownerless conversation together. |
 | `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. |
-| `await product.submit(text_or_user_message, request_id=None)` | Commit the input, submission ID and run membership together. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. |
+| `await product.submit(text_or_user_message, request_id=None, when_idle=None)` | Commit the input, submission ID and run membership together. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. `when_idle="reject"` refuses an idle conversation with `idle` before any write. |
+| `await product.submit_continue(request_id=None)` | In an idle conversation, place kept queued items and start a run with them and the continue, adding no entry. Return its receipt (`entry_id` is `None`). `busy` while a run is active. |
 | `await product.get_submission(id)` | Return the conversation's handle, or `None` if absent. |
 | `await handle.status()` / `await product.submission_status(id)` | Read the current immutable `SubmissionRecord`. Use `.to_tree()` for an owned copy. |
 | `await handle.wait()` / `await product.wait_submission(id)` | Return the first stored `done` or `unanswered` record. Pending waits reject on Session close. Cancellation detaches one waiter. |

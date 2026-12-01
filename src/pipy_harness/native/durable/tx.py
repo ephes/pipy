@@ -159,6 +159,13 @@ class ReadAfterWrite(RuntimeError):
         self.method = method
 
 
+class AdmissionInterrupted(RuntimeError):
+    """An in-commit admission failed after its first table write."""
+
+    def __init__(self) -> None:
+        super().__init__("An admission failed after writing; the commit is refused")
+
+
 class TransactionSettled(RuntimeError):
     """Tx use after its callback settled (Pi ``Error("Transaction has settled")``)."""
 
@@ -937,6 +944,8 @@ class _TxCore:
         self._adopted = False
         self._aborted = False
         self._has_table_write = False
+        self._admitting = False
+        self._broken: AdmissionInterrupted | None = None
         self._pending: set[_Handle[object]] = set()
         # Conversations and entries stage eagerly, in staging order.
         self._writes: list[tuple[str, ConversationRecord | EntryRecord]] = []
@@ -968,6 +977,30 @@ class _TxCore:
             pending.add(handle)
             handle.add_done_callback(lambda: pending.discard(handle))
         return handle
+
+    def admits(self, method: str) -> None:
+        """Pi ``Submissions.admit``: open and still in the table read phase.
+
+        Admission reads tables only on some paths, so an in-commit admission
+        applies the phase rule itself before it reads or writes anything. One
+        admission at a time: a concurrent one could pass this check before
+        the first writes, so it is refused like an admission after them.
+        """
+        self._reading(method)
+        if self._admitting:
+            raise ReadAfterWrite(method)
+        self._admitting = True
+
+    def admitted(self, error: BaseException | None = None) -> None:
+        """End the admission ``admits`` began; a later one may follow it.
+
+        An admission that fails after its first table write leaves partial
+        changes staged, so this transaction can no longer commit.
+        """
+        self._admitting = False
+        if error is not None and self._has_table_write and self._broken is None:
+            self._broken = AdmissionInterrupted()
+            self._broken.__cause__ = error
 
     def _reading(self, method: str) -> None:
         """Pi ``#read``: open, then the phase rule, before any argument handling."""
@@ -1450,6 +1483,10 @@ class _TxCore:
         if self._pending:
             self._abort()
             raise PendingTxOperations(tuple(self._pending))
+        if self._broken is not None:
+            # A callback caught the failure of an admission that had written.
+            self._abort()
+            raise self._broken
         try:
             for document in self._documents:
                 if document.change is not None:

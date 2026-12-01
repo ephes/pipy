@@ -327,7 +327,10 @@ def test_malformed_transcripts_fail_before_the_provider(rig, tmp_path, transcrip
 
 
 def test_the_round_index_keeps_a_result_with_its_call(rig, tmp_path):
-    """DE08 places a round's results after its assistant, as committed."""
+    """DE08 places a round's results after its assistant, as committed.
+
+    A trailing input keeps the context answerable (DE18d nothing_to_answer).
+    """
 
     wire, observed = run(
         rig,
@@ -337,6 +340,7 @@ def test_the_round_index_keeps_a_result_with_its_call(rig, tmp_path):
             ("call", assistant("calling", (("x", "read"),))),
             assistant("passive"),
             ("result", result("x", "read", "real x")),
+            user("next"),
         ],
         rounds={"call": ["result"]},
     )
@@ -345,6 +349,7 @@ def test_the_round_index_keeps_a_result_with_its_call(rig, tmp_path):
         "assistant:calling",
         "result:x:real x",
         "assistant:passive",
+        "user:next",
     ]
     assert len(wire.calls) == 1
 
@@ -449,6 +454,8 @@ def test_a_result_replaced_by_a_system_message_keeps_its_position(rig, tmp_path)
                     }
                 ],
             },
+            # Keeps the context answerable (DE18d nothing_to_answer).
+            user("next"),
         ],
         rounds={"call": ["result"]},
     )
@@ -458,6 +465,7 @@ def test_a_result_replaced_by_a_system_message_keeps_its_position(rig, tmp_path)
         "assistant:calling",
         f"result:x:{MISSING_RESULT_TEXT}",
         "assistant:passive",
+        "user:next",
     ]
     assert [(a.position, a.message) for a in request.system_messages] == [(4, note)]
     assert len(wire.calls) == 1

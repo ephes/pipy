@@ -253,8 +253,9 @@ def submission(value: dict[str, object]) -> None:
         common,
         {"trace", "requestId", "entry", "answer", "reason", "detail", "runId"},
     )
-    kind = choice(value["type"], {"input", "write"})
+    kind = choice(value["type"], {"input", "write", "continue"})
     status = choice(value["status"], {"queued", "placed", "done", "unanswered"})
+    # Pi 1.5 SubmissionRecord. A continue is never queued and places no entry.
     variants = {
         ("input", "queued"): (set(), set()),
         ("write", "queued"): (set(), set()),
@@ -263,6 +264,9 @@ def submission(value: dict[str, object]) -> None:
         ("write", "done"): ({"entry"}, set()),
         ("input", "unanswered"): ({"reason"}, {"entry", "detail"}),
         ("write", "unanswered"): ({"reason"}, {"detail"}),
+        ("continue", "placed"): (set(), set()),
+        ("continue", "done"): ({"answer"}, set()),
+        ("continue", "unanswered"): ({"reason"}, {"detail"}),
     }
     if (kind, status) not in variants:
         raise RecordError("Invalid submission lifecycle variant")
@@ -272,7 +276,11 @@ def submission(value: dict[str, object]) -> None:
         common | required,
         optional
         | {"trace", "requestId"}
-        | ({"runId"} if kind == "input" and "entry" in value else set()),
+        | (
+            {"runId"}
+            if (kind == "input" and "entry" in value) or kind == "continue"
+            else set()
+        ),
     )
     optional_checks(
         value, {"id", "conversationId", "entry", "answer", "runId"}, safe_integer

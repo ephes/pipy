@@ -41,6 +41,7 @@ from pipy_harness.native.agent.messages import (
     AgentToolResultMessage,
     AgentTranscriptMessage,
     AgentUserMessage,
+    provider_replay_messages,
 )
 from pipy_harness.native.agent.provider_result_validation import (
     validate_provider_result,
@@ -247,12 +248,13 @@ def _history(
     request anchors before the history message they precede. Anything a provider would
     reject (an undecodable message, a malformed range, duplicate call IDs in
     one assistant message, a result whose tool differs from its call) fails
-    here, before the provider.
+    here, before the provider. An empty history (a continue before any input)
+    is left to :func:`_answerable`.
     """
 
     ascending = sorted(entries, key=lambda entry: entry.id)
     if not ascending:
-        _fail()
+        return (), (), 0
     cutoff = ascending[-1].id
     start = None if head is None else head.to_tree().get("head")
     scanned = [
@@ -272,8 +274,6 @@ def _history(
         else:
             history.append(cast(AgentMessage, message))
     _correlations(history)
-    if not history:
-        _fail()
     return tuple(history), tuple(anchors), cutoff
 
 
@@ -362,6 +362,54 @@ def _with_system(
     return replace(
         request, system_prompt=prompt, messages=history, system_messages=anchors
     )
+
+
+def _answerable(history: tuple[AgentMessage, ...]) -> bool:
+    """Pi prepare: the model owes an answer only to a context ending in a user
+    message or tool results. Stopped turns are not replayed, so a failed
+    answer leaves its input owed (Pi 1.5 U38)."""
+    replayed = provider_replay_messages(history)
+    return bool(replayed) and type(replayed[-1]) in (
+        AgentUserMessage,
+        AgentToolResultMessage,
+    )
+
+
+NOTHING_TO_ANSWER = "The conversation has nothing to answer"
+
+
+async def _provider_session(tx: TaskTx, seed: AgentProviderRequestSnapshot) -> str:
+    provider = await tx.doc(PROVIDER_DOC)
+    if provider["sessionId"] is None:
+        provider["sessionId"] = uuid4().hex
+    session_id = provider["sessionId"]
+    if type(session_id) is not str or not session_id:
+        _fail()
+    if seed.request.session_id not in (None, session_id):
+        _fail()
+    return session_id
+
+
+async def _context(
+    tx: TaskTx, initial_seed: AgentProviderRequestSnapshot
+) -> tuple[
+    AgentProviderRequestSnapshot,
+    tuple[AgentMessage, ...],
+    tuple[ProviderSystemMessage, ...],
+    int,
+]:
+    """The request seed and the committed context it is sent with."""
+    from .tool_history import ORDER_DOC, PREPARE_DOC, ordered_entries
+
+    next_value = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
+    seed = initial_seed if not next_value else _seed(next_value["seed"])
+    order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
+    entries = await tx.entries()
+    ordered_entries(entries, order)  # refuses a malformed round index
+    rounds = {int(key): ids for key, ids in order["rounds"].items()}
+    head = await tx._tx.latest_head_marker(tx._conversation_id)
+    history, anchors, cutoff = _history(entries, head, rounds)
+    return seed, history, anchors, cutoff
 
 
 def _assistant(
@@ -663,29 +711,19 @@ class _Generation:
         initial_seed = _seed(record["input"])
         chosen: list[Any] = []
 
-        async def capture(tx: TaskTx, current: Tree) -> None:
+        async def capture(tx: TaskTx, current: Tree) -> Tree | None:
             _current(current, frame)
-            from .tool_history import ORDER_DOC, PREPARE_DOC, ordered_entries
-
-            next_value = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
-            seed = initial_seed if not next_value else _seed(next_value["seed"])
-            order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
-            entries = await tx.entries()
-            ordered_entries(entries, order)  # refuses a malformed round index
-            rounds = {int(key): ids for key, ids in order["rounds"].items()}
-            head = await tx._tx.latest_head_marker(tx._conversation_id)
-            history, anchors, cutoff = _history(entries, head, rounds)
-            provider = await tx.doc(PROVIDER_DOC)
-            if provider["sessionId"] is None:
-                provider["sessionId"] = uuid4().hex
-            session_id = provider["sessionId"]
-            if type(session_id) is not str or not session_id:
-                _fail()
-            if seed.request.session_id not in (None, session_id):
-                _fail()
+            seed, history, anchors, cutoff = await _context(tx, initial_seed)
+            if not _answerable(history):
+                # As for a continue after an answer or in an empty context.
+                return await self._nothing_to_answer(tx, current)
+            session_id = await _provider_session(tx, seed)
             chosen.extend((seed, history, anchors, cutoff, session_id))
+            return None
 
         await runtime.commit(capture)
+        if not chosen:
+            return
         seed, history, anchors, cutoff, session_id = chosen
         snapshot = snapshot_provider_request(
             _with_system(
@@ -731,6 +769,25 @@ class _Generation:
             return {"status": "running", "checkpoint": checkpoint}
 
         await runtime.commit(prepared)
+
+    async def _nothing_to_answer(self, tx: TaskTx, current: Tree) -> Tree:
+        """Pi failNothingToAnswer: end the run before any provider request.
+
+        The run ends through the failed-run path in this commit (Pi
+        endFailedRun): its inputs settle ``unanswered``/``nothing_to_answer``,
+        ``runFailure`` records it and afterFailedRun keeps, continues or
+        withdraws the queued items. Called before any table write.
+        """
+        ending = await self._failure(tx, current)
+        if ending is not None:
+            from .submissions import end_failed_run
+
+            await end_failed_run(tx._tx, ending, "nothing_to_answer")
+        error = {
+            "message": NOTHING_TO_ANSWER,
+            "detail": {"reason": "nothing_to_answer"},
+        }
+        return {"status": "terminal", "outcome": {"status": "failed", "error": error}}
 
     async def _provider(self, frame: CanonicalCheckpoint) -> ProviderPort:
         saved = frame.settings

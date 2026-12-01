@@ -94,13 +94,15 @@ from .native.durable.storage import Cursor, Storage
 from .native.durable.submissions import (
     DEFAULT_AFTER_FAILED_RUN,
     LIVE,
+    admit_in,
     after_failed_run,
     doc_stored,
     idle_boundary,
+    open_run,
     request_key,
     same_type,
     scoped_record,
-    start_run,
+    start_continue,
     start_successor,
     unanswered_reason,
     wait_submission,
@@ -212,8 +214,9 @@ def _user_message(content: str | AgentUserMessage) -> AgentUserMessage:
     return decoded
 
 
-class _BehindQueue(Exception):
-    """Admission needs the async boundary path; nothing was written."""
+def _when_idle(value: object) -> None:
+    if value is not None and value != "reject":
+        raise DurableProductError("invalid_request")
 
 
 def _input_receipt(record: SubmissionRecord) -> DurableAdmission:
@@ -271,9 +274,9 @@ class DurableProductSession:
         self._watches: list[CompletedWatch] = []
         self._scheduler: TaskScheduler | None = None
         self._closing = False
-        self._initial_admitted = False
         self._submission_inflight: (
-            tuple[str | None, asyncio.Task[DurableAdmission]] | None
+            tuple[tuple[str, str | None, str | None], asyncio.Task[DurableAdmission]]
+            | None
         ) = None
         self._close_work: asyncio.Task[None] | None = None
         self._current: RunOperation | None = None
@@ -399,160 +402,283 @@ class DurableProductSession:
         content: str | AgentUserMessage,
         *,
         request_id: str | None = None,
+        when_idle: str | None = None,
         **unsupported: object,
     ) -> DurableAdmission:
+        """Admit one input in its own commit (Pi ``Conversation.submit``).
+
+        ``when_idle="reject"`` refuses an idle conversation with ``idle``
+        before any write. Busy input stays refused until busy admission lands.
+        """
         _options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
+        _when_idle(when_idle)
+        return await self._submit("input", content, request_id, when_idle)
+
+    async def submit_continue(
+        self, *, request_id: str | None = None, **unsupported: object
+    ) -> DurableAdmission:
+        """Start a run on the context as it is (Pi ``submit({type: "continue"})``).
+
+        Idle only (``busy`` otherwise). Items an earlier run left queued are
+        placed first and join the run; the continue places no entry. A context
+        with nothing to answer ends the run ``nothing_to_answer`` at its first
+        resume, without a provider request.
+        """
+        _options(unsupported)
+        self._check("durable_submit")
+        self._mutation_gate()
+        return await self._submit("continue", None, request_id, None)
+
+    async def _submit(
+        self,
+        kind: str,
+        content: str | AgentUserMessage | None,
+        request_id: str | None,
+        when_idle: str | None,
+    ) -> DurableAdmission:
         key = request_key(request_id)
-        if self._initial_admitted and key is not None:
-
-            def lookup() -> SubmissionRecord | None:
-                cid = self._header()["conversation"]
-                return same_type(
-                    self._session._owner.storage.submission_by_request(
-                        ConversationId(cid), key
-                    ),
-                    "input",
-                )
-
-            record = await self._read(lookup)
-            if record is not None:
-                return _input_receipt(record)
-        if (
-            self._submission_inflight is not None
-            and not self._submission_inflight[1].done()
-        ):
-            pending_key, work = self._submission_inflight
-            if key is not None and key == pending_key:
-                return await asyncio.shield(work)
+        message = None if kind == "continue" else _user_message(cast(Any, content))
+        pending = self._submission_inflight
+        if pending is not None and not pending[1].done():
+            # DE18a: a different call beside a pending admission is busy at
+            # once; a lookup would wait on the line behind its commit.
+            if key is not None and (kind, key, when_idle) == pending[0]:
+                return await asyncio.shield(pending[1])
             raise DurableProductError("busy")
-        if self._current is not None and not self._current.task.done():
-            raise DurableProductError("already_admitted")
-        message = _user_message(content)
 
-        work = self._start_owned(lambda: self._admit_input(message, key))
-        self._submission_inflight = (key, work)
+        return await asyncio.shield(self._reserve(kind, message, key, when_idle))
+
+    def _reserve(
+        self,
+        kind: str,
+        message: AgentUserMessage | None,
+        key: str | None,
+        when_idle: str | None,
+    ) -> asyncio.Task[DurableAdmission]:
+        """Reserve the admission before its first await, so same-key callers
+        share the first caller's payload."""
+        signature = (kind, key, when_idle)
+
+        async def owned() -> DurableAdmission:
+            try:
+                return await self._admit(kind, message, key, when_idle)
+            finally:
+                # Released with the control, before the wrapper task ends.
+                if (
+                    self._submission_inflight is not None
+                    and self._submission_inflight[0] is signature
+                ):
+                    self._submission_inflight = None
+
+        async def reserved() -> DurableAdmission:
+            # Reserved before its first await, so same-key callers share the
+            # first caller's payload. A committed key replays before the busy
+            # checks, also during resume.
+            if key is not None:
+                record = await self._lookup(kind, key)
+                if record is not None:
+                    return _input_receipt(record)
+            if self._current is not None and not self._current.task.done():
+                raise DurableProductError(
+                    "already_admitted" if kind == "input" else "busy"
+                )
+            return await asyncio.shield(self._start_owned(owned))
+
+        self._mutation_gate()
+        work = self._spawn(reserved)
+        self._submission_inflight = (signature, work)
 
         def finished(done: asyncio.Task[DurableAdmission]) -> None:
-            if self._submission_inflight == (key, done):
+            if self._submission_inflight == (signature, done):
                 self._submission_inflight = None
 
         work.add_done_callback(finished)
-        return await asyncio.shield(work)
+        return work
 
-    async def _admit_input(
-        self, message: AgentUserMessage, key: str | None
+    async def _lookup(self, kind: str, key: str) -> SubmissionRecord | None:
+        def lookup() -> SubmissionRecord | None:
+            cid = self._header()["conversation"]
+            return same_type(
+                self._session._owner.storage.submission_by_request(
+                    ConversationId(cid), key
+                ),
+                kind,
+            )
+
+        return await self._read(lookup)
+
+    async def _admit(
+        self,
+        kind: str,
+        message: AgentUserMessage | None,
+        key: str | None,
+        when_idle: str | None,
     ) -> DurableAdmission:
         if self._scheduler is not None:
             await self._scheduler.apause()
-
-        def change(tx: SyncTx) -> DurableAdmission:
-            value = self._header()
-            cid = value["conversation"]
-            if key is not None:
-                existing = same_type(tx.submission_by_request(cid, key), "input")
-                if existing is not None:
-                    return _input_receipt(existing)
-            if value["initial_generation"] is not None:
-                self._idle_admission(value)
-                if (
-                    doc_stored(tx, INBOX, cid)
-                    and tx.doc(INBOX, conversation_id=cid)["items"]
-                ):
-                    # Items a failed run kept go first (an async boundary).
-                    raise _BehindQueue
-            draft = tx.doc(HEADER)
-            tx.conversation(value["conversation"])
-            template = decode_canonical(value["template"])
-            assert type(template) is AgentProviderRequestSnapshot
-            entry = tx.append_entry(value["conversation"], message_entry(message))
-            task_id = tx.create_task(
-                GENERATION_ADMISSION,
-                encode_canonical(seed(template, message)),
-                ownership={"kind": "conversation"},
-                conversation_id=value["conversation"],
-            )
-            live = peek_document(self._session._owner.storage, LIVE, cid)
-            placed = start_run(
-                tx,
-                cid,
-                entry.id,
-                task_id,
-                key,
-                clear_failure=live is not None and "runFailure" in live["value"],
-            )
-            if value["initial_generation"] is None:
-                draft.update({"initial_entry": entry.id, "initial_generation": task_id})
-            draft["latest_generation"] = task_id
-            return _input_receipt(placed)
-
-        try:
-            result = await owned_call(lambda: self._session.commit(change))
-        except _BehindQueue:
-            result = await self._admit_behind_queue(message, key)
-        self._initial_admitted = True
+        result: DurableAdmission = await self._session.acommit(
+            lambda tx: self._admission(tx, kind, message, key, when_idle)
+        )
         return result
 
-    def _idle_admission(self, value: Tree) -> None:
-        """An admitted store accepts the next input only while idle."""
+    async def _submit_in_commit(
+        self,
+        tx: object,
+        content: str | AgentUserMessage | None = None,
+        *,
+        kind: str = "input",
+        request_id: str | None = None,
+        when_idle: str | None = None,
+    ) -> DurableAdmission:
+        """Admit inside the caller's ``acommit()`` (Pi ``submit(tx, draft)``).
+
+        The admission is stored or lost with that commit and must precede its
+        first table write, another admission's included. It writes only: the
+        run still needs an explicit ``resume()``. Internal until a host commit
+        surface (DE31/DE43) hands callers a product transaction.
+        """
+
+        async def admit(owned: AsyncTx) -> DurableAdmission:
+            if asyncio.get_running_loop() is not self._loop:
+                raise DurableProductError("wrong_loop")
+            self._mutation_gate()
+            if kind not in ("input", "continue"):
+                raise DurableProductError("invalid_request")
+            _when_idle(when_idle)
+            key = request_key(request_id)
+            if kind == "continue":
+                if content is not None or when_idle is not None:
+                    raise DurableProductError("invalid_request")
+                message = None
+            else:
+                if content is None:
+                    raise DurableProductError("invalid_request")
+                message = _user_message(content)
+            return await self._admission(owned, kind, message, key, when_idle)
+
+        return await admit_in(self._session, tx, admit)
+
+    async def _admission(
+        self,
+        tx: AsyncTx,
+        kind: str,
+        message: AgentUserMessage | None,
+        key: str | None,
+        when_idle: str | None,
+    ) -> DurableAdmission:
+        """The admission both entry points share (Pi ``admitSubmission``).
+
+        A known request ID returns its submission before any check or write.
+        Then busy, idle and product gates refuse before the first write.
+        """
+        value = self._header()
         cid = value["conversation"]
-        latest = value.get("latest_generation")
         storage = self._session._owner.storage
-        if latest is None or run_membership(storage, cid, latest)["active"]:
-            raise DurableProductError("already_admitted")
-        if value["tools"]["tools"]:
-            raise DurableProductError("already_admitted")
-        if retry_edges(storage, value) or any(
-            row["state"]["status"] != "terminal" for row in tasks(storage)
+        if key is not None:
+            existing = same_type(await tx.submission_by_request(cid, key), kind)
+            if existing is not None:
+                return _input_receipt(existing)
+        self._admission_gates(value, kind, when_idle)
+        if (
+            kind == "input"
+            and value["initial_generation"] is not None
+            and doc_stored(tx, INBOX, cid)
+            and (await tx.doc(INBOX, conversation_id=cid))["items"]
         ):
-            raise DurableProductError("incompatible")
+            # Items a failed run kept go first (DE19d).
+            assert message is not None
+            return await self._admit_behind_queue(tx, cid, message, key)
+        await tx.conversation(cid)
+        template = decode_canonical(value["template"])
+        assert type(template) is AgentProviderRequestSnapshot
+        saved = peek_document(storage, LIVE, cid)
+        failure = None if saved is None else saved["value"].get("runFailure")
+        if kind == "continue":
+            placed = await start_continue(
+                tx, cid, key, queue_modes(self._queue_modes), template, failure
+            )
+            return _input_receipt(placed)
+        assert message is not None
+        entry = await tx.append_entry(cid, message_entry(message))
+        task_id = await tx.create_task(
+            GENERATION_ADMISSION,
+            encode_canonical(seed(template, message)),
+            ownership={"kind": "conversation"},
+            conversation_id=cid,
+        )
+        placed = await open_run(
+            tx, cid, entry.id, task_id, key, clear_failure=failure is not None
+        )
+        draft = await tx.doc(HEADER)
+        if value["initial_generation"] is None:
+            draft.update({"initial_entry": entry.id, "initial_generation": task_id})
+        draft["latest_generation"] = task_id
+        return _input_receipt(placed)
 
     async def _admit_behind_queue(
-        self, message: AgentUserMessage, key: str | None
+        self, tx: AsyncTx, cid: int, message: AgentUserMessage, key: str | None
     ) -> DurableAdmission:
         """Pi idle admission with a nonempty inbox: queue, then a final boundary.
 
         Items a failed run kept (afterFailedRun ``keep``) are placed first; the
         new input is queued as a follow-up behind them and placed only if the
-        boundary selects it. The users it selects start one run.
+        boundary selects it. The users it selects start one run. Called before
+        the admission's first table write.
         """
         text = message.content.value
         if type(text) is not str:
             raise DurableProductError("not_supported")
-        modes = queue_modes(self._queue_modes)
+        boundary = await prepare_boundary(tx, cid, queue_modes(self._queue_modes))
+        row = await tx.create_submission(
+            {
+                "conversationId": cid,
+                "type": "input",
+                "status": "queued",
+                "requestId": OMITTED if key is None else key,
+            }
+        )
+        item = {"id": row.id, "mode": "followUp", "content": text}
+        boundary.items.append(item)
+        boundary.queued.append(item)
+        placed = await apply_boundary(tx, boundary, "final")
+        run = None
+        if placed.users:
+            run = await start_successor(tx, cid, placed.users, placed.first)
+        mine = next((u for u in placed.users if u.id == row.id), None)
+        if mine is None:
+            return DurableAdmission(cid, None, None, row.id)
+        return DurableAdmission(cid, mine.entry, run, row.id)
 
-        async def change(tx: AsyncTx) -> DurableAdmission:
-            value = self._header()
-            cid = value["conversation"]
-            if key is not None:
-                existing = same_type(await tx.submission_by_request(cid, key), "input")
-                if existing is not None:
-                    return _input_receipt(existing)
-            self._idle_admission(value)
-            boundary = await prepare_boundary(tx, cid, modes)
-            row = await tx.create_submission(
-                {
-                    "conversationId": cid,
-                    "type": "input",
-                    "status": "queued",
-                    "requestId": OMITTED if key is None else key,
-                }
-            )
-            item = {"id": row.id, "mode": "followUp", "content": text}
-            boundary.items.append(item)
-            boundary.queued.append(item)
-            placed = await apply_boundary(tx, boundary, "final")
-            run = None
-            if placed.users:
-                run = await start_successor(tx, cid, placed.users, placed.first)
-            mine = next((u for u in placed.users if u.id == row.id), None)
-            if mine is None:
-                return DurableAdmission(cid, None, None, row.id)
-            return DurableAdmission(cid, mine.entry, run, row.id)
-
-        result: DurableAdmission = await self._session.acommit(change)
-        return result
+    def _admission_gates(self, value: Tree, kind: str, when_idle: str | None) -> None:
+        """Busy, idle and product refusals, all before the first write."""
+        storage = self._session._owner.storage
+        latest = value.get("latest_generation")
+        cid = value["conversation"]
+        if value["initial_generation"] is not None and latest is None:
+            # An older unkeyed store retains its single input; a continue
+            # waits until its generation ended.
+            if kind == "input":
+                raise DurableProductError("already_admitted")
+            if any(row["state"]["status"] != "terminal" for row in tasks(storage)):
+                raise DurableProductError("busy")
+        if latest is not None and run_membership(storage, cid, latest)["active"]:
+            raise DurableProductError("already_admitted" if kind == "input" else "busy")
+        if when_idle == "reject":
+            raise DurableProductError("idle")
+        if (
+            kind == "input"
+            and value["initial_generation"] is not None
+            and value["tools"]["tools"]
+        ):
+            # Sessions with tools retain their first input's run (DE19c).
+            raise DurableProductError("already_admitted")
+        if latest is not None or value["initial_generation"] is not None:
+            if retry_edges(storage, value) or any(
+                row["state"]["status"] != "terminal" for row in tasks(storage)
+            ):
+                raise DurableProductError("incompatible")
 
     async def _run_unanswered(self, task_id: int) -> str | None:
         """Why the run ``task_id`` names ended without an answer, or None.
@@ -1366,8 +1492,8 @@ async def open_durable_product_session(
     path, workspace = _paths(path, workspace)
     tool = _tool_definition(tools, workspace)
 
-    def setup(session: Session) -> tuple[bool, int]:
-        def validate(tx: SyncTx) -> tuple[bool, int]:
+    def setup(session: Session) -> int:
+        def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
             if selection is not None:
                 select_run(session._owner.storage, value, selection)
@@ -1377,11 +1503,11 @@ async def open_durable_product_session(
                 adopt_initial(tx, session._owner.storage, value)
             else:
                 settle_stranded_run(tx, session._owner.storage, value)
-            return value["initial_generation"] is not None, value["conversation"]
+            return cast(int, value["conversation"])
 
         return session.commit(validate)
 
-    session, (initial, conversation_id) = await _acquire(
+    session, conversation_id = await _acquire(
         lambda: open_sqlite_storage(
             str(path), mode="open", schema_policy="validate_current"
         ),
@@ -1397,5 +1523,4 @@ async def open_durable_product_session(
         restart_limit,
         conversation_id=conversation_id,
     )
-    product._initial_admitted = initial
     return product

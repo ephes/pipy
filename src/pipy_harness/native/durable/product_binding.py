@@ -131,20 +131,22 @@ def _structure(storage: Storage, value: Tree) -> None:
     if (initial is None) != (value["initial_entry"] is None):
         raise DurableProductError("incompatible")
     if initial is None:
-        if entries(storage, value["conversation"]) or tasks(
-            storage, value["conversation"]
+        # Only continue runs precede the first input; they place no entry.
+        if "latest_generation" not in value and (
+            entries(storage, value["conversation"])
+            or tasks(storage, value["conversation"])
         ):
             raise DurableProductError("incompatible")
     else:
         bound_seed(storage, value)
 
     if "latest_generation" in value:
-        if initial is None or "initial_request_id" in value:
+        if "initial_request_id" in value:
             raise DurableProductError("incompatible")
         _latest_run(storage, value, initial)
 
 
-def _latest_run(storage: Storage, value: Tree, initial: int) -> None:
+def _latest_run(storage: Storage, value: Tree, initial: int | None) -> None:
     latest = safe_integer(value["latest_generation"])
     run = run_membership(storage, value["conversation"], latest)
     # A boundary's run may start at a write; its seed is its first input.
@@ -153,14 +155,43 @@ def _latest_run(storage: Storage, value: Tree, initial: int) -> None:
     if (fields.get("runId"), fields.get("conversationId")) != (
         latest,
         value["conversation"],
-    ) or "entry" not in fields:
+    ):
+        raise DurableProductError("incompatible")
+    if fields.get("type") == "continue":
+        _continue_run(storage, value, run, latest)
+        return
+    if "entry" not in fields:
         raise DurableProductError("incompatible")
     _opener(storage, value["conversation"], run, safe_integer(fields["entry"]))
+    # A kept item that a continue placed can lead a run before any input
+    # admission set the initial binding; it was placed like a boundary's.
     bound_seed(
         storage,
         {**value, "initial_generation": latest, "initial_entry": fields["entry"]},
         boundary=latest != initial,
     )
+
+
+def _continue_run(storage: Storage, value: Tree, run: Tree, latest: int) -> None:
+    """A run a continue started without kept items: the template seed.
+
+    Steers a postTools boundary placed may follow the continue; they are
+    inputs with entries. The run opens at the failed run's first entry, if
+    any.
+    """
+    from .records import TaskId
+
+    for sid in run["inputs"][1:]:
+        found = storage.submission(SubmissionId(safe_integer(sid)))
+        fields = {} if found is None else found.to_tree()
+        if fields.get("type") != "input" or "entry" not in fields:
+            raise DurableProductError("incompatible")
+    if "first" in run:
+        _opener(storage, value["conversation"], run, safe_integer(run["first"]))
+    root = storage.task(TaskId(latest))
+    if root is None:
+        raise DurableProductError("incompatible")
+    validate_generation(cast(Tree, root.to_tree()), value, value["template"])
 
 
 def _opener(storage: Storage, cid: int, run: Tree, seed_entry: int) -> None:
@@ -414,27 +445,56 @@ def owns_round(storage: Storage, value: Tree, generation: int) -> bool:
         run = run_membership(storage, value["conversation"], generation)
     except DurableProductError:
         return False
-    # Every persisted input names this run; the run opens at a real entry.
-    entries_of: list[int] = []
-    for sid in run["inputs"]:
-        found = storage.submission(SubmissionId(safe_integer(sid)))
-        fields = {} if found is None else found.to_tree()
-        if (
-            fields.get("conversationId"),
-            fields.get("runId"),
-        ) != (value["conversation"], generation) or "entry" not in fields:
-            return False
-        entries_of.append(safe_integer(fields["entry"]))
+    entries_of = _member_entries(storage, value["conversation"], run, generation)
+    if entries_of is None:
+        return False
     try:
-        _opener(storage, value["conversation"], run, entries_of[0])
+        if _first_is_input(storage, run):
+            _opener(storage, value["conversation"], run, entries_of[0])
+        elif "first" in run:
+            # A continue-led run opens at the failed run's first entry.
+            _opener(storage, value["conversation"], run, safe_integer(run["first"]))
     except DurableProductError:
         return False
     return True
 
 
+def _member_entries(
+    storage: Storage, cid: int, run: Tree, generation: int
+) -> list[int] | None:
+    """The entries of a run's inputs, if each names this run.
+
+    At most one continue, which places no entry.
+    """
+    entries_of: list[int] = []
+    continues = 0
+    for sid in run["inputs"]:
+        found = storage.submission(SubmissionId(safe_integer(sid)))
+        fields = {} if found is None else found.to_tree()
+        if (fields.get("conversationId"), fields.get("runId")) != (cid, generation):
+            return None
+        if fields.get("type") == "continue":
+            continues += 1
+            if continues > 1:
+                return None
+        elif "entry" in fields:
+            entries_of.append(safe_integer(fields["entry"]))
+        else:
+            return None
+    return entries_of
+
+
+def _first_is_input(storage: Storage, run: Tree) -> bool:
+    found = storage.submission(SubmissionId(safe_integer(run["inputs"][0])))
+    return found is not None and found.to_tree()["type"] == "input"
+
+
 def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:
     """Validate every generation winner, including progressed descendant rows."""
 
+    if value["initial_generation"] is None:
+        # Before the first input only continue runs exist; DE11 retries none.
+        return {}
     expected = encode_canonical(bound_seed(storage, value))
     cid = value["conversation"]
     result: dict[int, tuple[int, Tree]] = {}
@@ -514,7 +574,7 @@ def select_run(
     from .inspection_read import peek_document
     from .records import TaskId
 
-    if value["initial_generation"] is None:
+    if value["initial_generation"] is None and "latest_generation" not in value:
         raise DurableProductError("no_input")
     edges = retry_edges(storage, value)
     if selection is None:
