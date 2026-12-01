@@ -2352,27 +2352,8 @@ def _close_off_loop(run: Callable[[], object]) -> bool:
         future = loop.run_in_executor(None, partial(_background_close, loop, run))
     except RuntimeError:  # the default executor is already shut down
         return False
-    future.add_done_callback(partial(_close_if_cancelled, loop, run))
+    future.add_done_callback(_retrieved)
     return True
-
-
-def _close_if_cancelled(
-    loop: asyncio.AbstractEventLoop,
-    run: Callable[[], object],
-    future: asyncio.Future[Any],
-) -> None:
-    """An executor shut down with ``cancel_futures`` cancels the queued close
-    (the drain, held stores included): run it on its own thread instead, so
-    close still finishes and no Storage call runs on the loop."""
-    if not future.cancelled():
-        future.exception()
-        return
-    threading.Thread(
-        target=_background_close,
-        args=(loop, run),
-        name="pipy-durable-close",
-        daemon=True,
-    ).start()
 
 
 def _background_close(

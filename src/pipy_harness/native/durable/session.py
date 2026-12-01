@@ -86,6 +86,7 @@ Python spelling, documented decisions:
 
 from __future__ import annotations
 
+import asyncio
 import math
 import threading
 import time
@@ -926,13 +927,25 @@ class SessionLifecycle:
         if not run:
             return
         runner = self._close_runner
-        off_loop = self._drain_off_loop
-        if runner is not None and (
-            self._join_close is not None or (off_loop is not None and off_loop())
-        ):
+        if self._join_close is not None and runner is not None:
             if runner(self._finish_line_and_close):
                 return
+        elif self._drain_off_loop is not None and self._drain_off_loop() and _on_loop():
+            # Held changes to store at close, reached on an event-loop thread:
+            # drain and close on an own non-daemon thread, independent of the
+            # loop and its executor (which may be stopping or shut down).
+            threading.Thread(
+                target=self._finish_line_and_close_detached,
+                name="pipy-durable-close",
+            ).start()
+            return
         self._finish_line()
+
+    def _finish_line_and_close_detached(self) -> None:
+        try:
+            self._finish_line_and_close()
+        except BaseException:  # noqa: BLE001, S110 - closers read the shared outcome
+            pass
 
     def _finish_line_and_close(self) -> None:
         try:
@@ -972,6 +985,15 @@ class SessionLifecycle:
         """Release one caller while the shared drain or invocation join continues."""
         with self._cond:
             self._closed_wakes.pop(wake, None)
+
+
+def _on_loop() -> bool:
+    """Whether this thread runs an event loop."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
 
 
 def _wake_all(wakes: Iterable[Callable[[], object]]) -> None:

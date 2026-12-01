@@ -1099,32 +1099,35 @@ def test_an_overdue_hold_arms_its_timer_due(rig):
     assert rig.armed() == [0]
 
 
-def test_a_close_drain_cancelled_by_executor_shutdown_still_runs(kind, tmp_path):
+def test_a_close_drain_on_a_loop_needs_neither_the_loop_nor_its_executor(
+    kind, tmp_path
+):
     import threading
-    from concurrent.futures import ThreadPoolExecutor
 
     rig = Rig(kind, tmp_path)
+    threads = []
+    original = rig.storage.commit
+
+    def commit(batches, on_stored):
+        threads.append(threading.get_ident())
+        return original(batches, on_stored)
 
     async def run():
         loop = asyncio.get_running_loop()
-        executor = ThreadPoolExecutor(1)
-        loop.set_default_executor(executor)
 
         async def change(tx):
             (await tx.doc(TEXT, conversation_id=rig.cid))["text"] += "held"
 
         await rig.session.acommit(change, persistence=DEFERRED)
-        busy = threading.Event()
-        occupied = loop.run_in_executor(None, busy.wait, 10)
-        closing = asyncio.ensure_future(rig.session.aclose())
-        await asyncio.sleep(0.05)
-        executor.shutdown(wait=False, cancel_futures=True)
-        busy.set()
-        await occupied
-        await asyncio.wait_for(closing, 10)
+        await loop.shutdown_default_executor()
+        rig.storage.commit = commit
+        rig.session.request_close()  # drains at once; the loop then ends
+        return threading.get_ident()
 
-    asyncio.run(run())
-    assert rig.session.end is not None and rig.session.end.kind == "closed"
+    loop_thread = asyncio.run(run())
+    end = rig.session.wait_closed(timeout=10)
+    assert end.kind == "closed"
+    assert threads and loop_thread not in threads
     reopened = rig.reopened()
     try:
         tree = reopened.document(DocumentId(rig.record_id)).to_tree()

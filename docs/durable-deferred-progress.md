@@ -55,8 +55,7 @@ Held changes are stored in four ways:
    A failure there fails the Session; the end reports it.
 
 When Storage refuses a commit's batch before the backend, every held
-operation stays held. A failed Session stores nothing more. A clock that
-raises fails only the deferred commit, before anything is adopted.
+operation stays held. A failed Session stores nothing more.
 
 The store writes a delta of the held operations, appended in commit order.
 Pi's Chord merges adjacent appends; native concatenates them. It writes a base
@@ -79,11 +78,16 @@ would store it on time. `aunload_documents()` makes the held batch's Storage
 call off the event loop and keeps the line through storage and settlement,
 even when its caller is cancelled; publication runs on the loop. When the
 close drain finds held changes on an event-loop thread, it runs with the
-backend close as owned executor work, as a scheduler's close already does;
-should an executor shutdown cancel that queued work, it runs on its own
-thread. A deferred commit reads the clock for its deadline before adoption
-and again to arm the timer, so an overdue hold stores as soon as the line is
-free. A clock that raises while arming arms the timer at once.
+backend close on a scheduler's close runner, as that close already does;
+without a scheduler it runs on an own non-daemon thread, independent of the
+loop and its executor.
+
+A deferred commit reads the clock twice. The deadline read comes before
+adoption: if it raises, the commit fails and nothing is held. The arming read
+comes after adoption, so an overdue hold is due at once. If it raises an
+`Exception`, the error is reported and the timer is armed at once. Any other
+exception arms the timer, fails the Session (which then stores nothing) and
+propagates.
 
 ## Generation partials
 
@@ -100,14 +104,16 @@ as in Pi; the answer, a failed attempt or the abort conversion replaces them.
 progress commit stops the throttle and does not fail the attempt; Pi reports
 it to the host, and native has no host report surface for it yet.
 
-A commit's cost follows the new text, not the partial's length (U58): new
-text starts another block once the last one holds 4,096 characters, since
-appending re-reads that block. Conversion and readers join adjacent blocks of
-one kind (`partial_blocks`), each run once. Open: every commit still prepares
-and replays through the generic draft Tracker, whose cost grows with the
-whole document, so the per-commit cost is bounded only by the block cap and
-the number of blocks. Making Tracker preparation proportional to the change is
-a Tracker-wide task, not part of this slice.
+A commit appends to the last block only while that block holds fewer than
+4,096 characters; otherwise its text starts a new block. One large delta can
+therefore make a block longer than that. Appending re-reads only the last
+block. Conversion and readers join adjacent blocks of one kind once per run
+(`partial_blocks`), in linear time.
+
+Open (U58): every commit still prepares and replays through the generic draft
+Tracker, whose cost grows with the whole partial document, not only with the
+new text. Making Tracker preparation proportional to the change is a
+Tracker-wide task outside this slice.
 
 Every commit that consumes or clears the partial reads it in a writing
 commit, so it stores the held text with its own changes. This covers the
