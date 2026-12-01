@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from de17_clock import Clock
+from definition_publication_live_support import Passes
 from test_de17_timers import abort, complete
 from test_scheduler_pause import admit
 from test_scheduler_pause import owner as owner  # noqa: PLC0414
@@ -237,6 +238,38 @@ def test_host_wake_reoffers_failure_and_owns_the_alarm(owner):
     assert asyncio.run(scheduler.await_task(id)).to_tree()["state"] == complete(1500)
 
 
+@pytest.mark.parametrize("resume_in_callback", [False, True])
+def test_early_host_alarm_reoffers_deadline_until_due(owner, resume_in_callback):
+    clock, calls, offers = Timers(), queue.Queue(), queue.Queue()
+
+    def host(wake):
+        if resume_in_callback and "at" in wake:
+            scheduler.resume()  # A scheduling request while arming the alarm.
+        offers.put((clock.now, wake))
+
+    task = nap(calls)
+    id = admit(owner, task)
+    owner.commit(lambda tx: tx.set_task({**tx.task(id).to_tree(), "state": SLEEP}))
+    scheduler = TaskScheduler(
+        owner,
+        [task],
+        now=lambda: clock.now,
+        set_timer=clock.set_timer,
+        on_wake=host,
+    )
+    scheduler.open()
+    for offered_at, fire_at in ((1000, 1499), (1499, 1000), (1000, 1500)):
+        assert offers.get(timeout=5) == (offered_at, {"active": False, "at": 1500})
+        (sleeper,) = scheduler.inspect()
+        assert sleeper.to_tree()["state"] == SLEEP
+        assert calls.empty()
+        clock.advance_to(fire_at)
+        scheduler.resume()  # The host consumed its one-shot alarm.
+    assert calls.get(timeout=5) == 1500
+    assert asyncio.run(scheduler.await_task(id)).to_tree()["state"] == complete(1500)
+    assert calls.empty() and clock.timers == []
+
+
 def test_replacing_earliest_alarm_fences_old_handle(owner):
     clock, calls = Timers(), queue.Queue()
     task = nap(calls)
@@ -298,7 +331,7 @@ def test_invalid_deadline_rolls_back_and_abort_cannot_sleep(owner):
     assert calls == ["abort"]
 
 
-def test_marked_builtin_owner_holds_due_foreground_sleep(owner):
+def test_marked_builtin_owner_holds_due_foreground_sleep(owner, monkeypatch):
     calls = queue.Queue()
     child = nap(calls)
     parent = define_task("pi.generation", 1, lambda _: {"phase": "run"}, {}, abort)
@@ -326,7 +359,12 @@ def test_marked_builtin_owner_holds_due_foreground_sleep(owner):
     scheduler = TaskScheduler(owner, [parent, child], now=lambda: 1500)
     scheduler.open()
     assert scheduler.wake() == {"active": False}
+    passes = Passes(scheduler, monkeypatch)
+    scheduler.resume()
+    passes.retired_after(0)
+    assert child_id in [id for _, id in passes.visits]
     assert calls.empty()
+    assert owner.commit(lambda tx: tx.task(child_id)).to_tree()["state"] == SLEEP
 
 
 def test_refused_model_tool_does_not_keep_host_active(owner):

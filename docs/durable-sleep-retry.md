@@ -50,7 +50,16 @@ Use `TaskScheduler(..., on_wake=callback)` when the host owns the alarm.
 `at` even while scheduling is paused. The callback runs on the phase loop
 after sampling behind the publication on the Session line. It may coalesce
 changes. A throwing callback is reported and the next kick can offer the same
-value again. The host calls `resume()` when its alarm fires. For a model tool, the first
+value again. The host calls `resume()` when its one-shot alarm fires. If the
+alarm fires early, the task keeps its checkpoint and deadline. After the pass,
+the native scheduler offers the outstanding deadline again so the host can
+arm a replacement. Pi 1.5.0 also leaves the task asleep on early or repeated
+resumes. Its `harness-sleep.test.ts` expects consecutive `onWake` values
+to differ. The native callback allows a repeat for this alarm handoff. Calling
+`resume()` from inside the callback requests scheduling and keeps the alarm
+being offered.
+
+For a model tool, the first
 wake may request a pass to check its stored round and predecessor receipts.
 A pass that finds a held round clears its active hint until the next publication
 or definition change. Foreground descendants of a held owner await its release.

@@ -807,6 +807,9 @@ class TaskScheduler:
         self._now = now if now is not None else lambda: time.time_ns() // 1_000_000
         self._timers = ForegroundTimers(self._loop, set_timer, session._listener_error)
         self._on_wake = on_wake
+        self._resume_requested = False
+        self._last_wake: Wake | None = None  # phase-loop owned
+        self._delivering_wake = False  # phase-loop owned
         self._wake_changed = asyncio.Event()
         self._sleep_timer: tuple[float, Disarm] | None = None  # phase-loop owned
         self._wake = asyncio.Event()
@@ -976,6 +979,12 @@ class TaskScheduler:
             if self._owner._line_sealed:
                 return
             self._enabled = True
+            # A resume inside on_wake has not consumed the alarm being offered.
+            if (
+                threading.current_thread() is not self._thread
+                or not self._delivering_wake
+            ):
+                self._resume_requested = True
         self._notify()
 
     async def await_task(self, task_id: int) -> TaskRecord:
@@ -1455,7 +1464,6 @@ class TaskScheduler:
         )
 
     async def _report_wakes(self, on_wake: Callable[[Wake], None]) -> None:
-        last: Wake | None = None
         try:
             while True:
                 await self._wake_changed.wait()
@@ -1472,12 +1480,15 @@ class TaskScheduler:
                 with self._guard:
                     if self._owner._line_sealed:
                         return
-                if wake != last:
+                if wake != self._last_wake:
+                    self._delivering_wake = True
                     try:
                         on_wake(wake.copy())
-                        last = wake
+                        self._last_wake = wake
                     except Exception as error:  # noqa: BLE001 - retry next kick
                         self._session._listener_error(error)
+                    finally:
+                        self._delivering_wake = False
         except SessionClosedError:
             return
         except Exception as error:  # noqa: BLE001 - same host failure as the service
@@ -1516,14 +1527,26 @@ class TaskScheduler:
                 with self._guard:
                     closing = self._owner._line_sealed
                     enabled = self._enabled and self._opened
+                    resumed = self._resume_requested
+                    self._resume_requested = False
                     if enabled and not closing:
                         self._draining = True
                 if closing:
                     return
                 if enabled:
+                    offered = self._last_wake
                     self._quiescent.clear()
                     try:
                         await self._drain()
+                        # A host resume may have consumed this one-shot alarm.
+                        # Keep a newer offer delivered during the pass intact.
+                        if (
+                            resumed
+                            and offered is self._last_wake
+                            and offered is not None
+                            and "at" in offered
+                        ):
+                            self._last_wake = None
                     finally:
                         with self._guard:
                             self._draining = False

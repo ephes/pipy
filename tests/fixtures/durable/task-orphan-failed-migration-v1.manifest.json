@@ -3,10 +3,10 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "2d92eec03dae9f46de9e7e19310cc75701543b13546090e4898c0e6bc9f201de"
+    "orphan_task_too_old": "bf8c415bc4deca40f48a8f18619024a1c7c0cd50f7ac7758d869e8e4a2876128"
   },
   "closure": {
-    "CHANGELOG.md": "c0321214f3e76828da3b2eb2403b58909fb41ff414591ac0117a40212e1556f7",
+    "CHANGELOG.md": "ffd02fbd8e9dcc447cddaa8290340a7ed10294df96f5548fb9aed617aaef7e2d",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -276,7 +276,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "7d5e4e5673ece38c15ccf85aade39977e7d18ef548c1f0400177d67f2165c5af",
+    "src/pipy_harness/native/durable/scheduler.py": "6372295c705e79580f36f67b0608b3720d7f5a2d42632ef9598df30e67ea6b9c",
     "src/pipy_harness/native/durable/session.py": "daaa8087c874f618642a97e5dadc7cfdc705e61aef06bb71f9ecab202e0e5e2a",
     "src/pipy_harness/native/durable/session_core.py": "14bf4f301785eaa74c5c589e10e981ed98a6fef1cb9e0bc0b8f9bd938fce83c4",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
