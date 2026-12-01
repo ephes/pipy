@@ -77,11 +77,16 @@ accepting an input that that existing authority would reject during prepare.
 Other admitted canonical template fields remain intact. Full P16 and the DE12
 live/recovery proof obligation stay OPEN.
 
-A second offered input refuses promptly, including while a resume owns the
-control lease. A loop-local in-flight rejection latch is not an accepted-input
-queue or durable first-winner authority: only the header/entry/task commit
-accepts input. Cancellation of a submit waiter can lose its acknowledgement;
-the strongly owned operation still finishes and observes the committed tuple.
+A caller can give the initial input a conversation-scoped `request_id`. The
+Session stores that key with the entry and generation pointers. Repeating the
+key returns the original `DurableAdmission`, including during execution and
+after reopen. The original content wins. A concurrent same-key caller shares
+the pending admission and can cancel its own wait independently. Other inputs
+still receive `busy` during admission and `already_admitted` after it. Inputs
+originally submitted without a key, including older stores, retain that latter
+refusal for every replay. The empty string is a valid key. Once a keyed input
+has committed, reopening that store requires a version that recognizes the
+optional request key in the product header.
 
 ## Public API and boundaries
 
@@ -94,7 +99,7 @@ The factories and `DurableProductSession`, `DurableProviderProfile`,
 | --- | --- |
 | `await create_durable_product_session(path, workspace=..., profile=...)` | Create one empty product header and actual ownerless conversation together. |
 | `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open exactly an existing current-format product store; no create/import fallback, migration, auth or dispatch. Empty created stores reopen too. |
-| `await product.submit(text_or_user_message)` | Admit one literal canonical input, actual initialized generation and both initial pointers in one commit; numeric acknowledgement only. |
+| `await product.submit(text_or_user_message, request_id=None)` | Admit one literal canonical input, actual initialized generation and both initial pointers in one commit; numeric acknowledgement only. |
 | `await product.resume(selection=None)` | Join active same-selection work or request fresh execution until selected terminal outcome or positively proven hold; disable/quiesce before releasing the control lease. |
 | `await product.inspect(task_id=None)` | Existing DE10 closed live metadata or one same-conversation task, with material still not_checked. |
 | `await product.observe_completed()` | Actual DE09 completed replacement watch; no accumulator or durable replay cursor. |

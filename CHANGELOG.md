@@ -30,6 +30,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   launches and counts omitted entries within a 4096-byte limit. Shells inherit
   a read-only guard. The host keeps launch records in the separate owner lock. [Recovery guidance](docs/durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 
+- The opt-in durable SDK accepts a `request_id` on its first input. Reusing the
+  key after a lost acknowledgement returns the original entry and generation,
+  including after reopening the session.
+
 - Closing a durable Session rejects outstanding and queued task waits while
   a previously admitted commit finishes storage and publication. A second
   closer can join the same callback cleanup after the first caller cancels.

@@ -181,6 +181,25 @@ def _user_message(content: str | AgentUserMessage) -> AgentUserMessage:
     return decoded
 
 
+def _request_key(request_id: str | None) -> str | None:
+    if request_id is None:
+        return None
+    if type(request_id) is not str:
+        raise DurableProductError("invalid_request")
+    # Pi strings compare by UTF-16 units, including explicit surrogate pairs.
+    return request_id.encode("utf-16-be", "surrogatepass").decode(
+        "utf-16-be", "surrogatepass"
+    )
+
+
+def _initial_receipt(header: Tree, key: str | None) -> DurableAdmission:
+    if key is None or header.get("initial_request_id") != key:
+        raise DurableProductError("already_admitted")
+    return DurableAdmission(
+        header["conversation"], header["initial_entry"], header["initial_generation"]
+    )
+
+
 class DurableProductSession:
     """Caller-loop affiliated, single-input, owned selected-run lifetime."""
 
@@ -210,7 +229,9 @@ class DurableProductSession:
         self._scheduler: TaskScheduler | None = None
         self._closing = False
         self._initial_admitted = False
-        self._submission_inflight = False
+        self._submission_inflight: (
+            tuple[str | None, asyncio.Task[DurableAdmission]] | None
+        ) = None
         self._close_work: asyncio.Task[None] | None = None
         self._current: RunOperation | None = None
 
@@ -271,7 +292,7 @@ class DurableProductSession:
         gate.set_result(None)
         return work
 
-    async def _owned(self, body: Callable[[], Awaitable[T]]) -> T:
+    def _start_owned(self, body: Callable[[], Awaitable[T]]) -> asyncio.Task[T]:
         self._mutation_gate()
 
         async def serialized() -> T:
@@ -286,7 +307,10 @@ class DurableProductSession:
                 except Exception:  # noqa: BLE001 - private backend payloads stay private
                     raise DurableProductError from None
 
-        return await asyncio.shield(self._spawn(serialized))
+        return self._spawn(serialized)
+
+    async def _owned(self, body: Callable[[], Awaitable[T]]) -> T:
+        return await asyncio.shield(self._start_owned(body))
 
     @staticmethod
     async def _settle(work: asyncio.Task[Any]) -> None:
@@ -321,57 +345,65 @@ class DurableProductSession:
         return InspectionSupport(definitions)
 
     async def submit(
-        self, content: str | AgentUserMessage, **unsupported: object
+        self,
+        content: str | AgentUserMessage,
+        *,
+        request_id: str | None = None,
+        **unsupported: object,
     ) -> DurableAdmission:
         _options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
+        key = _request_key(request_id)
         if self._initial_admitted:
-            raise DurableProductError("already_admitted")
-        if self._submission_inflight:
+            if key is None:
+                raise DurableProductError("already_admitted")
+            return await self._read(lambda: _initial_receipt(self._header(), key))
+        if self._submission_inflight is not None:
+            pending_key, work = self._submission_inflight
+            if key is not None and key == pending_key:
+                return await asyncio.shield(work)
             raise DurableProductError("busy")
         message = _user_message(content)
 
-        async def admit() -> DurableAdmission:
-            if self._scheduler is not None:
-                await self._scheduler.apause()
+        work = self._start_owned(lambda: self._admit_initial(message, key))
+        self._submission_inflight = (key, work)
 
-            def change(tx: SyncTx) -> DurableAdmission:
-                value = self._header()
-                if value["initial_generation"] is not None:
-                    raise DurableProductError("already_admitted")
-                draft = tx.doc(HEADER)
-                tx.conversation(value["conversation"])
-                template = decode_canonical(value["template"])
-                assert type(template) is AgentProviderRequestSnapshot
-                entry = tx.append_entry(value["conversation"], message_entry(message))
-                task_id = tx.create_task(
-                    GENERATION_ADMISSION,
-                    encode_canonical(seed(template, message)),
-                    ownership={"kind": "conversation"},
-                    conversation_id=value["conversation"],
-                )
-                draft.update({"initial_entry": entry.id, "initial_generation": task_id})
-                return DurableAdmission(value["conversation"], entry.id, task_id)
+        def finished(_done: asyncio.Task[DurableAdmission]) -> None:
+            self._submission_inflight = None
 
-            result = await owned_call(lambda: self._session.commit(change))
-            self._initial_admitted = True
-            return result
+        work.add_done_callback(finished)
+        return await asyncio.shield(work)
 
-        async def accepted() -> DurableAdmission:
-            try:
-                return await admit()
-            finally:
-                self._submission_inflight = False
+    async def _admit_initial(
+        self, message: AgentUserMessage, key: str | None
+    ) -> DurableAdmission:
+        if self._scheduler is not None:
+            await self._scheduler.apause()
 
-        # This is only immediate rejection of a second offered input. The
-        # actual first winner and acceptance acknowledgement remain in SQLite.
-        self._submission_inflight = True
-        try:
-            return await self._owned(accepted)
-        except Exception:
-            self._submission_inflight = False
-            raise
+        def change(tx: SyncTx) -> DurableAdmission:
+            value = self._header()
+            if value["initial_generation"] is not None:
+                return _initial_receipt(value, key)
+            draft = tx.doc(HEADER)
+            tx.conversation(value["conversation"])
+            template = decode_canonical(value["template"])
+            assert type(template) is AgentProviderRequestSnapshot
+            entry = tx.append_entry(value["conversation"], message_entry(message))
+            task_id = tx.create_task(
+                GENERATION_ADMISSION,
+                encode_canonical(seed(template, message)),
+                ownership={"kind": "conversation"},
+                conversation_id=value["conversation"],
+            )
+            draft.update({"initial_entry": entry.id, "initial_generation": task_id})
+            if key is not None:
+                draft["initial_request_id"] = key
+            return DurableAdmission(value["conversation"], entry.id, task_id)
+
+        result = await owned_call(lambda: self._session.commit(change))
+        self._initial_admitted = True
+        return result
 
     async def inspect(
         self,

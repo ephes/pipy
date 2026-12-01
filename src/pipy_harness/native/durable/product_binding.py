@@ -43,7 +43,7 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     value = found["value"]
     if (
         type(value) is not dict
-        or set(value)
+        or (set(value) - {"initial_request_id"})
         != {
             "version",
             "path",
@@ -122,6 +122,10 @@ def _structure(storage: Storage, value: Tree) -> None:
         ):
             raise DurableProductError("foreign_live_task")
     initial = value["initial_generation"]
+    if "initial_request_id" in value and (
+        initial is None or type(value["initial_request_id"]) is not str
+    ):
+        raise DurableProductError("incompatible")
     if (initial is None) != (value["initial_entry"] is None):
         raise DurableProductError("incompatible")
     if initial is None:

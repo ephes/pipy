@@ -33,7 +33,7 @@ def _identity(header: object) -> Tree:
     return {
         name: value
         for name, value in header.items()
-        if name not in {"initial_entry", "initial_generation"}
+        if name not in {"initial_entry", "initial_generation", "initial_request_id"}
     }
 
 
