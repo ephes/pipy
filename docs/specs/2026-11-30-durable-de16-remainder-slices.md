@@ -3,7 +3,7 @@
 **Status.** The owner approved DE16e implementation on 2026-11-30 after three
 independent design reviews. DE16e, DE16j and DE16m are implemented on Memory and SQLite. DE16j supersedes
 the original built-in refusal below. DE16d and DE16f–i have their own
-delivery evidence. DE16l implements ordinary conversation abort. DE16k and DE16n remain open.
+delivery evidence. DE16k adds the public ordinary-task boundary and DE16l implements ordinary conversation abort. DE16n remains open.
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
@@ -174,6 +174,10 @@ together after commit. Resume the marked case and reopen again to check stable o
 and absence of late run commits.
 
 ### DE16k — Public task abort and owned-child access (requires DE16e)
+
+**Implemented on Memory and SQLite.** The [runtime contract and paired
+evidence](../durable-task-runtime.md#public-task-abort-and-owned-child-access-de16k)
+cover physical run join, direct ownership, orphan reasons and SQLite reopen.
 
 After DE16g and DE16j, expose task abort through the native harness boundary over
 `ordinary_abort.py` and `scheduler.py`. Route invocation-bound `abortOwned` through the

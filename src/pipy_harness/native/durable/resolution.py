@@ -60,11 +60,10 @@ def _metadata(
     # Closed owned metadata only. No I/O, user code, future completion or joining.
     with scheduler._guard:
         closed = scheduler._owner._line_sealed or scheduler._owner._failure is not None
+        targets = task_id if isinstance(task_id, tuple) else (task_id,)
         invocation = scheduler._invocation
-        busy = invocation is not None and (
-            invocation.task_id in task_id
-            if type(task_id) is tuple
-            else invocation.task_id == task_id
+        busy = (invocation is not None and invocation.task_id in targets) or any(
+            id in targets for id in scheduler._owned_invocations
         )
     if closed:
         raise ResolutionError("closed")

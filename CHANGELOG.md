@@ -17,6 +17,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   Callers can include background work present when the abort is admitted.
   Cancelling the wait leaves cleanup running.
 
+- The durable task scheduler can abort an ordinary task by ID, including
+  background tasks. A running task can abort a direct child and await its
+  terminal receipt. Blocked leaves record the reason they were orphaned.
+
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its
   abort signal after publication. Cleanup now reaches owned generations and

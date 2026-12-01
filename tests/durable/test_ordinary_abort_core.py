@@ -536,7 +536,7 @@ def test_present_drift_does_not_borrow_missing_or_migration_authority(
 
 
 @pytest.mark.parametrize("edge", ["committed", "candidate"])
-def test_marked_missing_code_orphans_despite_late_inbound_wait(
+def test_missing_code_retires_despite_late_inbound_wait_and_neighbor_progress(
     rig, monkeypatch, edge, create_markable_leaf
 ):
     task = definition(forbidden)
@@ -581,11 +581,9 @@ def test_marked_missing_code_orphans_despite_late_inbound_wait(
     scheduler.resume()
     assert states.wait(neighbor, "terminal")["state"] == DONE
     passes.idle()
-    assert rig.record(target)["state"] == {
-        "status": "terminal",
-        "outcome": {"status": "orphaned", "reason": "missing_task"},
-    }
+    assert rig.record(target)["state"] == MISSING
     assert rig.record(waiter)["state"] == waiting
+    assert [row["state"] for row in states.rows if row["id"] == target] == [MISSING]
     assert neighbor_calls == ["run"] and len(staged) == (edge == "candidate")
     states.unsubscribe()
 

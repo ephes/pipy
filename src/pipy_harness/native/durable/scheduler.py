@@ -108,6 +108,8 @@ class _Invocation:
     execution: _Execution
     context: TaskContext
     cancellation_changed: asyncio.Event = field(default_factory=asyncio.Event)
+    owned_requests: set[int] = field(default_factory=set)
+    owned_wake: asyncio.Event = field(default_factory=asyncio.Event)
     ended: bool = False
     mark_published: bool = False
     retired: concurrent.futures.Future[None] = field(
@@ -361,6 +363,46 @@ class TaskRuntime:
     @property
     def signal(self) -> TaskSignal:
         return self._invocation.context.signal
+
+    async def abort_owned(self, task_id: int) -> None:
+        """Abort a direct child and wait for its terminal receipt."""
+        from .ordinary_abort import public_mark
+
+        target = safe_integer(task_id)
+        scheduler, invocation = self._scheduler, self._invocation
+
+        async def change(tx: AsyncTx, _current: Tree) -> str:
+            result, _ = await public_mark(scheduler, tx, target, owner=invocation)
+            if result == "marked":
+                # Once this admitted FIFO job starts, caller cancellation cannot
+                # split durable marking from the wake. Reservation follows on
+                # the same line and requires the published mark in storage.
+                scheduler._loop.call_soon_threadsafe(
+                    scheduler._start_owned_drain, invocation, target
+                )
+            return result
+
+        status: str = await scheduler._gated(invocation, change)
+        if status == "terminal":
+            return
+
+        # A detached caller must lose its wait when the invocation ends. The
+        # scheduler retains ownership of any cleanup that has already started.
+        terminal = asyncio.create_task(scheduler._wait_terminal(target, invocation))
+        ended = asyncio.create_task(self.signal.wait())
+        try:
+            done, _ = await asyncio.wait(
+                (terminal, ended), return_when=asyncio.FIRST_COMPLETED
+            )
+            if terminal in done:
+                await terminal
+            else:
+                scheduler._check(invocation)
+                raise InvocationEnded("Task invocation has ended")
+        finally:
+            terminal.cancel()
+            ended.cancel()
+            await asyncio.gather(terminal, ended, return_exceptions=True)
 
     def cut_off_too_often(self, record: Tree) -> bool:
         """Whether a built-in phase must end its task at the current restart limit.
@@ -649,6 +691,10 @@ class TaskScheduler:
         self._index: dict[int, TaskRecord] = {}
         self._conversation_scopes: dict[int, _Conversation] = {}
         self._invocation: _Invocation | None = None
+        self._owned_drains: dict[
+            _Invocation, asyncio.Task[None]
+        ] = {}  # phase host only
+        self._owned_invocations: dict[int, _Invocation] = {}
         self._stopped: set[int] = set()
         self._enabled = False
         self._draining = False
@@ -721,12 +767,17 @@ class TaskScheduler:
 
     def _notify(self) -> None:
         try:
-            self._loop.call_soon_threadsafe(self._wake.set)
+            self._loop.call_soon_threadsafe(self._wake_drains)
         except RuntimeError:
             with self._guard:
                 closing = self._owner._line_sealed
             if not closing:
                 raise
+
+    def _wake_drains(self) -> None:
+        self._wake.set()
+        for owner in self._owned_drains:
+            owner.owned_wake.set()
 
     async def aopen(self) -> None:
         """Recover atomically; cancelling this waiter does not cancel recovery."""
@@ -810,14 +861,22 @@ class TaskScheduler:
         """Resume scheduling and wait for this task's committed terminal receipt."""
         target = safe_integer(task_id)
         self.resume()
+        return await self._wait_terminal(target)
 
+    async def _wait_terminal(
+        self, target: int, owner: _Invocation | None = None
+    ) -> TaskRecord:
         def terminal() -> TaskRecord | None:
+            if owner is not None:
+                self._check(owner)
             with self._guard:
                 record = self._index.get(target)
             if record is None:
                 raise ValueError(f"Task {target} does not exist")
-            state = cast(Tree, record.to_tree()["state"])
-            return record if state["status"] == "terminal" else None
+            row = cast(Tree, record.to_tree())
+            if owner is not None and row.get("owner") != owner.task_id:
+                raise ValueError(f"Task {target} is not owned by task {owner.task_id}")
+            return record if row["state"]["status"] == "terminal" else None
 
         return await self._session._wait_for_commit(terminal)
 
@@ -917,13 +976,22 @@ class TaskScheduler:
 
     async def aabort_leaf(self, task_id: int) -> Literal["marked", "terminal"]:
         """Mark an ordinary owner or eligible leaf and join the affected run."""
+        return await self._abort_request(task_id, public=False)
+
+    async def aabort_task(self, task_id: int) -> Literal["marked", "terminal"]:
+        """Mark an explicit task and join the affected run through physical exit."""
+        return await self._abort_request(task_id, public=True)
+
+    async def _abort_request(
+        self, task_id: int, *, public: bool
+    ) -> Literal["marked", "terminal"]:
         from .ordinary_abort import ready, request
 
-        self._session._refuse_reentry("aabort_leaf")
+        self._session._refuse_reentry("aabort_task" if public else "aabort_leaf")
         if asyncio.get_running_loop() is self._loop:
             raise RuntimeError("Cannot abort a leaf from its phase host")
         id = safe_integer(task_id)
-        work = request(self, id)
+        work = request(self, id, public=True) if public else request(self, id)
         future = None
         submitted = False
         try:
@@ -1257,6 +1325,11 @@ class TaskScheduler:
                         with self._guard:
                             self._draining = False
                         self._quiescent.set()
+                    # A scoped cleanup can consume the close wake while the
+                    # main drain joins it. Observe the seal before sleeping.
+                    with self._guard:
+                        if self._owner._line_sealed:
+                            return
         except BaseException as error:  # noqa: BLE001 - host failure seals its owner
             self._session.fail(error)
 
@@ -1264,46 +1337,176 @@ class TaskScheduler:
         while True:
             invocation = await self._reserve()
             if invocation is None:
-                return
-            failure = None
-            try:
-                await self._run(invocation)
-                from .ordinary_abort import handoff
+                if not self._owned_drains:
+                    return
+                await self._wake.wait()
+                self._wake.clear()
+            else:
+                await self._execute(invocation)
 
-                await handoff(self, invocation)
-            except BaseException as error:  # noqa: BLE001 - retain physical run failure
-                failure = error
-                self._session.fail(error)
-                raise
-            finally:
-                with self._guard:
-                    authoritative = self._owner._failure
-                self._retire(
-                    invocation, authoritative if authoritative is not None else failure
-                )
+    async def _execute(self, invocation: _Invocation) -> None:
+        failure = None
+        try:
+            await self._run(invocation)
+            from .ordinary_abort import handoff
 
-    async def _reserve(self) -> _Invocation | None:
-        tentative: _Invocation | None = None
-
-        async def change(tx: AsyncTx) -> None:
-            nonlocal tentative
+            await handoff(self, invocation)
+        except BaseException as error:  # noqa: BLE001 - retain physical run failure
+            failure = error
+            self._session.fail(error)
+            raise
+        finally:
             with self._guard:
-                policy = self._restart_policy
-                generation = self._definition_generation
-            rows, conversations = await _tasks(tx), await _conversations(tx)
-            ownership = await _ordinary_capture(tx, rows)
-            from .tool_graph import capture_entries
+                authoritative = self._owner._failure
+            self._retire(
+                invocation, authoritative if authoritative is not None else failure
+            )
 
-            graph_entries = (
-                await capture_entries(tx, rows)
-                if self._tool_execution_enabled(generation)
-                else {}
-            )
-            rows = await self._reconciled(
-                tx, rows, graph_entries, conversations, generation, ownership
-            )
-            for row in rows:
-                candidate = await self._candidate(
+            # Public mark waiters join this run's physical retirement. The
+            # service still owns any child cleanup through its own retirement.
+            if invocation in self._owned_drains:
+                invocation.owned_wake.set()
+
+    def _start_owned_drain(self, owner: _Invocation, target: int) -> None:
+        # Only the phase host creates drivers. Reservation checks the request
+        # snapshot and current direct ownership again on the FIFO.
+        with self._guard:
+            if (
+                owner.ended
+                or owner.mark_published
+                or not self._holds(owner)
+                or self._owner._line_sealed
+            ):
+                return
+            owner.owned_requests.add(target)
+        if owner not in self._owned_drains:
+            work = self._drive_owned(owner)
+            try:
+                driver = asyncio.create_task(work)
+            except BaseException as error:  # noqa: BLE001 - an admitted mark has lost its driver
+                work.close()
+                self._session.fail(error)
+                return
+            if not driver.done():  # An eager factory may already have observed close.
+                self._owned_drains[owner] = driver
+        owner.owned_wake.set()
+
+    async def _drive_owned(self, owner: _Invocation) -> None:
+        try:
+            while True:
+                owner.owned_wake.clear()
+                with self._guard:
+                    if owner.ended or owner.mark_published or self._owner._line_sealed:
+                        return
+                child = await self._reserve(owner)
+                if child is None:
+                    with self._guard:
+                        pending = bool(owner.owned_requests)
+                    if not pending:
+                        return
+                    await owner.owned_wake.wait()
+                else:
+                    await self._execute(child)
+        except SessionClosedError:
+            return
+        except BaseException as error:  # noqa: BLE001 - identical failure boundary to the main drain
+            self._session.fail(error)
+        finally:
+            self._owned_drains.pop(owner, None)
+            self._wake.set()
+
+    def _owned_candidates(
+        self,
+        tx: AsyncTx,
+        owner: _Invocation,
+        rows: list[Tree],
+        ownership: _AsyncOwnedLive | None,
+    ) -> list[Tree]:
+        if ownership is None:
+            return []
+        with self._guard:
+            requested = owner.owned_requests.copy()
+        roots = [
+            row["id"]
+            for row in rows
+            if row["id"] in requested
+            and row.get("owner") == owner.task_id
+            and row["abortRequested"]
+            and row["state"]["status"] != "terminal"
+        ]
+        with self._guard:
+            owner.owned_requests.difference_update(requested.difference(roots))
+        from .ordinary_abort import _mark_row
+
+        scope = {*roots, *ownership.cascade_targets(roots)}
+        scoped = [row for row in rows if row["id"] in scope]
+        for row in scoped:
+            if ownership.refuses(row["id"], cascade_only=True):
+                _mark_row(tx, row)
+        return [
+            row
+            for row in self._finalize_owned(tx, scoped, ownership)
+            if row["abortRequested"]
+        ]
+
+    def _can_dispatch(self, owner: _Invocation | None) -> bool:
+        """Under the guard, pause retains work needed by an admitted owner."""
+        if self._owner._line_sealed:
+            return False
+        if owner is None:
+            return self._enabled
+        return not owner.ended and not owner.mark_published and self._holds(owner)
+
+    def _claim_slot(self, invocation: _Invocation, owner: _Invocation | None) -> bool:
+        with self._guard:
+            if not self._can_dispatch(owner):
+                return False
+            if owner is not None:
+                self._owned_invocations[invocation.task_id] = invocation
+            elif self._invocation is not None:
+                raise RuntimeError("Sequential reservation already owns an invocation")
+            else:
+                self._invocation = invocation
+            self._stopped.add(invocation.task_id)
+            return True
+
+    async def _next_candidate(
+        self, tx: AsyncTx, owner: _Invocation | None
+    ) -> tuple[Task[Any, Any, Any], Tree] | None:
+        with self._guard:
+            if not self._can_dispatch(owner):
+                return None
+            occupied = set(self._owned_invocations)
+            policy = self._restart_policy
+            generation = self._definition_generation
+        rows = await _tasks(tx)
+        ownership = await _ordinary_capture(tx, rows)
+        if owner is not None:
+            from .ordinary_abort import candidate as abort_candidate
+
+            for row in self._owned_candidates(tx, owner, rows, ownership):
+                if row["id"] not in occupied:
+                    selected = abort_candidate(
+                        self, tx, row, ownership, policy, generation, owner=owner
+                    )
+                    if selected is not None:
+                        return selected
+            return None
+
+        from .tool_graph import capture_entries
+
+        conversations = await _conversations(tx)
+        graph_entries = (
+            await capture_entries(tx, rows)
+            if self._tool_execution_enabled(generation)
+            else {}
+        )
+        rows = await self._reconciled(
+            tx, rows, graph_entries, conversations, generation, ownership
+        )
+        for row in rows:
+            if row["id"] not in occupied:
+                selected = await self._candidate(
                     tx,
                     row,
                     rows,
@@ -1313,38 +1516,40 @@ class TaskScheduler:
                     generation,
                     ownership,
                 )
-                if candidate is None:
-                    continue
-                definition, row = candidate
-                invocation = _Invocation(
-                    row["id"],
-                    row["conversationId"],
-                    _Execution(
-                        definition,
-                        MappingProxyType(
-                            {identity(k): v for k, v in definition.phases.items()}
-                        ),
-                        "abort" if row["abortRequested"] else "run",
-                    ),
-                    TaskContext(TaskSignal()),
-                )
-                with self._guard:
-                    if self._owner._line_sealed or not self._enabled:
-                        return
-                    if self._invocation is not None:
-                        raise RuntimeError(
-                            "Sequential reservation already owns an invocation"
-                        )
-                    self._invocation = invocation
-                    self._stopped.add(invocation.task_id)
-                tentative = invocation
-                tx.set_task(
-                    _state(
-                        row,
-                        {"status": "running", "checkpoint": row["state"]["checkpoint"]},
-                    )
-                )
+                if selected is not None:
+                    return selected
+        return None
+
+    async def _reserve(self, owner: _Invocation | None = None) -> _Invocation | None:
+        tentative: _Invocation | None = None
+
+        async def change(tx: AsyncTx) -> None:
+            nonlocal tentative
+            candidate = await self._next_candidate(tx, owner)
+            if candidate is None:
                 return
+            definition, row = candidate
+            invocation = _Invocation(
+                row["id"],
+                row["conversationId"],
+                _Execution(
+                    definition,
+                    MappingProxyType(
+                        {identity(k): v for k, v in definition.phases.items()}
+                    ),
+                    "abort" if row["abortRequested"] else "run",
+                ),
+                TaskContext(TaskSignal()),
+            )
+            if not self._claim_slot(invocation, owner):
+                return
+            tentative = invocation
+            tx.set_task(
+                _state(
+                    row,
+                    {"status": "running", "checkpoint": row["state"]["checkpoint"]},
+                )
+            )
 
         with self._guard:
             if self._owner._line_sealed:
@@ -1601,6 +1806,8 @@ class TaskScheduler:
             old = self._invocation
             if old is invocation:
                 self._invocation = None
+            elif self._owned_invocations.get(invocation.task_id) is invocation:
+                del self._owned_invocations[invocation.task_id]
         del old
         # Only the host's drain/reservation-failure owner reaches this point;
         # physical completion and its callbacks are outside the metadata lock.
@@ -1613,12 +1820,19 @@ class TaskScheduler:
         with self._guard:
             invocation.ended = True
 
+    def _holds(self, invocation: _Invocation) -> bool:
+        """Called under the lifecycle condition."""
+        return (
+            self._invocation is invocation
+            or self._owned_invocations.get(invocation.task_id) is invocation
+        )
+
     def _check(self, invocation: _Invocation) -> None:
         with self._guard:
             if (
                 invocation.ended
                 or invocation.mark_published
-                or self._invocation is not invocation
+                or not self._holds(invocation)
             ):
                 raise InvocationEnded("Task invocation has ended")
             if self._owner._line_sealed:
@@ -1828,10 +2042,11 @@ class TaskScheduler:
 
     async def _stop(self) -> None:
         with self._guard:
-            invocation = self._invocation
-        if invocation is not None:
-            invocation.context.signal._signal()
-        self._wake.set()
+            active = (self._invocation, *self._owned_invocations.values())
+        for invocation in active:
+            if invocation is not None:
+                invocation.context.signal._signal()
+        self._wake_drains()
         service = self._service_task
         if service is not None:
             await service

@@ -1,7 +1,8 @@
 # Durable task runtime (DE05b)
 
 Implemented against delivered DE05a `47a81103`. The private native scheduler
-has one sequential invocation and a dedicated asyncio host. It does not activate
+runs ordinary phases sequentially on a dedicated asyncio host. A phase waiting
+on its own child can also dispatch that child’s abort cleanup (DE16k). It does not activate
 the product runtime, export a CLI bridge, or close a parity row.
 
 ## Ownership and ordering
@@ -353,8 +354,9 @@ phase receives its signal. The request joins that run through cleanup. If its
 stored state is still running, the drain returns it to marked pending before
 releasing the slot. A run outside the marked subtree can
 keep its slot while the request returns. Once the slot is free, an unrelated
-ready task can run on the first reservation even while the marked child and
-owner remain held by a descendant with a mismatched definition version.
+ready task can run on the first reservation while the marked child and
+owner wait for a descendant. DE16k can settle a version-blocked descendant
+as orphaned on that turn. A later reservation advances its ancestors.
 
 | Order in an existing owned conversation | Native Memory and SQLite | Pi durable 1.5.0 |
 | --- | --- | --- |
@@ -486,6 +488,64 @@ cp scripts/durable_reference/cascade/*.mts "$package/"
   test/harness-ownership.test.ts:871 test/harness-structured.test.ts:999 \
   test/harness-structured.test.ts:1575 test/harness-structured.test.ts:1588)
 uv run pytest tests/durable/test_conversation_abort.py --basetemp="$scratch/conversation"
+```
+
+## Public task abort and owned-child access (DE16k)
+
+On an open native task scheduler, `await scheduler.aabort_task(id)` selects an
+ordinary task by ID, including a background task. An unknown ID raises
+`ValueError`. A terminal task returns `"terminal"` without a write. A live
+target returns `"marked"` once the Session commits the decision and the affected
+normal run exits its finalizer and hands off its checkpoint. Scheduling can
+remain paused. To wait for the terminal record, use `await scheduler.await_task(id)`.
+Repeating the request during an abort handler leaves that handler running.
+
+When a selected leaf has no active invocation, the FIFO decision consults the
+current definition and that binding’s migration evidence. Missing code settles
+`orphaned/missing_task`. An older definition gives `task_too_old`. An absent
+or failed migration gives `migration_failed`. A successful migration stores
+the new input, version and checkpoint with the mark. A selected owner with
+live children defers code resolution until the children drain. A blocked leaf
+can settle in the request itself, including while dispatch is paused. SQLite
+reopen preserves this receipt even if the original definition is available again.
+
+Inside a phase, `await runtime.abort_owned(id)` checks the stored direct owner
+and the calling invocation in the mark transaction. Unknown and foreign IDs
+raise `ValueError`, including foreign terminal IDs. The call returns after the
+child’s terminal receipt commits. While the owner holds the normal run slot,
+its phase host can dispatch marked cleanup in the requested child’s foreground
+subtree. Two callers can await the same cleanup. Cancelling one caller during
+storage preserves the admitted decision. Pause joins the admitted owner and
+its cleanup. Close signals and joins active callbacks before releasing storage.
+
+| Observation | Pi durable 1.5.0 and native |
+| --- | --- |
+| Hold the background run’s finalizer, then its abort handler | The first hold delays the public acknowledgement. During the second hold a repeat returns `marked`. One abort handler settles the task. |
+| Abort a direct child twice from a running owner | Foreign access rejects. The child settles once and the owner can commit its next state after the receipt. |
+| Reopen blocked work under a changed registry | The request returns `marked` and the stored orphan receipt identifies the reason. Another reopen preserves it. |
+
+For a successful migration Pi stores the original version with the mark and
+records the new version on abort reservation. Native stores the migrated
+checkpoint in the mark transaction. Both reach the new version’s abort receipt
+after reopen. Pi may already have dispatched the child’s normal phase. Native keeps the
+owner’s normal slot and dispatches the requested cleanup. The direct entry
+point covers ordinary tasks. Their owned generations and tools still drain
+through DE16j. The single-run product adapter and conversation abort belong
+to DE16l. P10 remains open.
+
+With `package` set to the pinned release snapshot’s `packages/durable`, run
+the seven paired programs alongside the five upstream cases. The Pi programs
+write `pi-public-*.json` beside the config. The native cases retain the
+observed rows in `native-*.json` beneath the pytest base directory.
+
+```sh
+cp scripts/durable_reference/waits/waits.config.mts "$package/"
+cp scripts/durable_reference/public_abort/public-abort.test.ts "$package/test/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config waits.config.mts \
+  --maxWorkers=1 test/public-abort.test.ts test/harness-tasks.test.ts:842 \
+  test/harness-tasks.test.ts:984 test/harness-tasks.test.ts:1041 \
+  test/harness-blocked.test.ts:412 test/harness-ownership.test.ts:1204)
+uv run pytest tests/durable/test_public_task_abort.py --basetemp="$scratch/public-abort"
 ```
 
 ## Invocation gate at job start (DE16f)

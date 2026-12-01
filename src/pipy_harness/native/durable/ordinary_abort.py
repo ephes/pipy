@@ -129,6 +129,72 @@ def _check_run_slot(row: Tree, same: bool, *, leaf: bool) -> None:
             )
 
 
+def _affected_slots(
+    scheduler: TaskScheduler, task_id: int, descendants: tuple[int, ...]
+) -> tuple[_Invocation | None, _Invocation | None]:
+    with scheduler._guard:
+        run = scheduler._invocation
+        active = scheduler._owned_invocations.get(task_id)
+        if run is not None and run.task_id == task_id:
+            active = run
+        join = (
+            run
+            if run
+            and run.execution.mode == "run"
+            and (run.task_id == task_id or run.task_id in descendants)
+            else None
+        )
+
+    return active, join
+
+
+async def public_mark(
+    scheduler: TaskScheduler,
+    tx: AsyncTx,
+    task_id: int,
+    owner: _Invocation | None = None,
+) -> tuple[str, _Invocation | None]:
+    from .orphan_control import resolve_abort
+    from .scheduler import _ordinary
+
+    found = await tx.task(task_id)
+    row = None if found is None else cast(Tree, found.to_tree())
+    if owner is not None and (row is None or row.get("owner") != owner.task_id):
+        raise ValueError(f"Task {task_id} is not owned by task {owner.task_id}")
+    if row is None:
+        raise ValueError(f"Task {task_id} does not exist")
+    _healthy(scheduler)
+    if row["state"]["status"] == "terminal":
+        return "terminal", None
+    if owner is not None and row.get("abortReason") == "restart":
+        return "marked", None
+
+    if not _ordinary(row):
+        from .scheduler import UnsupportedTaskExecution
+
+        raise UnsupportedTaskExecution("Public task abort requires an ordinary target")
+
+    records: dict[int, TaskRecord] = {}
+    ownership = await _capture_async(tx, records=records)
+    descendants = ownership.owned_targets(task_id) or ()
+    records.update((r.id, r) for r in tx.staged_tasks())
+    row = cast(Tree, records[task_id].to_tree())
+    active, join = _affected_slots(scheduler, task_id, descendants)
+    if not descendants and active is None and row["state"]["status"] != "completing":
+        resolved, reason = resolve_abort(scheduler, row)
+        if reason is not None:
+            tx.set_task(_orphaned(row, reason))
+            return "marked", None
+        if resolved is not row:
+            tx.set_task(resolved)
+            row = resolved
+
+    _mark_row(tx, row)
+    for child in descendants:
+        _mark_row(tx, cast(Tree, records[child].to_tree()))
+    return "marked", join
+
+
 async def _mark(
     scheduler: TaskScheduler, task_id: int
 ) -> tuple[str, _Invocation | None]:
@@ -253,13 +319,23 @@ async def _retirement(
 
 
 async def request(
-    scheduler: TaskScheduler, task_id: int
+    scheduler: TaskScheduler, task_id: int, *, public: bool = False
 ) -> Literal["marked", "terminal"]:
     closed: concurrent.futures.Future[None] = concurrent.futures.Future()
     # Atomic usability/registration; close takes each listener only once.
     unsubscribe = scheduler._session.subscribe_close(lambda: closed.set_result(None))
     try:
-        result, invocation = await _mark(scheduler, task_id)
+        if public:
+
+            async def change(tx: AsyncTx) -> tuple[str, _Invocation | None]:
+                return await public_mark(scheduler, tx, task_id)
+
+            decision: tuple[str, _Invocation | None] = await scheduler._session.acommit(
+                change
+            )
+            result, invocation = decision
+        else:
+            result, invocation = await _mark(scheduler, task_id)
         if invocation is not None:
             await _retirement(scheduler, invocation, closed)
         _healthy(scheduler)
@@ -333,6 +409,41 @@ def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
     )
 
 
+def _orphaned(row: Tree, reason: str) -> Tree:
+    from .scheduler import _state
+
+    return _state(
+        row, {"status": "terminal", "outcome": {"status": "orphaned", "reason": reason}}
+    )
+
+
+def _abort_definition(
+    scheduler: TaskScheduler,
+    tx: AsyncTx,
+    row: Tree,
+    ownership: _AsyncOwnedLive,
+    generation: DefinitionGeneration,
+) -> tuple[Task[Any, Any, Any], Tree] | None:
+    from .orphan_control import resolve_abort
+    from .scheduler import _ordinary
+
+    definition = generation.definitions.get(identity(row["kind"]))
+    if definition is None:
+        tx.set_task(_orphaned(row, "missing_task"))
+        return None
+    if definition.version == row["version"]:
+        return definition, row
+    if not _ordinary(row) or ownership.root_leaf(row["id"]):
+        # The internal standalone leaf mark still holds on subsequent registry
+        # drift. A public request resolves that leaf directly on the FIFO.
+        return None
+    resolved, reason = resolve_abort(scheduler, row)
+    if reason is not None:
+        tx.set_task(_orphaned(row, reason))
+        return None
+    return definition, resolved
+
+
 def candidate(
     scheduler: TaskScheduler,
     tx: AsyncTx,
@@ -340,6 +451,8 @@ def candidate(
     ownership: _AsyncOwnedLive | None,
     policy: RestartPolicy,
     generation: DefinitionGeneration,
+    *,
+    owner: _Invocation | None = None,
 ) -> tuple[Task[Any, Any, Any], Tree] | None:
     from .scheduler import _state
 
@@ -351,7 +464,7 @@ def candidate(
     ):
         return None
     with scheduler._guard:
-        admitted = not scheduler._owner._line_sealed and scheduler._enabled
+        admitted = scheduler._can_dispatch(owner)
     if not admitted:
         return None
     if policy.reached(row):
@@ -375,25 +488,7 @@ def candidate(
             )
         )
         return None
-    definition = generation.definitions.get(identity(row["kind"]))
-    if definition is None:
-        # A genuine earlier mark grants this decision, not a new request right.
-        # Keep normal Tx terminal retirement without reserving an invocation.
-        tx.set_task(
-            _state(
-                row,
-                {
-                    "status": "terminal",
-                    "outcome": {"status": "orphaned", "reason": "missing_task"},
-                },
-            )
-        )
-        return None
-    if definition.version != row["version"]:
-        # No reservation => no counter growth; this hold can be indefinite.
-        # Present drift still requires exact-version restoration, not migration.
-        return None
-    return definition, row
+    return _abort_definition(scheduler, tx, row, ownership, generation)
 
 
 def running(
@@ -463,7 +558,7 @@ async def _step(
             stopped = (
                 scheduler._owner._line_sealed
                 or invocation.ended
-                or scheduler._invocation is not invocation
+                or not scheduler._holds(invocation)
             )
         if stopped or row is None or row["state"]["status"] != "running":
             scheduler._end(invocation)

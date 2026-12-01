@@ -8,6 +8,7 @@ from .ownership_query import require_unmarked_root_leaf
 from .session import SessionClosedError, SessionFailed
 from .session_core import SyncTx
 from .task_values import identity
+from .tasks import migrate
 
 if TYPE_CHECKING:
     from .scheduler import TaskScheduler
@@ -34,50 +35,61 @@ def _admit(scheduler: TaskScheduler) -> None:
         raise RuntimeError("Task scheduler is busy")
 
 
+def _blocked(
+    scheduler: TaskScheduler, record: dict[str, Any]
+) -> OrphanEligibility | None:
+    """Classify the current registry binding on an occupied Session line."""
+    with scheduler._guard:
+        binding = scheduler._definition_generation.bindings.get(
+            identity(record["kind"])
+        )
+        failed = scheduler._migration_failures.get(record["id"])
+    if binding is None:
+        return "missing_task"
+    if binding.captured.version < record["version"]:
+        return "task_too_old"
+    if binding.captured.version > record["version"]:
+        if failed is binding:
+            return "migration_failed"
+        if binding.captured.migrate is None:
+            return "missing_migration"
+    return None
+
+
+def resolve_abort(
+    scheduler: TaskScheduler, record: dict[str, Any]
+) -> tuple[dict[str, Any], str | None]:
+    """Resolve an ordinary explicit target before staging its mark or receipt."""
+    reason = _blocked(scheduler, record)
+    if reason is not None:
+        return record, "migration_failed" if reason == "missing_migration" else reason
+    with scheduler._guard:
+        binding = scheduler._definition_generation.bindings[identity(record["kind"])]
+    if binding.captured.version == record["version"]:
+        return record, None
+    try:
+        migrated = migrate(binding.captured, record)
+    except Exception:  # noqa: BLE001 - malformed or throwing migration is blocked
+        return record, "migration_failed"
+    return migrated, None
+
+
 def _require_eligibility(
     scheduler: TaskScheduler,
-    task_id: int,
     record: dict[str, Any],
     eligibility: OrphanEligibility,
 ) -> None:
     from .scheduler import UnsupportedTaskExecution
 
-    observed_failure = False
-    missing_migration = False
-    with scheduler._guard:
-        generation = scheduler._definition_generation
-        if eligibility == "migration_failed":
-            binding = generation.bindings.get(identity(record["kind"]))
-            observed_failure = (
-                binding is not None
-                and binding.captured.version > record["version"]
-                and scheduler._migration_failures.get(task_id) is binding
-            )
-        elif eligibility == "missing_migration":
-            binding = generation.bindings.get(identity(record["kind"]))
-            missing_migration = (
-                binding is not None
-                and binding.captured.version > record["version"]
-                and binding.captured.migrate is None
-            )
-    definition = generation.definitions.get(identity(record["kind"]))
-    if eligibility == "missing_task":
-        if definition is not None:
-            raise UnsupportedTaskExecution("Task definition is present")
-    elif eligibility == "task_too_old" and (
-        definition is None or not definition.version < record["version"]
-    ):
-        raise UnsupportedTaskExecution(
-            "Task definition is not older than the stored task"
-        )
-    elif eligibility == "migration_failed" and not observed_failure:
-        raise UnsupportedTaskExecution(
-            "Task has no observed failed migration for its current definition"
-        )
-    elif eligibility == "missing_migration" and not missing_migration:
-        raise UnsupportedTaskExecution(
-            "Task has no strictly newer definition without a migration handler"
-        )
+    if _blocked(scheduler, record) == eligibility:
+        return
+    messages = {
+        "missing_task": "Task definition is present",
+        "task_too_old": "Task definition is not older than the stored task",
+        "migration_failed": "Task has no observed failed migration for its current definition",
+        "missing_migration": "Task has no strictly newer definition without a migration handler",
+    }
+    raise UnsupportedTaskExecution(messages[eligibility])
 
 
 def orphan(
@@ -100,7 +112,7 @@ def orphan(
         if record["state"]["status"] == "terminal":
             return "terminal"
         require_unmarked_root_leaf(tx, record)
-        _require_eligibility(scheduler, task_id, record, eligibility)
+        _require_eligibility(scheduler, record, eligibility)
         candidate = _state(
             record,
             {
