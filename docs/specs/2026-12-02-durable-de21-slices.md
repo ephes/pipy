@@ -12,7 +12,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE21a | `generation.py`, product admission: seed anchors (a request's own `system_messages`) are checked against the authorized tools like transcript anchors; the product refuses a template that would fail that check, and the product fixtures declare the tool they offer. | Implemented |
-| DE21b | `registry.py`, `agent.py`: extension registry (ordered install, replace in place, uninstall, snapshots, listeners), duplicate and reserved definitions, the `pi.agent` conversation document with `configure` and `add_tools`, host settings resolution and agent resolution (selected extensions, ordered tools and sections, wrappers, `tools`/`modelTools`, deferred tools, callers). | Planned |
+| DE21b | `registry.py`, `agent.py`: extension registry (ordered install, replace in place, uninstall, snapshots, listeners), duplicate and reserved definitions, the `pi.agent` conversation document with `configure` and `add_tools`, host settings resolution and agent resolution (selected extensions, ordered tools and sections, wrappers, `tools`/`modelTools`, deferred tools, callers). | Implemented |
 | DE21c | Generation and tool tasks read the agent: sections and tools resolved at the phase snapshot become `pi.system` entries in the prepare commit; the request offers exactly those tools; a model call resolves among the agent's offered tools at execute time and otherwise settles `tool_unavailable`. A prepared request keeps its model and cutoff. | Planned |
 
 ## DE21a acceptance
@@ -35,3 +35,48 @@ codec sample's anchor (which declares `read`) now declare their offered tool
 Hidden and undeclared names are skipped as for transcript anchors, so a seed
 that withholds a tool from its anchors through `hidden_tool_names` still
 passes.
+
+## DE21b acceptance
+
+`tests/durable/test_agent_registry.py` ports `harness-registry` and the
+resolution half of `harness-callers`. Registry: install, replace in place and
+uninstall by name with listeners and unchanged old snapshots; every invalid
+install (duplicate tool or section, bad or reserved section key, a built-in
+or already held task name) raises and publishes nothing; replacing the holder
+of a task name is valid; the built-in task names are always held. Settings:
+a progress interval given as `None` keeps its default, object fields merge,
+and a settings getter is read at every call. Resolution: default, listed and
+edited selections, uninstalled names coming back, same-name replacement then
+wrappers then filters, failing and renaming wrappers reported with their
+extension, section order with the instructions last and unwrapped, hooks in
+extension order, callers, `modelTools` narrowing that cannot re-enable a
+disabled tool, and deferred tools loading in load order.
+
+The `pi.agent` cases run over Memory, SQLite and a SQLite reopen:
+`configure` replaces, clears and keeps fields; each refused change (bad
+`maxTurns`, thinking level, edit part, list type, model or `cwd`) writes
+nothing; `add_tool_names` covers every stored form and offers the added tool;
+a task-owned conversation copies its owner's agent at creation. Without the
+new modules the test file does not import.
+
+Review round 1 added failing-first cases: a refused change caught inside
+the commit, or one with a `str` subclass, mapping or set, writes nothing and
+creates no document; `aconfigure` works in an async commit; names compare by
+UTF-16 identity (a surrogate pair removes its supplementary character);
+mutable tool registrations are refused at install and dropped when a wrapper
+returns one; deferred tools are classified by identity; one callback
+subscribes once. Round 2 added: routing values that are properties or
+missing, list-backed extension parts and inexact wrapper targets or hook task
+names are refused at install, and hooks match task names by UTF-16 identity.
+Round 3 added: routing values are captured when a snapshot is built (a
+later change of a computed `callers` does not change that snapshot's offer),
+a missing or inexact routing value is refused, a configured draft resolves
+like its snapshot (an empty `modelTools` list offers nothing), and
+`add_tool_names` takes any ordered sequence. These round-3 fixes were not
+reviewed again (review budget of three rounds).
+
+Native creates no forks through the Session today, so the `asOf` fork policy
+of `pi.agent` is set but exercised only by the document layer's own tests.
+Hooking `copy_owner_agent` into conversation creation and feeding the
+registry's tasks to the scheduler are left to DE21c and DE23.
+

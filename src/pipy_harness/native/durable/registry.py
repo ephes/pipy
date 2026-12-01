@@ -1,0 +1,299 @@
+"""Durable extension registry (DE21b, Pi 1.5.0 ``harness/registry.ts``).
+
+An application-owned registry holds installed extensions in order. Installing
+an extension whose name is installed replaces it at its position; otherwise
+it is appended. Uninstalling matches the name, whichever object is passed.
+Each change builds and validates the next immutable snapshot and then
+publishes it; an invalid change publishes nothing. Old snapshots stay as they
+were, so a reader keeps the snapshot it took for as long as it needs it.
+
+The built-in task names (``pi.generation``, ``pi.tool``, ``pi.compaction``)
+are reserved: an extension task may not take them, nor a name another
+extension's task holds. Tool names and section keys are unique within one
+extension, section keys match ``[a-z][a-z0-9_-]*`` and ``instructions`` is
+reserved for the agent's instructions. Names compare by UTF-16 identity, as
+Pi compares JavaScript strings. Tool registrations are immutable values
+(:func:`check_tool`), so a snapshot keeps what it offers. Feeding the registry's tasks to the
+scheduler is DE23; native publishes task definitions through
+``TaskScheduler.install_definition`` today.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Generic, Literal, Protocol, TypeVar
+
+from .prompt import PromptSection
+from .task_values import identity
+from .tasks import Task
+
+INSTRUCTIONS_KEY = "instructions"
+SECTION_KEY = re.compile(r"[a-z][a-z0-9_-]*\Z")
+BUILTIN_TASK_NAMES = ("pi.generation", "pi.tool", "pi.compaction")
+Caller = Literal["model", "tools"]
+
+
+class RegisteredTool(Protocol):
+    """What resolution reads of a tool (Pi ``ToolRegistration``)."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def callers(self) -> tuple[Caller, ...] | None: ...
+
+    @property
+    def deferred(self) -> bool: ...
+
+
+ToolT = TypeVar("ToolT", bound=RegisteredTool)
+
+
+@dataclass(frozen=True, slots=True)
+class WrapTool(Generic[ToolT]):
+    """Wrap the selected tool named ``tool`` (Pi ``wrapTool``)."""
+
+    tool: str
+    wrap: Callable[[ToolT], ToolT]
+
+
+@dataclass(frozen=True, slots=True)
+class WrapSection:
+    """Wrap the selected section keyed ``section`` (Pi ``wrapSection``)."""
+
+    section: str
+    wrap: Callable[[PromptSection], PromptSection]
+
+
+@dataclass(frozen=True, slots=True)
+class Hook:
+    """Handlers for one task's hooks (Pi ``hook``); composed by DE22."""
+
+    task: str
+    handlers: object
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class Extension(Generic[ToolT]):
+    """A named bundle of tools, sections, wrappers, tasks and hooks."""
+
+    name: str
+    tools: tuple[ToolT, ...] = ()
+    sections: tuple[PromptSection, ...] = ()
+    wraps: tuple[WrapTool[ToolT] | WrapSection, ...] = ()
+    tasks: tuple[Task[Any, Any, Any], ...] = ()
+    hooks: tuple[Hook, ...] = field(default=())
+
+
+@dataclass(frozen=True, slots=True)
+class Routing:
+    """A tool's routing values, read once when it is installed or wrapped."""
+
+    name: str
+    callers: tuple[Caller, ...] | None
+    deferred: bool
+
+
+_ABSENT = object()
+
+
+def check_tool(tool: object) -> Routing:
+    """Validate a tool registration and capture its routing values.
+
+    A registration is a frozen dataclass with ``name`` (exact string),
+    ``callers`` (``None`` or a tuple of the exact strings ``model`` and
+    ``tools``) and ``deferred`` (bool). Resolution uses the captured values,
+    so a snapshot keeps offering what it offered even if a registration's
+    attributes are computed or change later.
+    """
+
+    params = getattr(type(tool), "__dataclass_params__", None)
+    name, callers, deferred = (
+        getattr(tool, part, _ABSENT) for part in ("name", "callers", "deferred")
+    )
+    if (
+        params is None
+        or not params.frozen
+        or type(name) is not str
+        or type(deferred) is not bool
+        or callers is not None
+        and (
+            type(callers) is not tuple
+            or any(type(c) is not str or c not in ("model", "tools") for c in callers)
+        )
+    ):
+        raise TypeError(
+            "A tool registration is a frozen dataclass with name (str), "
+            "callers (None or a tuple of model/tools) and deferred (bool)"
+        )
+    owned = None if callers is None else tuple(str(c) for c in callers)
+    return Routing(str(name), owned, bool(deferred))  # type: ignore[arg-type]
+
+
+def _parts(extension: Extension[Any]) -> None:
+    """Tuples only, so a published snapshot cannot change through a list the
+    caller still holds; exact string wrapper targets and hook task names."""
+
+    for part in ("tools", "sections", "wraps", "tasks", "hooks"):
+        if type(getattr(extension, part)) is not tuple:
+            raise TypeError(f"Extension {part} must be a tuple")
+    for wrap in extension.wraps:
+        target = (
+            wrap.tool
+            if type(wrap) is WrapTool
+            else wrap.section
+            if type(wrap) is WrapSection
+            else None
+        )
+        if type(target) is not str or not callable(wrap.wrap):
+            raise TypeError("A wrapper is a WrapTool or WrapSection of an exact name")
+    for hook in extension.hooks:
+        if type(hook) is not Hook or type(hook.task) is not str:
+            raise TypeError("A hook is a Hook of an exact task name")
+
+
+def validate_extension(extension: Extension[Any]) -> None:
+    """Immutable tools with unique names and unique, valid, unreserved section
+    keys (names compare by UTF-16 identity)."""
+
+    if type(extension) is not Extension or type(extension.name) is not str:
+        raise TypeError("Install an Extension with an exact string name")
+    _parts(extension)
+    tools: set[bytes] = set()
+    for tool in extension.tools:
+        name = check_tool(tool).name
+        if identity(name) in tools:
+            raise ValueError(f"Extension {extension.name} has two tools named {name}")
+        tools.add(identity(name))
+    sections: set[str] = set()
+    for section in extension.sections:
+        key = section.key
+        if type(key) is not str or SECTION_KEY.match(key) is None:
+            raise TypeError(f"Section key {key!r} must match {SECTION_KEY.pattern}")
+        if key == INSTRUCTIONS_KEY:
+            raise ValueError(
+                f"Section key {key} is reserved for the agent's instructions"
+            )
+        if key in sections:
+            raise ValueError(
+                f"Extension {extension.name} has two sections with key {key}"
+            )
+        sections.add(key)
+
+
+class RegistrySnapshot(Generic[ToolT]):
+    """Immutable published registry state (Pi ``RegistrySnapshot``)."""
+
+    __slots__ = ("_by_name", "_extensions", "_routes", "_tasks")
+
+    def __init__(self, extensions: Sequence[Extension[ToolT]]) -> None:
+        tasks: dict[bytes, tuple[str, Task[Any, Any, Any] | None]] = {
+            identity(name): (name, None) for name in BUILTIN_TASK_NAMES
+        }
+        for extension in extensions:
+            for task in extension.tasks:
+                key = identity(task.name)
+                if key in tasks:
+                    raise ValueError(
+                        f"Task {task.name} of extension {extension.name} "
+                        "is already installed"
+                    )
+                tasks[key] = (task.name, task)
+        self._extensions = tuple(extensions)
+        self._by_name = MappingProxyType(
+            {identity(e.name): e for e in self._extensions}
+        )
+        self._tasks = MappingProxyType(tasks)
+        # The snapshot holds every tool, so their ids stay unique while it lives.
+        self._routes = MappingProxyType(
+            {id(tool): check_tool(tool) for e in self._extensions for tool in e.tools}
+        )
+
+    def routing(self, tool: ToolT) -> Routing:
+        """The routing values captured when ``tool`` was installed."""
+        return self._routes[id(tool)]
+
+    def installed(self) -> tuple[Extension[ToolT], ...]:
+        return self._extensions
+
+    def extension(self, name: str) -> Extension[ToolT] | None:
+        return self._by_name.get(identity(name))
+
+    def tools(self) -> tuple[tuple[Extension[ToolT], ToolT], ...]:
+        return tuple((e, tool) for e in self._extensions for tool in e.tools)
+
+    def sections(self) -> tuple[tuple[Extension[ToolT], PromptSection], ...]:
+        return tuple((e, item) for e in self._extensions for item in e.sections)
+
+    def task_names(self) -> tuple[str, ...]:
+        """Built-in names first, then extension tasks in install order."""
+        return tuple(name for name, _ in self._tasks.values())
+
+    def task(self, name: str) -> Task[Any, Any, Any] | None:
+        """An extension's task definition; built-in names hold no definition."""
+        found = self._tasks.get(identity(name))
+        return None if found is None else found[1]
+
+
+class Registry(Generic[ToolT]):
+    """Application-owned registry; snapshots are read without a lock."""
+
+    def __init__(self) -> None:
+        self._current: RegistrySnapshot[ToolT] = RegistrySnapshot(())
+        self._listeners: list[Callable[[], None]] = []
+        self._lock = threading.RLock()
+
+    def snapshot(self) -> RegistrySnapshot[ToolT]:
+        return self._current
+
+    def subscribe(self, listener: Callable[[], None]) -> Callable[[], None]:
+        """Call ``listener`` after each publication; returns the unsubscribe.
+
+        One registration per callback object, as Pi's listener set: a second
+        subscription of the same object adds nothing, and its unsubscribe
+        removes it.
+        """
+        with self._lock:
+            if all(each is not listener for each in self._listeners):
+                self._listeners.append(listener)
+
+        def unsubscribe() -> None:
+            with self._lock:
+                self._listeners[:] = [
+                    each for each in self._listeners if each is not listener
+                ]
+
+        return unsubscribe
+
+    def install(self, extension: Extension[ToolT]) -> None:
+        validate_extension(extension)
+        with self._lock:
+            current = self._current.installed()
+            keys = [identity(installed.name) for installed in current]
+            if identity(extension.name) in keys:
+                at = keys.index(identity(extension.name))
+                following = (*current[:at], extension, *current[at + 1 :])
+            else:
+                following = (*current, extension)
+            self._publish(following)
+
+    def uninstall(self, extension: Extension[ToolT] | str) -> None:
+        name = extension if type(extension) is str else extension.name  # type: ignore[union-attr]
+        if type(name) is not str:
+            raise TypeError("Uninstall an Extension or an exact string name")
+        key = identity(name)
+        with self._lock:
+            current = self._current.installed()
+            if all(identity(installed.name) != key for installed in current):
+                return
+            self._publish(tuple(e for e in current if identity(e.name) != key))
+
+    def _publish(self, extensions: tuple[Extension[ToolT], ...]) -> None:
+        # Built first: a task name collision raises before anything changes.
+        self._current = RegistrySnapshot(extensions)
+        for listener in tuple(self._listeners):
+            listener()

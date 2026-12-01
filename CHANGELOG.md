@@ -56,6 +56,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   Creating a durable product session refuses a request template whose system
   messages would fail that check (`UnsupportedDurableCapability`).
 
+- A durable extension registry and per-conversation agent configuration
+  (DE21b), as in Pi 1.5.0: ordered install, replacement and uninstall with
+  immutable snapshots; refused duplicate and reserved definitions; the
+  `pi.agent` document with `configure` and `addTools`; host settings
+  resolution; and agent resolution with selected extensions, wrappers,
+  enabled and model-offered tools, callers and deferred tools.
+  Generation does not read the agent yet. [Agent](docs/durable-agent.md)
+
 - Durable tasks can page their conversation's raw history with
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction
   and resets add their own entries but never hide or change earlier ones.
