@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "3b30e517cbb4fc039d955ca283eed34833e13459dd614b42d2ff08301bd8e6fe"
+    "headless": "4e086a2e7495e88edc5389efbd4da3269cb853bb3687332a2e0c78323e0375f6"
   },
   "closure": {
     "CHANGELOG.md": "f863fa0e20b5d5e0077ff7756b398838f1be1b60ea3820c9ba888541e30aee54",
@@ -203,7 +203,7 @@
     "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "8aa803e8f3ac57756b6038a563f09eb364793a6f505fa61d678108f70a0c979c",
-    "src/pipy_harness/native/durable/generation.py": "0d6b4602c2f784bac5d0459a7b01bd1f2867765df89ecbaf009e40f9c92671e0",
+    "src/pipy_harness/native/durable/generation.py": "265810d3be28c34e1d3d35c03bfd0359410bff618b2ad02f5bc4232310cfa0e4",
     "src/pipy_harness/native/durable/generation_tasks.py": "32c45659cd5c415a9845ba58303bca6d3b7d0aea7dc8a9480473316c2fb269dc",
     "src/pipy_harness/native/durable/generation_transport.py": "6dcd1be56784be456410c8afe0bac7d8bf319272e537a428d97c93b62b6b9396",
     "src/pipy_harness/native/durable/inspection.py": "1f760061b5335edd9c379988fd449a381ae7f471d9c12f021c45a6afeb453610",
@@ -695,7 +695,7 @@
     "src/pipy_harness/native/durable/scheduler_timers.py": "dc4bc4ddc26b89f20b8777f707e09323aa9ec9c9e9eed5c9ef8a4ef5a8abca26",
     "src/pipy_harness/native/durable/scheduler_wake.py": "928b372984a41609d7b4518f0e0a0d948f024063cf157830c49da1b885f91d21",
     "src/pipy_harness/native/session_writer_fence.py": "f9d85db0496c0e726d2a4e7fa0c5b5ca1bb985ab24565d9773d9892787abfb30",
-    "src/pipy_harness/native/durable/context.py": "d6b538785cb0d38cfc0688486b5b104721aa3b70c06adba5ff6d66cd72f1c1f6",
+    "src/pipy_harness/native/durable/context.py": "4925be393793f1d870875b17284f21fdd8e2db1083ae2e4037e0126d82e930b3",
     "src/pipy_harness/native/durable/prompt.py": "89a72154b2a53389f0a6252ef2be53909ddb0c235873a94a2c1e5604391f3c8e",
     "src/pipy_harness/native/durable/entry_reads.py": "0991a3ca1501f2eec37157ec6509f0831f94b1e8f22cae4eb027ced30030445d"
   },

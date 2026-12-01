@@ -10,6 +10,7 @@ fails before any provider call. Runs over Memory and SQLite.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from functools import partial
 from typing import Any, cast
 
@@ -24,17 +25,22 @@ from pipy_harness.native.agent import (
     ProductContent,
 )
 from pipy_harness.native.agent.messages import AgentStopReason, AgentSystemMessage
+from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.durable.canonical_codec import (
     decode_canonical,
     encode_canonical,
 )
 from pipy_harness.native.durable.context import MISSING_RESULT_TEXT
+from pipy_harness.native.durable.generation import _with_system
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery
+from pipy_harness.native.durable.tool_history import ORDER_DOC
+from pipy_harness.native.models import ProviderSystemMessage
 from pipy_harness.native.providers.transcript import resolve_request_transcript
+from pipy_harness.native.tools.base import ToolDefinition
 
 
 @pytest.fixture(name="rig", params=["memory", "sqlite"])
@@ -85,8 +91,19 @@ def _append(conversation: int, draft: dict[str, Any], tx: Any) -> Any:
     return tx.append_entry(conversation, draft)
 
 
-def run(session: Session, tmp_path: Any, drafts: list[Any]) -> tuple[Wire, dict]:
-    """Commit ``drafts`` (messages or raw entry drafts), then one generation."""
+def run(
+    session: Session,
+    tmp_path: Any,
+    drafts: list[Any],
+    *,
+    rounds: dict[str, list[str]] | None = None,
+    tools: tuple[str, ...] = (),
+) -> tuple[Wire, dict]:
+    """Commit ``drafts`` (messages or raw entry drafts), then one generation.
+
+    ``rounds`` writes the DE08 round index by entry names: an assistant and
+    its results in slot order.
+    """
 
     wire = Wire()
     task = definition(tmp_path, wire)
@@ -114,10 +131,18 @@ def run(session: Session, tmp_path: Any, drafts: list[Any]) -> tuple[Wire, dict]
         entry = session.commit(partial(_append, conversation, draft))
         if name is not None:
             ids[name] = entry.id
+    if rounds:
+
+        def index(tx: Any) -> None:
+            document = tx.doc(ORDER_DOC, conversation_id=conversation)
+            for parent, results in rounds.items():
+                document["rounds"][str(ids[parent])] = [ids[r] for r in results]
+
+        session.commit(index)
     task_id = session.commit(
         lambda tx: tx.create_task(
             task,
-            encode_canonical(seed(tmp_path)),
+            encode_canonical(seed(tmp_path, tools)),
             ownership={"kind": "conversation"},
             conversation_id=conversation,
         )
@@ -299,3 +324,72 @@ def test_malformed_transcripts_fail_before_the_provider(rig, tmp_path, transcrip
     assert state["status"] == "terminal"
     assert state["outcome"]["status"] in ("faulted", "failed")
     assert not any("data" in e for e in observed["entries"])
+
+
+def test_the_round_index_keeps_a_result_with_its_call(rig, tmp_path):
+    """DE08 places a round's results after its assistant, as committed."""
+
+    wire, observed = run(
+        rig,
+        tmp_path,
+        [
+            user("go"),
+            ("call", assistant("calling", (("x", "read"),))),
+            assistant("passive"),
+            ("result", result("x", "read", "real x")),
+        ],
+        rounds={"call": ["result"]},
+    )
+    assert [describe(m) for m in saved_request(observed).messages] == [
+        "user:go",
+        "assistant:calling",
+        "result:x:real x",
+        "assistant:passive",
+    ]
+    assert len(wire.calls) == 1
+
+
+def _declared(*names: str) -> AgentSystemMessage:
+    return AgentSystemMessage(
+        sections=(("preamble", "P"),),
+        tools_added=tuple(
+            tool_declaration(ToolDefinition(name, name, {"type": "object"}))
+            for name in names
+        ),
+    )
+
+
+def test_transcript_tools_must_equal_the_authorized_tools(rig, tmp_path):
+    wire, observed = run(
+        rig, tmp_path, [user("go"), _declared("read")], tools=("read",)
+    )
+    assert len(wire.calls) == 1
+    assert saved_request(observed).system_messages[0].message == _declared("read")
+
+
+@pytest.mark.parametrize(
+    ("declared", "authorized"),
+    [(("historical",), ("read",)), ((), ("read",)), (("read",), ())],
+)
+def test_unauthorized_or_missing_transcript_tools_fail_before_the_provider(
+    rig, tmp_path, declared, authorized
+):
+    wire, observed = run(
+        rig, tmp_path, [user("go"), _declared(*declared)], tools=authorized
+    )
+    assert wire.calls == []
+    assert observed["task"]["state"]["outcome"]["status"] == "faulted"
+
+
+def test_later_rounds_fall_back_to_the_original_seed_prompt(tmp_path):
+    initial = seed(tmp_path).request
+    stale = replace(
+        initial,
+        system_prompt="stale replay",
+        messages=(user("old"),),
+        system_messages=(ProviderSystemMessage(1, _declared()),),
+    )
+    history = (user("after reset"),)
+    fresh = _with_system(stale, history, (), initial)
+    assert fresh.system_prompt == initial.system_prompt == "system"
+    assert fresh.system_messages == initial.system_messages == ()

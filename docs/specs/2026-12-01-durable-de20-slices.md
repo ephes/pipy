@@ -64,8 +64,12 @@ the prompt. It reuses the ordinary cross-provider projection
 collapses, and the collapsed wire prompt. In the refusal cases, duplicate
 call IDs, a mismatched tool name, an undecodable model message or a head
 after its marker fault the task with no provider call and no answer.
-Without the change, ten of the fourteen cases fail. The existing generation,
-DE17 and product suites still pass.
+Without the change, ten of the first fourteen cases fail. Review follow-up
+cases add more checks. The round index keeps a completed call's real result
+when another assistant entry lands before it. Transcript tools must equal
+the authorized tools, else the task faults with no provider call. A later
+round without system messages falls back to the original seed prompt. The
+existing generation, DE17 and product suites still pass.
 
 ## DE20d acceptance
 

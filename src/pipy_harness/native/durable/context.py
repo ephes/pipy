@@ -165,9 +165,17 @@ def _validate(
 
 
 def derive_context(
-    bounds: ContextBounds | None, entries: Sequence[EntryRecord]
+    bounds: ContextBounds | None,
+    entries: Sequence[EntryRecord],
+    sequence: Sequence[int] | None = None,
 ) -> ContextView:
-    """Derive the context view from the range's visible entries, oldest first."""
+    """Derive the context view from the range's visible entries, oldest first.
+
+    ``sequence``, when given, lists entry IDs in the order their messages
+    count, as the tool-round index places a round's results directly after
+    its assistant (DE08). The head marker still comes first; the remaining
+    active entries follow ``sequence``.
+    """
 
     if bounds is None:
         if entries:
@@ -189,6 +197,14 @@ def derive_context(
         position = next(i for i, tree in enumerate(trees) if tree["id"] == head["id"])
         indexes = [position] + [i for i, tree in enumerate(trees) if "head" not in tree]
         marker = entries[position]
+    if sequence is not None:
+        rank = {id: index for index, id in enumerate(sequence)}
+        if any(tree["id"] not in rank for tree in trees):
+            raise ContextError("Entry sequence misses a range entry")
+        start = 0 if head is None else 1
+        indexes = indexes[:start] + sorted(
+            indexes[start:], key=lambda i: rank[trees[i]["id"]]
+        )
     active = tuple(entries[i] for i in indexes)
     active_trees = [trees[i] for i in indexes]
     contributions = tuple(

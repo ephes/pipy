@@ -54,7 +54,9 @@ from pipy_harness.native.agent.request import (
 from pipy_harness.native.agent.results import AgentCancellationReason
 from pipy_harness.native.agent.system_messages import (
     current_system_message,
+    current_tools,
     system_message_text,
+    tool_declaration,
 )
 from pipy_harness.native.agent.usage import (
     AgentProviderUsageSample,
@@ -233,7 +235,9 @@ def _initial(value: object) -> Tree:
 
 
 def _history(
-    entries: tuple[EntryRecord, ...], head: EntryRecord | None
+    entries: tuple[EntryRecord, ...],
+    head: EntryRecord | None,
+    sequence: list[int] | None = None,
 ) -> tuple[tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...], int]:
     """The request history derived from the committed context (DE20c).
 
@@ -257,7 +261,7 @@ def _history(
         if start is None or (type(start) is int and entry.id >= start)
     ]
     try:
-        view = derive_context(ContextBounds(head, cutoff), scanned)
+        view = derive_context(ContextBounds(head, cutoff), scanned, sequence)
     except ContextError:
         _fail()
     history: list[AgentMessage] = []
@@ -300,15 +304,29 @@ def _with_system(
     request: ProviderRequest,
     history: tuple[AgentMessage, ...],
     anchors: tuple[ProviderSystemMessage, ...],
+    initial: ProviderRequest,
 ) -> ProviderRequest:
-    """The transcript's system messages replace the seed's prompt state.
+    """Prompt state from this prepare's context, never from an earlier round.
 
-    Anchors index ``history``, so both are placed together.
+    With system messages in context, their replay is the prompt and they are
+    anchored in ``history``. Their tool declarations must equal the request's
+    authorized tools: a provider that loads tools from system messages must
+    not see a tool the snapshot does not authorize, nor miss one. Without
+    system messages, the task's original seed prompt state stands (a later
+    round's seed is the previous request, whose anchors may be stale).
     """
 
     if not anchors:
-        return request
-    replay = current_system_message(anchor.message for anchor in anchors)
+        return replace(
+            request,
+            system_prompt=initial.system_prompt,
+            system_messages=initial.system_messages,
+        )
+    messages = tuple(anchor.message for anchor in anchors)
+    authorized = tuple(tool_declaration(tool) for tool in request.available_tools)
+    if current_tools(messages) != authorized:
+        _fail()
+    replay = current_system_message(messages)
     assert replay is not None
     return replace(
         request,
@@ -625,9 +643,10 @@ class _Generation:
             seed = initial_seed if not next_value else _seed(next_value["seed"])
             order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
             entries = await tx.entries()
-            ordered_entries(entries, order)  # refuses a malformed round index
+            # The round index places each round's results after its assistant.
+            sequence = [entry.id for entry in ordered_entries(entries, order)]
             head = await tx._tx.latest_head_marker(tx._conversation_id)
-            history, anchors, cutoff = _history(entries, head)
+            history, anchors, cutoff = _history(entries, head, sequence)
             provider = await tx.doc(PROVIDER_DOC)
             if provider["sessionId"] is None:
                 provider["sessionId"] = uuid4().hex
@@ -642,7 +661,10 @@ class _Generation:
         seed, history, anchors, cutoff, session_id = chosen
         snapshot = snapshot_provider_request(
             _with_system(
-                replace(seed.request, session_id=session_id), history, anchors
+                replace(seed.request, session_id=session_id),
+                history,
+                anchors,
+                initial_seed.request,
             ),
             messages=history,
         )
