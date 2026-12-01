@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol, TypeVar
 
@@ -67,7 +67,8 @@ class DeferredProvider(Protocol):
     ) -> None: ...
 
 
-PartialSink = Callable[[str, str], Coroutine[Any, Any, None]]
+# Called on the provider thread with each text or thinking delta; never waits.
+PartialSink = Callable[[str, str], None]
 
 
 class _PrivateEvents:
@@ -79,11 +80,9 @@ class _PrivateEvents:
             event, (AssistantTextDelta, AssistantReasoningDelta)
         ):
             kind = "text" if isinstance(event, AssistantTextDelta) else "thinking"
-            # Backpressure includes durable adoption. A late delta goes through
-            # the same invocation fence as the final receipt.
-            asyncio.run_coroutine_threadsafe(
-                self.save(kind, event.delta.value), self.loop
-            ).result()
+            # The throttle commits on the phase loop (DE26); a late delta goes
+            # through the same invocation fence as the final receipt.
+            self.save(kind, event.delta.value)
 
 
 def _no_reissue() -> None:

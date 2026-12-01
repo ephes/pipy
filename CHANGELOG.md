@@ -69,6 +69,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   document, at a deadline (1 s by default), on unload or at close. A crash
   loses only the unstored window.
 
+- Durable generation commits streamed partials as deferred progress, at most
+  every 100 ms. After a crash only the stored partial becomes an aborted
+  entry. A stream that crashed before its first store leaves none and records
+  no usage.
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with

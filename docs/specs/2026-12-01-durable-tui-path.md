@@ -123,7 +123,9 @@ Product store batching, run/retry links and the opt-in TUI remain open.
 
 **Order 5, Session part landed.** The native Session holds deferred commits
 and stores them at the next reader, the deadline, unload and close; SQLite
-SIGKILL cuts lose only the unstored window. See
+SIGKILL cuts lose only the unstored window. Generation partials now stream
+as throttled deferred commits, tested on real generation. Tool output
+progress, U21 slot/attempt presentation and run links remain open. See
 [deferred progress commits](../durable-deferred-progress.md).
 
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·

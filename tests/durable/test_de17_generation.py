@@ -85,6 +85,22 @@ def owners(request, tmp_path, monkeypatch):
             session.close(timeout=5)
 
 
+def wait_held_partial(session, task_id, texts, timeout=5.0):
+    """Poll the Session's memory view of a task's partial until it shows ``texts``."""
+    import time
+
+    from pipy_harness.native.durable.generation import PARTIAL_DOC
+
+    deadline = time.monotonic() + timeout
+    while True:
+        found = session.snapshot(PARTIAL_DOC, task_id=task_id)
+        blocks = [] if found is None else found.value.thaw()["blocks"]
+        if [b["text"] for b in blocks] == texts:
+            return found
+        assert time.monotonic() < deadline, blocks
+        time.sleep(0.01)
+
+
 def cut(session, *, clean=False, release=None):
     if clean:
         session.request_close()
@@ -210,6 +226,11 @@ def test_cut_converts_streamed_partial_once(owners, tmp_path, monkeypatch, clean
     cid, _, tid = admit(session, task, seed(tmp_path))
     scheduler.resume()
     assert stream.entered.wait(5)
+    # DE26: partials commit deferred and throttled. Wait until memory shows
+    # them; a crash keeps only what was stored, so store them first.
+    wait_held_partial(session, tid, ["idea", "hello"])
+    if not clean:
+        session.unload_documents()
     cut(session, clean=clean, release=stream.release)
     session, scheduler = owners(task, clock)
     done, _ = completion(session, tid)

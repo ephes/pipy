@@ -9,6 +9,8 @@ projection DE09–12, retries DE17 and committed partial streaming DE26.
 from __future__ import annotations
 
 import asyncio
+import math
+import threading
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
@@ -120,6 +122,7 @@ from .recovery_catalog import HEADER, RecoveryCatalog
 from .restart_policy import cut_off_count
 from .scheduler import InvocationEnded, TaskContext, TaskRuntime, TaskSignal, TaskTx
 from .session import SessionClosedError
+from .session_core import DEFERRED
 from .tasks import Task, define_task
 
 Tree = dict[str, Any]
@@ -145,6 +148,8 @@ PARTIAL_DOC: Doc[Tree] = define_doc(
     "task",
     lambda: {"blocks": []},
     checkpoint_when=lambda _value, _ops, _info: False,
+    # Streamed progress: held in memory and stored later (DE26, bridge U20).
+    deferrable=True,
 )
 ROUND_DOC: Doc[Tree] = define_doc(
     "pi.generation.round",
@@ -650,6 +655,109 @@ async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
     document["blocks"] = []
 
 
+# Pi ``settings.progress.partialIntervalMs``.
+DEFAULT_PARTIAL_INTERVAL_MS = 100.0
+
+
+class _PartialThrottle:
+    """Pi 1.5 ``streamResponse``: deferred partial commits, throttled.
+
+    The provider thread appends what text and thinking grew by. At most every
+    ``interval`` ms, with one commit in flight, the phase loop commits the
+    appends since the last commit into ``PARTIAL_DOC``, deferred
+    (``DEFERRED``), so their cost follows the new text. ``stop()`` ends the
+    throttle and awaits the commit in flight, so no stale partial lands after
+    the outcome; appends not committed by then are dropped, as in Pi.
+    """
+
+    def __init__(
+        self,
+        runtime: TaskRuntime,
+        frame: CanonicalCheckpoint,
+        interval_ms: float,
+    ) -> None:
+        self._loop = asyncio.get_running_loop()
+        self._runtime = runtime
+        self._frame = frame
+        self._interval = interval_ms / 1000
+        self._lock = threading.Lock()
+        self._pending: list[list[str]] = []
+        self._timer: asyncio.TimerHandle | None = None
+        self._inflight: asyncio.Task[None] | None = None
+        self._stopped = False
+        self.error: BaseException | None = None
+
+    def observe(self, kind: str, delta: str) -> None:
+        """Provider thread: record a delta and wake the throttle; never waits."""
+        with self._lock:
+            if self._stopped:
+                return
+            if self._pending and self._pending[-1][0] == kind:
+                self._pending[-1][1] += delta
+            else:
+                self._pending.append([kind, delta])
+        try:
+            self._loop.call_soon_threadsafe(self._arm)
+        except RuntimeError:
+            pass  # the phase loop is gone; its close stores what is held
+
+    def _arm(self) -> None:
+        if self._stopped or self._timer is not None or self._inflight is not None:
+            return
+        self._timer = self._loop.call_later(self._interval, self._flush)
+
+    def _flush(self) -> None:
+        self._timer = None
+        with self._lock:
+            taken, self._pending = self._pending, []
+        if not taken or self._stopped:
+            return
+        task = self._loop.create_task(self._commit(taken))
+        self._inflight = task
+        task.add_done_callback(self._done)
+
+    async def _commit(self, taken: list[list[str]]) -> None:
+        frame = self._frame
+
+        async def append(tx: TaskTx, current: Tree) -> None:
+            _current(current, frame)
+            blocks = (await tx.doc(PARTIAL_DOC))["blocks"]
+            for kind, delta in taken:
+                if blocks and blocks[-1]["kind"] == kind:
+                    blocks[-1]["text"] += delta
+                else:
+                    blocks.append({"kind": kind, "text": delta})
+
+        try:
+            await self._runtime.commit(append, persistence=DEFERRED)
+        except BaseException:
+            with self._lock:
+                self._pending[:0] = taken
+            raise
+
+    def _done(self, task: asyncio.Task[None]) -> None:
+        self._inflight = None
+        if not task.cancelled() and task.exception() is not None:
+            self.error = self.error or task.exception()
+            self._stopped = True
+            return
+        with self._lock:
+            more = bool(self._pending)
+        if more:
+            self._arm()
+
+    async def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            self._pending = []
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+        inflight = self._inflight
+        if inflight is not None:
+            await asyncio.wait([inflight])
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class _Generation:
     spec: NativeModelSpec
@@ -670,6 +778,7 @@ class _Generation:
     queue_modes: tuple[str, str] = ("one-at-a-time", "one-at-a-time")
     # Pi HarnessSettings.afterFailedRun, read when a failed run ends.
     after_failed_run: str = "keep"
+    partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS
 
     async def _run_of(self, tx: TaskTx, current: Tree) -> bool:
         """Whether this product generation controls the conversation's latest run."""
@@ -956,19 +1065,17 @@ class _Generation:
         runtime: TaskRuntime,
         context: TaskContext,
     ) -> tuple[ProviderTurnOutcome, tuple[TextContent | ThinkingContent, ...]] | None:
-        async def save(kind: str, delta: str) -> None:
-            async def append(tx: TaskTx, current: Tree) -> None:
-                _current(current, frame)
-                blocks = (await tx.doc(PARTIAL_DOC))["blocks"]
-                if blocks and blocks[-1]["kind"] == kind:
-                    blocks[-1]["text"] += delta
-                else:
-                    blocks.append({"kind": kind, "text": delta})
-
-            await runtime.commit(append)
-
         if attempt.binding is None:
-            return await execute_provider(provider, outgoing, context, save)
+            throttle = _PartialThrottle(runtime, frame, self.partial_interval_ms)
+            try:
+                streamed = await execute_provider(
+                    provider, outgoing, context, throttle.observe
+                )
+            finally:
+                await throttle.stop()
+            if throttle.error is not None and not context.signal.cancelled:
+                raise throttle.error
+            return streamed
         remote = self._remote(attempt)
         try:
             response = (
@@ -1438,6 +1545,7 @@ def _capture_generation(
     identity: ClientIdentity | None = None,
     retry: GenerationRetry = DEFAULT_RETRY,
     deferred: DeferredProvider | None = None,
+    partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
 ) -> _Generation:
     """Fixed native construction; input is an encoded request snapshot seed.
 
@@ -1452,6 +1560,9 @@ def _capture_generation(
         type(retry) is not GenerationRetry
         or deferred is not None
         and (type(binding) is not str or not binding)
+        or type(partial_interval_ms) not in (int, float)
+        or not math.isfinite(partial_interval_ms)
+        or partial_interval_ms < 0
     ):
         _fail()
     driver = _Generation(
@@ -1468,6 +1579,7 @@ def _capture_generation(
         retry,
         deferred,
         binding,
+        partial_interval_ms=float(partial_interval_ms),
     )
     return driver
 
@@ -1520,8 +1632,12 @@ def define_generation(
     identity: ClientIdentity | None = None,
     retry: GenerationRetry = DEFAULT_RETRY,
     deferred: DeferredProvider | None = None,
+    partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
 ) -> Task[Any, Any, Any]:
-    """Capture ordinary native construction without a product catalog binding."""
+    """Capture ordinary native construction without a product catalog binding.
+
+    Streamed partials commit deferred at most every ``partial_interval_ms``.
+    """
     return _generation_definition(
         _capture_generation(
             spec,
@@ -1536,5 +1652,6 @@ def define_generation(
             identity=identity,
             retry=retry,
             deferred=deferred,
+            partial_interval_ms=partial_interval_ms,
         )
     )

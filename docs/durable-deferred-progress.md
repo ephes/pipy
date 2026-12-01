@@ -80,6 +80,30 @@ batch's Storage call off the event loop. A commit admitted while `aclose()`
 starts can still leave a hold that the close drain stores on the closing
 thread.
 
+## Generation partials
+
+Native generation streams its partial into the task document
+`pi.generation.partial`, which opts in with `deferrable=True`. The provider
+thread only records what text and thinking grew by; it never waits for a
+commit. The phase loop commits those appends at most every
+`partial_interval_ms` (default 100 ms, Pi `progress.partialIntervalMs`), with
+one commit in flight, as deferred commits. When the provider returns, the
+throttle stops and the dispatch awaits the commit in flight, so no stale
+partial lands after the outcome. Appends not committed by then are dropped,
+as in Pi; the answer, a failed attempt or the abort conversion replaces them.
+`define_generation(..., partial_interval_ms=...)` sets the interval.
+
+Every commit that consumes or clears the partial reads it in a writing
+commit, so it stores the held text with its own changes. This covers the
+receipt, a retry charge, an abort conversion and the start of the next
+attempt. Recovery after a crash converts only the stored partial into an
+aborted assistant entry and charges its usage once. A stream that crashed
+before its first store leaves no aborted entry and records no usage (U20).
+A clean close stores everything held, so the reopened run converts all of it.
+The partial changes no task record, so progress commits never reset the
+restart count. A partial shown from memory accepts no input and settles no
+tool; only the committed answer does.
+
 ## What a crash loses
 
 A crash loses what is held: Storage keeps the last stored state, and reopen
@@ -87,6 +111,19 @@ holds nothing. The loss is at most the window plus the line and I/O delay, and
 the held line of D1 can lengthen it. Only state whose loss is acceptable, such
 as streamed progress, may be deferred, and nothing durable may depend on it
 without reading it in a writing commit.
+
+## Not covered here
+
+- Tool output progress (`pi.tool.progress`) still commits immediately. Its
+  writer acknowledges persistence, and recovery classifies with what it
+  stored. Deferring it changes that contract, and the slot's deferred
+  `running` status (U21) needs the DE25 tool slots.
+- The attempt presentation and slot status in `pi.live` (U21) and run/retry
+  links need DE18d/DE19b–d.
+- Publication of held commits to watches and views is DE28. The opt-in TUI
+  is DE42. The ordinary TUI is unchanged.
+- Product settings do not expose `persistWithinMs` or `partialIntervalMs`
+  yet; the product uses the defaults.
 
 ## Evidence
 
@@ -97,3 +134,14 @@ the deadline and its timer, close, unload, retirement, bases and overflow,
 observer replicas and a failed Session. Three SQLite children send themselves
 SIGKILL: while a commit is held, and before and after the deadline store's
 `COMMIT`. Reopen shows the last stored text each time.
+
+`tests/durable/test_deferred_progress.py` runs real generation over a
+streaming provider fake on Memory and SQLite. It ports the generation part of
+Pi 1.5.0's `harness-deferred-progress.test.ts`. Partials show at once and are
+stored together at the deadline. A crash before the first store leaves
+nothing, and one after it converts only the stored text, once. A clean close
+stores everything, and a third-party reader stores the held partial. Deltas are
+throttled into few commits. Two SQLite children send themselves SIGKILL while
+the partial is held, and after it was stored with an unstored suffix.
+`tests/durable/test_stream_projection_vectors.py` keeps the reducer and
+projection vectors that need run links.

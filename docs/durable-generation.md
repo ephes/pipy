@@ -11,8 +11,9 @@ current defaults. Identity defaults are the explicit narrow exception described
 below: current host identity fills only omitted saved request fields at transport. Recovery from request uses that committed request; recovery
 from a response receipt performs only settlement. A request interrupted before
 its receipt may have been paid. Recovery charges the attempt against the retry
-budget before another dispatch. Committed stream deltas survive as an aborted
-assistant entry. [Attempt recovery and settings](durable-sleep-retry.md#native-provider-settings-and-recovery)
+budget before another dispatch. Stored stream deltas survive as an aborted
+assistant entry; partials commit deferred and throttled, so a crash loses the
+unstored window ([deferred progress](durable-deferred-progress.md)). [Attempt recovery and settings](durable-sleep-retry.md#native-provider-settings-and-recovery)
 
 Provider work runs outside the Session line. A durable-only executor retains its
 real provider threads; the phase finalizer joins actual wrapper and worker
@@ -46,7 +47,7 @@ The original DE07 admission token holds rounds without execution. Registering
 eligibility, tool intent/result/safety, captured-parent wait reconciliation on
 the Session line and fresh-request generation continuation. DE15 still
 owns general graph/wait/cycle/completing/background semantics. Retries and deferred
-handles use DE17, live partial publication follows in DE26, and product projection DE09–12.
+handles use DE17, deferred partial commits DE26, and product projection DE09–12.
 All original DE07/P15/P16/P17/P19 acceptance remains; all43 parity rows are OPEN.
 
 Required evidence includes real Memory/SQLite/reopen, process death and ack/fault

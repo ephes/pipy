@@ -41,7 +41,14 @@ from .restart_policy import RestartPolicy
 from .scheduler_timers import Disarm, ForegroundTimers, SetTimer
 from .scheduler_wake import Wake, project
 from .session import SessionClosedError, SessionFailed
-from .session_core import AsyncTx, CommitPublication, Session, SyncTx, _observer_tasks
+from .session_core import (
+    AsyncTx,
+    CommitPersistence,
+    CommitPublication,
+    Session,
+    SyncTx,
+    _observer_tasks,
+)
 from .storage import (
     ConversationQuery,
     Cursor,
@@ -555,16 +562,24 @@ class TaskRuntime:
         self,
         change: Callable[[TaskTx, Tree], object | Awaitable[object]],
         context: TaskContext | None = None,
+        *,
+        persistence: CommitPersistence | None = None,
     ) -> None:
+        """Commit on the task's line; ``persistence`` may defer progress (DE26).
+
+        An abort invocation's commits are always immediate.
+        """
         if self._invocation.execution.mode == "abort":
             from .ordinary_abort import commit
 
             await commit(self, change)
             return
-        await self._commit_run(change)
+        await self._commit_run(change, persistence)
 
     async def _commit_run(
-        self, change: Callable[[TaskTx, Tree], object | Awaitable[object]]
+        self,
+        change: Callable[[TaskTx, Tree], object | Awaitable[object]],
+        persistence: CommitPersistence | None = None,
     ) -> None:
         async def apply(tx: AsyncTx, current: Tree) -> None:
             tasks, conversations = await _tasks(tx), await _conversations(tx)
@@ -659,7 +674,9 @@ class TaskRuntime:
                 )
 
         ignored: object = await self._scheduler._gated(
-            self._invocation, cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply)
+            self._invocation,
+            cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply),
+            persistence=persistence,
         )
         del ignored
 
@@ -2185,6 +2202,8 @@ class TaskScheduler:
         self,
         invocation: _Invocation,
         change: Callable[[AsyncTx, Tree], T | Awaitable[T]],
+        *,
+        persistence: CommitPersistence | None = None,
     ) -> T:
         self._check(invocation)
 
@@ -2214,6 +2233,7 @@ class TaskScheduler:
             at_grant=lambda: self._check(invocation),
             conversation_id=invocation.conversation_id,
             task_id=invocation.task_id,
+            persistence=persistence,
         )
 
     async def _require_execution_authority(

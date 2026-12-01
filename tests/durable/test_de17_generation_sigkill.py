@@ -58,13 +58,24 @@ class Stream:
     def complete(self, request, **kwargs):
         effect("start")
         kwargs["stream_sink"]("committed delta")
+        # DE26: the partial is held, then stored at the deadline; die after.
+        assert stored.wait(10), "partial never stored"
         die()
 
 first = cut == "transport"
 store = open_sqlite_storage(str(root / "cuts.sqlite"), mode="create" if first else "open")
-session = Session(store)
+stored = threading.Event()
+original_store = Session._store_holds
+def store_holds(self):
+    held = bool(self._holds)
+    original_store(self)
+    if held and not self._holds:
+        stored.set()
+Session._store_holds = store_holds
+session = Session(store, persist_within_ms=0)
 remote = Remote() if phase == "poll" else None
-task = definition(root, Wire(), retry=GenerationRetry(True, 1, 100), deferred=remote)
+task = definition(root, Wire(), retry=GenerationRetry(True, 1, 100), deferred=remote,
+                  partial_interval_ms=0)
 if first:
     ids = admit(session, task, seed(root))
     (root / "ids").write_text(json.dumps(ids))
