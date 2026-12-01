@@ -827,7 +827,8 @@ visible from the task's conversation, including fork ancestry (Pi 1.5
 `TaskRuntime.entries`, bridge U48). `query` is `None` or a dict with
 `order` (`"ascending"` or `"descending"`, default descending), `minEntryId`
 and `maxEntryId`. Any other key, including `conversationId`, raises
-`TypeError`. `limit` must be an integer of at least 1 (`ValueError`) and
+`TypeError`. `limit` must be an integer from 1 to 2³¹ − 1 (`ValueError`;
+SQLite could not take a larger page size) and
 `cursor` a `Cursor` from an earlier read (`TypeError`). These checks run
 before the guarded Storage read, because a Storage error inside it fails
 the Session. The page's `next` cursor continues the scan. Reads run as

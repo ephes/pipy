@@ -497,3 +497,32 @@ def test_seed_anchors_must_fit_the_history(tmp_path):
     )
     kept = _with_system(initial, (user("a"), user("b")), (), initial)
     assert kept.system_messages == initial.system_messages
+
+
+def test_an_indexed_call_falls_back_to_a_corrected_window_result(rig, tmp_path):
+    wire, observed = run(
+        rig,
+        tmp_path,
+        [
+            user("go"),
+            ("call", assistant("calling", (("x", "read"),))),
+            ("stale", result("x", "read", "stale x")),
+            {"kind": "edit", "edits": [{"target": "stale", "action": "omit"}]},
+            result("x", "read", "corrected x"),
+        ],
+        rounds={"call": ["stale"]},
+    )
+    assert [describe(m) for m in saved_request(observed).messages] == [
+        "user:go",
+        "assistant:calling",
+        "result:x:corrected x",
+    ]
+    assert len(wire.calls) == 1
+
+
+def test_undeclared_tools_are_skipped_like_hidden_ones(tmp_path):
+    request = replace(
+        seed(tmp_path, ("read",)).request, undeclared_tool_names=("script",)
+    )
+    anchors = _anchored(_declared("read", "script"))
+    assert _with_system(request, (user("go"),), anchors, request).system_messages

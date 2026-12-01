@@ -305,13 +305,15 @@ def _authorized_tools(
 ) -> None:
     """System-message tools a provider may see must be the authorized ones.
 
-    Hidden names are filtered by every provider projection. Every other
+    Hidden and undeclared names are filtered by every provider projection.
+    Every other
     declaration in any anchor (Anthropic's native tool changes send removed
     ones too) must equal the authorized declaration of that name, and the
     final replay must offer exactly the authorized tools in order.
     """
 
-    hidden = set(request.hidden_tool_names)
+    # The names every provider projection filters out of declarations.
+    hidden = {*request.hidden_tool_names, *request.undeclared_tool_names}
     authorized = {
         tool.name: tool_declaration(tool)
         for tool in request.available_tools

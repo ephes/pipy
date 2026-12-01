@@ -73,7 +73,9 @@ adds more cases. An omitted indexed round's result goes to no earlier call
 that reuses its ID. A result replaced by a system message keeps that message
 in place. Hidden tools pass, while a removed unauthorized declaration fails.
 Seed anchors must fit the history. As before DE20, they are not checked
-against the authorized tools. The existing
+against the authorized tools. Round 3 adds two cases: an indexed call falls
+back per call to a corrected window result, and undeclared names are skipped
+like hidden ones. The existing
 generation, DE17 and product suites still pass.
 
 ## DE20d acceptance
@@ -99,6 +101,14 @@ kept ranges) has no native counterpart. It changes cost, not the view.
 - Generation does not yet render agent sections or write `pi.system`
   entries; that belongs with agent configuration (DE21).
 - No DE19b/c inbox behaviour is used or needed by these slices.
+- Owner question: seed anchors (a request's own `system_messages`) are still
+  sent unchecked against the authorized tools when the transcript has no
+  system messages, as before DE20. Anthropic's native tool changes can then
+  offer a tool that generation answers with `tool_unavailable`. The product
+  template seeds such a declaration today. Options: (a) check seed anchors
+  like transcript anchors and fix the product seeds; (b) collapse seed
+  anchors to the authorized catalog; (c) keep the current behaviour until DE21
+  writes `pi.system` entries. Recommendation: (a) with DE21.
 
 
 The pinned reference runner needs Node v26.13.0, which this host lacks. The

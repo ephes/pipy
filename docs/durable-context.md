@@ -102,8 +102,10 @@ index is validated and passed as `derive_context(..., rounds)`, a
 native-only argument (Pi has no such index). It decides only which
 assistant may claim an indexed result. An unedited indexed assistant takes
 its round's results wherever they were committed, so a completed call keeps
-its real result when another entry landed first. Every other assistant uses
-the window rule above but never claims an indexed result. A round whose
+its real result when another entry landed first. Per call, it falls back to
+the window when its indexed result no longer contributes one, for example a
+corrected result after an omitted stale one. Windows never claim an
+indexed result. A round whose
 assistant an edit omitted or replaced therefore gives its results to no
 other call. Entry and message positions stay as committed.
 System messages leave the history and become `ProviderSystemMessage`
@@ -128,8 +130,8 @@ Before any provider call, preparation refuses (the task faults with
   including ones that a later
   message removes, because Anthropic's native tool changes send those too;
 - a final replayed tool set that differs from the authorized tools in order.
-  Names the request hides are skipped, as every provider projection filters
-  them. So a provider that loads tools from system messages never sees an
+  Names the request hides or leaves undeclared are skipped, as every provider
+  projection filters them. So a provider that loads tools from system messages never sees an
   unauthorized tool or misses an authorized one;
 - an empty history.
 

@@ -338,10 +338,10 @@ def _order_rounds(
 
     ``parts`` are the contributed messages with their entry ID and whether
     that entry is unedited. An unedited indexed assistant takes its results
-    from its round's result entries, wherever they were committed. Every
-    other assistant uses the ordinary window rule but never claims an
-    indexed result, so a round whose assistant an edit removed or replaced
-    gives its results to no other call.
+    from its round's result entries, wherever they were committed, and per
+    call falls back to the ordinary window when its indexed result no longer
+    contributes one. Every window skips indexed results, so a round whose
+    assistant an edit removed or replaced gives its results to no other call.
     """
 
     owner = {result: parent for parent, ids in rounds.items() for result in ids}
@@ -358,10 +358,13 @@ def _order_rounds(
         ordered.append(message)
         if type(message) is not AgentAssistantMessage or not message.tool_calls:
             continue
+        window = _unindexed_window(parts, index + 1, owner)
+        # An indexed round's own results come first; a call whose indexed
+        # result no longer contributes one falls back to the window.
         results = (
-            indexed.get(origin, {})
+            {**window, **indexed.get(origin, {})}
             if unedited and origin in rounds
-            else _unindexed_window(parts, index + 1, owner)
+            else window
         )
         for call in message.tool_calls:
             found = results.get(call.provider_correlation_id)

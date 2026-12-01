@@ -26,7 +26,7 @@ def task_entry_query(
     """
 
     if type(limit) is not int or not 1 <= limit <= MAX_PAGE:
-        raise ValueError("Task entry reads take a page size of at least 1")
+        raise ValueError(f"Task entry reads take a page size from 1 to {MAX_PAGE}")
     if cursor is not None and type(cursor) is not Cursor:
         raise TypeError("Expected a cursor from an earlier task entry read")
 
