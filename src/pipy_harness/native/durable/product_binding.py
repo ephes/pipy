@@ -444,8 +444,8 @@ def settle_stranded_run(tx: SyncTx, storage: Storage, value: Tree) -> None:
     Such a store keeps the run active and its inputs placed after a terminal
     failed, faulted, aborted or orphaned generation. Opening it ends the run
     from the committed outcome, as the failure commit now does (without
-    afterFailedRun: the queue stays). Only a quiescent store without retry
-    edges qualifies.
+    afterFailedRun: the queue stays). Only a quiescent store qualifies whose
+    retry edges are all linked to other runs (DE19c).
     """
     latest = value.get("latest_generation")
     if latest is None:
@@ -458,12 +458,12 @@ def settle_stranded_run(tx: SyncTx, storage: Storage, value: Tree) -> None:
     row = next((r for r in rows if r["id"] == latest), None)
     if row is None or row["kind"] != GENERATION_NAME:
         return
-    # Only a retry of this run keeps it from being settled here (DE19c).
+    # Only a retry of this run keeps it from being settled here (DE19c). An
+    # edge still unlinked is linked (or refused) by the open's next commit,
+    # so nothing is settled before that.
     edges = retry_edges(storage, value, legacy=True)
-    if any(
-        (audit_run(storage, value, new_id) or value["initial_generation"]) == latest
-        for new_id in edges
-    ):
+    runs = [audit_run(storage, value, new_id) for new_id in edges]
+    if any(run_id is None or run_id == latest for run_id in runs):
         return
     ids = run["inputs"]
     if len(ids) != len(set(ids)) or not all(

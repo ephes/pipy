@@ -3,7 +3,7 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "0d2addba8f9aae95d12d795a161700ac5b98737188d1791351f9609a18c26d7c"
+    "tools": "0a9ade7188ad06dbeb5c034e2b181dbdc64a826e349ffb95556625b40d272d0e"
   },
   "closure": {
     "CHANGELOG.md": "c93a585626bc550e31ad40525552d47cdcd189a70c250d8d148d19c61579b8a4",
@@ -185,7 +185,7 @@
     "src/pipy_harness/native/durable/memory.py": "5c7c951e45b1d18ce6e8245d3c24a410329a2264f3d6782b6de7462ba1d06301",
     "src/pipy_harness/native/durable/ownership.py": "5ecc1933733ab36be36635d541262d821a91ff766dc7f6cf09ad7db4b7e00155",
     "src/pipy_harness/native/durable/product_acquisition.py": "de4821ca3c0c41dbad56a91174762efe8a1678462c198814e8c2cf7d12926e7d",
-    "src/pipy_harness/native/durable/product_binding.py": "4ae56a9e17dda5b06682ce1700ef74921c124f2c53b283863ebed2c4cdf2ad4a",
+    "src/pipy_harness/native/durable/product_binding.py": "d8a52a773d5d96feafc7f8e0ec61751d933e168b1a2cca9399ae73e95f8a2de7",
     "src/pipy_harness/native/durable/product_values.py": "51a490bc8cde0c4cff6f7363a4fa9f059202e72c7925fa7fee3df4a5a7b424bd",
     "src/pipy_harness/native/durable/product_wake.py": "3619c76e4c2bdcb8599e226cac3e319ad45ee3176707dd10c1b57b2b2b541258",
     "src/pipy_harness/native/durable/provider_checkpoint.py": "56cf33434219766cf09651929a8526ca0a6dc1b10729ce9a7ef9cc742b89fedb",
