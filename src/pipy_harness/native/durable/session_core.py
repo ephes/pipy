@@ -1587,8 +1587,7 @@ class Session:
             return False
         try:
             # Before adoption: a failing clock fails only this commit.
-            now = self._now()
-            deadline = now + within
+            deadline = self._now() + within
         except BaseException:
             core.discard()
             raise
@@ -1600,7 +1599,13 @@ class Session:
             # what no hold records; Storage would miss it.
             self._owner.fail(error)
             raise
-        self._arm_hold_timer(now)
+        try:
+            self._arm_hold_timer()
+        except BaseException as error:
+            # A process-control interrupt after adoption: the timer is armed,
+            # but the commit's outcome is not what its caller sees.
+            self._owner.fail(error)
+            raise
         return True
 
     def _record_holds(self, plans: tuple[Any, ...], deadline: float) -> None:
@@ -1641,10 +1646,13 @@ class Session:
                 self._cache.unpin(hold.key)
         self._arm_hold_timer()
 
-    def _arm_hold_timer(self, now: float | None = None) -> None:
+    def _arm_hold_timer(self) -> None:
         """Keep one timer for the earliest deadline; once fired it stays.
 
-        Never raises for the clock: an adopted hold must not fail its commit.
+        The clock is read after adoption, so an overdue hold stores as soon as
+        the line is free. A clock that raises arms the timer at once: an
+        ``Exception`` is reported, anything else re-raised after arming, so
+        no hold is ever left without a timer.
         """
         if self._owner._line_sealed:
             return  # Close stores what is held itself.
@@ -1652,17 +1660,24 @@ class Session:
         armed = self._hold_timer
         if armed is not None and (armed.fired or armed.at == at):
             return
-        self._hold_timer = None
-        if armed is not None:
-            self._disarm(armed)
-        if at == math.inf:
-            return
-        if now is None:
+        interrupted: BaseException | None = None
+        now = at
+        if at != math.inf:
             try:
                 now = self._now()
             except Exception as error:  # noqa: BLE001 - store as soon as possible
                 self._listener_error(error)
-                now = at
+            except BaseException as error:  # noqa: BLE001 - re-raised once armed
+                interrupted = error
+        self._hold_timer = None
+        if armed is not None:
+            self._disarm(armed)
+        if at != math.inf:
+            self._install_hold_timer(at, max(0.0, at - now))
+        if interrupted is not None:
+            raise interrupted
+
+    def _install_hold_timer(self, at: float, delay: float) -> None:
         timer = _HoldTimer(at)
 
         def due() -> None:
@@ -1672,7 +1687,7 @@ class Session:
             self._deadline_due(timer)
 
         # The job fences on identity; it runs on the line only after this.
-        timer.disarm = self._arm(due, max(0.0, at - now))
+        timer.disarm = self._arm(due, delay)
         self._hold_timer = timer
 
     def _disarm(self, timer: _HoldTimer) -> None:
@@ -2337,8 +2352,27 @@ def _close_off_loop(run: Callable[[], object]) -> bool:
         future = loop.run_in_executor(None, partial(_background_close, loop, run))
     except RuntimeError:  # the default executor is already shut down
         return False
-    future.add_done_callback(_retrieved)
+    future.add_done_callback(partial(_close_if_cancelled, loop, run))
     return True
+
+
+def _close_if_cancelled(
+    loop: asyncio.AbstractEventLoop,
+    run: Callable[[], object],
+    future: asyncio.Future[Any],
+) -> None:
+    """An executor shut down with ``cancel_futures`` cancels the queued close
+    (the drain, held stores included): run it on its own thread instead, so
+    close still finishes and no Storage call runs on the loop."""
+    if not future.cancelled():
+        future.exception()
+        return
+    threading.Thread(
+        target=_background_close,
+        args=(loop, run),
+        name="pipy-durable-close",
+        daemon=True,
+    ).start()
 
 
 def _background_close(

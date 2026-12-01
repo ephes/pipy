@@ -1052,7 +1052,7 @@ def test_a_cancelled_async_unload_keeps_the_line_through_its_store(kind, tmp_pat
         rig.close()
 
 
-def test_a_clock_read_once_per_deferred_commit(rig):
+def test_a_clock_failing_after_adoption_arms_the_timer_at_once(rig):
     calls = []
 
     def clock():
@@ -1064,7 +1064,74 @@ def test_a_clock_read_once_per_deferred_commit(rig):
     rig.session._now = clock
     rig.append("held")
     assert rig.session.failure is None
-    assert rig.armed() == [1000]
+    assert rig.armed() == [0]
+    rig.session._now = lambda: rig.clock
+    rig.fire()
+    assert rig.stored_value() == {"text": "held"}
+
+
+class Interrupt(BaseException):
+    pass
+
+
+def test_an_interrupting_clock_after_adoption_keeps_a_timer_and_fails(rig):
+    calls = []
+
+    def clock():
+        calls.append(None)
+        if len(calls) > 1:
+            raise Interrupt()
+        return rig.clock
+
+    rig.session._now = clock
+    with pytest.raises(Interrupt):
+        rig.append("held")
+    # The timer was armed before the interrupt propagated; the failed
+    # Session then cleared it at close.
+    assert [t.delay for t in rig.timers] == [0]
+    assert type(rig.session.failure) is Interrupt
+
+
+def test_an_overdue_hold_arms_its_timer_due(rig):
+    reads = iter([1000.0, 1100.0])
+    rig.session._now = lambda: next(reads)
+    rig.append("held", within(50))
+    assert rig.armed() == [0]
+
+
+def test_a_close_drain_cancelled_by_executor_shutdown_still_runs(kind, tmp_path):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    rig = Rig(kind, tmp_path)
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        executor = ThreadPoolExecutor(1)
+        loop.set_default_executor(executor)
+
+        async def change(tx):
+            (await tx.doc(TEXT, conversation_id=rig.cid))["text"] += "held"
+
+        await rig.session.acommit(change, persistence=DEFERRED)
+        busy = threading.Event()
+        occupied = loop.run_in_executor(None, busy.wait, 10)
+        closing = asyncio.ensure_future(rig.session.aclose())
+        await asyncio.sleep(0.05)
+        executor.shutdown(wait=False, cancel_futures=True)
+        busy.set()
+        await occupied
+        await asyncio.wait_for(closing, 10)
+
+    asyncio.run(run())
+    assert rig.session.end is not None and rig.session.end.kind == "closed"
+    reopened = rig.reopened()
+    try:
+        tree = reopened.document(DocumentId(rig.record_id)).to_tree()
+        assert tree["value"] == {"text": "held"}
+    finally:
+        if rig.kind != "memory":
+            reopened.close()
 
 
 def test_the_close_drain_stores_a_late_hold_off_the_loop(kind, tmp_path):

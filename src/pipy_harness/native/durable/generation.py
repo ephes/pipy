@@ -637,14 +637,15 @@ async def _append_attempt(
 
 def partial_blocks(blocks: list[Tree]) -> list[tuple[str, str]]:
     """A stored or held partial's content blocks: adjacent ones of a kind joined."""
-    joined: list[tuple[str, str]] = []
+    runs: list[tuple[str, list[str]]] = []
     for block in blocks:
         kind, text = block["kind"], block["text"]
-        if joined and joined[-1][0] == kind:
-            joined[-1] = (kind, joined[-1][1] + text)
+        if runs and runs[-1][0] == kind:
+            runs[-1][1].append(text)
         else:
-            joined.append((kind, text))
-    return joined
+            runs.append((kind, [text]))
+    # Each run is joined once, so a long run converts in linear time.
+    return [(kind, "".join(texts)) for kind, texts in runs]
 
 
 async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:

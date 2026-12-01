@@ -79,8 +79,11 @@ would store it on time. `aunload_documents()` makes the held batch's Storage
 call off the event loop and keeps the line through storage and settlement,
 even when its caller is cancelled; publication runs on the loop. When the
 close drain finds held changes on an event-loop thread, it runs with the
-backend close as owned executor work, as a scheduler's close already does.
-The clock is read once per deferred commit, before adoption.
+backend close as owned executor work, as a scheduler's close already does;
+should an executor shutdown cancel that queued work, it runs on its own
+thread. A deferred commit reads the clock for its deadline before adoption
+and again to arm the timer, so an overdue hold stores as soon as the line is
+free. A clock that raises while arming arms the timer at once.
 
 ## Generation partials
 
@@ -100,7 +103,11 @@ it to the host, and native has no host report surface for it yet.
 A commit's cost follows the new text, not the partial's length (U58): new
 text starts another block once the last one holds 4,096 characters, since
 appending re-reads that block. Conversion and readers join adjacent blocks of
-one kind (`partial_blocks`).
+one kind (`partial_blocks`), each run once. Open: every commit still prepares
+and replays through the generic draft Tracker, whose cost grows with the
+whole document, so the per-commit cost is bounded only by the block cap and
+the number of blocks. Making Tracker preparation proportional to the change is
+a Tracker-wide task, not part of this slice.
 
 Every commit that consumes or clears the partial reads it in a writing
 commit, so it stores the held text with its own changes. This covers the

@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "f45ec05f905613449eff3d70101e674231fbecbcce2f60ee8cb1123fcfe7c354"
+    "restart_policy_live": "6f6fd98834c5c636e1e6bb4d21892d4943f98ec3972c1ab0a1a1d0ad98105a21"
   },
   "closure": {
     "CHANGELOG.md": "fb28035722b101d94c65761015b9a34a13171bba94521afb38075877a9efe88f",
@@ -230,7 +230,7 @@
     "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "8aa803e8f3ac57756b6038a563f09eb364793a6f505fa61d678108f70a0c979c",
-    "src/pipy_harness/native/durable/generation.py": "1bc22094d67902c617359e0ef99ee25593134c3c517f3a9c71e132a2cd4c72d6",
+    "src/pipy_harness/native/durable/generation.py": "412bd479aa4c34c6078e18d9204f6d73eea4ed500f37a2aac451d9f437b14e65",
     "src/pipy_harness/native/durable/generation_tasks.py": "32c45659cd5c415a9845ba58303bca6d3b7d0aea7dc8a9480473316c2fb269dc",
     "src/pipy_harness/native/durable/generation_transport.py": "aadbe713ff20c3ab2ea4d54242e8df9484d1289e5431f6e35194f6a417079828",
     "src/pipy_harness/native/durable/inspection.py": "1f760061b5335edd9c379988fd449a381ae7f471d9c12f021c45a6afeb453610",
@@ -255,7 +255,7 @@
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
     "src/pipy_harness/native/durable/scheduler.py": "b0e7b1ad85b1a208a180d4190e6f13dc9732871c6252aa12b7ffc68dde52c3b3",
     "src/pipy_harness/native/durable/session.py": "de5b907e5537d26062f3cf8913861addd95b8a9e87d2eb3daa65e14aa81221e9",
-    "src/pipy_harness/native/durable/session_core.py": "6cc1f45905dc67ab766670bdfa62b30e91fa891f4bbadf8fc1440538ada6f24a",
+    "src/pipy_harness/native/durable/session_core.py": "52ba9f05943737fe156af58132152515ee19470d16c306b67b6a6271fed09f49",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
