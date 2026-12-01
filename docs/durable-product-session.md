@@ -94,6 +94,16 @@ usage, terminal generation and every placed input's `done` receipt commit togeth
 Opening an older DE18a keyed store adopts its validated initial tuple in one commit.
 Ambiguous history refuses adoption. Older unkeyed stores retain their single input.
 
+This store upgrade is one-way. Every admission, keyed or not, now writes
+`latest_generation` into the product header and a `pipy.run` document. Opening a
+DE18a keyed store rewrites its header: the adoption replaces `initial_request_id`
+with `latest_generation`. Earlier pipy versions refuse a header with an unknown
+key, so they cannot open a store that this version has admitted to or adopted.
+As before, once a keyed input has committed, reopening that store requires a
+version that recognizes the request key; DE18a stores that this version has not
+yet opened still need at least DE18a. Keep a copy of a store before opening it
+with this version if an older pipy must still read it.
+
 DE19a exercises the inbox privately on the Session line. It stores queued inputs
 and writes in submission ID order. A busy display-only write lands immediately
 unless queued behind a reset. Withdrawing a queued item removes its position and

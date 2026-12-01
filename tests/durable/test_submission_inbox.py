@@ -193,7 +193,7 @@ def test_sqlite_writer_death_at_inbox_commit(tmp_path, cut, action):
 
     path = tmp_path / "session.sqlite"
     program = """
-import asyncio, os, signal, sys
+import asyncio, os, signal, sys, threading
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from generation_support import Wire
@@ -210,6 +210,9 @@ async def run():
     def stop(db):
         assert not wire.calls
         os.kill(os.getpid(), signal.SIGKILL)
+        # Remain inside the hook until the kernel delivers the process signal.
+        threading.Event().wait(10)
+        raise AssertionError("SIGKILL was not delivered")
     setattr(sqlite, "_" + sys.argv[3] + "_commit", stop)
     if sys.argv[4] == "withdraw":
         await withdraw(product, sid)

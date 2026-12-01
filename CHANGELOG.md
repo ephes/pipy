@@ -759,6 +759,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   full-suite runs took 466 / 429 s, down from 558 / 478 s.
   [Sandbox results and gate status](docs/specs/2026-11-30-test-speed.md).
 
+- Durable product stores now upgrade one way. Every admission, keyed or not,
+  writes the latest generation and a run document. Opening a store whose first
+  input carried a request key under the earlier single-input format rewrites
+  its header. Older pipy versions refuse such stores, so copy a store first if
+  an older version must still read it.
+  See [durable product sessions](docs/durable-product-session.md).
+
 - The durable completed projection reports `ended` on healthy Session close
   (formerly `session_closed`), `failed` on observed Session failure, and
   `aborted` when acquisition is cancelled.
