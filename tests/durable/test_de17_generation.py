@@ -89,13 +89,13 @@ def wait_held_partial(session, task_id, texts, timeout=5.0):
     """Poll the Session's memory view of a task's partial until it shows ``texts``."""
     import time
 
-    from pipy_harness.native.durable.generation import PARTIAL_DOC
+    from pipy_harness.native.durable.generation import PARTIAL_DOC, partial_blocks
 
     deadline = time.monotonic() + timeout
     while True:
         found = session.snapshot(PARTIAL_DOC, task_id=task_id)
         blocks = [] if found is None else found.value.thaw()["blocks"]
-        if [b["text"] for b in blocks] == texts:
+        if [text for _, text in partial_blocks(blocks)] == texts:
             return found
         assert time.monotonic() < deadline, blocks
         time.sleep(0.01)

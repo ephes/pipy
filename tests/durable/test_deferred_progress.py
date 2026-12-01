@@ -86,6 +86,11 @@ class Owners:
         return disarm
 
     def fire(self):
+        # The cache shows a hold before its commit arms the deadline.
+        deadline = time.monotonic() + 10
+        while not any(not record[2] for record in self.timers):
+            assert time.monotonic() < deadline, "no deadline armed"
+            time.sleep(0.01)
         for record in list(self.timers):
             if not record[2]:
                 record[2] = True
@@ -143,7 +148,8 @@ def stored_partial(session, tid):
     found = session.snapshot(PARTIAL_DOC, task_id=tid)
     assert found is not None
     tree = session._owner.storage.document(DocumentId(found.record.id))
-    return [b["text"] for b in tree.to_tree()["value"]["blocks"]]
+    blocks = tree.to_tree()["value"]["blocks"]
+    return [text for _, text in generation.partial_blocks(blocks)]
 
 
 def settlements(session, cid):
@@ -331,6 +337,10 @@ class Stream:
         kwargs["stream_sink"]("stored")
         held(["stored"])
         if cut == "stored":
+            deadline = time.monotonic() + 10
+            while not timers:  # the cache shows a hold before its timer is armed
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
             timers[0]()
         kwargs["stream_sink"](" lost")
         held(["stored lost"])
@@ -402,3 +412,56 @@ def test_sigkill_loses_only_the_unstored_partial(tmp_path, cut_at):
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
+
+
+def test_a_failed_progress_commit_does_not_fail_the_attempt(
+    owners, tmp_path, monkeypatch
+):
+    async def broken(self, taken):
+        raise RuntimeError("progress commit failed")
+
+    monkeypatch.setattr(generation._PartialThrottle, "_commit", broken)
+    stream, task, session, cid, tid = start(owners, tmp_path, monkeypatch, SCRIPT)
+    done, _ = completion(session, tid)
+    for index in range(4):
+        stream.emit(index)
+    stream.finish.set()
+    assert done.wait(10)
+    outcome = session.commit(lambda tx: tx.task(tid)).to_tree()["state"]["outcome"]
+    assert outcome["status"] == "completed"
+    assert len(settlements(session, cid)) == 1
+    assert session.failure is None
+
+
+def test_long_partials_grow_by_bounded_blocks_and_convert_whole(
+    owners, tmp_path, monkeypatch
+):
+    chunk = "x" * 3000
+    script = [("text", chunk)] * 4
+    stream, task, session, cid, tid = start(owners, tmp_path, monkeypatch, script)
+    for index in range(4):
+        stream.emit(index)
+        wait_held_partial(session, tid, [chunk * (index + 1)])
+    blocks = session.snapshot(PARTIAL_DOC, task_id=tid).value.thaw()["blocks"]
+    assert len(blocks) > 1
+    assert all(len(b["text"]) < generation.PARTIAL_BLOCK_CHARS + 3000 for b in blocks)
+    cut(session, clean=True, release=stream)
+    session, done = resume(owners, task, tid)
+    assert done.wait(10)
+    [partial] = aborted_entries(session, cid)
+    assert partial.content.value == chunk * 4
+
+
+def test_partial_blocks_join_adjacent_blocks_of_a_kind():
+    blocks = [
+        {"kind": "thinking", "text": "a"},
+        {"kind": "thinking", "text": "b"},
+        {"kind": "text", "text": "c"},
+        {"kind": "text", "text": "d"},
+        {"kind": "thinking", "text": "e"},
+    ]
+    assert generation.partial_blocks(blocks) == [
+        ("thinking", "ab"),
+        ("text", "cd"),
+        ("thinking", "e"),
+    ]

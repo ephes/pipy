@@ -93,7 +93,14 @@ one commit in flight, as deferred commits. When the provider returns, the
 throttle stops and the dispatch awaits the commit in flight, so no stale
 partial lands after the outcome. Appends not committed by then are dropped,
 as in Pi; the answer, a failed attempt or the abort conversion replaces them.
-`define_generation(..., partial_interval_ms=...)` sets the interval.
+`define_generation(..., partial_interval_ms=...)` sets the interval. A failed
+progress commit stops the throttle and does not fail the attempt; Pi reports
+it to the host, and native has no host report surface for it yet.
+
+A commit's cost follows the new text, not the partial's length (U58): new
+text starts another block once the last one holds 4,096 characters, since
+appending re-reads that block. Conversion and readers join adjacent blocks of
+one kind (`partial_blocks`).
 
 Every commit that consumes or clears the partial reads it in a writing
 commit, so it stores the held text with its own changes. This covers the

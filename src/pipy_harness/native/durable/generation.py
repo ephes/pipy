@@ -635,6 +635,18 @@ async def _append_attempt(
     )
 
 
+def partial_blocks(blocks: list[Tree]) -> list[tuple[str, str]]:
+    """A stored or held partial's content blocks: adjacent ones of a kind joined."""
+    joined: list[tuple[str, str]] = []
+    for block in blocks:
+        kind, text = block["kind"], block["text"]
+        if joined and joined[-1][0] == kind:
+            joined[-1] = (kind, joined[-1][1] + text)
+        else:
+            joined.append((kind, text))
+    return joined
+
+
 async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
     document = await tx.doc(PARTIAL_DOC)
     blocks = document["blocks"].snapshot().thaw()
@@ -644,8 +656,8 @@ async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
         cancellation_reason=AgentCancellationReason.PROVIDER_CANCELLED
     )
     streamed = tuple(
-        TextContent(b["text"]) if b["kind"] == "text" else ThinkingContent(b["text"])
-        for b in blocks
+        TextContent(text) if kind == "text" else ThinkingContent(text)
+        for kind, text in partial_blocks(blocks)
     )
     snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
     assistant = _assistant(outcome, snapshot, None, streamed)
@@ -655,6 +667,8 @@ async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
     document["blocks"] = []
 
 
+# A partial block's size past which new text starts another block.
+PARTIAL_BLOCK_CHARS = 4096
 # Pi ``settings.progress.partialIntervalMs``.
 DEFAULT_PARTIAL_INTERVAL_MS = 100.0
 
@@ -667,7 +681,8 @@ class _PartialThrottle:
     appends since the last commit into ``PARTIAL_DOC``, deferred
     (``DEFERRED``), so their cost follows the new text. ``stop()`` ends the
     throttle and awaits the commit in flight, so no stale partial lands after
-    the outcome; appends not committed by then are dropped, as in Pi.
+    the outcome; appends not committed by then are dropped, as in Pi. A
+    failed commit stops the throttle without failing the attempt.
     """
 
     def __init__(
@@ -723,8 +738,16 @@ class _PartialThrottle:
             _current(current, frame)
             blocks = (await tx.doc(PARTIAL_DOC))["blocks"]
             for kind, delta in taken:
-                if blocks and blocks[-1]["kind"] == kind:
-                    blocks[-1]["text"] += delta
+                # Appending re-reads the last block's text: cap it, so a
+                # commit's cost follows the new text (U58). Conversion joins
+                # adjacent blocks of one kind.
+                last = blocks[-1] if blocks else None
+                if (
+                    last is not None
+                    and last["kind"] == kind
+                    and len(last["text"]) < PARTIAL_BLOCK_CHARS
+                ):
+                    last["text"] += delta
                 else:
                     blocks.append({"kind": kind, "text": delta})
 
@@ -1073,8 +1096,8 @@ class _Generation:
                 )
             finally:
                 await throttle.stop()
-            if throttle.error is not None and not context.signal.cancelled:
-                raise throttle.error
+            # As in Pi, a failed progress commit does not fail the attempt: the
+            # outcome settles through the usual invocation and Session checks.
             return streamed
         remote = self._remote(attempt)
         try:
