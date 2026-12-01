@@ -237,7 +237,7 @@ def _initial(value: object) -> Tree:
 def _history(
     entries: tuple[EntryRecord, ...],
     head: EntryRecord | None,
-    sequence: list[int] | None = None,
+    rounds: dict[int, list[int]] | None = None,
 ) -> tuple[tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...], int]:
     """The request history derived from the committed context (DE20c).
 
@@ -261,7 +261,7 @@ def _history(
         if start is None or (type(start) is int and entry.id >= start)
     ]
     try:
-        view = derive_context(ContextBounds(head, cutoff), scanned, sequence)
+        view = derive_context(ContextBounds(head, cutoff), scanned, rounds)
     except ContextError:
         _fail()
     history: list[AgentMessage] = []
@@ -300,6 +300,33 @@ def _correlations(history: list[AgentMessage]) -> None:
                 _fail()
 
 
+def _authorized_tools(
+    request: ProviderRequest, anchors: tuple[ProviderSystemMessage, ...]
+) -> None:
+    """System-message tools a provider may see must be the authorized ones.
+
+    Hidden names are filtered by every provider projection. Every other
+    declaration in any anchor (Anthropic's native tool changes send removed
+    ones too) must equal the authorized declaration of that name, and the
+    final replay must offer exactly the authorized tools in order.
+    """
+
+    hidden = set(request.hidden_tool_names)
+    authorized = {
+        tool.name: tool_declaration(tool)
+        for tool in request.available_tools
+        if tool.name not in hidden
+    }
+    messages = tuple(anchor.message for anchor in anchors)
+    for message in messages:
+        for tool in message.tools_added:
+            if tool.name not in hidden and authorized.get(tool.name) != tool:
+                _fail()
+    final = tuple(tool for tool in current_tools(messages) if tool.name not in hidden)
+    if final != tuple(authorized.values()):
+        _fail()
+
+
 def _with_system(
     request: ProviderRequest,
     history: tuple[AgentMessage, ...],
@@ -308,31 +335,25 @@ def _with_system(
 ) -> ProviderRequest:
     """Prompt state from this prepare's context, never from an earlier round.
 
-    With system messages in context, their replay is the prompt and they are
-    anchored in ``history``. Their tool declarations must equal the request's
-    authorized tools: a provider that loads tools from system messages must
-    not see a tool the snapshot does not authorize, nor miss one. Without
-    system messages, the task's original seed prompt state stands (a later
-    round's seed is the previous request, whose anchors may be stale).
+    With system messages in context, their replay is the prompt, they are
+    anchored in ``history`` and their tools must be authorized
+    (:func:`_authorized_tools`). Without them, the task's original seed
+    prompt state stands as before DE20 (a later round's seed is the previous
+    request, whose anchors came from an earlier context); its anchors must
+    still fit ``history``.
     """
 
-    if not anchors:
-        return replace(
-            request,
-            system_prompt=initial.system_prompt,
-            system_messages=initial.system_messages,
-        )
-    messages = tuple(anchor.message for anchor in anchors)
-    authorized = tuple(tool_declaration(tool) for tool in request.available_tools)
-    if current_tools(messages) != authorized:
+    if anchors:
+        _authorized_tools(request, anchors)
+        replay = current_system_message(anchor.message for anchor in anchors)
+        assert replay is not None
+        prompt = system_message_text(replay)
+    else:
+        prompt, anchors = initial.system_prompt, initial.system_messages
+    if any(anchor.position > len(history) for anchor in anchors):
         _fail()
-    replay = current_system_message(messages)
-    assert replay is not None
     return replace(
-        request,
-        system_prompt=system_message_text(replay),
-        messages=history,
-        system_messages=anchors,
+        request, system_prompt=prompt, messages=history, system_messages=anchors
     )
 
 
@@ -643,10 +664,10 @@ class _Generation:
             seed = initial_seed if not next_value else _seed(next_value["seed"])
             order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
             entries = await tx.entries()
-            # The round index places each round's results after its assistant.
-            sequence = [entry.id for entry in ordered_entries(entries, order)]
+            ordered_entries(entries, order)  # refuses a malformed round index
+            rounds = {int(key): ids for key, ids in order["rounds"].items()}
             head = await tx._tx.latest_head_marker(tx._conversation_id)
-            history, anchors, cutoff = _history(entries, head, sequence)
+            history, anchors, cutoff = _history(entries, head, rounds)
             provider = await tx.doc(PROVIDER_DOC)
             if provider["sessionId"] is None:
                 provider["sessionId"] = uuid4().hex

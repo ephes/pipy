@@ -98,17 +98,24 @@ test pins this Pi behaviour.
 Generation prepares its request from the derived context at the
 conversation's newest entry, which is recorded as the request's cutoff. The
 newest head marker comes from the same transaction. The DE08 tool-round
-order index is validated and orders the active entries: a round's results
-count directly after its assistant even when another entry was committed
-in between, so a completed call keeps its real result. Native-only:
-`derive_context(..., sequence)` takes that order, and Pi has no such index.
+index is validated and passed as `derive_context(..., rounds)`, a
+native-only argument (Pi has no such index). It decides only which
+assistant may claim an indexed result. An unedited indexed assistant takes
+its round's results wherever they were committed, so a completed call keeps
+its real result when another entry landed first. Every other assistant uses
+the window rule above but never claims an indexed result. A round whose
+assistant an edit omitted or replaced therefore gives its results to no
+other call. Entry and message positions stay as committed.
 System messages leave the history and become `ProviderSystemMessage`
 anchors before the message they precede. Their replayed text becomes the
 request's system prompt, so the ordinary cross-provider projection keeps
 later messages in place where a model accepts them and collapses them
 elsewhere. Without system messages in context, the task's original seed
-prompt state stands on every round. A later round's seed is the previous
-request, whose anchors may be stale after a reset.
+prompt and anchors stand on every round. A later round's seed is the
+previous request, whose anchors may be stale after a reset. Seed anchors
+are handled as before DE20 and are not checked against the authorized
+tools; an existing product template seeds a declaration the request does not
+authorize.
 
 Before any provider call, preparation refuses (the task faults with
 "Durable generation is incompatible"):
@@ -116,8 +123,13 @@ Before any provider call, preparation refuses (the task faults with
 - every derivation refusal above;
 - duplicate call IDs in one assistant message;
 - a result whose tool name differs from its call;
-- system messages whose replayed tools differ from the request's authorized
-  tools, so a provider that loads tools from system messages never sees an
+- an anchor, derived or from the seed, positioned after the history's end;
+- an unauthorized tool declaration in any anchor derived from the transcript,
+  including ones that a later
+  message removes, because Anthropic's native tool changes send those too;
+- a final replayed tool set that differs from the authorized tools in order.
+  Names the request hides are skipped, as every provider projection filters
+  them. So a provider that loads tools from system messages never sees an
   unauthorized tool or misses an authorized one;
 - an empty history.
 

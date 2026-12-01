@@ -32,12 +32,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Durable generation sends the derived context (DE20c). Resets, compaction
   summaries and edits shape the request. A call cut off before its result
   gets an error result. `pi.system` entries become anchored request system
-  messages. A transcript with duplicate call IDs or a result for the wrong
-  tool fails before the provider is called.
+  messages. A completed round keeps its real results even when another
+  entry was committed between the call and its results. A transcript fails
+  before the provider is called if it has duplicate call IDs, a result for
+  the wrong tool, or system-message tool declarations other than the
+  request's authorized tools.
 
 - Durable tasks can page their conversation's raw history with
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction
-  and resets do not change these pages.
+  and resets add their own entries but never hide or change earlier ones.
 
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.

@@ -432,7 +432,7 @@ class TaskRuntime:
         """
         from .entry_reads import task_entry_query
 
-        scan = task_entry_query(self.conversation_id, query)
+        scan = task_entry_query(self.conversation_id, query, limit, cursor)
 
         async def read(tx: AsyncTx, _current: Tree) -> Page[EntryRecord]:
             return await tx.scan_entries(scan, limit, cursor)

@@ -167,14 +167,14 @@ def _validate(
 def derive_context(
     bounds: ContextBounds | None,
     entries: Sequence[EntryRecord],
-    sequence: Sequence[int] | None = None,
+    rounds: Mapping[int, Sequence[int]] | None = None,
 ) -> ContextView:
     """Derive the context view from the range's visible entries, oldest first.
 
-    ``sequence``, when given, lists entry IDs in the order their messages
-    count, as the tool-round index places a round's results directly after
-    its assistant (DE08). The head marker still comes first; the remaining
-    active entries follow ``sequence``.
+    ``rounds``, when given, is the native DE08 tool-round index: assistant
+    entry ID to the entry IDs holding its results. It only decides which
+    assistant may claim an indexed result (:func:`_order_rounds`); entry
+    and message positions stay as committed.
     """
 
     if bounds is None:
@@ -197,14 +197,6 @@ def derive_context(
         position = next(i for i, tree in enumerate(trees) if tree["id"] == head["id"])
         indexes = [position] + [i for i, tree in enumerate(trees) if "head" not in tree]
         marker = entries[position]
-    if sequence is not None:
-        rank = {id: index for index, id in enumerate(sequence)}
-        if any(tree["id"] not in rank for tree in trees):
-            raise ContextError("Entry sequence misses a range entry")
-        start = 0 if head is None else 1
-        indexes = indexes[:start] + sorted(
-            indexes[start:], key=lambda i: rank[trees[i]["id"]]
-        )
     active = tuple(entries[i] for i in indexes)
     active_trees = [trees[i] for i in indexes]
     contributions = tuple(
@@ -212,8 +204,18 @@ def derive_context(
         for tree in active_trees
     )
     baseline = _find_baseline(head, active_trees, decoded)
-    flat = [message for part in contributions for message in part]
-    messages = _lead_with_system(order_tool_results(flat), baseline)
+    if rounds:
+        parts = [
+            (message, tree["id"], tree["id"] not in edits)
+            for tree, part in zip(active_trees, contributions, strict=True)
+            for message in part
+        ]
+        ordered = _order_rounds(parts, rounds)
+    else:
+        ordered = order_tool_results(
+            [message for part in contributions for message in part]
+        )
+    messages = _lead_with_system(ordered, baseline)
     return ContextView(marker, active, contributions, tuple(messages))
 
 
@@ -326,6 +328,62 @@ def order_tool_results(
             found = results.get(call.provider_correlation_id)
             ordered.append(found if found is not None else missing_result(call))
     return ordered
+
+
+def _order_rounds(
+    parts: Sequence[tuple[AgentTranscriptMessage, int, bool]],
+    rounds: Mapping[int, Sequence[int]],
+) -> list[AgentTranscriptMessage]:
+    """:func:`order_tool_results` with indexed rounds (native DE08).
+
+    ``parts`` are the contributed messages with their entry ID and whether
+    that entry is unedited. An unedited indexed assistant takes its results
+    from its round's result entries, wherever they were committed. Every
+    other assistant uses the ordinary window rule but never claims an
+    indexed result, so a round whose assistant an edit removed or replaced
+    gives its results to no other call.
+    """
+
+    owner = {result: parent for parent, ids in rounds.items() for result in ids}
+    indexed: dict[int, dict[str, AgentToolResultMessage]] = {}
+    for message, origin, _ in parts:
+        if type(message) is AgentToolResultMessage and origin in owner:
+            indexed.setdefault(owner[origin], {}).setdefault(
+                message.provider_correlation_id, message
+            )
+    ordered: list[AgentTranscriptMessage] = []
+    for index, (message, origin, unedited) in enumerate(parts):
+        if type(message) is AgentToolResultMessage:
+            continue
+        ordered.append(message)
+        if type(message) is not AgentAssistantMessage or not message.tool_calls:
+            continue
+        results = (
+            indexed.get(origin, {})
+            if unedited and origin in rounds
+            else _unindexed_window(parts, index + 1, owner)
+        )
+        for call in message.tool_calls:
+            found = results.get(call.provider_correlation_id)
+            ordered.append(found if found is not None else missing_result(call))
+    return ordered
+
+
+def _unindexed_window(
+    parts: Sequence[tuple[AgentTranscriptMessage, int, bool]],
+    start: int,
+    owner: Mapping[int, int],
+) -> dict[str, AgentToolResultMessage]:
+    """Results before the next assistant that no indexed round owns."""
+
+    results: dict[str, AgentToolResultMessage] = {}
+    for following in range(start, len(parts)):
+        candidate, source, _ = parts[following]
+        if type(candidate) is AgentAssistantMessage:
+            break
+        if type(candidate) is AgentToolResultMessage and source not in owner:
+            results.setdefault(candidate.provider_correlation_id, candidate)
+    return results
 
 
 def missing_result(call: AgentToolCall) -> AgentToolResultMessage:

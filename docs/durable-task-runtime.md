@@ -827,11 +827,15 @@ visible from the task's conversation, including fork ancestry (Pi 1.5
 `TaskRuntime.entries`, bridge U48). `query` is `None` or a dict with
 `order` (`"ascending"` or `"descending"`, default descending), `minEntryId`
 and `maxEntryId`. Any other key, including `conversationId`, raises
-`TypeError`. The page's `next` cursor continues the scan. Reads run as
+`TypeError`. `limit` must be an integer of at least 1 (`ValueError`) and
+`cursor` a `Cursor` from an earlier read (`TypeError`). These checks run
+before the guarded Storage read, because a Storage error inside it fails
+the Session. The page's `next` cursor continues the scan. Reads run as
 invocation-gated transactions, as `runtime.commit` does.
 
 These reads return history, not context. Head markers and edits apply only
 to the derived context ([Context](durable-context.md)). A compaction
-summary or a reset never changes a page. `HookApi.entry()` and `entries()`,
+summary or a reset appends its own entry, which later pages include. Every
+existing entry stays visible and unchanged. `HookApi.entry()` and `entries()`,
 the hook side of U48, wait for durable hooks (DE22).
 

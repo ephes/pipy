@@ -31,7 +31,7 @@ from pipy_harness.native.durable.canonical_codec import (
     encode_canonical,
 )
 from pipy_harness.native.durable.context import MISSING_RESULT_TEXT
-from pipy_harness.native.durable.generation import _with_system
+from pipy_harness.native.durable.generation import GenerationError, _with_system
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
@@ -393,3 +393,107 @@ def test_later_rounds_fall_back_to_the_original_seed_prompt(tmp_path):
     fresh = _with_system(stale, history, (), initial)
     assert fresh.system_prompt == initial.system_prompt == "system"
     assert fresh.system_messages == initial.system_messages == ()
+
+
+def test_an_omitted_rounds_result_goes_to_no_earlier_call(rig, tmp_path):
+    """An indexed result belongs to its round, even once an edit drops it."""
+
+    wire, observed = run(
+        rig,
+        tmp_path,
+        [
+            user("go"),
+            assistant("first", (("x", "read"),)),
+            user("mid"),
+            ("second", assistant("second", (("x", "read"),))),
+            ("result", result("x", "read", "second x")),
+            {"kind": "edit", "edits": [{"target": "second", "action": "omit"}]},
+            user("next"),
+        ],
+        rounds={"second": ["result"]},
+    )
+    assert [describe(m) for m in saved_request(observed).messages] == [
+        "user:go",
+        "assistant:first",
+        f"result:x:{MISSING_RESULT_TEXT}",
+        "user:mid",
+        "user:next",
+    ]
+    assert len(wire.calls) == 1
+
+
+def test_a_result_replaced_by_a_system_message_keeps_its_position(rig, tmp_path):
+    note = AgentSystemMessage(sections=(("note", "N"),))
+    wire, observed = run(
+        rig,
+        tmp_path,
+        [
+            user("go"),
+            ("call", assistant("calling", (("x", "read"),))),
+            assistant("passive"),
+            ("result", result("x", "read", "real x")),
+            {
+                "kind": "edit",
+                "edits": [
+                    {
+                        "target": "result",
+                        "action": "replace",
+                        "messages": [encode_canonical(note)],
+                    }
+                ],
+            },
+        ],
+        rounds={"call": ["result"]},
+    )
+    request = saved_request(observed)
+    assert [describe(m) for m in request.messages] == [
+        "user:go",
+        "assistant:calling",
+        f"result:x:{MISSING_RESULT_TEXT}",
+        "assistant:passive",
+    ]
+    assert [(a.position, a.message) for a in request.system_messages] == [(4, note)]
+    assert len(wire.calls) == 1
+
+
+def _anchored(*messages: AgentSystemMessage) -> tuple[ProviderSystemMessage, ...]:
+    return tuple(ProviderSystemMessage(0, message) for message in messages)
+
+
+def _tools_request(tmp_path: Any, authorized: tuple[str, ...], hidden=()) -> Any:
+    return replace(seed(tmp_path, authorized).request, hidden_tool_names=hidden)
+
+
+def test_hidden_tools_pass_and_removed_unauthorized_tools_fail(tmp_path):
+    history = (user("go"),)
+    hidden = _tools_request(tmp_path, ("read",), ("gone",))
+    passed = _with_system(hidden, history, _anchored(_declared("read", "gone")), hidden)
+    assert passed.system_messages[0].message == _declared("read", "gone")
+    request = _tools_request(tmp_path, ("read",))
+    removed = AgentSystemMessage(tools_removed=("historical",))
+    with pytest.raises(GenerationError):
+        _with_system(
+            request,
+            history,
+            _anchored(_declared("historical", "read"), removed),
+            request,
+        )
+
+
+def test_seed_anchors_must_fit_the_history(tmp_path):
+    initial = replace(
+        seed(tmp_path).request,
+        messages=(user("a"), user("b")),
+        system_messages=(ProviderSystemMessage(2, _declared()),),
+    )
+    with pytest.raises(GenerationError):
+        _with_system(initial, (user("after reset"),), (), initial)
+    # Seed anchors keep their pre-DE20 handling: no transcript authority check.
+    seeded = replace(
+        initial, system_messages=(ProviderSystemMessage(0, _declared("t")),)
+    )
+    assert _with_system(seeded, (user("x"),), (), seeded).system_messages == (
+        seeded.system_messages
+    )
+    kept = _with_system(initial, (user("a"), user("b")), (), initial)
+    assert kept.system_messages == initial.system_messages

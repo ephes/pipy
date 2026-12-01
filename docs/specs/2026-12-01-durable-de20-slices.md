@@ -68,8 +68,13 @@ Without the change, ten of the first fourteen cases fail. Review follow-up
 cases add more checks. The round index keeps a completed call's real result
 when another assistant entry lands before it. Transcript tools must equal
 the authorized tools, else the task faults with no provider call. A later
-round without system messages falls back to the original seed prompt. The
-existing generation, DE17 and product suites still pass.
+round without system messages falls back to the original seed prompt. Round 2
+adds more cases. An omitted indexed round's result goes to no earlier call
+that reuses its ID. A result replaced by a system message keeps that message
+in place. Hidden tools pass, while a removed unauthorized declaration fails.
+Seed anchors must fit the history. As before DE20, they are not checked
+against the authorized tools. The existing
+generation, DE17 and product suites still pass.
 
 ## DE20d acceptance
 
@@ -77,9 +82,11 @@ existing generation, DE17 and product suites still pass.
 conversation history by entry ID range" over Memory and SQLite, plus a read
 from a reopened SQLite store. One page is ascending with limit 1, the next
 continues from its cursor, and a third is bounded by `minEntryId`/`maxEntryId`.
-The whole history comes back descending. A compaction summary and a reset
-leave every raw page unchanged while the derived context shrinks to the
-reset. A foreign `conversationId` or a non-dict query raises `TypeError`.
+The whole history comes back descending. After a compaction summary and a
+reset, every earlier entry stays in the raw pages next to the new markers,
+while the derived context shrinks to the reset. A foreign `conversationId`,
+a non-dict query or a foreign cursor raises `TypeError`. A page size below
+1 raises `ValueError` before Storage, and the Session keeps reading.
 
 Pi's incremental range cache (`readContextFrom`, `advanceRange`, retention of
 kept ranges) has no native counterpart. It changes cost, not the view.

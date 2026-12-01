@@ -47,11 +47,20 @@ def _reader(pages: list[Any], errors: list[str]) -> Any:
         whole = await runtime.entries(None, 100)
         pages.append([entry.id for entry in whole.items])
         assert whole.next is None
-        for bad in ({"conversationId": 1}, ["order"]):
+        for bad, limit, cursor in (
+            ({"conversationId": 1}, 1, None),
+            (["order"], 1, None),
+            (None, 0, None),
+            (None, True, None),
+            (None, 1, "next"),
+        ):
             try:
-                await runtime.entries(bad, 1)
-            except TypeError as error:
-                errors.append(str(error))
+                await runtime.entries(bad, limit, cursor)
+            except (TypeError, ValueError) as error:
+                errors.append(type(error).__name__)
+        # The refused reads never reached Storage; the Session still reads.
+        again = await runtime.entries({"order": "ascending"}, 1)
+        assert [e.id for e in again.items] == pages[0]
         await runtime.commit(lambda tx, row: DONE)
 
     return definition("test.reader", run)
@@ -119,7 +128,13 @@ def test_a_task_pages_raw_history_unchanged_by_compaction(
         reader = Reader(session)
         pages, errors = reader.read(cid)
         assert pages == [[first], [answer], [answer], [answer, first]]
-        assert len(errors) == 2
+        assert errors == [
+            "TypeError",
+            "TypeError",
+            "ValueError",
+            "ValueError",
+            "TypeError",
+        ]
 
         # A compaction summary and a reset change the context, not the history.
         summary = append(

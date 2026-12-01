@@ -8,13 +8,27 @@ compaction summary or a reset never changes what these reads return.
 
 from __future__ import annotations
 
-from .storage import EntryQuery
+from .storage import Cursor, EntryQuery
 
 QUERY_KEYS = frozenset({"order", "minEntryId", "maxEntryId"})
 
 
-def task_entry_query(conversation_id: int, query: object) -> EntryQuery:
-    """The Storage query for one task read; the conversation is the task's."""
+MAX_PAGE = 2**31 - 1
+
+
+def task_entry_query(
+    conversation_id: int, query: object, limit: object, cursor: object
+) -> EntryQuery:
+    """The Storage query for one task read; the conversation is the task's.
+
+    Arguments are checked here, before the guarded Storage read: a Storage
+    error inside it fails the whole Session.
+    """
+
+    if type(limit) is not int or not 1 <= limit <= MAX_PAGE:
+        raise ValueError("Task entry reads take a page size of at least 1")
+    if cursor is not None and type(cursor) is not Cursor:
+        raise TypeError("Expected a cursor from an earlier task entry read")
 
     fields = {} if query is None else query
     if (
