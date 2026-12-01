@@ -91,5 +91,6 @@ extra FDs, and same-user commands that unlock or replace the guard can all
 outlive takeover. Keep unrestricted bash effects uncertain and ineligible for
 automatic replay. A general claim about absence of unowned mutations requires
 enforced isolation of the effect destination or a stronger execution boundary
-covering every writer. That goes beyond Pi parity. Because the documented limit was accepted on
-2026-12-01, none of the mechanisms above is planned for DE16.
+covering every writer. That goes beyond Pi parity. DE16 keeps the inherited store guard that DE16i
+ships. Because the guard-dropping writer limit was accepted on 2026-12-01, no
+stronger execution boundary is planned for DE16.
