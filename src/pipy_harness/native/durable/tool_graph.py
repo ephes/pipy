@@ -366,7 +366,7 @@ async def model_call(
         return None
     try:
         tool_input(current["input"])
-        if current["abortRequested"] or current.get("abandonOnRestart"):
+        if current["abortRequested"]:
             return None
         if any(
             r.get("owner") == current["id"] and r["state"]["status"] in LIVE

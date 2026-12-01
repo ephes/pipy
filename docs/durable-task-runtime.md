@@ -341,8 +341,9 @@ in `tests/durable/test_ordinary_abort_waiting.py`.
 
 The internal scheduler operation `await scheduler.aabort_leaf(owner_id)` also
 accepts an ordinary non-leaf owner while dispatch is enabled. The target needs
-its exact registered definition and must have neither `abandonOnRestart` nor a
-restart abort reason. One Session FIFO transaction walks the final task and
+its exact registered definition for the initial DE16e mark. DE16n also lets
+a request upgrade an existing restart mark, including on an ordinary leaf
+waiting for its missing definition. One Session FIFO transaction walks the final task and
 conversation ownership graph. It marks the owner and every live foreground
 descendant together, following owned conversations and terminal intermediates
 and cutting traversal at background tasks. Each row keeps its current checkpoint
@@ -554,6 +555,60 @@ cp scripts/durable_reference/public_abort/public-abort.test.ts "$package/test/"
   test/harness-blocked.test.ts:412 test/harness-ownership.test.ts:1204)
 uv run pytest tests/durable/test_public_task_abort.py --basetemp="$scratch/public-abort"
 ```
+
+## Abandoning flagged work on restart (DE16n)
+
+Create a task with `tx.create_task(..., abandon_on_restart=True)` to run it
+normally on the current scheduler and abandon its unfinished work on a later
+scheduler. Opening captures the IDs of live flagged tasks. Inspection can
+read their records before resume. The first enabled reservation checks the
+current rows and marks surviving, unmarked tasks with `abortRequested: true`
+and `abortReason: "restart"`. It takes no execution slot. Newly created tasks
+are outside that snapshot. The next pass runs even when every captured task
+had already settled or received an explicit mark.
+
+A restart mark starts a fresh abort-handler restart budget. Reopening an
+already marked task preserves that budget, including the recovery charge for
+an interrupted handler. At the limit the scheduler faults the task with
+`restart_limit` before it looks for the definition. Below the limit, missing
+code holds the task for cleanup. The scheduler reports `definition_missing`.
+Installing the exact definition lets its abort handler use the saved checkpoint.
+An explicit request on that task or a foreground ancestor replaces the restart
+reason. A missing definition then allows an orphan receipt.
+
+| Case | Pi durable 1.5.0 | Native Memory and SQLite |
+| --- | --- | --- |
+| Flagged owner holding a completed outcome | The child settles aborted before the owner publishes its saved result. | The child receives the restart reason and the owner retains its result. A separate held-failure case gives the child the stronger request. |
+| Missing definition two levels below an explicit request | The leaf waits under the restart mark. The top's request upgrades both lower marks in successive commits, and the leaf settles as `orphaned/missing_task`. | A second reopen preserves all three rows. One explicit mark commit upgrades the whole subtree under D1. The leaf orphans and both ancestors finish cleanup. |
+| Restart and `failFast` reach one sibling in the same pass | The sibling's first published mark is a request. Missing code then orphans it. | The same request wins. A foreground child outside the wait set retains its restart reason. |
+| Owner-bound cleanup | An abandoned task with missing code waits for installation. An explicit abort can instead orphan it. | DE16k's `abort_owned` keeps the child's restart reason and waits for its receipt. A separate explicit request orphans the child and releases the owner. |
+
+The native three-level case holds the top task in an ordinary wait. Pi's
+dormant top enters its normal phase before the explicit request. The native
+trace captures the rows before resume, after the cascade, on second open,
+after the explicit mark and after settlement. SQLite reopens the same file.
+The Memory test carries the published in-process snapshot into a fresh test
+store. The owner-bound case runs when the DE16k API is present. A real native
+model round also checks that a flagged generation abandons its pending tools
+before they execute. DE19 owns the presentation of a run failure.
+
+To reproduce the raw traces, use the [pinned reference snapshot](durable-reference.md#reproduction)
+at `v1.5.0` (`f9a26365`) and its `snapshot/packages/durable` as `package`.
+
+```sh
+cp scripts/durable_reference/restart_abandonment/*.mts "$package/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config restart.config.mts \
+  --maxWorkers=1 test/harness-cancellation-barrier.test.ts:109 \
+  test/harness-cancellation-barrier.test.ts:162 test/harness-cancellation-barrier.test.ts:206 \
+  test/harness-blocked.test.ts:233 test/harness-blocked.test.ts:454 \
+  test/harness-nested-tools-restart.test.ts:222 test/harness-nested-tools-restart.test.ts:290 \
+  test/harness-nested-tools-restart.test.ts:353)
+uv run pytest tests/durable/test_restart_abandonment.py --basetemp="$scratch/restart"
+```
+
+Pi writes the observed MemoryStorage and SQLite batches to `pi-restart-*.json`
+beside its config. The native case directories contain `native-first-pass.json`
+and `native-upgrade.json`.
 
 ## Invocation gate at job start (DE16f)
 

@@ -186,9 +186,13 @@ def _ordinary(record: Tree) -> bool:
 
 
 async def _ordinary_capture(tx: AsyncTx, rows: list[Tree]) -> _AsyncOwnedLive | None:
-    # Pure reserved-model/tool transactions retain their existing graph gates.
-    # Once ordinary work exists, its consumer validates the whole mixed graph.
-    return await _capture_async(tx) if any(_ordinary(row) for row in rows) else None
+    # Restart abandonment also needs ownership when only reserved tasks remain.
+    if any(
+        _ordinary(row) or row.get("abandonOnRestart") or row.get("abortReason")
+        for row in rows
+    ):
+        return await _capture_async(tx)
+    return None
 
 
 def _ordinary_wait(
@@ -703,6 +707,7 @@ class TaskScheduler:
         ] = {}  # phase host only
         self._owned_invocations: dict[int, _Invocation] = {}
         self._stopped: set[int] = set()
+        self._abandoned_at_open: frozenset[int] = frozenset()
         self._enabled = False
         self._draining = False
         self._opened = False
@@ -827,6 +832,12 @@ class TaskScheduler:
             with self._guard:
                 old, self._index = self._index, captured
                 self._conversation_scopes = scopes
+                self._abandoned_at_open = frozenset(
+                    row["id"]
+                    for row in rows
+                    if row.get("abandonOnRestart")
+                    and row["state"]["status"] != "terminal"
+                )
             del old
             for row in rows:
                 if row["state"]["status"] == "running":
@@ -1574,6 +1585,23 @@ class TaskScheduler:
                 return None
             raise
 
+    def _mark_reopened(self, tx: AsyncTx, rows: list[Tree]) -> bool:
+        """Consume the open snapshot on the first enabled reservation's FIFO turn."""
+        from .ordinary_abort import mark_abandoned
+
+        with self._guard:
+            captured = self._abandoned_at_open
+            if not captured:
+                return False
+            if self._owner._line_sealed or not self._enabled:
+                return True
+            self._abandoned_at_open = frozenset()
+        mark_abandoned(tx, rows, captured)
+        # A failed reservation seals this Session. On success, the next turn
+        # follows this commit even if all captured rows already had marks.
+        self._notify()
+        return True
+
     async def _reconciled(
         self,
         tx: AsyncTx,
@@ -1583,6 +1611,8 @@ class TaskScheduler:
         generation: DefinitionGeneration,
         ownership: _AsyncOwnedLive | None,
     ) -> list[Tree]:
+        if self._mark_reopened(tx, rows):
+            return []
         if ownership is not None:
             from .ordinary_abort import reconcile as reconcile_abort
 
@@ -1616,13 +1646,18 @@ class TaskScheduler:
                         opening
                         and (
                             row["abortRequested"]
+                            or row.get("abandonOnRestart")
                             or ownership.refuses(id, cascade_only=True)
                         )
                     )
                     and (
                         _ordinary(row)
                         or row["abortRequested"]
-                        and ownership.refuses(id, cascade_only=True)
+                        and (
+                            row.get("abandonOnRestart")
+                            or row.get("abortReason") == "restart"
+                            or ownership.refuses(id, cascade_only=True)
+                        )
                     )
                     and not ownership.has(id)
                 ):
@@ -1671,7 +1706,7 @@ class TaskScheduler:
             from .ordinary_abort import candidate
 
             return candidate(self, tx, row, ownership, policy, generation)
-        if not _execution_ready(row, ownership) or row.get("abandonOnRestart"):
+        if not _execution_ready(row, ownership):
             return None
         if ownership is not None and ownership.refuses(row["id"]):
             return None

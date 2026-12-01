@@ -345,7 +345,7 @@ def _live_below(
     return False
 
 
-Intent = Literal["cascade", "hold"]
+Intent = Literal["cascade", "restart", "hold"]
 
 
 def _cancellation_intent(record: TaskRecord) -> Intent | None:
@@ -355,13 +355,12 @@ def _cancellation_intent(record: TaskRecord) -> Intent | None:
     # outcomes and explicit marks are intent; terminal ancestors never cascade.
     row = cast(dict[str, Any], record.to_tree())
     state = row["state"]
-    if state["status"] == "terminal" or not (
-        row["abortRequested"]
-        or state["status"] == "completing"
-        and state["outcome"]["status"] != "completed"
-    ):
+    failed = _failed_outcome(state)
+    if state["status"] == "terminal" or not (row["abortRequested"] or failed):
         return None
-    if row["kind"] in (GENERATION_NAME, TOOL_NAME) or "abortReason" in row:
+    if row.get("abortReason") == "restart":
+        return "cascade" if failed else "restart"
+    if row["kind"] in (GENERATION_NAME, TOOL_NAME):
         return "hold"
     return "cascade"
 
@@ -603,7 +602,11 @@ class _AsyncOwnedLive:
                 if node[1] in siblings:
                     return True
                 intent = intentions[node[1]]
-                if intent == "cascade" or intent is not None and not cascade_only:
+                if (
+                    intent in ("cascade", "restart")
+                    or intent is not None
+                    and not cascade_only
+                ):
                     return True
                 # Its own intent applies above; only outside intent is cut.
                 if tasks[node[1]].background:

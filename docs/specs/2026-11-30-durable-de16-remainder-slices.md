@@ -3,7 +3,7 @@
 **Status.** The owner approved DE16e implementation on 2026-11-30 after three
 independent design reviews. DE16e, DE16j and DE16m are implemented on Memory and SQLite. DE16j supersedes
 the original built-in refusal below. DE16d and DE16f–i have their own
-delivery evidence. DE16k adds the public ordinary-task boundary and DE16l implements ordinary conversation abort. DE16n remains open.
+delivery evidence. DE16k adds the public ordinary-task boundary, DE16l implements ordinary conversation abort and DE16n handles restart abandonment.
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
@@ -236,6 +236,11 @@ requested order. Reopen between the failure and reconcile, and require the same 
 marks and receipt order.
 
 ### DE16n — Abandon flagged work on restart (requires DE16e)
+
+**Implemented on Memory and SQLite.** The [runtime contract and paired traces](../durable-task-runtime.md#abandoning-flagged-work-on-restart-de16n)
+cover the first enabled pass, held outcomes, request precedence, missing
+definitions, repeated reopen and abort-handler exhaustion. The owner-bound
+cleanup case exercises the DE16k API in combination.
 
 After DE16j, DE16k and DE16m, use `scheduler.py`, `ordinary_abort.py` and
 `ordinary_ownership.py` to act on the existing `abandonOnRestart` field. The first enabled

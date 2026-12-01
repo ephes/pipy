@@ -508,7 +508,7 @@ def test_failure_wakes_request_before_cleanup_but_not_lease_close(rig, monkeypat
         "older",
         "newer",
         "running-no-slot",
-        "restart",
+        "restart-without-mark",
         "abandon",
         "waiting-failFast-missing",
         "sleeping",
@@ -526,11 +526,8 @@ def test_existing_strict_negative_boundaries_without_publication(
             value.scheduler.install_definition(
                 dataclasses.replace(value.task, version=version)
             )
-    elif case == "restart":
-        rig.change(
-            value.target,
-            lambda row: row.update(abortRequested=True, abortReason="restart"),
-        )
+    elif case == "restart-without-mark":
+        rig.change(value.target, lambda row: row.update(abortReason="restart"))
     elif case == "abandon":
         rig.change(value.target, lambda row: row.update(abandonOnRestart=True))
     else:

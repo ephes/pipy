@@ -30,6 +30,10 @@ if TYPE_CHECKING:
 Tree = dict[str, Any]
 
 
+def _restart_marked(row: Tree) -> bool:
+    return row["abortRequested"] is True and row.get("abortReason") == "restart"
+
+
 def _explicit_ordinary(row: Tree) -> bool:
     from .scheduler import _ordinary
 
@@ -102,7 +106,8 @@ def _admission(
     )
     if busy and descendants is None and not affected:
         raise RuntimeError("Pause and retire the scheduler before marking an abort")
-    if row["state"]["status"] != "terminal":
+    restart = _restart_marked(row)
+    if row["state"]["status"] != "terminal" and not restart:
         from .scheduler import UnsupportedTaskExecution
 
         definition = generation.definitions.get(identity(row["kind"]))
@@ -110,7 +115,13 @@ def _admission(
             raise UnsupportedTaskExecution(
                 "Abort requires the current exact definition"
             )
-    _check_run_slot(row, same, leaf=descendants is None)
+    cleaning = (
+        invocation is not None
+        and invocation.task_id == row["id"]
+        and invocation.execution.mode == "abort"
+    )
+    if not (restart and cleaning):
+        _check_run_slot(row, same, leaf=descendants is None)
     return invocation if affected else None
 
 
@@ -198,7 +209,7 @@ async def public_mark(
 async def _mark(
     scheduler: TaskScheduler, task_id: int
 ) -> tuple[str, _Invocation | None]:
-    from .scheduler import UnsupportedTaskExecution
+    from .scheduler import UnsupportedTaskExecution, _ordinary
 
     async def change(tx: AsyncTx) -> tuple[str, _Invocation | None]:
         records: dict[int, TaskRecord] = {}
@@ -212,7 +223,11 @@ async def _mark(
         if row["state"]["status"] == "terminal":
             _admission(scheduler, row, descendants)
             return "terminal", None
-        if descendants is None:
+        if _ordinary(row) and _restart_marked(row):
+            # A request upgrades an existing abandonment, including on an
+            # owned leaf whose cleanup is waiting for its definition.
+            descendants = descendants or ()
+        elif descendants is None:
             if not (
                 _record(row, "pending", row["abortRequested"])
                 or _record(row, "running", row["abortRequested"])
@@ -272,24 +287,39 @@ async def mark_conversation(
     return await scheduler._session.acommit(change)
 
 
-def _mark_row(tx: AsyncTx, row: Tree) -> None:
-    if not row["abortRequested"] or "abortReason" in row:
-        marked = {**row, "abortRequested": True}
-        marked.pop("restarts", None)
+def _mark_row(tx: AsyncTx, row: Tree, *, restart: bool = False) -> None:
+    if row["abortRequested"] and (restart or "abortReason" not in row):
+        return
+    marked = {**row, "abortRequested": True}
+    marked.pop("restarts", None)
+    if restart:
+        marked["abortReason"] = "restart"
+    else:
         marked.pop("abortReason", None)
-        tx.set_task(marked)
+    tx.set_task(marked)
+
+
+def mark_abandoned(tx: AsyncTx, rows: list[Tree], captured: frozenset[int]) -> None:
+    for row in rows:
+        if row["id"] in captured and row["state"]["status"] != "terminal":
+            _mark_row(tx, row, restart=True)
 
 
 def reconcile(tx: AsyncTx, rows: list[Tree], ownership: _AsyncOwnedLive) -> None:
-    """Derive missed foreground marks before selecting any normal reservation."""
-    owners = [id for id, intent in ownership.intentions.items() if intent == "cascade"]
+    """Derive foreground marks before selecting a reservation."""
+    intents = ownership.intentions
+    restart = [id for id, intent in intents.items() if intent == "restart"]
+    owners = [id for id, intent in intents.items() if intent == "cascade"]
     siblings = ownership.fail_fast_targets()
-    if owners or siblings:
-        current = {row["id"]: row for row in rows}
-        for id in siblings:
-            _mark_row(tx, current[id])
-        for id in ownership.cascade_targets([*owners, *siblings]):
-            _mark_row(tx, current[id])
+    if not (restart or owners or siblings):
+        return
+    requested = siblings.union(ownership.cascade_targets([*owners, *siblings]))
+    abandoned = set(ownership.cascade_targets(restart)) if restart else set()
+    for row in rows:
+        if row["id"] in requested:
+            _mark_row(tx, row)
+        elif row["id"] in abandoned:
+            _mark_row(tx, row, restart=True)
 
 
 async def _retirement(
@@ -405,7 +435,10 @@ def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
     # A conversation can explicitly mark an ordinary task independently of
     # its ancestors and incoming waits. Reserved tasks need DE16j authority.
     return not ownership.has(row["id"]) and (
-        _ordinary(row) or ownership.refuses(row["id"], cascade_only=True)
+        _ordinary(row)
+        or row.get("abortReason") == "restart"
+        or row.get("abandonOnRestart")
+        or ownership.refuses(row["id"], cascade_only=True)
     )
 
 
@@ -429,7 +462,8 @@ def _abort_definition(
 
     definition = generation.definitions.get(identity(row["kind"]))
     if definition is None:
-        tx.set_task(_orphaned(row, "missing_task"))
+        if not _restart_marked(row):
+            tx.set_task(_orphaned(row, "missing_task"))
         return None
     if definition.version == row["version"]:
         return definition, row
@@ -439,7 +473,8 @@ def _abort_definition(
         return None
     resolved, reason = resolve_abort(scheduler, row)
     if reason is not None:
-        tx.set_task(_orphaned(row, reason))
+        if not _restart_marked(row):
+            tx.set_task(_orphaned(row, reason))
         return None
     return definition, resolved
 
@@ -459,7 +494,6 @@ def candidate(
     if (
         ownership is None
         or row["state"]["status"] not in ("pending", "waiting", "sleeping")
-        or "abortReason" in row
         or not _drained(row, ownership)
     ):
         return None
@@ -498,7 +532,6 @@ def running(
     return (
         ownership is not None
         and _marked_running(row)
-        and "abortReason" not in row
         and identity(row["kind"]) == identity(definition.name)
         and row["version"] == definition.version
         and _drained(row, ownership)

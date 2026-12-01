@@ -593,7 +593,7 @@ def test_missing_code_retires_despite_late_inbound_wait_and_neighbor_progress(
     [
         "owner",
         "inbound-marked-wait",
-        "restart-reason",
+        "restart-without-mark",
         "abandon",
         "sleeping",
         "reserved",
@@ -620,10 +620,8 @@ def test_strict_leaf_authority_refusal_has_no_write(rig, monkeypatch, boundary):
                 },
             ),
         )
-    elif boundary == "restart-reason":
-        rig.change(
-            target, lambda row: row.update(abortRequested=True, abortReason="restart")
-        )
+    elif boundary == "restart-without-mark":
+        rig.change(target, lambda row: row.update(abortReason="restart"))
     elif boundary == "abandon":
         rig.change(target, lambda row: row.update(abandonOnRestart=True))
     elif boundary == "sleeping":

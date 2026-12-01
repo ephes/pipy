@@ -594,7 +594,6 @@ def test_unsupported_records_preserved_without_dispatch(rig):
             {"status": "completing", "outcome": {"status": "completed", "result": 1}},
             {"status": "pending", "checkpoint": {"phase": "start"}},
             {"status": "pending", "checkpoint": {"phase": "start"}},
-            {"status": "pending", "checkpoint": {"phase": "start"}},
         ]
     ):
         id = create(session, definition)
@@ -606,9 +605,6 @@ def test_unsupported_records_preserved_without_dispatch(rig):
                 row["kind"] = "missing"
             elif index == 4:
                 row["version"] = 2
-            elif index == 5:
-                row["abortRequested"] = True
-                row["abortReason"] = "restart"
             tx.set_task(row)
 
         session.commit(seed)

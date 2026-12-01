@@ -29,6 +29,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 - Add durable replay fixtures for pure tool-result transforms and first-writer memo decisions.
 
+- On durable resume, the first scheduling pass marks unfinished tasks saved
+  with `abandon_on_restart=True`. Their foreground children drain before
+  owner cleanup. A missing definition holds restart cleanup until the
+  definition is installed or an explicit cancellation requests settlement.
+
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its
   abort signal after publication. Cleanup now reaches owned generations and

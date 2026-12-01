@@ -193,7 +193,9 @@ def _native_details(
             if _supported_format(row, raw, phase)
             else "unsupported",
         )
-    if row["abortRequested"]:
+    if row["abortRequested"] and not (
+        row.get("abortReason") == "restart" and result.reason == "definition_missing"
+    ):
         return replace(result, reason="abort_requested")
     if row["kind"] not in versions:
         return result
