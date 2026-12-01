@@ -11,6 +11,7 @@ leg reads every view again from the reopened store and must agree.
 from __future__ import annotations
 
 import importlib.util
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import dataclass
@@ -36,6 +37,7 @@ from pipy_harness.native.durable.context import (
     derive_context,
     order_tool_results,
     read_context,
+    read_session_context,
 )
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.records import EntryRecord
@@ -124,7 +126,7 @@ class Chat:
         return self.append({"kind": kind, "edits": [edit]})
 
     def context(self, at: int | None = None) -> ContextView:
-        view = read_context(self.storage, self.cid, at)
+        view = read_session_context(self.session, self.cid, at)
         if at is None:
             # The reopen leg reads this view again at the tail it had.
             latest = self.storage.scan_entries(
@@ -738,3 +740,61 @@ def test_native_derivation_reproduces_the_pinned_pi_views() -> None:
             [_pi_describe(m) for m in part] for part in expected["contributions"]
         ]
         assert described(view) == [_pi_describe(m) for m in expected["messages"]]
+
+
+class _HeldMemory(MemoryStorage):
+    """Memory whose head lookup lets a concurrent commit try to slip in."""
+
+    hold: Callable[[], None] | None = None
+
+    def find_latest_head_marker(self, *args: Any, **kwargs: Any) -> Any:
+        if self.hold is not None:
+            hold, self.hold = self.hold, None
+            hold()
+        return super().find_latest_head_marker(*args, **kwargs)
+
+
+def test_a_commit_cannot_fall_between_bounds_and_range() -> None:
+    storage = _HeldMemory()
+    session = Session(storage)
+    try:
+        cid = session.commit(
+            lambda tx: tx.create_conversation({"kind": "ownerless"})
+        ).id
+        old = session.commit(
+            lambda tx: tx.append_entry(
+                cid, {"kind": "m", "model": [encode_canonical(user("old"))]}
+            )
+        )
+        committed = threading.Event()
+        writer: list[threading.Thread] = []
+
+        def reset() -> None:
+            session.commit(
+                lambda tx: tx.append_entry(
+                    cid,
+                    {
+                        "kind": "reset",
+                        "head": "self",
+                        "model": [encode_canonical(user("fresh"))],
+                    },
+                )
+            )
+            committed.set()
+
+        def hold() -> None:
+            thread = threading.Thread(target=reset)
+            writer.append(thread)
+            thread.start()
+            # The line holds the commit until this read has scanned its range.
+            assert not committed.wait(0.3)
+
+        storage.hold = hold
+        view = read_session_context(session, cid)
+        assert ids(view.entries) == [old.id] and view.head is None
+        writer[0].join(10)
+        assert committed.is_set()
+        after = read_session_context(session, cid)
+        assert described(after) == ["user:fresh"]
+    finally:
+        session.close()

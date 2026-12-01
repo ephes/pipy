@@ -19,14 +19,21 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 ## DE20a acceptance
 
 `tests/durable/test_context_derivation.py` ports the `harness-context` cases to
-native messages and runs each over Memory, SQLite and a reopened SQLite store:
-whole transcript without a head, excluded stop reasons with raw entries kept,
-self heads and summaries, the newest edit per target, positional system
-messages and call-order results, every baseline case (late baseline, after a
-compaction, omitted, replaced, retained and after another system message),
-missing results after a fork, stray results after a head, cutoff reads equal
-to a fork at each entry, invisible cutoffs, an interleaved user/tool
-transcript across edits and a reset, and the refusals.
+native messages. Each Session case runs over Memory, SQLite and SQLite with a
+reopen leg. Reads go through the Session line. The reopen leg reads every
+successful root-conversation view again, at its tail, from the reopened store.
+The cases cover the whole transcript without a head, excluded stop reasons with
+raw entries kept, self heads and summaries, the newest edit per target,
+positional system messages and call-order results, and every baseline case
+(late baseline, after a compaction, omitted, replaced, retained and after
+another system message). They also cover an interleaved user/tool transcript
+across edits and a reset.
+Fork views (missing results after a fork, cutoff reads equal to a fork at
+each entry) and the invisible-cutoff refusal run on the live store before the
+reopen. The range and message refusals run on the pure derivation. A held
+head lookup shows that a concurrent commit waits for a line read. The native
+derivation over the pinned `context-heads-v1` history reproduces Pi's
+recorded views.
 
 Pi's incremental range cache (`readContextFrom`, `advanceRange`, retention of
 kept ranges) has no native counterpart. It changes cost, not the view.

@@ -45,9 +45,10 @@ entry starts with. The derivation follows Pi 1.5.0 `harness/context.ts`
    when only user messages precede it, or when it is the **baseline**: the
    first `pi.system` entry after the marker, or, without a marker, the first
    `pi.system` entry when no earlier entry carried a system message (in its
-   own messages or an edit's replacement). An edited or omitted baseline
-   never leads, and a later entry does not take its place. Every other system
-   message stays where it was committed.
+   own messages or an edit's replacement). An edit of the baseline takes
+   away its baseline status, and a later entry does not take its place. A
+   replacement system message still leads under the user-only rule. Every
+   other system message stays where it was committed.
 
 The view has the head marker, the active entries, each entry's contribution
 and the ordered messages, system messages included.
@@ -62,8 +63,13 @@ these. Native refuses them so a corrupt transcript never reaches a provider.
 
 ## Reading
 
-`read_context(storage, conversation_id, at=None)` reads committed state from
-one Storage view (Memory or SQLite, including a reopened store).
+`read_session_context(session, conversation_id, at=None)` (and its async
+form `aread_session_context`) reads on the Session line, like Pi
+`readOnLine`. No commit falls between the head-marker lookup and the range
+scan. This matters because a commit may store an entry ID minted before the
+tail. `read_context(storage, conversation_id, at=None)` performs the same read
+on a Storage that nothing writes meanwhile, such as a closed or reopened
+store.
 `derive_context(bounds, entries)` is the pure derivation. Pi's incremental
 range reuse (`readContextFrom`, `advanceRange`) is a cache with the same
 result; native derives each read in full.

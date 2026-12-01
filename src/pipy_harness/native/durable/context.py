@@ -19,8 +19,10 @@ A conversation's context is derived from its committed entries alone:
   when it is the baseline (the first ``pi.system`` entry after the marker,
   or of a transcript that carried no system message before it).
 
-The derivation is pure; :func:`read_context` captures the bounds and scans
-the range from one Storage view. Model messages are canonical trees
+The derivation is pure. :func:`read_session_context` captures the bounds
+and scans the range on the Session line, so no commit falls between them;
+:func:`read_context` does the same over a Storage nothing writes meanwhile
+(a closed or reopened store). Model messages are canonical trees
 (``canonical_codec``); one that does not decode to a transcript message is
 corrupt and refuses, so nothing malformed reaches a provider.
 """
@@ -29,7 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.identity import AGENT_TOOL_REQUEST_ID_PREFIX
@@ -46,6 +48,9 @@ from pipy_harness.native.agent.messages import (
 from .canonical_codec import CanonicalCodecError, decode_canonical
 from .records import EntryId, EntryRecord
 from .storage import Cursor, EntryQuery, Page
+
+if TYPE_CHECKING:
+    from .session_core import Session
 
 SCAN_PAGE_SIZE = 256
 SYSTEM_KIND = "pi.system"
@@ -293,11 +298,14 @@ def order_tool_results(
         if type(message) is not AgentAssistantMessage or not message.tool_calls:
             continue
         results: dict[str, AgentToolResultMessage] = {}
-        for candidate in messages[index + 1 :]:
+        following = index + 1
+        while following < len(messages):
+            candidate = messages[following]
             if type(candidate) is AgentAssistantMessage:
                 break
             if type(candidate) is AgentToolResultMessage:
                 results.setdefault(candidate.provider_correlation_id, candidate)
+            following += 1
         for call in message.tool_calls:
             found = results.get(call.provider_correlation_id)
             ordered.append(found if found is not None else missing_result(call))
@@ -375,7 +383,10 @@ def read_context(
     """The committed context of one conversation, at ``at`` or its newest entry.
 
     ``at`` must be visible from the conversation; the view then equals the
-    context a fork at that entry starts with.
+    context a fork at that entry starts with. The bounds and the range are
+    read separately, so ``storage`` must not change meanwhile: a commit may
+    store an entry ID minted before the tail. Read a live Session's store
+    with :func:`read_session_context`, which runs on the Session line.
     """
 
     bounds = context_bounds(storage, conversation_id, at)
@@ -390,3 +401,27 @@ def read_context(
         cursor = page.next
         if cursor is None:
             return derive_context(bounds, entries)
+
+
+def read_session_context(
+    session: Session, conversation_id: int, at: int | None = None
+) -> ContextView:
+    """:func:`read_context` on the Session line, between two commits.
+
+    The line serializes this read with every commit (Pi ``readOnLine``), so
+    the head marker and the range come from one committed state.
+    """
+
+    storage = session._owner.storage
+    return session.read_on_line(lambda: read_context(storage, conversation_id, at))
+
+
+async def aread_session_context(
+    session: Session, conversation_id: int, at: int | None = None
+) -> ContextView:
+    """:func:`read_session_context` from a task on the Session's loop."""
+
+    storage = session._owner.storage
+    return await session.aread_on_line(
+        lambda: read_context(storage, conversation_id, at)
+    )
