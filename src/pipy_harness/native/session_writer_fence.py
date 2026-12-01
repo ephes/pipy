@@ -15,7 +15,7 @@ import os
 import pwd
 import stat
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from itertools import chain
 from pathlib import Path
 from typing import BinaryIO, TextIO
@@ -181,21 +181,25 @@ def stored_identity(handle: TextIO) -> str | None:
 
 
 @contextmanager
-def guard_replacement(path: Path, expected_id: str | None = None) -> Iterator[None]:
+def guard_replacement(
+    path: Path, expected_id: str | None = None, *, published_id: str | None = None
+) -> Iterator[None]:
     """Admit a catalog mutation against the identity currently at the path.
 
     Replacing or deleting the file takes the exclusive identity claim, so it
     is refused while any writer, in this or another process, still holds it.
+    ``published_id`` names the identity a replacement publishes there; it is
+    claimed shared, or exclusively when it is the identity being replaced.
     """
-    with claim_directory(path.parent, exclusive=True):
+    with claim_directory(path.parent, exclusive=True), ExitStack() as claims:
         session_id = None
         if path.is_file():
             with path.open(encoding="utf-8", errors="replace") as reader:
                 session_id = stored_identity(reader)
         if expected_id is not None and session_id != expected_id:
             raise ValueError("selected native session was replaced")
-        if session_id is None:
-            yield
-        else:
-            with claim_identity(session_id, exclusive=True):
-                yield
+        if session_id is not None:
+            claims.enter_context(claim_identity(session_id, exclusive=True))
+        if published_id is not None and published_id != session_id:
+            claims.enter_context(claim_identity(published_id))
+        yield

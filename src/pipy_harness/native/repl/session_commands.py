@@ -479,7 +479,12 @@ class SessionCommandEffects:
             return
         path, expected_id = target
         new_name = " ".join(resume_tokens[2:])
-        renamed = rename_native_session(path, new_name, expected_id=expected_id)
+        try:
+            renamed = rename_native_session(path, new_name, expected_id=expected_id)
+        except (ValueError, OSError) as exc:
+            # A fence refusal or replaced file leaves the current session usable.
+            self.diag(f"pipy: cannot rename session: {sanitize_label_text(str(exc))}")
+            return
         self.diag(
             "pipy: renamed session "
             f"{sanitize_label_text(renamed.session_id[:8])} "

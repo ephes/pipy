@@ -399,7 +399,9 @@ def export_native_session_to_html(
     return output
 
 
-def _write_export(source: Path | None, output: Path, text: str) -> None:
+def _write_export(
+    source: Path | None, output: Path, text: str, *, published_id: str | None = None
+) -> None:
     if source is not None and (
         source.resolve() == output.resolve()
         or (source.exists() and output.exists() and source.samefile(output))
@@ -419,7 +421,7 @@ def _write_export(source: Path | None, output: Path, text: str) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        with guard_replacement(output):
+        with guard_replacement(output, published_id=published_id):
             os.replace(temporary, output)
     finally:
         if temporary is not None:
@@ -454,8 +456,7 @@ def export_native_branch_to_jsonl(tree: NativeSessionTree, output_path: Path) ->
     lines.extend(
         json.dumps(entry, sort_keys=True) for entry in _linearized_entry_dicts(tree)
     )
-    with claim_identity(header["id"]):
-        _write_export(tree.path, output, "\n".join(lines) + "\n")
+    _write_export(tree.path, output, "\n".join(lines) + "\n", published_id=header["id"])
     return output
 
 

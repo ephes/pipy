@@ -61,6 +61,22 @@ _LEASE_LOCK = threading.Lock()
 _LEASES: dict[Path, object] = {}
 
 
+def _already_active(
+    source: NativeSessionTree,
+    previous: ProductSessionTarget,
+    expected_id: str | None,
+) -> ProductSessionTransitionResult:
+    """Complete a switch to the active path only for the displayed session."""
+    if expected_id is not None and source.session_id != expected_id:
+        # The displayed session replaced the active file.
+        raise ProductSessionTransitionError(
+            ProductSessionTransitionFailure("switch", previous, "load", False)
+        )
+    return ProductSessionTransitionResult(
+        "switch", "completed", previous, previous, None
+    )
+
+
 class _CanonicalSessionLease:
     __slots__ = ("path", "_token", "owned_tree")
 
@@ -577,11 +593,7 @@ class SessionTransitionCoordinator:
                     else None
                 )
                 if source_path == target_path:
-                    box.append(
-                        ProductSessionTransitionResult(
-                            "switch", "completed", previous, previous, None
-                        )
-                    )
+                    box.append(_already_active(source, previous, expected_id))
                     return
                 if leases.current_path() != source_path:
                     raise ProductSessionTransitionError(

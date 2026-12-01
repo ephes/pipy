@@ -2557,3 +2557,52 @@ def test_delete_detail_sanitizes_oserror_text(tmp_path, monkeypatch) -> None:
     ok, detail = delete_native_session(target)
     assert ok is False
     assert "\x1b" not in detail
+
+
+def test_resume_of_the_current_path_checks_the_displayed_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pipy_harness.native.repl.session_commands as commands_module
+
+    cwd, _session_dir, active, _selected = _resume_fixture(tmp_path)
+    _install_resume_terminal(monkeypatch, cwd=cwd, commands=("/resume", "/exit"))
+    messages: list[str] = []
+
+    def pick(
+        *, session_tree: NativeSessionTree, terminal_ui: TerminalUi
+    ) -> SessionListEntry:
+        del terminal_ui
+        assert session_tree.path is not None
+        # The picker showed a replacement that now owns the active path.
+        return SessionListEntry(session_tree.path, "replacement-id", None, 0)
+
+    monkeypatch.setattr(commands_module, "run_interactive_session_picker", pick)
+    import pipy_harness.native.repl.collaborators as collaborators_module
+
+    monkeypatch.setattr(
+        collaborators_module,
+        "emit_diagnostic",
+        lambda _transcript, _stream, message: messages.append(message),
+    )
+    _run(CodingSession(provider=_SeenProvider(), native_session=active), cwd, "")
+    assert "pipy: unable to load the selected native session." in messages
+
+
+def test_resume_rename_refusal_keeps_the_session_running(tmp_path: Path) -> None:
+    from pipy_harness.native.session_writer_fence import claim_identity
+
+    cwd = _workspace(tmp_path)
+    session_dir = tmp_path / "sessions"
+    target = NativeSessionTree.create(cwd, session_dir=session_dir)
+    target.close_writer()
+    active = NativeSessionTree.create(cwd, session_dir=session_dir)
+    provider = _SeenProvider()
+    with claim_identity(target.session_id, exclusive=True):
+        _out, err = _run(
+            CodingSession(provider=provider, native_session=active),
+            cwd,
+            f"/resume rename {target.session_id[:8]} blocked\nhello\n/exit\n",
+        )
+    assert "cannot rename" in err
+    assert provider.requests, "the session kept running after the refusal"
+    assert NativeSessionTree.open(target.path, persist=False).name is None  # type: ignore[arg-type]

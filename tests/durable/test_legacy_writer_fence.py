@@ -718,3 +718,22 @@ def test_import_source_with_nul_is_reported_missing(tmp_path: Path) -> None:
         import_native_session_jsonl(
             tmp_path / "bad\x00name.jsonl", session_dir=tmp_path / "imports"
         )
+
+
+def test_jsonl_export_can_refresh_its_own_previous_output(tmp_path: Path) -> None:
+    from pipy_harness.native.export_distribution import export_native_branch_to_jsonl
+
+    tree = NativeSessionTree.create(tmp_path, persist=False)
+    tree.append_custom("first")
+    output = tmp_path / "export.jsonl"
+    export_native_branch_to_jsonl(tree, output)
+    tree.append_custom("second")
+    export_native_branch_to_jsonl(tree, output)
+    refreshed = NativeSessionTree.open(output, persist=False)
+    assert len(refreshed.entries) == 2
+    live = NativeSessionTree.open(output)
+    before = output.read_bytes()
+    with pytest.raises(LegacyWriterBusy):
+        export_native_branch_to_jsonl(tree, output)
+    assert output.read_bytes() == before
+    live.close_writer()

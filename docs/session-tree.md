@@ -1316,7 +1316,10 @@ including `SIGKILL`, releases the descriptors once their last copy closes.
 
 Deleting a session, and an export that would replace a session file, take the
 exclusive claim. They are refused while any writer, in this or another
-process, still has the session open. If the backing file disappears anyway,
+process, still has the session open. A JSONL export can refresh its own
+earlier output, which carries the same ID, while no writer has that file
+open. A refused `/resume rename` is reported and the current session goes
+on; `/resume` of the active path checks the displayed ID as well. If the backing file disappears anyway,
 for example through an external `rm`, the next append fails with "native
 session file was removed", like a replaced file, and does not recreate a
 headerless file. The interactive command then ends with that message.
