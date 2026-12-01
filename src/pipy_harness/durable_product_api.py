@@ -599,7 +599,7 @@ class DurableProductSession:
             # Items a failed run kept go first (DE19d), also behind a continue
             # that ran before any input set the initial binding.
             assert message is not None
-            return await self._admit_behind_queue(tx, cid, message, key)
+            return await self._admit_behind_queue(tx, value, message, key)
         await tx.conversation(cid)
         template = decode_canonical(value["template"])
         assert type(template) is AgentProviderRequestSnapshot
@@ -628,15 +628,18 @@ class DurableProductSession:
         return _input_receipt(placed)
 
     async def _admit_behind_queue(
-        self, tx: AsyncTx, cid: int, message: AgentUserMessage, key: str | None
+        self, tx: AsyncTx, value: Tree, message: AgentUserMessage, key: str | None
     ) -> DurableAdmission:
         """Pi idle admission with a nonempty inbox: queue, then a final boundary.
 
         Items a failed run kept (afterFailedRun ``keep``) are placed first; the
         new input is queued as a follow-up behind them and placed only if the
-        boundary selects it. The users it selects start one run. Called before
+        boundary selects it. The users it selects start one run; behind items
+        a continue kept before any input, that run takes the initial binding,
+        so a tool session still refuses a second input (DE19c). Called before
         the admission's first table write.
         """
+        cid = value["conversation"]
         text = message.content.value
         if type(text) is not str:
             raise DurableProductError("not_supported")
@@ -656,6 +659,10 @@ class DurableProductSession:
         run = None
         if placed.users:
             run = await start_successor(tx, cid, placed.users, placed.first)
+            if value["initial_generation"] is None:
+                (await tx.doc(HEADER)).update(
+                    {"initial_entry": placed.users[0].entry, "initial_generation": run}
+                )
         mine = next((u for u in placed.users if u.id == row.id), None)
         if mine is None:
             return DurableAdmission(cid, None, None, row.id)

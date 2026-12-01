@@ -255,3 +255,39 @@ def test_input_queues_behind_items_kept_before_any_input(tmp_path, stores, in_co
         assert await reopened_twice(path, {}) == seen
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_tool_session_refuses_a_second_input_behind_kept_items(tmp_path):
+    from test_product_session import tools
+    from tool_support import CountedWire
+
+    async def exercise():
+        wire = CountedWire(tmp_path)
+        path = tmp_path / "product.sqlite"
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=tools(tmp_path),
+        ) as p:
+            await p.submit_continue()
+            f1 = await queue(p, "followUp", "f1")
+            await p.resume()
+            first = await p.submit("input")
+            # The kept follow-up's run takes the initial binding.
+            header = p._header()
+            seen = await state(p)
+            run = seen["submissions"][f1]["runId"]
+            assert header["initial_generation"] == run
+            assert header["initial_entry"] == seen["submissions"][f1]["entry"]
+            assert seen["submissions"][first.submission_id]["status"] == "queued"
+            with pytest.raises(api.DurableProductError, match="already_admitted"):
+                await p.submit("second")
+        async with await api.open_durable_product_session(
+            path, workspace=tmp_path, tools=tools(tmp_path)
+        ) as reopened:
+            assert reopened._header()["initial_generation"] == run
+            with pytest.raises(api.DurableProductError, match="already_admitted"):
+                await reopened.submit("second")
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

@@ -231,8 +231,9 @@ kept items, and a cut on either side of the `nothing_to_answer` commit under
 Review follow-ups on the new base: a callback returning while its admission
 runs refuses the commit; an in-commit admission is busy while a `resume()`
 is active after its run settled; an input queues behind items a continue
-kept before any input (product and in-commit); a keyed `submit()` takes the
-product control before a `resume()` called after it.
+kept before any input (product and in-commit), and the run it starts takes
+the initial binding so a tool session refuses a second input; a keyed
+`submit()` takes the product control before a `resume()` called after it.
 
 Coordinator decisions (2026-12-01): the public host-commit API (like Pi
 `harness.commit`) comes with DE31/DE43, not DE18d. A different request ID
