@@ -1,7 +1,7 @@
 # Durable execution: status and next steps
 
-As of 2026-11-30, the ordinary cancellation slices include DE16d–h, DE16j and DE16m.
-As of 2026-12-01, the ordinary cancellation slices include DE16d–h, DE16j and DE16l.
+As of 2026-12-01, the ordinary cancellation slices include DE16d–j, DE16l and DE16m.
+DE16k and DE16n remain open.
 **One headless run can survive a process or terminal crash.** Start with
 `pipy durable start` and an explicit SQLite store. After a crash, inspect
 the store and resume with the original workspace and execution profile.
