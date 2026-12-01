@@ -155,7 +155,7 @@ async def public_mark(
     owner: _Invocation | None = None,
 ) -> tuple[str, _Invocation | None]:
     from .orphan_control import resolve_abort
-    from .scheduler import _ordinary
+    from .scheduler import UnsupportedTaskExecution, _ordinary
 
     found = await tx.task(task_id)
     row = None if found is None else cast(Tree, found.to_tree())
@@ -167,11 +167,11 @@ async def public_mark(
     if row["state"]["status"] == "terminal":
         return "terminal", None
     if owner is not None and row.get("abortReason") == "restart":
-        return "marked", None
+        raise UnsupportedTaskExecution(
+            "abort_owned cannot settle a child held for restart cleanup"
+        )
 
     if not _ordinary(row):
-        from .scheduler import UnsupportedTaskExecution
-
         raise UnsupportedTaskExecution("Public task abort requires an ordinary target")
 
     records: dict[int, TaskRecord] = {}

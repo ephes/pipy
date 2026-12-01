@@ -518,6 +518,13 @@ subtree. Two callers can await the same cleanup. Cancelling one caller during
 storage preserves the admitted decision. Pause joins the admitted owner and
 its cleanup. Close signals and joins active callbacks before releasing storage.
 
+Pi 1.5.0 (`f9a26365`) calls `abort` with `keepRestart=true` from
+`abortOwned`, preserving a live child’s `abortReason: "restart"` while it
+waits for the child’s terminal receipt. Until DE16n can dispatch restart
+cleanup, native `abort_owned` raises `UnsupportedTaskExecution` for that
+child and preserves its record. A host can still request an explicit abort
+with `aabort_task`. [Pi scheduler](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/src/harness/scheduler.ts#L2777-L2787)
+
 | Observation | Pi durable 1.5.0 and native |
 | --- | --- |
 | Hold the background run’s finalizer, then its abort handler | The first hold delays the public acknowledgement. During the second hold a repeat returns `marked`. One abort handler settles the task. |

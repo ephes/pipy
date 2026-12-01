@@ -13,7 +13,10 @@ from owned_completing_support import DONE, make_child
 from restart_policy_live_support import owner
 from task_migration_support import Rig, definition
 
-from pipy_harness.native.durable.scheduler import InvocationEnded
+from pipy_harness.native.durable.scheduler import (
+    InvocationEnded,
+    UnsupportedTaskExecution,
+)
 
 
 @pytest.fixture(params=["memory", "sqlite"])
@@ -187,6 +190,35 @@ def test_running_owner_waits_for_direct_child_receipt(rig, tmp_path):
     (tmp_path / "native-owned.json").write_text(
         json.dumps({"calls": calls, "rows": rows})
     )
+
+
+def test_abort_owned_rejects_restart_held_child(rig):
+    refused = threading.Event()
+
+    async def phase(_row, runtime, _ctx):
+        with pytest.raises(UnsupportedTaskExecution, match="restart"):
+            await runtime.abort_owned(child)
+        refused.set()
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    async def cleanup(_row, runtime, _ctx):
+        await runtime.commit(lambda _tx, _row: ABORTED)
+
+    parent_task = definition("parent", phase=phase)
+    child_task = replace(definition("child"), abort=cleanup)
+    parent = rig.create(parent_task)
+    child = make_child(rig, parent, child_task)
+    rig.change(
+        child, lambda row: row.update(abortRequested=True, abortReason="restart")
+    )
+    held = rig.record(child)
+    scheduler = owner(rig, [parent_task, child_task])
+    scheduler.resume()
+    assert refused.wait(5)
+    assert rig.record(child) == held
+    assert asyncio.run(scheduler.aabort_task(child)) == "marked"
+    assert receipt(scheduler, child)["state"] == ABORTED
+    assert receipt(scheduler, parent)["state"] == DONE
 
 
 def test_pausing_owner_can_drain_an_incompatible_grandchild(rig):
