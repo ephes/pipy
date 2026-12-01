@@ -88,6 +88,7 @@ opt-in TUI and DE43 the ordinary JSON/RPC and synchronous SDK. The TUI
 acceptance is to kill it during a tool call, reopen the session and see one
 result on the right run and a usable next prompt. The default switch and
 final parity audit remain DE44/DE45.
+[Persistence options, work orders and PTY acceptance](specs/2026-12-01-durable-tui-path.md)
 
 ## Owner decisions and scope
 
