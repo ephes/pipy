@@ -1064,3 +1064,34 @@ def test_deferred_boundary_writes_nothing_when_the_transcript_is_unreadable(
             assert len(wire.bodies) == 1
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+@pytest.mark.usefixtures("stores")
+def test_deferred_boundary_rechecks_the_transcript_in_its_commit(tmp_path):
+    async def exercise():
+        wire = Script()
+        async with await create(tmp_path / "session.sqlite", wire) as p:
+            await p.submit("first")
+            await p.resume()
+            (queued,) = await inject(p, {"mode": "followUp", "content": "a"})
+            original = p._commit_deferred_boundary
+
+            async def interleaved():
+                # Another commit lands after the read-side check passed.
+                await asyncio.to_thread(
+                    p._session.commit,
+                    lambda tx: tx.append_entry(
+                        p._conversation_id, {"kind": "pi.future"}
+                    ),
+                )
+                await original()
+
+            p._commit_deferred_boundary = interleaved
+            with pytest.raises(api.DurableProductError):
+                await p.resume()
+            row = (await p.submission_status(queued)).to_tree()
+            assert row["status"] == "queued"
+            assert await withdraw(p, queued) == "aborted"
+            assert len(wire.bodies) == 1
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

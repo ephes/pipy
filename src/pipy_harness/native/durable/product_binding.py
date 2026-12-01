@@ -155,11 +155,25 @@ def _latest_run(storage: Storage, value: Tree, initial: int) -> None:
         value["conversation"],
     ) or "entry" not in fields:
         raise DurableProductError("incompatible")
+    _opener(storage, value["conversation"], run, safe_integer(fields["entry"]))
     bound_seed(
         storage,
         {**value, "initial_generation": latest, "initial_entry": fields["entry"]},
         boundary=latest != initial,
     )
+
+
+def _opener(storage: Storage, cid: int, run: Tree, seed_entry: int) -> None:
+    """A run opens at its seed input or at a write placed before it."""
+    from .records import ConversationId, EntryId
+
+    first = run.get("first")
+    if (
+        type(first) is not int
+        or first > seed_entry
+        or storage.entry(EntryId(first), conversation_id=ConversationId(cid)) is None
+    ):
+        raise DurableProductError("incompatible")
 
 
 def run_membership(storage: Storage, cid: int, generation: int) -> Tree:
@@ -306,16 +320,22 @@ def owns_round(storage: Storage, value: Tree, generation: int) -> bool:
         run = run_membership(storage, value["conversation"], generation)
     except DurableProductError:
         return False
-    # Every persisted input names this run.
+    # Every persisted input names this run; the run opens at a real entry.
+    entries_of: list[int] = []
     for sid in run["inputs"]:
         found = storage.submission(SubmissionId(safe_integer(sid)))
         fields = {} if found is None else found.to_tree()
-        if (fields.get("conversationId"), fields.get("runId")) != (
-            value["conversation"],
-            generation,
-        ):
+        if (
+            fields.get("conversationId"),
+            fields.get("runId"),
+        ) != (value["conversation"], generation) or "entry" not in fields:
             return False
-    return type(run.get("first")) is int
+        entries_of.append(safe_integer(fields["entry"]))
+    try:
+        _opener(storage, value["conversation"], run, entries_of[0])
+    except DurableProductError:
+        return False
+    return True
 
 
 def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:

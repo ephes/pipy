@@ -38,6 +38,10 @@ def effect(*event):
 
 def die():
     os.kill(os.getpid(), signal.SIGKILL)
+    # Remain here until the kernel delivers the signal, so a cut before
+    # COMMIT can never commit under load.
+    threading.Event().wait(10)
+    raise AssertionError("SIGKILL was not delivered")
 
 class Remote:
     binding = "fixture.remote-jobs.v1"

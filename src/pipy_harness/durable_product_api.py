@@ -766,14 +766,7 @@ class DurableProductSession:
         if self._scheduler is not None:
             await self._scheduler.apause()
         if selection is None and await self._read(self._deferred_boundary):
-            cid = self._conversation_id
-            modes = queue_modes(self._queue_modes)
-
-            async def boundary(tx: AsyncTx) -> bool:
-                return await idle_boundary(tx, cid, modes)
-
-            started: bool = await self._session.acommit(boundary)
-            del started
+            await self._commit_deferred_boundary()
         value, root = await self._read(lambda: self._selected(selection))
         watch = await observe_completed(self._session, value["conversation"])
         self._watches.append(watch)
@@ -897,6 +890,22 @@ class DurableProductSession:
                 if metadata is None:
                     raise DurableProductError("incompatible")
         return metadata, held
+
+    async def _commit_deferred_boundary(self) -> None:
+        cid = self._conversation_id
+        modes = queue_modes(self._queue_modes)
+
+        async def boundary(tx: AsyncTx) -> bool:
+            # Recheck on the line in this commit, before any table write: no
+            # other commit can change the transcript in between.
+            try:
+                ready = self._deferred_boundary()
+            except Exception:  # noqa: BLE001 - an unreadable store writes nothing
+                return False
+            return ready and await idle_boundary(tx, cid, modes)
+
+        started: bool = await self._session.acommit(boundary)
+        del started
 
     def _deferred_boundary(self) -> bool:
         """Whether the latest run ended with items queued behind it."""

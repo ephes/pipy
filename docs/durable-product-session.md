@@ -118,7 +118,7 @@ order first; a write whose head lies before the active range settles
 `unanswered`/`stale`. Then it places the selected users in ID order: the first or
 all steers, and at the final boundary the first or all follow-ups. The host queue
 modes default to `one-at-a-time` and stay private until busy product admission
-lands. Entries, placements, settlements, run documents, the new generation and
+lands; the generation captures them when a resume first opens the scheduler. Entries, placements, settlements, run documents, the new generation and
 the inbox removals commit together.
 
 - **Final boundary.** An ordinary answer settles every placed input of the run
