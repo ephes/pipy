@@ -174,6 +174,27 @@ def withdraw(
     raise DurableProductError("incompatible")
 
 
+async def withdraw_queued_inputs(
+    tx: AsyncTx, cid: int, reason: str = "aborted"
+) -> None:
+    """Pi withdrawQueuedInputs: settle every queued input and remove its item.
+
+    Each settles ``unanswered`` with ``reason``; queued writes stay for a later
+    boundary. An abort and afterFailedRun ``withdraw`` use it.
+    """
+    from .submissions import doc_stored
+
+    if not doc_stored(tx, INBOX, cid):
+        return
+    items = (await tx.doc(INBOX, conversation_id=cid))["items"]
+    for index in range(len(items) - 1, -1, -1):
+        item = items[index]
+        if item["mode"] == "write":
+            continue
+        tx.settle_submission(item["id"], {"status": "unanswered", "reason": reason})
+        del items[index]
+
+
 def supported_write(entry: dict[str, Any]) -> bool:
     """Whether native history and the completed projection can read a write.
 

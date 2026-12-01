@@ -187,7 +187,7 @@ whenIdle=reject before any write. In an empty context a continue ends nothing_to
 with zero provider calls. On both stores cut before/after the outer commit, reopen and
 repeat the key. Verify one run and no extra entry.
 
-### DE19d — failed-run policy and conversation abort
+### DE19d — failed-run policy and conversation abort (implemented)
 
 After DE19b, record the ending task ID, settled input IDs, reason and optional detail/first
 entry in runFailure for the remaining failure paths. Apply afterFailedRun keep, continue or
@@ -211,6 +211,24 @@ failure and abort commits on both backends. Assert exactly one done/unanswered p
 input, no orphaned queue items, stable answers/reasons after reopen, kept writes, and
 progress on new input after failure. Exercise both orders of withdraw vs placement. Parent
 P11–P13 remain open through these gates.
+
+**DE19d delivery.** `test_submission_settlement.py` ends a product run
+`model_error` (with the response's error text), `interrupted`,
+`restart_limit`, `aborted` (generation abort handler) and `faulted` in the
+commit that ends the generation, and compares the settlements and
+`runFailure` with Pi's. It covers all three `afterFailedRun` policies with a
+queued follow-up and write, the next input queued behind kept items, Memory
+and SQLite cuts on either side of the failure commit with two reopens and a
+replay without a second provider request, and SQLite SIGKILL on either side of
+COMMIT. `test_abort_queued_inbox.py` now asserts Pi's withdrawal: a
+conversation abort settles the queued inputs in scope `unanswered`/`aborted`
+in its mark's commit, a task abort those below the cancelled owner, and both
+keep writes and the owner's own queue. The CLI exit code reports a run that a
+queued reset ended without a successor as failed. Open: Pi's `orphaned` ending and the run end of a generation abort
+handler cut off at the limit (both written by sync scheduler code), the
+`no_model`, `nothing_to_answer` and `turn_limit` endings (no native path), and
+a public conversation abort of a bare generation root, which DE16l still
+refuses. Explicit continue after a failure remains DE18d.
 
 ## Weg zur opt-in-TUI
 

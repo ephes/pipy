@@ -80,8 +80,8 @@ until a migration or verifier establishes what happened.
 1. **DE16a–n are implemented for the ordinary scheduler. DE16/P10 acceptance
    remains open.** A writer that drops its guard and acts after host SIGKILL
    and takeover is an explicit limit shared with Pi 1.5.0, pinned by a test
-   and accepted as a known limit on 2026-12-01. Queued and passive writes survive abort as in Pi. Two replays remain:
-   queued-input withdrawal on abort (DE19d) and the literal invocation-bound
+   and accepted as a known limit on 2026-12-01. Queued and passive writes survive abort as in Pi, and DE19d withdraws queued inputs in scope. One replay remains:
+   the literal invocation-bound
    handle submit (a DE31 handle over DE18d admission; under D1 it must reject
    before admission).
    Run the integrated gates on a host that permits the process tests.
@@ -101,7 +101,7 @@ until a migration or verifier establishes what happened.
    **Accept** when two inputs survive reopen, a retry of the first after the
    second arrives projects onto its original run, and duplicate submission
    creates no second run. **Risk:** inferring ownership from arrival order
-   can attach an answer to the wrong prompt. DE18a replays an initial admission by request ID. DE18b persists submission IDs and run membership, and settles every placed input with the ordinary answer. DE18c exposes committed status and cancellable waits after reopen. DE19a persists private inbox admission and withdrawal. DE19b places queued writes and selected users at the postTools and final boundaries, starts successor runs in the same commit and records a queued reset after tools as `runFailure`; busy product admission stays gated. [Submission and inbox work orders](specs/2026-12-01-durable-de18-de19-slices.md)
+   can attach an answer to the wrong prompt. DE18a replays an initial admission by request ID. DE18b persists submission IDs and run membership, and settles every placed input with the ordinary answer. DE18c exposes committed status and cancellable waits after reopen. DE19a persists private inbox admission and withdrawal. DE19b places queued writes and selected users at the postTools and final boundaries, starts successor runs in the same commit and records a queued reset after tools as `runFailure`; busy product admission stays gated. DE19d ends failed, aborted and faulted runs with `runFailure`, applies `afterFailedRun` and withdraws queued inputs on abort. [Submission and inbox work orders](specs/2026-12-01-durable-de18-de19-slices.md)
 
 ### From the bridge to an interactive session
 

@@ -8,13 +8,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable runs that end without an answer now settle their inputs and record
+  why, as Pi 1.5 does: a failed model response (`model_error`, with its error
+  text), an interrupted request, the restart limit, an abort and a fault. A
+  private `afterFailedRun` setting keeps, continues or withdraws the inputs
+  queued behind a failed run. After a failure the next input is admitted in a
+  tool-free session, and it queues behind kept items. Opening a store whose
+  run failed before this change settles that run. Aborting a conversation or an owner task
+  withdraws the queued inputs in scope and keeps queued writes. The CLI exits 1
+  for a run that a queued reset ended without an answer.
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with
   one invocation. Aborting an
-  owner or conversation keeps queued and passive writes, as in Pi. Queued
-  inputs stay queued until DE19d withdraws them. The DE16 remainder spec
-  lists every acceptance condition with its evidence.
+  owner or conversation keeps queued and passive writes, as in Pi. The DE16
+  remainder spec lists every acceptance condition with its evidence.
 
 - Ordinary durable tasks can wait on a subset of their own children with
   `failFast`. A held or terminal failure requests cancellation of the other

@@ -281,6 +281,12 @@ async def mark_conversation(
             raise UnsupportedTaskExecution(
                 "Conversation abort requires ordinary task roots"
             )
+        # Pi abortConversation: the mark's commit withdraws the queued inputs
+        # of every conversation in scope; queued writes stay.
+        from .inbox import withdraw_queued_inputs
+
+        for cid in ownership.conversations_in_scope(scope, background=background):
+            await withdraw_queued_inputs(tx, cid)
         _healthy(scheduler)
         if reached:
             # The next reservation queues behind this mark. Cancellation of the
@@ -307,6 +313,28 @@ def mark_abandoned(tx: AsyncTx, rows: list[Tree], captured: frozenset[int]) -> N
     for row in rows:
         if row["id"] in captured and row["state"]["status"] != "terminal":
             _mark_row(tx, row, restart=True)
+
+
+async def withdraw_below_cancelled(
+    tx: AsyncTx, ownership: _AsyncOwnedLive | None
+) -> None:
+    """Pi reconcile: withdraw the queued inputs below cancelled owners.
+
+    Runs after the reconcile marks of the same commit and before it
+    finalizes drained owners, while the owner is live (terminal owners never
+    cascade). Queued writes stay. A task abort therefore keeps the queue of
+    its own conversation, as in Pi.
+    """
+    if ownership is None:
+        return
+    await withdraw_inputs(tx, ownership.conversations_below_cancelled())
+
+
+async def withdraw_inputs(tx: AsyncTx, conversations: list[int]) -> None:
+    from .inbox import withdraw_queued_inputs
+
+    for cid in conversations:
+        await withdraw_queued_inputs(tx, cid)
 
 
 def reconcile(tx: AsyncTx, rows: list[Tree], ownership: _AsyncOwnedLive) -> None:
@@ -586,7 +614,7 @@ async def _step(
     finished: bool = False,
     failure: Exception | None = None,
 ) -> Tree | None:
-    from .scheduler import _state
+    from .scheduler import _run_ending, _state
 
     async def change(tx: AsyncTx) -> Tree | None:
         record = await tx.task(invocation.task_id)
@@ -621,6 +649,7 @@ async def _step(
             if failure is not None
             else f"Abort handler of task {row['id']} returned without a terminal outcome"
         )
+        ending = await _run_ending(tx, row)
         tx.set_task(
             _state(
                 row,
@@ -630,6 +659,11 @@ async def _step(
                 },
             )
         )
+        if ending is not None:
+            from .submissions import end_failed_run
+
+            # Pi settleSchedulerOutcome: the run ends ``faulted``.
+            await end_failed_run(tx, ending, "faulted", detail=message)
         return None
 
     try:

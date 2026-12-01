@@ -6,7 +6,8 @@ DE16j supersedes DE16e’s initial built-in refusal. DE16k’s owner-bound abort
 now joins DE16n restart cleanup, preserving the child’s reason. A writer
 that drops its store guard and acts after takeover is now an explicit,
 Pi-equivalent limit with a pinning test, accepted on 2026-12-01 as a known limit. DE16/P10 acceptance still waits for
-two replays owned by later slices and for integrated validation. See the
+one replay owned by a later slice (the DE31 handle submit) and for integrated validation; DE19d
+landed the queued-input withdrawal. See the
 [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01).
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
@@ -55,7 +56,7 @@ where the condition concerns process death.
 | Bottom-up cascade with built-in descendants (DE16j) | `test_owned_abort_cascade.py::test_cleanup_reads_terminal_child_receipts_across_both_edges`, `::test_atomic_owner_mark_reopens_passively_then_drains_once`, `::test_failed_derived_mark_retries_from_held_owner_on_reopen`, `::test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark` | — |
 | Public task abort (DE16k) | `test_public_task_abort.py::test_public_abort_joins_finally_but_not_abort_handler`, `::test_blocked_resolution_and_passive_reopen`, `::test_running_owner_waits_for_direct_child_receipt` | — |
 | Conversation abort scope (DE16l) | `test_conversation_abort.py` (all cases) | — |
-| Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_pins_input_withdrawal` (public task abort of a waiting owner, and conversation abort): queued writes and a passive entry survive both scopes and two SQLite reopens, and the owner's own queued input survives an owner abort, as in Pi | Withdrawal of queued inputs in scope: below the owner for an owner abort, and also the conversation's own for a conversation abort. Pi settles them `unanswered/aborted`. The test pins native's `queued`. DE19d owns the change. |
+| Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_withdraws_queued_inputs` (public task abort of a waiting owner, and conversation abort): queued writes and a passive entry survive both scopes and two SQLite reopens, the owner's own queued input survives an owner abort, and the queued inputs in scope settle `unanswered/aborted` (below the owner for an owner abort, also the conversation's own for a conversation abort), as in Pi (DE19d) | — |
 | failFast (DE16m) | `test_ordinary_waiting.py::test_fail_fast_held_failure_marks_only_the_wait_subset`, `::test_fail_fast_sequential_subsets`, `::test_fail_fast_reopens_between_failure_and_sibling_mark` | — |
 | Restart abandonment (DE16n) | `test_restart_abandonment.py::test_first_pass_only_marks_work_captured_at_open`, `::test_upgrade_down_tree_holds_missing_child_across_reopen`, `::test_reopened_abort_cutoff_precedes_missing_definition` | — |
 | Integrated validation | Per-slice focused tests, durable tier and reviews | `just test-full` and the pinned reference chain on one delivered revision, on a host that permits the process tests (coordinator). |
@@ -270,8 +271,8 @@ Hold a foreground cleanup open, cancel the caller after the mark and wait from a
 observer. Default abort leaves background work live, the surviving wait observes
 foreground drain, and a later abort of an idle scope creates no new work. Use an ordinary
 task in a real conversation for this phase. With the DE19a inbox,
-`test_abort_queued_inbox.py` replays passive-write preservation. Queued-input withdrawal
-waits for DE19d, before claiming the full public conversation contract.
+`test_abort_queued_inbox.py` replays passive-write preservation and, since DE19d, the
+withdrawal of queued inputs in scope.
 
 ### DE16m — Generic failFast and sibling abort (requires DE16e)
 
@@ -322,7 +323,7 @@ prepared and reviewed independently of DE16e. DE17 now runs on the implemented
 DE16a–n scheduler on main, and DE18/DE19 implementation can build on it. The
 formal dependencies are unchanged: DE17 and Milestone B are accepted only after
 DE16/P10 acceptance, which still waits for the remaining replays in the
-acceptance checklist (DE19d withdrawal and the DE31 handle submit).
+acceptance checklist (the DE31 handle submit).
 
 | Preparatory work | Evidence available before DE16 | Integration after DE16 |
 | --- | --- | --- |

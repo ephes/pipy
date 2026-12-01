@@ -194,6 +194,16 @@ def _ordinary(record: Tree) -> bool:
     )
 
 
+async def _run_ending(tx: AsyncTx, row: Tree) -> Any:
+    """The product run a faulting generation controls, read before writes."""
+    from .generation_tasks import GENERATION_NAME
+    from .submissions import prepare_failure
+
+    if row["kind"] != GENERATION_NAME:
+        return None
+    return await prepare_failure(tx, row["conversationId"], row["id"])
+
+
 async def _ordinary_capture(tx: AsyncTx, rows: list[Tree]) -> _AsyncOwnedLive | None:
     # Restart abandonment also needs ownership when only reserved tasks remain.
     if any(
@@ -1677,7 +1687,10 @@ class TaskScheduler:
         owner: _Invocation,
         rows: list[Tree],
         ownership: _AsyncOwnedLive | None,
+        below: list[int],
     ) -> list[Tree]:
+        """``below`` receives the conversations whose queued inputs the
+        cascade withdraws, read before drained owners are finalized."""
         if ownership is None:
             return []
         with self._guard:
@@ -1697,6 +1710,7 @@ class TaskScheduler:
         scope = {*roots, *ownership.cascade_targets(roots)}
         scoped = [row for row in rows if row["id"] in scope]
         reconcile(tx, scoped, ownership)
+        below.extend(ownership.conversations_below_cancelled())
         return [
             row
             for row in self._finalize_owned(tx, scoped, ownership)
@@ -1738,8 +1752,12 @@ class TaskScheduler:
         ownership = await _ordinary_capture(tx, rows)
         if owner is not None:
             from .ordinary_abort import candidate as abort_candidate
+            from .ordinary_abort import withdraw_inputs
 
-            for row in self._owned_candidates(tx, owner, rows, ownership):
+            below: list[int] = []
+            owned = self._owned_candidates(tx, owner, rows, ownership, below)
+            await withdraw_inputs(tx, below)
+            for row in owned:
                 if row["id"] not in occupied:
                     selected = abort_candidate(
                         self, tx, row, ownership, policy, generation, owner=owner
@@ -1857,7 +1875,10 @@ class TaskScheduler:
         generation: DefinitionGeneration,
         ownership: _AsyncOwnedLive | None,
     ) -> list[Tree]:
+        from .ordinary_abort import withdraw_below_cancelled
+
         if self._mark_reopened(tx, rows):
+            await withdraw_below_cancelled(tx, ownership)
             return []
         if ownership is not None:
             from .ordinary_abort import reconcile as reconcile_abort
@@ -1867,6 +1888,8 @@ class TaskScheduler:
             from .tool_graph import reconcile
 
             rows = await reconcile(tx, rows, graph_entries, conversations)
+        # Before finalizing: a drained completing owner still cancels below.
+        await withdraw_below_cancelled(tx, ownership)
         # Generic completing work does not depend on a pi.tool registration.
         return self._finalize_owned(tx, rows, ownership)
 
@@ -2249,6 +2272,7 @@ class TaskScheduler:
                     if error is not None
                     else f"Task {current['kind']} phase {cast(Tree, previous).get('phase')} returned without durable progress"
                 )
+                ending = await _run_ending(tx, current)
                 tx.set_task(
                     _state(
                         current,
@@ -2265,6 +2289,11 @@ class TaskScheduler:
                         },
                     )
                 )
+                if ending is not None:
+                    from .submissions import end_failed_run
+
+                    # Pi settleSchedulerOutcome: the run ends ``faulted``.
+                    await end_failed_run(tx, ending, "faulted", detail=message)
                 return None
             return current
 

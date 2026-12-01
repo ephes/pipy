@@ -528,6 +528,8 @@ class _Generation:
     catalog: RecoveryCatalog | None = None
     # Host queue settings, read when a boundary is decided (Pi settings).
     queue_modes: tuple[str, str] = ("one-at-a-time", "one-at-a-time")
+    # Pi HarnessSettings.afterFailedRun, read when a failed run ends.
+    after_failed_run: str = "keep"
 
     async def _run_of(self, tx: TaskTx, current: Tree) -> bool:
         """Whether this product generation controls the conversation's latest run."""
@@ -535,6 +537,21 @@ class _Generation:
             return False
         binding = await tx.doc(HEADER)
         return bool(binding.get("latest_generation") == current["id"])
+
+    async def _failure(self, tx: TaskTx, current: Tree, *, policy: bool = True) -> Any:
+        """Read the run this generation controls before the first table write.
+
+        ``policy`` applies afterFailedRun; an abort or fault leaves the queue.
+        """
+        from .submissions import after_failed_run, prepare_failure
+
+        return await prepare_failure(
+            tx._tx,
+            current["conversationId"],
+            current["id"],
+            policy=after_failed_run(self.after_failed_run) if policy else None,
+            modes=self.queue_modes if self._consumes_inbox() else None,
+        )
 
     def _consumes_inbox(self) -> bool:
         """Boundaries need the saved tool catalog unchanged.
@@ -549,7 +566,7 @@ class _Generation:
     ) -> None:
         frame = _read(record, "prepare", "prepare")
         if runtime.cut_off_too_often(record):
-            await _end_cut_off(record, runtime, frame)
+            await _end_cut_off(self, record, runtime, frame)
             return
         initial_seed = _seed(record["input"])
         chosen: list[Any] = []
@@ -702,7 +719,7 @@ class _Generation:
     ) -> None:
         if salvage:
             await self._cancel(frame, attempt, runtime, context)
-        await _end_cut_off(record, runtime, frame, salvage=salvage)
+        await _end_cut_off(self, record, runtime, frame, salvage=salvage)
 
     async def _charge(
         self,
@@ -729,6 +746,7 @@ class _Generation:
 
         async def charge(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
+            ending = await self._failure(tx, current) if decision.at is None else None
             if failed is None:
                 await _convert_partial(tx, frame)
             else:
@@ -741,12 +759,17 @@ class _Generation:
                     if phase == "request"
                     else "the deferred answer was fetched"
                 )
+                text = f"The host stopped while {cause}, on attempt {attempt.number}"
+                if ending is not None:
+                    from .submissions import end_failed_run
+
+                    await end_failed_run(tx._tx, ending, "interrupted", detail=text)
                 return {
                     "status": "terminal",
                     "outcome": {
                         "status": "failed",
                         "error": {
-                            "message": f"The host stopped while {cause}, on attempt {attempt.number}",
+                            "message": text,
                             "detail": {"reason": "interrupted"},
                         },
                     },
@@ -910,9 +933,16 @@ class _Generation:
         async def finish(tx: TaskTx, current: Tree) -> Tree:
             if frame is not None:
                 _current(current, frame)
+            # Pi's abort handler ends the run ``aborted``; the queue stays.
+            ending = await self._failure(tx, current, policy=False)
+            if frame is not None:
                 await _convert_partial(tx, frame)
             if phase in ("tools", "blocked"):
                 await _close_aborted_round(tx, current)
+            if ending is not None:
+                from .submissions import end_failed_run
+
+                await end_failed_run(tx._tx, ending, "aborted")
             return {"status": "terminal", "outcome": {"status": "aborted"}}
 
         await runtime.commit(finish, context)
@@ -948,12 +978,14 @@ class _Generation:
             ledger = await tx.doc(USAGE_DOC)
             draft = message_entry(assistant)
             draft["data"] = {"receipt": frame.to_tree(), "request": receipt["request"]}
-            ordinary_answer = (
+            succeeded = (
                 outcome.result is not None
                 and outcome.result.status is HarnessStatus.SUCCEEDED
-                and not assistant.tool_calls
             )
+            ordinary_answer = succeeded and not assistant.tool_calls
             identified = ordinary_answer and await self._run_of(tx, current)
+            # A failed response ends the run (Pi failModelError).
+            ending = None if succeeded else await self._failure(tx, current)
             entry = (
                 await tx._append_run_answer(
                     draft, self.queue_modes, boundary=self._consumes_inbox()
@@ -979,6 +1011,11 @@ class _Generation:
                 terminal["error"] = {
                     "message": "Durable provider response did not complete"
                 }
+            if ending is not None:
+                from .submissions import end_failed_run
+
+                text = assistant.error_message or terminal["error"]["message"]
+                await end_failed_run(tx._tx, ending, "model_error", detail=text)
             return {"status": "terminal", "outcome": terminal}
 
         await runtime.commit(settlement)
@@ -990,7 +1027,7 @@ class _Generation:
 
         frame = _read(record, "tools", "provider_outcome")
         if runtime.cut_off_too_often(record):
-            await _end_cut_off(record, runtime, frame)
+            await _end_cut_off(self, record, runtime, frame)
             return
 
         async def closed(tx: TaskTx, current: Tree) -> Tree:
@@ -1072,6 +1109,7 @@ async def _post_tools(
 
 
 async def _end_cut_off(
+    driver: _Generation,
     record: Tree,
     runtime: TaskRuntime,
     frame: CanonicalCheckpoint,
@@ -1080,9 +1118,9 @@ async def _end_cut_off(
 ) -> None:
     """End a generation cut off the restart limit times in a row (Pi 1.5 endCutOff).
 
-    Native generation has no ``pi.live`` run or input records yet, so the task
-    itself fails with the reason; DE19 owns the run failure. ``settle`` only
-    commits a provider outcome its receipt already holds and never ends here.
+    The task fails with the reason and its run ends ``restart_limit`` in the
+    same commit, under afterFailedRun. ``settle`` only commits a provider
+    outcome its receipt already holds and never ends here.
     """
     phase = record["state"]["checkpoint"]["phase"]
     text = (
@@ -1095,8 +1133,13 @@ async def _end_cut_off(
 
     async def ended(tx: TaskTx, current: Tree) -> Tree:
         _current(current, frame)
+        ending = await driver._failure(tx, current)
         if salvage:
             await _convert_partial(tx, frame)
+        if ending is not None:
+            from .submissions import end_failed_run
+
+            await end_failed_run(tx._tx, ending, "restart_limit", detail=text)
         return {
             "status": "terminal",
             "outcome": {

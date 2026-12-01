@@ -16,6 +16,7 @@ from pipy_harness.sdk import (
     DurableProductError,
     DurableProductSession,
     DurableProviderProfile,
+    DurableRunResult,
     DurableRunSelection,
     create_durable_product_session,
     open_durable_product_session,
@@ -164,11 +165,12 @@ async def _execute(command: DurableCommand, owner: CommandOwner, fd: int | None)
             selection = None
         result = await owner.stage(owner.accept(product.resume(selection)))
         output = run_output(result)
-        code = (
-            0
-            if result.status == "terminal" and result.inspection.outcome == "completed"
-            else (3 if result.status == "held" else 1)
+        unanswered = (
+            await owner.stage(owner.accept(product._run_unanswered(result.task_id)))
+            if result.status == "terminal"
+            else None
         )
+        code = run_exit_code(result, unanswered)
     text = json_output(output)
     if command.format == "text" and command.action not in (
         "authorize-retry",
@@ -182,6 +184,20 @@ async def _execute(command: DurableCommand, owner: CommandOwner, fd: int | None)
             "Durable command unavailable: " + ("held" if code == 3 else "failed") + "\n"
         )
     return code
+
+
+def run_exit_code(result: DurableRunResult, unanswered: str | None) -> int:
+    """0 only for an answered run: a completed generation whose run ended
+    ``unanswered`` (a queued reset after tools) fails; 3 for a held run."""
+    if result.status == "held":
+        return 3
+    if (
+        result.status == "terminal"
+        and result.inspection.outcome == "completed"
+        and unanswered is None
+    ):
+        return 0
+    return 1
 
 
 async def _operator(

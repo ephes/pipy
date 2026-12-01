@@ -154,11 +154,15 @@ existing authorization reports are unchanged. Requests/settings/private auth
 material/operator audit and arbitrary error strings never appear in output.
 JSON emission adds no nesting cutoff to otherwise admitted OwnedJson values.
 This full-content output is product data, not a metadata-only workflow event.
+A run whose generation completed but whose input ended unanswered (a queued
+reset after tools) exits 1 like a failed run, and `--format text` prints
+nothing for it; the JSON envelope is unchanged and the input's settlement
+shows the reason.
 
 | Exit | Meaning after actual cleanup |
 | --- | --- |
-| 0 | Completed committed outcome or acknowledged operator decision, successful output/flush and physical close |
-| 1 | Failed/faulted/aborted outcome or fixed runtime refusal |
+| 0 | Completed committed outcome whose run was answered, or acknowledged operator decision, successful output/flush and physical close |
+| 1 | Failed/faulted/aborted outcome, a completed generation whose run ended unanswered (a queued reset after tools), or fixed runtime refusal |
 | 2 | Invalid/unsupported command, signal domain or stdin descriptor |
 | 3 | Durable held/uncertain work |
 | 128 + signal | First handled TERM/HUP/INT (INT is130) |

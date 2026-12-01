@@ -133,6 +133,18 @@ def legacy_admission(tx, product, key):
         draft["initial_request_id"] = key
 
 
+async def _unanswered_legacy(p, admission, old):
+    settled = row(p, admission.submission_id)
+    if old == "retry":
+        # A retried seed keeps its run for DE19c.
+        assert settled["status"] == "placed"
+        return
+    # The adoption commit also ends the failed run (DE19d); the transport
+    # error faulted the generation.
+    assert (settled["status"], settled["reason"]) == ("unanswered", "faulted")
+    assert (await p.submit("next")).generation_task_id is not None
+
+
 @pytest.mark.usefixtures("stores")
 @pytest.mark.parametrize(
     "old", ["placed", "done", "failed", "retry", "ambiguous", "unkeyed"]
@@ -178,7 +190,7 @@ def test_adopt_only_identified_legacy_seed(tmp_path, old):
                 return
             a = await p.submit("ignored", request_id="key")
             if old in ("failed", "retry"):
-                assert row(p, a.submission_id)["status"] == "placed"
+                await _unanswered_legacy(p, a, old)
                 return
             assert row(p, a.submission_id)["status"] == old
             if old == "placed":

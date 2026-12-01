@@ -7,7 +7,8 @@ the terminal task and retains the ordered input membership.
 
 from __future__ import annotations
 
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Any, Literal, cast
 
 from .documents import Doc, DocFamily, define_doc, define_doc_family
 from .generation_transport import owned_call
@@ -35,6 +36,18 @@ LIVE: Doc[Tree] = define_doc(
     "initial",
     checkpoint_when=lambda _value, _ops, _info: False,
 )
+
+
+def doc_stored(tx: SyncTx | AsyncTx, token: Any, cid: int, key: object = None) -> bool:
+    """Whether a document is stored, without staging an empty one.
+
+    Commits on the Session line read the latest committed state; callers use
+    this only for documents no earlier step of the same commit creates.
+    """
+    from .inspection_read import peek_document
+
+    storage = cast(Storage, tx._core._storage)
+    return peek_document(storage, token, cid, key=key) is not None
 
 
 def request_key(request_id: str | None) -> str | None:
@@ -192,21 +205,159 @@ async def end_run(
     *,
     answer: int | None = None,
     reason: str | None = None,
+    detail: str | None = None,
+    settlement: Tree | None = None,
 ) -> None:
-    """Pi endRun: settle every input; without an answer record runFailure."""
-    ids = list(run["inputs"])
+    """Pi endRun: settle every input; without an answer record runFailure.
+
+    The inputs settle ``unanswered`` with the reason and detail unless an
+    explicit ``settlement`` replaces them, as Pi's RunEnd does.
+    """
     if answer is not None:
-        for sid in ids:
+        for sid in list(run["inputs"]):
             tx.settle_submission(sid, {"status": "done", "answer": answer})
-    else:
-        assert reason is not None
-        for sid in ids:
-            tx.settle_submission(sid, {"status": "unanswered", "reason": reason})
-        failure: Tree = {"taskId": run["taskId"], "inputs": ids, "reason": reason}
-        if "first" in run:
-            failure["first"] = run["first"]
-        (await tx.doc(LIVE, conversation_id=cid))["runFailure"] = failure
+        run["active"] = False
+        return
+    assert reason is not None
+    live = await tx.doc(LIVE, conversation_id=cid)
+    end_unanswered(tx, run, live, reason, detail, settlement)
+
+
+def end_unanswered(
+    tx: SyncTx | AsyncTx,
+    run: Any,
+    live: Any,
+    reason: str,
+    detail: str | None = None,
+    settlement: Tree | None = None,
+) -> None:
+    """Settle the run's inputs unanswered and record ``runFailure`` in ``live``."""
+    ids = list(run["inputs"])
+    if settlement is None:
+        settlement = {"status": "unanswered", "reason": reason}
+        if detail is not None:
+            settlement["detail"] = detail
+    for sid in ids:
+        tx.settle_submission(sid, settlement)
+    failure: Tree = {"taskId": run["taskId"], "inputs": ids, "reason": reason}
+    if detail is not None:
+        failure["detail"] = detail
+    if "first" in run:
+        failure["first"] = run["first"]
+    live["runFailure"] = failure
     run["active"] = False
+
+
+AfterFailedRun = Literal["keep", "continue", "withdraw"]
+# Pi HarnessSettings.afterFailedRun default.
+DEFAULT_AFTER_FAILED_RUN: AfterFailedRun = "keep"
+# Pi: the run endings afterFailedRun decides (types.ts AfterFailedRun). An
+# abort, a fault, an orphan and a reset leave the queue as it is.
+POLICY_REASONS = frozenset(
+    (
+        "model_error",
+        "no_model",
+        "interrupted",
+        "restart_limit",
+        "nothing_to_answer",
+        "turn_limit",
+    )
+)
+
+
+def after_failed_run(value: object) -> AfterFailedRun:
+    if type(value) is not str or value not in ("keep", "continue", "withdraw"):
+        raise ValueError("afterFailedRun is keep, continue or withdraw")
+    return cast(AfterFailedRun, value)
+
+
+@dataclass(slots=True)
+class Failure:
+    """What a failed run's end reads before the commit's first table write."""
+
+    conversation_id: int
+    run: Any
+    policy: AfterFailedRun | None
+    boundary: Any = None
+
+
+async def prepare_failure(
+    tx: AsyncTx,
+    cid: int,
+    task_id: int,
+    *,
+    policy: AfterFailedRun | None = None,
+    modes: tuple[str, str] | None = None,
+) -> Failure | None:
+    """Pi prepareFailure: the active run ``task_id`` controls, or ``None``.
+
+    Only a product run has a run document; other generations end without one.
+    ``continue`` reads the final boundary here (table reads precede writes);
+    without ``modes`` the boundary is withheld and the queue stays.
+    """
+    from .inbox import prepare_boundary, queue_modes
+
+    if not doc_stored(tx, RUN, cid, str(task_id)):
+        return None
+    found = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
+    if found["active"] is not True:
+        return None
+    run = await active_run(tx, cid, task_id)
+    boundary = None
+    if policy == "continue" and modes is not None:
+        boundary = await prepare_boundary(tx, cid, queue_modes(modes))
+    return Failure(cid, run, policy, boundary)
+
+
+async def end_failed_run(
+    tx: AsyncTx,
+    failure: Failure,
+    reason: str,
+    *,
+    detail: str | None = None,
+    settlement: Tree | None = None,
+) -> None:
+    """Pi endFailedRun: end the run, then apply afterFailedRun to the queue.
+
+    ``withdraw`` settles queued inputs ``run_failed`` and keeps writes;
+    ``continue`` applies the final boundary and starts the next run with its
+    users in the same commit, which keeps the failure.
+    """
+    from .inbox import apply_boundary, withdraw_queued_inputs
+
+    cid = failure.conversation_id
+    await end_run(
+        tx, cid, failure.run, reason=reason, detail=detail, settlement=settlement
+    )
+    if failure.policy == "withdraw":
+        await withdraw_queued_inputs(tx, cid, "run_failed")
+    if failure.boundary is None:
+        return
+    placed = await apply_boundary(tx, failure.boundary, "final")
+    if placed.users:
+        await start_successor(tx, cid, placed.users, placed.first, keep_failure=True)
+
+
+def unanswered_reason(storage: Storage, cid: int, task_id: int) -> str | None:
+    """Why the run ``task_id`` names ended without an answer, if it did."""
+    from .inspection_read import peek_document
+
+    saved = peek_document(storage, RUN, cid, key=str(task_id))
+    if saved is None:
+        return None
+    run = saved["value"]
+    if type(run) is not dict or run.get("active") is not False:
+        return None
+    inputs = run.get("inputs")
+    if type(inputs) is not list or not inputs:
+        return None
+    record = scoped_record(storage, cid, inputs[0])
+    if record is None:
+        return None
+    fields = record.to_tree()
+    if fields["status"] != "unanswered":
+        return None
+    return cast(str, fields["reason"])
 
 
 async def start_successor(
@@ -256,7 +407,12 @@ async def start_successor(
     return task_id
 
 
-async def idle_boundary(tx: AsyncTx, cid: int, modes: tuple[str, str]) -> bool:
+async def idle_boundary(
+    tx: AsyncTx,
+    cid: int,
+    modes: tuple[str, str],
+    policy: AfterFailedRun = DEFAULT_AFTER_FAILED_RUN,
+) -> bool:
     """Run a deferred final boundary for an idle conversation's queued items.
 
     A run can end while its boundary is withheld (a recovery resume under a
@@ -272,6 +428,20 @@ async def idle_boundary(tx: AsyncTx, cid: int, modes: tuple[str, str]) -> bool:
         return False
     run = await tx.doc(RUN, conversation_id=cid, key=str(latest), seed=None)
     if run["active"] is not False:
+        return False
+    failed = (
+        (await tx.doc(LIVE, conversation_id=cid)).get("runFailure")
+        if doc_stored(tx, LIVE, cid)
+        else None
+    )
+    if (
+        failed is not None
+        and failed["taskId"] == latest
+        and (policy != "continue" or failed["reason"] not in POLICY_REASONS)
+    ):
+        # Pi: a failed run leaves its queue for the next input (keep,
+        # withdraw, or an ending the policy does not decide); only a withheld
+        # continue boundary runs here.
         return False
     # Only an idle store: any live task, foreign ones included, leaves the
     # items queued for the resume's own ownership preflight to refuse.
@@ -289,5 +459,7 @@ async def idle_boundary(tx: AsyncTx, cid: int, modes: tuple[str, str]) -> bool:
     prepared = await prepare_boundary(tx, cid, queue_modes(modes))
     placed = await apply_boundary(tx, prepared, "final")
     if placed.users:
-        await start_successor(tx, cid, placed.users, placed.first)
+        # A withheld continue boundary keeps the latest run's failure.
+        keep = failed is not None and failed["taskId"] == latest
+        await start_successor(tx, cid, placed.users, placed.first, keep_failure=keep)
     return bool(placed.users)

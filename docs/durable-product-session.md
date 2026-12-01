@@ -138,14 +138,70 @@ the inbox removals commit together.
   in the reset's context and keep that `runFailure`; a later run that starts
   without a failure, including an ordinary admission, removes it.
 
+DE19d ends a run without an answer on its other failure paths, as Pi's
+`endRun` does, in the commit that ends the generation. Every placed input
+settles `unanswered` with the reason and, when there is one, the detail; the
+private `pipy.live` document records `runFailure` with the ending task, the
+inputs, the reason, the detail and the run's first entry.
+
+- **`model_error`.** A provider response that failed for good. The detail is
+  the response's error text.
+- **`interrupted`.** The host stopped while the model was answering and no
+  retry is left. The detail names the phase and attempt.
+- **`restart_limit`.** The generation was cut off the restart limit times in
+  a row in its prepare, request or tools phase. The detail says how often.
+- **`aborted`.** The generation's abort handler ended it.
+- **`faulted`.** A generation phase or its abort handler threw or returned
+  without progress. The detail is the task's error message.
+
+For `model_error`, `interrupted` and `restart_limit` the host setting
+`afterFailedRun` (Pi `HarnessSettings.afterFailedRun`, private like the queue
+modes, default `keep`, captured with them when a resume first opens the
+scheduler) decides the queued items in the same commit. `keep`
+leaves them queued. `withdraw` settles the queued inputs `unanswered` with
+reason `run_failed` and keeps queued writes. `continue` applies the final
+boundary: writes are placed, the selected users start the next run, and that
+run keeps the failure, also when a narrowed recovery catalog withheld the
+boundary and the next `resume()` runs it. An abort, a fault and a reset leave
+the queue as it is.
+A run that ends unanswered makes the conversation idle, so the next `submit()`
+is admitted in a tool-free session (sessions with tools keep their first run
+until DE19c). When items are still queued, it queues the new input as a
+follow-up behind them and applies the final boundary, as Pi's idle admission
+does: the kept items run first and the receipt has no entry or generation
+until a boundary places the input. A later run that starts without a failure
+removes `runFailure`.
+
+DE19d also withdraws queued inputs on abort. A conversation abort settles the
+queued inputs of every conversation in its scope `unanswered`/`aborted` in the
+commit of its mark. A task abort withdraws them in the conversations below the
+cancelled owner, in the scheduler's next reconcile commit while the owner is
+live, and keeps the queue of the conversation that holds the owner. Queued
+writes stay in both cases. Aborting a generation alone leaves the inbox.
+`DurableRunResult` is unchanged; the inputs' submission records carry the
+reason, and the CLI reports a completed generation whose run ended unanswered
+as failed.
+
+A store whose latest generation failed, faulted, was aborted or orphaned
+before DE19d still has an active run with placed inputs. Opening it ends that
+run from the committed outcome in one commit, without applying
+`afterFailedRun`; the DE18a adoption of a failed initial run does it in the
+adoption commit. Only a quiescent store without retry edges whose run members
+are this run's placed inputs qualifies.
+
+Not yet covered: an orphaned generation (missing or migrated definition) and a
+generation abort handler cut off the restart limit times end the task but not
+the run; Pi ends it `orphaned` and `aborted`. Pi's `no_model`,
+`nothing_to_answer` and `turn_limit` endings have no native path yet.
+
 Explicit `resume()` without a selection follows the successor runs that its
-boundaries start and returns the last one's result. A held terminate round, a
-failed answer, a retry successor and the restart limit leave the inbox untouched
-(DE25, DE19d, DE19c). So does a recovery resume whose tool catalog differs from
+boundaries start and returns the last one's result. A held terminate round and
+a retry successor leave the inbox untouched (DE25, DE19c). So does a recovery resume whose tool catalog differs from
 the saved one: it must not seed a successor with the saved tools. When the
-latest run has ended with items still queued, the next `resume()` without a
+latest run has answered with items still queued, the next `resume()` without a
 selection and with the saved catalog first commits that deferred final boundary,
-as Pi's idle admission does, and then runs the successor. A boundary run's
+as Pi's idle admission does, and then runs the successor. After a failed run
+this happens only under `continue`, for a boundary the failure commit withheld. A boundary run's
 tools can be adjudicated like the initial run's, and a same-nonce replay finds
 the run through its persisted run document after later runs start.
 
@@ -182,7 +238,7 @@ The factories and `DurableProductSession`, `DurableProviderProfile`,
 | --- | --- |
 | `await create_durable_product_session(path, workspace=..., profile=...)` | Create one empty product header and actual ownerless conversation together. |
 | `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. |
-| `await product.submit(text_or_user_message, request_id=None)` | Commit the input, submission ID and run membership together. Return the numeric admission receipt. |
+| `await product.submit(text_or_user_message, request_id=None)` | Commit the input, submission ID and run membership together. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. |
 | `await product.get_submission(id)` | Return the conversation's handle, or `None` if absent. |
 | `await handle.status()` / `await product.submission_status(id)` | Read the current immutable `SubmissionRecord`. Use `.to_tree()` for an owned copy. |
 | `await handle.wait()` / `await product.wait_submission(id)` | Return the first stored `done` or `unanswered` record. Pending waits reject on Session close. Cancellation detaches one waiter. |
@@ -221,8 +277,8 @@ All admitted native families remain supported, including their actual replay API
 identities. An injected HTTP client is an explicit host transport boundary.
 
 Compaction/automatic overflow, tree/fork/clone/reset/handoff, steer/follow-up,
-queued second input, abort/reconfiguration and extension/MCP/codemode injection
-are not admitted. Unknown options and unsupported control methods use fixed,
+busy second input, abort/reconfiguration and extension/MCP/codemode injection
+are not admitted. An idle input is queued only behind items a failed run kept. Unknown options and unsupported control methods use fixed,
 payload-free refusals. The legacy synchronous SDK retains its existing behavior.
 
 ## Evidence and deferred ownership

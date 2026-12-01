@@ -7,16 +7,18 @@ conversation's queued inputs; both keep queued writes. Pi marks a conversation
 busy through `pi.live.run`. Native is busy while a generation is live, so live
 generations stand in for both runs here.
 
-Native preserves writes, passive entries and the owner's own queue, as Pi
-does. It does not yet withdraw queued inputs on abort. DE19d owns that
-("A conversation abort withdraws queued inputs and retains writes"); the test
-pins the difference so DE19d flips those assertions.
+Native preserves writes, passive entries and the owner's own queue, and
+withdraws the queued inputs in scope (DE19d), as Pi does: a conversation
+abort in its mark's commit, a task abort in the reconcile pass below the
+cancelled owner.
 """
 
 import asyncio
 import json
 import threading
+import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from ordinary_abort_support import ABORTED
@@ -106,14 +108,16 @@ def _assert_preserved(observed, before, queued, withdrawn):
     assert observed[below]["entries"][entry]["data"] == 1
     for conv in before:
         assert observed[conv]["entries"] == before[conv]["entries"]
-    # Divergence owned by DE19d: Pi settles these inputs unanswered/aborted
-    # and removes their inbox items. Native leaves them queued.
+    # Pi settles these inputs unanswered/aborted and removes their items.
+    gone = {queued[name] for name in withdrawn}
     for name in withdrawn:
         row = rows[queued[name]]
-        assert row["status"] == "queued", name
-        assert {k: row.get(k) for k in PI_WITHDRAWN} != PI_WITHDRAWN
+        assert {k: row.get(k) for k in PI_WITHDRAWN} == PI_WITHDRAWN, name
+        assert "detail" not in row
     for conv in before:
-        assert observed[conv]["inbox"] == before[conv]["inbox"]
+        assert observed[conv]["inbox"] == [
+            item for item in before[conv]["inbox"] if item["id"] not in gone
+        ]
 
 
 def _jsonable(observed):
@@ -127,8 +131,8 @@ def _jsonable(observed):
     }
 
 
-@pytest.mark.parametrize("scope", ["task", "conversation"])
-def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scope):
+def _scenario(rig, tmp_path):
+    """An owner waiting on a live generation, an owned conversation and queues."""
     generation, tool, snapshot = definitions(tmp_path)
     entered = threading.Event()
 
@@ -186,6 +190,26 @@ def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scop
         for name, sid in queued.items()
         if name != "below_passive"
     )
+    return SimpleNamespace(
+        scheduler=scheduler,
+        states=states,
+        parent=parent,
+        own=own,
+        below=below,
+        first=first,
+        second=second,
+        queued=queued,
+        before=before,
+        definitions=[task, generation, tool],
+    )
+
+
+@pytest.mark.parametrize("scope", ["task", "conversation"])
+def test_abort_keeps_queued_writes_and_withdraws_queued_inputs(rig, tmp_path, scope):
+    scenario = _scenario(rig, tmp_path)
+    scheduler, states, parent = scenario.scheduler, scenario.states, scenario.parent
+    own, below, queued = scenario.own, scenario.below, scenario.queued
+    first, second, before = scenario.first, scenario.second, scenario.before
     if scope == "task":
         assert asyncio.run(scheduler.aabort_task(parent)) == "marked"
     else:
@@ -224,3 +248,125 @@ def test_abort_keeps_queued_writes_and_pins_input_withdrawal(rig, tmp_path, scop
             indent=2,
         )
     )
+
+
+def _reopen_committed(rig):
+    """A fresh Session over the last committed image (Memory) or file (SQLite)."""
+    from task_migration_support import ObservedStorage
+
+    from pipy_harness.native.durable.memory import MemoryStorage
+    from pipy_harness.native.durable.session_core import Session
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    previous = rig.storage
+    try:
+        rig.session.close(timeout=5)
+    except Exception:  # noqa: BLE001 - the cut failed the Session
+        pass
+    rig.scheduler = None
+    if rig.backend == "sqlite":
+        inner = open_sqlite_storage(str(rig.path), mode="open")
+    else:
+        inner = MemoryStorage()
+        with previous.inner._lock:
+            inner._state = previous.inner._state
+    rig.storage = ObservedStorage(inner)
+    rig.session = Session(rig.storage)
+
+
+def _withdrawal_cut(target, fired):
+    """Fail the first commit that settles ``target`` unanswered."""
+
+    def stop(writes):
+        if fired.is_set():
+            return
+        for write in writes:
+            value = write.to_tree()
+            if (
+                value["type"] == "submission"
+                and value["value"]["id"] == target
+                and value["value"]["status"] == "unanswered"
+            ):
+                fired.set()
+                raise RuntimeError("cut withdrawal")
+
+    return stop
+
+
+def _finish_abort(rig, scenario, scope):
+    """Pi repeats a conversation abort; a task abort's durable mark makes the
+    reopened scheduler's reconcile repair the withdrawal."""
+    scheduler = owner(rig, scenario.definitions)
+    scheduler.resume()
+    if scope == "conversation":
+        asyncio.run(asyncio.wait_for(scheduler.aabort_conversation(scenario.own), 10))
+    deadline = time.monotonic() + 10
+    while rig.record(scenario.parent)["state"]["status"] != "terminal":
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    asyncio.run(scheduler.apause())
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+@pytest.mark.parametrize("scope", ["task", "conversation"])
+def test_withdrawal_commits_with_its_abort(rig, tmp_path, scope, cut):
+    """Cut the commit that withdraws: the mark's (conversation abort) or the
+    cascade reconcile's (task abort). Reopen, then finish the abort."""
+    scenario = _scenario(rig, tmp_path)
+    target = scenario.queued["below_input"]
+    fired = threading.Event()
+    rig.storage.cut_writes(cut, _withdrawal_cut(target, fired))
+    try:
+        if scope == "task":
+            asyncio.run(scenario.scheduler.aabort_task(scenario.parent))
+        else:
+            asyncio.run(
+                asyncio.wait_for(
+                    scenario.scheduler.aabort_conversation(scenario.own), 10
+                )
+            )
+    except Exception:  # noqa: BLE001 - the cut fails the Session
+        pass
+    assert fired.wait(5)
+    _reopen_committed(rig)
+    conversations = (scenario.own, scenario.below)
+    observed = _observe(rig, conversations)
+    rows = {k: v for c in observed.values() for k, v in c["submissions"].items()}
+    tasks = {
+        t: rig.record(t)["abortRequested"]
+        for t in (scenario.parent, scenario.first, scenario.second)
+    }
+    withdrawn = PI_WITHDRAWS[scope]
+    for name in withdrawn:
+        row = rows[scenario.queued[name]]
+        if cut == "before":
+            assert row["status"] == "queued", name
+        else:
+            assert {k: row.get(k) for k in PI_WITHDRAWN} == PI_WITHDRAWN, name
+    if scope == "conversation":
+        # The marks and the withdrawal publish together or not at all.
+        assert set(tasks.values()) == {cut == "after"}
+    else:
+        assert tasks[scenario.parent] is True
+    if cut == "before":
+        _finish_abort(rig, scenario, scope)
+        observed = _observe(rig, conversations)
+    _assert_preserved(observed, scenario.before, scenario.queued, withdrawn)
+
+
+def test_abort_of_an_idle_scope_creates_no_document(rig, tmp_path):
+    """Withdrawal reads a missing inbox without staging one."""
+    generation, tool, snapshot = definitions(tmp_path)
+    task = replace(definition("inbox.owner"))
+    scheduler = owner(rig, [task, generation, tool])
+    scheduler.resume()
+    commits = len(rig.storage.commits)
+    asyncio.run(asyncio.wait_for(scheduler.aabort_conversation(rig.conversation), 10))
+    asyncio.run(scheduler.apause())
+    written = [
+        write.to_tree()["type"]
+        for writes in rig.storage.commits[commits:]
+        for write in writes
+    ]
+    assert "document" not in written
+    assert peek_document(rig.storage, inbox.INBOX, rig.conversation) is None

@@ -489,6 +489,52 @@ class _AsyncOwnedLive:
             )
         )
 
+    def conversations_in_scope(self, scope: int, *, background: bool) -> list[int]:
+        """Pi ``#inScope``: walking up reaches ``scope`` without crossing a
+        background task, unless ``background``. The scope itself included."""
+        tasks, conversations = _view(self.tx, self.tasks, self.conversations)
+        parents = _parents(tasks, conversations)
+        found = []
+        for id in conversations:
+            node: Node | None = ("conversation", id)
+            while node is not None:
+                if node == ("conversation", scope):
+                    found.append(id)
+                    break
+                if node[0] == "task" and tasks[node[1]].background and not background:
+                    break
+                node = parents[node]
+        return found
+
+    def conversations_below_cancelled(self) -> list[int]:
+        """Pi ``#belowCancelled``: walking up from a conversation finds a live
+        owner with cancellation intent before a background owner without it.
+
+        Intent staged in this transaction counts, so a cascade's marks reach
+        the conversations below them in the same commit.
+        """
+        tasks, conversations = _view(self.tx, self.tasks, self.conversations)
+        intentions = dict(self.intentions)
+        intentions.update(
+            (record.id, _cancellation_intent(record))
+            for record in self.tx.staged_tasks()
+        )
+        if not any(intent is not None for intent in intentions.values()):
+            return []
+        parents = _parents(tasks, conversations)
+        found = []
+        for id in conversations:
+            node = parents[("conversation", id)]
+            while node is not None:
+                if node[0] == "task":
+                    if intentions.get(node[1]) is not None:
+                        found.append(id)
+                        break
+                    if tasks[node[1]].background:
+                        break
+                node = parents[node]
+        return found
+
     def cascade_targets(self, owners: list[int]) -> Iterator[int]:
         """Walk overlapping foreground subtrees once on this transaction's overlay."""
         tasks, conversations = _view(self.tx, self.tasks, self.conversations)

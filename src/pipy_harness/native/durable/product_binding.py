@@ -23,7 +23,7 @@ from .recovery_catalog import HEADER
 from .resolution import AUDIT, _winner_binding
 from .session_core import SyncTx
 from .storage import DocumentQuery, Storage, SubmissionQuery
-from .submissions import RUN, start_run
+from .submissions import LIVE, RUN, end_unanswered, start_run
 from .tool_values import _model_declaration
 
 Tree = dict[str, Any]
@@ -193,6 +193,93 @@ def run_membership(storage: Storage, cid: int, generation: int) -> Tree:
     return run
 
 
+def settle_stranded_run(tx: SyncTx, storage: Storage, value: Tree) -> None:
+    """End a latest run whose generation failed before DE19d settled runs.
+
+    Such a store keeps the run active and its inputs placed after a terminal
+    failed, faulted, aborted or orphaned generation. Opening it ends the run
+    from the committed outcome, as the failure commit now does (without
+    afterFailedRun: the queue stays). Only a quiescent store without retry
+    edges qualifies.
+    """
+    latest = value.get("latest_generation")
+    if latest is None:
+        return
+    cid = value["conversation"]
+    run = run_membership(storage, cid, latest)
+    rows = tasks(storage)
+    if not run["active"] or any(r["state"]["status"] != "terminal" for r in rows):
+        return
+    row = next((r for r in rows if r["id"] == latest), None)
+    if row is None or row["kind"] != GENERATION_NAME or retry_edges(storage, value):
+        return
+    ids = run["inputs"]
+    if len(ids) != len(set(ids)) or not all(
+        _placed_member(storage, cid, latest, sid) for sid in ids
+    ):
+        return
+    _settle_stranded(tx, storage, cid, latest, row["state"]["outcome"])
+
+
+def _placed_member(storage: Storage, cid: int, run: int, sid: object) -> bool:
+    if type(sid) is not int:
+        return False
+    record = storage.submission(SubmissionId(sid))
+    fields = {} if record is None else record.to_tree()
+    return (
+        fields.get("conversationId"),
+        fields.get("runId"),
+        fields.get("type"),
+        fields.get("status"),
+    ) == (cid, run, "input", "placed")
+
+
+def _settle_stranded(
+    tx: SyncTx, storage: Storage, cid: int, generation: int, outcome: Tree
+) -> None:
+    ending = _stranded_ending(storage, cid, outcome)
+    if ending is None:
+        return
+    reason, detail, settlement = ending
+    draft = tx.doc(RUN, conversation_id=cid, key=str(generation), seed=None)
+    live = tx.doc(LIVE, conversation_id=cid)
+    end_unanswered(tx, draft, live, reason, detail, settlement)
+
+
+def _stranded_ending(
+    storage: Storage, cid: int, outcome: Tree
+) -> tuple[str, str | None, Tree | None] | None:
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    from .records import ConversationId, EntryId
+
+    status = outcome["status"]
+    error = outcome.get("error", {})
+    if status == "aborted":
+        return "aborted", None, None
+    if status == "faulted":
+        return "faulted", error.get("message"), None
+    if status == "orphaned":
+        reason = outcome["reason"]
+        return "orphaned", reason, {"status": "unanswered", "reason": reason}
+    if status != "failed":
+        return None
+    cause = error.get("detail", {}).get("reason")
+    if cause in ("interrupted", "restart_limit"):
+        return cause, error.get("message"), None
+    text = error.get("message")
+    target = outcome.get("result", {}).get("entryId")
+    found = None
+    if type(target) is int:
+        found = storage.entry(EntryId(target), conversation_id=ConversationId(cid))
+    if found is not None:
+        model = cast(Tree, found.entry.to_tree()).get("model", [])
+        message = decode_canonical(model[0]) if len(model) == 1 else None
+        if type(message) is AgentAssistantMessage and message.error_message:
+            text = message.error_message
+    return "model_error", text, None
+
+
 def adopt_initial(tx: SyncTx, storage: Storage, value: Tree) -> None:
     """Only DE18a's validated single seed can confer a historical request key."""
     cid, task, entry = (
@@ -222,6 +309,13 @@ def adopt_initial(tx: SyncTx, storage: Storage, value: Tree) -> None:
         ) != (task, "pi.assistant"):
             raise DurableProductError("incompatible")
     start_run(tx, cid, entry, task, value["initial_request_id"], answer=answer)
+    if (
+        state["status"] == "terminal"
+        and answer is None
+        and not retry_edges(storage, value)
+    ):
+        # A failed initial run ends in the adoption commit (DE19d).
+        _settle_stranded(tx, storage, cid, task, state["outcome"])
     binding = tx.doc(HEADER)
     del binding["initial_request_id"]
     binding["latest_generation"] = task

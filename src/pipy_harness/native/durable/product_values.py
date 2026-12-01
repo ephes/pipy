@@ -202,7 +202,13 @@ class DurableProviderProfile:
         self,
         catalog: RecoveryCatalog,
         queue_modes: tuple[str, str] = ("one-at-a-time", "one-at-a-time"),
+        after_failed_run: str = "keep",
     ) -> Task[Any, Any, Any]:
         return _generation_definition(
-            replace(self._driver, catalog=catalog, queue_modes=queue_modes)
+            replace(
+                self._driver,
+                catalog=catalog,
+                queue_modes=queue_modes,
+                after_failed_run=after_failed_run,
+            )
         )

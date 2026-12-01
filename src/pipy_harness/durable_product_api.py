@@ -31,7 +31,13 @@ from .native.durable.completed_values import capture
 from .native.durable.generation import message_entry
 from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import owned_call
-from .native.durable.inbox import DEFAULT_QUEUE_MODES, INBOX, queue_modes
+from .native.durable.inbox import (
+    DEFAULT_QUEUE_MODES,
+    INBOX,
+    apply_boundary,
+    prepare_boundary,
+    queue_modes,
+)
 from .native.durable.inspection import ainspect_live, ainspect_task
 from .native.durable.inspection_read import (
     peek_document,
@@ -55,6 +61,7 @@ from .native.durable.product_binding import (
     run_membership,
     seed,
     select_run,
+    settle_stranded_run,
 )
 from .native.durable.product_operation import RunOperation
 from .native.durable.product_values import (
@@ -69,6 +76,7 @@ from .native.durable.product_values import (
 )
 from .native.durable.product_wake import ProductWake
 from .native.durable.records import (
+    OMITTED,
     ConversationId,
     SubmissionRecord,
     TaskId,
@@ -84,12 +92,17 @@ from .native.durable.session_core import AsyncTx, Session, SyncTx
 from .native.durable.sqlite import open_sqlite_storage
 from .native.durable.storage import Cursor, Storage
 from .native.durable.submissions import (
+    DEFAULT_AFTER_FAILED_RUN,
     LIVE,
+    after_failed_run,
+    doc_stored,
     idle_boundary,
     request_key,
     same_type,
     scoped_record,
     start_run,
+    start_successor,
+    unanswered_reason,
     wait_submission,
 )
 from .native.durable.tasks import Task
@@ -199,6 +212,10 @@ def _user_message(content: str | AgentUserMessage) -> AgentUserMessage:
     return decoded
 
 
+class _BehindQueue(Exception):
+    """Admission needs the async boundary path; nothing was written."""
+
+
 def _input_receipt(record: SubmissionRecord) -> DurableAdmission:
     fields = record.to_tree()
     return DurableAdmission(
@@ -263,6 +280,10 @@ class DurableProductSession:
         # Host queue settings for the inbox boundaries (Pi steeringMode and
         # followUpMode). Private until busy product admission lands.
         self._queue_modes: tuple[str, str] = DEFAULT_QUEUE_MODES
+        # Pi HarnessSettings.afterFailedRun, private with the queue modes.
+        # Captured with them when a resume first opens the scheduler.
+        self._after_failed_run: str = DEFAULT_AFTER_FAILED_RUN
+        self._policy_in_use: str | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -434,16 +455,13 @@ class DurableProductSession:
                 if existing is not None:
                     return _input_receipt(existing)
             if value["initial_generation"] is not None:
-                latest = value.get("latest_generation")
-                storage = self._session._owner.storage
-                if latest is None or run_membership(storage, cid, latest)["active"]:
-                    raise DurableProductError("already_admitted")
-                if value["tools"]["tools"]:
-                    raise DurableProductError("already_admitted")
-                if retry_edges(storage, value) or any(
-                    row["state"]["status"] != "terminal" for row in tasks(storage)
+                self._idle_admission(value)
+                if (
+                    doc_stored(tx, INBOX, cid)
+                    and tx.doc(INBOX, conversation_id=cid)["items"]
                 ):
-                    raise DurableProductError("incompatible")
+                    # Items a failed run kept go first (an async boundary).
+                    raise _BehindQueue
             draft = tx.doc(HEADER)
             tx.conversation(value["conversation"])
             template = decode_canonical(value["template"])
@@ -469,9 +487,87 @@ class DurableProductSession:
             draft["latest_generation"] = task_id
             return _input_receipt(placed)
 
-        result = await owned_call(lambda: self._session.commit(change))
+        try:
+            result = await owned_call(lambda: self._session.commit(change))
+        except _BehindQueue:
+            result = await self._admit_behind_queue(message, key)
         self._initial_admitted = True
         return result
+
+    def _idle_admission(self, value: Tree) -> None:
+        """An admitted store accepts the next input only while idle."""
+        cid = value["conversation"]
+        latest = value.get("latest_generation")
+        storage = self._session._owner.storage
+        if latest is None or run_membership(storage, cid, latest)["active"]:
+            raise DurableProductError("already_admitted")
+        if value["tools"]["tools"]:
+            raise DurableProductError("already_admitted")
+        if retry_edges(storage, value) or any(
+            row["state"]["status"] != "terminal" for row in tasks(storage)
+        ):
+            raise DurableProductError("incompatible")
+
+    async def _admit_behind_queue(
+        self, message: AgentUserMessage, key: str | None
+    ) -> DurableAdmission:
+        """Pi idle admission with a nonempty inbox: queue, then a final boundary.
+
+        Items a failed run kept (afterFailedRun ``keep``) are placed first; the
+        new input is queued as a follow-up behind them and placed only if the
+        boundary selects it. The users it selects start one run.
+        """
+        text = message.content.value
+        if type(text) is not str:
+            raise DurableProductError("not_supported")
+        modes = queue_modes(self._queue_modes)
+
+        async def change(tx: AsyncTx) -> DurableAdmission:
+            value = self._header()
+            cid = value["conversation"]
+            if key is not None:
+                existing = same_type(await tx.submission_by_request(cid, key), "input")
+                if existing is not None:
+                    return _input_receipt(existing)
+            self._idle_admission(value)
+            boundary = await prepare_boundary(tx, cid, modes)
+            row = await tx.create_submission(
+                {
+                    "conversationId": cid,
+                    "type": "input",
+                    "status": "queued",
+                    "requestId": OMITTED if key is None else key,
+                }
+            )
+            item = {"id": row.id, "mode": "followUp", "content": text}
+            boundary.items.append(item)
+            boundary.queued.append(item)
+            placed = await apply_boundary(tx, boundary, "final")
+            run = None
+            if placed.users:
+                run = await start_successor(tx, cid, placed.users, placed.first)
+            mine = next((u for u in placed.users if u.id == row.id), None)
+            if mine is None:
+                return DurableAdmission(cid, None, None, row.id)
+            return DurableAdmission(cid, mine.entry, run, row.id)
+
+        result: DurableAdmission = await self._session.acommit(change)
+        return result
+
+    async def _run_unanswered(self, task_id: int) -> str | None:
+        """Why the run ``task_id`` names ended without an answer, or None.
+
+        Private for the CLI: a generation can complete while its run ended
+        unanswered (a queued reset after tools, Pi runFailure). SDK callers
+        read the inputs' settlements through their submissions.
+        """
+        self._check("durable_run_unanswered")
+        task = product_task_id(task_id)
+        return await self._read(
+            lambda: unanswered_reason(
+                self._session._owner.storage, self._conversation_id, task
+            )
+        )
 
     async def _submission_record(self, submission_id: int) -> SubmissionRecord | None:
         self._check("durable_submission")
@@ -567,7 +663,9 @@ class DurableProductSession:
                     self._session,
                     (
                         profile._bound_definition(
-                            catalog, queue_modes(self._queue_modes)
+                            catalog,
+                            queue_modes(self._queue_modes),
+                            after_failed_run(self._after_failed_run),
                         ),
                         _captured_tool_definition(
                             replace(self._tool_driver, catalog=catalog)
@@ -577,6 +675,7 @@ class DurableProductSession:
                 )
             )
             self._catalog = catalog
+            self._policy_in_use = after_failed_run(self._after_failed_run)
             self._scheduler = scheduler
             await scheduler.aopen()
         elif self._catalog != catalog:
@@ -894,6 +993,9 @@ class DurableProductSession:
     async def _commit_deferred_boundary(self) -> None:
         cid = self._conversation_id
         modes = queue_modes(self._queue_modes)
+        # The open scheduler's generations settle failures under the policy
+        # they captured; the deferred boundary follows the same one.
+        policy = after_failed_run(self._policy_in_use or self._after_failed_run)
 
         async def boundary(tx: AsyncTx) -> bool:
             # Recheck on the line in this commit, before any table write: no
@@ -902,7 +1004,7 @@ class DurableProductSession:
                 ready = self._deferred_boundary()
             except Exception:  # noqa: BLE001 - an unreadable store writes nothing
                 return False
-            return ready and await idle_boundary(tx, cid, modes)
+            return ready and await idle_boundary(tx, cid, modes, policy)
 
         started: bool = await self._session.acommit(boundary)
         del started
@@ -1273,6 +1375,8 @@ async def open_durable_product_session(
                 raise DurableProductError("incompatible")
             if "initial_request_id" in value:
                 adopt_initial(tx, session._owner.storage, value)
+            else:
+                settle_stranded_run(tx, session._owner.storage, value)
             return value["initial_generation"] is not None, value["conversation"]
 
         return session.commit(validate)

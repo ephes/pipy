@@ -488,9 +488,12 @@ owner abort and a conversation abort. Live generations make the owner's
 conversation and its owned conversation busy. As in Pi, queued writes stay
 queued, a display-only write keeps its entry and the aborted owner's own
 queue survives the owner abort. Two SQLite reopens observe the same rows.
-Pi also settles the queued inputs in scope `unanswered/aborted` and removes
-their items. Native leaves them queued. The test pins that difference, which
-DE19d removes before the public conversation contract can be accepted.
+Since DE19d native also settles the queued inputs in scope
+`unanswered/aborted` and removes their items, as Pi does: a conversation abort
+in the commit of its mark, an owner abort in the scheduler's reconcile commit
+below the cancelled owner, before drained owners are finalized. Cuts on either
+side of those commits publish the marks or the cascade together with the
+withdrawal.
 
 To record the reference batches, use the v1.5.0 snapshot (`f9a26365`) and
 `package` from the [reference runner](durable-reference.md#reproduction).
