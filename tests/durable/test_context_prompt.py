@@ -40,13 +40,19 @@ from pipy_harness.native.durable.sqlite import open_sqlite_storage
 
 
 class Conversation:
-    def __init__(self, session: Session, storage: Any) -> None:
+    def __init__(
+        self,
+        session: Session,
+        storage: Any,
+        reads: list[tuple[int, int]] | None = None,
+    ) -> None:
         self.session = session
         self.storage = storage
         self.cid = session.commit(
             lambda tx: tx.create_conversation({"kind": "ownerless"})
         ).id
-        self.reads: list[int] = []
+        # (conversation, tail) of every planned view, for the reopen leg.
+        self.reads: list[tuple[int, int]] = [] if reads is None else reads
 
     def append(self, draft: dict[str, Any]) -> int:
         return self.session.commit(lambda tx: tx.append_entry(self.cid, draft)).id
@@ -67,7 +73,8 @@ class Conversation:
         view = self.context()
         assert list(replay_sections(view.messages).items()) == list(desired.items())
         assert current_tools(view.messages) == tools
-        self.reads.append(view.entries[-1].id if view.entries else 0)
+        if view.entries:
+            self.reads.append((self.cid, view.entries[-1].id))
         return drafts
 
     def last_system_id(self) -> int:
@@ -140,14 +147,14 @@ def conversation(
     expected = []
     try:
         yield chat
-        expected = [read_context(storage, chat.cid, at) for at in chat.reads if at]
+        expected = [read_context(storage, cid, at) for cid, at in chat.reads]
     finally:
         session.close()
         if kind != "memory":
             storage.close()
     if kind == "sqlite-reopen":
         with closing(open_sqlite_storage(str(path), mode="open")) as reopened:
-            again = [read_context(reopened, chat.cid, at) for at in chat.reads if at]
+            again = [read_context(reopened, cid, at) for cid, at in chat.reads]
         assert [[encode_canonical(m) for m in view.messages] for view in again] == [
             [encode_canonical(m) for m in view.messages] for view in expected
         ]
@@ -195,7 +202,7 @@ def test_order_only_changes_and_readditions_take_two_entries(
         {"sections": {"a": None, "b": None}},
         {"sections": {"b": "2", "a": "1"}},
     ]
-    readded = Conversation(c.session, c.storage)
+    readded = Conversation(c.session, c.storage, c.reads)
     readded.plan({"a": "1", "b": "2", "c": "3"})
     assert summarize(readded.plan({"a": "1", "c": "3"})) == [{"sections": {"b": None}}]
     # Patching would append `b` after `c`.
@@ -349,3 +356,53 @@ def test_render_sections_propagate_errors_after_cancellation() -> None:
                 lambda: True,
             )
         )
+
+
+def test_a_post_head_baseline_omits_only_pi_system_entries_as_in_pi(
+    conversation: Conversation,
+) -> None:
+    """Pi parity boundary: other kinds' system state survives the baseline.
+
+    Pi ``planSystemEntries`` omits only ``pi.system`` entries. A host entry's
+    section and tool, removed by a retained ``pi.system`` delta, come back
+    once the baseline omits that delta; replay then differs from the desired
+    state. Native keeps Pi's plan (DE20 owner question).
+    """
+
+    c = conversation
+    host = c.append(
+        {
+            "kind": "host.system",
+            "model": [
+                encode_canonical(
+                    AgentSystemMessage(
+                        sections=(("x", "host"),), tools_added=(declaration("t"),)
+                    )
+                )
+            ],
+        }
+    )
+    c.append(
+        {
+            "kind": "pi.system",
+            "model": [
+                encode_canonical(
+                    AgentSystemMessage(sections=(("x", None),), tools_removed=("t",))
+                )
+            ],
+        }
+    )
+    c.marker(host)
+    view = c.context()
+    assert replay_sections(view.messages) == {}
+    drafts = plan_system_entries(view, {}, ())
+    assert summarize(drafts)[0]["omit"] == [view.entries[-1].id]
+
+    def commit(tx: Any) -> None:
+        for draft in drafts:
+            tx.append_entry(c.cid, draft)
+
+    c.session.commit(commit)
+    after = c.context()
+    assert replay_sections(after.messages) == {"x": "host"}
+    assert [tool.name for tool in current_tools(after.messages)] == ["t"]

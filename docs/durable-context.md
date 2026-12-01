@@ -55,8 +55,10 @@ and the ordered messages, system messages included.
 
 ## Named system sections and tools (DE20b)
 
-Generation keeps the model's system prompt and tool set in `pi.system`
-entries. Replaying their system messages in order gives the sections and
+In Pi, generation keeps the model's system prompt and tool set in
+`pi.system` entries. DE20b provides the standalone planner; native generation
+does not call it yet. Rendering agent sections and writing these entries
+belong with the agent configuration (DE21). Replaying their system messages in order gives the sections and
 tools in effect: a section value is set in place, `None` deletes it and a
 re-addition appends it; tool removals and additions follow
 `getCurrentTools`. `prompt.py` follows Pi 1.5.0 `harness/prompt.ts`.
@@ -83,6 +85,12 @@ give the desired tool order, every offered tool is removed and every desired
 tool re-added in order. Tool changes ride on the last planned entry or on an
 entry of their own. Duplicate tool names refuse. Native system messages have
 no timestamp; Pi's planned entries carry the caller's.
+
+As in Pi, the post-head baseline omits only `pi.system` entries. A section or
+tool declared by another kind's system message stays in the replay. Suppose
+a retained `pi.system` delta removed it: once the baseline omits that delta,
+the declaration comes back, and the replay differs from the desired state. A
+test pins this Pi behaviour.
 
 ## Refusals
 

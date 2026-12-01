@@ -3,10 +3,10 @@
   "phase": "restart-policy-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "migration": "e8a7dfa66d041e3646693ef6d5c567449c54286beba1630881748c80e4e20f2e"
+    "migration": "361b22a7d75349db5f28dc1ba07f377527c29487d0ed7300fb4bcc5c6e2483bf"
   },
   "closure": {
-    "CHANGELOG.md": "f5df13c11b0eec5e888b9c4fade9933f00290bfe4718735c07248fbc78481c6f",
+    "CHANGELOG.md": "c00abf1f4d4acf5e1ad01ba3e6961ebbc398e8fa3c3adb1f4139c45483c88a13",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",

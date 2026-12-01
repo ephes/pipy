@@ -30,8 +30,9 @@ another system message). They also cover an interleaved user/tool transcript
 across edits and a reset.
 Fork views (missing results after a fork, cutoff reads equal to a fork at
 each entry) and the invisible-cutoff refusal run on the live store before the
-reopen. The range and message refusals run on the pure derivation. A held
-head lookup shows that a concurrent commit waits for a line read. The native
+reopen. The range and message refusals run on the pure derivation. With the
+bounds captured, a range scan held on the line keeps a concurrent commit
+waiting until the scan finishes. The native
 derivation over the pinned `context-heads-v1` history reproduces Pi's
 recorded views.
 
@@ -45,7 +46,10 @@ removals, order-only rewrites and re-additions, the rebaseline after a head
 that omits deltas on both sides of it, the complete baseline when replay
 already matches, tool additions, removals, replacements and order rewrites,
 tool changes on the last section entry, and section rendering with tags,
-omissions, failures and cancellation.
+omissions, failures and cancellation. The reopen leg rereads every planned
+view of every conversation. A further case pins Pi's boundary: the
+post-head baseline omits only `pi.system` entries, so another kind's
+section or tool can reappear.
 
 Pi's incremental range cache (`readContextFrom`, `advanceRange`, retention of
 kept ranges) has no native counterpart. It changes cost, not the view.
