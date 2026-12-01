@@ -103,9 +103,9 @@ exception arms the timer, fails the Session (which then stores nothing) and
 propagates. A host disarm interrupted while the timer moves on still leaves
 the replacement timer armed before the interrupt propagates. A host
 `set_timer` that raises an `Exception` is reported, and the Session arms its
-own timer thread instead. If the host arm is interrupted (for example by
-`CancelledError`), the Session also arms its own timer thread and re-raises
-afterwards, so a held change always has a timer. The Session's
+own timer thread instead. If the host arm, or the report of its error, is
+interrupted (for example by `CancelledError`), the Session also arms its own
+timer thread and re-raises afterwards, so a held change always has a timer. The Session's
 own timer thread waits at most `threading.TIMEOUT_MAX`; a longer window
 stores early instead of losing its timer.
 

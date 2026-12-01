@@ -69,10 +69,11 @@ Python spelling, documented decisions:
   once the loop is closed, to ``threading.excepthook``, falling back to a
   stderr traceback; never raising); it is not delivered to a specific closer. Without a running loop the claimer closes inline (b1a).
 * Deferred commits (Pi 1.5 ``CommitPersistence``, bridge U20): a commit
-  passed ``persistence=DeferredPersistence()`` whose every write changes an
-  existing latest, initial-fork conversation document, or a task document
-  whose definition opts in (``deferrable``), is adopted in memory and not
-  stored. Its changes queue per incarnation, pinned in the cache, and are
+  passed ``persistence=DeferredPersistence()`` that writes one document,
+  changing an existing latest, initial-fork conversation document or a task
+  document whose definition opts in (``deferrable``), is adopted in memory
+  and not stored; one that writes more documents stores at once (native
+  rule). Its changes queue per incarnation, pinned in the cache, and are
   stored with the next writing commit that reads or writes that incarnation,
   at the earliest deadline (``persist_within_ms``, default 1,000 ms), before
   ``unload_documents()`` and at close. Host commit observers see what Storage
@@ -1712,14 +1713,18 @@ class Session:
         A host arm that raises falls back to an own timer, so a held change
         always has one: an ``Exception`` is reported, anything else (such as
         ``CancelledError``) is returned for the caller to raise once the
-        timer is installed. A duplicate delivery is harmless (``fired``).
+        timer is installed, as is a reporter's interrupt while reporting.
+        A duplicate delivery is harmless (``fired``).
         """
         interrupted: BaseException | None = None
         if self._set_timer is not None:
             try:
                 disarm = self._set_timer(callback, delay)
             except Exception as error:  # noqa: BLE001 - fall back to an own timer
-                self._listener_error(error)
+                try:
+                    self._listener_error(error)
+                except BaseException as report:  # noqa: BLE001 - raised once armed
+                    interrupted = report
             except BaseException as error:  # noqa: BLE001 - re-raised once armed
                 interrupted = error
             else:

@@ -1356,13 +1356,41 @@ def test_a_deferred_commit_writing_a_held_and_another_document_stores_both(rig):
     ]
 
 
-def test_an_interrupted_replacement_arm_falls_back_to_an_own_timer(rig):
+def _own_timers(monkeypatch):
+    """Record the Session's own timer threads as they are created."""
     import threading
+
+    from pipy_harness.native.durable import session_core
+
+    made: list[threading.Timer] = []
+
+    class Recording(threading.Timer):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            made.append(self)
+
+    monkeypatch.setattr(session_core.threading, "Timer", Recording)
+    return made
+
+
+def _until_stored(rig):
     import time
 
+    deadline = time.monotonic() + 10
+    while rig.session.held_documents and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert rig.session.held_documents == 0
+
+
+def _held_pair(rig):
     other = rig.conversation()
     rig.session.commit(lambda tx: tx.doc(TEXT, conversation_id=other))
-    other_id = rig.snapshot(cid=other).record.id
+    return other, rig.snapshot(cid=other).record.id
+
+
+def test_an_interrupted_replacement_arm_falls_back_to_an_own_timer(rig, monkeypatch):
+    other, other_id = _held_pair(rig)
+    own = _own_timers(monkeypatch)
     calls = 0
 
     def set_timer(callback, delay):
@@ -1383,13 +1411,37 @@ def test_an_interrupted_replacement_arm_falls_back_to_an_own_timer(rig):
         rig.append("!", IMMEDIATE)
     assert rig.stored_value() == {"text": "a!"}
     assert calls == 2
-    armed = rig.session._hold_timer
-    assert armed is not None
-    assert isinstance(armed.disarm.__self__, threading.Timer)
-    deadline = time.monotonic() + 10
-    while rig.session.held_documents and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert rig.session.held_documents == 0
+    assert len(own) == 1
+    _until_stored(rig)
     assert rig.stored_value(other_id) == {"text": "b"}
     rig.append("c", IMMEDIATE)
     assert rig.stored_value() == {"text": "a!c"}
+
+
+def test_a_reporter_interrupting_a_failed_host_arm_keeps_an_own_timer(rig, monkeypatch):
+    other, other_id = _held_pair(rig)
+    own = _own_timers(monkeypatch)
+    calls = 0
+
+    def set_timer(callback, delay):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("host timer down")
+        timer = Armed(callback, delay)
+        rig.timers.append(timer)
+        return timer.disarm
+
+    def reporter(report):
+        raise asyncio.CancelledError()
+
+    rig.session._set_timer = set_timer
+    rig.append("a", within(50))
+    rig.append("b", within(100), cid=other)
+    rig.session._reporter = reporter
+    with pytest.raises(asyncio.CancelledError):
+        rig.append("!", IMMEDIATE)
+    assert rig.stored_value() == {"text": "a!"}
+    assert len(own) == 1
+    _until_stored(rig)
+    assert rig.stored_value(other_id) == {"text": "b"}
