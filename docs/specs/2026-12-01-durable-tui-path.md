@@ -88,6 +88,14 @@ predecessors in the [execution plan](2026-10-19-durable-execution-plan.md).
 | 7 | Connect the DE42 opt-in startup/reopen to the existing session controller, reducer and terminal renderer. Build the transcript from a committed baseline and keyed updates, without feeding replay through `_persist_agent_message`. Project queue, retry, compaction and task state; disconnect releases the watcher and joins the owner. Pass the PTY exercise below. | DE26 committed streaming, DE41, durable submission/inbox and run links, cancellation and scoped recovery. |
 | 8 | DE43 passes the same store between JSON/RPC, sync SDK, viewer and TUI. DE44 switches defaults after cross-mode acceptance. DE45 audits P01–P43 and measures group commit. | DE42 → DE43 → DE44 → DE45. The single tool-cut scenario covers one cell of DE42. |
 
+**Order 3 prepared.** `tests/durable/test_transform_replay.py` runs the
+ordinary transform over success, error and interruption receipts. Two memo
+candidates contend in one task. Closing after evaluation and reopening SQLite
+before the consuming commit makes the hook run again with the original
+winner. A throwing pure hook propagates at the kernel boundary. Durable hook
+composition and reporting remain DE22. An effectful hook needs an explicit
+at-least-once contract or a separate task with its own replay policy.
+
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
 

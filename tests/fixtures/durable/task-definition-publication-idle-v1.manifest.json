@@ -3,10 +3,10 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "fd37d201cf86e6bd8ae552d6134c16093461669a0d68d53a2d03c1580a85d1fc"
+    "restart_policy_live": "6789c11acd05287ecec5f5516c8d8a77b39bd37dedfa5386ceb698c09b3b9c95"
   },
   "closure": {
-    "CHANGELOG.md": "4ab8fe20f813e3624594eb6bf227122642ae3eb0713dc509c860d208f30618b5",
+    "CHANGELOG.md": "799344ff0db15aa225006a1a9b78b68241f08552da7f92a28b4936558704bbf8",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",

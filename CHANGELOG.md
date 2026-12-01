@@ -23,6 +23,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   If a live child already carries a restart abort mark, `abort_owned`
   raises `UnsupportedTaskExecution` and preserves the mark.
 
+- Add durable replay fixtures for pure tool-result transforms and first-writer memo decisions.
+
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its
   abort signal after publication. Cleanup now reaches owned generations and
