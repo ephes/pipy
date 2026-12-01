@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "c4a3d206c4b6fbc7235a2b56e6c2cb892adea9b4f7e58767354d5a80cc96d2fb"
+    "restart_policy_live": "a458d79d63111f32f93ed77a0220fdad6527e0e122cdf307f98ec461ff515568"
   },
   "closure": {
     "CHANGELOG.md": "b04425a195fe15d7ad59e051d87db399404169cdc7081af177b8b424daf173ff",
@@ -273,7 +273,7 @@
     "src/pipy_harness/native/durable/tx.py": "0177fa13bec2fabf7049055acc5ab8c4d0bc290c7bcc42003e558e4a5f74721a",
     "src/pipy_harness/native/editor_completion.py": "15748f68ba929af74f42953908328365bdb9d2491857b2f576f9e29fc9f60780",
     "src/pipy_harness/native/editor_state.py": "ae4b3988468d4e596bfe15e363d95a00c46be9569bb9a47e17f407548d171d41",
-    "src/pipy_harness/native/export_distribution.py": "f1cb1690a4a8e6b6e2d23f2050370e6f2884f33845586e526791d33ac242213d",
+    "src/pipy_harness/native/export_distribution.py": "3123205cb7518710d2ef52da68846e0a1616685fc71699bf663805a1b3ce5640",
     "src/pipy_harness/native/export_tool_rows.py": "0599f320d4880c6ce2cb479cbce4c354e2d1f99101a9a4bb9dd215143796ccbd",
     "src/pipy_harness/native/extension_chrome_state.py": "30304315521e46d345db864ff93faa22e6e566d7da62f4de1104fdb962a975ab",
     "src/pipy_harness/native/extension_hooks.py": "25f7e12af367ae617455b9fe406e4c36bf635c5bcf17daf1ea356a94235a4738",

@@ -709,3 +709,12 @@ def test_active_rename_checks_the_displayed_identity(
     with pytest.raises(ValueError, match="replaced"):
         on_rename(active.path, "wrong")
     assert active.name is None
+
+
+def test_import_source_with_nul_is_reported_missing(tmp_path: Path) -> None:
+    from pipy_harness.native.export_distribution import NativeExportError
+
+    with pytest.raises(NativeExportError, match="not found"):
+        import_native_session_jsonl(
+            tmp_path / "bad\x00name.jsonl", session_dir=tmp_path / "imports"
+        )

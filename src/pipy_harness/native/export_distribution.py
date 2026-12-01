@@ -485,7 +485,8 @@ def import_native_session_jsonl(
         # Pythons' is_file() reports both as False.
         try:
             info = source.stat()
-        except (FileNotFoundError, NotADirectoryError):
+        except (FileNotFoundError, NotADirectoryError, ValueError):
+            # ValueError: the path itself is invalid, e.g. it contains NUL.
             info = None
         if info is None or not stat.S_ISREG(info.st_mode):
             raise NativeExportError(f"import file not found: {source}")
