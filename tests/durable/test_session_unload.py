@@ -235,11 +235,15 @@ async def unload_witness(session_type, inner, reached):
 
 @pytest.mark.parametrize("mutation", ["no-clear", "eager-clear", "write"])
 def test_unload_production_mutants_fail_real_queued_witness(backend, mutation):
-    old = '        await self._on_line_async("aunload_documents", self._unload)'
+    old = (
+        "        unloaded: bool = await self._on_line_async(\n"
+        '            "aunload_documents", self._unload_async\n'
+        "        )\n"
+    )
     changed = {
-        "no-clear": '        await self._on_line_async("aunload_documents", lambda: None)',
+        "no-clear": '        unloaded = await self._on_line_async("aunload_documents", lambda: True)\n',
         "eager-clear": "        self._cache.clear()\n" + old,
-        "write": '        await self._on_line_async("aunload_documents", lambda: self._owner.storage.commit(((StorageWrite({"type": "conversation", "value": {"id": 99}}),),), lambda index, seq: None))',
+        "write": '        unloaded = await self._on_line_async("aunload_documents", lambda: self._owner.storage.commit(((StorageWrite({"type": "conversation", "value": {"id": 99}}),),), lambda index, seq: None))\n',
     }
     reached = []
     asyncio.run(unload_witness(Session, backend.new(), reached))

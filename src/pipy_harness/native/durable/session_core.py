@@ -1576,12 +1576,23 @@ class Session:
         if plans is None:
             return False
         try:
+            # Before adoption: a failing clock fails only this commit.
+            deadline = self._now() + within
+        except BaseException:
+            core.discard()
+            raise
+        try:
             core.adopt_held()
+            self._record_holds(plans, deadline)
         except BaseException as error:
-            # As for a stored commit: memory could not adopt it.
+            # As for a stored commit: memory could not adopt it, or adopted
+            # what no hold records; Storage would miss it.
             self._owner.fail(error)
             raise
-        deadline = self._now() + within
+        self._arm_hold_timer()
+        return True
+
+    def _record_holds(self, plans: tuple[Any, ...], deadline: float) -> None:
         for plan in plans:
             loaded, prepared = plan.loaded, plan.prepared
             assert loaded is not None and prepared is not None
@@ -1600,8 +1611,6 @@ class Session:
             if plan.checkpoint:
                 hold.base = True
             hold.deadline = min(hold.deadline, deadline)
-        self._arm_hold_timer()
-        return True
 
     def _take_held(
         self, core: _TxCore, writes: tuple[StorageWrite, ...]
@@ -1629,9 +1638,9 @@ class Session:
         armed = self._hold_timer
         if armed is not None and (armed.fired or armed.at == at):
             return
-        if armed is not None:
-            armed.disarm()
         self._hold_timer = None
+        if armed is not None:
+            self._disarm(armed)
         if at == math.inf:
             return
         timer = _HoldTimer(at)
@@ -1644,6 +1653,13 @@ class Session:
 
         self._hold_timer = timer
         timer.disarm = self._arm(due, max(0.0, at - self._now()))
+
+    def _disarm(self, timer: _HoldTimer) -> None:
+        """Cancel ``timer``; a host disarm that raises is reported, not raised."""
+        try:
+            timer.disarm()
+        except Exception as error:  # noqa: BLE001 - its job is fenced anyway
+            self._listener_error(error)
 
     def _arm(self, callback: Callable[[], None], delay: float) -> Callable[[], None]:
         if self._set_timer is not None:
@@ -1663,9 +1679,16 @@ class Session:
         """Store every held document as a line job, off any event loop."""
 
         def job() -> None:
-            if self._hold_timer is timer:
-                self._hold_timer = None
-            self._store_holds()
+            if self._hold_timer is not timer:
+                return  # superseded or cleared: a stale delivery stores nothing
+            self._hold_timer = None
+            try:
+                self._store_holds()
+            except SessionClosedError as error:
+                # Storage refused the batch before the backend while the
+                # Session is open: nothing would store it again on time.
+                self.fail(error)
+                raise
             self._arm_hold_timer()
 
         def run() -> None:
@@ -1676,7 +1699,11 @@ class Session:
             except Exception as error:  # noqa: BLE001 - a timer has no caller
                 self.fail(error)
 
-        if _running_loop() is None:
+        # Run inline only off any event loop and off the line: a host timer
+        # may deliver at once from inside the commit that armed it.
+        holder = self._owner._line_holder()
+        on_line = holder is not None and holder.thread == threading.get_ident()
+        if _running_loop() is None and not on_line:
             run()
         else:
             threading.Thread(target=run, name="pipy-durable-held", daemon=True).start()
@@ -1813,11 +1840,28 @@ class Session:
     async def aunload_documents(self) -> None:
         """Queue committed document unloading on the same line as acommit()."""
         self._owner._assert_usable()
-        await self._on_line_async("aunload_documents", self._unload)
+        unloaded: bool = await self._on_line_async(
+            "aunload_documents", self._unload_async
+        )
+        del unloaded
 
     def _unload(self) -> None:
         self._store_holds()
         self._cache.clear()
+
+    async def _unload_async(self) -> bool:
+        # The held batch's Storage call runs off the loop; the line stays ours.
+        await self._store_holds_async()
+        self._cache.clear()
+        return True
+
+    async def _store_holds_async(self) -> bool:
+        """Store held changes with the Storage call off the loop; True if any."""
+        if not self._holds:
+            return False
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(None, self._store_holds)
+        return True
 
     def read_on_line(self, job: Callable[[], T]) -> T:
         """Run a read-only job on the line (Pi ``readOnLine``)."""
@@ -2093,7 +2137,7 @@ class Session:
         del dropped  # a listener's __del__ never runs under the owner lock
         timer, self._hold_timer = self._hold_timer, None
         if timer is not None:
-            timer.disarm()
+            self._disarm(timer)
         self._holds.clear()
         self._cache.clear()
         end = CommitObserverEnd(
@@ -2163,6 +2207,16 @@ class Session:
             self._owner.request_close()  # Pi's nested close: never waits on itself
             return
         self._refuse_reentry("aclose")
+        if self._holds:
+            # Store what is held off the loop first; the drain at close then
+            # finds nothing, unless a commit admitted meanwhile held more.
+            try:
+                stored: bool = await self._on_line_async(
+                    "aclose", self._store_holds_async
+                )
+                del stored
+            except (SessionClosedError, SessionFailed):
+                pass  # already closing or failed: close reports its own end
         self._owner.request_close()
         await self._closed()
         error = self._owner._close_error

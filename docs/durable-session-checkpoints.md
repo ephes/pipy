@@ -96,8 +96,11 @@ failure; it does not by itself poison a healthy backend.
 
 `Session.unload_documents()` and `await Session.aunload_documents()` clear only
 committed document residency, through the existing sync and async line helpers.
-Even an empty unload takes its turn. Unload performs no Storage call, publication,
-retirement, initialization or ID mint. It affects every scope and family key.
+Even an empty unload takes its turn. Without
+[held deferred changes](durable-deferred-progress.md), unload performs no Storage
+call, publication, retirement, initialization or ID mint. With them, it first
+stores them in one Storage commit, which host commit observers see; the async
+form makes that call off the event loop. It affects every scope and family key.
 Retained immutable snapshots remain valid; the next actual snapshot or acquisition
 cold-loads stored value, version and delta count.
 

@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "b908550379038e8f24637f98b4be453743cae9c831cba14b09d067a76cf7e145"
+    "normal_details": "b755927fce84cc675a03508bd2433921ff1cd2d89b1984f1c54119740b71ebdb"
   },
   "closure": {
     "CHANGELOG.md": "2325b6d674639bfbfd8dbfabd661b54fb3e4e82024113d7ab8f9fc71c571d1b4",
@@ -232,7 +232,7 @@
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
     "src/pipy_harness/native/durable/scheduler.py": "252f63216cb6e8237234b15aa7cbea386a2ab92f436639698d4a066dc350f8fb",
     "src/pipy_harness/native/durable/session.py": "daaa8087c874f618642a97e5dadc7cfdc705e61aef06bb71f9ecab202e0e5e2a",
-    "src/pipy_harness/native/durable/session_core.py": "03609c10d8a4149f08a56e6deb9264519d1cc7875560460b4e770e1c4fb816f1",
+    "src/pipy_harness/native/durable/session_core.py": "6e191ede58667b554451cb4b81f50bdce4f2d4cc76755b3cf49e54329be6210d",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",

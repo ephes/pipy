@@ -875,3 +875,126 @@ def test_held_store_on_a_real_timer_thread(kind, tmp_path):
         assert found["value"] == {"text": "timer"}
     finally:
         session.close(timeout=10)
+
+
+# -- review round 1 -------------------------------------------------------------------
+
+
+def test_a_failing_clock_fails_only_the_deferred_commit(rig):
+    rig.append("stored", IMMEDIATE)
+
+    def broken():
+        raise RuntimeError("clock")
+
+    rig.session._now = broken
+    with pytest.raises(RuntimeError, match="clock"):
+        rig.append("lost")
+    rig.session._now = lambda: rig.clock
+    assert rig.session.failure is None
+    assert rig.session.held_documents == 0
+    assert rig.snapshot().value.thaw() == {"text": "stored"}
+    rig.append("!", IMMEDIATE)
+    assert rig.stored_value() == {"text": "stored!"}
+
+
+def test_an_inline_host_timer_delivery_waits_for_the_line(kind, tmp_path):
+    rig = Rig(kind, tmp_path, persist_within_ms=0)
+    try:
+
+        def inline(callback, delay):
+            callback()  # delivered at once, inside the arming commit
+            return lambda: None
+
+        rig.session._set_timer = inline
+        rig.append("held")
+        assert rig.session.failure is None
+        import time
+
+        deadline = time.monotonic() + 10
+        while rig.session.held_documents and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert rig.session.held_documents == 0
+        assert rig.stored_value() == {"text": "held"}
+    finally:
+        rig.close()
+
+
+def test_async_unload_and_aclose_store_held_changes_off_the_loop(kind, tmp_path):
+    import threading
+
+    rig = Rig(kind, tmp_path)
+    threads = []
+    original = rig.storage.commit
+
+    def commit(batches, on_stored):
+        threads.append(threading.get_ident())
+        return original(batches, on_stored)
+
+    rig.storage.commit = commit
+
+    async def run():
+        loop_thread = threading.get_ident()
+
+        async def change(tx):
+            (await tx.doc(TEXT, conversation_id=rig.cid))["text"] += "a"
+
+        await rig.session.acommit(change, persistence=DEFERRED)
+        await rig.session.aunload_documents()
+        await rig.session.acommit(change, persistence=DEFERRED)
+        await rig.session.aclose()
+        return loop_thread
+
+    loop_thread = asyncio.run(run())
+    assert len(threads) == 2 and loop_thread not in threads
+    reopened = rig.reopened()
+    try:
+        tree = reopened.document(DocumentId(rig.record_id)).to_tree()
+        assert tree["value"] == {"text": "aa"}
+    finally:
+        if rig.kind != "memory":
+            reopened.close()
+
+
+def test_a_superseded_timer_stores_no_later_hold(rig):
+    rig.append("a")
+    [first] = [t for t in rig.timers if not t.disarmed]
+    rig.append("b", IMMEDIATE)
+    rig.append("c", within(math.inf))
+    batches = rig.mark()
+    first.callback()
+    assert batches() == []
+    assert rig.session.held_documents == 1
+
+
+def test_a_deadline_batch_refused_before_the_backend_fails_the_session(rig):
+    from pipy_harness.native.durable.session import SessionClosedError
+
+    rig.append("held")
+    rig.storage.fail_next = SessionClosedError()
+    rig.fire()
+    assert type(rig.session.failure) is SessionClosedError
+
+
+def test_a_raising_host_disarm_still_ends_close_and_observers(rig):
+    ended = []
+
+    class Observer:
+        def advance(self, publication):
+            pass
+
+        def end(self, end):
+            ended.append(end)
+
+    rig.session.observe_commits(Observer())
+
+    def raising(callback, delay):
+        def disarm():
+            raise RuntimeError("disarm")
+
+        return disarm
+
+    rig.session._set_timer = raising
+    rig.append("held")
+    rig.session.close(timeout=10)
+    assert rig.session.end is not None and rig.session.end.kind == "closed"
+    assert len(ended) == 1

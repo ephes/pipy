@@ -54,8 +54,9 @@ Held changes are stored in four ways:
 4. **Close.** Held changes are stored after the commits admitted before close.
    A failure there fails the Session; the end reports it.
 
-A store that Storage refuses before the backend keeps every held operation. A
-failed Session stores nothing more.
+When Storage refuses a commit's batch before the backend, every held
+operation stays held. A failed Session stores nothing more. A clock that
+raises fails only the deferred commit, before anything is adopted.
 
 The store writes a delta of the held operations, appended in commit order.
 Pi's Chord merges adjacent appends; native concatenates them. It writes a base
@@ -64,11 +65,20 @@ more than 10,000 operations are held (Chord's `MAX_PENDING_OPS`). After an
 overflow, durable observers get one root replacement. Each store counts as one
 delta for the checkpoint count.
 
-Host commit observers get exactly what each Storage commit stored. A replica
-built from their publications equals Storage. Internal followers see only a
+Host commit observers get what each Storage commit stored, so a replica of
+live document state built from their publications equals Storage. One
+exception, as in Pi: when a commit retires a held document, Storage gets the
+held change and the retirement, and observers get only the retirement. Internal followers see only a
 commit's own changes, since memory already had the held ones. The line stays
 held through storage (deviation D1), so every hold and store is a line job.
-A timer fire on an event-loop thread runs the store on a short-lived thread.
+A timer fire on an event-loop thread, or delivered inline by the host while
+the line is held, runs the store on a short-lived thread once the line is
+free. A delivery of a superseded timer stores nothing. When Storage refuses a
+deadline batch before the backend, the Session fails, since nothing else
+would store it on time. `aunload_documents()` and `aclose()` make the held
+batch's Storage call off the event loop. A commit admitted while `aclose()`
+starts can still leave a hold that the close drain stores on the closing
+thread.
 
 ## What a crash loses
 
