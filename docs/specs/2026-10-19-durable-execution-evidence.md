@@ -250,16 +250,16 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 
 | Requirement | Contract index | Owning slices | Status | Python tests / reference fixtures / review / main commit |
 | --- | --- | --- | --- | --- |
-| P01 | Atomic commit/adoption | DE02–04 | OPEN | None |
+| P01 | Atomic commit/adoption | DE02–04 | OPEN | [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P02 | SQLite schema and migration | DE03, DE27 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
 | P03 | Alternative backend semantics | DE02, DE40 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
 | P04 | Typed document lifecycle | DE04, DE27 | OPEN | None |
 | P05 | Document migration, forks and cache | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
-| P06 | Task phases and recovery | DE05, DE14 | OPEN | None |
+| P06 | Task phases and recovery | DE05, DE14 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) |
 | P07 | Definition/restart/blocked behavior | DE14, DE23 | OPEN | None |
 | P08 | Durable sleep and wake | DE17 | OPEN | None |
-| P09 | Owned work and waits | DE15, DE31 | OPEN | None |
-| P10 | Abort barrier and close | DE16 | OPEN | None |
+| P09 | Owned work and waits | DE15, DE31 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) |
+| P10 | Abort barrier and close | DE16 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Guard refusal during inspection](#guard-refusal-during-inspection-2026-12-01) |
 | P11 | Submission lifecycle | DE18 | OPEN | None |
 | P12 | Inbox selection | DE19, DE30 | OPEN | None |
 | P13 | Failed-run input settlement | DE19 | OPEN | None |
@@ -277,7 +277,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P25 | Hook composition and memos | DE22 | OPEN | None |
 | P26 | Reload and version transitions | DE23, DE32 | OPEN | None |
 | P27 | Committed live progress | DE26, DE32–33 | OPEN | None |
-| P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; full DE28 views/events remain |
+| P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; full DE28 views/events remain · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | None |
 | P30 | Compaction | DE29 | OPEN | None |
 | P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
@@ -289,10 +289,10 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P37 | Codemode divergence and cleanup | DE35–36 | OPEN | None |
 | P38 | Codemode globals/store/outputs | DE34, DE37 | OPEN | None |
 | P39 | Codemode model operations | DE38 | OPEN | None |
-| P40 | Telemetry | DE39 | OPEN | None |
+| P40 | Telemetry | DE39 | OPEN | [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P41 | Native SDK/CLI/TUI/RPC adoption | DE11–12, DE41–44 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
-| P42 | Private data lifecycle and migration | DE10–12, DE40–44 | OPEN | None |
-| P43 | Conformance and performance evidence | DE01, every slice, DE45 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
+| P42 | Private data lifecycle and migration | DE10–12, DE40–44 | OPEN | [Guard refusal during inspection](#guard-refusal-during-inspection-2026-12-01) |
+| P43 | Conformance and performance evidence | DE01, every slice, DE45 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 
 ## Next delivery gate
 
@@ -9864,3 +9864,66 @@ in all three cases. The Pi receiver check is specific to the Models method.
 Other wrapper methods and native wires remain open.
 [Reproduction](../durable-reference.md#selected-model-request-cases) ·
 [Shared fixture](../../tests/fixtures/durable/model-identity.expected.json)
+
+### Round 2 native evidence (2026-12-01)
+
+Branch evidence against main `08a676bb`. All 43 criteria remain OPEN.
+The [gap analysis](2026-11-30-durable-parity-gap.md#round-2-2026-12-01)
+identifies the parallel work and the acceptance boundaries.
+
+#### Owner marks across reopen (2026-12-01)
+
+The [SQLite reopen test](../../tests/durable/test_owner_mark_reopen.py)
+takes a DE16e mark before dispatch, closes the Session and opens two fresh
+paused schedulers in succession. It checks the complete expected rows of
+the owner, its child, and the foreground member of the child's conversation.
+The marked leaf keeps its memo and checkpoint and clears its restart counter.
+The background member, its descendant and an unrelated task retain their
+original rows. The logical SQLite tables match the post-mark snapshot after
+each close. This adds native recovery evidence for P06, P09 and P10.
+The earlier [Pi owner-mark traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e)
+exercise FIFO order and actual dispatch. A Pi comparison of repeated paused
+open and the DE16j–n dispatch outcomes remain separate work.
+
+#### Guard refusal during inspection (2026-12-01)
+
+The [CLI inspection test](../../tests/durable/test_guard_inspection_redaction.py)
+holds the actual guard lock on a closed SQLite store. It follows a valid
+completed launch record with either a torn record or a full record with
+invalid magic. In both cases `durable inspect --task` returns 1, prints
+the known invocation and an unknown candidate on stderr, keeps stdout empty
+and preserves the lock file byte for byte. The diagnostic fits 4096 bytes
+and omits the private marker and task input. Releasing the lock permits the
+same inspection to return the task ID with unchanged logical tables.
+This is native evidence for P10/P42. The [process cases](../durable-tools.md#closing-a-running-posix-bash-tool-de16i)
+cover a real holder and the surviving writer that drops its guard. U56's
+read-only viewer remains open.
+
+#### Stored entry after observer failure (2026-12-01)
+
+The [Pi driver](../../scripts/durable_reference/cases/observer-failure-reopen.mts)
+uses Pi 1.5.0's Session and Node SQLite backend. The [native test](../../tests/durable/test_observer_failure_reopen.py)
+compares its reopened entry and sequence, commit outcome, host delivery,
+ordered reports and tagged Session end with the [Pi capture](../../tests/fixtures/durable/observer-failure-reopen.expected.json).
+After the own observer throws, both hosts get entry 3, the commit returns 3
+and the Session fails with the observer error. When the storage call throws
+after its receipt, the same entry survives at sequence 2 and the storage
+error wins for both the commit and the failed end.
+
+The combined failure exposes an ordering difference. Pi reports
+`listener_error`, delivers the host commit, then reports `storage_failed`.
+Native delivers the host commit, then reports those two errors in order.
+The test records both orders explicitly. P01/P28/P40/P43 receive this
+bounded comparison. The ordering difference remains open for disposition
+under R15-4/D1.
+
+Reproduce with Node 26.13.0 in the [pinned v1.5.0 reference snapshot](../durable-reference.md#reproduction).
+Set `snapshot` to its absolute path and run from the pipy root:
+
+```sh
+cp scripts/durable_reference/cases/observer-failure-reopen.mts "$snapshot/"
+(cd "$snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+  observer-failure-reopen.mts) > "$snapshot/observer-failure-reopen.json"
+diff -u tests/fixtures/durable/observer-failure-reopen.expected.json "$snapshot/observer-failure-reopen.json"
+uv run pytest -q tests/durable/test_observer_failure_reopen.py
+```

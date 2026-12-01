@@ -67,3 +67,22 @@ Each item uses the existing test or reference infrastructure. New filenames belo
 | **Model identity** (P16). Use `scripts/durable_reference/cases/canonical-checkpoint.mts` as a driver example and `tests/durable/test_client_identity_capture.py` for the native request. | Run three synthetic requests through the pinned Pi wrapper and native request reconstruction. Compare the attribution received by the model for default, host override and explicit request-null clearing. Keep the received options and Pi receiver check explicit. Dropping the override must fail. The full Models wrapper and other wires remain open. | Low. Model-call boundary only. Use synthetic attribution and exclude auth headers. |
 | **Open reader** (P33). Add a reader case beside `scripts/durable_reference/cases/env-conformance.mts` and `tests/durable/test_env_reader_vectors.py`, reusing DE32a's `env/line_scan.py`. | Open a fixture, rename it and replace the old path with different bytes. Capture Pi's open-reader range/scan and compare the seven scanner fields from the original open Python file in short reads. Reopening by pathname must change the result. Production reader identity and remote adapters stay at DE32b. | Low. Temporary files and scanner only. |
 | **Evidence index** (P15–16, P41, P43). Add a dated cross-reference from the parity status table in `docs/specs/2026-10-19-durable-execution-evidence.md` to the S1–S4 reporting receipts, `tests/durable/test_generation_kernel_equivalence.py` and `tests/durable/test_event_projection.py`. | Link the landed omitted-output and signed-text comparisons to their phases and commits. Identify the actual consumer of the turn kernel and the ambiguous-retry refusal. A reader can distinguish the paired observations from native-only projection tests and find the outstanding DE18/19 run link. All parent rows stay OPEN. | No runtime conflict. Coordinate ledger edits and rehash affected manifest closures. |
+
+## Round 2 (2026-12-01)
+
+Baseline `08a676bb` includes all seven proposals above. The clock landed at
+`735d32a9`, batch copy at `66354bc1`, open reader at `2d4508cb`, the evidence
+index at `3911ae27`, interruption at `b4e078a0`, thinking at `ec5a4e8d` and
+model identity at `0e25ef64`.
+
+| Independent slice | What main now provides | New observation and remaining boundary |
+| --- | --- | --- |
+| Owner marks across reopen (P06, P09, P10) | DE16e (`4164d9d4`, `cb651fd9`) marks an ordinary foreground subtree in one commit. | Close a paused owner and reopen twice with the scheduler paused and read the complete task records from SQLite. Preserve the mark, checkpoints and memos of foreground work and the original rows of background and unrelated work. Handler dispatch, drain and failFast belong to the parallel slices. |
+| Guard refusal during CLI inspection (P10, P42) | DE16i (`74823518`, `5cf829a2`, `dfc48467`) uses a kernel lock for admission and separate launch records for diagnostics. | Hold the guard with damaged launch metadata. Verify the CLI refuses, preserves the records and omits private bytes. Release the guard and inspect the same store. Writers that drop the guard and the future read-only viewer remain open. |
+| Stored entry after observer failure (P01, P28, P40, P43) | R15-4 (`7cd697ba`, `04e7f0b7`, `e728ab84`) publishes a stored commit to hosts before an own observer error ends the Session. | Compare the host publication, failure report and tagged end with SQLite readback in both runtimes. After a lost acknowledgement the Pi host sees the entry after the listener-error report. Native delivers it before that report. DE28 views, DE39 telemetry and DE45 throughput still need their own evidence. |
+
+DE16j (descendant drain), DE16m (failFast) and DE16k (public task abort)
+are in progress on other branches. DE16k–n, DE17 and DE18/19 retain their
+own acceptance cases. The guard and paused-open cases supply native evidence. The observer case also has a pinned Pi capture.
+All 43 durable criteria remain OPEN under the closure rule above.
+[Round 2 evidence](2026-10-19-durable-execution-evidence.md#round-2-native-evidence-2026-12-01)

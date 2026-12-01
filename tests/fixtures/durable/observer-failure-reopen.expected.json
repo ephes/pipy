@@ -1,0 +1,45 @@
+{
+  "stored": {
+    "returned": 3,
+    "events": [
+      "own",
+      "host",
+      "storage_failed:observer"
+    ],
+    "end": [
+      "failed",
+      "observer"
+    ],
+    "entry": {
+      "kind": "note",
+      "data": {
+        "n": 7
+      },
+      "id": 3,
+      "conversationId": 2
+    },
+    "seq": 2
+  },
+  "lostAck": {
+    "returned": null,
+    "events": [
+      "own",
+      "listener_error:observer",
+      "host",
+      "storage_failed:storage"
+    ],
+    "end": [
+      "failed",
+      "storage"
+    ],
+    "entry": {
+      "kind": "note",
+      "data": {
+        "n": 7
+      },
+      "id": 3,
+      "conversationId": 2
+    },
+    "seq": 2
+  }
+}
