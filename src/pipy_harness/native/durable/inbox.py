@@ -1,23 +1,34 @@
-"""Private conversation inbox admission and withdrawal (Pi durable v1.5.0).
+"""Private conversation inbox admission, withdrawal and boundaries (Pi v1.5.0).
 
-Called inside a Session transaction. DE19b owns the boundary that consumes
-these items and the product entry point for busy input.
+Admission and withdrawal run inside a Session transaction. The generation's
+postTools and final boundaries consume the queued items (inbox.ts
+prepareBoundary/applyBoundary). The product entry point for busy input
+remains gated.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Literal, cast
 
+from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.messages import AgentUserMessage
+
+from .canonical_codec import encode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .generation_tasks import GENERATION_NAME
 from .product_values import DurableProductError
 from .records import OMITTED, SubmissionRecord, entry_draft, safe_integer
-from .session_core import SyncTx
+from .session_core import AsyncTx, SyncTx
 from .storage import TaskQuery
 from .submissions import request_key, same_type
 
 Mode = Literal["steer", "followUp", "write"]
+QueueMode = Literal["all", "one-at-a-time"]
+QueueModes = tuple[QueueMode, QueueMode]
+# Pi HarnessSettings steeringMode/followUpMode defaults.
+DEFAULT_QUEUE_MODES: QueueModes = ("one-at-a-time", "one-at-a-time")
 INBOX: Doc[dict[str, Any]] = define_doc(
     "pi.inbox",
     1,
@@ -75,6 +86,8 @@ def admit(
         raise DurableProductError("invalid_request")
     extra = _input_entry(mode, input_entry)
     kind = "write" if mode == "write" else "input"
+    if kind == "input":
+        user_message(payload)
     key = request_key(request_id)
     if key is not None:
         known = same_type(tx.submission_by_request(cid, key), kind)
@@ -90,6 +103,9 @@ def admit(
     items = tx.doc(INBOX, conversation_id=cid)["items"]
     if mode == "write":
         entry = entry_draft(payload)
+        if entry.get("edits"):
+            # Context edits need DE20's context derivation before placement.
+            raise DurableProductError("not_supported")
         reset_queued = any(
             item["mode"] == "write" and item["entry"].get("head") == "self"
             for item in items
@@ -138,3 +154,127 @@ def withdraw(
             tx.settle_submission(sid, {"status": "unanswered", "reason": "aborted"})
             return "aborted"
     raise DurableProductError("incompatible")
+
+
+def user_message(content: object) -> AgentUserMessage:
+    """The user message a queued input places; native input is text."""
+    try:
+        if type(content) is not str:
+            raise TypeError("Queued input content is text")
+        return AgentUserMessage(ProductContent(content))
+    except (TypeError, ValueError):
+        raise DurableProductError("invalid_request") from None
+
+
+def input_entry(message: AgentUserMessage, entry: object) -> dict[str, Any]:
+    """Pi appendInput: ``entry``'s kind and data, or ``pi.user``, with ``message``."""
+    model = [encode_canonical(message)]
+    if entry is None:
+        return {"kind": "pi.user", "model": model}
+    picked = cast(dict[str, Any], entry)
+    return {**picked, "model": model}
+
+
+@dataclass(slots=True)
+class Boundary:
+    """What a boundary reads before the commit's first table write."""
+
+    conversation_id: int
+    items: Any
+    queued: list[dict[str, Any]]
+    steering: QueueMode
+    follow_up: QueueMode
+    # Start of the active range; advanced by heads written in this commit.
+    head: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class PlacedUser:
+    id: int
+    entry: int
+    message: AgentUserMessage
+
+
+@dataclass(frozen=True, slots=True)
+class BoundaryResult:
+    users: tuple[PlacedUser, ...]
+    first: int | None
+    reset: bool
+
+
+def queue_modes(value: object) -> QueueModes:
+    if (
+        type(value) is not tuple
+        or len(value) != 2
+        or any(mode not in ("all", "one-at-a-time") for mode in value)
+    ):
+        raise ValueError("Queue modes are all or one-at-a-time")
+    return cast(QueueModes, value)
+
+
+async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary:
+    """Read the head and the ordered inbox; callers do this before table writes."""
+    marker = await tx.latest_head_marker(cid)
+    head = None if marker is None else safe_integer(marker.to_tree()["head"])
+    inbox = await tx.doc(INBOX, conversation_id=cid)
+    items = inbox["items"]
+    queued = cast(list[dict[str, Any]], items.snapshot().thaw())
+    steering, follow_up = queue_modes(modes)
+    return Boundary(cid, items, queued, steering, follow_up, head)
+
+
+def has_queued_reset(items: list[dict[str, Any]]) -> bool:
+    return any(
+        item["mode"] == "write" and item["entry"].get("head") == "self"
+        for item in items
+    )
+
+
+async def apply_boundary(
+    tx: AsyncTx, boundary: Boundary, at: Literal["postTools", "final"]
+) -> BoundaryResult:
+    """Place every write, then the selected steers and (at final) follow-ups.
+
+    A queued reset makes a postTools boundary final. Writes land first, each
+    stale head settling unanswered; user items follow in ID order so items
+    queued before a reset run in its context. The caller places the returned
+    users in their run. Selected and stale items leave the inbox positionally.
+    """
+    cid, items = boundary.conversation_id, boundary.queued
+    reset = has_queued_reset(items)
+    final = at == "final" or reset
+
+    def pick(mode: str, queue_mode: QueueMode) -> list[int]:
+        found = [i for i, item in enumerate(items) if item["mode"] == mode]
+        return found if queue_mode == "all" else found[:1]
+
+    writes = [i for i, item in enumerate(items) if item["mode"] == "write"]
+    users = pick("steer", boundary.steering)
+    if final:
+        users += pick("followUp", boundary.follow_up)
+    users.sort()
+    first: int | None = None
+    for index in writes:
+        item = items[index]
+        draft = item["entry"]
+        head = draft.get("head")
+        if type(head) is int and boundary.head is not None and head < boundary.head:
+            tx.settle_submission(
+                item["id"], {"status": "unanswered", "reason": "stale"}
+            )
+            continue
+        written = await tx.append_entry(cid, draft)
+        if head is not None:
+            boundary.head = written.id if head == "self" else head
+        tx.place_submission(item["id"], written.id)
+        first = written.id if first is None else first
+    placed: list[PlacedUser] = []
+    for index in users:
+        item = items[index]
+        message = user_message(item["content"])
+        written = await tx.append_entry(cid, input_entry(message, item.get("entry")))
+        placed.append(PlacedUser(item["id"], written.id, message))
+        first = written.id if first is None else first
+    for index in sorted(writes + users, reverse=True):
+        del boundary.items[index]
+    return BoundaryResult(tuple(placed), first, reset)

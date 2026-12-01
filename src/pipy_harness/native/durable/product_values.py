@@ -198,5 +198,11 @@ class DurableProviderProfile:
             self, "_selection", (spec.provider_name, spec.model_id, spec.api)
         )
 
-    def _bound_definition(self, catalog: RecoveryCatalog) -> Task[Any, Any, Any]:
-        return _generation_definition(replace(self._driver, catalog=catalog))
+    def _bound_definition(
+        self,
+        catalog: RecoveryCatalog,
+        queue_modes: tuple[str, str] = ("one-at-a-time", "one-at-a-time"),
+    ) -> Task[Any, Any, Any]:
+        return _generation_definition(
+            replace(self._driver, catalog=catalog, queue_modes=queue_modes)
+        )

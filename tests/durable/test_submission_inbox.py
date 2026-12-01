@@ -304,16 +304,25 @@ def test_queued_input_keeps_application_entry_across_reopen(tmp_path):
 
 
 @pytest.mark.usefixtures("stores")
-def test_model_write_keeps_order_across_idle_with_pending_items(tmp_path):
+def test_final_boundary_places_queued_write_before_later_idle_write(tmp_path):
     async def exercise():
         async with await create(tmp_path / "session.sqlite", Wire()) as p:
             await p.submit("first")
             early = await submit(p, "write", {"kind": "early", "model": []})
+            assert [i["id"] for i in (await snapshot(p))[0]] == [early]
             await p.resume()
+            # DE19b: the answer's final boundary placed the queued write.
             late = await submit(p, "write", {"kind": "late", "edits": []})
             note = await submit(p, "write", {"kind": "note"})
             items, rows = await snapshot(p)
-            assert [i["id"] for i in items] == [early, late]
-            assert rows[note]["status"] == "done"
+            assert items == []
+            assert all(rows[sid]["status"] == "done" for sid in (early, late, note))
+            assert rows[early]["entry"] < rows[late]["entry"] < rows[note]["entry"]
+            with pytest.raises(api.DurableProductError, match="not_supported"):
+                await submit(
+                    p,
+                    "write",
+                    {"kind": "edit", "edits": [{"target": 1, "action": "omit"}]},
+                )
 
     asyncio.run(exercise())

@@ -686,11 +686,13 @@ class TaskTx:
     def append_entry(self, draft: object) -> Any:
         return self._tx.append_entry(self._conversation_id, draft)
 
-    async def _append_run_answer(self, draft: Tree) -> EntryRecord:
+    async def _append_run_answer(
+        self, draft: Tree, modes: tuple[str, str]
+    ) -> EntryRecord:
         from .submissions import append_answer
 
         return await append_answer(
-            self._tx, self._conversation_id, self._task_id, draft
+            self._tx, self._conversation_id, self._task_id, draft, modes
         )
 
     async def entry(self, id: int) -> EntryRecord | None:

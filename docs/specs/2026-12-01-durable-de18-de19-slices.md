@@ -107,7 +107,7 @@ last committed image. SQLite tests kill the writer on both sides of COMMIT and
 reopen twice. Native admission and waiting require explicit resume for progress.
 Product delivery of queued items and projection of application entries remain DE19b.
 
-### DE19b — consume the postTools and final boundaries (ready after DE19a)
+### DE19b — consume the postTools and final boundaries (implemented)
 
 Read head, queue modes and ordered inbox before table writes. Select every write and
 one/all steer, plus one/all follow-up at final. A queued reset makes postTools final. Place
@@ -129,6 +129,18 @@ follow-ups in all four queue-mode combinations. On both stores cut either side o
 placement, replay twice, and compare the selected entries, remaining inbox, the old inputs'
 settlement and runFailure at reset, and the new run ID. Handoff and after-run variants also
 need DE25 and DE22 respectively (U43/44).
+
+**DE19b delivery.** `test_inbox_boundaries.py` mirrors Pi's `applyBoundary`
+selection in all four queue-mode combinations and compares the entry trace,
+each successor run's inputs, first entry and run ID, and the second request's
+history. A postTools test keeps selected steers in the run; a reset test checks
+the stale head, the `reset` settlement, `runFailure` and the reset-context
+request. Memory and SQLite cuts on either side of the placement commit reopen
+twice with dispatch disabled, then replay to the uncut trace without a second
+provider request for the settled receipt. SQLite SIGKILL on either side of COMMIT
+keeps integrity. Native tool rounds keep their generation, so the postTools run
+keeps its generation rather than linking a handover generation. Busy product
+admission stays refused; queue modes stay private.
 
 ### DE19c — preserve run ownership across generations and retries
 

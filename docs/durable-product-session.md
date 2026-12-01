@@ -83,7 +83,8 @@ type and payload. Repeating the key returns the saved ID before the busy check,
 even after reopen. A different type conflicts. Concurrent callers sharing an
 admission can cancel their own waits independently. A fresh input can start a
 run after the previous ordinary answer in a tool-free session. Sessions with tools
-retain their first run and its existing recovery controls through DE19b/c. Busy input is refused until DE19b.
+retain their first run and its existing recovery controls through DE19c. Busy
+product input is still refused; the private inbox below queues it.
 Explicit resume selects the last admitted run. Operator retries across multiple
 inputs await DE19c. A DE11 successor can already execute with its retry selector.
 Its answer does not yet settle the original placed input.
@@ -107,7 +108,45 @@ with this version if an older pipy must still read it.
 DE19a exercises the inbox privately on the Session line. It stores queued inputs
 and writes in submission ID order. A busy display-only write lands immediately
 unless queued behind a reset. Withdrawing a queued item removes its position and
-preserves the first unanswered reason on replay. DE19b owns SDK delivery.
+preserves the first unanswered reason on replay. Queued input is text. A write
+with a nonempty `edits` list is refused before any write until DE20 derives
+context edits.
+
+DE19b consumes the inbox at the run's round endings, as Pi's
+`prepareBoundary`/`applyBoundary` do. The boundary reads the newest head marker
+and the inbox before the commit's first table write. It places every write in ID
+order first; a write whose head lies before the active range settles
+`unanswered`/`stale`. Then it places the selected users in ID order: the first or
+all steers, and at the final boundary the first or all follow-ups. The host queue
+modes default to `one-at-a-time` and stay private until busy product admission
+lands. Entries, placements, settlements, run documents, the new generation and
+the inbox removals commit together.
+
+- **Final boundary.** An ordinary answer settles every placed input of the run
+  `done`. Selected users start a successor run in the same commit. Its new
+  generation is created after their entries and names the run, and the product
+  header's `latest_generation` moves to it. The run's `first` is the first entry
+  that boundary placed, as Pi's `LiveRun.first`.
+- **PostTools boundary.** After a tool round, selected steers join the current
+  run with its run ID. Native tool rounds continue in the same generation, so
+  there is no handover generation; Pi's successor generation remains a DE15/28
+  obligation. The next request reads the placed entries from committed history.
+- **Queued reset after tools.** A queued `head: "self"` write makes postTools a
+  final boundary. The run ends without an answer: its inputs settle
+  `unanswered`/`reset`, the private `pipy.live` document records `runFailure`
+  (ending task, inputs, reason and the run's first entry) and the generation
+  completes with the tool-calling assistant. Selected users start the successor
+  in the reset's context and keep that `runFailure`; a later run that starts
+  without a failure removes it.
+
+Explicit `resume()` without a selection follows the successor runs that its
+boundaries start and returns the last one's result. A held terminate round, a
+failed answer, a retry successor and the restart limit leave the inbox untouched
+(DE25, DE19d, DE19c). Generation history and the completed projection follow the
+newest head marker. They keep application entries: an entry without `model`
+projects nothing, and a single model message projects with `application=True`.
+The event projection refuses snapshots with application entries until DE19c
+attributes them to runs.
 
 ## Public API and boundaries
 

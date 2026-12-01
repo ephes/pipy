@@ -63,6 +63,7 @@ def assert_public_completion(snapshot, stored):
             "provider_outcome",
             "tool_output",
             "intermediate",
+            "application",
         }
         row = stored[message.entry_id]
         assert message.canonical == OwnedJson(row["model"][0])

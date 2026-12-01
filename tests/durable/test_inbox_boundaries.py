@@ -1,0 +1,544 @@
+"""DE19b: the postTools and final boundaries consume the inbox (Pi v1.5.0).
+
+Pi: inbox.ts#prepareBoundary/applyBoundary, generation.ts#answer and
+#finishToolRound, harness-inbox.test.ts ("places every follow-up in one
+successor run", "makes a head write stale behind a reset", "ends the run at a
+queued reset after tools"). Native tool rounds continue in the same generation,
+so a postTools boundary keeps the run's generation and run ID.
+"""
+
+import asyncio
+import json
+
+import pytest
+from generation_support import Wire
+from test_initial_submission_identity import create, stores  # noqa: F401
+from test_product_session import profile, tools
+
+from pipy_harness import durable_product_api as api
+from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.messages import AgentUserMessage
+from pipy_harness.native.durable import inbox
+from pipy_harness.native.durable.canonical_codec import (
+    decode_canonical,
+    encode_canonical,
+)
+from pipy_harness.native.durable.inspection_read import entries, peek_document, tasks
+from pipy_harness.native.durable.storage import SubmissionQuery
+from pipy_harness.native.durable.submissions import LIVE, RUN
+
+MODES = ("one-at-a-time", "all")
+
+
+class Script(Wire):
+    """Answer ``done``; call ``keyed`` on the listed request numbers."""
+
+    def __init__(self, tool_at=()):
+        super().__init__()
+        self.tool_at = set(tool_at)
+        self.bodies = []
+
+    def post_json(self, url, **kwargs):
+        self.bodies.append(kwargs["body"])
+        self.tool_calls = ("keyed",) if len(self.bodies) - 1 in self.tool_at else ()
+        return super().post_json(url, **kwargs)
+
+    def texts(self, n):
+        result = []
+        for message in self.bodies[n]["messages"]:
+            if message["role"] == "system":
+                continue
+            content = message.get("content")
+            if isinstance(content, list):
+                content = "".join(part.get("text", "") for part in content)
+            result.append((message["role"], content))
+        return result
+
+
+def user(text):
+    return encode_canonical(AgentUserMessage(ProductContent(text)))
+
+
+async def queue(p, mode, payload, key=None):
+    def admit(tx):
+        return inbox.admit(tx, p._conversation_id, mode, payload, request_id=key).id
+
+    return await asyncio.to_thread(p._session.commit, admit)
+
+
+async def state(p):
+    """Committed observations: entries, inbox, submissions, runs, live, header."""
+
+    def read():
+        storage = p._session._owner.storage
+        cid = p._conversation_id
+        trace = []
+        for eid, record in sorted(entries(storage, cid).items()):
+            tree = record.to_tree()
+            texts = []
+            for arena in tree.get("model", []):
+                message = decode_canonical(arena)
+                texts.append(message.content.value)
+            trace.append((eid, tree["kind"], tuple(texts)))
+        saved = peek_document(storage, inbox.INBOX, cid)
+        items = [] if saved is None else saved["value"]["items"]
+        rows = storage.scan_submissions(SubmissionQuery({"conversationId": cid}), 100)
+        submissions = {r.id: r.to_tree() for r in rows.items}
+        header = p._header()
+        runs = {}
+        for row in tasks(storage, cid):
+            run = peek_document(storage, RUN, cid, key=str(row["id"]))
+            if run is not None:
+                runs[row["id"]] = run["value"]
+        live = peek_document(storage, LIVE, cid)
+        return {
+            "trace": trace,
+            "items": items,
+            "submissions": submissions,
+            "runs": runs,
+            "live": None if live is None else live["value"],
+            "latest": header.get("latest_generation"),
+            "tasks": {r["id"]: r["state"]["status"] for r in tasks(storage, cid)},
+        }
+
+    return await p._read(read)
+
+
+def model_boundaries(queued, steering, follow_up):
+    """Pi applyBoundary at successive final boundaries of tool-free runs."""
+    runs = []
+    remaining = list(queued)
+    writes = []
+    while True:
+        writes.extend(i for i in remaining if i[1] == "write")
+        remaining = [i for i in remaining if i[1] != "write"]
+
+        def pick(mode, queue_mode, items):
+            found = [i for i in items if i[1] == mode]
+            return found if queue_mode == "all" else found[:1]
+
+        users = pick("steer", steering, remaining) + pick(
+            "followUp", follow_up, remaining
+        )
+        users.sort(key=remaining.index)
+        if not users:
+            return writes, runs
+        runs.append([u[0] for u in users])
+        remaining = [i for i in remaining if i not in users]
+
+
+async def run_held(p, wire, enqueue):
+    """Hold the first provider request, queue items, then resume to idle."""
+    wire.release.clear()
+    running = asyncio.create_task(p.resume())
+    try:
+        assert await asyncio.to_thread(wire.entered.wait, 5)
+        queued = await enqueue()
+    finally:
+        wire.release.set()
+    return queued, await running
+
+
+async def interleaved(p):
+    return [
+        ("s1", "steer", await queue(p, "steer", "s1", "s1")),
+        (
+            "w1",
+            "write",
+            await queue(p, "write", {"kind": "note", "model": [user("w1")]}),
+        ),
+        ("f1", "followUp", await queue(p, "followUp", "f1")),
+        ("s2", "steer", await queue(p, "steer", "s2")),
+        ("w2", "write", await queue(p, "write", {"kind": "mark", "edits": []})),
+        ("f2", "followUp", await queue(p, "followUp", "f2")),
+    ]
+
+
+@pytest.mark.parametrize("follow_up", MODES)
+@pytest.mark.parametrize("steering", MODES)
+def test_final_boundary_trace_in_all_queue_modes(tmp_path, stores, steering, follow_up):  # noqa: F811
+    async def exercise():
+        wire = Script()
+        path = tmp_path / "session.sqlite"
+        async with await create(path, wire) as p:
+            p._queue_modes = (steering, follow_up)
+            first = await p.submit("first")
+            queued, result = await run_held(p, wire, lambda: interleaved(p))
+            assert result.status == "terminal"
+            assert result.inspection.outcome == "completed"
+            seen = await state(p)
+        writes, runs = model_boundaries(
+            [(name, mode) for name, mode, _ in queued], steering, follow_up
+        )
+        ids = {name: sid for name, _, sid in queued}
+        expected = [("pi.user", ("first",)), ("pi.assistant", ("done",))]
+        expected += [("note", ("w1",)), ("mark", ())]
+        for names in runs:
+            expected += [("pi.user", (n,)) for n in names]
+            expected.append(("pi.assistant", ("done",)))
+        assert [(k, t) for _, k, t in seen["trace"]] == expected
+        assert seen["items"] == []
+        assert len(wire.bodies) == 1 + len(runs)
+        # The second request sees the answer, both writes' model and its users.
+        assert wire.texts(1) == [
+            ("user", "first"),
+            ("assistant", "done"),
+            ("user", "w1"),
+            *[("user", n) for n in runs[0]],
+        ]
+        # Each successor run is identified by its own first generation.
+        generations = sorted(seen["runs"])
+        assert generations[0] == first.generation_task_id
+        assert len(generations) == 1 + len(runs)
+        assert seen["latest"] == generations[-1]
+        assert result.task_id == generations[-1]
+        for n, (generation, names) in enumerate(
+            zip(generations[1:], runs, strict=True)
+        ):
+            run = seen["runs"][generation]
+            assert run["inputs"] == [ids[n] for n in names]
+            assert run["active"] is False and run["runId"] == generation
+            answers = set()
+            for name in names:
+                row = seen["submissions"][ids[name]]
+                assert row["status"] == "done" and row["runId"] == generation
+                answers.add(row["answer"])
+            assert len(answers) == 1
+            # Pi LiveRun.first: the first entry the starting boundary placed.
+            opener = "w1" if n == 0 else names[0]
+            assert run["first"] == seen["submissions"][ids[opener]]["entry"]
+        assert all(
+            seen["submissions"][ids[name]]["status"] == "done" for name, _ in writes
+        )
+        assert seen["live"] in (None, {})
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+@pytest.mark.parametrize("steering", MODES)
+def test_post_tools_steers_join_the_run(tmp_path, steering):
+    registry = tools(tmp_path)
+
+    async def exercise():
+        wire = Script(tool_at={0})
+        async with await api.create_durable_product_session(
+            tmp_path / "s.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=registry,
+        ) as p:
+            p._queue_modes = (steering, "one-at-a-time")
+            first = await p.submit("first")
+
+            async def enqueue():
+                return [
+                    await queue(p, "steer", "s1"),
+                    await queue(p, "followUp", "f1"),
+                    await queue(p, "steer", "s2"),
+                    await queue(p, "write", {"kind": "note", "model": [user("w1")]}),
+                ]
+
+            (s1, f1, s2, w1), result = await run_held(p, wire, enqueue)
+            seen = await state(p)
+        run1 = first.generation_task_id
+        steers = [s1] if steering == "one-at-a-time" else [s1, s2]
+        # The same generation continues after tools with the selected steers.
+        texts = wire.texts(1)
+        assert texts[0] == ("user", "first") and texts[1][0] == "assistant"
+        assert texts[2][0] == "tool"
+        assert texts[3:] == [
+            ("user", "w1"),
+            *[("user", t) for t in (["s1"] if len(steers) == 1 else ["s1", "s2"])],
+        ]
+        assert seen["runs"][run1]["inputs"] == [first.submission_id, *steers]
+        assert seen["runs"][run1]["taskId"] == run1
+        answer = seen["submissions"][first.submission_id]["answer"]
+        for sid in steers:
+            assert seen["submissions"][sid]["runId"] == run1
+            assert seen["submissions"][sid]["answer"] == answer
+        assert seen["submissions"][w1]["status"] == "done"
+        # Final boundary: the remaining steer (one mode) and the follow-up.
+        successor = [g for g in seen["runs"] if g != run1]
+        assert len(successor) == 1
+        later = [f1] if steering == "all" else [f1, s2]
+        assert seen["runs"][successor[0]]["inputs"] == sorted(later)
+        assert seen["items"] == []
+        assert result.task_id == successor[0]
+        assert len(wire.bodies) == 3
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+async def reset_scenario(p, wire):
+    return await run_held(p, wire, lambda: reset_enqueue(p))
+
+
+def check_reset(seen, first, ids, wire=None):
+    f1, reset, late, s1 = ids
+    run1 = first.generation_task_id
+    old = seen["submissions"][first.submission_id]
+    assert (old["status"], old["reason"]) == ("unanswered", "reset")
+    assert seen["runs"][run1]["active"] is False
+    assert seen["submissions"][reset]["status"] == "done"
+    stale = seen["submissions"][late]
+    assert (stale["status"], stale["reason"]) == ("unanswered", "stale")
+    successor = [g for g in seen["runs"] if g != run1]
+    assert len(successor) == 1
+    assert seen["runs"][successor[0]]["inputs"] == [f1, s1]
+    assert seen["latest"] == successor[0]
+    reset_entry = seen["submissions"][reset]["entry"]
+    assert seen["runs"][successor[0]]["first"] == reset_entry
+    assert seen["live"]["runFailure"] == {
+        "taskId": run1,
+        "inputs": [first.submission_id],
+        "reason": "reset",
+        "first": first.entry_id,
+    }
+    assert seen["items"] == []
+    if wire is not None:
+        assert wire.texts(1) == [("user", "ctx"), ("user", "f1"), ("user", "s1")]
+    return successor[0]
+
+
+@pytest.mark.usefixtures("stores")
+def test_queued_reset_after_tools_ends_the_run(tmp_path):
+    registry = tools(tmp_path)
+
+    async def exercise():
+        wire = Script(tool_at={0})
+        async with await api.create_durable_product_session(
+            tmp_path / "s.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=registry,
+        ) as p:
+            first = await p.submit("first")
+            ids, result = await reset_scenario(p, wire)
+            seen = await state(p)
+        successor = check_reset(seen, first, ids, wire)
+        assert result.task_id == successor
+        assert seen["tasks"][first.generation_task_id] == "terminal"
+        answer = seen["submissions"][ids[0]]["answer"]
+        assert seen["submissions"][ids[3]]["answer"] == answer
+        assert len(wire.bodies) == 2
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def _boundary_commit(target):
+    def matches(writes):
+        for write in writes:
+            value = write.to_tree()
+            if value["type"] == "submission" and value["value"]["id"] == target:
+                return value["value"]["status"] == "placed"
+        return False
+
+    return matches
+
+
+async def cut_boundary(p, wire, storage, scenario, cut):
+    """Run to the boundary commit and cut it once on the given side."""
+    fired = []
+
+    async def enqueue():
+        if scenario == "final":
+            found = [
+                await queue(p, "followUp", "f1"),
+                await queue(p, "write", {"kind": "note", "model": [user("w1")]}),
+            ]
+        else:
+            found = await reset_enqueue(p)
+        matches = _boundary_commit(found[0])
+
+        def stop(writes):
+            if not fired and matches(writes):
+                fired.append(True)
+                raise RuntimeError("cut boundary")
+
+        storage.cut_writes(cut, stop)
+        return found
+
+    try:
+        await run_held(p, wire, enqueue)
+    except Exception:  # noqa: BLE001 - the cut fails the Session
+        pass
+    finally:
+        try:
+            await p.close()
+        except Exception:  # noqa: BLE001 - the failed Session reports on close
+            pass
+    assert fired
+
+
+async def reopened_twice(path, registry):
+    """Two dispatch-free reopens observe the same committed state."""
+    previous = None
+    for _ in range(2):
+        async with await api.open_durable_product_session(
+            path, workspace=path.parent, tools=registry
+        ) as reopened:
+            seen = await state(reopened)
+            if previous is not None:
+                assert seen == previous
+            previous = seen
+    return seen
+
+
+def check_cut(seen, first, cut, scenario):
+    ids = sorted(i for i in seen["submissions"] if i != first.submission_id)
+    row = seen["submissions"][ids[0]]
+    if cut == "before":
+        assert row["status"] == "queued"
+        assert seen["runs"][first.generation_task_id]["active"] is True
+        assert [i["id"] for i in seen["items"]] == sorted(
+            i for i, r in seen["submissions"].items() if r["status"] == "queued"
+        )
+        assert seen["latest"] == first.generation_task_id
+        assert seen["live"] is None
+    else:
+        assert row["status"] == "placed"
+        assert seen["latest"] == row["runId"] != first.generation_task_id
+        assert seen["items"] == []
+        if scenario == "reset":
+            assert seen["live"]["runFailure"]["reason"] == "reset"
+    return ids
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+@pytest.mark.parametrize("scenario", ["final", "reset"])
+def test_cut_either_side_of_placement(tmp_path, stores, scenario, cut):  # noqa: F811
+    registry = tools(tmp_path) if scenario == "reset" else {}
+
+    async def exercise():
+        wire = Script(tool_at={0} if scenario == "reset" else ())
+        path = tmp_path / "session.sqlite"
+        p = await api.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools=registry
+        )
+        first = await p.submit("first")
+        await cut_boundary(p, wire, stores[str(path)], scenario, cut)
+        calls = len(wire.bodies)
+        ids = check_cut(await reopened_twice(path, registry), first, cut, scenario)
+        assert len(wire.bodies) == calls
+        # Replay: a fresh product resumes to idle with no further cut.
+        replay = Script()
+        async with await api.open_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, replay), tools=registry
+        ) as reopened:
+            result = await reopened.resume()
+            assert result.status == "terminal"
+            seen = await state(reopened)
+        if scenario == "reset":
+            check_reset(seen, first, ids)
+        else:
+            assert [(k, t) for _, k, t in seen["trace"]] == [
+                ("pi.user", ("first",)),
+                ("pi.assistant", ("done",)),
+                ("note", ("w1",)),
+                ("pi.user", ("f1",)),
+                ("pi.assistant", ("done",)),
+            ]
+            assert seen["runs"][seen["latest"]]["inputs"] == [ids[0]]
+            assert seen["submissions"][first.submission_id]["status"] == "done"
+        # The settled provider receipt is never requested again.
+        assert len(wire.bodies) + len(replay.bodies) == 2
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+async def reset_enqueue(p):
+    first_entry = min((await state(p))["trace"])[0]
+    return [
+        await queue(p, "followUp", "f1"),
+        await queue(
+            p, "write", {"kind": "reset", "head": "self", "model": [user("ctx")]}
+        ),
+        await queue(p, "write", {"kind": "late", "head": first_entry}),
+        await queue(p, "steer", "s1"),
+    ]
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+def test_sqlite_writer_death_at_final_boundary(tmp_path, cut):
+    import signal
+    import sqlite3
+    import subprocess
+    import sys
+    from contextlib import closing
+    from pathlib import Path
+
+    path = tmp_path / "session.sqlite"
+    program = """
+import asyncio, os, signal, sys, threading
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from test_inbox_boundaries import Script, queue, run_held
+from test_initial_submission_identity import create
+from pipy_harness.native.durable import sqlite
+from pipy_harness.native.durable.sqlite_schema import TABLES
+async def run():
+    wire = Script()
+    product = await create(Path(sys.argv[2]), wire)
+    await product.submit("first")
+    async def enqueue():
+        target = await queue(product, "followUp", "f1")
+        def stop(db):
+            row = db.execute(
+                f"SELECT status FROM {TABLES['submissions']} WHERE id = ?", (target,)
+            ).fetchone()
+            if row is None or row[0] != "placed":
+                return
+            os.kill(os.getpid(), signal.SIGKILL)
+            # Remain inside the hook until the kernel delivers the process signal.
+            threading.Event().wait(10)
+            raise AssertionError("SIGKILL was not delivered")
+        setattr(sqlite, "_" + sys.argv[3] + "_commit", stop)
+        return target
+    await run_held(product, wire, enqueue)
+asyncio.run(run())
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", program, str(Path(__file__).parent), str(path), cut],
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == -signal.SIGKILL
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+    async def exercise():
+        previous = None
+        for _ in range(2):
+            async with await api.open_durable_product_session(
+                path, workspace=tmp_path, tools={}
+            ) as p:
+                seen = await state(p)
+                if previous is not None:
+                    assert seen == previous
+                previous = seen
+        first, f1 = sorted(seen["submissions"])
+        if cut == "before":
+            assert seen["submissions"][f1]["status"] == "queued"
+            assert [i["id"] for i in seen["items"]] == [f1]
+            assert seen["submissions"][first]["status"] == "placed"
+        else:
+            assert seen["submissions"][f1]["status"] == "placed"
+            assert seen["items"] == []
+            assert seen["latest"] == seen["submissions"][f1]["runId"]
+            assert seen["submissions"][first]["status"] == "done"
+        wire = Script()
+        async with await api.open_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+        ) as p:
+            await p.resume()
+            seen = await state(p)
+        assert [(k, t) for _, k, t in seen["trace"]] == [
+            ("pi.user", ("first",)),
+            ("pi.assistant", ("done",)),
+            ("pi.user", ("f1",)),
+            ("pi.assistant", ("done",)),
+        ]
+        assert len(wire.bodies) == 1
+        assert json.dumps(seen["runs"][seen["latest"]]["inputs"]) == json.dumps([f1])
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

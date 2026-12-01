@@ -74,8 +74,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - The opt-in durable SDK accepts a `request_id` on its first input. Reusing the
   key after a lost acknowledgement returns the original entry and generation,
   including after reopening the session.
+- Durable runs now consume queued inbox items at their round endings. After a
+  tool round, queued writes and the selected steers join the run. After an
+  ordinary answer, the selected follow-ups and steers start the next run in the
+  same commit, and `resume()` runs it too. A reset queued during a tool round
+  ends the run unanswered and records the failure. Busy input through the SDK
+  is still refused.
+
 - The durable runtime now persists private inbox entries and withdrawals with
-  their submission receipts. Busy-input delivery through the SDK awaits DE19b.
+  their submission receipts.
 
 - Durable SDK callers can read a submission's status and wait for its stored
   answer or unanswered reason. Cancelling one waiter leaves the run and other

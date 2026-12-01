@@ -187,9 +187,17 @@ def test_other_conversation_does_not_wake_and_unknown_model_refuses_without_payl
         assert not seen and watch.snapshot.revision == 0
         final = await watch.drain()
         assert not final.messages and final.publication_seq is None
+        # An application entry without model projects nothing (DE19b); an
+        # unknown built-in kind still refuses without its payload.
         await session.acommit(
             lambda tx: tx.append_entry(
                 cid, {"kind": "future", "data": "private-material"}
+            )
+        )
+        assert not (await watch.drain()).messages
+        await session.acommit(
+            lambda tx: tx.append_entry(
+                cid, {"kind": "pi.future", "data": "private-material"}
             )
         )
         assert await asyncio.wait_for(watch.wait_closed(), 5) == "capture_error"

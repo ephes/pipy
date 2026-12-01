@@ -77,6 +77,7 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         "provider_outcome",
         "tool_output",
         "intermediate",
+        "application",
     }
     assert {f.name for f in fields(CompletedSnapshot)} == {
         "conversation_id",

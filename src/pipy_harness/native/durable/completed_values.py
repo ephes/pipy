@@ -52,6 +52,8 @@ class CompletedMessage:
     provider_outcome: OwnedJson | None = None
     tool_output: OwnedJson | None = None
     intermediate: bool = False
+    # An application entry's model message (a placed write or input entry).
+    application: bool = False
 
     def decode(self) -> object:
         """Each consumer owns fresh decoded descendants."""
@@ -295,7 +297,7 @@ def _closed_links(
     return linked
 
 
-def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage:
+def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage | None:
     tree = cast(Tree, entry.to_tree())
     kinds = {
         "pi.user": AgentUserMessage,
@@ -303,10 +305,26 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
         "pi.tool-result": AgentToolResultMessage,
     }
     model = tree.get("model")
-    if tree["kind"] not in kinds or type(model) is not list or len(model) != 1:
-        refuse()
-    if (
-        "head" in tree
+    application = not tree["kind"].startswith("pi.")
+    if application:
+        # A placed write or input entry: display-only data projects nothing;
+        # context edits and multi-message entries await DE20/DE27.
+        if tree.get("edits"):
+            refuse()
+        if model is None or model == []:
+            return None
+        if type(model) is not list or len(model) != 1:
+            refuse()
+        if type(decode_canonical(model[0])) not in (
+            AgentUserMessage,
+            AgentAssistantMessage,
+        ):
+            refuse()
+    elif (
+        tree["kind"] not in kinds
+        or type(model) is not list
+        or len(model) != 1
+        or "head" in tree
         or "edits" in tree
         or type(decode_canonical(model[0])) is not kinds[tree["kind"]]
     ):
@@ -315,7 +333,8 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
     if lookup is None or lookup.entry != entry:
         refuse()
     assert lookup is not None
-    data = tree.get("data", {})
+    # Application data is opaque to the projection.
+    data = {} if application else tree.get("data", {})
     provider = None
     tool = None
     if tree["kind"] == "pi.assistant" and "receipt" in data:
@@ -342,6 +361,7 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
         provider,
         tool,
         data.get("intermediate") is True,
+        application,
     )
 
 
@@ -360,7 +380,11 @@ def capture(storage: Storage, cid: int) -> CompletedSnapshot:
             cid,
             0,
             None,
-            tuple(_message(storage, cid, entry) for entry in ordered),
+            tuple(
+                message
+                for entry in ordered
+                if (message := _message(storage, cid, entry)) is not None
+            ),
             tuple(
                 ClosedRound(int(key), tuple(ids))
                 for key, ids in index["rounds"].items()

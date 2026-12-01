@@ -101,7 +101,7 @@ until a migration or verifier establishes what happened.
    **Accept** when two inputs survive reopen, a retry of the first after the
    second arrives projects onto its original run, and duplicate submission
    creates no second run. **Risk:** inferring ownership from arrival order
-   can attach an answer to the wrong prompt. DE18a replays an initial admission by request ID. DE18b persists submission IDs and run membership, and settles every placed input with the ordinary answer. DE18c exposes committed status and cancellable waits after reopen. DE19a persists private inbox admission and withdrawal. DE19b owns product consumption. [Submission and inbox work orders](specs/2026-12-01-durable-de18-de19-slices.md)
+   can attach an answer to the wrong prompt. DE18a replays an initial admission by request ID. DE18b persists submission IDs and run membership, and settles every placed input with the ordinary answer. DE18c exposes committed status and cancellable waits after reopen. DE19a persists private inbox admission and withdrawal. DE19b places queued writes and selected users at the postTools and final boundaries, starts successor runs in the same commit and records a queued reset after tools as `runFailure`; busy product admission stays gated. [Submission and inbox work orders](specs/2026-12-01-durable-de18-de19-slices.md)
 
 ### From the bridge to an interactive session
 

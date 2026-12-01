@@ -223,13 +223,31 @@ def _initial(value: object) -> Tree:
     ).to_tree()
 
 
+def _active(entries: tuple[Any, ...]) -> tuple[list[Tree], int]:
+    """Pi selectActive: the newest head marker, then its range's other entries.
+
+    Context edits need DE20; an empty edit list contributes nothing.
+    """
+    trees = [cast(Tree, e.to_tree()) for e in entries]
+    marker: Tree | None = None
+    for entry in trees:
+        if entry.get("edits"):
+            _fail()
+        if "head" in entry and (marker is None or entry["id"] > marker["id"]):
+            marker = entry
+    cutoff = max((entry["id"] for entry in trees), default=0)
+    if marker is None:
+        return trees, cutoff
+    start = marker["head"]
+    return [marker] + [
+        entry for entry in trees if entry["id"] >= start and "head" not in entry
+    ], cutoff
+
+
 def _history(entries: tuple[Any, ...]) -> tuple[tuple[AgentMessage, ...], int]:
     history: list[AgentMessage] = []
-    cutoff = 0
-    for entry in (e.to_tree() for e in entries):
-        if "edits" in entry or "head" in entry:
-            _fail()
-        cutoff = max(cutoff, entry["id"])
+    active, cutoff = _active(entries)
+    for entry in active:
         for arena in entry.get("model", []):
             message = decode_canonical(arena)
             if type(message) not in (
@@ -498,6 +516,15 @@ class _Generation:
     deferred: DeferredProvider | None
     deferred_binding: str | None
     catalog: RecoveryCatalog | None = None
+    # Host queue settings, read when a boundary is decided (Pi settings).
+    queue_modes: tuple[str, str] = ("one-at-a-time", "one-at-a-time")
+
+    async def _run_of(self, tx: TaskTx, current: Tree) -> bool:
+        """Whether this product generation controls the conversation's latest run."""
+        if self.catalog is None:
+            return False
+        binding = await tx.doc(HEADER)
+        return bool(binding.get("latest_generation") == current["id"])
 
     async def prepare(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
@@ -908,13 +935,9 @@ class _Generation:
                 and outcome.result.status is HarnessStatus.SUCCEEDED
                 and not assistant.tool_calls
             )
-            if ordinary_answer and self.catalog is not None:
-                binding = await tx.doc(HEADER)
-                identified = binding.get("latest_generation") == current["id"]
-            else:
-                identified = False
+            identified = ordinary_answer and await self._run_of(tx, current)
             entry = (
-                await tx._append_run_answer(draft)
+                await tx._append_run_answer(draft, self.queue_modes)
                 if identified
                 else await tx.append_entry(draft)
             )
@@ -957,6 +980,16 @@ class _Generation:
                 blocked = frame.to_tree()
                 blocked["phase"] = "blocked"
                 return {"status": "pending", "checkpoint": blocked}
+            boundary = None
+            if await self._run_of(tx, current):
+                from .inbox import prepare_boundary, queue_modes
+                from .submissions import active_run
+
+                # Table reads precede the commit's first table write.
+                run = await active_run(tx._tx, current["conversationId"], current["id"])
+                boundary = await prepare_boundary(
+                    tx._tx, current["conversationId"], queue_modes(self.queue_modes)
+                )
             index = await tx.doc(ORDER_DOC)
             key = str(round_value["assistant"])
             ids = [id for id, _ in results]
@@ -964,6 +997,10 @@ class _Generation:
             if existing is not None and list(existing) != ids:
                 _fail()
             index["rounds"][key] = ids
+            if boundary is not None:
+                ended = await _post_tools(tx, current, run, boundary, round_value)
+                if ended is not None:
+                    return ended
             if self.catalog is not None:
                 actual_header = (await tx.doc(HEADER)).snapshot().thaw()
                 snapshot = self.catalog.next_snapshot(
@@ -981,6 +1018,37 @@ class _Generation:
             return {"status": "running", "checkpoint": prepared}
 
         await runtime.commit(closed)
+
+
+async def _post_tools(
+    tx: TaskTx, current: Tree, run: Any, boundary: Any, round_value: Tree
+) -> Tree | None:
+    """Pi finishToolRound's postTools boundary for the generation's run.
+
+    Selected steers join this run; native tool rounds continue in the same
+    generation, so the run keeps its ID. A queued reset ends the run instead.
+    """
+    from .inbox import apply_boundary
+    from .submissions import end_run, start_successor
+
+    cid = current["conversationId"]
+    placed = await apply_boundary(tx._tx, boundary, "postTools")
+    if placed.reset:
+        # The queued reset cut the run's context before an answer.
+        await end_run(tx._tx, cid, run, reason="reset")
+        if placed.users:
+            await start_successor(
+                tx._tx, cid, placed.users, placed.first, keep_failure=True
+            )
+        result = {"entryId": round_value["assistant"]}
+        return {
+            "status": "terminal",
+            "outcome": {"status": "completed", "result": result},
+        }
+    for user in placed.users:
+        tx._tx.place_submission(user.id, user.entry, run_id=current["id"])
+        run["inputs"].append(user.id)
+    return None
 
 
 async def _end_cut_off(

@@ -30,6 +30,7 @@ from .native.durable.completed_projection import (
 from .native.durable.generation import message_entry
 from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import owned_call
+from .native.durable.inbox import DEFAULT_QUEUE_MODES, queue_modes
 from .native.durable.inspection import ainspect_live, ainspect_task
 from .native.durable.inspection_read import (
     peek_document,
@@ -256,6 +257,9 @@ class DurableProductSession:
         ) = None
         self._close_work: asyncio.Task[None] | None = None
         self._current: RunOperation | None = None
+        # Host queue settings for the inbox boundaries (Pi steeringMode and
+        # followUpMode). Private until busy product admission lands.
+        self._queue_modes: tuple[str, str] = DEFAULT_QUEUE_MODES
 
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -551,7 +555,9 @@ class DurableProductSession:
                 lambda: TaskScheduler(
                     self._session,
                     (
-                        profile._bound_definition(catalog),
+                        profile._bound_definition(
+                            catalog, queue_modes(self._queue_modes)
+                        ),
                         _captured_tool_definition(
                             replace(self._tool_driver, catalog=catalog)
                         ),
@@ -772,7 +778,15 @@ class DurableProductSession:
                 self._admission_check()
                 scheduler.resume()
             self._admission_check()
-            return await self._wait_result(root, value, watch, wake, watcher, closed)
+            return await self._wait_result(
+                root,
+                value,
+                watch,
+                wake,
+                watcher,
+                closed,
+                follow=scheduler is not None and selection is None,
+            )
         finally:
             bridge.stop()
             watch.stop()
@@ -795,43 +809,19 @@ class DurableProductSession:
         wake: asyncio.Event,
         watcher: asyncio.Task[Any],
         closed: asyncio.Task[Any],
+        *,
+        follow: bool = False,
     ) -> DurableRunResult:
         while True:
             wake.clear()
-            metadata = await ainspect_task(
-                self._session,
-                root["id"],
-                support=self._support(),
-                restart_limit=self._restart_policy,
-            )
-            if metadata is None:
-                raise DurableProductError("incompatible")
-            held = metadata.reason is not None and metadata.status != "terminal"
-            if not held and metadata.status != "terminal":
-                cursor = None
-                while True:
-                    page = await ainspect_live(
-                        self._session,
-                        conversation_id=value["conversation"],
-                        cursor=cursor,
-                        support=self._support(),
-                        restart_limit=self._restart_policy,
-                    )
-                    held = any(row.reason is not None for row in page.tasks)
-                    if held or page.next is None:
-                        break
-                    cursor = page.next
-                if held:
-                    # The hold may have committed after the first parent read.
-                    # Preserve the parent's own derived reason, not a child's.
-                    metadata = await ainspect_task(
-                        self._session,
-                        root["id"],
-                        support=self._support(),
-                        restart_limit=self._restart_policy,
-                    )
-                    if metadata is None:
-                        raise DurableProductError("incompatible")
+            metadata, held = await self._root_state(root, value)
+            if follow and metadata.status == "terminal":
+                successor = await self._read(lambda: self._successor(root))
+                if successor is not None:
+                    # A boundary started the next run in the commit that
+                    # ended this one; the same explicit resume executes it.
+                    root = successor
+                    continue
             if metadata.status == "terminal" or held:
                 snapshot = await watch.drain()
                 return DurableRunResult(
@@ -850,6 +840,52 @@ class DurableProductSession:
             finally:
                 changed.cancel()
                 await asyncio.gather(changed, return_exceptions=True)
+
+    async def _root_state(self, root: Tree, value: Tree) -> tuple[Any, bool]:
+        metadata = await ainspect_task(
+            self._session,
+            root["id"],
+            support=self._support(),
+            restart_limit=self._restart_policy,
+        )
+        if metadata is None:
+            raise DurableProductError("incompatible")
+        held = metadata.reason is not None and metadata.status != "terminal"
+        if not held and metadata.status != "terminal":
+            cursor = None
+            while True:
+                page = await ainspect_live(
+                    self._session,
+                    conversation_id=value["conversation"],
+                    cursor=cursor,
+                    support=self._support(),
+                    restart_limit=self._restart_policy,
+                )
+                held = any(row.reason is not None for row in page.tasks)
+                if held or page.next is None:
+                    break
+                cursor = page.next
+            if held:
+                # The hold may have committed after the first parent read.
+                # Preserve the parent's own derived reason, not a child's.
+                metadata = await ainspect_task(
+                    self._session,
+                    root["id"],
+                    support=self._support(),
+                    restart_limit=self._restart_policy,
+                )
+                if metadata is None:
+                    raise DurableProductError("incompatible")
+        return metadata, held
+
+    def _successor(self, root: Tree) -> Tree | None:
+        latest = self._header().get("latest_generation")
+        if latest is None or latest <= root["id"]:
+            return None
+        row = self._session._owner.storage.task(TaskId(latest))
+        if row is None:
+            raise DurableProductError("incompatible")
+        return cast(Tree, row.to_tree())
 
     async def adjudicate_interrupted(
         self, task_id: int, *, nonce: str, **unsupported: object

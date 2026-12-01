@@ -7,9 +7,9 @@ the terminal task and retains the ordered input membership.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
-from .documents import DocFamily, define_doc_family
+from .documents import Doc, DocFamily, define_doc, define_doc_family
 from .generation_transport import owned_call
 from .records import OMITTED, EntryRecord, SubmissionId, SubmissionRecord
 from .session_core import AsyncTx, CommitPublication, Session, SyncTx
@@ -21,6 +21,16 @@ RUN: DocFamily[object, Tree] = define_doc_family(
     1,
     "conversation",
     lambda _: {},
+    "latest",
+    "initial",
+    checkpoint_when=lambda _value, _ops, _info: False,
+)
+# Pi ``pi.live.runFailure``: the newest run that ended without an answer.
+LIVE: Doc[Tree] = define_doc(
+    "pipy.live",
+    1,
+    "conversation",
+    dict,
     "latest",
     "initial",
     checkpoint_when=lambda _value, _ops, _info: False,
@@ -85,32 +95,21 @@ def start_run(
 
 
 async def append_answer(
-    tx: AsyncTx, cid: int, generation: int, draft: Tree
+    tx: AsyncTx, cid: int, generation: int, draft: Tree, modes: tuple[str, str]
 ) -> EntryRecord:
-    run = await tx.doc(RUN, conversation_id=cid, key=str(generation), seed=None)
-    if (
-        run["taskId"] != generation
-        or run["runId"] != generation
-        or run["active"] is not True
-    ):
-        raise ValueError("Incompatible generation run")
-    ids = list(run["inputs"])
-    if not ids or len(ids) != len(set(ids)):
-        raise ValueError("Invalid run membership")
-    for sid in ids:
-        record = await tx.submission(sid)
-        fields = {} if record is None else record.to_tree()
-        if (
-            fields.get("conversationId"),
-            fields.get("runId"),
-            fields.get("type"),
-            fields.get("status"),
-        ) != (cid, generation, "input", "placed"):
-            raise ValueError("Invalid placed input")
+    """Pi answer(): the answer settles the run, then the final boundary.
+
+    Its selected users start a successor run in the same commit.
+    """
+    from .inbox import apply_boundary, prepare_boundary, queue_modes
+
+    run = await active_run(tx, cid, generation)
+    boundary = await prepare_boundary(tx, cid, queue_modes(modes))
     entry = await tx.append_entry(cid, draft)
-    for sid in ids:
-        tx.settle_submission(sid, {"status": "done", "answer": entry.id})
-    run["active"] = False
+    placed = await apply_boundary(tx, boundary, "final")
+    await end_run(tx, cid, run, answer=entry.id)
+    if placed.users:
+        await start_successor(tx, cid, placed.users, placed.first)
     return entry
 
 
@@ -147,3 +146,99 @@ async def wait_submission(session: Session, cid: int, sid: int) -> SubmissionRec
         return None
 
     return await session._wait_on_line(lambda: owned_call(initial), settled)
+
+
+async def active_run(tx: AsyncTx, cid: int, generation: int) -> Any:
+    """The run this generation controls, validated before any table write."""
+    run = await tx.doc(RUN, conversation_id=cid, key=str(generation), seed=None)
+    if (
+        run["taskId"] != generation
+        or run["runId"] != generation
+        or run["active"] is not True
+    ):
+        raise ValueError("Incompatible generation run")
+    ids = list(run["inputs"])
+    if not ids or len(ids) != len(set(ids)):
+        raise ValueError("Invalid run membership")
+    for sid in ids:
+        record = await tx.submission(sid)
+        fields = {} if record is None else record.to_tree()
+        if (
+            fields.get("conversationId"),
+            fields.get("runId"),
+            fields.get("type"),
+            fields.get("status"),
+        ) != (cid, generation, "input", "placed"):
+            raise ValueError("Invalid placed input")
+    return run
+
+
+async def end_run(
+    tx: AsyncTx,
+    cid: int,
+    run: Any,
+    *,
+    answer: int | None = None,
+    reason: str | None = None,
+) -> None:
+    """Pi endRun: settle every input; without an answer record runFailure."""
+    ids = list(run["inputs"])
+    if answer is not None:
+        for sid in ids:
+            tx.settle_submission(sid, {"status": "done", "answer": answer})
+    else:
+        assert reason is not None
+        for sid in ids:
+            tx.settle_submission(sid, {"status": "unanswered", "reason": reason})
+        failure: Tree = {"taskId": run["taskId"], "inputs": ids, "reason": reason}
+        if "first" in run:
+            failure["first"] = run["first"]
+        (await tx.doc(LIVE, conversation_id=cid))["runFailure"] = failure
+    run["active"] = False
+
+
+async def start_successor(
+    tx: AsyncTx,
+    cid: int,
+    users: tuple[Any, ...],
+    first: int | None,
+    *,
+    keep_failure: bool = False,
+) -> int:
+    """Pi startRun: a new generation, identified by its own ID, takes the users.
+
+    It is created after their entries, so the run ID follows its inputs.
+    """
+    from .canonical_codec import decode_canonical, encode_canonical
+    from .product_binding import seed
+    from .recovery_catalog import HEADER
+    from .resolution import GENERATION_ADMISSION
+
+    binding = await tx.doc(HEADER)
+    template = decode_canonical(cast(Tree, binding.snapshot().thaw())["template"])
+    task_id = await tx.create_task(
+        GENERATION_ADMISSION,
+        encode_canonical(seed(cast(Any, template), users[0].message)),
+        ownership={"kind": "conversation"},
+        conversation_id=cid,
+    )
+    for user in users:
+        tx.place_submission(user.id, user.entry, run_id=task_id)
+    run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
+    if run:
+        raise ValueError("Run already exists")
+    run.update(
+        {
+            "runId": task_id,
+            "taskId": task_id,
+            "first": users[0].entry if first is None else first,
+            "inputs": [user.id for user in users],
+            "active": True,
+        }
+    )
+    binding["latest_generation"] = task_id
+    if not keep_failure:
+        live = await tx.doc(LIVE, conversation_id=cid)
+        if "runFailure" in live:
+            del live["runFailure"]
+    return task_id

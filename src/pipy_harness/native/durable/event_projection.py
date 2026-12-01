@@ -166,6 +166,9 @@ Fact = tuple[str, int, tuple[AgentEvent, ...]]
 def _facts(snapshot: CompletedSnapshot) -> list[Fact]:
     """Every committed fact of the snapshot with its events, in order."""
 
+    if any(message.application for message in snapshot.messages):
+        # Placed writes and input entries need DE19c's run attribution.
+        raise ValueError("application entries are not projected")
     builder = _Facts(snapshot)
     for message in snapshot.messages:
         builder.add(message)

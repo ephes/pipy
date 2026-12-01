@@ -18,7 +18,7 @@ from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
 from .inspection_read import conversations, entries, peek_document, tasks
 from .product_values import DurableProductError, DurableRunSelection
 from .provider_checkpoint import FAMILIES
-from .records import safe_integer
+from .records import SubmissionId, safe_integer
 from .recovery_catalog import HEADER
 from .resolution import AUDIT, _winner_binding
 from .session_core import SyncTx
@@ -141,12 +141,25 @@ def _structure(storage: Storage, value: Tree) -> None:
     if "latest_generation" in value:
         if initial is None or "initial_request_id" in value:
             raise DurableProductError("incompatible")
-        latest = safe_integer(value["latest_generation"])
-        run = run_membership(storage, value["conversation"], latest)
-        bound_seed(
-            storage,
-            {**value, "initial_generation": latest, "initial_entry": run["first"]},
-        )
+        _latest_run(storage, value, initial)
+
+
+def _latest_run(storage: Storage, value: Tree, initial: int) -> None:
+    latest = safe_integer(value["latest_generation"])
+    run = run_membership(storage, value["conversation"], latest)
+    # A boundary's run may start at a write; its seed is its first input.
+    first_input = storage.submission(SubmissionId(run["inputs"][0]))
+    fields = {} if first_input is None else first_input.to_tree()
+    if (fields.get("runId"), fields.get("conversationId")) != (
+        latest,
+        value["conversation"],
+    ) or "entry" not in fields:
+        raise DurableProductError("incompatible")
+    bound_seed(
+        storage,
+        {**value, "initial_generation": latest, "initial_entry": fields["entry"]},
+        boundary=latest != initial,
+    )
 
 
 def run_membership(storage: Storage, cid: int, generation: int) -> Tree:
@@ -213,7 +226,9 @@ def seed(
     )
 
 
-def bound_seed(storage: Storage, value: Tree) -> AgentProviderRequestSnapshot:
+def bound_seed(
+    storage: Storage, value: Tree, *, boundary: bool = False
+) -> AgentProviderRequestSnapshot:
     from .records import EntryId, TaskId
 
     safe_integer(value["initial_generation"])
@@ -225,12 +240,33 @@ def bound_seed(storage: Storage, value: Tree) -> AgentProviderRequestSnapshot:
     if lookup is None or root is None:
         raise DurableProductError("incompatible")
     entry = cast(Tree, lookup.entry.to_tree())
-    if entry.get("kind") != "pi.user" or "byTaskId" in entry:
+    kind = entry.get("kind")
+    # Only a boundary places a queued input, possibly as an application
+    # entry, in the commit of the generation that ends or continues a run.
+    own = kind == "pi.user" or (
+        boundary and type(kind) is str and not kind.startswith("pi.")
+    )
+    placed_by = entry.get("byTaskId")
+    if placed_by is not None and boundary:
+        owner = storage.task(TaskId(safe_integer(placed_by)))
+        if owner is None or (
+            owner.to_tree()["kind"],
+            owner.to_tree()["conversationId"],
+        ) != (GENERATION_NAME, value["conversation"]):
+            raise DurableProductError("incompatible")
+    elif placed_by is not None:
+        raise DurableProductError("incompatible")
+    if not own or type(entry.get("model")) is not list:
         raise DurableProductError("incompatible")
     message = decode_canonical(entry["model"][0])
-    if type(message) is not AgentUserMessage or OwnedJson(entry) != OwnedJson(
+    if type(message) is not AgentUserMessage or OwnedJson(entry).thaw() != (
         {
             **message_entry(message),
+            "kind": kind,
+            **(
+                {"data": entry["data"]} if "data" in entry and kind != "pi.user" else {}
+            ),
+            **({} if placed_by is None else {"byTaskId": placed_by}),
             "id": value["initial_entry"],
             "conversationId": value["conversation"],
         }
