@@ -1,0 +1,242 @@
+{
+  "waiting": {
+    "live": {
+      "parent": {
+        "status": "waiting",
+        "checkpoint": {
+          "phase": "joined",
+          "child": "child"
+        },
+        "on": [
+          "child"
+        ],
+        "policy": "allSettled"
+      },
+      "child": {
+        "status": "sleeping",
+        "checkpoint": {
+          "phase": "after",
+          "slept": 500
+        },
+        "until": 1500
+      },
+      "wake": {
+        "active": false,
+        "at": 1500
+      },
+      "calls": []
+    },
+    "early": {
+      "parent": {
+        "status": "waiting",
+        "checkpoint": {
+          "phase": "joined",
+          "child": "child"
+        },
+        "on": [
+          "child"
+        ],
+        "policy": "allSettled"
+      },
+      "child": {
+        "status": "sleeping",
+        "checkpoint": {
+          "phase": "after",
+          "slept": 500
+        },
+        "until": 1500
+      },
+      "wake": {
+        "active": false,
+        "at": 1500
+      }
+    },
+    "resumedEarly": {
+      "wake": {
+        "active": false,
+        "at": 1500
+      },
+      "calls": []
+    },
+    "due": {
+      "wake": {
+        "active": true
+      }
+    },
+    "done": {
+      "parent": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": null
+        }
+      },
+      "child": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": 1500
+        }
+      },
+      "wake": {
+        "active": false
+      },
+      "calls": [
+        "after@1500",
+        "joined@1500"
+      ]
+    }
+  },
+  "held": {
+    "live": {
+      "parent": {
+        "status": "completing",
+        "outcome": {
+          "status": "completed",
+          "result": null
+        }
+      },
+      "child": {
+        "status": "sleeping",
+        "checkpoint": {
+          "phase": "after",
+          "slept": 500
+        },
+        "until": 1500
+      },
+      "wake": {
+        "active": false,
+        "at": 1500
+      },
+      "calls": [
+        "joined@1000"
+      ]
+    },
+    "early": {
+      "parent": {
+        "status": "completing",
+        "outcome": {
+          "status": "completed",
+          "result": null
+        }
+      },
+      "child": {
+        "status": "sleeping",
+        "checkpoint": {
+          "phase": "after",
+          "slept": 500
+        },
+        "until": 1500
+      },
+      "wake": {
+        "active": false,
+        "at": 1500
+      }
+    },
+    "resumedEarly": {
+      "wake": {
+        "active": false,
+        "at": 1500
+      },
+      "calls": [
+        "joined@1000"
+      ]
+    },
+    "due": {
+      "wake": {
+        "active": true
+      }
+    },
+    "done": {
+      "parent": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": null
+        }
+      },
+      "child": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": 1500
+        }
+      },
+      "wake": {
+        "active": false
+      },
+      "calls": [
+        "joined@1000",
+        "after@1500"
+      ]
+    }
+  },
+  "abortSleeper": {
+    "reopened": {
+      "state": {
+        "status": "sleeping",
+        "checkpoint": {
+          "phase": "after",
+          "slept": 60000
+        },
+        "until": 61000
+      },
+      "wake": {
+        "active": false,
+        "at": 61000
+      }
+    },
+    "after": {
+      "state": {
+        "status": "terminal",
+        "outcome": {
+          "status": "aborted",
+          "reason": "test"
+        }
+      },
+      "wake": {
+        "active": false
+      },
+      "calls": [
+        "abort@1000"
+      ]
+    },
+    "cold": {
+      "state": {
+        "status": "terminal",
+        "outcome": {
+          "status": "aborted",
+          "reason": "test"
+        }
+      },
+      "wake": {
+        "active": false
+      },
+      "calls": [
+        "abort@1000"
+      ]
+    }
+  },
+  "missingDefinition": {
+    "created": {
+      "active": false
+    },
+    "resumed": {
+      "active": false
+    },
+    "reopened": {
+      "state": {
+        "status": "pending",
+        "checkpoint": {
+          "phase": "start"
+        }
+      },
+      "wake": {
+        "active": false
+      }
+    },
+    "resumedAgain": {
+      "active": false
+    }
+  }
+}

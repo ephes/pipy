@@ -255,19 +255,19 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P03 | Alternative backend semantics | DE02, DE40 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) |
 | P04 | Typed document lifecycle | DE04, DE27 | OPEN | [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) |
 | P05 | Document migration, forks and cache | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) |
-| P06 | Task phases and recovery | DE05, DE14 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) |
-| P07 | Definition/restart/blocked behavior | DE14, DE23 | OPEN | None |
-| P08 | Durable sleep and wake | DE17 | OPEN | None |
-| P09 | Owned work and waits | DE15, DE31 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) |
-| P10 | Abort barrier and close | DE16 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Guard refusal during inspection](#guard-refusal-during-inspection-2026-12-01) |
+| P06 | Task phases and recovery | DE05, DE14 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Round 4: host death outside a request](#host-death-outside-a-request) |
+| P07 | Definition/restart/blocked behavior | DE14, DE23 | OPEN | [Round 4: host death outside a request](#host-death-outside-a-request) |
+| P08 | Durable sleep and wake | DE17 | OPEN | [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
+| P09 | Owned work and waits | DE15, DE31 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
+| P10 | Abort barrier and close | DE16 | OPEN | [Owner marks across reopen](#owner-marks-across-reopen-2026-12-01) · [Guard refusal during inspection](#guard-refusal-during-inspection-2026-12-01) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
 | P11 | Submission lifecycle | DE18 | OPEN | None |
 | P12 | Inbox selection | DE19, DE30 | OPEN | None |
 | P13 | Failed-run input settlement | DE19 | OPEN | None |
 | P14 | Context and system baseline | DE20, DE30 | OPEN | None |
 | P15 | Rich canonical fields | DE06–08, DE24, DE33 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) |
 | P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) · [Model identity](#model-identity-2026-11-30) |
-| P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
-| P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) |
+| P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
+| P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
 | P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | [Fork usage after reopen](#fork-usage-after-reopen) |
 | P20 | Tool validation/preparation/replay | DE08, DE21, DE24 | OPEN | None |
 | P21 | Unsafe interrupted-error continuation | DE13, DE16, DE24, DE31 | OPEN | None |
@@ -278,7 +278,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P26 | Reload and version transitions | DE23, DE32 | OPEN | None |
 | P27 | Committed live progress | DE26, DE32–33 | OPEN | None |
 | P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; full DE28 views/events remain · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
-| P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) |
+| P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
 | P30 | Compaction | DE29 | OPEN | None |
 | P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) · [Fork usage after reopen](#fork-usage-after-reopen) |
 | P32 | Per-conversation agents and subagents | DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) |
@@ -292,7 +292,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P40 | Telemetry | DE39 | OPEN | [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P41 | Native SDK/CLI/TUI/RPC adoption | DE11–12, DE41–44 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) |
 | P42 | Private data lifecycle and migration | DE10–12, DE40–44 | OPEN | [Guard refusal during inspection](#guard-refusal-during-inspection-2026-12-01) |
-| P43 | Conformance and performance evidence | DE01, every slice, DE45 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
+| P43 | Conformance and performance evidence | DE01, every slice, DE45 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) · [Round 4: host death outside a request](#host-death-outside-a-request) |
 
 ## Next delivery gate
 
@@ -9994,4 +9994,85 @@ for case_name in owned-conversation-reopen document-incarnations fork-usage; do
   diff -u "tests/fixtures/durable/$case_name.expected.json" "$snapshot/$case_name.json"
 done
 uv run pytest -q tests/durable/test_owned_conversation_reopen.py tests/durable/test_document_incarnations.py
+```
+
+### Round 4 evidence (2026-12-01)
+
+Branch evidence on top of `96d0f701`. All 43 criteria remain OPEN.
+[Scope, owners and closure check](2026-11-30-durable-parity-gap.md#round-4-2026-12-01)
+
+| Criterion | Round 4 evidence | Still open for this criterion |
+| --- | --- | --- |
+| P06 | [Host death](#host-death-outside-a-request): no restart count for a sleeping or waiting generation | DE14 changed-definition recovery |
+| P07 | [Host death](#host-death-outside-a-request): restart counting only for interrupted running work | DE14/DE23 handover, reinstall and unblocking |
+| P08 | [Sleep wake](#sleep-wake-over-parked-owners): wake activity, early reopen, due resume | DE17 acceptance after DE16/P10, two declared wake differences |
+| P09 | [Sleep wake](#sleep-wake-over-parked-owners): a wait on and an outcome held over a sleeping child | DE31 conversation ownership |
+| P10 | [Sleep wake](#sleep-wake-over-parked-owners): abort of a sleeper after reopen | DE19d withdrawal, DE31 handle submit |
+| P17 | [Host death](#host-death-outside-a-request): a sleeping retry or tool wait charges no attempt | DE26 live partials, submission settlement (DE18/19) |
+| P18 | [Host death](#host-death-outside-a-request): a sleeping retry keeps its attempt and deadline across host death (native record check) | DE29 overflow, layered SDK retry bound |
+| P29 | [Sleep wake](#sleep-wake-over-parked-owners): parked owners do not count as active | DE28 graph views, cache bounds |
+| P43 | Both paired cases with negative controls | Integrated validation on a delivered revision |
+
+#### Sleep wake over parked owners
+
+The [Pi Session case](../../scripts/durable_reference/cases/sleep-parked-owners.mts)
+follows four `harness-sleep` tests on Node SQLite, closing and reopening
+between stages. A parent waits on a child sleeping until 1500, or completes
+and holds its outcome over it. Both stay parked with
+`{active: false, at: 1500}`. That wake remains after a reopen at 1200, with
+the scheduler paused and after a resume, and no phase runs. At 1500 the wake
+is active before resume. The child completes with 1500, and the parent
+completes after it. A nap until 61000 aborts at 1000 after reopen, runs its
+abort handler once and never runs its sleeping phase. A fresh pending task
+(unmarked, no restarts) whose definition is not registered keeps `{active: false}` before and after resume
+and reopen. [Pi observations](../../tests/fixtures/durable/sleep-parked-owners.expected.json)
+
+The [native test](../../tests/durable/test_sleep_parked_owners.py) runs the
+same stages on Memory (the retained committed image) and SQLite (the reopened
+file) and compares every recorded state, wake and phase call with the Pi
+capture. Task IDs are replaced by `child` on both sides. Both sides sample
+the early-resume and missing-definition wakes only after a scheduling pass
+has run, with the scheduler still resumed: Pi with `harness-sleep`'s
+`settle()`, native after a reservation pass returns nothing. Two negative controls were run. Four fixture edits,
+one per scenario (held owner active, waiting parent missing its `joined`
+call, abort at 61000, missing-definition task active after reopen), failed
+all eight cases. Removing the completing-owner and waiting-target checks
+from `scheduler_wake.project` failed the four parked-owner cases.
+
+#### Host death outside a request
+
+The [Vitest adapter](../../scripts/durable_reference/cases/uncharged-sleep.mts)
+runs the pinned test "does not charge a generation that sleeps in a retry or
+waits for its tools" on SQLite. The first host dies while the generation
+sleeps after a 503, the second while its replay-safe `hold` tool runs. Every
+generation record read has no restart count. The provider sees one call per
+host, the third host reruns the tool, and the submission ends `done`.
+[Pi observations](../../tests/fixtures/durable/uncharged-sleep.expected.json)
+
+The [native test](../../tests/durable/test_uncharged_sleep.py) uses the
+scripted wire, a replay-safe `hold` registration and a failed Session as host
+death on Memory and SQLite. It matches the per-host provider counts and the
+first and last generation summaries (`sleeping`/`retry`, then
+`waiting`/`tools`, restarts absent) and the final count of three. Beyond Pi's
+summaries it checks that each reopened owner reads the whole generation
+record unchanged, including attempt 1 and the retry deadline 61000, and
+that the tool runs twice. The native rig admits no submission, so a
+completed generation stands in for Pi's `done` submission. Counting a restart
+for a sleeping or waiting generation at open fails both backends, as does a
+fourth provider call in the fixture.
+
+Reproduce with Node 26.13.0 in the
+[verified Pi 1.5.0 snapshot](../durable-reference.md#reproduction). From the
+pipy root, set `reference` to the runner's output directory:
+
+```sh
+set -e
+snapshot="$reference/snapshot"
+cp scripts/durable_reference/cases/sleep-parked-owners.mts "$snapshot/"
+(cd "$snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+  sleep-parked-owners.mts) > "$snapshot/sleep-parked-owners.json"
+diff -u tests/fixtures/durable/sleep-parked-owners.expected.json "$snapshot/sleep-parked-owners.json"
+uv run python scripts/durable_model_cases.py uncharged-sleep \
+  --reference "$reference" --output "$(mktemp -d)/uncharged-sleep"
+uv run pytest -q tests/durable/test_sleep_parked_owners.py tests/durable/test_uncharged_sleep.py
 ```

@@ -37,7 +37,9 @@ copy remains DE27) and byte ranges and DE32a line scans on an open reader after
 path replacement (production reader identity remains DE32b). Request traces
 distinguish host death from clean close, check the requested thinking level
 on stored streamed and polled answers, and compare model attribution at the
-request boundary. **All parent criteria P01–P43 remain OPEN.**
+request boundary. Round 4 compares sleeping parents and sleeper aborts across
+SQLite reopen, and shows that host death outside a request charges no
+attempt. **All parent criteria P01–P43 remain OPEN.**
 [Batch copy](specs/2026-10-19-durable-execution-evidence.md#batch-copy-reference-2026-11-30) ·
 [Open reader](specs/2026-10-19-durable-execution-evidence.md#open-reader-identity-2026-11-30) ·
 [Request interruption, answer thinking and model identity](durable-reference.md#selected-model-request-cases) ·

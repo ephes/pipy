@@ -72,6 +72,13 @@ as does work captured for abandonment at open until the first enabled pass
 marks it. Restart cleanup needs an exact or migratable definition, and a
 running owned cleanup keeps the host active.
 
+A parent waiting on a sleeping child, or completing and holding its outcome
+over one, does not make the host active. The wake carries only the child's
+deadline, also after a reopen before it. A sleeper's abort runs its handler
+at once, and a fresh pending task without a registered definition (unmarked,
+with no restarts) does not count as active.
+[Pi comparison on SQLite](specs/2026-10-19-durable-execution-evidence.md#sleep-wake-over-parked-owners)
+
 Without a host wake callback, an enabled, idle scheduler arms one foreground
 timer for the earliest future deadline. Its callback requests a reservation
 pass, which reads the stored deadline against the current clock. An early fire
@@ -129,6 +136,11 @@ error retains the completed error assistant and its usage in the same commit.
 A due retry advances the attempt once. The restart limit also bounds recovery
 that dies while charging. At the limit the driver tries to salvage the partial
 and cancel the deferred job. Past the limit it ends immediately.
+
+Only a running request or poll is charged. Host death while a generation
+sleeps in a retry or waits for its tool round leaves its record without a
+restart count, as in Pi.
+[Pi comparison](specs/2026-10-19-durable-execution-evidence.md#host-death-outside-a-request)
 
 A healthy close puts an in-flight call back to pending. A replacement owner
 preserves the partial before resending a request, or polls the outstanding

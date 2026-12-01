@@ -1,0 +1,44 @@
+[
+  {
+    "test": "does not charge a generation that sleeps in a retry or waits for its tools",
+    "passed": true,
+    "opens": [
+      {
+        "callsBefore": 0,
+        "last": {
+          "status": "sleeping",
+          "phase": "retry",
+          "restarts": null
+        }
+      },
+      {
+        "callsBefore": 1,
+        "first": {
+          "status": "sleeping",
+          "phase": "retry",
+          "restarts": null
+        },
+        "last": {
+          "status": "waiting",
+          "phase": "tools",
+          "restarts": null
+        }
+      },
+      {
+        "callsBefore": 2,
+        "first": {
+          "status": "waiting",
+          "phase": "tools",
+          "restarts": null
+        },
+        "last": {
+          "status": "waiting",
+          "phase": "tools",
+          "restarts": null
+        }
+      }
+    ],
+    "callsAfter": 3,
+    "final": "done"
+  }
+]

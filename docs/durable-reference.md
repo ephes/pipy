@@ -2124,3 +2124,10 @@ received identity, a forwarded session ID, and the Pi method receiver check.
 Run `pytest tests/durable/test_client_identity_capture.py -k reconstructed_model`
 to compare the same options at the reconstructed native provider on the
 OpenAI completions wire. Both probes record only synthetic request options.
+
+Use `uncharged-sleep` to run the upstream test in which the host dies while a
+generation sleeps in a retry and again while it waits for its tool. The
+driver records the provider calls before each host, the first and last
+generation record each host reads and the final submission status.
+`tests/durable/test_uncharged_sleep.py` compares them with native host death
+on Memory and SQLite.

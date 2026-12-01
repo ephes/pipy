@@ -18,6 +18,9 @@ CASES = {
         "ends the run at once when retries are disabled",
         "resends after a clean close: a close is not a crash",
     ),
+    "uncharged-sleep": (
+        "does not charge a generation that sleeps in a retry or waits for its tools",
+    ),
 }
 ADAPTERS = Path(__file__).parent / "durable_reference"
 

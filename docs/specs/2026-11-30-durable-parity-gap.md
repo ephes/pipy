@@ -105,3 +105,52 @@ on the Round 2 base without a public abort, a retry, or an inbox.
 All 43 criteria remain OPEN. The independent evidence below does not exercise
 DE16k–n, DE17 or DE18/19.
 [Round 3 evidence](2026-10-19-durable-execution-evidence.md#round-3-evidence-2026-12-01)
+
+## Round 4 (2026-12-01)
+
+Main at `96d0f701` adds DE16a–n with the
+[DE16/P10 checklist](2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01),
+DE17, DE18a–c and DE19a/b. Other workers are changing DE18d and DE19c/d
+(submissions and inbox), DE20 (context derivation), DE26 (live progress) and
+the DE41 legacy writer fence. "Now" below means test-only evidence that does
+not edit those writers' code. "Taken" marks the two slices in this round:
+(A) sleep wake over parked owners and (B) host death outside a request.
+
+| Criteria | New evidence possible without the active writers' code | Now |
+| --- | --- | --- |
+| P01 | The observer-failure order difference awaits its R15-4/D1 disposition. DE16h's close with an admitted commit already has its evidence. | No |
+| P02–P05, P31 | Native copy, history and forks remain at DE27/DE30. Round 3 already holds the Pi observations. | No |
+| P06, P07 | DE17 counts restarts only for interrupted running work. Pi's `harness-restart-failure` case for a generation asleep in a retry or waiting for its tools pairs with native host death on both stores. | Taken (B) |
+| P08 | DE17 is on main. Pi's `harness-sleep` cases for a wait on a sleeper, a completing owner over one, a sleeper's abort and a task without a definition can run on SQLite with reopen. | Taken (A) |
+| P09, P29 | The wake projection over waiting and completing owners of a sleeping child (A). DE31 subagents and DE28 graph views stay open. | Taken (A) |
+| P10 | Slice A aborts a sleeper after reopen. The checklist still needs DE19d withdrawal and the DE31 handle submit. | Taken (A) |
+| P11–P13 | DE18d and DE19c/d are being written. New evidence would touch their files or pre-empt their acceptance cases. | No |
+| P14 | DE20 is being written. | No |
+| P15, P16 | DE17 settles polled answers natively. The `answer-thinking` fixture could gain a native polled half (U50) through tests only. | Now, not taken |
+| P17, P18 | Slice B shows that a sleeping retry and a tool wait are not charged. DE26 partial publication and DE29 overflow compaction remain. | Taken (B) |
+| P19, P27 | Crash-before-first-store usage (U20) and deferred partials belong to DE26. | No |
+| P20–P26, P30, P32–P39 | Their slices (DE21–DE25, DE29, DE31–DE38) have not started. The DE22 and DE25 fixtures on main (`2972cf00`, `146669ef`) stand. | No |
+| P28 | DE28 views are unstarted. The R15-4 observer evidence stands. | No |
+| P40 | DE17 ends interrupted runs. Pi reports `task_interrupted` for them. A comparison of report kinds is possible through tests but needs DE39's vocabulary to close. | Now, not taken |
+| P41, P42 | The DE41 fence is parked with open review findings. | No |
+| P43 | A and B add paired receipts. Integrated validation on one delivered revision remains with the coordinator. | Taken (A, B) |
+
+**Closure check.** No criterion meets the closure rule above. The closest
+are listed here with what is still missing.
+
+- **P08** (owner DE17 only). Native tests now cover the `harness-sleep`
+  programs for clock, wake, parked owners, sleeper abort and missing
+  definitions. Still missing: the formal DE17 acceptance, which follows
+  DE16/P10 acceptance. Two declared differences need a disposition. Pi emits
+  a transient active wake during startup, and native may repeat an `onWake`
+  value for the alarm handoff. `just test-full` and the pinned reference chain
+  must also run on one delivered revision.
+- **P10.** The DE19d withdrawal on abort and the DE31 handle-submit replay are
+  missing, as is the same integrated validation.
+- **P11.** DE18d's in-commit admission, idle-only continue and
+  `whenIdle: reject` (U38–40) are missing.
+- **P17/P18.** DE26 must publish the stored partial live. DE29 owns overflow
+  compaction. The layered SDK retry bound is still unexercised.
+
+All 43 criteria remain OPEN.
+[Round 4 evidence](2026-10-19-durable-execution-evidence.md#round-4-evidence-2026-12-01)

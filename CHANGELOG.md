@@ -47,6 +47,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction
   and resets add their own entries but never hide or change earlier ones.
 
+- Compare two more Pi 1.5.0 durable cases on Memory and SQLite. A parent
+  waiting on, or holding its outcome over, a sleeping child keeps the host
+  idle across reopen. A sleeper's abort runs at once. Host death while a
+  generation sleeps in a retry or waits for its tool charges no attempt.
+  All durable parity criteria stay open.
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with
