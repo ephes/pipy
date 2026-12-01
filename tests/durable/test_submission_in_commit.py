@@ -796,3 +796,111 @@ def test_unkeyed_legacy_store_admits_a_continue_once_idle(tmp_path):
         assert len(wire.calls) == 1
 
     asyncio.run(asyncio.wait_for(exercise(), 20))
+
+
+def test_commit_settling_before_its_admission_is_refused(
+    tmp_path,
+    stores,  # noqa: F811
+    monkeypatch,
+):
+    """A callback that returns while its admission runs cannot commit part of it."""
+    from pipy_harness.native.durable.tx import AdmissionPending
+
+    async def exercise():
+        wire = Wire()
+        path = tmp_path / "session.sqlite"
+        async with await create(path, wire) as product:
+            before = commits(stores, path)
+            gate = asyncio.Event()
+            original = product._admission
+
+            async def held(*args, **kwargs):
+                # Admitting, with no table operation pending.
+                await gate.wait()
+                return await original(*args, **kwargs)
+
+            monkeypatch.setattr(product, "_admission", held)
+            started = []
+
+            async def host(tx):
+                started.append(asyncio.create_task(product._submit_in_commit(tx, "hi")))
+                for _ in range(5):
+                    await asyncio.sleep(0)
+                return "returned"
+
+            with pytest.raises(AdmissionPending):
+                await product._session.acommit(host)
+            gate.set()
+            with pytest.raises(Exception):  # noqa: B017 - the transaction settled
+                await started[0]
+            monkeypatch.undo()
+            assert commits(stores, path) == before
+            assert await contents(product) == ({}, [])
+            assert (await product.submit("hi")).entry_id is not None
+
+    asyncio.run(asyncio.wait_for(exercise(), 20))
+
+
+@pytest.mark.usefixtures("stores")
+def test_in_commit_admission_is_busy_while_a_resume_is_active(tmp_path, monkeypatch):
+    """Even after its run settled, an active resume would run a new input."""
+
+    async def exercise():
+        wire = Wire()
+        async with await create(tmp_path / "session.sqlite", wire) as product:
+            await product.submit("first", request_id="r1")
+            await product.resume()
+            gate = asyncio.Event()
+            original = product._run
+
+            async def finishing(selection):
+                await gate.wait()
+                return await original(selection)
+
+            monkeypatch.setattr(product, "_run", finishing)
+            settled = product._current
+            running = asyncio.create_task(product.resume())
+            try:
+                while product._current is settled:
+                    await asyncio.sleep(0)
+                for kind, code in (
+                    ("input", "already_admitted"),
+                    ("continue", "busy"),
+                ):
+                    content = "next" if kind == "input" else None
+                    with pytest.raises(DurableProductError, match=code):
+                        await product._session.acommit(
+                            lambda tx, content=content, kind=kind: (
+                                product._submit_in_commit(tx, content, kind=kind)
+                            )
+                        )
+                # A committed key still replays before the refusal.
+                replayed = await product._session.acommit(
+                    lambda tx: product._submit_in_commit(tx, "other", request_id="r1")
+                )
+                assert replayed.entry_id is not None
+            finally:
+                gate.set()
+            await running
+            monkeypatch.undo()
+            history, generations = await contents(product)
+            assert len(history) == 2 and len(generations) == 1
+            assert len(wire.calls) == 1
+
+    asyncio.run(asyncio.wait_for(exercise(), 20))
+
+
+@pytest.mark.usefixtures("stores")
+def test_keyed_submit_takes_the_control_before_a_later_resume(tmp_path):
+    async def exercise():
+        wire = Wire()
+        async with await create(tmp_path / "session.sqlite", wire) as product:
+            submitted = asyncio.create_task(product.submit("hi", request_id="k"))
+            resumed = asyncio.create_task(product.resume())
+            admitted, result = await asyncio.gather(submitted, resumed)
+            assert admitted.entry_id is not None
+            assert result.task_id == admitted.generation_task_id
+            assert row(product, admitted.submission_id)["status"] == "done"
+            assert len(wire.calls) == 1
+
+    asyncio.run(asyncio.wait_for(exercise(), 20))

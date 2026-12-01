@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "4960113307b9f106c89d7458e2f681c65311cb690a198de0815c364595fd132c"
+    "documents": "6c0e809b5836d3e3eb10817b6e1f5d5ed45e04ad98143c55dc9db0a17f2d1fa4"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -42,7 +42,7 @@
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
     "src/pipy_harness/native/durable/storage.py": "1aee41b528440946117dfc0a78dfdf2af61baeecf2a806337bdf4ef1f4d93374",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
-    "src/pipy_harness/native/durable/tx.py": "71e22ac7da3c9c1e63a650429f30121ad0343e2e99954e1354f1602afe25fdc4",
+    "src/pipy_harness/native/durable/tx.py": "19b903c6dc0672a8ba2c9bbf1d3f87e29a62374128973f38edc400b42a9e1fc0",
     "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
     "tests/durable/storage_contract_cases.py": "b53de8715944641aef394f28e597140cd4d51c2de3d660ed57cbe3c3bc78cd0c",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",

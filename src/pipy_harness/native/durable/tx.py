@@ -166,6 +166,15 @@ class AdmissionInterrupted(RuntimeError):
         super().__init__("An admission failed after writing; the commit is refused")
 
 
+class AdmissionPending(RuntimeError):
+    """The commit callback settled while an in-commit admission still ran."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The commit callback settled before its admission; the commit is refused"
+        )
+
+
 class TransactionSettled(RuntimeError):
     """Tx use after its callback settled (Pi ``Error("Transaction has settled")``)."""
 
@@ -1483,6 +1492,11 @@ class _TxCore:
         if self._pending:
             self._abort()
             raise PendingTxOperations(tuple(self._pending))
+        if self._admitting:
+            # Between two table operations an admission has nothing pending,
+            # but may have staged only part of its writes.
+            self._abort()
+            raise AdmissionPending()
         if self._broken is not None:
             # A callback caught the failure of an admission that had written.
             self._abort()

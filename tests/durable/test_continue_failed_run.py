@@ -218,3 +218,40 @@ def test_cut_either_side_of_the_nothing_to_answer_commit(tmp_path, stores, cut):
         assert await reopened_twice(path, {}) == seen
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+@pytest.mark.parametrize("in_commit", [False, True])
+def test_input_queues_behind_items_kept_before_any_input(tmp_path, stores, in_commit):  # noqa: F811
+    async def exercise():
+        wire = Script()
+        path = tmp_path / "session.sqlite"
+        async with await create(path, wire) as p:
+            cont = await p.submit_continue()
+            f1 = await queue(p, "followUp", "f1")
+            await p.resume()
+            seen = await state(p)
+            assert settled(seen["submissions"][cont.submission_id], "nothing_to_answer")
+            assert seen["submissions"][f1]["status"] == "queued"
+            assert p._header()["initial_generation"] is None
+            if in_commit:
+                nxt = await p._session.acommit(
+                    lambda tx: p._submit_in_commit(tx, "next")
+                )
+            else:
+                nxt = await p.submit("next")
+            # The kept follow-up goes first; the input waits behind it.
+            assert (nxt.entry_id, nxt.generation_task_id) == (None, None)
+            seen = await state(p)
+            assert seen["submissions"][f1]["status"] == "placed"
+            assert seen["submissions"][nxt.submission_id]["status"] == "queued"
+            result = await p.resume()
+            assert result.inspection.outcome == "completed"
+            seen = await state(p)
+            assert seen["submissions"][f1]["status"] == "done"
+            assert seen["submissions"][nxt.submission_id]["status"] == "done"
+            assert wire.texts(0)[-1] == ("user", "f1")
+            assert wire.texts(1)[-1] == ("user", "next")
+            assert len(wire.bodies) == 2
+        assert await reopened_twice(path, {}) == seen
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

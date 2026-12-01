@@ -472,22 +472,22 @@ class DurableProductSession:
                 ):
                     self._submission_inflight = None
 
-        async def reserved() -> DurableAdmission:
-            # Reserved before its first await, so same-key callers share the
-            # first caller's payload. A committed key replays before the busy
-            # checks, also during resume.
+        async def during_resume() -> DurableAdmission:
+            # A committed key replays before the busy refusal, also during
+            # resume.
             if key is not None:
                 record = await self._lookup(kind, key)
                 if record is not None:
                     return _input_receipt(record)
-            if self._current is not None and not self._current.task.done():
-                raise DurableProductError(
-                    "already_admitted" if kind == "input" else "busy"
-                )
-            return await asyncio.shield(self._start_owned(owned))
+            raise DurableProductError("already_admitted" if kind == "input" else "busy")
 
         self._mutation_gate()
-        work = self._spawn(reserved)
+        if self._current is not None and not self._current.task.done():
+            work = self._spawn(during_resume)
+        else:
+            # The control is queued now, ahead of a later resume(); the
+            # admission's own commit replays a committed key first.
+            work = self._start_owned(owned)
         self._submission_inflight = (signature, work)
 
         def finished(done: asyncio.Task[DurableAdmission]) -> None:
@@ -556,7 +556,9 @@ class DurableProductSession:
                 if content is None:
                     raise DurableProductError("invalid_request")
                 message = _user_message(content)
-            return await self._admission(owned, kind, message, key, when_idle)
+            return await self._admission(
+                owned, kind, message, key, when_idle, in_commit=True
+            )
 
         return await admit_in(self._session, tx, admit)
 
@@ -567,11 +569,16 @@ class DurableProductSession:
         message: AgentUserMessage | None,
         key: str | None,
         when_idle: str | None,
+        *,
+        in_commit: bool = False,
     ) -> DurableAdmission:
         """The admission both entry points share (Pi ``admitSubmission``).
 
         A known request ID returns its submission before any check or write.
-        Then busy, idle and product gates refuse before the first write.
+        Then busy, idle and product gates refuse before the first write. An
+        in-commit admission is also busy while a ``resume()`` is active, even
+        after its run settled: that resume would otherwise run the new input
+        (product submit holds the control instead).
         """
         value = self._header()
         cid = value["conversation"]
@@ -580,14 +587,17 @@ class DurableProductSession:
             existing = same_type(await tx.submission_by_request(cid, key), kind)
             if existing is not None:
                 return _input_receipt(existing)
+        current = self._current
+        if in_commit and current is not None and not current.task.done():
+            raise DurableProductError("already_admitted" if kind == "input" else "busy")
         self._admission_gates(value, kind, when_idle)
         if (
             kind == "input"
-            and value["initial_generation"] is not None
             and doc_stored(tx, INBOX, cid)
             and (await tx.doc(INBOX, conversation_id=cid))["items"]
         ):
-            # Items a failed run kept go first (DE19d).
+            # Items a failed run kept go first (DE19d), also behind a continue
+            # that ran before any input set the initial binding.
             assert message is not None
             return await self._admit_behind_queue(tx, cid, message, key)
         await tx.conversation(cid)

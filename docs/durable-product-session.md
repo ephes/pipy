@@ -237,7 +237,11 @@ concurrently on one transaction are refused the same way. Otherwise it raises
 before it reads or writes, even for a submission without a request ID, and
 the callback may catch that refusal. An admission that fails after its first
 table write, a cancellation included, refuses the whole commit even if the
-callback catches the failure. The admission is
+callback catches the failure, and so does a callback that returns while its
+admission still runs. While a `resume()` is active, even after its run
+settled, the in-commit form refuses a new input (`already_admitted`) or
+continue (`busy`) after request-ID deduplication, since that resume would
+otherwise run it. The admission is
 stored or lost with the caller's commit: a callback that raises after it, or
 a cut before COMMIT, leaves no entry, submission, run document or header
 change. It only writes; the run still needs an explicit `resume()`. A
@@ -246,7 +250,10 @@ any busy or idle refusal, and a different type conflicts. Busy input stays
 refused (`already_admitted`). `when_idle="reject"` refuses an idle
 conversation with `idle` before any write. Behind items a failed run kept, an
 input takes DE19d's path in the same admission: it is queued and a final
-boundary places the kept items first. The in-commit form is not public yet:
+boundary places the kept items first, also when they were kept behind a
+continue that ran before any input set the initial binding. A keyed
+`submit()` queues for the product control before it replays its key, so a
+`resume()` called after it runs the admitted input. The in-commit form is not public yet:
 the public host-commit API (like Pi `harness.commit`) comes with the DE31
 conversation handle or the DE43 SDK, not with DE18d. A different request ID
 answers `busy` while another admission is running (pinned by the DE18a test);
