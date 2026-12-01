@@ -440,6 +440,54 @@ The Pi setup writes `pi-cascade-*.json` beside its config. The native case
 directories contain `native-cascade.json`, `native-mixed.json`,
 `native-mark-cut.json` or `native-failed-cascade.json`.
 
+## Aborting a conversation's ordinary tasks (DE16l)
+
+On an open native scheduler, `await scheduler.aabort_conversation(conversation_id)`
+marks the live foreground tasks reachable from that conversation in one Session
+transaction. The walk follows task ownership and owned conversations through
+terminal intermediates. Each background task shields its subtree. Starting
+at an owned conversation limits the walk to that conversation and its descendants.
+The call resumes dispatch for a nonempty selection and waits for foreground idle.
+A completing owner keeps its decided outcome while its children drain.
+
+Pass `background=True` to cross background boundaries at admission. The call
+waits for the selected IDs to settle and then for foreground idle. Background
+work admitted later can remain live when the call returns. A newly admitted
+foreground root can delay idle and complete normally, even after an empty mark.
+Cancelling a caller after the mark releases its wait. Another observer can
+await the same drain. An idle scope requires no storage writes or task creation.
+
+| Witness | Pi durable 1.5.0 | Native Memory and SQLite |
+| --- | --- | --- |
+| Cancel the caller during cleanup | The caller's signal rejects the wait. Marked tasks subsequently settle aborted. | Cancelling the asyncio caller leaves the foreground handler running. A second idle observer sees the leaf's abort receipt and the parent's saved outcome. |
+| Include background work | Both ownership edges are followed. A background root added after the mark survives. | The mark batch includes the admitted background root, its task child and the task in its owned conversation. A later background root stays pending. |
+| Reopen at the mark | The upstream witnesses use MemoryStorage. | Refusing SQLite COMMIT preserves the original rows. Losing its acknowledgement preserves the whole mark. Reopening runs no phases until dispatch resumes. The drained receipts survive a second reopen. |
+
+Only live foreground descendants hold ordinary cleanup. Even with an inbound
+wait or a terminal ancestor, an explicitly marked task with missing code can
+settle as `orphaned/missing_task`. Reserved generation and tool descendants
+use DE16j's ordinary-owner cascade. Selecting a reserved root outside that
+authority or an undecided task with a mismatched definition version rejects
+the transaction. DE16k owns blocked-task resolution. The single-run SDK abort
+and submission handling remain deferred. DE18/DE19 must replay Pi's withdrawal
+of queued inputs and preservation of passive writes before the public
+conversation contract can be accepted.
+
+To record the reference batches, use the v1.5.0 snapshot (`f9a26365`) and
+`package` from the [reference runner](durable-reference.md#reproduction).
+Vitest writes the actual MemoryStorage calls to `pi-cascade-*.json` in the
+package. The native scope and SQLite reopen cases write
+`native-conversation-abort.json` in their pytest directories.
+
+```sh
+cp scripts/durable_reference/cascade/*.mts "$package/"
+(cd "$package" && ../../node_modules/.bin/vitest run --config cascade.config.mts \
+  --maxWorkers=1 test/harness-ownership.test.ts:597 test/harness-ownership.test.ts:656 \
+  test/harness-ownership.test.ts:871 test/harness-structured.test.ts:999 \
+  test/harness-structured.test.ts:1575 test/harness-structured.test.ts:1588)
+uv run pytest tests/durable/test_conversation_abort.py --basetemp="$scratch/conversation"
+```
+
 ## Invocation gate at job start (DE16f)
 
 When an ordinary running leaf's abort mark publishes, the scheduler fences

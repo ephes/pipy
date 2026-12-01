@@ -3,7 +3,7 @@
 **Status.** The owner approved DE16e implementation on 2026-11-30 after three
 independent design reviews. DE16e, DE16j and DE16m are implemented on Memory and SQLite. DE16j supersedes
 the original built-in refusal below. DE16d and DE16f–i have their own
-delivery evidence. DE16k, DE16l and DE16n remain open.
+delivery evidence. DE16l implements ordinary conversation abort. DE16k and DE16n remain open.
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
@@ -190,6 +190,11 @@ join while terminal settlement may still be pending. A blocked leaf orphans with
 actual reason. A foreign child rejects and duplicate requests share cleanup.
 
 ### DE16l — Conversation abort scope (requires DE16e)
+
+**Implemented for ordinary tasks on Memory and SQLite.** The [runtime contract and
+paired evidence](../durable-task-runtime.md#aborting-a-conversations-ordinary-tasks-de16l)
+cover cancellation during cleanup, the admitted background scope, idle replay and
+both sides of the SQLite mark commit. DE18/DE19 own the submission replay.
 
 After DE16h, DE16j and DE16k, select foreground roots and wait for the selected scope in
 `ordinary_ownership.py` and `scheduler.py`. Implement the operation at the native

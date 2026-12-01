@@ -825,14 +825,55 @@ class TaskScheduler:
         """Resume and wait for ordinary foreground work in the requested scope."""
         scope = None if conversation_id is None else safe_integer(conversation_id)
         self.resume()
+        await self._wait_idle(scope)
 
+    async def _wait_idle(
+        self, scope: int | None, *, wake_if_busy: bool = False
+    ) -> None:
         def idle() -> bool | None:
+            nonlocal wake_if_busy
             with self._guard:
                 records = tuple(self._index.values())
                 conversations = self._conversation_scopes.copy()
-            return True if ordinary_idle(records, conversations, scope) else None
+            if ordinary_idle(records, conversations, scope):
+                return True
+            if wake_if_busy:
+                wake_if_busy = False
+                self.resume()
+            return None
 
         await self._session._wait_for_commit(idle)
+
+    async def aabort_conversation(
+        self, conversation_id: int, *, background: bool = False
+    ) -> None:
+        """Mark the admitted conversation scope, then wait for its work to drain."""
+        from .ordinary_abort import mark_conversation
+
+        self._session._refuse_reentry("aabort_conversation")
+        if asyncio.get_running_loop() is self._loop:
+            raise RuntimeError("Cannot abort a conversation from its phase host")
+        scope = safe_integer(conversation_id)
+        if type(background) is not bool:
+            raise TypeError("background must be a bool")
+        # Host the transaction on the long-lived loop. A caller can cancel a
+        # queued mark or its own wait, even if its event loop immediately exits.
+        with self._guard:
+            if self._owner._failure is not None:
+                raise SessionFailed(self._owner._failure) from self._owner._failure
+            if self._owner._line_sealed:
+                raise SessionClosedError()
+            if not self._opened:
+                raise RuntimeError("Open the scheduler before marking an abort")
+            marking = asyncio.run_coroutine_threadsafe(
+                mark_conversation(self, scope, background), self._loop
+            )
+        reached = await asyncio.wrap_future(marking)
+        if background:
+            for id in reached:
+                await self.await_task(id)
+        # Even an empty mark can be followed by new foreground admission.
+        await self._wait_idle(scope, wake_if_busy=True)
 
     async def apause(self) -> None:
         """Disable dispatch and await real reservation/invocation retirement.

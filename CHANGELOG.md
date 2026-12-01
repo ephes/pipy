@@ -13,6 +13,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   live members. The parent resumes at its saved checkpoint and can read the
   terminal receipts in the requested order, including after SQLite recovery.
 
+- The durable scheduler can abort an ordinary conversation's foreground tasks.
+  Callers can include background work present when the abort is admitted.
+  Cancelling the wait leaves cleanup running.
+
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its
   abort signal after publication. Cleanup now reaches owned generations and

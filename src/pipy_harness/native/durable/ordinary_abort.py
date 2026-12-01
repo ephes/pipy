@@ -166,6 +166,46 @@ async def _mark(
     return await scheduler._session.acommit(change)
 
 
+async def mark_conversation(
+    scheduler: TaskScheduler, scope: int, background: bool
+) -> tuple[int, ...]:
+    from .scheduler import UnsupportedTaskExecution, _ordinary
+
+    async def change(tx: AsyncTx) -> tuple[int, ...]:
+        records: dict[int, TaskRecord] = {}
+        ownership = await _capture_async(tx, records=records)
+        reached = ownership.conversation_targets(scope, background=background)
+        records.update((r.id, r) for r in tx.staged_tasks())
+        with scheduler._guard:
+            generation = scheduler._definition_generation
+        reserved = []
+        for id in reached:
+            row = cast(Tree, records[id].to_tree())
+            _mark_row(tx, row)
+            if not _ordinary(row):
+                reserved.append(id)
+            if row["state"]["status"] != "completing":
+                definition = generation.definitions.get(identity(row["kind"]))
+                if definition is not None and definition.version != row["version"]:
+                    raise UnsupportedTaskExecution(
+                        "Conversation abort requires matching task versions"
+                    )
+        # Reserved work currently has cleanup authority only in an ordinary
+        # owner's cascade. Validate against all staged marks before settlement.
+        if any(not ownership.refuses(id, cascade_only=True) for id in reserved):
+            raise UnsupportedTaskExecution(
+                "Conversation abort requires ordinary task roots"
+            )
+        _healthy(scheduler)
+        if reached:
+            # The next reservation queues behind this mark. Cancellation of the
+            # caller during storage settlement cannot strand a paused scheduler.
+            scheduler.resume()
+        return reached
+
+    return await scheduler._session.acommit(change)
+
+
 def _mark_row(tx: AsyncTx, row: Tree) -> None:
     if not row["abortRequested"] or "abortReason" in row:
         marked = {**row, "abortRequested": True}
@@ -284,20 +324,13 @@ def _healthy_close(scheduler: TaskScheduler) -> None:
 
 
 def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
-    id = row["id"]
-    descendants = ownership.owned_targets(id)
-    if descendants:
-        return False
-    if ownership.refuses(id, cascade_only=True):
-        return True
-    if descendants is not None:
-        return _explicit_ordinary(row)
-    # Standalone aborts retain the narrower DE16a/d admission.
-    return (
-        _record(row, "pending", True)
-        or _record(row, "running", True)
-        or _waiting(row, True)
-    ) and ownership.root_leaf(id)
+    from .scheduler import _ordinary
+
+    # A conversation can explicitly mark an ordinary task independently of
+    # its ancestors and incoming waits. Reserved tasks need DE16j authority.
+    return not ownership.has(row["id"]) and (
+        _ordinary(row) or ownership.refuses(row["id"], cascade_only=True)
+    )
 
 
 def candidate(

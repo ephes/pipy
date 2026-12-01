@@ -385,10 +385,12 @@ def _wait_on(record: TaskRecord) -> tuple[int, ...]:
 def _owned_targets(
     children: Mapping[Node, list[Node]],
     tasks: Mapping[int, _Task],
-    owner: int,
+    root: Node,
     walked: set[Node],
+    *,
+    background: bool = False,
 ) -> Iterator[int]:
-    pending = list(children.get(("task", owner), ()))
+    pending = list(children.get(root, ()))
     while pending:
         node = pending.pop()
         if node in walked:
@@ -396,7 +398,7 @@ def _owned_targets(
         walked.add(node)
         if node[0] == "task":
             task = tasks[node[1]]
-            if task.background:
+            if task.background and not background:
                 continue
             if not task.terminal:
                 yield node[1]
@@ -431,7 +433,7 @@ def _wait_cycle(
         if task is None or task.terminal:
             continue
         pending.extend(waits[id])
-        pending.extend(_owned_targets(children, tasks, id, walked))
+        pending.extend(_owned_targets(children, tasks, ("task", id), walked))
     return False
 
 
@@ -455,7 +457,21 @@ class _AsyncOwnedLive:
             raise ValueError("Unknown task")
         if ("task", task_id) not in children:
             return None
-        return tuple(_owned_targets(children, tasks, task_id, set()))
+        return tuple(_owned_targets(children, tasks, ("task", task_id), set()))
+
+    def conversation_targets(self, scope: int, *, background: bool) -> tuple[int, ...]:
+        tasks, conversations = _view(self.tx, self.tasks, self.conversations)
+        if scope not in conversations:
+            raise ValueError(f"Conversation {scope} does not exist")
+        return tuple(
+            _owned_targets(
+                _graph(tasks, conversations),
+                tasks,
+                ("conversation", scope),
+                set(),
+                background=background,
+            )
+        )
 
     def cascade_targets(self, owners: list[int]) -> Iterator[int]:
         """Walk overlapping foreground subtrees once on this transaction's overlay."""
@@ -463,7 +479,7 @@ class _AsyncOwnedLive:
         children = _graph(tasks, conversations)
         walked: set[Node] = set()
         for owner in owners:
-            yield from _owned_targets(children, tasks, owner, walked)
+            yield from _owned_targets(children, tasks, ("task", owner), walked)
 
     def root_leaf(self, task_id: int) -> bool:
         """Strict topology only, including terminal children and marked waits.

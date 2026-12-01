@@ -1,6 +1,7 @@
 # Durable execution: status and next steps
 
 As of 2026-11-30, the ordinary cancellation slices include DE16d–h, DE16j and DE16m.
+As of 2026-12-01, the ordinary cancellation slices include DE16d–h, DE16j and DE16l.
 **One headless run can survive a process or terminal crash.** Start with
 `pipy durable start` and an explicit SQLite store. After a crash, inspect
 the store and resume with the original workspace and execution profile.
@@ -23,6 +24,7 @@ still uses the synchronous loop and its JSONL tree.
 | Cancel an ordinary leaf (DE16d/f) | A retired waiting leaf runs its abort handler from the saved checkpoint while its wait targets can finish independently. After an active leaf's mark publishes, a queued invocation-bound transaction rejects at FIFO grant before its first read. Earlier writes survive. [Waiting leaf](durable-task-runtime.md#cancelling-a-retired-waiting-leaf-de16d) · [Transaction gate](durable-task-runtime.md#invocation-gate-at-job-start-de16f) |
 | Cancel an ordinary owner's subtree (DE16e/j) | One commit marks every live foreground descendant, including generations and tools. Cleanup runs bottom-up and preserves a completing owner's outcome. SQLite process cuts cover both sides of the mark. [Cascade and Pi comparison](durable-task-runtime.md#draining-an-owned-subtree-de16j) |
 | Wait on directly owned tasks (DE16m) | A held or terminal failure marks live siblings in the wait set. The waiting parent resumes with ordered receipts once they settle. SQLite can recover missing marks after a crash. [Fail-fast waits](durable-task-runtime.md#ordinary-failfast-waits-de16m) |
+| Abort ordinary conversation work (DE16l) | The default abort waits for foreground idle. An inclusive abort also waits for background work selected at admission. [Scope and reopen evidence](durable-task-runtime.md#aborting-a-conversations-ordinary-tasks-de16l) |
 | Cancel one wait or close during a commit (DE16g/h) | A task-terminal or foreground-idle waiter can cancel independently. At close, a receipt selected before the seal still reaches its waiter. Pending waits fail, an admitted commit publishes once, and close joins the active callback before releasing storage. [Wait cancellation](durable-task-runtime.md#cancelling-one-wait-de16g) · [Close ordering](durable-task-runtime.md#closing-with-an-admitted-commit-de16h) |
 | Close a running POSIX bash tool (DE16i) | Live close stops the group and reaps the shell. After host death or clean close, SQLite refuses takeover while a descendant holds the inherited guard, including a detached background job. **DE16 remains open** for writers that drop the guard and continue after takeover. [Diagnostics and process evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i) |
 | Prepare sleep and retry (DE17) | A fake clock exercises early, due, late and backwards time. Sleeping checkpoints retain absolute deadlines across reopen. Pinned traces cover host wake after adoption and a pure classifier computes attempt charges and retry deadlines. Product scheduling and provider behaviour are unchanged. [Clock, wake and backoff](durable-sleep-retry.md) |
@@ -63,6 +65,8 @@ until a migration or verifier establishes what happened.
 
 1. **Finish DE16k, DE16l and DE16n.** Deliver public task
    abort, conversation abort scope and
+1. **Finish DE16k/m/n.** Deliver public task
+   abort, `failFast` sibling cancellation and
    restart abandonment. **Accept** each slice against its Pi trace and
    reopen cases, with child receipts visible before parent cleanup and
    unrelated work preserved. **Risk:** host-SIGKILL containment remains

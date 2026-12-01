@@ -3,10 +3,10 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "73f86302a2d280efd9eea1a5f2b4f9b5fe439134c968f32e664f6d03cf74134c"
+    "orphan_missing_migration": "40a9b7c8bb7b41649c1e1c1fcd80aefdfe5248de0a893dc01038d5c9de9178af"
   },
   "closure": {
-    "CHANGELOG.md": "6ada1d502cdbddf617da801496bf4a85fbac7ba3144f430f7b15f120e8238767",
+    "CHANGELOG.md": "30826c6d6e993e88437ecdd16d0c14ef8148be8edf4ccdd5a970ca0676b247c7",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -20,7 +20,7 @@
     "docs/durable-restart-parking.md": "1a43ed5955cbb5fb9255f23bee741cb0d7cf01be64f7103c4b42534c268ad746",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "fb6f8cfd0bba1c17a0a6ac41d84ad56d2a38a41f9bbce7876b159806191e86fd",
-    "docs/durable-task-runtime.md": "472bc320d407f4e3dfe9f02c124e099cfe5adee66c7af1a5fe2dd0aa69133d06",
+    "docs/durable-task-runtime.md": "c4c94284d9e188867afc783b390cb8d66d96c75bd067c04b5a0a0681a70800bc",
     "docs/durable-tools.md": "4a85edbd2cae0d2f967df021a4fb81c2d1085ff2af292886156ce55c7f2932e7",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
@@ -283,7 +283,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "3769d97fe8f1cd77f9a5d1ac8c476f29447ad01fa2e16b88de8dab77ff4fb2cb",
+    "src/pipy_harness/native/durable/scheduler.py": "932319f639d7fe641fead073624f69b3f06b19e77dbd08eba623dfec2b5ccaf3",
     "src/pipy_harness/native/durable/session.py": "daaa8087c874f618642a97e5dadc7cfdc705e61aef06bb71f9ecab202e0e5e2a",
     "src/pipy_harness/native/durable/session_core.py": "fcc9562d39244ed249844aaf6b39cb41813352b0c16a6a59866c848354a2a938",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
@@ -793,7 +793,7 @@
     "scripts/durable_reference/cases/pi_ordinary_owned_live_reference.mts": "ade4ffe417306d881438e645061691d434597ebb43efa39448bd41a393963942",
     "scripts/durable_reference/ordinary_owned_live_native.py": "c7a382df197f9f92a526a16e8a4130472761ab4f04df01a090d27b05360e100b",
     "scripts/durable_reference/ordinary_owned_live_values.py": "e7a6516a48aa8555cdfc9066967f7f341afed3158b8a44bed80fa513cfe581c1",
-    "src/pipy_harness/native/durable/ordinary_ownership.py": "37b761c4b42be914488fbd4f20333edbb11200005aa866992049593b9bcfdd04",
+    "src/pipy_harness/native/durable/ordinary_ownership.py": "c354fd35a63e66404501d6dd7539ec044877076fa8a976f3f05d4413ec02f51a",
     "tests/durable/ordinary_owned_live_reference_support.py": "7107598a7fbcf0e14d2402909a8037fe8bf80ad439028ce699a343281d8adba6",
     "tests/durable/ordinary_owned_live_support.py": "dea7e3228a9c7f9b57ff62e00e3ab53c06a70fcd213b00c22ee26643e0298ff6",
     "tests/durable/test_ordinary_owned_live.py": "bb11f8a44171f971f33bf29899e642602cdc220c8b27664d9c07eb4cff19380c",
@@ -807,7 +807,7 @@
     "docs/specs/de15b-owned-completing.md": "c6fafdcb744b218933507268cfd58c60c933875665b13ce89e9a19fb5e63fc76",
     "src/pipy_harness/native/agent/turn.py": "18878edef25f1383a08f2c2e086d88fa64400674202554a11823f595f1891df3",
     "src/pipy_harness/native/durable/event_projection.py": "b71ab9f506b427c505509cc5d6a5ae79c11dd00b7e700fcb092a741e942ab77b",
-    "src/pipy_harness/native/durable/ordinary_abort.py": "6ca7d33766f1d675463313fba47bce9869f8e0beee8d98fce7e87d3aa9af07ec",
+    "src/pipy_harness/native/durable/ordinary_abort.py": "26cfdb0465e20e7e53e3b8e37dd36f0e3a46e7be70fad9cbe8dd9f606e59b771",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
     "tests/durable/restart_limit_sdk_support.py": "ad733ef601137fb57e22ed606a96cecca60b43ae59508da5bb22cb69d72e5613",
