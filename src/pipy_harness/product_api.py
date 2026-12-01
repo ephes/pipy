@@ -384,6 +384,7 @@ def create_product_session(
             # The public lifetime must persist through the exact resolved target
             # it claimed, never a later-retargeted caller alias.
             tree.path = lease.path
+            tree.require_writer()
         return _create_product_session(
             workspace=resolved_workspace,
             provider=provider,
@@ -437,6 +438,7 @@ def open_product_session(
     lease_slot = CanonicalSessionLeaseSlot(lease)
     try:
         tree = NativeSessionTree.open(lease.path, strict=True)
+        lease.owned_tree = tree
         header_cwd = Path(tree.header.cwd)
         if (
             not header_cwd.is_absolute()

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import io
 import json
 import os
 import re
@@ -25,14 +26,19 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from pipy_harness.native.cancellation import CancelToken, ProviderCancelledError
 from pipy_harness.native.http import urlopen_read_cancellable
 from pipy_harness.native.session_tree import (
     NativeSessionTree,
+    _decode_file_entries,
     _entry_to_json,
-    _load_file_entries,
+)
+from pipy_harness.native.session_writer_fence import (
+    claim_directory,
+    claim_identity,
+    guard_replacement,
 )
 
 if TYPE_CHECKING:
@@ -412,7 +418,8 @@ def _write_export(source: Path | None, output: Path, text: str) -> None:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, output)
+        with guard_replacement(output):
+            os.replace(temporary, output)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -446,7 +453,8 @@ def export_native_branch_to_jsonl(tree: NativeSessionTree, output_path: Path) ->
     lines.extend(
         json.dumps(entry, sort_keys=True) for entry in _linearized_entry_dicts(tree)
     )
-    _write_export(tree.path, output, "\n".join(lines) + "\n")
+    with claim_identity(header["id"]):
+        _write_export(tree.path, output, "\n".join(lines) + "\n")
     return output
 
 
@@ -473,7 +481,8 @@ def import_native_session_jsonl(
     source = Path(source_path).expanduser()
     if not source.is_file():
         raise NativeExportError(f"import file not found: {source}")
-    header, entries = _load_file_entries(source)
+    raw = source.read_bytes()
+    header, _ = _decode_file_entries(raw.decode("utf-8"))
     if header is None:
         raise NativeExportError(f"not a valid native session file: {source}")
     cwd = Path(header.cwd).expanduser()
@@ -493,11 +502,21 @@ def import_native_session_jsonl(
         destination_dir.chmod(0o700)
     except OSError:
         pass
-    destination, handle = _reserve_import_destination(destination_dir / source.name)
-    try:
-        with handle, source.open("rb") as source_handle:
+    with claim_identity(header.id):
+        return _copy_import(
+            raw,
+            destination_dir / source.name,
+            replacement_cwd if header.cwd and not cwd.is_dir() else None,
+        )
+
+
+def _copy_import(
+    raw: bytes, path: Path, replacement_cwd: Path | None
+) -> NativeSessionTree:
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pipy-import-") as handle:
+        with io.BytesIO(raw) as source_handle:
             shutil.copyfileobj(source_handle, handle)
-            if header.cwd and not cwd.is_dir() and replacement_cwd is not None:
+            if replacement_cwd is not None:
                 handle.seek(0)
                 rewritten = _rewrite_import_cwd(handle.read(), replacement_cwd)
                 handle.seek(0)
@@ -505,13 +524,13 @@ def import_native_session_jsonl(
                 handle.truncate()
             handle.flush()
             os.fsync(handle.fileno())
-        imported = NativeSessionTree.open(destination)
-        if entries:
-            imported.set_leaf(entries[-1].id)
-        return imported
-    except BaseException:
-        destination.unlink(missing_ok=True)
-        raise
+        complete = Path(handle.name)
+        tree = NativeSessionTree.open(complete)
+        # Bind the already-open inode to its final name. No partial import
+        # can be selected, even by a caller opening the exact destination.
+        with claim_directory(path.parent):
+            tree.path = _publish_import(complete, path)
+        return tree
 
 
 def _rewrite_import_cwd(content: bytes, cwd: Path) -> bytes:
@@ -539,16 +558,16 @@ def _rewrite_import_cwd(content: bytes, cwd: Path) -> bytes:
     return b"".join(lines)
 
 
-def _reserve_import_destination(path: Path) -> tuple[Path, BinaryIO]:
+def _publish_import(complete: Path, path: Path) -> Path:
     for index in range(10_000):
         candidate = (
             path if index == 0 else path.with_name(f"{path.stem}-{index}{path.suffix}")
         )
         try:
-            fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+            os.link(complete, candidate)
         except FileExistsError:
             continue
-        return candidate, os.fdopen(fd, "w+b")
+        return candidate
     raise NativeExportError(f"could not choose a unique import path for {path}")
 
 

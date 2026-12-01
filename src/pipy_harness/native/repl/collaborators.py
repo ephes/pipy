@@ -264,7 +264,7 @@ class SessionCollaborators:
             return self.ctl.session_tree.path.parent
         return default_native_session_dir(self.cwd)
 
-    def resolve_session_file(self, ref: str) -> Path | None:
+    def resolve_session_file(self, ref: str) -> tuple[Path, str | None] | None:
         return resolve_session_target(self.current_session_dir(), ref)
 
     def session_command_effects(
@@ -276,7 +276,7 @@ class SessionCollaborators:
             [CodingCompactionOutcome, AgentUserMessage | None], None
         ],
         new_transition: Callable[[], ProductSessionTransitionResult] | None = None,
-        resume_transition: Callable[[Path], ProductSessionTransitionResult]
+        resume_transition: Callable[[Path, str | None], ProductSessionTransitionResult]
         | None = None,
         fork_transition: Callable[
             [str | None, Literal["fork", "clone"]], ProductSessionTransitionResult

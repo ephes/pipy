@@ -29,15 +29,24 @@ from __future__ import annotations
 import json
 import os
 import re
-import stat
 import threading
 import uuid
+import weakref
 from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager, ExitStack, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
-from typing import Any, ClassVar, Concatenate, ParamSpec, TypeVar, cast
+from typing import (
+    Any,
+    ClassVar,
+    Concatenate,
+    ParamSpec,
+    TextIO,
+    TypeVar,
+    cast,
+)
 
 from pipy_harness.native.agent import (
     AgentAssistantMessage,
@@ -75,6 +84,11 @@ from pipy_harness.native.assistant_blocks_json import (
     assistant_blocks_to_json,
     tool_result_blocks_from_json,
     tool_result_blocks_to_json,
+)
+from pipy_harness.native.session_writer_fence import (
+    claim_directory,
+    claim_identity,
+    stored_identity,
 )
 
 CURRENT_SESSION_VERSION = 1
@@ -1164,6 +1178,12 @@ def _load_file_entries(path: Path) -> tuple[SessionHeader | None, list[SessionEn
         content = path.read_text(encoding="utf-8")
     except (FileNotFoundError, OSError):
         return None, []
+    return _decode_file_entries(content)
+
+
+def _decode_file_entries(
+    content: str,
+) -> tuple[SessionHeader | None, list[SessionEntry]]:
     header: SessionHeader | None = None
     entries: list[SessionEntry] = []
     by_id: dict[str, SessionEntry] = {}
@@ -1489,6 +1509,12 @@ def _load_file_entries_strict(path: Path) -> tuple[SessionHeader, list[SessionEn
     except OSError as error:
         raise ValueError("native session file cannot be read") from error
 
+    return _decode_file_entries_strict(content)
+
+
+def _decode_file_entries_strict(
+    content: str,
+) -> tuple[SessionHeader, list[SessionEntry]]:
     header: SessionHeader | None = None
     entries: list[SessionEntry] = []
     by_id: dict[str, SessionEntry] = {}
@@ -1570,6 +1596,18 @@ class NativeSessionTree:
     )
     _mutation_epoch: int = field(default=0, init=False, repr=False, compare=False)
 
+    # CLI startup transfers its newly opened tree to the controller. An
+    # embedding caller can instead lend a tree and keep using it after close.
+    close_writer_with_session: bool = field(
+        default=False, init=False, repr=False, compare=False
+    )
+    _release_writer: Callable[[], object] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _backing_file: TextIO | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
     MAX_NAME_LENGTH: ClassVar[int] = 200
 
     # -- construction -------------------------------------------------------
@@ -1614,7 +1652,8 @@ class NativeSessionTree:
             file_ts = ts.replace(":", "-").replace(".", "-")
             path = directory / f"{file_ts}_{sid}.jsonl"
         tree = cls(header=header, path=path, persist=persist)
-        tree._write_header()
+        if path is not None:
+            tree._write_header()
         return tree
 
     @classmethod
@@ -1630,6 +1669,8 @@ class NativeSessionTree:
         """
 
         resolved = Path(path).expanduser()
+        if persist:
+            return cls._open_writer(resolved, strict=strict)
         if strict:
             header, entries = _load_file_entries_strict(resolved)
         else:
@@ -1637,9 +1678,34 @@ class NativeSessionTree:
             if permissive_header is None:
                 raise ValueError(f"not a valid native session file: {resolved}")
             header = permissive_header
-        tree = cls(header=header, path=resolved if persist else None, persist=persist)
+        tree = cls(header=header, path=None, persist=False)
         tree._load_entries(entries)
         return tree
+
+    @classmethod
+    def _open_writer(cls, path: Path, *, strict: bool) -> NativeSessionTree:
+        try:
+            with claim_directory(path.resolve().parent), ExitStack() as lifetime:
+                reader = lifetime.enter_context(path.open(encoding="utf-8"))
+                session_id = stored_identity(reader)
+                if session_id is None:
+                    raise ValueError("not a valid native session file")
+                lifetime.enter_context(claim_identity(session_id))
+                reader.seek(0)
+                decode = _decode_file_entries_strict if strict else _decode_file_entries
+                header, entries = decode(reader.read())
+                if header is None or header.id != session_id:
+                    raise ValueError("native session identity changed")
+                tree = cls(header=header, path=path)
+                tree._backing_file = reader
+                tree.require_writer()
+                tree._load_entries(entries)
+                tree._release_writer = weakref.finalize(tree, lifetime.pop_all().close)
+                return tree
+        except FileNotFoundError as exc:
+            raise ValueError("native session file does not exist") from exc
+        except OSError as exc:
+            raise ValueError("native session file cannot be read") from exc
 
     @classmethod
     def continue_recent(
@@ -1668,6 +1734,7 @@ class NativeSessionTree:
         session_dir: Path | None = None,
         state_root: Path | None = None,
         persist: bool = True,
+        expected_source_id: str | None = None,
         session_id: str | None = None,
     ) -> NativeSessionTree:
         """Create a new session file containing the active branch of ``source``.
@@ -1679,6 +1746,7 @@ class NativeSessionTree:
         """
 
         source = cls.open(source_path, persist=False)
+        source.require_identity(expected_source_id)
         path_entries = source.get_branch(leaf_id)
         new_tree = cls.create(
             target_cwd,
@@ -1785,35 +1853,75 @@ class NativeSessionTree:
 
     # -- file IO ------------------------------------------------------------
 
-    @_guarded_tree_api
     def _write_header(self) -> None:
+        path = self.path
+        assert path is not None
+        with ExitStack() as lifetime, claim_directory(path.parent, exclusive=True):
+            lifetime.enter_context(claim_identity(self.session_id))
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+            handle = lifetime.enter_context(os.fdopen(fd, "w+", encoding="utf-8"))
+            try:
+                handle.write(json.dumps(self.header.to_json_dict()) + "\n")
+                handle.flush()
+            except BaseException:
+                path.unlink()
+                raise
+            self._backing_file = handle
+            self._release_writer = weakref.finalize(self, lifetime.pop_all().close)
+
+    @_guarded_tree_api
+    def close_writer(self) -> None:
+        """Release this tree's writer lifetime. Its snapshot stays readable."""
+        if self._release_writer is not None:
+            self._release_writer()
+
+    def require_identity(self, expected: str | None) -> None:
+        if expected is not None and self.session_id != expected:
+            raise ValueError("selected native session was replaced")
+
+    def _writer_directory(self) -> AbstractContextManager[None]:
+        if not self.persist or self.path is None:
+            return nullcontext()
+        return claim_directory(self.path.resolve().parent)
+
+    @_guarded_tree_api
+    def require_writer(self) -> None:
+        """Check that the admitted writer still names its original backing file."""
         if not self.persist or self.path is None:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("w", encoding="utf-8") as handle:
-            handle.write(json.dumps(self.header.to_json_dict()) + "\n")
-        try:
-            self.path.chmod(stat.S_IRUSR | stat.S_IWUSR)
-        except OSError:
-            pass
+        if self._backing_file is None or self._backing_file.closed:
+            raise ValueError("native session writer is closed")
+        if not os.path.samestat(
+            self.path.stat(), os.fstat(self._backing_file.fileno())
+        ):
+            raise ValueError("native session file was replaced")
 
     @_guarded_tree_api
     def _write_entry(self, entry: SessionEntry) -> None:
         if not self.persist or self.path is None:
             return
-        with self.path.open("a", encoding="utf-8") as handle:
+        self.require_writer()
+        assert self._backing_file is not None
+        fd = os.open(self.path, os.O_APPEND | os.O_WRONLY)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            if not os.path.samestat(
+                os.fstat(fd), os.fstat(self._backing_file.fileno())
+            ):
+                raise ValueError("native session file was replaced")
             handle.write(json.dumps(_entry_to_json(entry)) + "\n")
 
     # -- append -------------------------------------------------------------
 
     @_guarded_tree_api
     def _append_entry(self, entry: _SessionEntryT) -> _SessionEntryT:
-        self._mutation_epoch += 1
-        self.entries.append(entry)
-        self.by_id[entry.id] = entry
-        self.leaf_id = entry.id
-        self._write_entry(entry)
-        return entry
+        with self._writer_directory():
+            self.require_writer()
+            self._mutation_epoch += 1
+            self.entries.append(entry)
+            self.by_id[entry.id] = entry
+            self.leaf_id = entry.id
+            self._write_entry(entry)
+            return entry
 
     @_guarded_tree_api
     def _next_id(self) -> str:
@@ -2066,6 +2174,7 @@ class NativeSessionTree:
     ) -> BranchSummaryEntry:
         if branch_from_id is not None and branch_from_id not in self.by_id:
             raise KeyError(f"entry {branch_from_id} not found")
+        self.require_writer()
         self._mutation_epoch += 1
         self.leaf_id = branch_from_id
         entry = BranchSummaryEntry(
@@ -2116,6 +2225,7 @@ class NativeSessionTree:
             raise ValueError(f"entry {entry.id} already exists")
         if entry.parent_id is not None and entry.parent_id not in self.by_id:
             raise KeyError(f"entry {entry.parent_id} not found")
+        self.require_writer()
         self._mutation_epoch += 2
         self.entries.append(entry)
         self.by_id[entry.id] = entry
@@ -2130,7 +2240,8 @@ class NativeSessionTree:
             raise TypeError("entry must be an exact BranchSummaryEntry")
         if self.by_id.get(entry.id) is not entry:
             raise ValueError("branch summary entry is not accepted by this tree")
-        self._write_entry(entry)
+        with self._writer_directory():
+            self._write_entry(entry)
 
     # -- queries ------------------------------------------------------------
 

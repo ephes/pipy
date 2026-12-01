@@ -236,10 +236,16 @@ class SessionPickerComponent:
         row = self._overlays.selected_session_row()
         name = self._overlays.session_input.strip()
         renamed: Path | None = None
+        error = ""
         if row is not None and name and on_rename is not None:
-            on_rename(row.path, name)
-            renamed = row.path
+            try:
+                on_rename(row.path, name)
+                renamed = row.path
+            except (OSError, ValueError) as exc:
+                error = sanitize_label_text(str(exc))
         with self._paint_lock:
+            if error:
+                self._overlays.session_status = error
             if renamed is not None:
                 self._overlays.apply_session_rename(renamed, name)
                 self._overlays.session_status = f"renamed to {name}"

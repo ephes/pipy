@@ -50,6 +50,7 @@ def test_terminal_lifetime_claims_initial_tree_and_releases_on_normal_or_fatal_e
 ) -> None:
     tree = NativeSessionTree.create(tmp_path)
     assert tree.path is not None
+    tree.close_writer_with_session = True
     session = CodingSession(provider=_RecordingToolProvider(), native_session=tree)
 
     expected = LookupError if body_fails else None
@@ -76,6 +77,13 @@ def test_terminal_lifetime_claims_initial_tree_and_releases_on_normal_or_fatal_e
         if expected is None:
             raise
 
+    from pipy_harness.native.session_writer_fence import claim_identity
+
+    with (
+        claim_identity(tree.session_id, exclusive=True),
+        pytest.raises(ValueError, match="closed"),
+    ):
+        tree.append_custom("retired")
     released = CanonicalSessionLeaseRegistry.claim(tree.path)
     released.finish()
 
@@ -382,3 +390,16 @@ def test_persistent_projection_failure_disposes_unpublished_candidate(
             raise AssertionError("failed startup yielded a live handle")
     assert disposed == [1]
     assert "cleanup report failed: KeyboardInterrupt" in errors.getvalue()
+
+
+def test_terminal_injected_tree_can_be_reused_after_close(tmp_path: Path) -> None:
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    session = CodingSession(provider=_RecordingToolProvider(), native_session=tree)
+    with session._open_lifetime(
+        workspace_root=tmp_path,
+        input_stream=_NoRead(),
+        output_stream=io.StringIO(),
+        error_stream=io.StringIO(),
+    ):
+        pass
+    tree.append_custom("caller-after-close")

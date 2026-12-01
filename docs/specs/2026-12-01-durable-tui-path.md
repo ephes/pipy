@@ -124,6 +124,32 @@ Product store batching, run/retry links and the opt-in TUI remain open.
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
 
+### Preparation delivered for orders 2 and 6
+
+Order 2 exercises a private SQLite fixture over synthetic pipy v1 records.
+It reopens the staged rows in append order, looks up an inactive extension
+record by its string ID, compares the exported bytes and replays both native
+context projections at every entry. The fixture also covers a header alone,
+a label pointing across branches, a pre-checkpoint compaction, a system
+checkpoint and a signed tool result with an image. Invalid ancestry, a
+truncated tail, a missing final newline or a newer version refuses the stage.
+Its two history tables have no product binding or execution state.
+[Fixture and negative controls](../../tests/durable/test_legacy_import_fixture.py)
+
+Order 6 has the legacy writer interlock. Compatible writers share a logical-ID
+lease for the lifetime of their tree. An exclusive claimant must wait for all
+of them to close or exit and excludes later writable opens, including aliases
+and new destinations with that ID. A picker mutation checks the displayed ID.
+An append checks the backing inode under the catalog directory lock. A passive
+strict open takes no writer lease. Pi 1.5.0 describes one process per store
+and an optional read-only harness. The cooperating JSONL fence is specific to
+pipy. [Writer tests](../../tests/durable/test_legacy_writer_fence.py) ·
+[Pi 1.5.0 storage contract](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/README.md#storage)
+
+Product staging, route selection, activation crash cuts, the old-binary
+exclusion procedure and reverse migration remain open under DE41. The
+ordinary TUI continues to use the JSONL tree. Its opt-in waits for DE26.
+
 ## DE42 process acceptance
 
 From the checkout, run the two existing legs separately. The first sends

@@ -105,6 +105,10 @@ until a migration or verifier establishes what happened.
 
 ### From the bridge to an interactive session
 
+The DE41 rehearsal now preserves every native v1 branch through a private
+staged round trip. Legacy writers participate in a cross-process fence.
+Product migration and activation remain open.
+
 After DE18/DE19, the scheduler needs result transformation (DE22), tool
 budgets at admission (DE25) and committed streaming (DE26). DE41 establishes
 one persistence authority for a migrated session. DE42 can then connect the

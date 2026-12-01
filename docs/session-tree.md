@@ -1288,3 +1288,25 @@ comparison that did not run never reads as passing.
 Update `docs/session-storage.md`, `docs/harness-spec.md`, `docs/pi-parity.md`,
 `README.md`, and this spec to match shipped behavior, and get an independent
 review pass for storage or TUI implementation slices.
+
+
+## Native writer lifetime
+
+A persistent native tree takes a shared POSIX `flock` for its header ID. All
+processes of the same user on the host use the private
+`/tmp/pipy-native-writer-<uid>/` directory. Lock names are hashes and contain
+no transcript. Keep these files in place while pipy runs. Different spellings,
+hard links and imports into another catalog of the same ID meet the same
+lease. Existing legacy writers can coexist. An exclusive DE41 claimant
+refuses admission while any writer holds that identity. Process exit releases
+the descriptors once their last copy closes.
+
+`NativeSessionTree.close_writer()` releases an explicitly held tree and
+leaves its in-memory snapshot readable. Pass `persist=False` for a detached
+reader. SDK reopen and session transitions release the trees they own.
+The synchronous SDK borrows a tree explicitly supplied to
+`create_product_session`; the caller owns its writer lifetime. Short catalog
+directory locks order appends and creates against replacement and deletion.
+The import command publishes a completed copy under a unique name. Legacy
+binaries that predate the fence must be excluded before a future migration.
+[DE41 preparation and remaining activation work](specs/2026-12-01-durable-tui-path.md#preparation-delivered-for-orders-2-and-6)

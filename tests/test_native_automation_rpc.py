@@ -319,6 +319,7 @@ class _RpcClient:
         )
         self.adapter = adapter
         tree = NativeSessionTree.create(tmp_path, persist=persist_tree)
+        tree.close_writer_with_session = True
         self.tree = tree
         self._server = NativeRpcServer(
             adapter=adapter,
@@ -2776,6 +2777,13 @@ def test_rpc_new_session_adopts_native_tree_and_releases_initial_lease(
         assert isinstance(adopted_tree, NativeSessionTree)
         adopted = adopted_tree.path
         assert adopted is not None
+        from pipy_harness.native.session_writer_fence import claim_identity
+
+        with (
+            claim_identity(client.tree.session_id, exclusive=True),
+            pytest.raises(ValueError, match="closed"),
+        ):
+            client.tree.append_custom("retired")
         released_old = CanonicalSessionLeaseRegistry.claim(original)
         released_old.finish()
         with pytest.raises(RuntimeError, match="already active"):
@@ -3032,6 +3040,20 @@ def test_rpc_strict_load_and_lease_failures_retain_old_tree(
 
         target = NativeSessionTree.create(tmp_path, persist=True)
         assert target.path is not None
+        from pipy_harness.native.session_writer_fence import claim_identity
+
+        target.close_writer()
+        with claim_identity(target.session_id, exclusive=True):
+            client.send(
+                {
+                    "id": "de41",
+                    "type": "switch_session",
+                    "sessionPath": str(target.path),
+                }
+            )
+            assert not client.wait_for(lambda record: record.get("id") == "de41")[
+                "success"
+            ]
         held = CanonicalSessionLeaseRegistry.claim(target.path)
         try:
             client.send(

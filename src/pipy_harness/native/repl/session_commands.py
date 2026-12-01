@@ -40,6 +40,7 @@ from pipy_harness.native.session_tree import (
 from pipy_harness.native.session_tree_commands import (
     FILTER_MODES,
     BranchSummarySelectionResult,
+    SessionListEntry,
     TreeCommandOutcome,
     apply_tree_selection,
     delete_native_session,
@@ -59,7 +60,7 @@ def run_interactive_session_picker(
     *,
     session_tree: NativeSessionTree,
     terminal_ui: "TerminalUi",
-) -> Path | None:
+) -> SessionListEntry | None:
     """Drive the live-TTY ``/resume`` picker over native product sessions.
 
     Lists the current project's sessions (Tab toggles to all projects),
@@ -77,6 +78,8 @@ def run_interactive_session_picker(
     project_sessions = list_native_sessions(session_dir)
     all_sessions = list_all_native_sessions(sessions_root)
 
+    shown = {row.path: row for row in (*all_sessions, *project_sessions)}
+
     def on_rename(path: Path, name: str) -> None:
         # Renaming the currently active session must update the live tree so
         # `/session` and the footer reflect the new name immediately; other
@@ -84,18 +87,21 @@ def run_interactive_session_picker(
         if session_tree.path is not None and path == session_tree.path:
             session_tree.append_session_info(name)
         else:
-            NativeSessionTree.open(path).append_session_info(name)
+            target = NativeSessionTree.open(path)
+            target.require_identity(shown[path].session_id)
+            target.append_session_info(name)
 
     def on_delete(path: Path) -> tuple[bool, str]:
-        return delete_native_session(path)
+        return delete_native_session(path, expected_id=shown[path].session_id)
 
-    return terminal_ui.components.modals.run_session_picker(
+    picked = terminal_ui.components.modals.run_session_picker(
         project_sessions=project_sessions,
         all_sessions=all_sessions,
         current_path=session_tree.path,
         on_rename=on_rename,
         on_delete=on_delete,
     )
+    return shown[picked] if picked is not None else None
 
 
 def run_interactive_tree_selector(
@@ -245,13 +251,15 @@ class SessionCommandEffects:
     # carriers that replace the tree without the transition coordinator.
     sync_session_settings: Callable[[], None]
     new_transition: Callable[[], ProductSessionTransitionResult] | None
-    resume_transition: Callable[[Path], ProductSessionTransitionResult] | None
+    resume_transition: (
+        Callable[[Path, str | None], ProductSessionTransitionResult] | None
+    )
     fork_transition: (
         Callable[[str | None, Literal["fork", "clone"]], ProductSessionTransitionResult]
         | None
     )
     current_session_dir: Callable[[], Path]
-    resolve_session_file: Callable[[str], Path | None]
+    resolve_session_file: Callable[[str], tuple[Path, str | None] | None]
     summarize_branch: Callable[[SessionEntry, str], BranchSummarySelectionResult]
     # Pi /session: the selected ``(provider, model)`` and a row's cache-read
     # price ($/M), which the Cost section's breakdown and re-billed cache use.
@@ -447,7 +455,9 @@ class SessionCommandEffects:
         if picked_session is None:
             self.diag("pipy: /resume cancelled.")
         else:
-            self._resume_path(picked_session)
+            self._resume_path(
+                picked_session.path, expected_id=picked_session.session_id
+            )
 
     def _rename_session(self, resume_tokens: list[str]) -> None:
         if len(resume_tokens) < 3:
@@ -457,7 +467,9 @@ class SessionCommandEffects:
         if target is None:
             self.diag(f"pipy: no native session matched {resume_tokens[1]!r}.")
             return
-        renamed = NativeSessionTree.open(target)
+        path, expected_id = target
+        renamed = NativeSessionTree.open(path)
+        renamed.require_identity(expected_id)
         new_name = " ".join(resume_tokens[2:])
         renamed.append_session_info(new_name)
         self.diag(
@@ -477,7 +489,7 @@ class SessionCommandEffects:
             self.diag(f"pipy: no native session matched {refs[0]!r}.")
         elif (
             self.ctl.session_tree.path is not None
-            and target == self.ctl.session_tree.path
+            and target[0] == self.ctl.session_tree.path
         ):
             self.diag("pipy: cannot delete the active native session.")
         elif not confirm:
@@ -489,7 +501,8 @@ class SessionCommandEffects:
                 "never pipy-session archive records."
             )
         else:
-            _ok, detail = delete_native_session(target)
+            path, expected_id = target
+            _ok, detail = delete_native_session(path, expected_id=expected_id)
             self.diag(f"pipy: {detail}")
 
     def _resume_target(self, argument: str) -> None:
@@ -497,9 +510,9 @@ class SessionCommandEffects:
         if target is None:
             self.diag(f"pipy: no native session matched {argument!r}.")
         else:
-            self._resume_path(target)
+            self._resume_path(*target)
 
-    def _resume_path(self, target: Path) -> None:
+    def _resume_path(self, target: Path, expected_id: str | None = None) -> None:
         transition = self.resume_transition
         if transition is None:
             # Non-terminal command carriers retain their established behavior;
@@ -507,10 +520,10 @@ class SessionCommandEffects:
             if self.extension_session_allows(
                 "switch", operation="switch", target=str(target)
             ):
-                self._open_session(target)
+                self._open_session(target, expected_id)
             return
         try:
-            outcome = transition(target)
+            outcome = transition(target, expected_id)
         except ProductSessionTransitionError as error:
             if error.failure.stage == "load" and not error.failure.published:
                 self.diag("pipy: unable to load the selected native session.")
@@ -531,8 +544,10 @@ class SessionCommandEffects:
             f"({sanitize_label_text(self.ctl.session_tree.name) if self.ctl.session_tree.name else 'unnamed'})."
         )
 
-    def _open_session(self, target: Path) -> None:
-        self.ctl.session_tree = NativeSessionTree.open(target)
+    def _open_session(self, target: Path, expected_id: str | None) -> None:
+        tree = NativeSessionTree.open(target)
+        tree.require_identity(expected_id)
+        self.ctl.session_tree = tree
         self.rebuild_messages_from_tree()
         self.sync_session_settings()
         self.render_active_branch()
