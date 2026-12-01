@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -643,24 +644,26 @@ def test_unreadable_import_source_is_an_export_error(tmp_path: Path) -> None:
         patch.setattr(Path, "read_bytes", denied)
         with pytest.raises(NativeExportError, match="cannot read import file"):
             import_native_session_jsonl(source, session_dir=tmp_path / "imports")
-    real_is_file = Path.is_file
+    real_stat = os.stat
 
-    def unsearchable(self: Path) -> bool:
-        if self == source:
-            raise PermissionError(13, "Permission denied", str(self))
-        return real_is_file(self)
+    def unsearchable(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        # The source lies below a directory this user cannot search.
+        if path == source or path == str(source):
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_stat(path, *args, **kwargs)
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(Path, "is_file", unsearchable)
+        patch.setattr(os, "stat", unsearchable)
         with pytest.raises(NativeExportError, match="cannot read import file"):
             import_native_session_jsonl(source, session_dir=tmp_path / "imports")
 
 
 def test_relative_lock_dir_override_is_refused(
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from pipy_harness.native.session_writer_fence import WriterFenceUnavailable
 
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", "relative/locks")
     with pytest.raises(WriterFenceUnavailable, match="absolute"):
         claim_identity("relative-override")

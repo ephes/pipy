@@ -71,8 +71,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `~/.local/state/pipy/native-writer-locks/`. An exclusive claim blocks
   writable reopen, fork/import targets and picker mutations for that ID.
   Deleting a session that another pipy process has open is refused, and an
-  append after the file was removed fails instead of recreating it. Imports
-  work on filesystems without hard links. The ordinary TUI still uses JSONL.
+  append after the file was removed fails instead of recreating it. Without
+  hard links, imports use the kernel's no-replace rename and fail where that
+  is missing too. The ordinary TUI still uses JSONL.
   [Session tree](docs/session-tree.md#native-writer-lifetime)
 
 - The internal durable scheduler can mark an ordinary owner and its live

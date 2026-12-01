@@ -481,7 +481,13 @@ def import_native_session_jsonl(
 ) -> NativeSessionTree:
     source = Path(source_path).expanduser()
     try:
-        if not source.is_file():
+        # stat() keeps a permission failure apart from a missing file; newer
+        # Pythons' is_file() reports both as False.
+        try:
+            info = source.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            info = None
+        if info is None or not stat.S_ISREG(info.st_mode):
             raise NativeExportError(f"import file not found: {source}")
         raw = source.read_bytes()
         header, _ = _decode_file_entries(raw.decode("utf-8"))
