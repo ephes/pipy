@@ -480,9 +480,17 @@ settle as `orphaned/missing_task`. Reserved generation and tool descendants
 use DE16j's ordinary-owner cascade. Selecting a reserved root outside that
 authority or an undecided task with a mismatched definition version rejects
 the transaction. DE16k owns blocked-task resolution. The single-run SDK abort
-and submission handling remain deferred. DE18/DE19 must replay Pi's withdrawal
-of queued inputs and preservation of passive writes before the public
-conversation contract can be accepted.
+and submission handling remain deferred.
+
+With the private DE19a inbox, `test_abort_queued_inbox.py` replays Pi's
+queued-input cases from `harness-ownership` (lines 609, 656 and 695) through an
+owner abort and a conversation abort. Live generations make the owner's
+conversation and its owned conversation busy. As in Pi, queued writes stay
+queued, a display-only write keeps its entry and the aborted owner's own
+queue survives the owner abort. Two SQLite reopens observe the same rows.
+Pi also settles the queued inputs in scope `unanswered/aborted` and removes
+their items. Native leaves them queued. The test pins that difference, which
+DE19d removes before the public conversation contract can be accepted.
 
 To record the reference batches, use the v1.5.0 snapshot (`f9a26365`) and
 `package` from the [reference runner](durable-reference.md#reproduction).

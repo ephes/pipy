@@ -3,10 +3,11 @@
 **Status.** The owner approved DE16e implementation on 2026-11-30 after three
 independent design reviews. DE16a–n are implemented for ordinary tasks on Memory and SQLite.
 DE16j supersedes DE16e’s initial built-in refusal. DE16k’s owner-bound abort
-now joins DE16n restart cleanup, preserving the child’s reason. DE16/P10
-acceptance remains open for host SIGKILL when a descendant drops its store
-guard and continues writing after takeover, and for integrated validation.
-DE18/DE19 own the literal submission and queued-input/passive-write replays.
+now joins DE16n restart cleanup, preserving the child’s reason. A writer
+that drops its store guard and acts after takeover is now an accepted,
+Pi-equivalent limit with a pinning test. DE16/P10 acceptance still waits for
+two replays owned by later slices and for integrated validation. See the
+[acceptance checklist](#de16p10-acceptance-checklist-2026-12-01).
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
@@ -27,6 +28,49 @@ validation, independent review and evidence on the delivered revision. These pha
 individually leave P10 and the other parent criteria open.
 [Plan §§5–7](2026-10-19-durable-execution-plan.md) ·
 [Bridge D1, U14–U17 and DE16](2026-11-03-durable-release-1.5-bridge.md)
+
+## DE16/P10 acceptance checklist (2026-12-01)
+
+Each condition comes from the DE16 row and P10 in
+[plan §4/§5](2026-10-19-durable-execution-plan.md), the work orders below and
+the [host-death design](2026-11-30-durable-host-death-containment.md).
+Tests are in `tests/durable/`. "Evidence" means the named tests on main
+exercise the condition on Memory and SQLite, or on SQLite with real processes
+where the condition concerns process death.
+
+| Condition | Evidence | Missing |
+| --- | --- | --- |
+| Abort mark commits before signal and join; no run write after the mark (DE16a–c) | `test_ordinary_abort.py::test_mark_ACK_is_real_intent_without_dispatch_and_repeat_is_silent`, `test_ordinary_abort_active.py::test_B1_real_mark_COMMIT_precedes_signal_and_late_write_admission`, `::test_B2_four_positive_SIGKILL_boundaries_have_distinct_cold_authority` | — |
+| A retired waiting leaf aborts from its checkpoint (DE16d) | `test_ordinary_abort_waiting.py::test_abort_retired_waiter_while_target_is_pending` | — |
+| Owner mark in one commit, fair reservation (DE16e) | `test_owned_abort_fairness.py::test_first_free_reservation_selects_control`, `::test_new_conversation_child_and_owner_mark_share_fifo`, `::test_mixed_owner_marks_all_descendants_while_sibling_holds_slot` | — |
+| Job-start gate under D1 (DE16f, U14) | `test_ordinary_abort_active.py::test_held_mark_fences_queued_invocation_at_grant` with the existing invocation-bound transaction | Literal handle-submit replay. Native has no invocation-bound conversation handle. It needs DE31's handle admitting through DE18d's shared in-commit admission. Pi's `unanswered/aborted` settlement of the run it starts needs DE19d. |
+| Cancel one wait (DE16g) | `test_task_wait_cancellation.py::test_cancelling_one_wait_leaves_the_run_and_other_waiter`. DE18c reuses the pattern in `test_submission_wait.py`. | — |
+| Close with an admitted commit (DE16h, U17) | `test_session_batch_writer.py::test_close_drains_admitted_commit_and_joins_running_callback`, `::test_wait_selected_by_publication_survives_a_host_observer_closing` | — |
+| Live close stops the bash group and reaps the shell before lease release (DE16i) | `test_product_process.py::test_close_joins_bash_group_before_releasing_store`, `::test_bash_reopen_immediately_after_live_close` | — |
+| After host death, takeover is refused while a descendant holds the guard (DE16i) | `test_product_process.py::test_host_death_leaves_live_bash_effect_and_uncertain_receipt`, `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-hold]`, `::test_completed_bash_background_job_holds_guard_after_clean_close`, `test_guard_inspection_redaction.py::test_inspect_refuses_while_guard_is_held_with_damaged_record` | — |
+| Kill the parent with a live subprocess; claim no absence of unowned mutations; isolate the noncooperative tool or name an explicit blocker | Accepted limit, shared with Pi (below). `test_product_process.py::test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain` and `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-drop]` | — |
+| Bottom-up cascade with built-in descendants (DE16j) | `test_owned_abort_cascade.py::test_cleanup_reads_terminal_child_receipts_across_both_edges`, `::test_atomic_owner_mark_reopens_passively_then_drains_once`, `::test_failed_derived_mark_retries_from_held_owner_on_reopen`, `::test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark` | — |
+| Public task abort (DE16k) | `test_public_task_abort.py::test_public_abort_joins_finally_but_not_abort_handler`, `::test_blocked_resolution_and_passive_reopen`, `::test_running_owner_waits_for_direct_child_receipt` | — |
+| Conversation abort scope (DE16l) | `test_conversation_abort.py` (all cases) | — |
+| Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_pins_input_withdrawal`: writes, a passive entry and the owner's own queue survive both scopes and two SQLite reopens, as in Pi | Withdrawal of queued inputs (Pi settles them `unanswered/aborted`). The test pins native's `queued`. DE19d owns the change. |
+| failFast (DE16m) | `test_ordinary_waiting.py::test_fail_fast_held_failure_marks_only_the_wait_subset`, `::test_fail_fast_sequential_subsets`, `::test_fail_fast_reopens_between_failure_and_sibling_mark` | — |
+| Restart abandonment (DE16n) | `test_restart_abandonment.py::test_first_pass_only_marks_work_captured_at_open`, `::test_upgrade_down_tree_holds_missing_child_across_reopen`, `::test_reopened_abort_cutoff_precedes_missing_definition` | — |
+| Integrated validation | Per-slice focused tests, durable tier and reviews | `just test-full` and the pinned reference chain on one delivered revision, on a host that permits the process tests (coordinator). |
+
+**Accepted host-death limit.** Pi durable 1.5.0 has the same limit, without
+pipy's guard. Its SQLite storage opens the database in WAL mode with no
+exclusive owner lock (`packages/chord/src/sqlite/node.ts`), so a second
+process can open the store at any time. Its bash executor spawns the command
+`detached` and kills the process group only on abort
+(`packages/durable/src/env/node.ts`, `killProcessTree`). Host death runs no
+cleanup. An unsafe interrupted call settles as "interrupted and may have
+partially run" and is not rerun (`packages/durable/src/harness/tool.ts`).
+Native refuses takeover while any guard copy is held. Once the last copy is
+closed, the old writer can act under the new owner. The receipt stays
+interrupted and uncertain, and the tool still has one invocation. Closing the
+gap needs a new execution boundary covering every writer (the mechanism table
+in the host-death design). That is a product decision beyond Pi parity, not a
+DE16 acceptance condition.
 
 ## DE16e decision proposal
 

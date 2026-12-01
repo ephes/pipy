@@ -467,11 +467,18 @@ can delay takeover indefinitely. Right after live close, an in-group child
 may still be releasing its copy. The process tests retry only guard contention
 for up to 15 seconds.
 
-**Remaining DE16 blocker.** An old writer can act before takeover. A
-descendant that closes or unlocks its guard can also act after takeover.
-Both resumptions of an interrupted unsafe call retain the same uncertain
-receipt and a single invocation. Stronger containment requires an execution
-boundary that covers every writer. [Host-death design](specs/2026-11-30-durable-host-death-containment.md)
+**Accepted limit, shared with Pi 1.5.0.** An old writer can act before
+takeover. A descendant that closes or unlocks its guard can also act after
+takeover, while the next owner holds the store. Pi has no store guard, spawns
+bash detached and runs no cleanup on host death, so any surviving descendant
+can act. Both resumptions of an interrupted unsafe call retain the same
+uncertain receipt and a single invocation.
+`test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain`
+pins this: the shell closes its guard, the host dies, the first reopen
+succeeds and the old writer writes its marker afterwards. Stronger containment
+requires an execution boundary that covers every writer.
+[Host-death design](specs/2026-11-30-durable-host-death-containment.md) ·
+[DE16/P10 checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01)
 
 ### Reproduce the comparison
 
@@ -499,5 +506,7 @@ MemoryStorage. Native uses independent SQLite openers and records the result
 in `bash-close.json` under each close case. Its pipe gate and direct-parent
 wait establish that the grandchild lost the ability to write and the shell
 was reaped. The host-death cut records the guard refusal followed by a gated write in
-`bash-crash.json`. The detached control drops the guard and writes after takeover. Neither cut races an admitted commit. Bridge D1's
+`bash-crash.json`. The detached control drops the guard and writes after takeover.
+`bash-drop-takeover.json` records the running shell that drops its guard,
+the first-attempt takeover and the marker written under the new owner. Neither cut races an admitted commit. Bridge D1's
 single-batch scheduling stays in effect and P10 remains open.

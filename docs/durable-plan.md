@@ -27,7 +27,7 @@ still uses the synchronous loop and its JSONL tree.
 | Abort an ordinary task by ID (DE16k) | A host can join the marked run, and a running owner can wait for a direct child’s terminal cleanup receipt. Blocked leaves retain their actual orphan reason across reopen. [Public task abort](durable-task-runtime.md#public-task-abort-and-owned-child-access-de16k) |
 | Abandon flagged tasks on restart (DE16n) | The first enabled pass marks flagged work captured at open. A missing, too-old or unmigratable definition holds cleanup, as in Pi, until a usable definition or a stronger request; an owner waiting on it waits too. [Restart and reopen evidence](durable-task-runtime.md#abandoning-flagged-work-on-restart-de16n) |
 | Cancel one wait or close during a commit (DE16g/h) | A task-terminal or foreground-idle waiter can cancel independently. At close, a receipt selected before the seal still reaches its waiter. Pending waits fail, an admitted commit publishes once, and close joins the active callback before releasing storage. [Wait cancellation](durable-task-runtime.md#cancelling-one-wait-de16g) · [Close ordering](durable-task-runtime.md#closing-with-an-admitted-commit-de16h) |
-| Close a running POSIX bash tool (DE16i) | Live close stops the group and reaps the shell. After host death or clean close, SQLite refuses takeover while a descendant holds the inherited guard, including a detached background job. **DE16 remains open** for writers that drop the guard and continue after takeover. [Diagnostics and process evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i) |
+| Close a running POSIX bash tool (DE16i) | Live close stops the group and reaps the shell. After host death or clean close, SQLite refuses takeover while a descendant holds the inherited guard, including a detached background job. A writer that drops the guard can act after takeover, as in Pi; its call stays interrupted and uncertain. [Diagnostics and process evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i) |
 | Schedule durable sleeps (DE17) | The scheduler reserves due checkpoints, preserves deadlines across reopen and reports host wake changes after adoption. Generation charges an interrupted request or poll once, preserves its partial, and retries on a stored deadline. A deferred poll retains its original handle. [Clock, wake and backoff](durable-sleep-retry.md) |
 | Share behaviour with the ordinary loop | S1–S4 compare omitted output and signed tool text. S5 extracts the ordinary loop's turn kernel. S6 projects committed facts into events and refuses ambiguous retry attribution. Product consumption awaits a durable run link. [Integration design](durable-loop-integration-design.md) · [Reporting and projection evidence index](specs/2026-10-19-durable-execution-evidence.md#reporting-and-projection-evidence-index-2026-11-30) |
 
@@ -78,11 +78,13 @@ until a migration or verifier establishes what happened.
 ## Next work packages
 
 1. **DE16a–n are implemented for the ordinary scheduler. DE16/P10 acceptance
-   remains open.** After host SIGKILL, a surviving writer that dropped its guard
-   can still act after SQLite takeover. The literal invocation-bound submission
-   and queued-input/passive-write replays await DE18/DE19. Run the integrated
-   gates on a host that permits the process tests.
-   [Slice acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#work-orders) ·
+   remains open.** A writer that drops its guard and acts after host SIGKILL
+   and takeover is an accepted limit shared with Pi 1.5.0 and pinned by a
+   test. Queued and passive writes survive abort as in Pi. Two replays remain:
+   queued-input withdrawal on abort (DE19d) and the literal invocation-bound
+   handle submit (DE31 handle over DE18d admission, settlement by DE19d).
+   Run the integrated gates on a host that permits the process tests.
+   [Acceptance checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) ·
    [Host-death evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 2. **Accept DE17 with DE16.** DE17 is on main. Scheduler timers, sleeping
    reservations, host wake and provider recovery run on the DE16k–n

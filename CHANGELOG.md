@@ -8,6 +8,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Pin two DE16/P10 durable limits with tests. A bash writer that closes its
+  store guard can still act after host death and takeover; its call stays
+  interrupted and uncertain with one invocation, as in Pi 1.5.0. Aborting an
+  owner or conversation keeps queued and passive writes, as in Pi. Queued
+  inputs stay queued until DE19d withdraws them. The DE16 remainder spec
+  lists every acceptance condition with its evidence.
+
 - Ordinary durable tasks can wait on a subset of their own children with
   `failFast`. A held or terminal failure requests cancellation of the other
   live members. The parent resumes at its saved checkpoint and can read the

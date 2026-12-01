@@ -263,9 +263,11 @@ import errno, json, os, select, sys
 mode, shell = sys.argv[1], int(sys.argv[2])
 if mode == 'wait':
     assert shell == os.getppid()
+if mode == 'exec-drop':
+    assert shell == os.getpid()  # The shell exec'd this writer.
 if mode.startswith('detached'):
     os.setsid()
-if mode in ('detached-drop', 'background'):
+if mode in ('detached-drop', 'exec-drop', 'background'):
     records = os.stat('product.sqlite.lock')
     guard = os.stat('product.sqlite-wal-shm')
     matches = []
@@ -279,7 +281,7 @@ if mode in ('detached-drop', 'background'):
         if os.path.samestat(guard, info):
             matches.append(fd)
     assert len(matches) == 1
-    if mode == 'detached-drop':
+    if mode in ('detached-drop', 'exec-drop'):
         os.close(matches[0])
     else:
         try:
@@ -315,7 +317,11 @@ class _BashWire(Wire):
         if self.tool_calls:
             command = shlex.join([sys.executable, "-I", "-c", _EFFECT_CHILD, self.mode])
             command += ' "$$"'
-            command += " & wait" if self.mode == "wait" else " >/dev/null 2>&1 &"
+            if self.mode == "exec-drop":
+                # The call's own shell becomes the writer and stays running.
+                command = "exec " + command
+            else:
+                command += " & wait" if self.mode == "wait" else " >/dev/null 2>&1 &"
             function = response.body["choices"][0]["message"]["tool_calls"][0][
                 "function"
             ]
@@ -628,6 +634,81 @@ def test_detached_bash_writer_after_shell_exit_and_host_death(tmp_path, mode):
         assert _pipe_read(ready) == b""
         assert (tmp_path / "marker").read_bytes() == b"x"
         asyncio.run(_reopen_then_close(tmp_path))
+
+
+def test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain(
+    tmp_path,
+):
+    """Pin the accepted DE16/P10 limit, which Pi 1.5.0 shares.
+
+    The running call's shell closes its guard copy and keeps running after host
+    SIGKILL. Nothing refuses takeover. The new owner settles the call as
+    interrupted and uncertain, then the old writer still acts while that owner
+    holds the store. The writer's effect never becomes a second invocation.
+    Pi has no store guard at all (see durable-tools.md, DE16i).
+    """
+    with _effect_pipes(tmp_path) as (ready, effect):
+        with Child(_BASH_HOST, str(tmp_path), "exec-drop", home=tmp_path) as host:
+            writer, shell, group = json.loads(_pipe_read(ready))
+            assert writer == shell == group and group != host.group
+            launch = host.expect("launch", timeout=15)
+            assert launch["shell_pid"] == launch["pgid"] == shell
+            host.kill_child_only()
+            assert host.wait() == -signal.SIGKILL
+        # The writer is still alive: no EOF on its ready pipe, no marker.
+        assert not select.select([ready], [], [], 0)[0]
+        assert not (tmp_path / "marker").exists()
+
+        async def takeover():
+            # First attempt, no guard retry: a dropped guard cannot refuse.
+            async with await _bash_product(tmp_path, reopen=True) as product:
+                result = await product.resume()
+                messages = [row.decode() for row in result.completed.messages]
+                assert result.status == "terminal"
+                assert len(messages) == 4 and messages[2].is_error
+                assert INTERRUPTED_TEXT in messages[2].content.value
+                settled = _one_bash_receipt(tmp_path)
+                owned = await asyncio.to_thread(
+                    independent_opener,
+                    tmp_path / "product.sqlite",
+                    tmp_path,
+                    "drop-owner-held",
+                    "refused",
+                )
+                assert "store_guard_held" not in json.dumps(owned)
+                # The old writer acts after takeover, under the new owner.
+                assert effect.write(b"x") == 1
+                assert await asyncio.to_thread(_pipe_read, ready) == b""
+                assert (tmp_path / "marker").read_bytes() == b"x"
+                assert _one_bash_receipt(tmp_path) == settled
+                return result.completed.messages, settled
+
+        first, saved = asyncio.run(takeover())
+
+    async def again():
+        async with await _bash_product(tmp_path, reopen=True) as product:
+            return (await product.resume()).completed.messages
+
+    assert asyncio.run(again()) == first
+    assert _one_bash_receipt(tmp_path) == saved
+    receipt(saved)
+    assert saved["nativeToolOutput"]["ending"] == "interrupted"
+    assert (
+        (tmp_path / "starts").read_bytes() == (tmp_path / "marker").read_bytes() == b"x"
+    )
+    (tmp_path / "bash-drop-takeover.json").write_text(
+        json.dumps(
+            {
+                "launch": launch,
+                "writer": writer,
+                "takeover": "first-attempt",
+                "marker_after_takeover": True,
+                "starts": (tmp_path / "starts").read_text(),
+                "recovery": saved["nativeToolOutput"]["recovery"],
+            },
+            indent=2,
+        )
+    )
 
 
 async def _reopen_then_close(root):

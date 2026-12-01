@@ -3,10 +3,10 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "8141c6b769a90a48df3a87ebf5c6e639105fd7b5acaf3c78ee35dec577a9a386"
+    "tools": "20a6ce13e7654bdff652b08bd9b48e689f8b7f2709522b60bebd475b5c122723"
   },
   "closure": {
-    "CHANGELOG.md": "c7510503000aa4a547a42599cb820cea0fcedf3b05b8d7688fbb31f308a6e1a3",
+    "CHANGELOG.md": "d7ca92483e7cc4af6172c1acd1924cb80d03ea20d71706f47e22ca6e5596146a",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -16,8 +16,8 @@
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "fb6f8cfd0bba1c17a0a6ac41d84ad56d2a38a41f9bbce7876b159806191e86fd",
-    "docs/durable-task-runtime.md": "5d8d0554fd0306d93d3765d00d74c307e93c8fc380051d2ab830ab390bfbc71b",
-    "docs/durable-tools.md": "2f3676e5a7e14cf0acaddb018cf02d5e07c2f6b8f0467b9d992b232affdd29bd",
+    "docs/durable-task-runtime.md": "5f78c06294ef488b72524aafce9308373d28de3f2c41ec89b4de0a1b58d0bfb0",
+    "docs/durable-tools.md": "6d404be0ce82bdb45c34d66b43e43f849c788f2ea57d68c8b3b9c75be587436b",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "678b536319cb0f412d182f6d673f79fba0e74a9842ab6eff06ff8f56c158d2a7",

@@ -74,11 +74,21 @@ returned busy with the FD held and acquired the lock with it dropped. In both
 runs the orphan then wrote its gated marker. This was a kernel probe.
 Product-level acceptance on both platforms belongs to the proposed slice.
 
-**Remaining DE16 blocker.** Detection postpones takeover. The old process can
+**Accepted limit (2026-12-01).** Pi durable 1.5.0 has no store guard and the
+same limit, so DE16/P10 accepts it as documented behaviour.
+`tests/durable/test_product_process.py::test_guard_dropping_writer_acts_after_takeover_and_receipt_stays_uncertain`
+pins it: the running call's shell closes its guard and survives host SIGKILL.
+The first writable reopen succeeds. The new owner settles the call as
+interrupted and uncertain, and the old writer still acts while that owner holds
+the store. Two resumes keep one start and the same receipt.
+[Pi comparison](2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01)
+
+**What the guard does not establish.** Detection postpones takeover. The old process can
 still write between host death and the next owner, and a free guard proves only
 that the lock is free. Uninstrumented launches, ordinary helpers that close
 extra FDs, and same-user commands that unlock or replace the guard can all
 outlive takeover. Keep unrestricted bash effects uncertain and ineligible for
 automatic replay. A general claim about absence of unowned mutations requires
 enforced isolation of the effect destination or a stronger execution boundary
-covering every writer.
+covering every writer. That goes beyond Pi parity and needs its own owner
+decision; the mechanism table above lists the options.
