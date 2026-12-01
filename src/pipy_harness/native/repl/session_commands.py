@@ -44,6 +44,7 @@ from pipy_harness.native.session_tree_commands import (
     TreeCommandOutcome,
     apply_tree_selection,
     delete_native_session,
+    displayed_session_rows,
     entry_preview,
     handle_tree_command,
     list_all_native_sessions,
@@ -79,7 +80,7 @@ def run_interactive_session_picker(
     project_sessions = list_native_sessions(session_dir)
     all_sessions = list_all_native_sessions(sessions_root)
 
-    shown = {row.path: row for row in (*all_sessions, *project_sessions)}
+    shown = displayed_session_rows(project_sessions, all_sessions)
 
     def on_rename(path: Path, name: str) -> None:
         # Renaming the currently active session must update the live tree so
@@ -88,10 +89,14 @@ def run_interactive_session_picker(
         if session_tree.path is not None and path == session_tree.path:
             session_tree.append_session_info(name)
         else:
-            rename_native_session(path, name, expected_id=shown[path].session_id)
+            rename_native_session(path, name, expected_id=shown(path).session_id)
 
     def on_delete(path: Path) -> tuple[bool, str]:
-        return delete_native_session(path, expected_id=shown[path].session_id)
+        try:
+            expected_id = shown(path).session_id
+        except ValueError as exc:
+            return False, str(exc)
+        return delete_native_session(path, expected_id=expected_id)
 
     picked = terminal_ui.components.modals.run_session_picker(
         project_sessions=project_sessions,
@@ -100,7 +105,7 @@ def run_interactive_session_picker(
         on_rename=on_rename,
         on_delete=on_delete,
     )
-    return shown[picked] if picked is not None else None
+    return shown(picked) if picked is not None else None
 
 
 def run_interactive_tree_selector(
@@ -447,10 +452,14 @@ class SessionCommandEffects:
         terminal_ui = self.terminal_ui
         if terminal_ui is None:
             raise AssertionError("interactive session picker requires a terminal UI")
-        picked_session = run_interactive_session_picker(
-            session_tree=self.ctl.session_tree,
-            terminal_ui=terminal_ui,
-        )
+        try:
+            picked_session = run_interactive_session_picker(
+                session_tree=self.ctl.session_tree,
+                terminal_ui=terminal_ui,
+            )
+        except ValueError as exc:
+            self.diag(f"pipy: {sanitize_label_text(str(exc))}.")
+            return
         if picked_session is None:
             self.diag("pipy: /resume cancelled.")
         else:

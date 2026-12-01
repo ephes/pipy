@@ -98,11 +98,14 @@ def _isolated_chrome_theme(_isolated_home_dir):  # type: ignore[no-untyped-def]
 
 
 @pytest.fixture(autouse=True)
-def _isolated_native_writer_locks(tmp_path_factory, monkeypatch):  # type: ignore[no-untyped-def]
+def _isolated_native_writer_locks(tmp_path_factory):  # type: ignore[no-untyped-def]
     """Keep DE41 writer lock files out of the developer's real state dir.
 
     Subprocess probes inherit the variable, so they still meet the same fence.
+    A private ``MonkeyPatch`` keeps it set when a test undoes its own patches.
     """
 
     root = tmp_path_factory.getbasetemp() / "native-writer-locks"
-    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(root))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(root))
+        yield

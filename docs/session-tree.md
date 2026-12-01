@@ -1302,8 +1302,9 @@ those overrides still meet the same lease, and temporary-directory cleaners
 never touch the files. Lock names are hashes and contain no transcript. Do not
 delete these files while pipy runs. A claim checks that the name still
 denotes the inode it locked and retries otherwise. `PIPY_NATIVE_WRITER_LOCK_DIR`
-replaces the directory for tests and sandboxes; every pipy process of the user
-must then see the same value. If the directory cannot be created or opened,
+replaces the directory for tests, sandboxes and accounts without a home entry
+(pipy does not fall back to `HOME`); every pipy process of the user must then
+see the same value. If the directory cannot be created or opened,
 is a symlink, belongs to another user or does not support `flock`, creating or
 opening a persistent session fails with "native writer lock directory … is
 unavailable" instead of a read error.
@@ -1328,8 +1329,10 @@ The synchronous SDK borrows a tree explicitly supplied to
 `create_product_session`; the caller owns its writer lifetime. Short catalog
 directory locks order appends and creates against replacement and deletion.
 The import command publishes a completed copy under a unique name with a hard
-link. Where the filesystem refuses hard links, it reserves the name with an
-empty file and renames the completed copy over it; a failure is reported as
-an import error. Legacy binaries that predate the fence must be excluded
+link, holding the catalog directory exclusively. Where the filesystem refuses
+hard links, it renames the completed copy to a name that is still free under
+that claim, so no empty or partial file is ever listed. Publication and
+source-read failures are reported as import errors. The session pickers refuse
+a path whose project and all-project listings show different IDs. Legacy binaries that predate the fence must be excluded
 before a future migration.
 [DE41 preparation and remaining activation work](specs/2026-12-01-durable-tui-path.md#preparation-delivered-for-orders-2-and-6)

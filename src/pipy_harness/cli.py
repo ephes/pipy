@@ -2383,6 +2383,7 @@ def _run_startup_resume_picker(args: Any) -> Path | None:
         native_sessions_root,
     )
     from pipy_harness.native.session_tree_commands import (
+        displayed_session_rows,
         list_all_native_sessions,
         list_native_sessions,
     )
@@ -2403,11 +2404,9 @@ def _run_startup_resume_picker(args: Any) -> Path | None:
         # The interactive picker ran and the user cancelled it; abort cleanly
         # (exit 0) instead of falling through to continue-most-recent.
         raise StartupSessionAborted("")
-    args.picked_native_session_id = next(
-        row.session_id
-        for row in (*project_sessions, *all_sessions)
-        if row.path == picked
-    )
+    args.picked_native_session_id = displayed_session_rows(
+        project_sessions, all_sessions
+    )(picked).session_id
     return picked
 
 

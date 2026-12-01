@@ -481,8 +481,11 @@ def import_native_session_jsonl(
     source = Path(source_path).expanduser()
     if not source.is_file():
         raise NativeExportError(f"import file not found: {source}")
-    raw = source.read_bytes()
-    header, _ = _decode_file_entries(raw.decode("utf-8"))
+    try:
+        raw = source.read_bytes()
+        header, _ = _decode_file_entries(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        raise NativeExportError(f"cannot read import file: {source}") from exc
     if header is None:
         raise NativeExportError(f"not a valid native session file: {source}")
     cwd = Path(header.cwd).expanduser()
@@ -530,7 +533,10 @@ def _copy_import(
         try:
             # Bind the already-open inode to its final name. No partial import
             # can be selected, even by a caller opening the exact destination.
-            with claim_directory(path.parent):
+            # Pipy creates, imports and replaces catalog names only under this
+            # exclusive directory claim, so the rename fallback's free-name
+            # check cannot race another pipy publication.
+            with claim_directory(path.parent, exclusive=True):
                 tree.path = _publish_import(complete, path)
         except BaseException:
             tree.close_writer()
@@ -581,7 +587,7 @@ def _publish_import(complete: Path, path: Path) -> Path:
                 except OSError:
                     # Some mounts (FUSE, SMB, exFAT) refuse hard links.
                     linkable = False
-            _rename_into_reservation(complete, candidate)
+            _rename_into_free_name(complete, candidate)
             return candidate
         except FileExistsError:
             continue
@@ -593,16 +599,14 @@ def _publish_import(complete: Path, path: Path) -> Path:
     raise NativeExportError(f"could not choose a unique import path for {path}")
 
 
-def _rename_into_reservation(complete: Path, candidate: Path) -> None:
-    # The empty reservation has no session header, so no picker or loader can
-    # select it before the complete file atomically takes its place. Pipy
-    # deletions hold the directory exclusively and cannot remove it meanwhile.
-    os.close(os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-    try:
-        os.rename(complete, candidate)
-    except BaseException:
-        candidate.unlink(missing_ok=True)
-        raise
+def _rename_into_free_name(complete: Path, candidate: Path) -> None:
+    # Without hard links there is no portable no-replace publication. The
+    # caller holds the exclusive directory claim, so no pipy process can create
+    # the name between this check and the rename, and no empty placeholder is
+    # ever visible to pickers or --continue.
+    if os.path.lexists(candidate):
+        raise FileExistsError(candidate)
+    os.rename(complete, candidate)
 
 
 def resolve_github_token(

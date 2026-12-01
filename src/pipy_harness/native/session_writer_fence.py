@@ -39,8 +39,9 @@ def writer_lock_root() -> Path:
     The account home comes from the password database, so processes with a
     different ``HOME``, ``TMPDIR`` or ``XDG_STATE_HOME`` still meet the same
     fence, and age-based temporary-directory cleaners never see the files.
-    ``PIPY_NATIVE_WRITER_LOCK_DIR`` replaces it for tests and sandboxes; every
-    pipy process of the user must then see the same value.
+    ``PIPY_NATIVE_WRITER_LOCK_DIR`` replaces it for tests, sandboxes and users
+    without an account home; every pipy process of the user must then see the
+    same value.
     """
 
     override = os.environ.get(LOCK_DIR_ENV)
@@ -50,11 +51,11 @@ def writer_lock_root() -> Path:
         home = pwd.getpwuid(os.getuid()).pw_dir
     except KeyError:
         home = ""
-    home = home or os.environ.get("HOME", "")
     if not home:
+        # HOME is per process; falling back to it could split the lease.
         raise WriterFenceUnavailable(
-            "native writer lock directory is unavailable: no home directory; "
-            f"set {LOCK_DIR_ENV}"
+            "native writer lock directory is unavailable: this user has no "
+            f"account home; set {LOCK_DIR_ENV} for every pipy process"
         )
     return Path(home) / ".local" / "state" / "pipy" / "native-writer-locks"
 
@@ -150,8 +151,8 @@ def _lock_named_file(
 
 @contextmanager
 def claim_directory(directory: Path, *, exclusive: bool = False) -> Iterator[None]:
-    # The directory inode is common to all path spellings. Multiple exclusive-
-    # create imports may reserve different names at the same time.
+    # The directory inode is common to all path spellings. Shared holders
+    # append; creating, importing, replacing or deleting a name is exclusive.
     fd = os.open(directory, os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)

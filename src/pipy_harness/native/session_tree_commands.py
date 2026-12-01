@@ -9,7 +9,7 @@ so captured-stream and live-TTY paths share identical behavior.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -599,6 +599,33 @@ class SessionListEntry:
     message_count: int
     cwd: str = ""
     mtime: float = 0.0
+
+
+def displayed_session_rows(
+    *listings: Iterable[SessionListEntry],
+) -> Callable[[Path], SessionListEntry]:
+    """Return a lookup from a picker path to the one row it displayed.
+
+    The project and all-project listings are separate scans. When they show
+    different IDs for the same path, the file was replaced in between and the
+    lookup refuses that path instead of guessing which session was meant.
+    """
+
+    rows: dict[Path, SessionListEntry] = {}
+    conflicting: set[Path] = set()
+    for listing in listings:
+        for row in listing:
+            seen = rows.setdefault(row.path, row)
+            if seen.session_id != row.session_id:
+                conflicting.add(row.path)
+
+    def lookup(path: Path) -> SessionListEntry:
+        row = rows.get(path)
+        if row is None or path in conflicting:
+            raise ValueError("selected native session was replaced")
+        return row
+
+    return lookup
 
 
 @dataclass(frozen=True, slots=True)

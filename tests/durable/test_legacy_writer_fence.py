@@ -420,8 +420,18 @@ def test_import_falls_back_when_hard_links_are_unsupported(
     def no_link(*_args: object, **_kwargs: object) -> None:
         raise OSError(errno.EPERM, "hard links not supported")
 
+    real_rename = os.rename
+    visible: list[list[str]] = []
+
+    def observed_rename(src: object, dst: object) -> None:
+        visible.append(sorted(p.name for p in imports.glob("*.jsonl")))
+        real_rename(src, dst)  # type: ignore[arg-type]
+
     monkeypatch.setattr(os, "link", no_link)
+    monkeypatch.setattr(os, "rename", observed_rename)
     imported = import_native_session_jsonl(tree.path, session_dir=imports)
+    # No empty placeholder is visible to a picker or --continue meanwhile.
+    assert visible == [[tree.path.name]]
     assert imported.path is not None
     assert imported.path.name == f"{tree.path.stem}-1{tree.path.suffix}"
     assert imported.path.read_bytes() == tree.path.read_bytes()
@@ -570,3 +580,59 @@ def test_claim_retries_when_the_lock_file_is_unlinked_before_locking(
         assert os.path.samestat(os.fstat(handle.fileno()), (root / name).stat())
         monkeypatch.setattr(fcntl, "flock", real_flock)
         assert _probe("raced") == 42
+
+
+def test_missing_account_home_requires_an_explicit_lock_dir(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pwd
+
+    from pipy_harness.native.session_writer_fence import (
+        WriterFenceUnavailable,
+        writer_lock_root,
+    )
+
+    def no_entry(_uid: int) -> object:
+        raise KeyError("no passwd entry")
+
+    monkeypatch.delenv("PIPY_NATIVE_WRITER_LOCK_DIR")
+    monkeypatch.setenv("HOME", "/somewhere/per-process")
+    monkeypatch.setattr(pwd, "getpwuid", no_entry)
+    with pytest.raises(WriterFenceUnavailable, match="PIPY_NATIVE_WRITER_LOCK_DIR"):
+        writer_lock_root()
+
+
+def test_picker_refuses_a_path_whose_listings_disagree(tmp_path: Path) -> None:
+    from pipy_harness.native.session_tree_commands import (
+        SessionListEntry,
+        displayed_session_rows,
+    )
+
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert tree.path is not None
+    tree.close_writer()
+    project = [SessionListEntry(tree.path, tree.session_id, None, 0)]
+    everywhere = [SessionListEntry(tree.path, "replacement-id", None, 0)]
+    shown = displayed_session_rows(project, everywhere)
+    with pytest.raises(ValueError, match="replaced"):
+        shown(tree.path)
+    agreed = displayed_session_rows(project, project)
+    assert agreed(tree.path).session_id == tree.session_id
+    with pytest.raises(ValueError, match="replaced"):
+        agreed(tmp_path / "never-listed.jsonl")
+
+
+def test_unreadable_import_source_is_an_export_error(tmp_path: Path) -> None:
+    from pipy_harness.native.export_distribution import NativeExportError
+
+    source = tmp_path / "binary.jsonl"
+    source.write_bytes(b"\xff\xfe not utf-8\n")
+    with pytest.raises(NativeExportError, match="cannot read import file"):
+        import_native_session_jsonl(source, session_dir=tmp_path / "imports")
+    source.write_text("{}\n")
+    source.chmod(0)
+    try:
+        with pytest.raises(NativeExportError, match="cannot read import file"):
+            import_native_session_jsonl(source, session_dir=tmp_path / "imports")
+    finally:
+        source.chmod(0o600)
