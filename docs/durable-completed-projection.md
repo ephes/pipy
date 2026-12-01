@@ -56,6 +56,12 @@ request-history retention remains DE27/28 debt.
 
 ## Private API
 
+Each `CompletedMessage` covers one entry with exactly one model message. Since
+DE19b, placed application entries (a kind outside `pi.`) appear too, with
+`application=True`; an application entry without model messages projects
+nothing. The snapshot is the whole transcript, including entries before a
+reset's head, not the active model context.
+
 `await observe_completed(session, conversation_id)` returns a `CompletedWatch`.
 The calling loop owns its `snapshot`, `start(listener)`, `drain()` and
 `wait_closed()` operations. `stop()` can seal admission from another thread.
@@ -281,9 +287,13 @@ projected into a run it may not belong to; so is an assistant of a generation
 created before its run's input. A refusal raises before anything is emitted
 and blocks the whole conversation's projection, earlier completed runs
 included; even a cancelled run 1 followed by a second message triggers it.
-Multi-input conversations are not reachable through the product yet
-(`DurableProductSession` admits one input): DE18/DE19's run records must
-replace this refusal before multi-input product wiring (DE42/DE43). The run's usage is the loop's: the raw provider samples of the
+DE19b inbox boundaries can place several inputs: the projection also refuses
+a snapshot with an application message (`CompletedMessage.application`), a
+user message a generation placed (a steer or boundary input, `by_task_id`
+set), two adjacent user messages (one run holding several inputs), and a
+generation that completed with a tool-calling assistant (a run a queued reset
+ended unanswered). DE19c's run records must replace these refusals before
+multi-input product wiring (DE42/DE43). The run's usage is the loop's: the raw provider samples of the
 committed provider outcomes, and the cost each assistant was priced at. An
 operator retry's new generation in a run whose generation ended, with or
 without an assistant and whichever of the two committed one, is refused with

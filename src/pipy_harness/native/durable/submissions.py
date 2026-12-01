@@ -13,7 +13,7 @@ from .documents import Doc, DocFamily, define_doc, define_doc_family
 from .generation_transport import owned_call
 from .records import OMITTED, EntryRecord, SubmissionId, SubmissionRecord
 from .session_core import AsyncTx, CommitPublication, Session, SyncTx
-from .storage import Storage, StorageWrite
+from .storage import Storage, StorageWrite, TaskQuery
 
 Tree = dict[str, Any]
 RUN: DocFamily[object, Tree] = define_doc_family(
@@ -273,6 +273,19 @@ async def idle_boundary(tx: AsyncTx, cid: int, modes: tuple[str, str]) -> bool:
     run = await tx.doc(RUN, conversation_id=cid, key=str(latest), seed=None)
     if run["active"] is not False:
         return False
+    # Only an idle store: any live task, foreign ones included, leaves the
+    # items queued for the resume's own ownership preflight to refuse.
+    cursor = None
+    while True:
+        page = await tx.scan_tasks(TaskQuery({}), 64, cursor)
+        if any(
+            cast(Tree, row.to_tree())["state"]["status"] != "terminal"
+            for row in page.items
+        ):
+            return False
+        cursor = page.next
+        if cursor is None:
+            break
     prepared = await prepare_boundary(tx, cid, queue_modes(modes))
     placed = await apply_boundary(tx, prepared, "final")
     if placed.users:

@@ -996,3 +996,45 @@ def test_deep_application_input_data_and_idle_multi_input_projection(tmp_path):
             _facts(result.completed)
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+@pytest.mark.usefixtures("stores")
+def test_deferred_boundary_waits_while_any_task_is_live(tmp_path):
+    from generation_support import seed
+
+    from pipy_harness.native.durable.submissions import idle_boundary
+
+    async def exercise():
+        wire = Script()
+        async with await create(tmp_path / "session.sqlite", wire) as p:
+            await p.submit("first")
+            await p.resume()
+            (queued,) = await inject(p, {"mode": "followUp", "content": "a"})
+            # A foreign live task in another conversation keeps the store busy.
+            await asyncio.to_thread(
+                p._session.commit,
+                lambda tx: tx.create_task(
+                    api.GENERATION_ADMISSION,
+                    encode_canonical(seed(tmp_path)),
+                    ownership={"kind": "conversation"},
+                    conversation_id=tx.create_conversation({"kind": "ownerless"}).id,
+                ),
+            )
+
+            def raw():
+                storage = p._session._owner.storage
+                cid = p._conversation_id
+                saved = peek_document(storage, inbox.INBOX, cid)
+                return saved["value"]["items"], tasks(storage), entries(storage, cid)
+
+            before = await asyncio.to_thread(p._session.read_on_line, raw)
+            started = await p._session.acommit(
+                lambda tx: idle_boundary(
+                    tx, p._conversation_id, inbox.DEFAULT_QUEUE_MODES
+                )
+            )
+            assert started is False
+            assert await asyncio.to_thread(p._session.read_on_line, raw) == before
+            assert [i["id"] for i in before[0]] == [queued]
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

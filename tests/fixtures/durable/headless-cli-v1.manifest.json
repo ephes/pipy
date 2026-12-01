@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "7c28e939ab320ca54c7d150de1221243dd02ec98245daab9725d2fa0f4f4fd71"
+    "product": "12dcbf4a9f2fad7622a0a78905269f856c3d6e4bd9957c269799490fd39331fb"
   },
   "closure": {
     "CHANGELOG.md": "2c269a5df7c8f1c182dbc071ec5c48dc9b5444b589b24ca18ce5405837e89019",
@@ -11,7 +11,7 @@
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
-    "docs/durable-completed-projection.md": "f2283d630cc368c7cf045b98f34c639eaa2ff197b6517fb7a7d8720ab0ffc45c",
+    "docs/durable-completed-projection.md": "e236cea3cf463a77a354c09b846580396f6e3091987047941be1e83aee28298f",
     "docs/durable-generation.md": "f6a0c397bfa64650d675c19ade06278faf124073e5444f1843cec912a873aff9",
     "docs/durable-headless.md": "219e73dd21d5be1853645e8a0b7fb5c39bce6c42a2fbb44d2fd6e25d62a8cd5c",
     "docs/durable-inspection.md": "97393f120fc7830742d0274813fdc17062e1c95ff330140c0c0c244960852864",
@@ -666,7 +666,7 @@
     "tests/durable/test_restart_limit_sqlite.py": "d0a446334b00f68699e054a572064f3f305bd45a0860e71976a239b02de99618",
     "src/pipy_harness/native/durable/generation_backoff.py": "decb96858b95a59ec34120f8d4c4233b50f920dd078e35ec4ccb5af641de9323",
     "src/pipy_harness/native/durable/bash_guard.py": "0e53255a635421bca601c3f6d289bdcb74786c4d185c0c804aa14f4e9a9433aa",
-    "src/pipy_harness/native/durable/submissions.py": "221c48776e49459dee6741fbbd3dff75a4985f63895fa0683a9b9bdadd39a3f3",
+    "src/pipy_harness/native/durable/submissions.py": "a8575edd09e8beeafd031aa3614b98cf73ac933d53e6ddb684ec79073f166111",
     "src/pipy_harness/native/durable/inbox.py": "9591f2447c10068bc1884edae9427efe555e5b34ae475f65adcc4891c6785d98",
     "src/pipy_harness/native/durable/scheduler_timers.py": "dc4bc4ddc26b89f20b8777f707e09323aa9ec9c9e9eed5c9ef8a4ef5a8abca26",
     "src/pipy_harness/native/durable/scheduler_wake.py": "928b372984a41609d7b4518f0e0a0d948f024063cf157830c49da1b885f91d21"
