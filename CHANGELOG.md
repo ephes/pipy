@@ -24,6 +24,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   leading system baseline follow Pi 1.5.0. A cutoff read equals the context
   of a fork at that entry. [Context](docs/durable-context.md)
 
+- Durable generation can plan the `pi.system` entries that keep named system
+  sections and tools in order (DE20b): minimal patches, order rewrites, and a
+  complete baseline after a head marker, as in Pi 1.5.0.
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with

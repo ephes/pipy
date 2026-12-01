@@ -53,6 +53,37 @@ entry starts with. The derivation follows Pi 1.5.0 `harness/context.ts`
 The view has the head marker, the active entries, each entry's contribution
 and the ordered messages, system messages included.
 
+## Named system sections and tools (DE20b)
+
+Generation keeps the model's system prompt and tool set in `pi.system`
+entries. Replaying their system messages in order gives the sections and
+tools in effect: a section value is set in place, `None` deletes it and a
+re-addition appends it; tool removals and additions follow
+`getCurrentTools`. `prompt.py` follows Pi 1.5.0 `harness/prompt.ts`.
+
+`render_sections(sections, shown, report, cancelled)` renders the desired
+sections in order. A section returning `None` is omitted. Tagged text (the
+default) is wrapped as `<key>\n…\n</key>`. A section that raises keeps its
+shown text, if any, and is reported; after cancellation the error propagates.
+
+`plan_system_entries(view, desired, tools)` returns the `pi.system` drafts to
+append so that replay yields exactly `desired` and `tools`, in values and
+order:
+
+- After a head marker with no later `pi.system` entry in context: one
+  complete baseline with every section and tool, which omits every retained
+  earlier `pi.system` entry. It is written even when replay already matches.
+- Otherwise, when the minimal section patch would leave a different order:
+  one entry removing every shown section, then one re-adding every desired
+  section in order.
+- Otherwise the minimal patch of changed values and removals, or nothing.
+
+A changed tool declaration is removed and re-added. When replay would not
+give the desired tool order, every offered tool is removed and every desired
+tool re-added in order. Tool changes ride on the last planned entry or on an
+entry of their own. Duplicate tool names refuse. Native system messages have
+no timestamp; Pi's planned entries carry the caller's.
+
 ## Refusals
 
 The native store keeps model messages as canonical trees. A message that does

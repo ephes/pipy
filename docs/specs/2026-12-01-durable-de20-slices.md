@@ -12,7 +12,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE20a | `context.py`: bounds at a cutoff, active entries under the newest head marker, newest edit per target, excluded stop reasons, tool results in call order with missing-result synthesis, the leading baseline. Pure derivation plus a Storage read. | Implemented |
-| DE20b | Named system sections and tool deltas: replay, minimal patches, order rewrites and the post-head baseline (Pi `prompt.ts` `planSystemEntries`). | Planned |
+| DE20b | `prompt.py`: named system sections and tool deltas: replay, section rendering, minimal patches, order rewrites and the post-head baseline (Pi `prompt.ts`). | Implemented |
 | DE20c | Generation prepares its request from the derived context at its cutoff. System messages become request anchors. Malformed correlations fail before the provider. | Planned |
 | DE20d | Raw-history entry reads for tasks, stable across compaction (U48). | Planned |
 
@@ -34,6 +34,18 @@ reopen. The range and message refusals run on the pure derivation. A held
 head lookup shows that a concurrent commit waits for a line read. The native
 derivation over the pinned `context-heads-v1` history reproduces Pi's
 recorded views.
+
+## DE20b acceptance
+
+`tests/durable/test_context_prompt.py` ports the `harness-prompt` cases. Each
+plan is appended through a Session and read back through the derived
+context, whose replay must equal the desired sections and tools in order,
+over Memory, SQLite and reopen: in-place replay, minimal patches and
+removals, order-only rewrites and re-additions, the rebaseline after a head
+that omits deltas on both sides of it, the complete baseline when replay
+already matches, tool additions, removals, replacements and order rewrites,
+tool changes on the last section entry, and section rendering with tags,
+omissions, failures and cancellation.
 
 Pi's incremental range cache (`readContextFrom`, `advanceRange`, retention of
 kept ranges) has no native counterpart. It changes cost, not the view.

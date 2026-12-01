@@ -1,0 +1,351 @@
+"""DE20b: named system sections and tool deltas (Pi ``harness/prompt.ts``).
+
+Ports Pi 1.5 ``test/harness-prompt.test.ts`` (pin ``f9a26365``): every plan is
+appended through a Session and read back through the derived context, whose
+replay must then yield the desired sections and tools in order. Plans run
+over Memory, SQLite and SQLite after reopen.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Iterator
+from contextlib import closing
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from pipy_harness.native.agent import AgentUserMessage, ProductContent
+from pipy_harness.native.agent.messages import (
+    AgentSystemMessage,
+    AgentToolDeclaration,
+)
+from pipy_harness.native.agent.system_messages import current_tools
+from pipy_harness.native.durable.canonical_codec import (
+    decode_canonical,
+    encode_canonical,
+)
+from pipy_harness.native.durable.context import read_context, read_session_context
+from pipy_harness.native.durable.memory import MemoryStorage
+from pipy_harness.native.durable.prompt import (
+    PromptSection,
+    plan_system_entries,
+    render_sections,
+    replay_sections,
+)
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+
+class Conversation:
+    def __init__(self, session: Session, storage: Any) -> None:
+        self.session = session
+        self.storage = storage
+        self.cid = session.commit(
+            lambda tx: tx.create_conversation({"kind": "ownerless"})
+        ).id
+        self.reads: list[int] = []
+
+    def append(self, draft: dict[str, Any]) -> int:
+        return self.session.commit(lambda tx: tx.append_entry(self.cid, draft)).id
+
+    def context(self) -> Any:
+        return read_session_context(self.session, self.cid)
+
+    def plan(
+        self, desired: dict[str, str], tools: tuple[AgentToolDeclaration, ...] = ()
+    ) -> list[dict[str, Any]]:
+        drafts = plan_system_entries(self.context(), desired, tools)
+
+        def commit(tx: Any) -> None:
+            for draft in drafts:
+                tx.append_entry(self.cid, draft)
+
+        self.session.commit(commit)
+        view = self.context()
+        assert list(replay_sections(view.messages).items()) == list(desired.items())
+        assert current_tools(view.messages) == tools
+        self.reads.append(view.entries[-1].id if view.entries else 0)
+        return drafts
+
+    def last_system_id(self) -> int:
+        view = self.context()
+        return [e.id for e in view.entries if e.to_tree()["kind"] == "pi.system"][-1]
+
+    def marker(self, head: int | str) -> int:
+        return self.append(
+            {
+                "kind": "summary",
+                "head": head,
+                "model": [encode_canonical(AgentUserMessage(ProductContent("s")))],
+            }
+        )
+
+
+def message(draft: dict[str, Any]) -> AgentSystemMessage:
+    assert draft["kind"] == "pi.system"
+    (tree,) = draft["model"]
+    result = decode_canonical(tree)
+    assert type(result) is AgentSystemMessage
+    return result
+
+
+def summarize(drafts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pi ``apply``: each draft's sections and omitted targets."""
+
+    result = []
+    for draft in drafts:
+        system = message(draft)
+        assert system.content.value == ""
+        item: dict[str, Any] = {"sections": dict(system.sections)}
+        if "edits" in draft:
+            assert all(edit["action"] == "omit" for edit in draft["edits"])
+            item["omit"] = [edit["target"] for edit in draft["edits"]]
+        result.append(item)
+    return result
+
+
+def tool_changes(drafts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Pi ``applyTools``: each draft's removed, added and section changes."""
+
+    result = []
+    for draft in drafts:
+        system = message(draft)
+        item: dict[str, Any] = {}
+        if system.tools_removed:
+            item["removed"] = list(system.tools_removed)
+        if system.tools_added:
+            item["added"] = [tool.name for tool in system.tools_added]
+        if system.sections:
+            item["sections"] = dict(system.sections)
+        result.append(item)
+    return result
+
+
+@pytest.fixture(params=["memory", "sqlite", "sqlite-reopen"])
+def conversation(
+    request: pytest.FixtureRequest, tmp_path: Path
+) -> Iterator[Conversation]:
+    kind = request.param
+    path = tmp_path / "prompt.sqlite"
+    storage = (
+        MemoryStorage()
+        if kind == "memory"
+        else open_sqlite_storage(str(path), mode="create")
+    )
+    session = Session(storage)
+    chat = Conversation(session, storage)
+    expected = []
+    try:
+        yield chat
+        expected = [read_context(storage, chat.cid, at) for at in chat.reads if at]
+    finally:
+        session.close()
+        if kind != "memory":
+            storage.close()
+    if kind == "sqlite-reopen":
+        with closing(open_sqlite_storage(str(path), mode="open")) as reopened:
+            again = [read_context(reopened, chat.cid, at) for at in chat.reads if at]
+        assert [[encode_canonical(m) for m in view.messages] for view in again] == [
+            [encode_canonical(m) for m in view.messages] for view in expected
+        ]
+
+
+def system(**sections: str | None) -> AgentSystemMessage:
+    return AgentSystemMessage(sections=tuple(sections.items()))
+
+
+def test_replay_sets_in_place_deletes_on_none_and_appends_readditions() -> None:
+    shown = replay_sections(
+        [
+            system(a="1", b="2", c="3"),
+            AgentUserMessage(ProductContent("x")),
+            system(b="20", a=None),
+            system(a="10"),
+        ]
+    )
+    assert list(shown.items()) == [("b", "20"), ("c", "3"), ("a", "10")]
+
+
+def test_minimal_value_patches_removals_and_additions(
+    conversation: Conversation,
+) -> None:
+    c = conversation
+    assert summarize(c.plan({"a": "1", "b": "2", "c": "3"})) == [
+        {"sections": {"a": "1", "b": "2", "c": "3"}}
+    ]
+    assert summarize(c.plan({"a": "1", "b": "20", "c": "3", "d": "4"})) == [
+        {"sections": {"b": "20", "d": "4"}}
+    ]
+    assert summarize(c.plan({"a": "1", "c": "3", "d": "4"})) == [
+        {"sections": {"b": None}}
+    ]
+    assert summarize(c.plan({"a": "1", "c": "3", "d": "4"})) == []
+    assert summarize(c.plan({})) == [{"sections": {"a": None, "c": None, "d": None}}]
+
+
+def test_order_only_changes_and_readditions_take_two_entries(
+    conversation: Conversation, tmp_path: Path
+) -> None:
+    c = conversation
+    c.plan({"a": "1", "b": "2"})
+    assert summarize(c.plan({"b": "2", "a": "1"})) == [
+        {"sections": {"a": None, "b": None}},
+        {"sections": {"b": "2", "a": "1"}},
+    ]
+    readded = Conversation(c.session, c.storage)
+    readded.plan({"a": "1", "b": "2", "c": "3"})
+    assert summarize(readded.plan({"a": "1", "c": "3"})) == [{"sections": {"b": None}}]
+    # Patching would append `b` after `c`.
+    assert summarize(readded.plan({"a": "1", "b": "2", "c": "3"})) == [
+        {"sections": {"a": None, "c": None}},
+        {"sections": {"a": "1", "b": "2", "c": "3"}},
+    ]
+
+
+def test_rebaseline_after_a_head_omits_retained_deltas_on_both_sides(
+    conversation: Conversation,
+) -> None:
+    c = conversation
+    c.plan({"a": "1", "b": "2"})
+    c.append(
+        {
+            "kind": "pi.user",
+            "model": [encode_canonical(AgentUserMessage(ProductContent("hi")))],
+        }
+    )
+    c.plan({"a": "1", "b": "20"})
+    delta = c.last_system_id()
+    # The head keeps the delta but cuts its baseline: replay shows only `b`.
+    c.marker(delta)
+    assert summarize(c.plan({"a": "1", "b": "20"})) == [
+        {"sections": {"a": "1", "b": "20"}, "omit": [delta]}
+    ]
+    baseline = c.last_system_id()
+    assert summarize(c.plan({"a": "1", "b": "21"})) == [{"sections": {"b": "21"}}]
+    after = c.last_system_id()
+    # A second marker keeps deltas from both sides of the first one.
+    c.marker(delta)
+    assert summarize(c.plan({"a": "1", "b": "21"})) == [
+        {"sections": {"a": "1", "b": "21"}, "omit": [delta, baseline, after]}
+    ]
+
+
+def test_a_complete_post_head_baseline_even_when_replay_matches(
+    conversation: Conversation,
+) -> None:
+    c = conversation
+    c.plan({"a": "1"})
+    baseline = c.last_system_id()
+    c.marker(baseline)
+    assert summarize(c.plan({"a": "1"})) == [
+        {"sections": {"a": "1"}, "omit": [baseline]}
+    ]
+    c.marker("self")
+    assert summarize(c.plan({})) == [{"sections": {}}]
+    assert summarize(c.plan({})) == []
+
+
+def declaration(name: str, description: str | None = None) -> AgentToolDeclaration:
+    return AgentToolDeclaration(
+        name,
+        name if description is None else description,
+        json.dumps({"type": "object", "properties": {}}, separators=(",", ":")),
+    )
+
+
+def test_tool_adds_removals_replacements_and_order_rewrites(
+    conversation: Conversation,
+) -> None:
+    c = conversation
+    a, b, cc = declaration("a"), declaration("b"), declaration("c")
+    assert tool_changes(c.plan({}, (a, b))) == [{"added": ["a", "b"]}]
+    assert tool_changes(c.plan({}, (a, b))) == []
+    assert tool_changes(c.plan({}, (a, b, cc))) == [{"added": ["c"]}]
+    assert tool_changes(c.plan({}, (a, cc))) == [{"removed": ["b"]}]
+    # A changed declaration at the end is removed and re-added in place.
+    c2 = declaration("c", "changed")
+    assert tool_changes(c.plan({}, (a, c2))) == [{"removed": ["c"], "added": ["c"]}]
+    # A changed declaration in the middle would move to the end.
+    a2 = declaration("a", "changed")
+    assert tool_changes(c.plan({}, (a2, c2))) == [
+        {"removed": ["a", "c"], "added": ["a", "c"]}
+    ]
+    assert tool_changes(c.plan({}, (c2, a2))) == [
+        {"removed": ["a", "c"], "added": ["c", "a"]}
+    ]
+    assert tool_changes(c.plan({}, ())) == [{"removed": ["c", "a"]}]
+
+
+def test_tool_changes_ride_on_the_last_section_entry_and_redeclare_after_a_head(
+    conversation: Conversation,
+) -> None:
+    c = conversation
+    a, b = declaration("a"), declaration("b")
+    assert tool_changes(c.plan({"x": "1", "y": "2"}, (a,))) == [
+        {"added": ["a"], "sections": {"x": "1", "y": "2"}}
+    ]
+    assert tool_changes(c.plan({"y": "2", "x": "1"}, (a, b))) == [
+        {"sections": {"x": None, "y": None}},
+        {"added": ["b"], "sections": {"y": "2", "x": "1"}},
+    ]
+    c.marker("self")
+    assert tool_changes(c.plan({"y": "2", "x": "1"}, (a, b))) == [
+        {"added": ["a", "b"], "sections": {"y": "2", "x": "1"}}
+    ]
+
+
+def test_duplicate_tool_names_refuse() -> None:
+    from pipy_harness.native.durable.context import EMPTY_VIEW
+
+    with pytest.raises(ValueError, match="unique"):
+        plan_system_entries(EMPTY_VIEW, {}, (declaration("a"), declaration("a")))
+
+
+def test_render_sections_in_order_with_tags_omissions_and_failures() -> None:
+    reported: list[str] = []
+
+    async def text(value: str | None) -> str | None:
+        return value
+
+    async def fail() -> str | None:
+        raise RuntimeError("boom")
+
+    sections = [
+        PromptSection("tagged", lambda: text("body")),
+        PromptSection("plain", lambda: text("raw"), tag=False),
+        PromptSection("omitted", lambda: text(None)),
+        PromptSection("kept", fail),
+        PromptSection("lost", fail),
+    ]
+    desired = asyncio.run(
+        render_sections(
+            sections,
+            {"kept": "old kept", "plain": "old"},
+            lambda error, section: reported.append(f"{section.key}:{error}"),
+            lambda: False,
+        )
+    )
+    assert list(desired.items()) == [
+        ("tagged", "<tagged>\nbody\n</tagged>"),
+        ("plain", "raw"),
+        ("kept", "old kept"),
+    ]
+    assert reported == ["kept:boom", "lost:boom"]
+
+
+def test_render_sections_propagate_errors_after_cancellation() -> None:
+    async def fail() -> str | None:
+        raise RuntimeError("cancelled")
+
+    with pytest.raises(RuntimeError, match="cancelled"):
+        asyncio.run(
+            render_sections(
+                [PromptSection("a", fail)],
+                {"a": "x"},
+                lambda error, section: None,
+                lambda: True,
+            )
+        )
