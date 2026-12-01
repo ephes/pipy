@@ -145,19 +145,7 @@ def test_cut_with_waiter_and_reacquire_exact_receipt(tmp_path, stores, cut):  # 
                         raise RuntimeError("cut answer before publication")
 
             storage = stores[str(path)]
-            if cut == "before":
-                storage.before_commit = stop
-            else:
-                commit = storage.commit
-
-                def before_notification(batches, receive):
-                    def receipt(index, seq):
-                        stop(batches[index])
-                        receive(index, seq)
-
-                    return commit(batches, receipt)
-
-                storage.commit = before_notification
+            storage.cut_writes(cut, stop)
             with pytest.raises(api.DurableProductError):
                 await p.resume()
             with pytest.raises(api.DurableProductError):

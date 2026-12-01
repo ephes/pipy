@@ -82,6 +82,7 @@ from .native.durable.session_core import Session, SyncTx
 from .native.durable.sqlite import open_sqlite_storage
 from .native.durable.storage import Cursor, Storage
 from .native.durable.submissions import (
+    request_key,
     same_type,
     scoped_record,
     start_run,
@@ -192,17 +193,6 @@ def _user_message(content: str | AgentUserMessage) -> AgentUserMessage:
 
     assert type(decoded) is AgentUserMessage
     return decoded
-
-
-def _request_key(request_id: str | None) -> str | None:
-    if request_id is None:
-        return None
-    if type(request_id) is not str:
-        raise DurableProductError("invalid_request")
-    # Pi strings compare by UTF-16 units, including explicit surrogate pairs.
-    return request_id.encode("utf-16-be", "surrogatepass").decode(
-        "utf-16-be", "surrogatepass"
-    )
 
 
 def _input_receipt(record: SubmissionRecord) -> DurableAdmission:
@@ -386,7 +376,7 @@ class DurableProductSession:
         _options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
-        key = _request_key(request_id)
+        key = request_key(request_id)
         if self._initial_admitted and key is not None:
 
             def lookup() -> SubmissionRecord | None:

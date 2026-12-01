@@ -45,6 +45,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - The opt-in durable SDK accepts a `request_id` on its first input. Reusing the
   key after a lost acknowledgement returns the original entry and generation,
   including after reopening the session.
+- The durable runtime now persists private inbox entries and withdrawals with
+  their submission receipts. Busy-input delivery through the SDK awaits DE19b.
+
 - Durable SDK callers can read a submission's status and wait for its stored
   answer or unanswered reason. Cancelling one waiter leaves the run and other
   waiters active. Reopening by ID returns the saved receipt.

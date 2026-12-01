@@ -27,6 +27,19 @@ RUN: DocFamily[object, Tree] = define_doc_family(
 )
 
 
+def request_key(request_id: str | None) -> str | None:
+    if request_id is None:
+        return None
+    if type(request_id) is not str:
+        from .product_values import DurableProductError
+
+        raise DurableProductError("invalid_request")
+    # Pi strings compare by UTF-16 units, including explicit surrogate pairs.
+    return request_id.encode("utf-16-be", "surrogatepass").decode(
+        "utf-16-be", "surrogatepass"
+    )
+
+
 def same_type(record: SubmissionRecord | None, kind: str) -> SubmissionRecord | None:
     if record is not None and record.to_tree()["type"] != kind:
         from .product_values import DurableProductError

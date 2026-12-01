@@ -77,15 +77,16 @@ after attachment, and race close and settlement. On each store cut before answer
 between storage and notification. Reopen finds the pending or exact terminal receipt,
 respectively. A surviving waiter observes completion after host commit observers.
 
-### DE19a — enqueue and withdraw in ID order (ready after DE18b)
+### DE19a — enqueue and withdraw in ID order (implemented privately)
 
 Persist one conversation-scoped `pi.inbox` document (latest, fork initial) with ordered
 items containing submission ID, mode and payload. On the Session line create the queued row
 and append its item together. Exercise this privately until DE19b can consume accepted work
-through the product. Duplicate lookup precedes queue policy. A display-only write lands
-immediately unless a queued reset requires placement behind it. Append an idle write and
-settle done in one commit, or settle unanswered/stale if its head predates the active
-range. Withdraw removes one queued item positionally and settles it unanswered/aborted.
+through the product. DE19b must also handle application entries in product history
+and completed projection before enabling these writes there. Duplicate lookup precedes queue policy. A display-only write lands
+immediately unless a queued reset requires placement behind it. A model, head or edit write appends immediately when idle with an empty
+inbox. Settle it done in that commit, or unanswered/stale if its head predates the
+active range. A nonempty inbox preserves its order until the DE19b boundary. Withdraw removes one queued item positionally and settles it unanswered/aborted.
 Retain the already_placed and settled responses.
 
 Files: new `inbox.py`, `submissions.py`, `tests/durable/test_submission_inbox.py`. Pi:
@@ -95,6 +96,16 @@ removal”), `harness-input-entries.test.ts`. Cut enqueue and withdrawal before 
 after store/before ack on each backend. Race A, duplicate A, B and withdrawal. After
 reopen, match item IDs and payloads to queued rows in order. Withdrawing twice preserves
 the first reason and leaves B. No queued row has started an extra generation.
+
+**DE18b/c and DE19a comparison.** At the pin, the 59 upstream cases in
+`harness-submissions.test.ts`, `harness-inbox.test.ts` and
+`harness-input-entries.test.ts` pass. The native tests compare the same-key
+winner, one generation, the ordinary answer shared by placed inputs, host
+notification before wait delivery, ordered inbox items, positional withdrawal,
+and the saved kind/data of a queued application entry. Memory tests reopen the
+last committed image. SQLite tests kill the writer on both sides of COMMIT and
+reopen twice. Native admission and waiting require explicit resume for progress.
+Product delivery of queued items and projection of application entries remain DE19b.
 
 ### DE19b — consume the postTools and final boundaries (ready after DE19a)
 

@@ -133,6 +133,19 @@ def entry(value: dict[str, object]) -> None:
         {"model", "data", "head", "edits", "byTaskId"},
     )
     optional_checks(value, {"id", "conversationId", "head", "byTaskId"}, safe_integer)
+    _entry_content(value)
+
+
+def entry_draft(value: object) -> dict[str, object]:
+    """Validate a queued write before accepting it for later placement."""
+    draft = shape(value, {"kind"}, {"model", "data", "head", "edits"})
+    if "head" in draft and draft["head"] != "self":
+        safe_integer(draft["head"])
+    _entry_content(draft)
+    return draft
+
+
+def _entry_content(value: dict[str, object]) -> None:
     text(value["kind"])
     if "model" in value:
         messages(value["model"])

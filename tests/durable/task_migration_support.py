@@ -62,6 +62,23 @@ class ObservedStorage:
             self.after_commit(writes)
         return result
 
+    def cut_writes(self, cut, stop):
+        """Inject before storage or after storage before its acknowledgement."""
+        if cut == "before":
+            self.before_commit = stop
+            return
+        assert cut == "after"
+        commit = self.commit
+
+        def before_ack(batches, receive):
+            def receipt(index, seq):
+                stop(batches[index])
+                receive(index, seq)
+
+            return commit(batches, receipt)
+
+        self.commit = before_ack
+
     def close(self):
         try:
             self.final_tasks = self.inner.scan_tasks(TaskQuery({}), 100).items

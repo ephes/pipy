@@ -94,6 +94,11 @@ usage, terminal generation and every placed input's `done` receipt commit togeth
 Opening an older DE18a keyed store adopts its validated initial tuple in one commit.
 Ambiguous history refuses adoption. Older unkeyed stores retain their single input.
 
+DE19a exercises the inbox privately on the Session line. It stores queued inputs
+and writes in submission ID order. A busy display-only write lands immediately
+unless queued behind a reset. Withdrawing a queued item removes its position and
+preserves the first unanswered reason on replay. DE19b owns SDK delivery.
+
 ## Public API and boundaries
 
 The factories and `DurableProductSession`, `DurableProviderProfile`,
