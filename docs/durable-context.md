@@ -69,8 +69,9 @@ default) is wrapped as `<key>\n…\n</key>`. A section that raises keeps its
 shown text, if any, and is reported; after cancellation the error propagates.
 
 `plan_system_entries(view, desired, tools)` returns the `pi.system` drafts to
-append so that replay yields exactly `desired` and `tools`, in values and
-order:
+append so that replay yields `desired` and `tools` in values and order. The
+exception is a declaration by another kind's system message, which can
+reappear after a post-head baseline (see below):
 
 - After a head marker with no later `pi.system` entry in context: one
   complete baseline with every section and tool, which omits every retained

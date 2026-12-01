@@ -404,5 +404,6 @@ def test_a_post_head_baseline_omits_only_pi_system_entries_as_in_pi(
 
     c.session.commit(commit)
     after = c.context()
+    c.reads.append((c.cid, after.entries[-1].id))
     assert replay_sections(after.messages) == {"x": "host"}
     assert [tool.name for tool in current_tools(after.messages)] == ["t"]
