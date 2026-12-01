@@ -8,7 +8,6 @@ from pathlib import Path
 
 from pipy_harness.native.overlay_state import SettingsRow
 from pipy_harness.native.project_trust import ProjectTrustEntry, ProjectTrustOption
-from pipy_harness.native.session_tree import NativeSessionTree
 from pipy_harness.native.session_tree_commands import (
     SessionListEntry,
     sanitize_label_text,
@@ -142,14 +141,15 @@ def run_startup_session_picker(
     except (ValueError, OSError):
         return None
 
-    from pipy_harness.native.session_tree_commands import delete_native_session
+    from pipy_harness.native.session_tree_commands import (
+        delete_native_session,
+        rename_native_session,
+    )
 
     shown = {row.path: row.session_id for row in (*all_sessions, *project_sessions)}
 
     def on_rename(path: Path, new_name: str) -> None:
-        tree = NativeSessionTree.open(path)
-        tree.require_identity(shown[path])
-        tree.append_session_info(new_name)
+        rename_native_session(path, new_name, expected_id=shown[path])
 
     def on_delete(path: Path) -> tuple[bool, str]:
         return delete_native_session(path, expected_id=shown[path])

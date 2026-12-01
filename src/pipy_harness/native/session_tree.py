@@ -93,6 +93,10 @@ from pipy_harness.native.session_writer_fence import (
 
 CURRENT_SESSION_VERSION = 1
 
+# Raised like "replaced": the admitted writer no longer has a backing file,
+# and an append must not recreate a headerless file at that path.
+_BACKING_FILE_REMOVED = "native session file was removed"
+
 
 # ---------------------------------------------------------------------------
 # Storage path helpers
@@ -1891,9 +1895,11 @@ class NativeSessionTree:
             return
         if self._backing_file is None or self._backing_file.closed:
             raise ValueError("native session writer is closed")
-        if not os.path.samestat(
-            self.path.stat(), os.fstat(self._backing_file.fileno())
-        ):
+        try:
+            current = self.path.stat()
+        except FileNotFoundError as exc:
+            raise ValueError(_BACKING_FILE_REMOVED) from exc
+        if not os.path.samestat(current, os.fstat(self._backing_file.fileno())):
             raise ValueError("native session file was replaced")
 
     @_guarded_tree_api
@@ -1902,7 +1908,10 @@ class NativeSessionTree:
             return
         self.require_writer()
         assert self._backing_file is not None
-        fd = os.open(self.path, os.O_APPEND | os.O_WRONLY)
+        try:
+            fd = os.open(self.path, os.O_APPEND | os.O_WRONLY)
+        except FileNotFoundError as exc:
+            raise ValueError(_BACKING_FILE_REMOVED) from exc
         with os.fdopen(fd, "a", encoding="utf-8") as handle:
             if not os.path.samestat(
                 os.fstat(fd), os.fstat(self._backing_file.fileno())

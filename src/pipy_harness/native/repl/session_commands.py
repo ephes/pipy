@@ -48,6 +48,7 @@ from pipy_harness.native.session_tree_commands import (
     handle_tree_command,
     list_all_native_sessions,
     list_native_sessions,
+    rename_native_session,
     resolve_entry_ref,
     sanitize_label_text,
     visible_tree_entries,
@@ -87,9 +88,7 @@ def run_interactive_session_picker(
         if session_tree.path is not None and path == session_tree.path:
             session_tree.append_session_info(name)
         else:
-            target = NativeSessionTree.open(path)
-            target.require_identity(shown[path].session_id)
-            target.append_session_info(name)
+            rename_native_session(path, name, expected_id=shown[path].session_id)
 
     def on_delete(path: Path) -> tuple[bool, str]:
         return delete_native_session(path, expected_id=shown[path].session_id)
@@ -468,10 +467,8 @@ class SessionCommandEffects:
             self.diag(f"pipy: no native session matched {resume_tokens[1]!r}.")
             return
         path, expected_id = target
-        renamed = NativeSessionTree.open(path)
-        renamed.require_identity(expected_id)
         new_name = " ".join(resume_tokens[2:])
-        renamed.append_session_info(new_name)
+        renamed = rename_native_session(path, new_name, expected_id=expected_id)
         self.diag(
             "pipy: renamed session "
             f"{sanitize_label_text(renamed.session_id[:8])} "

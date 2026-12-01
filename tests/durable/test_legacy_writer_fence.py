@@ -301,3 +301,272 @@ def test_sdk_refuses_retired_injected_writer_before_startup(tmp_path: Path) -> N
             provider=FakeNativeProvider(supports_tool_calls=True),
         ):
             pytest.fail("admitted a retired writer")
+
+
+def _hold_writer(path: Path) -> subprocess.Popen[bytes]:
+    """Keep a writable tree open in another process until it is killed."""
+    import select
+
+    code = """
+import sys
+from pathlib import Path
+from pipy_harness.native.session_tree import NativeSessionTree
+tree = NativeSessionTree.open(Path(sys.argv[1]))
+print("ready", flush=True)
+sys.stdin.read()
+"""
+    child = subprocess.Popen(
+        [sys.executable, "-c", code, str(path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    assert child.stdout and select.select([child.stdout], [], [], 10)[0]
+    assert child.stdout.readline() == b"ready\n"
+    return child
+
+
+def test_uncontended_paths_behave_as_before(tmp_path: Path) -> None:
+    directory = tmp_path / "trees"
+    tree = NativeSessionTree.create(tmp_path, session_dir=directory)
+    assert tree.path is not None
+    tree.append_session_info("first")
+    tree.append_custom("note", {"n": 1})
+    tree.close_writer()
+    reopened = NativeSessionTree.open(tree.path)
+    assert reopened.entries == tree.entries
+    reopened.append_custom("note", {"n": 2})
+    reopened.close_writer()
+    lines = tree.path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 4
+    imports = tmp_path / "imports"
+    imported = import_native_session_jsonl(tree.path, session_dir=imports)
+    assert imported.path == imports / tree.path.name
+    assert imported.path.read_bytes() == tree.path.read_bytes()
+    assert not [p for p in imports.iterdir() if p.name.startswith(".")]
+    imported.append_custom("after-import")
+    imported.close_writer()
+    ok, _detail = delete_native_session(tree.path, expected_id=tree.session_id)
+    assert ok and not tree.path.exists()
+
+
+def test_delete_refuses_a_session_live_in_another_process(tmp_path: Path) -> None:
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert tree.path is not None
+    tree.close_writer()
+    before = tree.path.read_bytes()
+    with _hold_writer(tree.path) as child:
+        try:
+            ok, detail = delete_native_session(tree.path, expected_id=tree.session_id)
+            assert not ok
+            assert "in use" in detail
+            assert tree.path.read_bytes() == before
+        finally:
+            # SIGKILL: the cut releases the lease without any cleanup code.
+            child.kill()
+            child.wait(timeout=10)
+    ok, _detail = delete_native_session(tree.path, expected_id=tree.session_id)
+    assert ok and not tree.path.exists()
+
+
+def test_delete_refuses_a_tree_open_in_this_process(tmp_path: Path) -> None:
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert tree.path is not None
+    assert not delete_native_session(tree.path)[0]
+    tree.append_custom("still-writing")
+    tree.close_writer()
+    assert delete_native_session(tree.path)[0]
+
+
+def test_export_refuses_to_replace_a_live_session_file(tmp_path: Path) -> None:
+    from pipy_harness.native.export_distribution import export_native_branch_to_jsonl
+
+    source = NativeSessionTree.create(tmp_path, persist=False)
+    source.append_custom("payload")
+    live = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert live.path is not None
+    before = live.path.read_bytes()
+    with pytest.raises(LegacyWriterBusy):
+        export_native_branch_to_jsonl(source, live.path)
+    assert live.path.read_bytes() == before
+    live.append_custom("unaffected")
+
+
+def test_removed_backing_file_fails_in_the_replaced_family(tmp_path: Path) -> None:
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert tree.path is not None
+    tree.append_custom("kept")
+    before = list(tree.entries)
+    tree.path.unlink()
+    with pytest.raises(ValueError, match="removed"):
+        tree.append_custom("lost")
+    with pytest.raises(ValueError, match="removed"):
+        tree.require_writer()
+    assert tree.entries == before
+    assert not tree.path.exists()
+
+
+def test_import_falls_back_when_hard_links_are_unsupported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import errno
+
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    tree.append_custom("payload")
+    assert tree.path is not None
+    imports = tmp_path / "imports"
+    imports.mkdir()
+    (imports / tree.path.name).write_text("taken\n")
+
+    def no_link(*_args: object, **_kwargs: object) -> None:
+        raise OSError(errno.EPERM, "hard links not supported")
+
+    monkeypatch.setattr(os, "link", no_link)
+    imported = import_native_session_jsonl(tree.path, session_dir=imports)
+    assert imported.path is not None
+    assert imported.path.name == f"{tree.path.stem}-1{tree.path.suffix}"
+    assert imported.path.read_bytes() == tree.path.read_bytes()
+    assert (imports / tree.path.name).read_text() == "taken\n"
+    assert sorted(p.name for p in imports.iterdir()) == sorted(
+        [tree.path.name, imported.path.name]
+    )
+    imported.append_custom("after-import")
+    assert NativeSessionTree.open(imported.path, persist=False).entries[-1].id == (
+        imported.entries[-1].id
+    )
+
+
+def test_import_publication_failure_is_an_export_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import errno
+
+    from pipy_harness.native.export_distribution import NativeExportError
+
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert tree.path is not None
+    imports = tmp_path / "imports"
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise OSError(errno.EPERM, "refused")
+
+    monkeypatch.setattr(os, "link", refuse)
+    monkeypatch.setattr(os, "rename", refuse)
+    with pytest.raises(NativeExportError, match="could not publish"):
+        import_native_session_jsonl(tree.path, session_dir=imports)
+    assert list(imports.iterdir()) == []
+
+
+def test_lock_root_follows_the_account_home_not_overrides(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pwd
+    from types import SimpleNamespace
+
+    from pipy_harness.native import session_writer_fence
+
+    real_home = tmp_path / "account"
+    monkeypatch.delenv("PIPY_NATIVE_WRITER_LOCK_DIR")
+    monkeypatch.setenv("HOME", str(tmp_path / "other-home"))
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "other-tmp"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "other-state"))
+    monkeypatch.setattr(
+        pwd, "getpwuid", lambda _uid: SimpleNamespace(pw_dir=str(real_home))
+    )
+    expected = real_home / ".local/state/pipy/native-writer-locks"
+    assert session_writer_fence.writer_lock_root() == expected
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path / "trees")
+    assert stat_mode(expected) == 0o700
+    # Another process with its own HOME, TMPDIR and XDG state meets the lease.
+    code = """
+import os, pwd, sys
+from types import SimpleNamespace
+pwd.getpwuid = lambda _uid: SimpleNamespace(pw_dir=sys.argv[2])
+from pipy_harness.native.session_writer_fence import LegacyWriterBusy, claim_identity
+try:
+    with claim_identity(sys.argv[1], exclusive=True):
+        pass
+except LegacyWriterBusy:
+    sys.exit(42)
+"""
+    env = {
+        **os.environ,
+        "HOME": str(tmp_path / "third-home"),
+        "TMPDIR": str(tmp_path),
+        "XDG_STATE_HOME": str(tmp_path / "third-state"),
+    }
+    run = [sys.executable, "-c", code, tree.session_id, str(real_home)]
+    assert subprocess.run(run, env=env, check=False).returncode == 42
+    tree.close_writer()
+    assert subprocess.run(run, env=env, check=False).returncode == 0
+
+
+def stat_mode(path: Path) -> int:
+    import stat
+
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+def test_unavailable_lock_root_is_a_distinct_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipy_harness.native.session_writer_fence import WriterFenceUnavailable
+
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert tree.path is not None
+    tree.close_writer()
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    link = tmp_path / "linked-root"
+    link.symlink_to(target, target_is_directory=True)
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(link))
+    with pytest.raises(WriterFenceUnavailable, match="lock directory"):
+        NativeSessionTree.open(tree.path)
+    readonly = tmp_path / "readonly"
+    readonly.mkdir(mode=0o500)
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(readonly / "locks"))
+    try:
+        with pytest.raises(WriterFenceUnavailable, match="lock directory"):
+            NativeSessionTree.create(tmp_path, session_dir=tmp_path / "new")
+        with pytest.raises(WriterFenceUnavailable, match="lock directory"):
+            NativeSessionTree.open(tree.path)
+    finally:
+        readonly.chmod(0o700)
+    assert not (tmp_path / "new").exists() or not list((tmp_path / "new").iterdir())
+
+
+def test_lock_root_with_loose_mode_is_tightened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "locks"
+    root.mkdir(mode=0o755)
+    root.chmod(0o755)
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(root))
+    with claim_identity("loose-mode"):
+        assert stat_mode(root) == 0o700
+
+
+def test_claim_retries_when_the_lock_file_is_unlinked_before_locking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+
+    from pipy_harness.native import session_writer_fence
+
+    root = session_writer_fence.writer_lock_root()
+    name = hashlib.sha256(b"raced").hexdigest()
+    real_flock = fcntl.flock
+    calls: list[int] = []
+
+    def racing_flock(fd: int, operation: int) -> None:
+        if not calls:
+            # A cleaner removes the file between open() and flock().
+            (root / name).unlink()
+        calls.append(fd)
+        real_flock(fd, operation)
+
+    monkeypatch.setattr(fcntl, "flock", racing_flock)
+    with claim_identity("raced") as handle:
+        assert len(calls) == 2
+        assert os.path.samestat(os.fstat(handle.fileno()), (root / name).stat())
+        monkeypatch.setattr(fcntl, "flock", real_flock)
+        assert _probe("raced") == 42

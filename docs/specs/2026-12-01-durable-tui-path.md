@@ -140,8 +140,11 @@ Order 6 has the legacy writer interlock. Compatible writers share a logical-ID
 lease for the lifetime of their tree. An exclusive claimant must wait for all
 of them to close or exit and excludes later writable opens, including aliases
 and new destinations with that ID. A picker mutation checks the displayed ID.
-An append checks the backing inode under the catalog directory lock. A passive
-strict open takes no writer lease. Pi 1.5.0 describes one process per store
+Deletion and export replacement take the exclusive claim and are refused
+while a writer is open. An append checks the backing inode under the catalog
+directory lock; a removed or replaced file fails it. A passive strict open
+takes no writer lease. The lock directory lives under the account home, so
+`HOME`/`TMPDIR` overrides and tmp cleaners cannot split the lease. Pi 1.5.0 describes one process per store
 and an optional read-only harness. The cooperating JSONL fence is specific to
 pipy. [Writer tests](../../tests/durable/test_legacy_writer_fence.py) ·
 [Pi 1.5.0 storage contract](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/README.md#storage)

@@ -44,7 +44,10 @@ from pipy_harness.native.session_tree import (
     list_session_files,
     native_sessions_root,
 )
-from pipy_harness.native.session_writer_fence import guard_replacement
+from pipy_harness.native.session_writer_fence import (
+    LegacyWriterBusy,
+    guard_replacement,
+)
 
 FILTER_MODES = ("default", "no-tools", "user-only", "labeled-only", "all")
 
@@ -921,6 +924,24 @@ def _resolve_fork_startup_tree(
     )
 
 
+def rename_native_session(
+    path: Path, name: str, *, expected_id: str | None = None
+) -> NativeSessionTree:
+    """Append a name to a non-active session and release its writer at once.
+
+    A later delete in the same process must not find this short-lived writer
+    still holding the session's lease.
+    """
+
+    tree = NativeSessionTree.open(path)
+    try:
+        tree.require_identity(expected_id)
+        tree.append_session_info(name)
+    finally:
+        tree.close_writer()
+    return tree
+
+
 def delete_native_session(
     path: Path, *, expected_id: str | None = None
 ) -> tuple[bool, str]:
@@ -938,6 +959,9 @@ def delete_native_session(
     try:
         with guard_replacement(path, expected_id):
             return _delete_native_file(path)
+    except LegacyWriterBusy:
+        safe_name = sanitize_label_text(path.name)
+        return False, f"cannot delete {safe_name}: it is in use by a pipy session"
     except (ValueError, OSError) as exc:
         return False, sanitize_label_text(str(exc))
 

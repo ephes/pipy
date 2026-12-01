@@ -915,7 +915,9 @@ Pi controls, as shipped (pipy keybindings noted where they differ from Pi):
 Deletion matches Pi's safety posture: use the `trash` CLI when available, and
 otherwise remove the native session file after explicit confirmation. Deleting
 native product session files never deletes `pipy-session` metadata archive
-records.
+records. A session that another pipy process still has open is refused with
+"in use"; close that session first
+([writer lifetime](#native-writer-lifetime)).
 
 ## `/tree` Behavior
 
@@ -1293,20 +1295,41 @@ review pass for storage or TUI implementation slices.
 ## Native writer lifetime
 
 A persistent native tree takes a shared POSIX `flock` for its header ID. All
-processes of the same user on the host use the private
-`/tmp/pipy-native-writer-<uid>/` directory. Lock names are hashes and contain
-no transcript. Keep these files in place while pipy runs. Different spellings,
-hard links and imports into another catalog of the same ID meet the same
-lease. Existing legacy writers can coexist. An exclusive DE41 claimant
-refuses admission while any writer holds that identity. Process exit releases
-the descriptors once their last copy closes.
+processes of the same user on the host use one private directory,
+`~/.local/state/pipy/native-writer-locks/`. The home comes from the account
+database, not from `HOME`, `TMPDIR` or `XDG_STATE_HOME`, so processes with
+those overrides still meet the same lease, and temporary-directory cleaners
+never touch the files. Lock names are hashes and contain no transcript. Do not
+delete these files while pipy runs. A claim checks that the name still
+denotes the inode it locked and retries otherwise. `PIPY_NATIVE_WRITER_LOCK_DIR`
+replaces the directory for tests and sandboxes; every pipy process of the user
+must then see the same value. If the directory cannot be created or opened,
+is a symlink, belongs to another user or does not support `flock`, creating or
+opening a persistent session fails with "native writer lock directory … is
+unavailable" instead of a read error.
+
+Different spellings, hard links and imports into another catalog of the same
+ID meet the same lease. Existing legacy writers can coexist. An exclusive DE41
+claimant refuses admission while any writer holds that identity. Process exit,
+including `SIGKILL`, releases the descriptors once their last copy closes.
+
+Deleting a session, and an export that would replace a session file, take the
+exclusive claim. They are refused while any writer, in this or another
+process, still has the session open. If the backing file disappears anyway,
+for example through an external `rm`, the next append fails with "native
+session file was removed", like a replaced file, and does not recreate a
+headerless file. The interactive command then ends with that message.
 
 `NativeSessionTree.close_writer()` releases an explicitly held tree and
 leaves its in-memory snapshot readable. Pass `persist=False` for a detached
-reader. SDK reopen and session transitions release the trees they own.
+reader. SDK reopen and session transitions release the trees they own, and a
+picker or `/resume rename` releases the tree it opened for the rename.
 The synchronous SDK borrows a tree explicitly supplied to
 `create_product_session`; the caller owns its writer lifetime. Short catalog
 directory locks order appends and creates against replacement and deletion.
-The import command publishes a completed copy under a unique name. Legacy
-binaries that predate the fence must be excluded before a future migration.
+The import command publishes a completed copy under a unique name with a hard
+link. Where the filesystem refuses hard links, it reserves the name with an
+empty file and renames the completed copy over it; a failure is reported as
+an import error. Legacy binaries that predate the fence must be excluded
+before a future migration.
 [DE41 preparation and remaining activation work](specs/2026-12-01-durable-tui-path.md#preparation-delivered-for-orders-2-and-6)

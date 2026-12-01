@@ -513,8 +513,10 @@ def import_native_session_jsonl(
 def _copy_import(
     raw: bytes, path: Path, replacement_cwd: Path | None
 ) -> NativeSessionTree:
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".pipy-import-") as handle:
-        with io.BytesIO(raw) as source_handle:
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".pipy-import-")
+    complete = Path(name)
+    try:
+        with os.fdopen(fd, "w+b") as handle, io.BytesIO(raw) as source_handle:
             shutil.copyfileobj(source_handle, handle)
             if replacement_cwd is not None:
                 handle.seek(0)
@@ -524,13 +526,18 @@ def _copy_import(
                 handle.truncate()
             handle.flush()
             os.fsync(handle.fileno())
-        complete = Path(handle.name)
         tree = NativeSessionTree.open(complete)
-        # Bind the already-open inode to its final name. No partial import
-        # can be selected, even by a caller opening the exact destination.
-        with claim_directory(path.parent):
-            tree.path = _publish_import(complete, path)
+        try:
+            # Bind the already-open inode to its final name. No partial import
+            # can be selected, even by a caller opening the exact destination.
+            with claim_directory(path.parent):
+                tree.path = _publish_import(complete, path)
+        except BaseException:
+            tree.close_writer()
+            raise
         return tree
+    finally:
+        complete.unlink(missing_ok=True)
 
 
 def _rewrite_import_cwd(content: bytes, cwd: Path) -> bytes:
@@ -559,16 +566,43 @@ def _rewrite_import_cwd(content: bytes, cwd: Path) -> bytes:
 
 
 def _publish_import(complete: Path, path: Path) -> Path:
+    linkable = True
     for index in range(10_000):
         candidate = (
             path if index == 0 else path.with_name(f"{path.stem}-{index}{path.suffix}")
         )
         try:
-            os.link(complete, candidate)
+            if linkable:
+                try:
+                    os.link(complete, candidate)
+                    return candidate
+                except FileExistsError:
+                    continue
+                except OSError:
+                    # Some mounts (FUSE, SMB, exFAT) refuse hard links.
+                    linkable = False
+            _rename_into_reservation(complete, candidate)
+            return candidate
         except FileExistsError:
             continue
-        return candidate
+        except OSError as exc:
+            reason = exc.strerror or type(exc).__name__
+            raise NativeExportError(
+                f"could not publish import at {candidate}: {reason}"
+            ) from exc
     raise NativeExportError(f"could not choose a unique import path for {path}")
+
+
+def _rename_into_reservation(complete: Path, candidate: Path) -> None:
+    # The empty reservation has no session header, so no picker or loader can
+    # select it before the complete file atomically takes its place. Pipy
+    # deletions hold the directory exclusively and cannot remove it meanwhile.
+    os.close(os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    try:
+        os.rename(complete, candidate)
+    except BaseException:
+        candidate.unlink(missing_ok=True)
+        raise
 
 
 def resolve_github_token(

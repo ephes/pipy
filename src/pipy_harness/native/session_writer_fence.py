@@ -12,6 +12,7 @@ import fcntl
 import hashlib
 import json
 import os
+import pwd
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -24,36 +25,126 @@ class LegacyWriterBusy(ValueError):
     """Another process holds the conflicting native-session lease."""
 
 
+class WriterFenceUnavailable(ValueError):
+    """The per-user writer lock directory cannot be used on this host."""
+
+
+LOCK_DIR_ENV = "PIPY_NATIVE_WRITER_LOCK_DIR"
+_CLAIM_ATTEMPTS = 8
+
+
+def writer_lock_root() -> Path:
+    """Return the one lock directory all pipy processes of this user share.
+
+    The account home comes from the password database, so processes with a
+    different ``HOME``, ``TMPDIR`` or ``XDG_STATE_HOME`` still meet the same
+    fence, and age-based temporary-directory cleaners never see the files.
+    ``PIPY_NATIVE_WRITER_LOCK_DIR`` replaces it for tests and sandboxes; every
+    pipy process of the user must then see the same value.
+    """
+
+    override = os.environ.get(LOCK_DIR_ENV)
+    if override:
+        return Path(override)
+    try:
+        home = pwd.getpwuid(os.getuid()).pw_dir
+    except KeyError:
+        home = ""
+    home = home or os.environ.get("HOME", "")
+    if not home:
+        raise WriterFenceUnavailable(
+            "native writer lock directory is unavailable: no home directory; "
+            f"set {LOCK_DIR_ENV}"
+        )
+    return Path(home) / ".local" / "state" / "pipy" / "native-writer-locks"
+
+
+def _unavailable(root: Path, reason: str) -> WriterFenceUnavailable:
+    return WriterFenceUnavailable(
+        f"native writer lock directory {root} is unavailable: {reason}; "
+        f"fix it or set {LOCK_DIR_ENV} for every pipy process"
+    )
+
+
+def _open_lock_root(root: Path) -> int:
+    try:
+        root.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            root.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+        directory = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as exc:
+        raise _unavailable(root, exc.strerror or type(exc).__name__) from exc
+    try:
+        info = os.fstat(directory)
+        if info.st_uid != os.getuid():
+            raise _unavailable(root, "owned by another user")
+        if stat.S_IMODE(info.st_mode) != 0o700:
+            os.fchmod(directory, 0o700)
+    except OSError as exc:
+        os.close(directory)
+        raise _unavailable(root, exc.strerror or type(exc).__name__) from exc
+    except BaseException:
+        os.close(directory)
+        raise
+    return directory
+
+
 def claim_identity(session_id: str, *, exclusive: bool = False) -> BinaryIO:
     # One host/user namespace, including processes with independent HOME,
     # session directories or temporary-directory overrides. Lock files have
     # no payload and must never be renamed or unlinked while in use.
-    root = Path("/tmp") / f"pipy-native-writer-{os.getuid()}"
-    root.mkdir(mode=0o700, exist_ok=True)
-    directory = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+    root = writer_lock_root()
+    name = hashlib.sha256(session_id.encode("utf-8", "surrogatepass")).hexdigest()
+    operation = (fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH) | fcntl.LOCK_NB
+    directory = _open_lock_root(root)
     try:
-        info = os.fstat(directory)
-        if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
-            raise ValueError("native writer lock directory is not private")
-        name = hashlib.sha256(session_id.encode("utf-8", "surrogatepass")).hexdigest()
+        for _attempt in range(_CLAIM_ATTEMPTS):
+            handle = _lock_named_file(root, directory, name, operation)
+            if handle is not None:
+                return handle
+    finally:
+        os.close(directory)
+    raise _unavailable(root, "lock files keep disappearing")
+
+
+def _lock_named_file(
+    root: Path, directory: int, name: str, operation: int
+) -> BinaryIO | None:
+    """Lock the file currently named ``name``; ``None`` asks for a retry."""
+    try:
         fd = os.open(
             name,
             os.O_CREAT | os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
             0o600,
             dir_fd=directory,
         )
-    finally:
-        os.close(directory)
+    except OSError as exc:
+        raise _unavailable(root, exc.strerror or type(exc).__name__) from exc
     handle = os.fdopen(fd, "rb")
     try:
-        operation = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
-        fcntl.flock(fd, operation | fcntl.LOCK_NB)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise _unavailable(root, "lock entry is not a regular file")
+        fcntl.flock(fd, operation)
+        # A lock on an unlinked or replaced inode would not meet the next
+        # claimant, so the name must still denote the locked file.
+        try:
+            current = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        except FileNotFoundError:
+            current = None
     except BlockingIOError as exc:
         handle.close()
         raise LegacyWriterBusy("native session writer fence is held") from exc
+    except OSError as exc:
+        handle.close()
+        raise _unavailable(root, exc.strerror or type(exc).__name__) from exc
     except BaseException:
         handle.close()
         raise
+    if current is None or not os.path.samestat(current, os.fstat(fd)):
+        handle.close()
+        return None
     return handle
 
 
@@ -87,7 +178,11 @@ def stored_identity(handle: TextIO) -> str | None:
 
 @contextmanager
 def guard_replacement(path: Path, expected_id: str | None = None) -> Iterator[None]:
-    """Admit a catalog mutation against the identity currently at the path."""
+    """Admit a catalog mutation against the identity currently at the path.
+
+    Replacing or deleting the file takes the exclusive identity claim, so it
+    is refused while any writer, in this or another process, still holds it.
+    """
     with claim_directory(path.parent, exclusive=True):
         session_id = None
         if path.is_file():
@@ -98,5 +193,5 @@ def guard_replacement(path: Path, expected_id: str | None = None) -> Iterator[No
         if session_id is None:
             yield
         else:
-            with claim_identity(session_id):
+            with claim_identity(session_id, exclusive=True):
                 yield

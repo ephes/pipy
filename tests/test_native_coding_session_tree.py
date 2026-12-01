@@ -1565,6 +1565,8 @@ def test_resume_rename_and_delete_with_confirmation(tmp_path: Path) -> None:
     first = NativeSessionTree.create(cwd, session_dir=session_dir)
     first.append_message(AgentUserMessage(content=ProductContent("seed")))
     first_id = first.session_id
+    # Another pipy writer would refuse the delete; this one has finished.
+    first.close_writer()
 
     active = NativeSessionTree.create(cwd, session_dir=session_dir)
     provider = _SeenProvider()
@@ -1669,6 +1671,7 @@ def test_resume_local_management_is_ungated_and_archive_safe(
     cwd, session_dir, active, selected = _resume_fixture(tmp_path)
     deleted = NativeSessionTree.create(cwd, session_dir=session_dir)
     deleted.append_message(AgentUserMessage(content=ProductContent("DELETE")))
+    deleted.close_writer()
     assert selected.path is not None and deleted.path is not None
     archive = tmp_path / "metadata-archive" / "record.jsonl"
     archive.parent.mkdir()
@@ -2347,6 +2350,7 @@ def test_interactive_resume_picker_wiring(tmp_path: Path) -> None:
     other = NativeSessionTree.create(tmp_path / "ws", session_dir=sessions_dir)
     other.append_session_info("other-name")
     other.append_message(AgentUserMessage(content=ProductContent("OTHER")))
+    other.close_writer()
 
     assert active.path is not None and other.path is not None
     other_path = other.path
