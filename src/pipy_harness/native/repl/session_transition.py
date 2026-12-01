@@ -83,6 +83,21 @@ class _CanonicalSessionLease:
 
 
 class CanonicalSessionLeaseRegistry:
+    @classmethod
+    def claim_initial(cls, tree: NativeSessionTree) -> _CanonicalSessionLease | None:
+        """Bind an admitted host tree, preserving caller ownership when borrowed."""
+        if tree.path is None or not tree.persist:
+            return None
+        lease = cls.claim(tree.path)
+        try:
+            tree.require_writer()
+            if tree.close_writer_with_session:
+                lease.owned_tree = tree
+            return lease
+        except BaseException:
+            lease.finish()
+            raise
+
     @staticmethod
     def claim(path: Path) -> _CanonicalSessionLease:
         key = path.expanduser().resolve()
