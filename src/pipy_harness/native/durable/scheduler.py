@@ -425,19 +425,13 @@ class TaskRuntime:
     async def entries(
         self, query: object, limit: int, cursor: Cursor | None = None
     ) -> Page[EntryRecord]:
-        """Raw history of this task's conversation (Pi ``TaskRuntime.entries``).
-
-        ``query`` may set ``order``, ``minEntryId`` and ``maxEntryId``; head
-        markers and edits do not apply, so compaction never changes a page.
-        """
+        """Raw conversation history, as Pi ``TaskRuntime.entries`` (see entry_reads)."""
         from .entry_reads import task_entry_query
 
         scan = task_entry_query(self.conversation_id, query, limit, cursor)
-
-        async def read(tx: AsyncTx, _current: Tree) -> Page[EntryRecord]:
-            return await tx.scan_entries(scan, limit, cursor)
-
-        return await self._scheduler._gated(self._invocation, read)
+        return await self._scheduler._gated(
+            self._invocation, lambda tx, _: tx.scan_entries(scan, limit, cursor)
+        )
 
     async def abort_owned(self, task_id: int) -> None:
         """Abort a direct child and wait for its terminal receipt."""

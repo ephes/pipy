@@ -24,6 +24,9 @@ def task_entry_query(
 ) -> EntryQuery:
     """The Storage query for one task read; the conversation is the task's.
 
+    ``query`` may set ``order``, ``minEntryId`` and ``maxEntryId``. Head markers
+    and edits do not apply, so compaction never changes a page.
+
     Arguments are checked here, before the guarded Storage read: a Storage
     error inside it fails the whole Session.
     """
