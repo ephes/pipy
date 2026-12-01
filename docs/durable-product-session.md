@@ -251,9 +251,10 @@ refused (`already_admitted`). `when_idle="reject"` refuses an idle
 conversation with `idle` before any write. Behind items a failed run kept, an
 input takes DE19d's path in the same admission: it is queued and a final
 boundary places the kept items first, also when they were kept behind a
-continue that ran before any input set the initial binding; the run that
-boundary starts then takes the initial binding, so a session with tools
-still refuses a second input. A keyed
+continue that ran before any input set the initial binding. As in DE19d,
+only a session without tools admits behind kept items: a session with tools
+refuses that input with `already_admitted`, since a kept follow-up already
+holds the one input it retains. A keyed
 `submit()` queues for the product control before it replays its key, so a
 `resume()` called after it runs the admitted input. The in-commit form is not public yet:
 the public host-commit API (like Pi `harness.commit`) comes with the DE31

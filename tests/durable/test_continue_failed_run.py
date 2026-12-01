@@ -257,7 +257,10 @@ def test_input_queues_behind_items_kept_before_any_input(tmp_path, stores, in_co
     asyncio.run(asyncio.wait_for(exercise(), 30))
 
 
-def test_tool_session_refuses_a_second_input_behind_kept_items(tmp_path):
+@pytest.mark.parametrize("in_commit", [False, True])
+def test_tool_session_refuses_an_input_behind_kept_items(tmp_path, in_commit):
+    """DE19d admits behind kept items only without tools; a kept follow-up
+    already holds the one input a tool session retains (DE19c)."""
     from test_product_session import tools
     from tool_support import CountedWire
 
@@ -273,21 +276,23 @@ def test_tool_session_refuses_a_second_input_behind_kept_items(tmp_path):
             await p.submit_continue()
             f1 = await queue(p, "followUp", "f1")
             await p.resume()
-            first = await p.submit("input")
-            # The kept follow-up's run takes the initial binding.
-            header = p._header()
-            seen = await state(p)
-            run = seen["submissions"][f1]["runId"]
-            assert header["initial_generation"] == run
-            assert header["initial_entry"] == seen["submissions"][f1]["entry"]
-            assert seen["submissions"][first.submission_id]["status"] == "queued"
+            before = await state(p)
+            # Idle: the continue ended and the follow-up stays kept.
+            assert not any(run["active"] for run in before["runs"].values())
+            assert before["submissions"][f1]["status"] == "queued"
             with pytest.raises(api.DurableProductError, match="already_admitted"):
-                await p.submit("second")
+                if in_commit:
+                    await p._session.acommit(
+                        lambda tx: p._submit_in_commit(tx, "input")
+                    )
+                else:
+                    await p.submit("input")
+            assert await state(p) == before
         async with await api.open_durable_product_session(
             path, workspace=tmp_path, tools=tools(tmp_path)
         ) as reopened:
-            assert reopened._header()["initial_generation"] == run
             with pytest.raises(api.DurableProductError, match="already_admitted"):
-                await reopened.submit("second")
+                await reopened.submit("input")
+            assert await state(reopened) == before
 
     asyncio.run(asyncio.wait_for(exercise(), 30))

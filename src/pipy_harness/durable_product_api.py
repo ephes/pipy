@@ -634,12 +634,15 @@ class DurableProductSession:
 
         Items a failed run kept (afterFailedRun ``keep``) are placed first; the
         new input is queued as a follow-up behind them and placed only if the
-        boundary selects it. The users it selects start one run; behind items
-        a continue kept before any input, that run takes the initial binding,
-        so a tool session still refuses a second input (DE19c). Called before
+        boundary selects it. The users it selects start one run. Only a
+        session without tools admits here (DE19d), also behind items a
+        continue kept before any input set the initial binding: a kept
+        follow-up already holds the one input a tool session retains (DE19c). Called before
         the admission's first table write.
         """
         cid = value["conversation"]
+        if value["tools"]["tools"]:
+            raise DurableProductError("already_admitted")
         text = message.content.value
         if type(text) is not str:
             raise DurableProductError("not_supported")
@@ -659,10 +662,6 @@ class DurableProductSession:
         run = None
         if placed.users:
             run = await start_successor(tx, cid, placed.users, placed.first)
-            if value["initial_generation"] is None:
-                (await tx.doc(HEADER)).update(
-                    {"initial_entry": placed.users[0].entry, "initial_generation": run}
-                )
         mine = next((u for u in placed.users if u.id == row.id), None)
         if mine is None:
             return DurableAdmission(cid, None, None, row.id)
