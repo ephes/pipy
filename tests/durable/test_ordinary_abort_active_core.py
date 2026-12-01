@@ -511,7 +511,6 @@ def test_failure_wakes_request_before_cleanup_but_not_lease_close(rig, monkeypat
         "restart-without-mark",
         "abandon",
         "waiting-failFast-missing",
-        "sleeping",
         "completing",
     ],
 )
@@ -539,7 +538,6 @@ def test_existing_strict_negative_boundaries_without_publication(
                 "on": [10**9],
                 "policy": "failFast",
             },
-            "sleeping": {"status": "sleeping", "checkpoint": CHECKPOINT, "until": 0},
             "completing": {"status": "completing", "outcome": DONE["outcome"]},
         }
         rig.change(value.target, lambda row: row.update(state=states[case]))

@@ -83,8 +83,9 @@ def publish(
             opened = scheduler._opened
             blocked = _busy(scheduler, key, incoming)
             accepted = failure is None and not closed and opened and not blocked
-            if accepted:
+            if accepted and changed:
                 scheduler._definition_generation = candidate
+                scheduler._refused_rounds.clear()
             wake = accepted and scheduler._enabled and (incoming is not None or changed)
         _ready(failure, closed, opened)
         if blocked:
@@ -92,7 +93,7 @@ def publish(
         # Keep all displaced references alive until outside the condition; their
         # destructors may still be on the line and must obey reentry refusal.
         del previous, failures, entries
-        if wake:
+        if wake or (changed and scheduler._on_wake is not None):
             scheduler._notify()
         return changed
 

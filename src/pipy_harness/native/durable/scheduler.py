@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import inspect
+import math
 import threading
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -38,6 +39,7 @@ from .ordinary_ownership import (
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
 from .restart_policy import RestartPolicy
 from .scheduler_timers import Disarm, ForegroundTimers, SetTimer
+from .scheduler_wake import Wake, project
 from .session import SessionClosedError, SessionFailed
 from .session_core import AsyncTx, CommitPublication, Session, SyncTx, _observer_tasks
 from .storage import ConversationQuery, EntryQuery, StorageWrite, TaskQuery
@@ -213,9 +215,37 @@ def _ordinary_wait(
     return True
 
 
+def _validate_deadline(state: Tree) -> None:
+    if state["status"] == "sleeping":
+        until = state.get("until")
+        if (
+            not isinstance(until, (int, float))
+            or isinstance(until, bool)
+            or not math.isfinite(until)
+            or until < 0
+        ):
+            raise ValueError("Sleep deadline must be a nonnegative finite time")
+
+
+def _due_rows(rows: list[Tree], now: float) -> tuple[list[Tree], float | None]:
+    ready = []
+    deadlines = []
+    for row in rows:
+        state = row["state"]
+        if (
+            state["status"] == "sleeping"
+            and not row["abortRequested"]
+            and state["until"] > now
+        ):
+            deadlines.append(state["until"])
+        else:
+            ready.append(row)
+    return ready, min(deadlines, default=None)
+
+
 def _execution_ready(row: Tree, ownership: _AsyncOwnedLive | None) -> bool:
     state = row["state"]
-    if state["status"] == "pending":
+    if state["status"] in ("pending", "sleeping"):
         return True
     if state["status"] != "waiting" or not _ordinary(row):
         return False
@@ -453,6 +483,14 @@ class TaskRuntime:
         invocation.timers.add(cancel)
         return cancel
 
+    async def sleep_until(
+        self, until: float, checkpoint: object, context: TaskContext | None = None
+    ) -> None:
+        state = OwnedJson(
+            {"status": "sleeping", "until": until, "checkpoint": checkpoint}
+        )
+        await self.commit(lambda _tx, _row: state.thaw(), context)
+
     def cut_off_too_often(self, record: Tree) -> bool:
         """Whether a built-in phase must end its task at the current restart limit.
 
@@ -549,13 +587,13 @@ class TaskRuntime:
                 not in (
                     "running",
                     "terminal",
+                    "sleeping",
                 )
                 and not waiting
                 and not blocked
             ):
-                raise UnsupportedTaskExecution(
-                    "Only running and terminal transitions are supported"
-                )
+                raise UnsupportedTaskExecution("Unsupported task state transition")
+            _validate_deadline(state)
             if (
                 _ordinary(current)
                 and ownership is not None
@@ -736,6 +774,7 @@ class TaskScheduler:
         restart_limit: object = 5,
         now: Callable[[], float] | None = None,
         set_timer: SetTimer | None = None,
+        on_wake: Callable[[Wake], None] | None = None,
     ) -> None:
         generation = DefinitionGeneration(
             DefinitionBinding.own(raw) for raw in definitions
@@ -746,6 +785,9 @@ class TaskScheduler:
         self._guard = self._owner._cond
         self._definition_generation = generation
         self._migration_failures: dict[int, DefinitionBinding] = {}
+        # Document-dependent round checks are learned on the Session line.
+        # Any publication may change a receipt or a predecessor's authority.
+        self._refused_rounds: set[int] = set()
         self._index: dict[int, TaskRecord] = {}
         self._conversation_scopes: dict[int, _Conversation] = {}
         self._invocation: _Invocation | None = None
@@ -764,6 +806,9 @@ class TaskScheduler:
         self._loop = asyncio.new_event_loop()
         self._now = now if now is not None else lambda: time.time_ns() // 1_000_000
         self._timers = ForegroundTimers(self._loop, set_timer, session._listener_error)
+        self._on_wake = on_wake
+        self._wake_changed = asyncio.Event()
+        self._sleep_timer: tuple[float, Disarm] | None = None  # phase-loop owned
         self._wake = asyncio.Event()
         # Only the host operates this event. Activity itself uses the same
         # lifecycle guard as reservation/enable/close; event completion is
@@ -826,9 +871,17 @@ class TaskScheduler:
                 failures, self._migration_failures = self._migration_failures, {}
             del failures
 
+    def _kick(self) -> None:
+        self._wake_drains()
+        if self._on_wake is not None:
+            self._wake_changed.set()
+
     def _notify(self) -> None:
+        self._post(self._kick)
+
+    def _post(self, callback: Callable[[], None]) -> None:
         try:
-            self._loop.call_soon_threadsafe(self._wake_drains)
+            self._loop.call_soon_threadsafe(callback)
         except RuntimeError:
             with self._guard:
                 closing = self._owner._line_sealed
@@ -913,6 +966,7 @@ class TaskScheduler:
             raise
         with self._guard:
             self._opened = True
+        self._wake_changed.set()
 
     def resume(self) -> None:
         """Enable sequential scheduling. Idempotent; no caller owns its lifetime."""
@@ -1027,6 +1081,7 @@ class TaskScheduler:
                     raise SessionClosedError()
                 if enabled:
                     raise RuntimeError("Scheduler resumed during pause")
+                self._arm_sleep(None)
                 if not busy:
                     return
                 await self._quiescent.wait()
@@ -1117,6 +1172,8 @@ class TaskScheduler:
                 raise SessionClosedError()
             if not opened:
                 raise RuntimeError("Open the scheduler before setting restart limit")
+            if changed and self._on_wake is not None:
+                self._post(self._wake_changed.set)
             return changed
 
         # Host metadata publication is serialized with reads and transactions,
@@ -1310,6 +1367,7 @@ class TaskScheduler:
                     conversation = ConversationRecord(tree["value"])
                     scopes[conversation.id] = _conversation(conversation)
         with self._guard:
+            self._refused_rounds.clear()
             self._conversation_scopes.update(scopes)
             invocation = self._invocation
             signal = (
@@ -1373,7 +1431,84 @@ class TaskScheduler:
             self._stop_timers(invocation)
             invocation.context.signal._signal()
 
+    def wake(self) -> Wake:
+        """Whether the host has work now and its earliest future sleep deadline."""
+        with self._guard:
+            records = self._index.copy()
+            scopes = self._conversation_scopes.copy()
+            generation = self._definition_generation
+            failed = self._migration_failures.copy()
+            active = self._invocation is not None or bool(self._owned_invocations)
+            abandoned = bool(self._abandoned_at_open)
+            refused = self._refused_rounds.copy()
+            policy = self._restart_policy
+        return project(
+            records,
+            scopes,
+            generation,
+            failed,
+            refused,
+            policy,
+            now=self._now(),
+            active=active,
+            abandoned_at_open=abandoned,
+        )
+
+    async def _report_wakes(self, on_wake: Callable[[Wake], None]) -> None:
+        last: Wake | None = None
+        try:
+            while True:
+                await self._wake_changed.wait()
+                self._wake_changed.clear()
+                with self._guard:
+                    if self._owner._line_sealed:
+                        return
+                    opened = self._opened
+                if not opened:
+                    continue
+                # A kick can race another publication. Take the sample behind
+                # its adoption and followers, then call the host off the line.
+                wake = await self._session.aread_on_line(self.wake)
+                with self._guard:
+                    if self._owner._line_sealed:
+                        return
+                if wake != last:
+                    try:
+                        on_wake(wake.copy())
+                        last = wake
+                    except Exception as error:  # noqa: BLE001 - retry next kick
+                        self._session._listener_error(error)
+        except SessionClosedError:
+            return
+        except Exception as error:  # noqa: BLE001 - same host failure as the service
+            self._session.fail(error)
+
+    def _arm_sleep(self, at: float | None) -> None:
+        if self._on_wake is not None:
+            return
+        with self._guard:
+            if self._owner._line_sealed or not self._enabled:
+                at = None
+        if self._sleep_timer is not None:
+            previous, disarm = self._sleep_timer
+            if previous == at:
+                return
+            self._sleep_timer = None
+            disarm()
+        if at is not None:
+
+            def fire() -> None:
+                self._sleep_timer = None
+                self._wake.set()
+
+            self._sleep_timer = at, self._timers.arm(fire, at - self._now())
+
     async def _service(self) -> None:
+        observer = (
+            asyncio.create_task(self._report_wakes(self._on_wake))
+            if self._on_wake is not None
+            else None
+        )
         try:
             while True:
                 await self._wake.wait()
@@ -1393,6 +1528,7 @@ class TaskScheduler:
                         with self._guard:
                             self._draining = False
                         self._quiescent.set()
+                        self._wake_changed.set()
                     # A scoped cleanup can consume the close wake while the
                     # main drain joins it. Observe the seal before sleeping.
                     with self._guard:
@@ -1400,6 +1536,10 @@ class TaskScheduler:
                             return
         except BaseException as error:  # noqa: BLE001 - host failure seals its owner
             self._session.fail(error)
+        finally:
+            if observer is not None:
+                self._wake_changed.set()
+                await observer
 
     async def _drain(self) -> None:
         while True:
@@ -1537,8 +1677,9 @@ class TaskScheduler:
             return True
 
     async def _next_candidate(
-        self, tx: AsyncTx, owner: _Invocation | None
+        self, tx: AsyncTx, owner: _Invocation | None, deadline: list[float]
     ) -> tuple[Task[Any, Any, Any], Tree] | None:
+        """Find the next reservation; the main drain records its next sleep deadline."""
         with self._guard:
             if not self._can_dispatch(owner):
                 return None
@@ -1570,7 +1711,10 @@ class TaskScheduler:
         rows = await self._reconciled(
             tx, rows, graph_entries, conversations, generation, ownership
         )
-        for row in rows:
+        due, next_sleep = _due_rows(rows, self._now())
+        if next_sleep is not None:
+            deadline.append(next_sleep)
+        for row in due:
             if row["id"] not in occupied:
                 selected = await self._candidate(
                     tx,
@@ -1588,10 +1732,12 @@ class TaskScheduler:
 
     async def _reserve(self, owner: _Invocation | None = None) -> _Invocation | None:
         tentative: _Invocation | None = None
+        deadline: list[float] = []
 
         async def change(tx: AsyncTx) -> None:
             nonlocal tentative
-            candidate = await self._next_candidate(tx, owner)
+            deadline.clear()
+            candidate = await self._next_candidate(tx, owner, deadline)
             if candidate is None:
                 return
             definition, row = candidate
@@ -1625,6 +1771,10 @@ class TaskScheduler:
                 cast(Callable[[AsyncTx], Awaitable[object]], change)
             )
             del ignored
+            if owner is None:
+                # The sequential slot cannot dispatch a sleeper during a phase.
+                # Owned cleanup reservations take marked rows only.
+                self._arm_sleep(deadline[0] if deadline and tentative is None else None)
             return tentative
         except BaseException as error:
             if tentative is not None:
@@ -1754,6 +1904,11 @@ class TaskScheduler:
             from .ordinary_abort import candidate
 
             return candidate(self, tx, row, ownership, policy, generation)
+        if not _ordinary(row) and row["state"]["status"] == "waiting":
+            # Reconciliation has inspected this round on this revision.
+            with self._guard:
+                self._refused_rounds.add(row["id"])
+            return None
         if not _execution_ready(row, ownership):
             return None
         if ownership is not None and ownership.refuses(row["id"]):
@@ -1773,6 +1928,8 @@ class TaskScheduler:
             from .tool_graph import model_call
 
             if await model_call(tx, row, rows, conversations, graph_entries) is None:
+                with self._guard:
+                    self._refused_rounds.add(row["id"])
                 return None
         return self._fit(row, binding)
 
@@ -1900,6 +2057,7 @@ class TaskScheduler:
             elif self._owned_invocations.get(invocation.task_id) is invocation:
                 del self._owned_invocations[invocation.task_id]
         del old
+        self._wake_changed.set()
         # Only the host's drain/reservation-failure owner reaches this point;
         # physical completion and its callbacks are outside the metadata lock.
         if failure is None:
@@ -2137,6 +2295,8 @@ class TaskScheduler:
             current = await self._step(invocation, checkpoint, failure)
 
     async def _stop(self) -> None:
+        self._arm_sleep(None)
+        self._wake_changed.set()
         with self._guard:
             active = (self._invocation, *self._owned_invocations.values())
         for invocation in active:

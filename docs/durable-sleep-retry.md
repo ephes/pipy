@@ -41,14 +41,44 @@ Harness. At time 1000, sleeps until 2000 and 3000 give
 `{active: false, at: 2000}`. Moving the first deadline to 1000 gives
 `{active: true, at: 3000}`. The callback records which task commit the Session has
 adopted through Pi’s internal commit follower. A subsequent commit with the same wake produces no callback.
-The Python projection covers registered, unmarked leaves. Adoption and timer
-reservation on the native scheduler are later DE17 work. The store-local
+The native scheduler reproduces these post-adoption transitions on Memory and SQLite.
+After open's recovery commit it offers the recovered wake. Pi also emits a
+transient active wake during startup. The native host samples after open.
+
+Use `TaskScheduler(..., on_wake=callback)` when the host owns the alarm.
+`scheduler.wake()` returns the current `active` flag and the earliest future
+`at` even while scheduling is paused. The callback runs on the phase loop
+after sampling behind the publication on the Session line. It may coalesce
+changes. A throwing callback is reported and the next kick can offer the same
+value again. The host calls `resume()` when its alarm fires. For a model tool, the first
+wake may request a pass to check its stored round and predecessor receipts.
+A pass that finds a held round clears its active hint until the next publication
+or definition change. Foreground descendants of a held owner await its release.
+The projection follows the DE16k–n reconciliation: unmarked targets of a
+cascade, restart abandonment or failed `failFast` wait count as pending work,
+as does work captured for abandonment at open until the first enabled pass
+marks it. Restart cleanup needs an exact or migratable definition, and a
+running owned cleanup keeps the host active.
+
+Without a host wake callback, an enabled, idle scheduler arms one foreground
+timer for the earliest future deadline. Its callback requests a reservation
+pass, which reads the stored deadline against the current clock. An early fire
+after clock rollback re-arms the remaining delay. Pause and close disarm the
+timer, and a replaced handle cannot wake its successor. A new owner that opens
+early preserves the continuation and deadline. At or after the deadline,
+resume reserves the continuation directly. A marked ordinary sleeper enters
+abort cleanup as soon as its ownership constraints allow.
+
+A phase uses `await runtime.sleep_until(until, checkpoint)` or returns a
+sleeping state from its scoped commit to save document updates with the
+deadline. The deadline must be a nonnegative finite time in milliseconds.
+Sleep releases the sequential slot once the handler returns. The store-local
 notification in `product_wake.py` serves a separate purpose.
 
 ## Generation attempts
 
-The pure classifier in `native/durable/generation_backoff.py` runs after the
-restart-limit guard. Its inputs include resolved safe-integer retry settings
+The pure classifier in `native/durable/generation_backoff.py` models decisions
+following the restart-limit guard. Its inputs include resolved safe-integer retry settings
 and, for provider errors, the error classification. A clean close resumes
 the pending call. A request or poll cut off in flight consumes an attempt,
 even if the replacement clock precedes the original poll time. For one-based
@@ -62,6 +92,11 @@ The `retry` reference program gates real Pi requests and polls against a faux
 provider on SQLite. It records the live retry time and both stored deadlines,
 a clean-close resend, two interrupted requests exhausting one retry, and one
 request with two polls of the same handle. The fixture stops requests before
-a partial is emitted. Applying these decisions to native commits, preserving
-partials, integrating the provider's retry/overflow classification and dispatching
-or cancelling provider work remain DE17 integration.
+a partial is emitted. **U04 remains open on the native provider path.** Native generation currently
+executes a completed request and buffers stream deltas in memory. An
+interrupted request below the restart limit can be resent on reopen. The next
+slice must persist the charge, absolute deadline, partial and next action in
+one commit, bind a deferred response to its original provider for poll/cancel,
+and enforce the retry and restart limits. Reopen during backoff, abort during
+sleep/poll, exhaustion and clean-close resend require execution tests on both
+backends before accepting U04.

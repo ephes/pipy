@@ -1,0 +1,151 @@
+"""Host wake projection of an adopted scheduler index (Pi 1.5 scheduler.wake)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any, NotRequired, TypedDict, cast
+
+from .definition_generation import DefinitionBinding, DefinitionGeneration
+from .generation_tasks import LIMITS_RESTARTS, TOOL_NAME
+from .ordinary_ownership import (
+    Node,
+    _cancellation_intent,
+    _Conversation,
+    _direct_members,
+    _fail_fast_targets,
+    _graph,
+    _owned_targets,
+    _Task,
+    _task,
+    _wait_facts,
+)
+from .records import TaskRecord
+from .restart_policy import RestartPolicy
+from .task_values import identity
+from .tool_values import blocked_record
+
+
+class Wake(TypedDict):
+    active: bool
+    at: NotRequired[float]
+
+
+def project(
+    records: Mapping[int, TaskRecord],
+    conversations: Mapping[int, _Conversation],
+    generation: DefinitionGeneration,
+    failed: Mapping[int, DefinitionBinding],
+    refused_rounds: set[int],
+    policy: RestartPolicy,
+    *,
+    now: float,
+    active: bool,
+    abandoned_at_open: bool = False,
+) -> Wake:
+    rows = {id: cast(dict[str, Any], row.to_tree()) for id, row in records.items()}
+    tasks = {id: _task(row) for id, row in records.items()}
+    children = _graph(tasks, conversations)
+    held, cascade = _held_subtrees(records, tasks, children)
+    # Unmarked derived targets and the open snapshot are reconcile work.
+    wake: Wake = {
+        "active": active
+        or abandoned_at_open
+        or any(not rows[id]["abortRequested"] for id in cascade)
+    }
+    for id, row in rows.items():
+        state = row["state"]
+        status = state["status"]
+        if status == "sleeping" and not row["abortRequested"] and state["until"] > now:
+            until = state["until"]
+            wake["at"] = min(wake.get("at", until), until)
+            continue
+        if status == "terminal" or wake["active"] or id in refused_rounds:
+            continue
+        ordinary = row["kind"] not in LIMITS_RESTARTS
+        if status == "completing" or row["abortRequested"]:
+            if any(_owned_targets(children, tasks, ("task", id), set())):
+                continue
+            if status == "completing":
+                wake["active"] = ordinary or row["abortRequested"] and id in cascade
+                continue
+            if not ordinary and id not in cascade:
+                continue
+        elif id in held or id in cascade:
+            continue
+        elif status == "waiting" and (
+            (
+                state["policy"] != "allSettled"
+                and not (ordinary and _direct_members(tasks, id, tuple(state["on"])))
+            )
+            or any(
+                target not in tasks or not tasks[target].terminal
+                for target in state["on"]
+            )
+        ):
+            continue
+        wake["active"] = _has_handler(row, rows, generation, failed.get(id), policy)
+    return wake
+
+
+def _held_subtrees(
+    records: Mapping[int, TaskRecord],
+    tasks: Mapping[int, _Task],
+    children: Mapping[Node, list[Node]],
+) -> tuple[set[int], set[int]]:
+    # Use the same foreground traversal as cancellation and reservation, including
+    # owned conversations, terminal intermediates and background subtree cuts.
+    # Reconciliation marks cascade, restart and failFast sibling targets.
+    siblings = _fail_fast_targets(
+        tasks, {id: _wait_facts(record) for id, record in records.items()}
+    )
+    cascade: set[int] = set(siblings)
+    held: set[int] = set()
+    walked: dict[str, set[Node]] = {"cascade": set(), "restart": set(), "hold": set()}
+    for id in siblings:
+        cascade.update(_owned_targets(children, tasks, ("task", id), walked["cascade"]))
+    for id, record in records.items():
+        intent = _cancellation_intent(record)
+        if intent is not None:
+            targets = held if intent == "hold" else cascade
+            targets.update(
+                _owned_targets(children, tasks, ("task", id), walked[intent])
+            )
+    return held, cascade
+
+
+def _has_handler(
+    row: dict[str, Any],
+    rows: Mapping[int, dict[str, Any]],
+    generation: DefinitionGeneration,
+    failed: DefinitionBinding | None,
+    policy: RestartPolicy,
+) -> bool:
+    from .tool_graph import model_parent
+
+    restart = row["abortRequested"] and row.get("abortReason") == "restart"
+    if "abortReason" in row and not restart:
+        return False
+    if (row["kind"] not in LIMITS_RESTARTS or row["abortRequested"]) and policy.reached(
+        row
+    ):
+        return True
+    if not row["abortRequested"] and (
+        blocked_record(row)
+        or row["kind"] == TOOL_NAME
+        and not model_parent(row, rows.get(row.get("owner", 0)))
+    ):
+        return False
+    binding = generation.bindings.get(identity(row["kind"]))
+    if binding is None:
+        # An explicit mark orphans the task; restart cleanup waits for code.
+        return bool(row["abortRequested"]) and not restart
+    definition = binding.captured
+    return binding is not failed and (
+        definition.version == row["version"]
+        or (
+            (not row["abortRequested"] or restart)
+            and row["kind"] not in LIMITS_RESTARTS
+            and definition.version > row["version"]
+            and definition.migrate is not None
+        )
+    )

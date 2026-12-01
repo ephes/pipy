@@ -352,6 +352,22 @@ async def _ordered_call(
     return None
 
 
+def model_parent(current: Tree, parent: Tree | None) -> bool:
+    """Indexed preconditions shared by host wake and the full round check."""
+    return (
+        parent is not None
+        and (current["kind"], current["version"]) == (TOOL_NAME, TOOL_VERSION)
+        and current.get("owner") == parent["id"]
+        and parent["conversationId"] == current["conversationId"]
+        and (parent["kind"], parent["version"]) == (GENERATION_NAME, GENERATION_VERSION)
+        and not parent["abortRequested"]
+        and "owner" not in parent
+        and parent["state"]["status"] == "waiting"
+        and parent["state"]["policy"] == "allSettled"
+        and current["id"] in parent["state"]["on"]
+    )
+
+
 async def model_call(
     tx: AsyncTx,
     current: Tree,
@@ -379,11 +395,7 @@ async def model_call(
         ):
             return None
         parent = next((r for r in rows if r["id"] == current["owner"]), None)
-        if (
-            parent is None
-            or parent["conversationId"] != current["conversationId"]
-            or parent["state"]["status"] != "waiting"
-        ):
+        if parent is None or not model_parent(current, parent):
             return None
         round_value, assistant, snapshot = await round_context(tx, parent, entries)
         if not _parent_leaf_round(parent, round_value, rows, conversations):
@@ -395,7 +407,7 @@ async def model_call(
             return None
         state = current["state"]
         if (
-            state["status"] not in ("pending", "running")
+            state["status"] not in ("pending", "running", "sleeping")
             or checkpoint(state["checkpoint"])["phase"] == "blocked"
         ):
             return None

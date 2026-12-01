@@ -60,8 +60,8 @@ including null. Deciding an outcome drops memos and restarts at completing or
 terminal. Only actual terminal state retires task documents atomically with
 entries; a held completing outcome keeps those documents available.
 
-Unknown/incompatible definitions, unsupported abort-marked work and sleeping
-records remain inspectable and durable. The internal DE16a implementation adds
+Unknown/incompatible definitions and unsupported abort-marked work remain inspectable and durable.
+Sleeping tasks retain their checkpoint until a reservation observes the deadline or an eligible abort. The internal DE16a implementation adds
 only the terminal-only ordinary root-leaf abort subset described below. Ordinary allSettled waits are resumable when every named
 target is terminal. [DE16m](#ordinary-failfast-waits-de16m) also supports failFast on directly owned tasks. Ordinary generic ownership and completing
 outcomes have the bounded [DE15b consumer](specs/de15b-owned-completing.md).
@@ -100,6 +100,13 @@ values. Close the Session, which owns the scheduler lifetime. Sync waiting
 methods refuse event-loop threads. A scheduler opens once; reopening storage
 uses a fresh Session and scheduler.
 
+To release the slot until a wall-clock deadline, call
+`await runtime.sleep_until(until, checkpoint)` and return from the phase.
+`until` is an absolute millisecond time on `runtime.now()`'s clock. An early
+resume or reopen preserves it. A phase can also arm a one-shot callback with
+`runtime.set_timer(callback, delay_ms)`. These callbacks end with the invocation.
+See the [scheduler clock and host wake contract](durable-sleep-retry.md).
+
 After open, private `set_restart_limit(value)` / `await aset_restart_limit(value)`
 publish a policy without durable writes, counter reset, wake or enable. Each
 reservation and owner inspection uses one snapshot on the Session line.
@@ -108,7 +115,7 @@ Explicit `resume()` requests a pass; see [publication and lifecycle semantics](d
 A phase receives `(current_task, runtime, context)`. `await runtime.commit(change)`
 passes a scoped `TaskTx` and detached latest running record to `change`. Return
 `None` for entry/document-only changes, a running checkpoint state for progress,
-an ordinary allSettled waiting state, or a terminal outcome. DE07 retains its
+an ordinary allSettled waiting state, a sleeping state, or a terminal outcome. DE07 retains its
 narrowly validated initial generation tool wait. `TaskTx.append_entry(draft)`, `doc(token, key=..., seed=...)`
 and `retire_doc(token, key=...)` use the invocation scopes; there is no raw task
 replacement or foreign-ID mutation through this facade. DE07 adds scoped

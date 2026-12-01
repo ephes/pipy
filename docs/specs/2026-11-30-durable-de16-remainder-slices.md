@@ -273,6 +273,15 @@ provider behavior on the existing path until DE16 is accepted.
 | Sleeping and host wake port | Specify the `sleeping` checkpoint and absolute deadline round trip on Memory/SQLite. Derive the independent `active` flag and earliest `at` deadline from synthetic snapshots and capture Pi's `onWake` trace. Keep this host port distinct from the product's store-local notification in `product_wake.py`. | Connect reservation, disarming and post-adoption `onWake` (U15) to one scheduler. Reopen early or late without moving the deadline or busy looping. |
 | Generation retry backoff | Table-test a pure attempt classifier and absolute due-time calculation with fixed settings. Prepare U04 traces for crash in request/poll, clean close, exhausted budget and a replacement clock behind the original. | Persist the charge and deadline together, preserve partials, poll the same handle after reopen and cancel it on run end. Verify retry limits, abort while sleeping/polling and the clean-close resend before DE18 admission work begins. |
 
+**Integration branch status.** The timer and sleeping slices exercise the real
+native scheduler on Memory and SQLite. Their tests replay the deadline and
+post-adoption wake observations from Pi 1.5.0 (`f9a26365`, `harness-sleep`,
+U15), including early and late SQLite reopen. They now run on the DE16k–n
+scheduler; main acceptance is pending. The `harness-restart-failure` request/poll traces
+and classifier cover preparation only. U04 still requires native provider
+execution with atomic attempt charging, retained partials, poll identity,
+cancellation and clean-close resend. [Scheduler and retry status](../durable-sleep-retry.md)
+
 DE18 owns submission identity, admission and settlement. DE19 owns inbox boundaries and
 failed-run policy. Neither supplies a prerequisite for the ordinary task and Session races
 above. [Milestone B and release amendments](2026-10-19-durable-execution-plan.md)

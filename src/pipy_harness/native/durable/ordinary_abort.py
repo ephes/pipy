@@ -104,7 +104,12 @@ def _admission(
     affected = same or (
         run_id is not None and descendants is not None and run_id in descendants
     )
-    if busy and descendants is None and not affected:
+    if (
+        busy
+        and descendants is None
+        and not affected
+        and row["state"]["status"] != "sleeping"
+    ):
         raise RuntimeError("Pause and retire the scheduler before marking an abort")
     restart = _restart_marked(row)
     if row["state"]["status"] != "terminal" and not restart:
@@ -229,6 +234,7 @@ async def _mark(
             if not (
                 _record(row, "pending", row["abortRequested"])
                 or _record(row, "running", row["abortRequested"])
+                or _record(row, "sleeping", row["abortRequested"])
                 or _waiting(row, row["abortRequested"])
             ) or not ownership.root_leaf(task_id):
                 raise UnsupportedTaskExecution(

@@ -88,6 +88,23 @@ def _wait_facts(record: TaskRecord) -> _WaitFacts:
     )
 
 
+def _fail_fast_targets(
+    tasks: Mapping[int, _Task], facts: Mapping[int, _WaitFacts]
+) -> set[int]:
+    targets: set[int] = set()
+    for id, member in facts.items():
+        # A native directly owned background member can outlive its
+        # cancelled waiter. Its durable mark still owns its cleanup.
+        if member.requested_background_member and not tasks[id].terminal:
+            targets.add(id)
+        on = member.fail_fast
+        if on and _direct_members(tasks, id, on) and any(facts[t].failed for t in on):
+            targets.update(
+                t for t in on if not tasks[t].terminal and not facts[t].failed
+            )
+    return targets
+
+
 def _conversation(record: ConversationRecord) -> _Conversation:
     row = cast(dict[str, Any], record.to_tree())
     owner = row.get("owner")
@@ -525,23 +542,7 @@ class _AsyncOwnedLive:
     def fail_fast_targets(self, tasks: Mapping[int, _Task] | None = None) -> set[int]:
         if tasks is None:
             tasks, _ = _view(self.tx, self.tasks, self.conversations)
-        facts = self._wait_facts_view()
-        targets: set[int] = set()
-        for id, member in facts.items():
-            # A native directly owned background member can outlive its
-            # cancelled waiter. Its durable mark still owns its cleanup.
-            if member.requested_background_member and not tasks[id].terminal:
-                targets.add(id)
-            on = member.fail_fast
-            if (
-                on
-                and _direct_members(tasks, id, on)
-                and any(facts[t].failed for t in on)
-            ):
-                targets.update(
-                    t for t in on if not tasks[t].terminal and not facts[t].failed
-                )
-        return targets
+        return _fail_fast_targets(tasks, self._wait_facts_view())
 
     def wait_refusal(
         self, task_id: int, on: tuple[int, ...], *, fail_fast: bool

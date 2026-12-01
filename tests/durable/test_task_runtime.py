@@ -590,7 +590,7 @@ def test_unsupported_records_preserved_without_dispatch(rig):
                 "on": [10**9],
                 "policy": "failFast",
             },
-            {"status": "sleeping", "checkpoint": {"phase": "start"}, "until": 0},
+            {"status": "sleeping", "checkpoint": {"phase": "start"}, "until": 1500},
             {"status": "completing", "outcome": {"status": "completed", "result": 1}},
             {"status": "pending", "checkpoint": {"phase": "start"}},
             {"status": "pending", "checkpoint": {"phase": "start"}},
@@ -610,7 +610,7 @@ def test_unsupported_records_preserved_without_dispatch(rig):
         session.commit(seed)
         rows.append(store.task(id))
     commits_before_open = len(store.commits)
-    scheduler = TaskScheduler(session, [definition])
+    scheduler = TaskScheduler(session, [definition], now=lambda: 1000)
     scheduler.open()
     drained = threading.Event()
     original = scheduler._reserve

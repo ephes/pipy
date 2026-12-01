@@ -595,7 +595,6 @@ def test_missing_code_retires_despite_late_inbound_wait_and_neighbor_progress(
         "inbound-marked-wait",
         "restart-without-mark",
         "abandon",
-        "sleeping",
         "reserved",
     ],
 )
@@ -624,13 +623,6 @@ def test_strict_leaf_authority_refusal_has_no_write(rig, monkeypatch, boundary):
         rig.change(target, lambda row: row.update(abortReason="restart"))
     elif boundary == "abandon":
         rig.change(target, lambda row: row.update(abandonOnRestart=True))
-    elif boundary == "sleeping":
-        rig.change(
-            target,
-            lambda row: row.update(
-                state={"status": "sleeping", "checkpoint": CHECKPOINT, "until": 0}
-            ),
-        )
     before = rig.silence()
     with pytest.raises(UnsupportedTaskExecution, match="root leaf"):
         mark(scheduler, target)

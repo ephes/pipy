@@ -37,7 +37,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   cancellation, releases the hold. Inspection reports the blocking reason.
 
 - Durable task phases can arm one-shot timers on the scheduler clock. Abort,
-  close and phase retirement discard late callbacks.
+  close and invocation retirement discard late callbacks. Sleeping tasks now
+  release their slot and resume from a stored checkpoint at an absolute
+  deadline that survives reopen. Hosts can supply `on_wake` to receive the
+  next deadline after the Session adopts a commit.
 
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its
