@@ -496,7 +496,9 @@ To record the reference batches, use the v1.5.0 snapshot (`f9a26365`) and
 `package` from the [reference runner](durable-reference.md#reproduction).
 Vitest writes the actual MemoryStorage calls to `pi-cascade-*.json` in the
 package. The native scope and SQLite reopen cases write
-`native-conversation-abort.json` in their pytest directories.
+`native-conversation-abort.json` in their pytest directories. The inbox
+replay writes `native-abort-queued-inbox.json` with the submission rows,
+inbox items and entries before abort, after it and after each SQLite reopen.
 
 ```sh
 cp scripts/durable_reference/cascade/*.mts "$package/"
@@ -505,6 +507,7 @@ cp scripts/durable_reference/cascade/*.mts "$package/"
   test/harness-ownership.test.ts:871 test/harness-structured.test.ts:999 \
   test/harness-structured.test.ts:1575 test/harness-structured.test.ts:1588)
 uv run pytest tests/durable/test_conversation_abort.py --basetemp="$scratch/conversation"
+uv run pytest tests/durable/test_abort_queued_inbox.py --basetemp="$scratch/inbox"
 ```
 
 ## Public task abort and owned-child access (DE16k)
@@ -658,8 +661,9 @@ finishes its own cleanup and a fresh abort reservation captures the replacement.
 
 The native Memory and SQLite cases use the transaction behind `TaskRuntime`.
 Their destination conversation belongs to a separate task so the marked run
-satisfies the DE16d strict-leaf rule. DE18 should replay this case through
-the literal handle submit. DE16e/j extend the fence to marked foreground descendants. P10 remains open.
+satisfies the DE16d strict-leaf rule. The literal handle-submit replay needs
+a DE31 invocation-bound conversation handle admitting through DE18d's shared
+in-commit admission. DE16e/j extend the fence to marked foreground descendants. P10 remains open.
 
 To reproduce both traces, start in the pipy checkout with the [reference
 runner prerequisites](durable-reference.md#reproduction). The upstream checkout
