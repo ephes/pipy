@@ -241,8 +241,8 @@ marks and receipt order.
 ### DE16n — Abandon flagged work on restart (requires DE16e)
 
 **Implemented on Memory and SQLite.** The [runtime contract and paired traces](../durable-task-runtime.md#abandoning-flagged-work-on-restart-de16n)
-cover the first enabled pass, held outcomes, request precedence, missing
-definitions, repeated reopen and abort-handler exhaustion. The owner-bound
+cover the first enabled pass, held outcomes, request precedence, missing or
+drifted definitions, repeated reopen and abort-handler exhaustion. The owner-bound
 cleanup case exercises the DE16k API in combination.
 
 After DE16j, DE16k and DE16m, use `scheduler.py`, `ordinary_abort.py` and

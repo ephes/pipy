@@ -31,8 +31,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 - On durable resume, the first scheduling pass marks unfinished tasks saved
   with `abandon_on_restart=True`. Their foreground children drain before
-  owner cleanup. A missing definition holds restart cleanup until the
-  definition is installed or an explicit cancellation requests settlement.
+  owner cleanup. A missing or too-old definition, or a newer one without a
+  working migration, holds restart cleanup, and an owner waiting on that task
+  waits too. Installing a definition that can run the cleanup, or an explicit
+  cancellation, releases the hold. Inspection reports the blocking reason.
 
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its

@@ -573,11 +573,23 @@ had already settled or received an explicit mark.
 A restart mark starts a fresh abort-handler restart budget. Reopening an
 already marked task preserves that budget, including the recovery charge for
 an interrupted handler. At the limit the scheduler faults the task with
-`restart_limit` before it looks for the definition. Below the limit, missing
-code holds the task for cleanup. The scheduler reports `definition_missing`.
-Installing the exact definition lets its abort handler use the saved checkpoint.
-An explicit request on that task or a foreground ancestor replaces the restart
-reason. A missing definition then allows an orphan receipt.
+`restart_limit` before it looks for the definition. Below the limit, a blocked
+definition holds the task for cleanup instead of orphaning it, as in Pi durable
+1.5.0. A definition is blocked when it is missing, older than the stored version
+(`task_too_old`), or newer without a migration or with a migration that throws.
+An owner waiting on a held task keeps waiting. Inspection reports the hold as
+`definition_missing`, `stored_version_newer` or `migration_failed` instead of
+`abort_requested`. The scheduler does not call a failed migration again for the
+same installed definition.
+
+Two actions release the hold. Installing the exact stored version lets the abort
+handler use the saved checkpoint. For a task that owns work or has an owner, a
+newer definition whose migration succeeds also works: the migrated checkpoint
+reaches the abort handler. A strict root leaf still needs the exact stored
+version, as for every mark since DE16b; Pi would migrate it. Alternatively, an
+explicit request on that task or a foreground ancestor replaces the restart
+reason. A blocked definition then settles the task as `orphaned` with
+`missing_task`, `task_too_old` or `migration_failed`, and the owner continues.
 
 | Case | Pi durable 1.5.0 | Native Memory and SQLite |
 | --- | --- | --- |
@@ -585,6 +597,7 @@ reason. A missing definition then allows an orphan receipt.
 | Missing definition two levels below an explicit request | The leaf waits under the restart mark. The top's request upgrades both lower marks in successive commits, and the leaf settles as `orphaned/missing_task`. | A second reopen preserves all three rows. One explicit mark commit upgrades the whole subtree under D1. The leaf orphans and both ancestors finish cleanup. |
 | Restart and `failFast` reach one sibling in the same pass | The sibling's first published mark is a request. Missing code then orphans it. | The same request wins. A foreground child outside the wait set retains its restart reason. |
 | Owner-bound cleanup | An abandoned task with missing code waits for installation. An explicit abort can instead orphan it. | DE16k's `abort_owned` keeps the child's restart reason and waits for its receipt. A separate explicit request orphans the child and releases the owner. |
+| Owned child with a too-old, unmigratable or failing definition | `#reserve` orphans a blocked abort only without a reason, and `blockedReason` reports the drift for a restart mark (source at the pin; no paired trace). | The child keeps its restart mark across two reopens while its owner waits, with the drift reason in inspection. A request on the owner orphans it with Pi's reason. A migrating definition instead runs the restart cleanup. |
 
 The native three-level case holds the top task in an ordinary wait. Pi's
 dormant top enters its normal phase before the explicit request. The native

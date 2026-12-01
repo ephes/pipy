@@ -158,6 +158,18 @@ def _capture(
     return _native_details(storage, row, raw, phase, result, support)
 
 
+# A restart mark waits for a usable definition instead of orphaning. Report the
+# blocking reason rather than the mark, like Pi's blockedReason.
+_RESTART_HOLDS = frozenset(
+    {
+        "definition_missing",
+        "stored_version_newer",
+        "migration_failed",
+        "definition_version_mismatch",
+    }
+)
+
+
 def _supported_format(row: Tree, raw: object, phase: object) -> bool:
     if row["kind"] == GENERATION_NAME:
         field = "envelope_version"
@@ -194,7 +206,7 @@ def _native_details(
             else "unsupported",
         )
     if row["abortRequested"] and not (
-        row.get("abortReason") == "restart" and result.reason == "definition_missing"
+        row.get("abortReason") == "restart" and result.reason in _RESTART_HOLDS
     ):
         return replace(result, reason="abort_requested")
     if row["kind"] not in versions:

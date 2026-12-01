@@ -413,3 +413,135 @@ def test_request_on_flagged_missing_root_upgrades_while_enabled(rig):
     assert "abortReason" not in terminal
     assert terminal["state"] == ORPHAN
     assert calls == [("run", control)]
+
+
+def drift_work(calls, version, migrate=None):
+    async def abort(row, runtime, _context):
+        calls.append((row.get("abortReason", "request"), row["id"]))
+        await runtime.commit(lambda _tx, _row: ABORTED)
+
+    return replace(definition("drift.work", version, migrate=migrate), abort=abort)
+
+
+def failing_migration(calls):
+    def migrate(_value, _checkpoint, _version):
+        calls.append("migrate")
+        raise RuntimeError("cannot migrate")
+
+    return migrate
+
+
+# (stored version, current definition, inspection reason, orphan reason).
+DRIFT = {
+    "task_too_old": (2, lambda calls: drift_work(calls, 1), "stored_version_newer"),
+    "missing_migration": (1, lambda calls: drift_work(calls, 2), "migration_failed"),
+    "migration_failed": (
+        1,
+        lambda calls: drift_work(calls, 2, failing_migration(calls)),
+        "migration_failed",
+    ),
+}
+ORPHAN_REASON = {
+    "task_too_old": "task_too_old",
+    "missing_migration": "migration_failed",
+    "migration_failed": "migration_failed",
+}
+
+
+def drifted_child(rig, case, calls):
+    """A waiting top owns a flagged child whose definition drifted on reopen."""
+    task = work(calls)
+    stored, current, reason = DRIFT[case]
+    owner(rig, [task, drift_work(calls, stored)])
+    top = rig.create(task)
+    child = flagged(rig, drift_work(calls, stored), top)
+    rig.change(
+        top,
+        lambda row: row.update(
+            state={
+                "status": "waiting",
+                "checkpoint": task.initial(None),
+                "policy": "allSettled",
+                "on": [child],
+            }
+        ),
+    )
+    return task, current(calls), reason, top, child
+
+
+@pytest.mark.parametrize("case", sorted(DRIFT))
+def test_restart_mark_holds_drifted_definition_across_reopen(rig, case):
+    calls = []
+    task, current, reason, top, child = drifted_child(rig, case, calls)
+    before = rows(rig, top, child)
+    reopen_session(rig)
+    scheduler = owner(rig, [task, current])
+    control = rig.create(task)
+    states = States(rig)
+    scheduler.resume()
+    states.wait(control, "terminal")
+    asyncio.run(scheduler.apause())
+    marked = rows(rig, top, child)
+    # Pi 1.5.0 orphans only an unreasoned abort mark when its definition is
+    # blocked. A restart mark waits, even with the owner waiting on it.
+    assert marked == [
+        before[0],
+        {**before[1], "abortRequested": True, "abortReason": "restart"},
+    ]
+    assert scheduler.inspect_task(child).reason == reason
+    migrations = calls.count("migrate")
+    assert migrations == (1 if case == "migration_failed" else 0)
+    reopen_session(rig)
+    scheduler = owner(rig, [task, current])
+    assert rows(rig, top, child) == marked
+    second = rig.create(task)
+    states = States(rig)
+    scheduler.resume()
+    states.wait(second, "terminal")
+    asyncio.run(scheduler.apause())
+    assert rows(rig, top, child) == marked
+    assert scheduler.inspect_task(child).reason == reason
+    # A failed migration is not retried for the same binding of one scheduler.
+    assert calls.count("migrate") == 2 * migrations
+    assert mark(scheduler, top) == "marked"
+    states = States(rig)
+    scheduler.resume()
+    assert states.wait(top, "terminal")["state"] == ABORTED
+    final = rows(rig, top, child)
+    assert "abortReason" not in final[1]
+    assert final[1]["state"] == {
+        "status": "terminal",
+        "outcome": {"status": "orphaned", "reason": ORPHAN_REASON[case]},
+    }
+    assert [c for c in calls if c != "migrate"] == [
+        ("run", control),
+        ("run", second),
+        ("request", top),
+    ]
+    reopen_session(rig)
+    owner(rig, [task, current])
+    assert rows(rig, top, child) == final
+
+
+def test_restart_mark_drift_released_by_migrating_definition(rig):
+    calls = []
+    task, current, reason, top, child = drifted_child(rig, "missing_migration", calls)
+    reopen_session(rig)
+    scheduler = owner(rig, [task, current])
+    control = rig.create(task)
+    states = States(rig)
+    scheduler.resume()
+    states.wait(control, "terminal")
+    asyncio.run(scheduler.apause())
+    assert rig.record(child)["abortReason"] == "restart"
+    assert scheduler.inspect_task(child).reason == reason
+
+    def migrate(value, checkpoint, _version):
+        return {"input": value, "checkpoint": checkpoint}
+
+    assert scheduler.install_definition(drift_work(calls, 2, migrate))
+    scheduler.resume()
+    assert states.wait(child, "terminal")["state"] == ABORTED
+    assert states.wait(top, "terminal")["state"] == DONE
+    assert rig.record(child)["version"] == 2
+    assert calls == [("run", control), ("restart", child), ("run", top)]

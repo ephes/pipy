@@ -70,6 +70,12 @@ def resolve_abort(
     try:
         migrated = migrate(binding.captured, record)
     except Exception:  # noqa: BLE001 - malformed or throwing migration is blocked
+        # Like Pi's failed-migration cache: a held restart mark does not call
+        # migrate again for this binding, and inspection reports the failure.
+        with scheduler._guard:
+            previous = scheduler._migration_failures.get(record["id"])
+            scheduler._migration_failures[record["id"]] = binding
+        del previous
         return record, "migration_failed"
     return migrated, None
 
