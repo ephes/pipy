@@ -234,3 +234,25 @@ changed test modules, plus three new ones. The fresh-interpreter export
 probe passed on Python 3.11.15 and 3.14.10 with the locked dependencies.
 The sibling `logs/` directory holds each JUnit report, its top 80 phases,
 the `*-files.tsv` rankings and the cross-check of individual outcomes.
+
+### Default smoke and verification
+
+With a clean tree and `--pipy-base=HEAD -n 4`, the 13 smoke cases took
+27.58 / 1.93 s before and 13.91 / 1.68 s after. Pytest itself reported
+1.81 / 1.55 s and 1.59 / 1.47 s. Most of the first observation on each
+side was outside pytest's reported interval, so the two-run wall mean is
+a poor estimate of the usual smoke-only gain. All 13 calls passed each
+time, with the same 11 sandbox-denied module teardowns.
+
+The independent `just check` invocation used four workers, passed Ruff,
+formatting and Mypy, and escalated to full. It returned the same 26 failed
+calls and 686 teardown errors as the timing runs. The isolated-home and
+SQLite contract fixtures also ran ten times with both sync and async
+append on memory, SQLite and reopen. All 60 calls passed. The supervised
+review process exited before reading the change because the sandbox
+denied app-server initialization. Independent review and a green
+outside-sandbox gate remain open.
+
+In a profile of 102 session delta list-method cases, a reference run spent
+9.74 of 19.80 s in 10,296 SQLite `execute` calls. The SQLite lanes commit real files,
+and the reopen lane also exercises cold-reader assertions.
