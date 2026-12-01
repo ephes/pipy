@@ -256,3 +256,23 @@ outside-sandbox gate remain open.
 In a profile of 102 session delta list-method cases, a reference run spent
 9.74 of 19.80 s in 10,296 SQLite `execute` calls. The SQLite lanes commit real files,
 and the reopen lane also exercises cold-reader assertions.
+
+### Adjacent full-suite comparison
+
+The conflicting wall times prompted one additional full comparison,
+reported separately. Both warm checkouts ran sequentially inside one
+heavy slot. Each used its own new pytest temp root on the same volume
+(`PYTEST_DEBUG_TEMPROOT`), four workers, loadfile, JUnit and the top 80
+durations. The revised checkout ran first.
+
+| Revision | Wall time | Aggregate worker time |
+| --- | ---: | ---: |
+| `df697fa7` | 690.25 s | 2,679.9 s |
+| Revised | 550.77 s | 2,128.7 s |
+
+The revised checkout finished 139.48 s sooner (20.2%). Both reports
+matched all 21,635 IDs and their individual outcomes from the primary
+full runs. The primary two-run mean moved in the opposite direction
+(+4.5%). The adjacent pair shows a full-suite gain under these conditions,
+while the variation on this shared host leaves its usual size unresolved.
+Raw reports are `../logs/adjacent-{reference,candidate}.{log,xml}`.
