@@ -574,3 +574,45 @@ def test_retry_projection_is_attributed_to_its_run(tmp_path, stores):  # noqa: F
         )
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_open_settles_a_stranded_run_beside_an_earlier_runs_retry(tmp_path, stores):  # noqa: F811
+    """A retry of an earlier run does not keep opening from ending the latest
+    run that its generation left stranded (a terminal generation, an active
+    run with placed inputs)."""
+    from pipy_harness.native.durable.records import TaskId
+    from pipy_harness.native.durable.scheduler import _state
+
+    async def exercise():
+        wire = Failing(fail_at=(0,))
+        path = tmp_path / "session.sqlite"
+        async with await api.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+        ) as p:
+            a = await p.submit("first")
+            await p.resume()
+            retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            await p.resume(DurableRunSelection(retry.new_task_id, NONCE))
+            b = await p.submit("second")
+
+            def strand(tx):
+                # B's generation ends without its run ending, as an abort
+                # handler cut off at the limit leaves it.
+                row = p._session._owner.storage.task(TaskId(b.generation_task_id))
+                tx.set_task(
+                    _state(
+                        row.to_tree(),
+                        {"status": "terminal", "outcome": {"status": "aborted"}},
+                    )
+                )
+
+            await asyncio.to_thread(p._session.commit, strand)
+            assert (await state(p))["runs"][b.generation_task_id]["active"] is True
+        seen = await reopened_twice(path, {})
+        row = seen["submissions"][b.submission_id]
+        assert (row["status"], row["reason"]) == ("unanswered", "aborted")
+        assert seen["runs"][b.generation_task_id]["active"] is False
+        assert seen["live"]["runFailure"]["taskId"] == b.generation_task_id
+        assert settled(seen["submissions"][a.submission_id], "model_error", ERROR)
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

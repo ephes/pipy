@@ -190,9 +190,9 @@ side of COMMIT keeps integrity, and the repeated nonce finds one successor. A
 moved, removed or unaudited link refuses. A run records its boundary
 (`end`) when it ends, so a postTools write before a fault stays in its
 retry's context. Open: the event projection still refuses multi-input runs
-(boundary-placed entries, several inputs in one run); the stranded-run repair
-scoped to a run's own retries has no test (it needs an abort handler cut off
-at the limit).
+(boundary-placed entries, several inputs in one run). Opening still ends a
+stranded latest run beside a linked retry of an earlier run (tested with a
+directly stranded generation).
 
 ### DE18d — admit in the caller's commit and continue (implemented)
 
