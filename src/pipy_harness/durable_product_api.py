@@ -28,7 +28,7 @@ from .native.durable.completed_projection import (
     observe_completed,
 )
 from .native.durable.completed_values import capture
-from .native.durable.generation import message_entry
+from .native.durable.generation import check_seed_anchors, message_entry
 from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import owned_call
 from .native.durable.inbox import (
@@ -197,6 +197,7 @@ def _template(
             != tuple(_model_declaration(tool) for tool in advertised)
         ):
             raise UnsupportedDurableCapability
+        check_seed_anchors(request)
         return result
     except Exception:  # noqa: BLE001 - no request contents in errors
         raise UnsupportedDurableCapability from None

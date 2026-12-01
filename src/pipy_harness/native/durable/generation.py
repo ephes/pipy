@@ -383,9 +383,10 @@ def _with_system(
     With system messages in context, their replay is the prompt, they are
     anchored in ``history`` and their tools must be authorized
     (:func:`_authorized_tools`). Without them, the task's original seed
-    prompt state stands as before DE20 (a later round's seed is the previous
-    request, whose anchors came from an earlier context); its anchors must
-    still fit ``history``.
+    prompt state stands (a later round's seed is the previous request, whose
+    anchors came from an earlier context); its anchors must still fit
+    ``history`` and are checked against this request's authorized tools like
+    transcript anchors (DE21).
     """
 
     if anchors:
@@ -395,11 +396,24 @@ def _with_system(
         prompt = system_message_text(replay)
     else:
         prompt, anchors = initial.system_prompt, initial.system_messages
+        if anchors:
+            _authorized_tools(request, anchors)
     if any(anchor.position > len(history) for anchor in anchors):
         _fail()
     return replace(
         request, system_prompt=prompt, messages=history, system_messages=anchors
     )
+
+
+def check_seed_anchors(request: ProviderRequest) -> None:
+    """A seed's own anchors must offer exactly its authorized tools (DE21).
+
+    Product admission runs this on a request template, so a template that
+    would fault at its first generation is refused when it is created.
+    """
+
+    if request.system_messages:
+        _authorized_tools(request, request.system_messages)
 
 
 def _answerable(history: tuple[AgentMessage, ...]) -> bool:

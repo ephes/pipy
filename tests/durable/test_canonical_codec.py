@@ -6,7 +6,7 @@ import copy
 import json
 import math
 from collections.abc import Mapping
-from dataclasses import fields, is_dataclass
+from dataclasses import fields, is_dataclass, replace
 from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 
@@ -36,6 +36,7 @@ from pipy_harness.native.agent.request import (
     snapshot_provider_request,
 )
 from pipy_harness.native.agent.results import AgentCancellationReason
+from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.agent.tools import (
     ToolExecutionInterruption,
     ToolExecutionOutcome,
@@ -156,6 +157,16 @@ REQUEST = freeze_provider_request(
     )
 )
 SNAPSHOT = snapshot_provider_request(REQUEST)
+
+
+def seed_anchor(tool: ToolDefinition) -> ProviderSystemMessage:
+    """SYSTEM's anchor, declaring the one tool a template authorizes."""
+
+    return ProviderSystemMessage(
+        0, replace(SYSTEM, tools_added=(tool_declaration(tool),))
+    )
+
+
 OUTCOME = ToolExecutionOutcome(
     RESULT, True, ToolExecutionInterruption.OPERATOR_ABORT, True, 0.125
 )

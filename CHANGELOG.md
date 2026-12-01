@@ -49,8 +49,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   request's authorized tools (a name declared twice in one system message
   included). The DE19b boundary heads and the dropped
   result of a call before the active range now come from this derivation.
-  Seed system messages stay unchecked against the authorized tools until
-  DE21.
+
+- Durable generation checks a request's own seed system messages against its
+  authorized tools like transcript system messages (DE21a), so a seed can no
+  longer offer a tool that generation would answer with `tool_unavailable`.
+  Creating a durable product session refuses a request template whose system
+  messages would fail that check (`UnsupportedDurableCapability`).
 
 - Durable tasks can page their conversation's raw history with
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction

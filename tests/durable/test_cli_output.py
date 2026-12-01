@@ -7,7 +7,7 @@ from dataclasses import fields, replace
 
 import pytest
 from cli_process_support import run_cli
-from test_canonical_codec import SNAPSHOT
+from test_canonical_codec import SNAPSHOT, seed_anchor
 from test_product_session import profile
 from test_tool_boundaries import MultiRound, RichTool
 
@@ -128,6 +128,7 @@ def test_actual_rich_fields_saved_usage_and_receipt_payloads_survive_json_and_re
             user_prompt="",
             messages=(),
             available_tools=(port.definition,),
+            system_messages=(seed_anchor(port.definition),),
         )
     )
     path = tmp_path / "rich.sqlite"

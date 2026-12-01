@@ -116,11 +116,11 @@ request's system prompt, so the ordinary cross-provider projection keeps
 later messages in place where a model accepts them and collapses them
 elsewhere. Without system messages in context, the task's original seed
 prompt and anchors stand on every round. A later round's seed is the
-previous request, whose anchors may be stale after a reset. Seed anchors
-are handled as before DE20 and are not checked against the authorized
-tools; an existing product template seeds a declaration the request does not
-authorize. By coordinator decision this stays until DE21, which checks seed
-anchors like transcript anchors and fixes the product seeds.
+previous request, whose anchors may be stale after a reset. Since DE21a seed
+anchors are checked against the request's authorized tools like transcript
+anchors (below), and product admission refuses a request template whose
+anchors would fail that check with `UnsupportedDurableCapability`.
+[DE21 work orders](specs/2026-12-02-durable-de21-slices.md)
 The heads that DE19b inbox boundaries write select the range like any other
 head marker, and a tool result whose call lies before that range is dropped.
 
@@ -131,12 +131,15 @@ Before any provider call, preparation refuses (the task faults with
 - duplicate call IDs in one assistant message;
 - a result whose tool name differs from its call;
 - an anchor, derived or from the seed, positioned after the history's end;
-- an unauthorized tool declaration in any anchor derived from the transcript,
-  including ones that a later
-  message removes, because Anthropic's native tool changes send those too;
+- an unauthorized tool declaration in any anchor derived from the transcript
+  or, without system messages in context, from the seed, including ones that
+  a later message removes, because Anthropic's native tool changes send those
+  too;
 - a tool name that one anchor declares twice, because a leading anchor's
   additions are sent as written;
-- a final replayed tool set that differs from the authorized tools in order.
+- a final replayed tool set (of the transcript anchors, or of the seed
+  anchors when the seed has any) that differs from the authorized tools in
+  order.
   Names the request hides or leaves undeclared are skipped, as every provider
   projection filters them. So a provider that loads tools from system messages never sees an
   unauthorized tool or misses an authorized one;

@@ -5,7 +5,7 @@ import math
 from dataclasses import replace
 
 import pytest
-from test_canonical_codec import SNAPSHOT
+from test_canonical_codec import SNAPSHOT, SYSTEM, seed_anchor
 from test_product_session import profile
 from test_tool_boundaries import MultiRound, RichTool
 
@@ -20,6 +20,7 @@ from pipy_harness.native.durable.codec import OwnedJson
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.durable.tool_values import read_native_tool_output
 from pipy_harness.sdk import (
+    UnsupportedDurableCapability,
     create_durable_product_session,
     open_durable_product_session,
 )
@@ -55,6 +56,7 @@ def test_public_rich_template_owned_tool_output_usage_and_detached_reopen(
             user_prompt="",
             messages=(),
             available_tools=(port.definition,),
+            system_messages=(seed_anchor(port.definition),),
         )
     )
     path = tmp_path / "product.sqlite"
@@ -139,3 +141,50 @@ def test_public_rich_template_owned_tool_output_usage_and_detached_reopen(
             assert not list(tmp_path.rglob("*.jsonl"))
 
     asyncio.run(asyncio.wait_for(scenario(), 15))
+
+
+SYSTEM_BARE = replace(SYSTEM, tools_added=())
+
+
+@pytest.mark.parametrize("declared", ["read", None])
+def test_a_template_whose_anchors_offer_other_tools_is_refused_at_create(
+    tmp_path, declared
+):
+    """DE21: seed anchors are checked like transcript anchors at admission."""
+
+    port = RichTool(None)
+    registry = {"rich": ToolRegistration(port, "fixture.rich", "1")}
+    stale = SNAPSHOT.request.system_messages
+    template = snapshot_provider_request(
+        replace(
+            SNAPSHOT.request,
+            provider_name="openai",
+            model_id="gpt-test",
+            cwd=tmp_path,
+            session_id=None,
+            user_prompt="",
+            messages=(),
+            available_tools=(port.definition,),
+            # The stale anchor declares an unoffered "read"; a bare anchor
+            # leaves the offered "rich" undeclared.
+            system_messages=(
+                stale
+                if declared
+                else (replace(seed_anchor(port.definition), message=SYSTEM_BARE),)
+            ),
+        )
+    )
+    path = tmp_path / "product.sqlite"
+
+    async def scenario():
+        with pytest.raises(UnsupportedDurableCapability):
+            await create_durable_product_session(
+                path,
+                workspace=tmp_path,
+                profile=profile(tmp_path, MultiRound(((),))),
+                tools=registry,
+                request_template=template,
+            )
+
+    asyncio.run(scenario())
+    assert not path.exists()

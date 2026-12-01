@@ -25,6 +25,7 @@ from pipy_harness.native.agent import (
     ProductContent,
 )
 from pipy_harness.native.agent.messages import AgentStopReason, AgentSystemMessage
+from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.agent.system_messages import tool_declaration
 from pipy_harness.native.durable.canonical_codec import (
     decode_canonical,
@@ -503,15 +504,71 @@ def test_seed_anchors_must_fit_the_history(tmp_path):
     )
     with pytest.raises(GenerationError):
         _with_system(initial, (user("after reset"),), (), initial)
-    # Seed anchors keep their pre-DE20 handling: no transcript authority check.
-    seeded = replace(
-        initial, system_messages=(ProviderSystemMessage(0, _declared("t")),)
-    )
-    assert _with_system(seeded, (user("x"),), (), seeded).system_messages == (
-        seeded.system_messages
-    )
     kept = _with_system(initial, (user("a"), user("b")), (), initial)
     assert kept.system_messages == initial.system_messages
+
+
+@pytest.mark.parametrize(
+    ("declared", "authorized", "passes"),
+    [
+        (("t",), ("t",), True),
+        (("t",), (), False),
+        ((), ("t",), False),
+        (("t", "t"), ("t",), False),
+    ],
+)
+def test_seed_anchors_are_checked_like_transcript_anchors(
+    tmp_path, declared, authorized, passes
+):
+    """DE21: a seed's anchors offer only the authorized tools, in order."""
+
+    request = seed(tmp_path, authorized).request
+    seeded = replace(
+        request, system_messages=(ProviderSystemMessage(0, _declared(*declared)),)
+    )
+    if passes:
+        fresh = _with_system(request, (user("x"),), (), seeded)
+        assert fresh.system_messages == seeded.system_messages
+    else:
+        with pytest.raises(GenerationError):
+            _with_system(request, (user("x"),), (), seeded)
+    # A seed without anchors offers its request's tools directly.
+    assert _with_system(request, (user("x"),), (), request).system_messages == ()
+
+
+def test_an_unauthorized_seed_anchor_fails_before_the_provider(rig, tmp_path):
+    task_seed = replace(
+        seed(tmp_path).request,
+        system_messages=(ProviderSystemMessage(0, _declared("t")),),
+    )
+    wire = Wire()
+    task = definition(tmp_path, wire)
+    conversation = rig.commit(
+        lambda tx: tx.create_conversation({"kind": "ownerless"})
+    ).id
+    rig.commit(
+        partial(
+            _append,
+            conversation,
+            {"kind": "pi.user", "model": [encode_canonical(user("go"))]},
+        )
+    )
+    task_id = rig.commit(
+        lambda tx: tx.create_task(
+            task,
+            encode_canonical(snapshot_provider_request(task_seed)),
+            ownership={"kind": "conversation"},
+            conversation_id=conversation,
+        )
+    )
+    done, _ = completion(rig, task_id)
+    scheduler = TaskScheduler(rig, [task])
+    scheduler.open()
+    scheduler.resume()
+    assert done.wait(10)
+    record = cast(Any, rig.commit(lambda tx: tx.task(task_id))).to_tree()
+    assert wire.calls == []
+    assert record["state"]["outcome"]["status"] == "faulted"
 
 
 def test_an_indexed_call_falls_back_to_a_corrected_window_result(rig, tmp_path):
