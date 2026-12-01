@@ -133,9 +133,27 @@ def legacy_admission(tx, product, key):
         draft["initial_request_id"] = key
 
 
+async def _handed_over_failure(p, admission, retry, selected):
+    """The retry the run was handed to fails: it ends the run; a plain resume
+    still needs the retry's explicit selection, and the next input runs."""
+    from test_inbox_boundaries import state
+
+    result = await p.resume(selected)
+    assert result.inspection.outcome == "faulted"
+    seen = await state(p)
+    failed = row(p, admission.submission_id)
+    assert (failed["status"], failed["reason"]) == ("unanswered", "faulted")
+    assert seen["live"]["runFailure"]["taskId"] == retry.new_task_id
+    with pytest.raises(api.DurableProductError, match="selection_required"):
+        await p.resume()
+    assert (await state(p))["latest"] == seen["latest"]
+    later = await p.submit("later")
+    assert later.generation_task_id > retry.new_task_id
+
+
 async def _unanswered_legacy(p, admission, old, wire):
     settled = row(p, admission.submission_id)
-    if old == "retry":
+    if old.startswith("retry"):
         from pipy_harness.native.durable.inspection_read import peek_document
         from pipy_harness.native.durable.submissions import RETRY_RUN, RUN
         from pipy_harness.sdk import DurableRunSelection
@@ -157,8 +175,12 @@ async def _unanswered_legacy(p, admission, old, wire):
         assert link["value"]["runId"] == gen
         assert link["value"]["chain"] == [retry.new_task_id]
         assert run["value"]["taskId"] == retry.new_task_id
+        selected = DurableRunSelection(retry.new_task_id, "a" * 32)
+        if old == "retry_fails":
+            await _handed_over_failure(p, admission, retry, selected)
+            return
         wire.failure = False
-        result = await p.resume(DurableRunSelection(retry.new_task_id, "a" * 32))
+        result = await p.resume(selected)
         assert result.inspection.outcome == "completed"
         done = row(p, admission.submission_id)
         assert done["status"] == "done"
@@ -176,7 +198,8 @@ async def _unanswered_legacy(p, admission, old, wire):
 
 @pytest.mark.usefixtures("stores")
 @pytest.mark.parametrize(
-    "old", ["placed", "done", "failed", "retry", "ambiguous", "unkeyed"]
+    "old",
+    ["placed", "done", "failed", "retry", "retry_fails", "ambiguous", "unkeyed"],
 )
 def test_adopt_only_identified_legacy_seed(tmp_path, old):
     from test_product_session import profile
@@ -189,10 +212,10 @@ def test_adopt_only_identified_legacy_seed(tmp_path, old):
                 p._session.commit,
                 lambda tx: legacy_admission(tx, p, None if old == "unkeyed" else "key"),
             )
-            if old in ("done", "failed", "retry"):
+            if old in ("done", "failed", "retry", "retry_fails"):
                 wire.failure = old != "done"
                 result = await p.resume()
-                if old == "retry":
+                if old.startswith("retry"):
                     await p.authorize_retry(result.task_id, nonce="a" * 32)
             if old == "ambiguous":
                 await asyncio.to_thread(
@@ -218,7 +241,7 @@ def test_adopt_only_identified_legacy_seed(tmp_path, old):
                     await p.submit("claim", request_id="key")
                 return
             a = await p.submit("ignored", request_id="key")
-            if old in ("failed", "retry"):
+            if old in ("failed", "retry", "retry_fails"):
                 await _unanswered_legacy(p, a, old, wire)
                 return
             assert row(p, a.submission_id)["status"] == old

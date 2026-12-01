@@ -279,7 +279,9 @@ before committing an assistant (for example at the restart limit in its
 prepare phase) belongs to the last input before it (entries and tasks share
 one global id sequence, and a generation is created after its input) and
 ends that run, after the loop's failed `TurnCompleted(0)` for a preparation
-failure. When an earlier run has a failed, faulted or aborted generation, any
+failure. Without run attribution for every generation (a snapshot without
+DE19c run links, see below): when an earlier run has a failed, faulted or
+aborted generation, any
 later run's generation, with or without an assistant, may instead be an
 operator retry of it (a retry is allowed after a later input, and the
 snapshot does not record what it retries), so it is refused instead of being
@@ -296,22 +298,25 @@ ended unanswered). DE19c's run records must replace these refusals before
 multi-input product wiring (DE42/DE43). Since DE19c the snapshot carries
 `runs`, every product generation's `RunLink(task_id, run_id,
 input_entry_id)`. When every generation in it has a link, a failed earlier
-generation no longer refuses later runs, and an operator retry projects as an
+generation no longer refuses later runs, an input that opens its own run may
+directly follow an earlier run's input (that run ended without an
+assistant), and an operator retry projects as an
 attempt of its run: `attempt:<task id>` emits `AgentRunStarted` and
 `TurnStarted(0)` before the retry's first assistant (the retried input is not
 emitted again), the retry's messages, tool results and usage form that run's
 result, and `outcome:<task id>` ends it. A retry that ended without an
 assistant projects its failed attempt before the next input. The multi-input
 refusals above remain. The run's usage is the loop's: the raw provider samples of the
-committed provider outcomes, and the cost each assistant was priced at. An
-operator retry's new generation in a run whose generation ended, with or
-without an assistant and whichever of the two committed one, is refused with
-an error, not projected, until DE18/DE19's run records; so is a generation
+committed provider outcomes, and the cost each assistant was priced at.
+Without run links, an operator retry's new generation in a run whose
+generation ended, with or without an assistant and whichever of the two
+committed one, is refused with an error, not projected; so is a generation
 older than every input.
 
 The skeleton has no product wiring: it is not used by `DurableProductSession`,
-the CLI or the TUI. Queued-input, retry and provider-failure events wait for
-the run records of DE18/DE19, a terminate hold or blocked generation emits no
+the CLI or the TUI. Retry attempts project from the DE19c run links;
+queued-input and provider-failure events still wait for DE18/DE19 run
+membership, a terminate hold or blocked generation emits no
 run end yet (DE25), and partials and tool progress are DE26.
 `tests/durable/test_event_projection_crash.py` kills a real SQLite run after
 the generation's settle commit, after the first tool result's commit, and

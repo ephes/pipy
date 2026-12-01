@@ -202,7 +202,10 @@ boundary and the retry chain. The boundary is the run's newest entry: its
 placed inputs and what its generation and that generation's tool tasks
 appended, without what the generation placed for others at its final boundary
 (writes, the next run's inputs, a queued reset). The retried request is that
-run's seed.
+run's seed. Since DE19c a run records that boundary when it ends (`end`):
+its answer, its error or aborted answer, the last result of a round a queued
+reset ended, or the newest committed entry when it failed without one. A run
+that ended earlier falls back to its inputs and its generation's entries.
 
 - **Context.** A linked retry's request is derived from the entries up to the
   boundary and the entries its chain (the retry generations and their tool
@@ -217,18 +220,23 @@ run's seed.
   `run.taskId`: the retry's answer or failure ends it and settles its inputs.
   A retry never runs an inbox boundary.
 - **Selection.** `resume()` without a selection refuses `selection_required`
-  while a retry is newer than the latest run; a run admitted after every retry
-  is selected as usual.
+  while a retry is newer than the latest run, and it does not run a deferred
+  boundary past such a retry; a run admitted after every retry is selected as
+  usual. CLI text output prints the selected task's own committed answer,
+  not the newest one in the conversation.
 - **Validation (S6).** Every generation edge must carry a link whose run seed is
   the retried request, whose source and chain repeat the source's link and
-  whose boundary is recomputed from the committed run. Missing or conflicting
-  evidence refuses `incompatible` on resume, retry and admission. Opening a
-  store with retries from before DE19c links them to the initial run once, in a
-  commit after the open validation; such a store must still have the initial
-  run as its latest run.
+  whose boundary is recomputed from the committed run, and every link must
+  belong to an audit edge. Missing or conflicting evidence refuses
+  `incompatible` on resume, retry and admission. Opening a store with retries
+  from before DE19c links them to the initial run once, in a commit after the
+  open validation (only that path accepts an unlinked edge); such a store must
+  still have the initial run as its latest run. Opening settles a stranded
+  latest run unless a retry of that run exists.
 - **Projection.** The completed snapshot lists every product generation's run
-  (`CompletedSnapshot.runs`), and the event projection projects a retry as a
-  new loop run over the retried run's input, keyed `attempt:<task id>`.
+  (`CompletedSnapshot.runs`; a retry's authorization updates an open watch),
+  and the event projection projects a retry as a new loop run over the
+  retried run's input, keyed `attempt:<task id>`.
 
 Explicit `resume()` without a selection follows the successor runs that its
 boundaries start and returns the last one's result. A held terminate round and

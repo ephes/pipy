@@ -1401,7 +1401,7 @@ class _Generation:
                 _fail()
             index["rounds"][key] = ids
             if boundary is not None:
-                ended = await _post_tools(tx, current, run, boundary, round_value)
+                ended = await _post_tools(tx, current, run, boundary, round_value, ids)
                 if ended is not None:
                     return ended
             if self.catalog is not None:
@@ -1431,7 +1431,12 @@ async def _retry_attempt(tx: TaskTx, current: Tree) -> Any:
 
 
 async def _post_tools(
-    tx: TaskTx, current: Tree, run: Any, boundary: Any, round_value: Tree
+    tx: TaskTx,
+    current: Tree,
+    run: Any,
+    boundary: Any,
+    round_value: Tree,
+    results: list[int],
 ) -> Tree | None:
     """Pi finishToolRound's postTools boundary for the generation's run.
 
@@ -1445,7 +1450,13 @@ async def _post_tools(
     placed = await apply_boundary(tx._tx, boundary, "postTools")
     if placed.reset:
         # The queued reset cut the run's context before an answer.
-        await end_run(tx._tx, cid, run, reason="reset")
+        await end_run(
+            tx._tx,
+            cid,
+            run,
+            reason="reset",
+            end=max([round_value["assistant"], *results]),
+        )
         if placed.users:
             await start_successor(
                 tx._tx, cid, placed.users, placed.first, keep_failure=True

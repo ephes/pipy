@@ -14,15 +14,18 @@ while the run is still active; a run started later owns its own inputs.
 """
 
 import asyncio
+import copy
 import json
 
 import pytest
-from test_inbox_boundaries import Script, reopened_twice, state
+from generation_support import JsonResponse
+from test_inbox_boundaries import Script, queue, reopened_twice, run_held, state, user
 from test_initial_submission_identity import stores  # noqa: F401
 from test_product_session import profile, tools
 from test_submission_settlement import ERROR, Failing, settled
 
 from pipy_harness import durable_product_api as api
+from pipy_harness.native.automation.durable_output import final_text
 from pipy_harness.native.durable.completed_values import RunLink
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
 from pipy_harness.native.durable.inspection_read import peek_document, tasks
@@ -32,6 +35,28 @@ from pipy_harness.sdk import DurableProductError, DurableRunSelection
 
 NONCE = "a" * 32
 OTHER = "b" * 32
+
+
+class Scripted(Failing):
+    """Failing, plus a transport error on ``raise_at`` and answer ``texts``."""
+
+    def __init__(self, raise_at=(), texts=None, **kwargs):
+        kwargs.setdefault("fail_at", ())
+        super().__init__(**kwargs)
+        self.raise_at = set(raise_at)
+        self.answers = dict(texts or {})
+
+    def post_json(self, url, **kwargs):
+        if len(self.bodies) in self.raise_at:
+            self.bodies.append(kwargs["body"])
+            raise RuntimeError("transport failed")
+        response = super().post_json(url, **kwargs)
+        text = self.answers.get(len(self.bodies) - 1)
+        if text is None or response.status_code != 200:
+            return response
+        body = copy.deepcopy(dict(response.body))
+        body["choices"][0]["message"]["content"] = text
+        return JsonResponse(200, body)
 
 
 async def links(p):
@@ -350,7 +375,8 @@ asyncio.run(run())
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
-def test_conflicting_run_link_refuses(tmp_path, stores):  # noqa: F811
+@pytest.mark.parametrize("mode", ["moved", "removed", "unaudited"])
+def test_conflicting_run_link_refuses(tmp_path, stores, mode):  # noqa: F811
     async def exercise():
         wire = Failing(fail_at=(0,))
         path = tmp_path / "session.sqlite"
@@ -361,13 +387,21 @@ def test_conflicting_run_link_refuses(tmp_path, stores):  # noqa: F811
             retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
 
             def tamper(tx):
-                link = tx.doc(
-                    RETRY_RUN,
-                    conversation_id=p._conversation_id,
-                    key=str(retry.new_task_id),
-                    seed=None,
-                )
-                link["runId"] = b.generation_task_id
+                cid = p._conversation_id
+                key = str(retry.new_task_id)
+                if mode == "removed":
+                    # A missing link must not fall back to the whole history.
+                    tx.retire_doc(RETRY_RUN, conversation_id=cid, key=key)
+                    return
+                link = tx.doc(RETRY_RUN, conversation_id=cid, key=key, seed=None)
+                if mode == "moved":
+                    link["runId"] = b.generation_task_id
+                    return
+                # A link without an audit edge: B would answer from A's run.
+                gen_b = b.generation_task_id
+                tx.doc(
+                    RETRY_RUN, conversation_id=cid, key=str(gen_b), seed=None
+                ).update({**link.snapshot().thaw(), "source": gen_b, "chain": [gen_b]})
 
             await asyncio.to_thread(p._session.commit, tamper)
             with pytest.raises(DurableProductError, match="incompatible"):
@@ -389,6 +423,93 @@ class Sink:
         self.events.append(event)
 
 
+def test_retry_after_a_fault_without_answer_projects_each_run(tmp_path, stores):  # noqa: F811
+    """A faults before committing an assistant, so A's and B's inputs are
+    adjacent; the run links still tell them apart."""
+    from pipy_harness.native.agent.events import AgentRunSettled
+    from pipy_harness.native.agent.results import AgentRunOutcome
+
+    async def exercise():
+        wire = Scripted(raise_at={0})
+        path = tmp_path / "session.sqlite"
+        async with await api.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+        ) as p:
+            a = await p.submit("first")
+            assert (await p.resume()).inspection.outcome == "faulted"
+            b = await p.submit("second")
+            assert (await p.resume()).task_id == b.generation_task_id
+            retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            result = await p.resume(DurableRunSelection(retry.new_task_id, NONCE))
+            assert result.inspection.outcome == "completed"
+        assert wire.texts(2) == [("user", "first")]
+        sink = Sink()
+        CommittedEventProjection(result.completed.conversation_id, sink).apply(
+            result.completed
+        )
+        ends = [e.result for e in sink.events if type(e) is AgentRunSettled]
+        assert [r.outcome for r in ends] == [
+            AgentRunOutcome.FAILED,
+            AgentRunOutcome.SUCCEEDED,
+            AgentRunOutcome.SUCCEEDED,
+        ]
+        assert [[m.content.value for m in r.messages] for r in ends[1:]] == [
+            ["second", "done"],
+            ["first", "done"],
+        ]
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_retry_keeps_a_write_placed_after_tools(tmp_path, stores):  # noqa: F811
+    """A write placed at A's postTools boundary is part of A's run even when
+    A faults before appending another entry."""
+
+    async def exercise():
+        registry = tools(tmp_path)
+        # 0: A's tool round (held while the write queues); 1: A's next
+        # request faults; 2: B answers; 3: A's retry.
+        wire = Scripted(raise_at={1}, tool_at={0})
+        path = tmp_path / "session.sqlite"
+        async with await api.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools=registry
+        ) as p:
+            a = await p.submit("first")
+            write = {"kind": "note", "model": [user("w1")]}
+            _, failed = await run_held(p, wire, lambda: queue(p, "write", write))
+            assert failed.inspection.outcome == "faulted"
+            b = await p.submit("second")
+            assert (await p.resume()).task_id == b.generation_task_id
+            retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            result = await p.resume(DurableRunSelection(retry.new_task_id, NONCE))
+            assert result.inspection.outcome == "completed"
+        assert ("user", "w1") in wire.texts(1)
+        assert wire.texts(3) == wire.texts(1)
+        assert ("user", "second") not in wire.texts(3)
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_selected_retry_reports_its_own_answer(tmp_path, stores):  # noqa: F811
+    async def exercise():
+        texts = {1: "b answer", 2: "a retry", 3: "c answer"}
+        wire = Scripted(fail_at=(0,), texts=texts)
+        path = tmp_path / "session.sqlite"
+        async with await api.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+        ) as p:
+            a, _ = await fail_a_answer_b(p)
+            retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            selected = DurableRunSelection(retry.new_task_id, NONCE)
+            assert final_text(await p.resume(selected)) == "a retry"
+            await p.submit("third")
+            assert final_text(await p.resume()) == "c answer"
+            # The later run answered after the retry; the retry keeps its own.
+            assert final_text(await p.resume(selected)) == "a retry"
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
 def test_retry_projection_is_attributed_to_its_run(tmp_path, stores):  # noqa: F811
     from pipy_harness.native.agent.events import AgentRunSettled, AgentRunStarted
     from pipy_harness.native.agent.results import AgentRunOutcome
@@ -404,7 +525,22 @@ def test_retry_projection_is_attributed_to_its_run(tmp_path, stores):  # noqa: F
             sink = Sink()
             projection = CommittedEventProjection(p._conversation_id, sink)
             projection.apply(middle)
+            watch = await p.observe_completed()
+            observed = []
+
+            async def listen(snapshot):
+                observed.append(snapshot.runs)
+
+            watch.start(listen)
             retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            # The authorization commit updates an open watch's run list.
+            link = RunLink(retry.new_task_id, a.generation_task_id, a.entry_id)
+            for _ in range(250):
+                if any(link in runs for runs in observed):
+                    break
+                await asyncio.sleep(0.02)
+            assert any(link in runs for runs in observed)
+            watch.stop()
             result = await p.resume(DurableRunSelection(retry.new_task_id, NONCE))
             later = Sink()
             projected = CommittedEventProjection(

@@ -175,10 +175,17 @@ def _facts(snapshot: CompletedSnapshot) -> list[Fact]:
     """Every committed fact of the snapshot with its events, in order."""
 
     users = [type(m.decode()) is AgentUserMessage for m in snapshot.messages]
+    # With every generation's run on record (DE19c), an input that opens its
+    # own run may follow another input directly: the earlier run ended
+    # before committing an assistant.
+    starts = _run_inputs(snapshot)
     if any(
         message.application or (message.by_task_id is not None and user)
         for message, user in zip(snapshot.messages, users, strict=True)
-    ) or any(a and b for a, b in zip(users, users[1:], strict=False)):
+    ) or any(
+        a and b and later.entry_id not in starts
+        for a, b, later in zip(users, users[1:], snapshot.messages[1:], strict=False)
+    ):
         # A boundary placed these entries: one run can hold several inputs
         # (adjacent user messages) and steers join a run mid-way. Attribution needs DE19c's persisted
         # run membership.
@@ -201,6 +208,17 @@ def _facts(snapshot: CompletedSnapshot) -> list[Fact]:
     for message in snapshot.messages:
         builder.add(message)
     return builder.finish()
+
+
+def _run_inputs(snapshot: CompletedSnapshot) -> frozenset[int]:
+    """The input entries that open a run, when every generation's run is known."""
+    links = {link.task_id: link for link in snapshot.runs}
+    generations = [o.task_id for o in snapshot.outcomes if o.kind == GENERATION_NAME]
+    if not links or any(task_id not in links for task_id in generations):
+        return frozenset()
+    return frozenset(
+        link.input_entry_id for link in links.values() if link.task_id == link.run_id
+    )
 
 
 class _Facts:

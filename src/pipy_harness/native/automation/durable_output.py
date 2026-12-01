@@ -233,6 +233,19 @@ def run_output(value: DurableRunResult) -> dict[str, Any]:
 
 
 def final_text(value: DurableRunResult) -> str:
+    # The selected task's committed answer: a later run may have answered
+    # after a selected retry (DE19c).
+    outcome = next(
+        (o for o in value.completed.outcomes if o.task_id == value.task_id), None
+    )
+    tree = None if outcome is None else outcome.outcome.thaw()
+    answer = tree.get("result", {}).get("entryId") if type(tree) is dict else None
+    if type(answer) is int:
+        for row in value.completed.messages:
+            if row.entry_id == answer and not row.application:
+                decoded = row.decode()
+                if type(decoded) is AgentAssistantMessage:
+                    return decoded.content.value
     for row in reversed(value.completed.messages):
         if row.application:
             # A placed application write is not the run's answer.

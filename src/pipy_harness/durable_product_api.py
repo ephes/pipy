@@ -1163,6 +1163,10 @@ class DurableProductSession:
         saved = peek_document(storage, INBOX, value["conversation"])
         if saved is None or not saved["value"]["items"]:
             return False
+        # A retry newer than the latest run needs its explicit selection
+        # first; a boundary must not start a run past it (DE19c).
+        if any(new_id > latest for new_id in retry_edges(storage, value)):
+            return False
         # The run's result must be readable before the boundary writes.
         capture(storage, value["conversation"])
         return RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
@@ -1521,7 +1525,7 @@ async def open_durable_product_session(
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
             if selection is not None:
-                select_run(session._owner.storage, value, selection)
+                select_run(session._owner.storage, value, selection, legacy=True)
             if profile is not None and list(profile._selection) != value["selection"]:
                 raise DurableProductError("incompatible")
             if "initial_request_id" in value:

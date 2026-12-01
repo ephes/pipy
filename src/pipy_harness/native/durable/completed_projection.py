@@ -45,6 +45,9 @@ def _relevant(publication: CommitPublication, cid: int) -> bool:
                 "pi.tool.round-order",
                 "pi.generation.round",
                 "pi.usage",
+                # Run attribution (DE19c, ``CompletedSnapshot.runs``).
+                "pipy.run",
+                "pipy.run.retry",
             ):
                 return True
         elif type(change) is StorageWrite:

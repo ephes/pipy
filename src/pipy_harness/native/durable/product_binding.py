@@ -279,13 +279,18 @@ def run_seed(
 def run_boundary(storage: Storage, cid: int, run_id: int) -> int:
     """A run's committed placement boundary: its newest entry (DE19c).
 
-    That is the newest of its placed inputs' entries and the entries its
+    A run that ended since DE19c recorded it (``end``). Otherwise it is
+    the newest of its placed inputs' entries and the entries its
     generation and that generation's tool tasks appended, leaving out what
     the generation placed for anyone else (writes and later runs' inputs at
     its final boundary, a queued reset after tools). Retry generations'
     entries are not part of the boundary; their chain owns them.
     """
     run = run_membership(storage, cid, run_id)
+    if run["active"] is False and "end" in run:
+        # Recorded when the run ended, before that commit placed anything
+        # for others.
+        return safe_integer(run["end"])
     inputs = set(run["inputs"])
     own: set[int] = set()
     foreign: set[int] = set()
@@ -373,7 +378,7 @@ def link_legacy_retries(tx: SyncTx, storage: Storage, value: Tree) -> None:
         return
     cid = value["conversation"]
     initial = value["initial_generation"]
-    edges = retry_edges(storage, value)
+    edges = retry_edges(storage, value, legacy=True)
     pending = sorted(
         new_id
         for new_id in edges
@@ -451,7 +456,14 @@ def settle_stranded_run(tx: SyncTx, storage: Storage, value: Tree) -> None:
     if not run["active"] or any(r["state"]["status"] != "terminal" for r in rows):
         return
     row = next((r for r in rows if r["id"] == latest), None)
-    if row is None or row["kind"] != GENERATION_NAME or retry_edges(storage, value):
+    if row is None or row["kind"] != GENERATION_NAME:
+        return
+    # Only a retry of this run keeps it from being settled here (DE19c).
+    edges = retry_edges(storage, value, legacy=True)
+    if any(
+        (audit_run(storage, value, new_id) or value["initial_generation"]) == latest
+        for new_id in edges
+    ):
         return
     ids = run["inputs"]
     if len(ids) != len(set(ids)) or not all(
@@ -531,7 +543,7 @@ def adopt_initial(tx: SyncTx, storage: Storage, value: Tree) -> None:
     history = entries(storage, cid)
     if (
         {r["id"] for r in rows if r["kind"] == GENERATION_NAME}
-        != {task, *retry_edges(storage, value)}
+        != {task, *retry_edges(storage, value, legacy=True)}
         or [i for i, e in history.items() if e.to_tree()["kind"] == "pi.user"]
         != [entry]
         or storage.scan_submissions(SubmissionQuery({"conversationId": cid}), 1).items
@@ -552,7 +564,7 @@ def adopt_initial(tx: SyncTx, storage: Storage, value: Tree) -> None:
     if (
         state["status"] == "terminal"
         and answer is None
-        and not retry_edges(storage, value)
+        and not retry_edges(storage, value, legacy=True)
     ):
         # A failed initial run ends in the adoption commit (DE19d).
         _settle_stranded(tx, storage, cid, task, state["outcome"])
@@ -698,14 +710,24 @@ def _first_is_input(storage: Storage, run: Tree) -> bool:
     return found is not None and found.to_tree()["type"] == "input"
 
 
-def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:
+def audit_run(storage: Storage, value: Tree, new_id: int) -> int | None:
+    """The run a validated retry edge's link names, ``None`` without a link."""
+    saved = peek_document(storage, RETRY_RUN, value["conversation"], key=str(new_id))
+    return None if saved is None else cast(int, saved["value"]["runId"])
+
+
+def retry_edges(
+    storage: Storage, value: Tree, *, legacy: bool = False
+) -> dict[int, tuple[int, Tree]]:
     """Validate every generation winner, including progressed descendant rows.
 
     Since DE19c each generation retry carries a run link: the retried
     request is that run's seed, the chain leads back to the run's own
     generation, and the link repeats the source's boundary and chain. An edge
-    without a link is from before DE19c and belongs to the initial run.
-    Missing or conflicting evidence refuses.
+    without a link is from before DE19c and belongs to the initial run; once
+    the store has runs, only the open path (``legacy``), which links such
+    edges, accepts one. A link without its audit edge refuses too. Missing
+    or conflicting evidence refuses.
     """
     cid = value["conversation"]
     seeds: dict[int, object] = {}
@@ -743,8 +765,46 @@ def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:
         cursor = page.next
         if cursor is None:
             break
-    _check_links(storage, value, result, links)
+    _check_links(storage, value, result, links, legacy=legacy)
     return result
+
+
+def _every_link_audited(
+    storage: Storage, value: Tree, links: dict[int, Tree | None], *, legacy: bool
+) -> None:
+    """Links and generation edges match one to one (DE19c)."""
+    if not legacy and "latest_generation" in value:
+        if any(link is None for link in links.values()):
+            raise DurableProductError("incompatible")
+    linked = {new_id for new_id, link in links.items() if link is not None}
+    if _linked_generations(storage, value["conversation"]) != linked:
+        raise DurableProductError("incompatible")
+
+
+def _linked_generations(storage: Storage, cid: int) -> set[int]:
+    found: set[int] = set()
+    cursor = None
+    while True:
+        page = storage.scan_documents(
+            DocumentQuery(
+                {
+                    "scope": {"kind": "conversation", "conversationId": cid},
+                    "at": "current",
+                    "kind": RETRY_RUN.kind,
+                }
+            ),
+            128,
+            cursor,
+        )
+        for record in page.items:
+            key = record.to_tree().get("key")
+            try:
+                found.add(int(key) if type(key) is str else -1)
+            except ValueError:
+                raise DurableProductError("incompatible") from None
+        cursor = page.next
+        if cursor is None:
+            return found
 
 
 def _check_links(
@@ -752,8 +812,11 @@ def _check_links(
     value: Tree,
     result: dict[int, tuple[int, Tree]],
     links: dict[int, Tree | None],
+    *,
+    legacy: bool,
 ) -> None:
     """Each edge's link repeats its source's run, boundary and chain."""
+    _every_link_audited(storage, value, links, legacy=legacy)
     boundaries: dict[int, int] = {}
     for child, (origin, _) in result.items():
         link = links[child]
@@ -848,14 +911,18 @@ def _audit(
 
 
 def select_run(
-    storage: Storage, value: Tree, selection: DurableRunSelection | None
+    storage: Storage,
+    value: Tree,
+    selection: DurableRunSelection | None,
+    *,
+    legacy: bool = False,
 ) -> Tree:
     from .inspection_read import peek_document
     from .records import TaskId
 
     if value["initial_generation"] is None and "latest_generation" not in value:
         raise DurableProductError("no_input")
-    edges = retry_edges(storage, value)
+    edges = retry_edges(storage, value, legacy=legacy)
     if selection is None:
         task_id = safe_integer(
             value.get("latest_generation", value["initial_generation"])

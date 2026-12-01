@@ -187,9 +187,12 @@ receipt stays, the retry's answer, usage and events belong to A, B keeps its
 run. A failed retry and a retry of it form one chain. Memory and SQLite cut
 either side of the retry commit and reopen twice, SQLite SIGKILL on either
 side of COMMIT keeps integrity, and the repeated nonce finds one successor. A
-tampered link refuses. Open: the event projection still refuses multi-input
-runs (boundary-placed entries, adjacent inputs); a postTools write followed
-only by a run end without another entry lies after the computed boundary.
+moved, removed or unaudited link refuses. A run records its boundary
+(`end`) when it ends, so a postTools write before a fault stays in its
+retry's context. Open: the event projection still refuses multi-input runs
+(boundary-placed entries, several inputs in one run); the stranded-run repair
+scoped to a run's own retries has no test (it needs an abort handler cut off
+at the limit).
 
 ### DE18d — admit in the caller's commit and continue (implemented)
 

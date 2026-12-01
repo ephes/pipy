@@ -15,7 +15,7 @@ from .documents import Doc, DocFamily, define_doc, define_doc_family
 from .generation_transport import owned_call
 from .records import OMITTED, EntryRecord, SubmissionId, SubmissionRecord
 from .session_core import AsyncTx, CommitPublication, Session, SyncTx
-from .storage import Storage, StorageWrite, TaskQuery
+from .storage import EntryQuery, Storage, StorageWrite, TaskQuery
 
 Tree = dict[str, Any]
 T = TypeVar("T")
@@ -213,7 +213,7 @@ async def append_answer(
     run = await active_run(tx, cid, generation)
     prepared = await prepare_boundary(tx, cid, queue_modes(modes)) if boundary else None
     entry = await tx.append_entry(cid, draft)
-    await end_run(tx, cid, run, answer=entry.id)
+    await end_run(tx, cid, run, answer=entry.id, end=entry.id)
     if prepared is not None:
         placed = await apply_boundary(tx, prepared, "final")
         if placed.users:
@@ -292,12 +292,17 @@ async def end_run(
     reason: str | None = None,
     detail: str | None = None,
     settlement: Tree | None = None,
+    end: int | None = None,
 ) -> None:
     """Pi endRun: settle every input; without an answer record runFailure.
 
     The inputs settle ``unanswered`` with the reason and detail unless an
-    explicit ``settlement`` replaces them, as Pi's RunEnd does.
+    explicit ``settlement`` replaces them, as Pi's RunEnd does. ``end`` is
+    the run's newest entry, before anything the ending commit places for
+    others: a retry's context stops there (DE19c).
     """
+    if end is not None:
+        run["end"] = end
     if answer is not None:
         for sid in list(run["inputs"]):
             tx.settle_submission(sid, {"status": "done", "answer": answer})
@@ -369,6 +374,8 @@ class Failure:
     policy: AfterFailedRun | None
     boundary: Any = None
     attempt: Attempt | None = None
+    # The newest committed entry when the failure commit started (DE19c).
+    tail: int | None = None
 
 
 async def prepare_failure(
@@ -399,7 +406,11 @@ async def prepare_failure(
     boundary = None
     if policy == "continue" and modes is not None:
         boundary = await prepare_boundary(tx, cid, queue_modes(modes))
-    return Failure(cid, run, policy, boundary)
+    newest = await tx.scan_entries(
+        EntryQuery({"conversationId": cid, "order": "descending"}), 1
+    )
+    tail = newest.items[0].id if newest.items else None
+    return Failure(cid, run, policy, boundary, tail=tail)
 
 
 async def end_failed_run(
@@ -429,8 +440,19 @@ async def end_failed_run(
             settlement=settlement,
         )
         return
+    # What this commit appended so far (an error or aborted answer) is the
+    # run's; the boundary below places entries for others.
+    own = [e.id for e in tx.staged_entries()]
+    if failure.tail is not None:
+        own.append(failure.tail)
     await end_run(
-        tx, cid, failure.run, reason=reason, detail=detail, settlement=settlement
+        tx,
+        cid,
+        failure.run,
+        reason=reason,
+        detail=detail,
+        settlement=settlement,
+        end=max(own, default=None),
     )
     if failure.policy == "withdraw":
         await withdraw_queued_inputs(tx, cid, "run_failed")
@@ -700,9 +722,12 @@ async def idle_boundary(
         if doc_stored(tx, LIVE, cid)
         else None
     )
+    # The run's failure names the task that ended it: its own generation or
+    # the retry a handOver gave it to (DE19c).
+    ended_latest = failed is not None and failed["taskId"] in (latest, run["taskId"])
     if (
         failed is not None
-        and failed["taskId"] == latest
+        and ended_latest
         and (policy != "continue" or failed["reason"] not in POLICY_REASONS)
     ):
         # Pi: a failed run leaves its queue for the next input (keep,
@@ -726,6 +751,6 @@ async def idle_boundary(
     placed = await apply_boundary(tx, prepared, "final")
     if placed.users:
         # A withheld continue boundary keeps the latest run's failure.
-        keep = failed is not None and failed["taskId"] == latest
+        keep = ended_latest
         await start_successor(tx, cid, placed.users, placed.first, keep_failure=keep)
     return bool(placed.users)
