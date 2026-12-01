@@ -45,6 +45,13 @@ request boundary. **All parent criteria P01–P43 remain OPEN.**
 Known test failures outside durable include `tests/test_native_tools_ignore_walk.py`
 with ripgrep 16 instead of 15.2, and `tests/test_native_system_prompt_pi_pinned.py`
 when the `~/src/pi-mono` checkout has moved.
+Under heavy host load, two timing-sensitive tests failed once each and then passed
+repeatedly: `tests/durable/test_tool_lifecycle.py::test_actual_tool_and_finalizer_hold_path_until_close_finishes`
+(10 s wait) and `tests/test_native_tool_retained_output.py::test_the_window_holds_bounded_memory_however_much_output_passes`
+(`tracemalloc` also counts allocations of other threads in the worker).
+
+Test tiers are faster after two rounds: the durable tier dropped by about 23 %
+and the full suite by about 14–20 % at equal load. [Measurements](specs/2026-11-30-test-speed.md)
 
 ## Parked work
 
@@ -56,6 +63,12 @@ on 2026-10-31. The owner resumed the campaign on 2026-11-30.
 | `durable-de04-checkpoint-20261023` (`3b1c395d`) | The checkpoint/unload implementation landed at `9ce014d1`. [Session checkpoints](durable-session-checkpoints.md) |
 | `durable-paused-20261031` (`5b47b693` code, `35f23ee9` handoff) | The waiting-leaf port landed at `e58ae648`. The interrupted full run and earlier Linux pilot belong to the October candidate. DE16e is tracked above. [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md) |
 | `durable-r15-3-20261104` (`1821eac4` code, `5b72bb18` handoff) | Unreviewed snapshot for a machine move. R15-3 landed at `32fe8d2c`. |
+
+The DE41 writer fence for legacy JSONL sessions is parked on
+`origin/wip/durable-de41-writer-fence-20261201` (`b74e1cf9`, `9a88526f`). Review found that its
+lock root is fixed under `/tmp` and that deleting a session open in another
+process fails that writer with a bare `FileNotFoundError`. Both need fixes before
+the fence lands. The strict import fixture from the same branch is on main.
 
 The DE13 parent remains parked. Some historical blocked records lack enough
 evidence to tell whether a tool acted. Automatic resume leaves them held
@@ -71,9 +84,9 @@ until a migration or verifier establishes what happened.
    gates on a host that permits the process tests.
    [Slice acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#work-orders) ·
    [Host-death evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
-2. **Integrate DE17 after DE16 acceptance.** Scheduler timers, sleeping
+2. **Accept DE17 with DE16.** DE17 is on main. Scheduler timers, sleeping
    reservations, host wake and provider recovery run on the DE16k–n
-   scheduler. Charge, partial retention and deferred poll/cancel are
+   scheduler, including timers armed by owned cleanup invocations. Charge, partial retention and deferred poll/cancel are
    exercised against pinned Pi traces and SQLite process death. **Accept** when reopen preserves
    the deadline, charges an interrupted request or poll once, reuses the poll
    handle and resends cleanly closed work within policy. **Risk:** clock
@@ -84,7 +97,7 @@ until a migration or verifier establishes what happened.
    **Accept** when two inputs survive reopen, a retry of the first after the
    second arrives projects onto its original run, and duplicate submission
    creates no second run. **Risk:** inferring ownership from arrival order
-   can attach an answer to the wrong prompt. DE18b persists submission IDs and run membership, and settles every placed input with the ordinary answer. DE18c exposes committed status and cancellable waits after reopen. DE19a persists private inbox admission and withdrawal. DE19b owns product consumption. [Submission and inbox work orders](specs/2026-12-01-durable-de18-de19-slices.md)
+   can attach an answer to the wrong prompt. DE18a replays an initial admission by request ID. DE18b persists submission IDs and run membership, and settles every placed input with the ordinary answer. DE18c exposes committed status and cancellable waits after reopen. DE19a persists private inbox admission and withdrawal. DE19b owns product consumption. [Submission and inbox work orders](specs/2026-12-01-durable-de18-de19-slices.md)
 
 ### From the bridge to an interactive session
 

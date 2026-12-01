@@ -4,7 +4,7 @@ Target: Pi durable `v1.5.0` (`f9a26365568127461c47a07a37dcb42c140a3ac5`).
 DE18b commits the input, identified submission and run membership together. The DE11 retry audit proves successor edges only for that
 seed. S6 refuses ambiguous generations. These restrictions determine where to cut
 the work. The product keeps explicit resume throughout the bridge.
-[Milestone B](2026-10-19-durable-execution-plan.md#milestone-b--complete-scheduling-queues-policies-and-observation)
+[Milestone B](2026-10-19-durable-execution-plan.md#milestone-b-complete-scheduling-queues-policies-and-observation)
 · [S6 evidence](../durable-loop-integration-design.md) · [Session line](../durable-task-runtime.md)
 
 ## Work orders
