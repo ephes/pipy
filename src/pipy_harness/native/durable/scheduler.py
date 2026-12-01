@@ -450,7 +450,12 @@ class TaskRuntime:
         return self._scheduler._now()
 
     def set_timer(self, callback: Callable[[], None], delay_ms: float) -> Disarm:
-        """Arm and cancel on the phase loop. Host delivery may use any thread."""
+        """Arm and cancel on the phase loop. Host delivery may use any thread.
+
+        Like Pi durable 1.5 ``setTimer``, any live invocation can arm one,
+        including owned cleanup started by ``abort_owned``. Its timers stop
+        when that invocation ends or close signals it.
+        """
         scheduler, invocation = self._scheduler, self._invocation
 
         def admitted() -> bool:
@@ -458,7 +463,7 @@ class TaskRuntime:
                 if (
                     invocation.ended
                     or invocation.mark_published
-                    or scheduler._invocation is not invocation
+                    or not scheduler._holds(invocation)
                     or scheduler._owner._line_sealed
                 ):
                     return False

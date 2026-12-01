@@ -22,7 +22,10 @@ factory. A phase reads `runtime.now()` and arms a one-shot callback with
 on the phase loop. Host delivery may arrive from another thread. Abort, close
 and invocation retirement fence a previously queued callback. A host that
 throws or declines falls back to the phase loop timer and reports the first
-such failure through the Session reporter.
+such failure through the Session reporter. As in Pi's `setTimer`, which
+admits any invocation that has not ended, owned cleanup started by
+`runtime.abort_owned()` can arm timers too. Its timers stop when that
+invocation retires or close signals it.
 
 The `poll-clock` program uses the same runner command. A faux deferred poll
 starts at 1010 before the simulated SQLite host crash. A replacement host

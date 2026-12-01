@@ -46,7 +46,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   release their slot and resume from a stored checkpoint at an absolute
   deadline that survives reopen. Hosts can supply `on_wake` to receive the
   next deadline after the Session adopts a commit. If a host alarm fires
-  early, resuming offers the outstanding deadline again.
+  early, resuming offers the outstanding deadline again. Owned cleanup
+  started by `abort_owned` can arm timers as well; they stop with that
+  cleanup or at close.
 
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its

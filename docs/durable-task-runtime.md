@@ -104,7 +104,8 @@ To release the slot until a wall-clock deadline, call
 `await runtime.sleep_until(until, checkpoint)` and return from the phase.
 `until` is an absolute millisecond time on `runtime.now()`'s clock. An early
 resume or reopen preserves it. A phase can also arm a one-shot callback with
-`runtime.set_timer(callback, delay_ms)`. These callbacks end with the invocation.
+`runtime.set_timer(callback, delay_ms)`. These callbacks end with the invocation,
+including an owned cleanup invocation started by `abort_owned`.
 See the [scheduler clock and host wake contract](durable-sleep-retry.md).
 
 After open, private `set_restart_limit(value)` / `await aset_restart_limit(value)`
