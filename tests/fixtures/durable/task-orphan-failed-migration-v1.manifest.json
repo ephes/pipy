@@ -3,7 +3,7 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "39de238d910c92b24919d158555d1edc7c46151c409ac8712083f6394dc0a85d"
+    "orphan_task_too_old": "e06792252c8f94d6799fe3d55b55e6b4706d46de586490a86f49f9c457734f2e"
   },
   "closure": {
     "CHANGELOG.md": "bbc117e09fd6463ce70f505026a7a21f1fe5f7ca0d4f3d744ae630edc5fd8ab9",
@@ -452,7 +452,7 @@
     "src/pipy_harness/native/session_search.py": "6498a8c91d56b0fea8e068642188a63dbe244ad61cc98490729dcdc7c35fa7ed",
     "src/pipy_harness/native/session_settings.py": "2454df5f7812bea95b0473f7ace1c995fa2dcf03a5f0050d2f1ce541d54973db",
     "src/pipy_harness/native/session_state_lock.py": "9b83f8c79915133cd017f80e0ae62be33d477f6f5ea791b9c2bc9122d151edd0",
-    "src/pipy_harness/native/session_tree.py": "c55adde1bfd114d78c557ef1b784db663d7b29987bbe1f40c8bb3cd170f2408a",
+    "src/pipy_harness/native/session_tree.py": "555e484d5beb8caa834e1f6467e5df38f8d75df8801a7fe96040732211cc84fe",
     "src/pipy_harness/native/session_tree_commands.py": "5ba038e3840bcd0769f4d21dc3aa9de319fa6ff8c9b3408ae37c5ef537cd2733",
     "src/pipy_harness/native/session_usage.py": "3d71bd5fba0a9bb3a77f4d4e6f9d52bb30c0a82e0ceb97b17e809d8d48593bc9",
     "src/pipy_harness/native/settings.py": "699cc72a5c383323f0e84f22573bb455e653a65ab578f16f7c9353e6e1b7e748",
@@ -741,7 +741,7 @@
     "tests/fixtures/durable/task-orphan-failed-migration-v1.input.json": "d8f0b94aa833bbd5854b09d5f5c6bc51cbb610edfe5c6570389d90d81ede4bf6",
     "tests/fixtures/durable/task-orphan-missing-definition-v1.input.json": "caaac05e0f31c50ed8bfd498f8d4a3d60b3965164810234071688a425e0862c7",
     "tests/fixtures/durable/task-orphan-task-too-old-v1.input.json": "7c6797d8f8cefb4f560c8d680a67d5202b3f6886f61ad36cbcf4d5d9aa34b4e3",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "67d4bafa887fd03c3660c7fdc4e29c41e56f2f742ad4fe20dc2e18008b536e78",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "b8c2b5a0a3a998231bbfce0af66cb231ab518d4dc821d72d38ef3efa6c424d1d",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
@@ -795,7 +795,7 @@
     "src/pipy_harness/native/durable/inbox.py": "0341788423c0952bb5f6e28719e4b674d68b40826206ca301450f3ef9ff2a74d",
     "src/pipy_harness/native/durable/scheduler_timers.py": "dc4bc4ddc26b89f20b8777f707e09323aa9ec9c9e9eed5c9ef8a4ef5a8abca26",
     "src/pipy_harness/native/durable/scheduler_wake.py": "928b372984a41609d7b4518f0e0a0d948f024063cf157830c49da1b885f91d21",
-    "src/pipy_harness/native/session_writer_fence.py": "70c611d9f4aa5bc80973ce1f9a6f19125a880f9e80f69561e80a633297986dc8"
+    "src/pipy_harness/native/session_writer_fence.py": "f9d85db0496c0e726d2a4e7fa0c5b5ca1bb985ab24565d9773d9892787abfb30"
   },
   "reference_sources": {
     "packages/durable/src/harness/scheduler.ts": "2742e3a645aed8064d8073b5a1921c4b8c39bad7b41271bf2ffb3471bfe66678",

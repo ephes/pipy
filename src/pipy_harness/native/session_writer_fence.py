@@ -4,6 +4,8 @@ A tree holds a shared logical-ID lease from admission until it can no longer
 append. The exclusive claim is the future migration interlock. Separate short
 directory claims serialize pathname replacement/deletion against publication
 of a new tree. No routing record is read or published by this slice.
+A new tree's file is published here, with its header already written
+where hard links or a no-replace rename are available.
 """
 
 from __future__ import annotations
@@ -16,8 +18,9 @@ import os
 import pwd
 import stat
 import sys
-from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+import tempfile
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager, suppress
 from itertools import chain
 from pathlib import Path
 from typing import BinaryIO, TextIO
@@ -33,6 +36,11 @@ class WriterFenceUnavailable(ValueError):
 
 LOCK_DIR_ENV = "PIPY_NATIVE_WRITER_LOCK_DIR"
 _CLAIM_ATTEMPTS = 8
+
+# A no-replace rename reports a platform or filesystem without it like this.
+_NO_EXCLUSIVE_RENAME = frozenset(
+    {errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL, errno.ENOSYS}
+)
 
 
 def writer_lock_root() -> Path:
@@ -193,6 +201,87 @@ def rename_no_replace(source: Path, target: Path) -> None:
     if result != 0:
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code), str(target))
+
+
+def publish_new_file(path: Path, encode: Callable[[], str]) -> TextIO:
+    """Create ``path`` holding ``encode()`` and return the held writer handle.
+
+    The caller holds the exclusive directory claim. The handle is the
+    published inode and already carries the backing-file mark.
+    """
+    handle = _publish_staged(path, encode)
+    if handle is None:
+        handle = _create_in_place(path, encode)
+    return handle
+
+
+def _publish_staged(path: Path, encode: Callable[[], str]) -> TextIO | None:
+    """Lock and write the header privately, then give it the final name.
+
+    The final name only ever appears complete and is never removed here:
+    a failure leaves at most the private staging name to clean up. The
+    held descriptor is the published inode. ``None`` means the filesystem
+    supports neither hard links nor a no-replace rename.
+    """
+
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".pipy-session-", suffix=".tmp")
+    staged = Path(name)
+    renamed = False
+    try:
+        handle = os.fdopen(fd, "w+", encoding="utf-8")
+    except BaseException:
+        with suppress(OSError):
+            os.close(fd)
+        staged.unlink(missing_ok=True)
+        raise
+    try:
+        hold_backing_file(fd)
+        handle.write(encode())
+        handle.flush()
+        try:
+            os.link(staged, path)
+        except FileExistsError:
+            raise
+        except OSError:
+            # Some mounts (FUSE, SMB, exFAT) refuse hard links.
+            try:
+                rename_no_replace(staged, path)
+            except OSError as exc:
+                if exc.errno not in _NO_EXCLUSIVE_RENAME:
+                    raise
+                handle.close()
+                return None
+            renamed = True
+        return handle
+    except BaseException:
+        handle.close()
+        raise
+    finally:
+        if not renamed:
+            with suppress(OSError):
+                staged.unlink()
+
+
+def _create_in_place(path: Path, encode: Callable[[], str]) -> TextIO:
+    # Fallback without hard links or a no-replace rename: the name exists
+    # while the header is written, and cleanup must check it first.
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+    handle = os.fdopen(fd, "w+", encoding="utf-8")
+    try:
+        hold_backing_file(fd)
+        handle.write(encode())
+        handle.flush()
+    except BaseException:
+        # Remove only the file this call created, never a replacement.
+        # pipy writers rename only under the directory claim held here;
+        # a foreign rename between the stat and the unlink is accepted
+        # as a residual risk on such filesystems.
+        with suppress(OSError):
+            if os.path.samestat(os.stat(path), os.fstat(fd)):
+                path.unlink()
+        handle.close()
+        raise
+    return handle
 
 
 def stored_identity(handle: TextIO) -> str | None:

@@ -26,16 +26,14 @@ archive recipes.
 
 from __future__ import annotations
 
-import errno
 import json
 import os
 import re
-import tempfile
 import threading
 import uuid
 import weakref
 from collections.abc import Callable, Iterable
-from contextlib import AbstractContextManager, ExitStack, nullcontext, suppress
+from contextlib import AbstractContextManager, ExitStack, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import wraps
@@ -91,7 +89,7 @@ from pipy_harness.native.session_writer_fence import (
     claim_directory,
     claim_identity,
     hold_backing_file,
-    rename_no_replace,
+    publish_new_file,
     stored_identity,
 )
 
@@ -100,11 +98,6 @@ CURRENT_SESSION_VERSION = 1
 # Raised like "replaced": the admitted writer no longer has a backing file,
 # and an append must not recreate a headerless file at that path.
 _BACKING_FILE_REMOVED = "native session file was removed"
-
-# A no-replace rename reports a platform or filesystem without it like this.
-_NO_EXCLUSIVE_RENAME = frozenset(
-    {errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL, errno.ENOSYS}
-)
 
 
 # ---------------------------------------------------------------------------
@@ -1872,84 +1865,13 @@ class NativeSessionTree:
         assert path is not None
         with ExitStack() as lifetime, claim_directory(path.parent, exclusive=True):
             lifetime.enter_context(claim_identity(self.session_id))
-            handle = self._publish_header(path)
-            if handle is None:
-                handle = self._create_header_in_place(path)
+            handle = publish_new_file(path, self._encoded_header)
             lifetime.enter_context(handle)
             self._backing_file = handle
             self._release_writer = weakref.finalize(self, lifetime.pop_all().close)
 
     def _encoded_header(self) -> str:
         return json.dumps(self.header.to_json_dict()) + "\n"
-
-    def _publish_header(self, path: Path) -> TextIO | None:
-        """Lock and write the header privately, then give it the final name.
-
-        The final name only ever appears complete and is never removed here:
-        a failure leaves at most the private staging name to clean up. The
-        held descriptor is the published inode. ``None`` means the filesystem
-        supports neither hard links nor a no-replace rename.
-        """
-
-        fd, name = tempfile.mkstemp(
-            dir=path.parent, prefix=".pipy-session-", suffix=".tmp"
-        )
-        staged = Path(name)
-        renamed = False
-        try:
-            handle = os.fdopen(fd, "w+", encoding="utf-8")
-        except BaseException:
-            with suppress(OSError):
-                os.close(fd)
-            staged.unlink(missing_ok=True)
-            raise
-        try:
-            hold_backing_file(fd)
-            handle.write(self._encoded_header())
-            handle.flush()
-            try:
-                os.link(staged, path)
-            except FileExistsError:
-                raise
-            except OSError:
-                # Some mounts (FUSE, SMB, exFAT) refuse hard links.
-                try:
-                    rename_no_replace(staged, path)
-                except OSError as exc:
-                    if exc.errno not in _NO_EXCLUSIVE_RENAME:
-                        raise
-                    handle.close()
-                    return None
-                renamed = True
-            return handle
-        except BaseException:
-            handle.close()
-            raise
-        finally:
-            if not renamed:
-                with suppress(OSError):
-                    staged.unlink()
-
-    def _create_header_in_place(self, path: Path) -> TextIO:
-        # Fallback without hard links or a no-replace rename: the name exists
-        # while the header is written, and cleanup must check it first.
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
-        handle = os.fdopen(fd, "w+", encoding="utf-8")
-        try:
-            hold_backing_file(fd)
-            handle.write(self._encoded_header())
-            handle.flush()
-        except BaseException:
-            # Remove only the file this call created, never a replacement.
-            # pipy writers rename only under the directory claim held here;
-            # a foreign rename between the stat and the unlink is accepted
-            # as a residual risk on such filesystems.
-            with suppress(OSError):
-                if os.path.samestat(os.stat(path), os.fstat(fd)):
-                    path.unlink()
-            handle.close()
-            raise
-        return handle
 
     @_guarded_tree_api
     def close_writer(self) -> None:

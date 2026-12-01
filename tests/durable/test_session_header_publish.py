@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from pipy_harness.native import session_tree
+from pipy_harness.native import session_writer_fence
 from pipy_harness.native.session_tree import NativeSessionTree, SessionHeader
 from pipy_harness.native.session_writer_fence import rename_no_replace
 
@@ -142,7 +142,7 @@ def test_header_falls_back_to_the_no_replace_rename(
         renames.append(target.name)
 
     monkeypatch.setattr(os, "link", no_link)
-    monkeypatch.setattr(session_tree, "rename_no_replace", recording_rename)
+    monkeypatch.setattr(session_writer_fence, "rename_no_replace", recording_rename)
     tree = _create(tmp_path)
     assert renames == [FINAL_NAME]
     _round_trip(tree)
@@ -162,7 +162,7 @@ def test_header_falls_back_to_a_direct_create_without_either(
         raise OSError(errno.ENOTSUP, "no exclusive rename on this platform")
 
     monkeypatch.setattr(os, "link", no_link)
-    monkeypatch.setattr(session_tree, "rename_no_replace", no_rename)
+    monkeypatch.setattr(session_writer_fence, "rename_no_replace", no_rename)
     tree = _create(tmp_path)
     assert attempts == ["link", "rename"]
     _round_trip(tree)
@@ -178,7 +178,7 @@ def test_direct_create_fallback_still_refuses_a_taken_name(
         raise OSError(errno.ENOTSUP, "no exclusive rename on this platform")
 
     monkeypatch.setattr(os, "link", no_link)
-    monkeypatch.setattr(session_tree, "rename_no_replace", no_rename)
+    monkeypatch.setattr(session_writer_fence, "rename_no_replace", no_rename)
     (tmp_path / FINAL_NAME).write_text("foreign\n")
     with pytest.raises(FileExistsError):
         _create(tmp_path)
@@ -196,7 +196,7 @@ def test_unexpected_rename_error_is_reported_and_cleaned_up(
         raise OSError(errno.EIO, "input/output error")
 
     monkeypatch.setattr(os, "link", no_link)
-    monkeypatch.setattr(session_tree, "rename_no_replace", broken_rename)
+    monkeypatch.setattr(session_writer_fence, "rename_no_replace", broken_rename)
     with pytest.raises(OSError, match="input/output error"):
         _create(tmp_path)
     assert list(tmp_path.iterdir()) == []

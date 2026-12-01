@@ -13,6 +13,11 @@ Implementation map:
   (`NativeSessionTree`, entry value objects, JSONL parse/write, `get_branch`,
   `get_tree`, `build_context`, `fork_from`, `continue_recent`,
   `native_sessions_root`/`list_session_dirs` for the cross-project store).
+- Writer fence and new-file publication:
+  `src/pipy_harness/native/session_writer_fence.py` (identity lease,
+  catalog directory and backing-file locks, header staging with hard-link or
+  no-replace-rename publication; see
+  [writer lifetime](#native-writer-lifetime)).
 - Command helpers: `src/pipy_harness/native/session_tree_commands.py`
   (selection semantics, filters, rendering, `resolve_startup_session`,
   `resolve_session_ref` (local-first then global cross-project lookup),
