@@ -1872,6 +1872,9 @@ class NativeSessionTree:
                 handle.flush()
             except BaseException:
                 # Remove only the file this call created, never a replacement.
+                # pipy writers rename only under the directory claim held here;
+                # a foreign rename between the stat and the unlink is accepted
+                # as a residual risk.
                 with suppress(OSError):
                     if os.path.samestat(os.stat(path), os.fstat(fd)):
                         path.unlink()
