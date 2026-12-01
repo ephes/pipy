@@ -46,9 +46,11 @@ from .native.durable.inspection_values import (
 from .native.durable.ownership import StoreGuardHeld
 from .native.durable.product_acquisition import acquire
 from .native.durable.product_binding import (
+    adopt_initial,
     bound_seed,
     header,
     retry_edges,
+    run_membership,
     seed,
     select_run,
 )
@@ -64,7 +66,12 @@ from .native.durable.product_values import (
     product_task_id,
 )
 from .native.durable.product_wake import ProductWake
-from .native.durable.records import TaskId
+from .native.durable.records import (
+    ConversationId,
+    SubmissionRecord,
+    TaskId,
+    safe_integer,
+)
 from .native.durable.recovery_catalog import HEADER, RecoveryCatalog
 from .native.durable.resolution import GENERATION_ADMISSION, _winner
 from .native.durable.resolution_values import ResolutionError, ResolutionResult
@@ -74,6 +81,7 @@ from .native.durable.session import SessionClosedError
 from .native.durable.session_core import Session, SyncTx
 from .native.durable.sqlite import open_sqlite_storage
 from .native.durable.storage import Cursor, Storage
+from .native.durable.submissions import same_type, start_run
 from .native.durable.tasks import Task
 from .native.durable.tool_execution import (
     RECEIPT_DOC,
@@ -192,16 +200,18 @@ def _request_key(request_id: str | None) -> str | None:
     )
 
 
-def _initial_receipt(header: Tree, key: str | None) -> DurableAdmission:
-    if key is None or header.get("initial_request_id") != key:
-        raise DurableProductError("already_admitted")
+def _input_receipt(record: SubmissionRecord) -> DurableAdmission:
+    fields = record.to_tree()
     return DurableAdmission(
-        header["conversation"], header["initial_entry"], header["initial_generation"]
+        safe_integer(fields["conversationId"]),
+        safe_integer(fields["entry"]) if "entry" in fields else None,
+        safe_integer(fields["runId"]) if "runId" in fields else None,
+        record.id,
     )
 
 
 class DurableProductSession:
-    """Caller-loop affiliated, single-input, owned selected-run lifetime."""
+    """Caller-loop affiliated, owned selected-run lifetime."""
 
     def __init__(
         self,
@@ -355,27 +365,43 @@ class DurableProductSession:
         self._check("durable_submit")
         self._mutation_gate()
         key = _request_key(request_id)
-        if self._initial_admitted:
-            if key is None:
-                raise DurableProductError("already_admitted")
-            return await self._read(lambda: _initial_receipt(self._header(), key))
-        if self._submission_inflight is not None:
+        if self._initial_admitted and key is not None:
+
+            def lookup() -> SubmissionRecord | None:
+                cid = self._header()["conversation"]
+                return same_type(
+                    self._session._owner.storage.submission_by_request(
+                        ConversationId(cid), key
+                    ),
+                    "input",
+                )
+
+            record = await self._read(lookup)
+            if record is not None:
+                return _input_receipt(record)
+        if (
+            self._submission_inflight is not None
+            and not self._submission_inflight[1].done()
+        ):
             pending_key, work = self._submission_inflight
             if key is not None and key == pending_key:
                 return await asyncio.shield(work)
             raise DurableProductError("busy")
+        if self._current is not None and not self._current.task.done():
+            raise DurableProductError("already_admitted")
         message = _user_message(content)
 
-        work = self._start_owned(lambda: self._admit_initial(message, key))
+        work = self._start_owned(lambda: self._admit_input(message, key))
         self._submission_inflight = (key, work)
 
-        def finished(_done: asyncio.Task[DurableAdmission]) -> None:
-            self._submission_inflight = None
+        def finished(done: asyncio.Task[DurableAdmission]) -> None:
+            if self._submission_inflight == (key, done):
+                self._submission_inflight = None
 
         work.add_done_callback(finished)
         return await asyncio.shield(work)
 
-    async def _admit_initial(
+    async def _admit_input(
         self, message: AgentUserMessage, key: str | None
     ) -> DurableAdmission:
         if self._scheduler is not None:
@@ -383,8 +409,22 @@ class DurableProductSession:
 
         def change(tx: SyncTx) -> DurableAdmission:
             value = self._header()
+            cid = value["conversation"]
+            if key is not None:
+                existing = same_type(tx.submission_by_request(cid, key), "input")
+                if existing is not None:
+                    return _input_receipt(existing)
             if value["initial_generation"] is not None:
-                return _initial_receipt(value, key)
+                latest = value.get("latest_generation")
+                storage = self._session._owner.storage
+                if latest is None or run_membership(storage, cid, latest)["active"]:
+                    raise DurableProductError("already_admitted")
+                if value["tools"]["tools"]:
+                    raise DurableProductError("already_admitted")
+                if retry_edges(storage, value) or any(
+                    row["state"]["status"] != "terminal" for row in tasks(storage)
+                ):
+                    raise DurableProductError("incompatible")
             draft = tx.doc(HEADER)
             tx.conversation(value["conversation"])
             template = decode_canonical(value["template"])
@@ -396,10 +436,11 @@ class DurableProductSession:
                 ownership={"kind": "conversation"},
                 conversation_id=value["conversation"],
             )
-            draft.update({"initial_entry": entry.id, "initial_generation": task_id})
-            if key is not None:
-                draft["initial_request_id"] = key
-            return DurableAdmission(value["conversation"], entry.id, task_id)
+            placed = start_run(tx, cid, entry.id, task_id, key)
+            if value["initial_generation"] is None:
+                draft.update({"initial_entry": entry.id, "initial_generation": task_id})
+            draft["latest_generation"] = task_id
+            return _input_receipt(placed)
 
         result = await owned_call(lambda: self._session.commit(change))
         self._initial_admitted = True
@@ -878,6 +919,11 @@ class DurableProductSession:
         ):
             raise DurableProductError("incompatible")
         row = cast(Tree, row_record.to_tree())
+        if (
+            value.get("latest_generation", value["initial_generation"])
+            != value["initial_generation"]
+        ):
+            raise DurableProductError("incompatible")
         original = bound_seed(storage, value)
         request = original if row["kind"] == GENERATION_NAME else None
         proposed = {
@@ -1087,15 +1133,17 @@ async def open_durable_product_session(
     initial: list[bool] = []
 
     def setup(session: Session) -> None:
-        def validate() -> None:
+        def validate(tx: SyncTx) -> None:
             value = header(session._owner.storage, path, workspace)
             if selection is not None:
                 select_run(session._owner.storage, value, selection)
             if profile is not None and list(profile._selection) != value["selection"]:
                 raise DurableProductError("incompatible")
+            if "initial_request_id" in value:
+                adopt_initial(tx, session._owner.storage, value)
             initial.append(value["initial_generation"] is not None)
 
-        session.read_on_line(validate)
+        session.commit(validate)
 
     session = await _acquire(
         lambda: open_sqlite_storage(

@@ -77,16 +77,22 @@ accepting an input that that existing authority would reject during prepare.
 Other admitted canonical template fields remain intact. Full P16 and the DE12
 live/recovery proof obligation stay OPEN.
 
-A caller can give the initial input a conversation-scoped `request_id`. The
-Session stores that key with the entry and generation pointers. Repeating the
-key returns the original `DurableAdmission`, including during execution and
-after reopen. The original content wins. A concurrent same-key caller shares
-the pending admission and can cancel its own wait independently. Other inputs
-still receive `busy` during admission and `already_admitted` after it. Inputs
-originally submitted without a key, including older stores, retain that latter
-refusal for every replay. The empty string is a valid key. Once a keyed input
-has committed, reopening that store requires a version that recognizes the
-optional request key in the product header.
+An admitted input has a numeric `submission_id`. An optional conversation-scoped
+`request_id` (including the empty string) identifies the first submission of that
+type and payload. Repeating the key returns the saved ID before the busy check,
+even after reopen. A different type conflicts. Concurrent callers sharing an
+admission can cancel their own waits independently. A fresh input can start a
+run after the previous ordinary answer in a tool-free session. Sessions with tools
+retain their first run and its existing recovery controls through DE19b/c. Busy input is refused until DE19b.
+Explicit resume selects the last admitted run. Operator retries across multiple
+inputs await DE19c. A DE11 successor can already execute with its retry selector.
+Its answer does not yet settle the original placed input.
+
+The first generation names the run. Its conversation document retains the first
+entry, current generation and ordered input IDs after completion. The final answer,
+usage, terminal generation and every placed input's `done` receipt commit together.
+Opening an older DE18a keyed store adopts its validated initial tuple in one commit.
+Ambiguous history refuses adoption. Older unkeyed stores retain their single input.
 
 ## Public API and boundaries
 
@@ -98,8 +104,8 @@ The factories and `DurableProductSession`, `DurableProviderProfile`,
 | Operation | Committed meaning |
 | --- | --- |
 | `await create_durable_product_session(path, workspace=..., profile=...)` | Create one empty product header and actual ownerless conversation together. |
-| `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open exactly an existing current-format product store; no create/import fallback, migration, auth or dispatch. Empty created stores reopen too. |
-| `await product.submit(text_or_user_message, request_id=None)` | Admit one literal canonical input, actual initialized generation and both initial pointers in one commit; numeric acknowledgement only. |
+| `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. |
+| `await product.submit(text_or_user_message, request_id=None)` | Commit the input, submission ID and run membership together. Return the numeric admission receipt. |
 | `await product.resume(selection=None)` | Join active same-selection work or request fresh execution until selected terminal outcome or positively proven hold; disable/quiesce before releasing the control lease. |
 | `await product.inspect(task_id=None)` | Existing DE10 closed live metadata or one same-conversation task, with material still not_checked. |
 | `await product.observe_completed()` | Actual DE09 completed replacement watch; no accumulator or durable replay cursor. |

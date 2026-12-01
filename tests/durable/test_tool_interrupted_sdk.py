@@ -37,9 +37,9 @@ child_main(Path(sys.argv[1]),sys.argv[2],sys.argv[3],sys.argv[4],sys.argv[5],say
 """
 
 
-def start_cut(root, cut="execute", replay="unsafe"):
+def start_cut(root, cut="execute", replay="unsafe", *, older=None):
     root.mkdir(exist_ok=True)
-    with Child(CODE, str(root), "start", replay, "same", cut, home=root) as child:
+    with _child(root, "start", replay, "same", cut, older) as child:
         admitted = child.expect("admitted")
         event = child.expect("cut")
         assert event["stage"] == cut
@@ -59,7 +59,7 @@ def start_cut(root, cut="execute", replay="unsafe"):
     return event
 
 
-def cold(root, *, replay="unsafe", current="same", action="resume", cut="", older=None):
+def _child(root, action, replay, current, cut, older):
     original = child_support.PRELUDE
     if older is not None:
         # Child argv owns a prefix before ANY native import, including PRELUDE.
@@ -81,10 +81,13 @@ def cold(root, *, replay="unsafe", current="same", action="resume", cut="", olde
                 )
         child_support.PRELUDE = "\n".join(lines) + "\n"
     try:
-        child = Child(CODE, str(root), action, replay, current, cut, home=root)
+        return Child(CODE, str(root), action, replay, current, cut, home=root)
     finally:
         child_support.PRELUDE = original
-    with child:
+
+
+def cold(root, *, replay="unsafe", current="same", action="resume", cut="", older=None):
+    with _child(root, action, replay, current, cut, older) as child:
         event = child.next_event()
         if event["event"] == "cut":
             child.kill_group()
@@ -339,7 +342,7 @@ def test_progress_commit_before_callback_ack_retains_last_committed_details(tmp_
 def test_archived_b_receipt_parser_blocks_and_c1_respects_historical_hold(tmp_path):
     older = archived_b_source(tmp_path)
 
-    start_cut(tmp_path, "effect")
+    validate_archived_b_actor(older, start_cut(tmp_path, "effect", older=older))
     before = counts(tmp_path)
     event, _ = cold(tmp_path, cut="interrupted-receipt-after")
     assert event["event"] == "cut", event

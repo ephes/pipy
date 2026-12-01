@@ -1,8 +1,7 @@
 # DE18/DE19 — from one accepted input to a recoverable inbox
 
 Target: Pi durable `v1.5.0` (`f9a26365568127461c47a07a37dcb42c140a3ac5`).
-The product currently commits one user entry, a conversation-owned generation and two
-header pointers together. The DE11 retry audit proves successor edges only for that
+DE18b commits the input, identified submission and run membership together. The DE11 retry audit proves successor edges only for that
 seed. S6 refuses ambiguous generations. These restrictions determine where to cut
 the work. The product keeps explicit resume throughout the bridge.
 [Milestone B](2026-10-19-durable-execution-plan.md#milestone-b--complete-scheduling-queues-policies-and-observation)
@@ -46,7 +45,7 @@ stored/unacknowledged, and terminal reopen on both backends. Verify one entry an
 generation after replay, zero writes on a hit, separate conversation scope, and no provider
 call until resume.
 
-### DE18b — create and settle identified submissions (ready after DE18a)
+### DE18b — create and settle identified submissions (implemented)
 
 Use the existing submission table, `submission_by_request`, `create_submission`,
 `place_submission` and `settle_submission`. Move keyed admission onto the conversation

@@ -343,7 +343,7 @@ def test_actual_failed_backend_running_frontier_uses_c1_not_c2(tmp_path):
 def test_actual_c1_receipt_old_b_parser_intentless_first_winner_is_preserved(tmp_path):
     from c2_historical_join_support import actor
 
-    actor(tmp_path, "C1", "produce", "intent-after")
+    actor(tmp_path, "B", "produce", "intent-after")
     actor(tmp_path, "C1", "recover", "receipt-after")
 
     # Actual current receipt before the older parser sees it.

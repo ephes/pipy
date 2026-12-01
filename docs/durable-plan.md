@@ -85,8 +85,7 @@ until a migration or verifier establishes what happened.
    **Accept** when two inputs survive reopen, a retry of the first after the
    second arrives projects onto its original run, and duplicate submission
    creates no second run. **Risk:** inferring ownership from arrival order
-   can attach an answer to the wrong prompt. The SDK now replays its first keyed
-   admission after reopen. [Submission and inbox work orders](specs/2026-12-01-durable-de18-de19-slices.md)
+   can attach an answer to the wrong prompt. DE18b persists submission IDs and run membership, and settles every placed input with the ordinary answer. [Submission and inbox work orders](specs/2026-12-01-durable-de18-de19-slices.md)
 
 ### From the bridge to an interactive session
 

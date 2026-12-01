@@ -505,7 +505,21 @@ class _Generation:
             ledger = await tx.doc(USAGE_DOC)
             draft = message_entry(assistant)
             draft["data"] = {"receipt": frame.to_tree(), "request": receipt["request"]}
-            entry = await tx.append_entry(draft)
+            ordinary_answer = (
+                outcome.result is not None
+                and outcome.result.status is HarnessStatus.SUCCEEDED
+                and not assistant.tool_calls
+            )
+            if ordinary_answer and self.catalog is not None:
+                binding = await tx.doc(HEADER)
+                identified = binding.get("latest_generation") == current["id"]
+            else:
+                identified = False
+            entry = (
+                await tx._append_run_answer(draft)
+                if identified
+                else await tx.append_entry(draft)
+            )
             _record_usage(ledger, frame.identity["request"], entry.id, assistant)
             if (
                 outcome.result is not None

@@ -862,7 +862,7 @@ def _apply_submission(current: SubmissionRecord, change: Tree) -> SubmissionReco
         if status != "queued":
             raise RuntimeError(f"Submission {current.id} is not queued")
         placed = "placed" if tree["type"] == "input" else "done"
-        return SubmissionRecord({**tree, "status": placed, "entry": change["entry"]})
+        return SubmissionRecord({**tree, **change, "status": placed})
     if change["status"] == "done" and status != "placed":
         raise RuntimeError(f"Submission {current.id} is not a placed input")
     return SubmissionRecord({**tree, **change})
@@ -1218,12 +1218,17 @@ class _TxCore:
             raise TypeError("Expected a done or unanswered settlement")
         self._submission_changes.append((key, value))
 
-    def place_submission(self, id: int, entry: int) -> None:
+    def place_submission(
+        self, id: int, entry: int, *, run_id: int | None = None
+    ) -> None:
         """Synchronous; place a queued submission at ``entry`` during assembly."""
         self._writing()
         key = _id(id, "submission")
         at = _id(entry, "entry")
-        self._submission_changes.append((key, {"status": "placed", "entry": at}))
+        change: Tree = {"status": "placed", "entry": at}
+        if run_id is not None:
+            change["runId"] = _id(run_id, "run")
+        self._submission_changes.append((key, change))
 
     def set_task(self, record: object) -> None:
         """Synchronous complete replacement of one task record (Pi X484–499).

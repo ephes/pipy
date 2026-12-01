@@ -113,9 +113,6 @@ def test_same_request_shares_commit_survives_cancel_and_terminal_reopen(
             path, workspace=tmp_path, tools={}
         ) as reopened:
             assert receipt == await reopened.submit("after answer", request_id="🚀")
-            for key in ["other", None]:
-                with pytest.raises(DurableProductError, match="already_admitted"):
-                    await reopened.submit("new input", request_id=key)
             assert stores[str(path)].commits == []
         assert len(wire.calls) == 1
 

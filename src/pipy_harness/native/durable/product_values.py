@@ -81,8 +81,9 @@ def product_task_id(value: object) -> int:
 @dataclass(frozen=True, slots=True)
 class DurableAdmission:
     conversation_id: int
-    entry_id: int
-    generation_task_id: int
+    entry_id: int | None
+    generation_task_id: int | None
+    submission_id: int
 
 
 @dataclass(frozen=True, slots=True)

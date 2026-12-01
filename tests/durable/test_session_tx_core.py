@@ -2242,9 +2242,9 @@ MUTANTS: dict[str, list[tuple[str, str]]] = {
             "        self._submission_changes.append((key, value))\n",
         ),
         (
-            '        self._submission_changes.append((key, {"status": "placed", "entry": at}))\n',
+            "        self._submission_changes.append((key, change))\n",
             "        self._has_table_write = True\n"
-            '        self._submission_changes.append((key, {"status": "placed", "entry": at}))\n',
+            "        self._submission_changes.append((key, change))\n",
         ),
         (
             '        id = _id(tree.get("id"), "task")\n',

@@ -235,7 +235,11 @@ def task_metadata(value: dict[str, object]) -> None:
 
 def submission(value: dict[str, object]) -> None:
     common = {"id", "conversationId", "type", "status"}
-    shape(value, common, {"trace", "requestId", "entry", "answer", "reason", "detail"})
+    shape(
+        value,
+        common,
+        {"trace", "requestId", "entry", "answer", "reason", "detail", "runId"},
+    )
     kind = choice(value["type"], {"input", "write"})
     status = choice(value["status"], {"queued", "placed", "done", "unanswered"})
     variants = {
@@ -250,8 +254,16 @@ def submission(value: dict[str, object]) -> None:
     if (kind, status) not in variants:
         raise RecordError("Invalid submission lifecycle variant")
     required, optional = variants[(kind, status)]
-    shape(value, common | required, optional | {"trace", "requestId"})
-    optional_checks(value, {"id", "conversationId", "entry", "answer"}, safe_integer)
+    shape(
+        value,
+        common | required,
+        optional
+        | {"trace", "requestId"}
+        | ({"runId"} if kind == "input" and "entry" in value else set()),
+    )
+    optional_checks(
+        value, {"id", "conversationId", "entry", "answer", "runId"}, safe_integer
+    )
     optional_checks(value, {"reason", "requestId"}, text)
     if "trace" in value:
         carrier(value["trace"])
@@ -312,7 +324,15 @@ class Record:
                 "restarts",
                 "memos",
             },
-            "submission": {"trace", "requestId", "entry", "answer", "reason", "detail"},
+            "submission": {
+                "trace",
+                "requestId",
+                "entry",
+                "answer",
+                "reason",
+                "detail",
+                "runId",
+            },
             "document": {"key", "history", "fork", "retiredAt"},
             "document.create": {"key", "history", "fork"},
         }.get(self.kind, set())

@@ -408,8 +408,10 @@ original header and provider/material/transport guards remain unchanged.
 Automatic resume keeps every historical blocked origin held, including uncertain, incompatible,
 invalid_result and intent-less forms. Any receipt on blocked work is an opaque
 repair fence. Existing explicit new-key authorization keeps its guards. C2 owns
-historical migration, including an older B runtime reading a C1 receipt and
-writing blocked/intent-None; C1 preserves that receipt and hold. No reason label
+historical migration, including an older B runtime reading a C1 receipt on a
+store originally admitted by B and writing blocked/intent-None. C1 preserves
+that receipt and hold. Identified admissions use the DE18b header and require
+a reader that understands run membership. No reason label
 alone distinguishes ordinary failure from reporting infrastructure loss after an
 effect. The [C1 contract](specs/2026-10-27-de13c1-interrupted-continuation-plan.md)
 requires real cold SDK/CLI cuts, receipt-first-winner and all-reader proofs.

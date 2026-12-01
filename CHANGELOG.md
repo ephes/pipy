@@ -45,6 +45,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - The opt-in durable SDK accepts a `request_id` on its first input. Reusing the
   key after a lost acknowledgement returns the original entry and generation,
   including after reopening the session.
+- The durable SDK returns a submission ID, replays a conversation's request
+  key after reopen and accepts fresh input after an ordinary answer in a tool-free session. The answer
+  and all of its run's placed input receipts commit together.
 
 - Closing a durable Session rejects outstanding and queued task waits while
   a previously admitted commit finishes storage and publication. A second

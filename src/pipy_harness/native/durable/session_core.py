@@ -646,8 +646,10 @@ class _Tx:
     def settle_submission(self, id: int, settlement: object) -> None:
         self._core.settle_submission(id, settlement)
 
-    def place_submission(self, id: int, entry: int) -> None:
-        self._core.place_submission(id, entry)
+    def place_submission(
+        self, id: int, entry: int, *, run_id: int | None = None
+    ) -> None:
+        self._core.place_submission(id, entry, run_id=run_id)
 
     def set_task(self, record: object) -> None:
         self._core.set_task(record)

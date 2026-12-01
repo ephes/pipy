@@ -1,0 +1,315 @@
+"""Pi 1.5 admission, run membership and atomic answer settlement."""
+
+import asyncio
+
+import pytest
+from generation_support import Wire
+from test_initial_submission_identity import contents, create, stores  # noqa: F401
+
+from pipy_harness import durable_product_api as api
+from pipy_harness.native.durable.records import SubmissionId
+
+
+def row(product, sid):
+    return product._session._owner.storage.submission(SubmissionId(sid)).to_tree()
+
+
+@pytest.mark.usefixtures("stores")
+def test_indexed_winner_and_fresh_idle_admission(tmp_path):
+    async def exercise():
+        wire = Wire()
+        path = tmp_path / "session.sqlite"
+        async with await create(path, wire) as product:
+            a, duplicate = await asyncio.gather(
+                product.submit("first", request_id="x"),
+                product.submit("replacement", request_id="x"),
+            )
+            assert a == duplicate
+            assert row(product, a.submission_id)["status"] == "placed"
+            assert len((await contents(product))[1]) == 1
+            assert wire.calls == []
+            result = await product.resume()
+            assert result.completed.messages[0].decode().content.value == "first"
+            answer = row(product, a.submission_id)["answer"]
+            assert answer in (await contents(product))[0]
+            second = await product.submit("second")
+            assert second.submission_id != a.submission_id
+            assert second.generation_task_id != a.generation_task_id
+            assert (await product.resume()).task_id == second.generation_task_id
+            assert row(product, second.submission_id)["answer"] != answer
+        async with await api.open_durable_product_session(
+            path, workspace=tmp_path, tools={}
+        ) as reopened:
+            assert await reopened.submit("late", request_id="x") == a
+            assert (await reopened.resume()).task_id == second.generation_task_id
+        assert len(wire.calls) == 2
+
+    asyncio.run(asyncio.wait_for(exercise(), 15))
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+def test_cut_answer_and_submissions(tmp_path, stores, cut):  # noqa: F811
+    async def exercise():
+        wire = Wire()
+        path = tmp_path / "session.sqlite"
+        reached = []
+        product = await create(path, wire)
+        a = await product.submit("winner", request_id="key")
+
+        # Place a second input in this run using the private Session transaction.
+        # DE19b owns the product boundary that will choose these inputs.
+        def join(tx):
+            from pipy_harness.native.durable.submissions import RUN
+
+            cid, rid = a.conversation_id, a.generation_task_id
+            queued = tx.create_submission(
+                {"type": "input", "status": "queued", "conversationId": cid}
+            )
+            entry = tx.append_entry(
+                cid, api.message_entry(api._user_message("also pending"))
+            )
+            tx.place_submission(queued.id, entry.id, run_id=rid)
+            tx.doc(RUN, conversation_id=cid, key=str(rid), seed=None)["inputs"].append(
+                queued.id
+            )
+            return queued.id
+
+        other = await asyncio.to_thread(product._session.commit, join)
+
+        def stop(writes):
+            if any(w.to_tree()["type"] == "entry" for w in writes):
+                reached.append(True)
+                raise RuntimeError("cut answer storage")
+
+        setattr(stores[str(path)], cut + "_commit", stop)
+        try:
+            with pytest.raises(api.DurableProductError):
+                await product.resume()
+        finally:
+            await product.close()
+        assert reached == [True]
+        for _ in range(2):
+            async with await api.open_durable_product_session(
+                path, workspace=tmp_path, tools={}
+            ) as reopened:
+                assert a == await reopened.submit("replacement", request_id="key")
+                state = row(reopened, a.submission_id)
+                assert state["status"] == ("done" if cut == "after" else "placed")
+                entries, generations = await contents(reopened)
+                assert len(entries) == (3 if cut == "after" else 2)
+                also = row(reopened, other)
+                assert (also["status"], also.get("answer")) == (
+                    state["status"],
+                    state.get("answer"),
+                )
+                if cut == "after":
+                    assert (
+                        state["answer"]
+                        == generations[0]["state"]["outcome"]["result"]["entryId"]
+                    )
+                assert stores[str(path)].commits == []
+        assert len(wire.calls) == 1
+
+    asyncio.run(asyncio.wait_for(exercise(), 20))
+
+
+def legacy_admission(tx, product, key):
+    """Write precisely the pre-DE18b tuple (no submission or run document)."""
+    header = product._header()
+    cid = header["conversation"]
+    message = api._user_message("legacy")
+    entry = tx.append_entry(cid, api.message_entry(message))
+    generation = tx.create_task(
+        api.GENERATION_ADMISSION,
+        api.encode_canonical(
+            api.seed(api.decode_canonical(header["template"]), message)
+        ),
+        ownership={"kind": "conversation"},
+        conversation_id=cid,
+    )
+    draft = tx.doc(api.HEADER)
+    draft.update({"initial_entry": entry.id, "initial_generation": generation})
+    if key is not None:
+        draft["initial_request_id"] = key
+
+
+@pytest.mark.usefixtures("stores")
+@pytest.mark.parametrize(
+    "old", ["placed", "done", "failed", "retry", "ambiguous", "unkeyed"]
+)
+def test_adopt_only_identified_legacy_seed(tmp_path, old):
+    from test_product_session import profile
+
+    async def exercise():
+        wire = Wire()
+        path = tmp_path / "session.sqlite"
+        async with await create(path, wire) as p:
+            await asyncio.to_thread(
+                p._session.commit,
+                lambda tx: legacy_admission(tx, p, None if old == "unkeyed" else "key"),
+            )
+            if old in ("done", "failed", "retry"):
+                wire.failure = old != "done"
+                result = await p.resume()
+                if old == "retry":
+                    await p.authorize_retry(result.task_id, nonce="a" * 32)
+            if old == "ambiguous":
+                await asyncio.to_thread(
+                    p._session.commit,
+                    lambda tx: tx.append_entry(
+                        p._header()["conversation"],
+                        api.message_entry(api._user_message("other")),
+                    ),
+                )
+
+        def reopen():
+            return api.open_durable_product_session(
+                path, workspace=tmp_path, tools={}, profile=profile(tmp_path, wire)
+            )
+
+        if old == "ambiguous":
+            with pytest.raises(api.DurableProductError):
+                await reopen()
+            return
+        async with await reopen() as p:
+            if old == "unkeyed":
+                with pytest.raises(api.DurableProductError, match="already_admitted"):
+                    await p.submit("claim", request_id="key")
+                return
+            a = await p.submit("ignored", request_id="key")
+            if old in ("failed", "retry"):
+                assert row(p, a.submission_id)["status"] == "placed"
+                return
+            assert row(p, a.submission_id)["status"] == old
+            if old == "placed":
+                await p.resume()
+            assert row(p, a.submission_id)["status"] == "done"
+        async with await reopen() as p:
+            assert await p.submit("again", request_id="key") == a
+        assert len(wire.calls) == 1
+
+    asyncio.run(asyncio.wait_for(exercise(), 15))
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+def test_sqlite_writer_death_at_answer(tmp_path, cut):
+    import signal
+    import sqlite3
+    import subprocess
+    import sys
+    from contextlib import closing
+    from pathlib import Path
+
+    path = tmp_path / "session.sqlite"
+    program = """
+import asyncio, os, signal, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from generation_support import Wire
+from test_initial_submission_identity import create
+from pipy_harness.native.durable import sqlite
+async def run():
+    product = await create(Path(sys.argv[2]), Wire())
+    await product.submit("first", request_id="key")
+    def cut(db):
+        if db.execute("SELECT COUNT(*) FROM entries").fetchone()[0] == 2:
+            os.kill(os.getpid(), signal.SIGKILL)
+    setattr(sqlite, "_" + sys.argv[3] + "_commit", cut)
+    await product.resume()
+asyncio.run(run())
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", program, str(Path(__file__).parent), str(path), cut],
+        check=False,
+        timeout=15,
+    )
+    assert result.returncode == -signal.SIGKILL
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+
+    async def exercise():
+        for _ in range(2):
+            async with await api.open_durable_product_session(
+                path, workspace=tmp_path, tools={}
+            ) as p:
+                receipt = await p.submit("again", request_id="key")
+                state = row(p, receipt.submission_id)
+                entries, generations = await contents(p)
+                assert len(generations) == 1
+                if cut == "after":
+                    assert (
+                        state["answer"]
+                        == generations[0]["state"]["outcome"]["result"]["entryId"]
+                    )
+                    assert set(entries) == {receipt.entry_id, state["answer"]}
+                else:
+                    assert state["status"] == "placed"
+                    assert set(entries) == {receipt.entry_id}
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.usefixtures("stores")
+def test_duplicate_lookup_precedes_policy_in_every_status(tmp_path):
+    async def exercise():
+        async with await create(tmp_path / "session.sqlite", Wire()) as p:
+            await p.submit("busy")
+
+            def setup(tx):
+                cid = p._header()["conversation"]
+                return [
+                    tx.create_submission(
+                        {
+                            "conversationId": cid,
+                            "type": kind,
+                            "status": status,
+                            "requestId": key,
+                            **({"reason": "aborted"} if status == "unanswered" else {}),
+                        }
+                    ).id
+                    for kind, status, key in [
+                        ("write", "queued", "conflict"),
+                        ("input", "queued", "queued"),
+                        ("input", "unanswered", "aborted"),
+                    ]
+                ]
+
+            _, queued, aborted = await asyncio.to_thread(p._session.commit, setup)
+            with pytest.raises(api.DurableProductError, match="conflict"):
+                await p.submit("different type", request_id="conflict")
+            for key, sid in [("queued", queued), ("aborted", aborted)]:
+                receipt = await p.submit("ignored", request_id=key)
+                assert receipt.submission_id == sid and receipt.entry_id is None
+
+    asyncio.run(exercise())
+
+
+def test_pending_key_still_joins_when_resume_queues(tmp_path, stores):  # noqa: F811
+    import threading
+
+    async def exercise():
+        path = tmp_path / "session.sqlite"
+        async with await create(path, Wire()) as p:
+            entered, release = threading.Event(), threading.Event()
+
+            def hold(_writes):
+                entered.set()
+                assert release.wait(5)
+
+            storage = stores[str(path)]
+            storage.before_commit = hold
+            first = asyncio.create_task(p.submit("winner", request_id="same"))
+            try:
+                assert await asyncio.to_thread(entered.wait, 5)
+                running = asyncio.create_task(p.resume())
+                await asyncio.sleep(0)
+                second = asyncio.create_task(p.submit("duplicate", request_id="same"))
+                await asyncio.sleep(0)
+                assert not second.done()
+            finally:
+                storage.before_commit = None
+                release.set()
+            assert await first == await second
+            assert (await running).inspection.outcome == "completed"
+
+    asyncio.run(asyncio.wait_for(exercise(), 15))

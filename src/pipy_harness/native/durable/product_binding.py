@@ -15,13 +15,15 @@ from .documents import resolve
 from .execution_support import ExecutionSupport
 from .generation import message_entry
 from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
-from .inspection_read import conversations, entries, tasks
+from .inspection_read import conversations, entries, peek_document, tasks
 from .product_values import DurableProductError, DurableRunSelection
 from .provider_checkpoint import FAMILIES
 from .records import safe_integer
 from .recovery_catalog import HEADER
 from .resolution import AUDIT, _winner_binding
-from .storage import DocumentQuery, Storage
+from .session_core import SyncTx
+from .storage import DocumentQuery, Storage, SubmissionQuery
+from .submissions import RUN, start_run
 from .tool_values import _model_declaration
 
 Tree = dict[str, Any]
@@ -43,7 +45,7 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     value = found["value"]
     if (
         type(value) is not dict
-        or (set(value) - {"initial_request_id"})
+        or (set(value) - {"initial_request_id", "latest_generation"})
         != {
             "version",
             "path",
@@ -135,6 +137,67 @@ def _structure(storage: Storage, value: Tree) -> None:
             raise DurableProductError("incompatible")
     else:
         bound_seed(storage, value)
+
+    if "latest_generation" in value:
+        if initial is None or "initial_request_id" in value:
+            raise DurableProductError("incompatible")
+        latest = safe_integer(value["latest_generation"])
+        run = run_membership(storage, value["conversation"], latest)
+        bound_seed(
+            storage,
+            {**value, "initial_generation": latest, "initial_entry": run["first"]},
+        )
+
+
+def run_membership(storage: Storage, cid: int, generation: int) -> Tree:
+    saved = peek_document(storage, RUN, cid, key=str(generation))
+    if saved is None:
+        raise DurableProductError("incompatible")
+    run = saved["value"]
+    if (
+        type(run) is not dict
+        or run.get("runId") != generation
+        or run.get("taskId") != generation
+        or type(run.get("active")) is not bool
+        or type(run.get("inputs")) is not list
+        or not run["inputs"]
+    ):
+        raise DurableProductError("incompatible")
+    return run
+
+
+def adopt_initial(tx: SyncTx, storage: Storage, value: Tree) -> None:
+    """Only DE18a's validated single seed can confer a historical request key."""
+    cid, task, entry = (
+        value["conversation"],
+        value["initial_generation"],
+        value["initial_entry"],
+    )
+    rows = tasks(storage, cid)
+    history = entries(storage, cid)
+    if (
+        {r["id"] for r in rows if r["kind"] == GENERATION_NAME}
+        != {task, *retry_edges(storage, value)}
+        or [i for i, e in history.items() if e.to_tree()["kind"] == "pi.user"]
+        != [entry]
+        or storage.scan_submissions(SubmissionQuery({"conversationId": cid}), 1).items
+    ):
+        raise DurableProductError("incompatible")
+    state = next(r["state"] for r in rows if r["id"] == task)
+    answer = None
+    if state["status"] == "terminal" and state["outcome"]["status"] == "completed":
+        outcome = state["outcome"]
+        answer = outcome.get("result", {}).get("entryId")
+        found = history.get(answer)
+        if found is None or (
+            found.to_tree().get("byTaskId"),
+            found.to_tree()["kind"],
+        ) != (task, "pi.assistant"):
+            raise DurableProductError("incompatible")
+    start_run(tx, cid, entry, task, value["initial_request_id"], answer=answer)
+    binding = tx.doc(HEADER)
+    del binding["initial_request_id"]
+    binding["latest_generation"] = task
 
 
 def seed(
@@ -279,7 +342,9 @@ def select_run(
     if selection is None:
         if edges:
             raise DurableProductError("selection_required")
-        task_id = value["initial_generation"]
+        task_id = safe_integer(
+            value.get("latest_generation", value["initial_generation"])
+        )
     else:
         if type(selection) is not DurableRunSelection or selection.task_id not in edges:
             raise DurableProductError("incompatible")
