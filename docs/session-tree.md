@@ -1321,8 +1321,9 @@ another process, has that exact file open. Copies with the same ID, such as a
 JSONL export of a live session, are separate files: an export can refresh its
 earlier output while the source session keeps writing. Deletion and
 replacement also take the identity lease, so an exclusive DE41 claimant
-excludes them. On a session filesystem without `flock` only the identity
-lease applies. A refused `/resume rename` is reported and the current session
+excludes them. Both sides fail closed: if the session file cannot be locked,
+opening or creating a persistent session, deleting it and replacing it fail
+with a lock error instead of proceeding unmarked. A refused `/resume rename` is reported and the current session
 goes on; `/resume` of the active path checks the displayed ID and the backing
 file as well. If the backing file disappears anyway,
 for example through an external `rm`, the next append fails with "native

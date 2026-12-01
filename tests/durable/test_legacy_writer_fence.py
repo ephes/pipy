@@ -756,3 +756,76 @@ def test_jsonl_export_from_a_live_session_can_refresh_its_output(
     ok, _detail = delete_native_session(output)
     assert ok and not output.exists()
     tree.append_custom("source-unaffected")
+
+
+def _failing_session_flock(
+    monkeypatch: pytest.MonkeyPatch, directory: Path, operation: int
+) -> None:
+    """Make flock fail with ENOLCK for ``operation`` on session files only."""
+    import errno
+    import fcntl
+
+    real_flock = fcntl.flock
+
+    def flock(fd: int, op: int) -> None:
+        if op == operation:
+            info = os.fstat(fd)
+            if any(
+                os.path.samestat(info, entry.stat())
+                for entry in directory.glob("*.jsonl")
+            ):
+                raise OSError(errno.ENOLCK, "No locks available")
+        real_flock(fd, op)
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+
+
+def test_delete_fails_closed_when_the_file_lock_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert tree.path is not None
+    _failing_session_flock(monkeypatch, tmp_path, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    ok, detail = delete_native_session(tree.path)
+    assert not ok and "lock" in detail
+    assert tree.path.exists()
+    tree.append_custom("still-writing")
+
+
+def test_writer_admission_fails_closed_when_the_file_lock_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+
+    from pipy_harness.native.session_writer_fence import WriterFenceUnavailable
+
+    existing = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert existing.path is not None
+    existing.close_writer()
+    _failing_session_flock(monkeypatch, tmp_path, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    with pytest.raises(WriterFenceUnavailable, match="lock"):
+        NativeSessionTree.open(existing.path)
+    with pytest.raises(WriterFenceUnavailable, match="lock"):
+        NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert list(tmp_path.glob("*.jsonl")) == [existing.path]
+
+
+def test_already_active_maps_backing_file_errors_to_a_load_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipy_harness.native.repl.session_transition import (
+        ProductSessionTransitionError,
+        _already_active,
+    )
+
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+
+    def denied() -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(tree, "require_writer", denied)
+    with pytest.raises(ProductSessionTransitionError) as caught:
+        _already_active(tree, None, tree.session_id)  # type: ignore[arg-type]
+    assert caught.value.failure.stage == "load"

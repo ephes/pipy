@@ -72,7 +72,7 @@ def _already_active(
         # active file; the cached tree alone cannot tell.
         source.require_identity(expected_id)
         source.require_writer()
-    except ValueError:
+    except (ValueError, OSError):
         raise ProductSessionTransitionError(
             ProductSessionTransitionFailure("switch", previous, "load", False)
         ) from None

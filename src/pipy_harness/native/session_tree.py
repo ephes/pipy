@@ -33,7 +33,7 @@ import threading
 import uuid
 import weakref
 from collections.abc import Callable, Iterable
-from contextlib import AbstractContextManager, ExitStack, nullcontext
+from contextlib import AbstractContextManager, ExitStack, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import wraps
@@ -1866,12 +1866,15 @@ class NativeSessionTree:
             lifetime.enter_context(claim_identity(self.session_id))
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
             handle = lifetime.enter_context(os.fdopen(fd, "w+", encoding="utf-8"))
-            hold_backing_file(fd)
             try:
+                hold_backing_file(fd)
                 handle.write(json.dumps(self.header.to_json_dict()) + "\n")
                 handle.flush()
             except BaseException:
-                path.unlink()
+                # Remove only the file this call created, never a replacement.
+                with suppress(OSError):
+                    if os.path.samestat(os.stat(path), os.fstat(fd)):
+                        path.unlink()
                 raise
             self._backing_file = handle
             self._release_writer = weakref.finalize(self, lifetime.pop_all().close)

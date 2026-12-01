@@ -190,10 +190,12 @@ def hold_backing_file(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
     except BlockingIOError as exc:
         raise LegacyWriterBusy("native session file is being replaced") from exc
-    except OSError:
-        # Without flock on the session filesystem only the identity lease
-        # applies; an append still detects a removed or replaced file.
-        pass
+    except OSError as exc:
+        # Fail closed: an unmarked writer could be deleted under its feet.
+        raise WriterFenceUnavailable(
+            "native session file cannot be locked: "
+            f"{exc.strerror or type(exc).__name__}"
+        ) from exc
 
 
 @contextmanager
@@ -204,8 +206,12 @@ def _no_open_writer(path: Path) -> Iterator[None]:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise LegacyWriterBusy("native session file is open in a writer") from exc
-        except OSError:
-            pass
+        except OSError as exc:
+            # Fail closed: without the probe a live writer cannot be ruled out.
+            raise WriterFenceUnavailable(
+                "cannot lock the native session file to check for writers: "
+                f"{exc.strerror or type(exc).__name__}"
+            ) from exc
         yield
     finally:
         os.close(fd)
