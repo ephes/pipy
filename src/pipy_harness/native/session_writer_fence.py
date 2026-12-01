@@ -180,26 +180,56 @@ def stored_identity(handle: TextIO) -> str | None:
     return None
 
 
+def hold_backing_file(fd: int) -> None:
+    """Mark this exact file as open in a writer until ``fd`` is closed.
+
+    The identity lease cannot tell copies apart: an export or import keeps the
+    session ID. Deletion and replacement therefore also probe the file itself.
+    """
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        raise LegacyWriterBusy("native session file is being replaced") from exc
+    except OSError:
+        # Without flock on the session filesystem only the identity lease
+        # applies; an append still detects a removed or replaced file.
+        pass
+
+
+@contextmanager
+def _no_open_writer(path: Path) -> Iterator[None]:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise LegacyWriterBusy("native session file is open in a writer") from exc
+        except OSError:
+            pass
+        yield
+    finally:
+        os.close(fd)
+
+
 @contextmanager
 def guard_replacement(
     path: Path, expected_id: str | None = None, *, published_id: str | None = None
 ) -> Iterator[None]:
-    """Admit a catalog mutation against the identity currently at the path.
+    """Admit deleting or replacing the file currently at ``path``.
 
-    Replacing or deleting the file takes the exclusive identity claim, so it
-    is refused while any writer, in this or another process, still holds it.
-    ``published_id`` names the identity a replacement publishes there; it is
-    claimed shared, or exclusively when it is the identity being replaced.
+    It is refused while any writer, in this or another process, has that
+    exact file open, and while an exclusive DE41 claimant holds the identity
+    stored there or the ``published_id`` a replacement brings.
     """
     with claim_directory(path.parent, exclusive=True), ExitStack() as claims:
         session_id = None
         if path.is_file():
+            claims.enter_context(_no_open_writer(path))
             with path.open(encoding="utf-8", errors="replace") as reader:
                 session_id = stored_identity(reader)
         if expected_id is not None and session_id != expected_id:
             raise ValueError("selected native session was replaced")
-        if session_id is not None:
-            claims.enter_context(claim_identity(session_id, exclusive=True))
-        if published_id is not None and published_id != session_id:
-            claims.enter_context(claim_identity(published_id))
+        for identity in dict.fromkeys((session_id, published_id)):
+            if identity is not None:
+                claims.enter_context(claim_identity(identity))
         yield

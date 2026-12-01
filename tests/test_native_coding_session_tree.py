@@ -2559,12 +2559,13 @@ def test_delete_detail_sanitizes_oserror_text(tmp_path, monkeypatch) -> None:
     assert "\x1b" not in detail
 
 
+@pytest.mark.parametrize("replaced", ["before-listing", "after-selection"])
 def test_resume_of_the_current_path_checks_the_displayed_id(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, replaced: str
 ) -> None:
     import pipy_harness.native.repl.session_commands as commands_module
 
-    cwd, _session_dir, active, _selected = _resume_fixture(tmp_path)
+    cwd, session_dir, active, _selected = _resume_fixture(tmp_path)
     _install_resume_terminal(monkeypatch, cwd=cwd, commands=("/resume", "/exit"))
     messages: list[str] = []
 
@@ -2573,8 +2574,15 @@ def test_resume_of_the_current_path_checks_the_displayed_id(
     ) -> SessionListEntry:
         del terminal_ui
         assert session_tree.path is not None
-        # The picker showed a replacement that now owns the active path.
-        return SessionListEntry(session_tree.path, "replacement-id", None, 0)
+        if replaced == "before-listing":
+            # The picker showed a replacement that now owns the active path.
+            return SessionListEntry(session_tree.path, "replacement-id", None, 0)
+        # The picker showed the live session; the path changed afterwards.
+        other = NativeSessionTree.create(cwd, session_dir=session_dir)
+        assert other.path is not None
+        other.close_writer()
+        other.path.replace(session_tree.path)
+        return SessionListEntry(session_tree.path, session_tree.session_id, None, 0)
 
     monkeypatch.setattr(commands_module, "run_interactive_session_picker", pick)
     import pipy_harness.native.repl.collaborators as collaborators_module

@@ -737,3 +737,22 @@ def test_jsonl_export_can_refresh_its_own_previous_output(tmp_path: Path) -> Non
         export_native_branch_to_jsonl(tree, output)
     assert output.read_bytes() == before
     live.close_writer()
+
+
+def test_jsonl_export_from_a_live_session_can_refresh_its_output(
+    tmp_path: Path,
+) -> None:
+    from pipy_harness.native.export_distribution import export_native_branch_to_jsonl
+
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path / "trees")
+    tree.append_custom("first")
+    output = tmp_path / "export.jsonl"
+    export_native_branch_to_jsonl(tree, output)
+    assert NativeSessionTree.open(output, persist=False).session_id == tree.session_id
+    tree.append_custom("second")
+    export_native_branch_to_jsonl(tree, output)
+    assert len(NativeSessionTree.open(output, persist=False).entries) == 2
+    # The identity is live in the source tree, but the export file is not open.
+    ok, _detail = delete_native_session(output)
+    assert ok and not output.exists()
+    tree.append_custom("source-unaffected")

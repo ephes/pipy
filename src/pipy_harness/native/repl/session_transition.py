@@ -67,11 +67,15 @@ def _already_active(
     expected_id: str | None,
 ) -> ProductSessionTransitionResult:
     """Complete a switch to the active path only for the displayed session."""
-    if expected_id is not None and source.session_id != expected_id:
-        # The displayed session replaced the active file.
+    try:
+        # The displayed session, or one written since, may have replaced the
+        # active file; the cached tree alone cannot tell.
+        source.require_identity(expected_id)
+        source.require_writer()
+    except ValueError:
         raise ProductSessionTransitionError(
             ProductSessionTransitionFailure("switch", previous, "load", False)
-        )
+        ) from None
     return ProductSessionTransitionResult(
         "switch", "completed", previous, previous, None
     )

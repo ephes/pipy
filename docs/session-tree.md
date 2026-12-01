@@ -1314,12 +1314,17 @@ ID meet the same lease. Existing legacy writers can coexist. An exclusive DE41
 claimant refuses admission while any writer holds that identity. Process exit,
 including `SIGKILL`, releases the descriptors once their last copy closes.
 
-Deleting a session, and an export that would replace a session file, take the
-exclusive claim. They are refused while any writer, in this or another
-process, still has the session open. A JSONL export can refresh its own
-earlier output, which carries the same ID, while no writer has that file
-open. A refused `/resume rename` is reported and the current session goes
-on; `/resume` of the active path checks the displayed ID as well. If the backing file disappears anyway,
+Each writer also holds a shared `flock` on its own backing file. Deleting a
+session, or an export that would replace a file, takes that file's lock
+exclusively without waiting. They are refused while any writer, in this or
+another process, has that exact file open. Copies with the same ID, such as a
+JSONL export of a live session, are separate files: an export can refresh its
+earlier output while the source session keeps writing. Deletion and
+replacement also take the identity lease, so an exclusive DE41 claimant
+excludes them. On a session filesystem without `flock` only the identity
+lease applies. A refused `/resume rename` is reported and the current session
+goes on; `/resume` of the active path checks the displayed ID and the backing
+file as well. If the backing file disappears anyway,
 for example through an external `rm`, the next append fails with "native
 session file was removed", like a replaced file, and does not recreate a
 headerless file. The interactive command then ends with that message.

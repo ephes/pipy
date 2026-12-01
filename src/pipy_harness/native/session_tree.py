@@ -88,6 +88,7 @@ from pipy_harness.native.assistant_blocks_json import (
 from pipy_harness.native.session_writer_fence import (
     claim_directory,
     claim_identity,
+    hold_backing_file,
     stored_identity,
 )
 
@@ -1691,6 +1692,7 @@ class NativeSessionTree:
         try:
             with claim_directory(path.resolve().parent), ExitStack() as lifetime:
                 reader = lifetime.enter_context(path.open(encoding="utf-8"))
+                hold_backing_file(reader.fileno())
                 session_id = stored_identity(reader)
                 if session_id is None:
                     raise ValueError("not a valid native session file")
@@ -1864,6 +1866,7 @@ class NativeSessionTree:
             lifetime.enter_context(claim_identity(self.session_id))
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
             handle = lifetime.enter_context(os.fdopen(fd, "w+", encoding="utf-8"))
+            hold_backing_file(fd)
             try:
                 handle.write(json.dumps(self.header.to_json_dict()) + "\n")
                 handle.flush()
