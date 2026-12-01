@@ -142,6 +142,12 @@ keeps integrity. Native tool rounds keep their generation, so the postTools run
 keeps its generation rather than linking a handover generation. Busy product
 admission stays refused; queue modes stay private.
 
+**Open after DE19b review (2026-12-01).** All three are reachable only through the
+private inbox: queue modes are fixed when the scheduler first starts; a write
+with an assistant tool call that the private DE19a path placed while idle can
+still reach the provider; and a run that ends by reset without a successor is
+shown as success by the CLI. DE19d takes over the last one.
+
 ### DE19c — preserve run ownership across generations and retries
 
 After DE18b, extend its persisted generation-to-run links across operator retry. Store each
