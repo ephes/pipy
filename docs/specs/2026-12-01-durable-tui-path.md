@@ -6,7 +6,7 @@ call, and the next typed prompt must start a distinct run in the same session.
 The owner kept the TUI opt-in **after DE26 streaming**. Today only the headless
 single-run part can be exercised on the durable product. This proposal keeps
 the Pi 1.5 pin and the milestone dependencies. [Owner decisions](../durable-plan.md#owner-decisions-and-scope) ·
-[DE00–DE45 and milestones](2026-10-19-durable-execution-plan.md#milestone-d--native-adoption-migration-and-final-parity-gate)
+[DE00–DE45 and milestones](2026-10-19-durable-execution-plan.md#milestone-d-native-adoption-migration-and-final-parity-gate)
 
 ## Where session state lives today
 
@@ -107,6 +107,19 @@ fixture resolver. The U46 shapes follow Pi 1.5.0's
 and [tool dispatch](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/src/harness/tool.ts#L135-L158).
 The budget is native policy. Production task migrations, controls and scheduling
 remain DE25.
+
+**Order 5 prepared.** `tests/durable/test_stream_projection_vectors.py` models
+one existing `pi.live` document on an idle Session line with a manual clock.
+A writing transaction that reads the document flushes its held value. A
+watch read, an unrelated write or a transaction without writes leaves it held.
+Deadline, close and unload also store it. Reopen loses the subsequent window.
+Only a stored provider partial yields an aborted entry and usage on recovery.
+Fast and slow fixture readers feed the ordinary UI reducer and S6 committed
+fact projection. Terminal replacement removes tentative text and tool output.
+Repeated delivery settles the two-turn usage once. Pi 1.5.0 pins these cuts in
+[Session deferred commits](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/test/session-deferred-commits.test.ts)
+and [Harness progress recovery](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/test/harness-deferred-progress.test.ts).
+Product store batching, run/retry links and the opt-in TUI remain open.
 
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)

@@ -23,6 +23,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   If a live child already carries a restart abort mark, `abort_owned`
   raises `UnsupportedTaskExecution` and preserves the mark.
 
+- Exercise Pi 1.5 deferred progress and crash cuts with a fake clock, replacement snapshots and the ordinary UI reducer.
+
 - Pin durable round admission, including Pi 1.5 unoffered slots, across rollback, reopen and reversed completion.
 
 - Add durable replay fixtures for pure tool-result transforms and first-writer memo decisions.

@@ -99,6 +99,7 @@ result on the right run and a usable next prompt. The default switch and
 final parity audit remain DE44/DE45.
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
+DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.
 [Persistence options, work orders and PTY acceptance](specs/2026-12-01-durable-tui-path.md)
 
 ## Owner decisions and scope
