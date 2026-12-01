@@ -29,6 +29,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   rewrites, and a complete baseline after a head marker, as in Pi 1.5.0.
   Generation does not write these entries yet.
 
+- Durable generation sends the derived context (DE20c). Resets, compaction
+  summaries and edits shape the request. A call cut off before its result
+  gets an error result. `pi.system` entries become anchored request system
+  messages. A transcript with duplicate call IDs or a result for the wrong
+  tool fails before the provider is called.
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with

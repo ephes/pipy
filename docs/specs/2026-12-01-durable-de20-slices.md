@@ -13,7 +13,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- |
 | DE20a | `context.py`: bounds at a cutoff, active entries under the newest head marker, newest edit per target, excluded stop reasons, tool results in call order with missing-result synthesis, the leading baseline. Pure derivation plus a Storage read. | Implemented |
 | DE20b | `prompt.py`: named system sections and tool deltas: replay, section rendering, minimal patches, order rewrites and the post-head baseline (Pi `prompt.ts`). | Implemented |
-| DE20c | Generation prepares its request from the derived context at its cutoff. System messages become request anchors. Malformed correlations fail before the provider. | Planned |
+| DE20c | `generation.py`: generation prepares its request from the derived context at its cutoff. System messages become request anchors and their replay the prompt. Malformed correlations fail before the provider. | Implemented |
 | DE20d | Raw-history entry reads for tasks, stable across compaction (U48). | Planned |
 
 ## DE20a acceptance
@@ -50,6 +50,22 @@ omissions, failures and cancellation. The reopen leg rereads every planned
 view of every conversation. A further case pins Pi's boundary: the
 post-head baseline omits only `pi.system` entries, so another kind's
 section or tool can reappear.
+
+## DE20c acceptance
+
+`tests/durable/test_context_generation.py` runs real generations over Memory
+and SQLite. One case checks that the saved request and the wire body follow
+the newest head, an edit and an excluded aborted answer, with the cutoff at
+the newest entry. Another shows that a call cut off before its result gets
+a synthesized error result that is sent to the provider. A third turns
+`pi.system` entries into anchors at their positions and replays them into
+the prompt. It reuses the ordinary cross-provider projection
+(`resolve_request_transcript`), which keeps the later message in place or
+collapses, and the collapsed wire prompt. In the refusal cases, duplicate
+call IDs, a mismatched tool name, an undecodable model message or a head
+after its marker fault the task with no provider call and no answer.
+Without the change, ten of the fourteen cases fail. The existing generation,
+DE17 and product suites still pass.
 
 Pi's incremental range cache (`readContextFrom`, `advanceRange`, retention of
 kept ranges) has no native counterpart. It changes cost, not the view.

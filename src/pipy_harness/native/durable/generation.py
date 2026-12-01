@@ -37,7 +37,9 @@ from pipy_harness.native.agent.messages import (
     AgentMessage,
     AgentMessageUsage,
     AgentStopReason,
+    AgentSystemMessage,
     AgentToolResultMessage,
+    AgentTranscriptMessage,
     AgentUserMessage,
 )
 from pipy_harness.native.agent.provider_result_validation import (
@@ -50,6 +52,10 @@ from pipy_harness.native.agent.request import (
     snapshot_provider_request,
 )
 from pipy_harness.native.agent.results import AgentCancellationReason
+from pipy_harness.native.agent.system_messages import (
+    current_system_message,
+    system_message_text,
+)
 from pipy_harness.native.agent.usage import (
     AgentProviderUsageSample,
     AgentTokenPricing,
@@ -64,7 +70,7 @@ from pipy_harness.native.client_identity import (
     validate_client_identity,
 )
 from pipy_harness.native.http import JsonHTTPClient
-from pipy_harness.native.models import ProviderRequest
+from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.provider_construction import ConstructionOptions
 from pipy_harness.native.providers.mistral_wire import MISTRAL_CONVERSATIONS_API
@@ -73,6 +79,7 @@ from pipy_harness.status import HarnessStatus
 from .canonical_codec import decode_canonical, encode_canonical
 from .checkpoint_codec import CanonicalCheckpoint, decode_checkpoint, encode_checkpoint
 from .codec import OwnedJson
+from .context import ContextBounds, ContextError, derive_context
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
 from .generation_backoff import (
@@ -105,6 +112,7 @@ from .provider_settings import (
     encode_options,
     encode_pricing,
 )
+from .records import EntryRecord
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .restart_policy import cut_off_count
 from .scheduler import InvocationEnded, TaskContext, TaskRuntime, TaskSignal, TaskTx
@@ -161,12 +169,13 @@ def _fail() -> NoReturn:
     raise GenerationError("Durable generation is incompatible") from None
 
 
-def message_entry(message: AgentMessage) -> Tree:
-    """Minimal canonical model-entry representation, before full DE20 context."""
+def message_entry(message: AgentTranscriptMessage) -> Tree:
+    """Canonical model entry for one transcript message (Pi entry kinds)."""
     kinds = {
         AgentUserMessage: "pi.user",
         AgentAssistantMessage: "pi.assistant",
         AgentToolResultMessage: "pi.tool-result",
+        AgentSystemMessage: "pi.system",
     }
     if type(message) not in kinds:
         _fail()
@@ -223,53 +232,90 @@ def _initial(value: object) -> Tree:
     ).to_tree()
 
 
-def _active(entries: tuple[Any, ...]) -> tuple[list[Tree], int]:
-    """Pi selectActive: the newest head marker, then its range's other entries.
+def _history(
+    entries: tuple[EntryRecord, ...], head: EntryRecord | None
+) -> tuple[tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...], int]:
+    """The request history derived from the committed context (DE20c).
 
-    Context edits need DE20; an empty edit list contributes nothing.
+    The newest entry is the cutoff; the newest head marker (DE19b boundary
+    heads included) fixes the range, and a tool result whose call lies before
+    that range is dropped (Pi ``orderToolResults``). System messages become
+    request anchors before the history message they precede. Anything a provider would
+    reject (an undecodable message, a malformed range, duplicate call IDs in
+    one assistant message, a result whose tool differs from its call) fails
+    here, before the provider.
     """
-    trees = [cast(Tree, e.to_tree()) for e in entries]
-    marker: Tree | None = None
-    for entry in trees:
-        if entry.get("edits"):
-            _fail()
-        if "head" in entry and (marker is None or entry["id"] > marker["id"]):
-            marker = entry
-    cutoff = max((entry["id"] for entry in trees), default=0)
-    if marker is None:
-        return trees, cutoff
-    start = marker["head"]
-    return [marker] + [
-        entry for entry in trees if entry["id"] >= start and "head" not in entry
-    ], cutoff
 
-
-def _history(entries: tuple[Any, ...]) -> tuple[tuple[AgentMessage, ...], int]:
+    ascending = sorted(entries, key=lambda entry: entry.id)
+    if not ascending:
+        _fail()
+    cutoff = ascending[-1].id
+    start = None if head is None else head.to_tree().get("head")
+    scanned = [
+        entry
+        for entry in ascending
+        if start is None or (type(start) is int and entry.id >= start)
+    ]
+    try:
+        view = derive_context(ContextBounds(head, cutoff), scanned)
+    except ContextError:
+        _fail()
     history: list[AgentMessage] = []
-    active, cutoff = _active(entries)
-    calls: set[str] = set()
-    for entry in active:
-        for arena in entry.get("model", []):
-            message = decode_canonical(arena)
-            if type(message) not in (
-                AgentUserMessage,
-                AgentAssistantMessage,
-                AgentToolResultMessage,
+    anchors: list[ProviderSystemMessage] = []
+    for message in view.messages:
+        if type(message) is AgentSystemMessage:
+            anchors.append(ProviderSystemMessage(len(history), message))
+        else:
+            history.append(cast(AgentMessage, message))
+    _correlations(history)
+    if not history:
+        _fail()
+    return tuple(history), tuple(anchors), cutoff
+
+
+def _correlations(history: list[AgentMessage]) -> None:
+    """Each call's own result follows it, as ``order_tool_results`` placed it."""
+
+    index = 0
+    while index < len(history):
+        message = history[index]
+        index += 1
+        if type(message) is not AgentAssistantMessage or not message.tool_calls:
+            continue
+        calls = message.tool_calls
+        if len({call.provider_correlation_id for call in calls}) != len(calls):
+            _fail()
+        for call in calls:
+            result = history[index] if index < len(history) else None
+            index += 1
+            if (
+                type(result) is not AgentToolResultMessage
+                or result.provider_correlation_id != call.provider_correlation_id
+                or result.tool_name != call.tool_name
             ):
                 _fail()
-            if type(message) is AgentAssistantMessage:
-                calls.update(c.provider_correlation_id for c in message.tool_calls)
-            elif (
-                type(message) is AgentToolResultMessage
-                and message.provider_correlation_id not in calls
-            ):
-                # Pi orderToolResults drops a result whose call lies before
-                # the active range.
-                continue
-            history.append(cast(AgentMessage, message))
-    if not history or not cutoff:
-        _fail()
-    return tuple(history), cutoff
+
+
+def _with_system(
+    request: ProviderRequest,
+    history: tuple[AgentMessage, ...],
+    anchors: tuple[ProviderSystemMessage, ...],
+) -> ProviderRequest:
+    """The transcript's system messages replace the seed's prompt state.
+
+    Anchors index ``history``, so both are placed together.
+    """
+
+    if not anchors:
+        return request
+    replay = current_system_message(anchor.message for anchor in anchors)
+    assert replay is not None
+    return replace(
+        request,
+        system_prompt=system_message_text(replay),
+        messages=history,
+        system_messages=anchors,
+    )
 
 
 def _assistant(
@@ -578,7 +624,10 @@ class _Generation:
             next_value = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
             seed = initial_seed if not next_value else _seed(next_value["seed"])
             order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
-            history, cutoff = _history(ordered_entries(await tx.entries(), order))
+            entries = await tx.entries()
+            ordered_entries(entries, order)  # refuses a malformed round index
+            head = await tx._tx.latest_head_marker(tx._conversation_id)
+            history, anchors, cutoff = _history(entries, head)
             provider = await tx.doc(PROVIDER_DOC)
             if provider["sessionId"] is None:
                 provider["sessionId"] = uuid4().hex
@@ -587,12 +636,15 @@ class _Generation:
                 _fail()
             if seed.request.session_id not in (None, session_id):
                 _fail()
-            chosen.extend((seed, history, cutoff, session_id))
+            chosen.extend((seed, history, anchors, cutoff, session_id))
 
         await runtime.commit(capture)
-        seed, history, cutoff, session_id = chosen
+        seed, history, anchors, cutoff, session_id = chosen
         snapshot = snapshot_provider_request(
-            replace(seed.request, session_id=session_id), messages=history
+            _with_system(
+                replace(seed.request, session_id=session_id), history, anchors
+            ),
+            messages=history,
         )
         material = await runtime.memo(
             "pi.generation.material." + frame.identity["request"], uuid4().hex

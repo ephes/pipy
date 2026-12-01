@@ -1,0 +1,301 @@
+"""DE20c: generation prepares its request from the derived context.
+
+The committed transcript decides what the provider sees: the newest head
+marker, edits, excluded stop reasons, call-order tool results with
+synthesized missing results and ``pi.system`` entries as anchored request
+system messages. A transcript whose correlations a provider would reject
+fails before any provider call. Runs over Memory and SQLite.
+"""
+
+from __future__ import annotations
+
+import json
+from functools import partial
+from typing import Any, cast
+
+import pytest
+from generation_support import Wire, completion, definition, seed
+
+from pipy_harness.native.agent import (
+    AgentAssistantMessage,
+    AgentToolCall,
+    AgentToolResultMessage,
+    AgentUserMessage,
+    ProductContent,
+)
+from pipy_harness.native.agent.messages import AgentStopReason, AgentSystemMessage
+from pipy_harness.native.durable.canonical_codec import (
+    decode_canonical,
+    encode_canonical,
+)
+from pipy_harness.native.durable.context import MISSING_RESULT_TEXT
+from pipy_harness.native.durable.memory import MemoryStorage
+from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from pipy_harness.native.durable.storage import EntryQuery
+from pipy_harness.native.providers.transcript import resolve_request_transcript
+
+
+@pytest.fixture(name="rig", params=["memory", "sqlite"])
+def rig(tmp_path, request, monkeypatch):
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    store = (
+        MemoryStorage()
+        if request.param == "memory"
+        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create")
+    )
+    session = Session(store)
+    yield session
+    session.close(timeout=10)
+
+
+def user(text: str) -> AgentUserMessage:
+    return AgentUserMessage(ProductContent(text))
+
+
+def assistant(
+    text: str, calls: tuple[tuple[str, str], ...] = (), stop: Any = None
+) -> AgentAssistantMessage:
+    return AgentAssistantMessage(
+        ProductContent(text),
+        tool_calls=tuple(
+            AgentToolCall(id, name, ProductContent("{}")) for id, name in calls
+        ),
+        stop_reason=stop,
+    )
+
+
+def result(id: str, name: str, text: str) -> AgentToolResultMessage:
+    return AgentToolResultMessage(
+        f"pipy-tool-{id}", name, ProductContent(text), id, False
+    )
+
+
+KINDS = {
+    AgentUserMessage: "pi.user",
+    AgentAssistantMessage: "pi.assistant",
+    AgentToolResultMessage: "pi.tool-result",
+    AgentSystemMessage: "pi.system",
+}
+
+
+def _append(conversation: int, draft: dict[str, Any], tx: Any) -> Any:
+    return tx.append_entry(conversation, draft)
+
+
+def run(session: Session, tmp_path: Any, drafts: list[Any]) -> tuple[Wire, dict]:
+    """Commit ``drafts`` (messages or raw entry drafts), then one generation."""
+
+    wire = Wire()
+    task = definition(tmp_path, wire)
+    conversation = session.commit(
+        lambda tx: tx.create_conversation({"kind": "ownerless"})
+    ).id
+    ids: dict[str, int] = {}
+    for item in drafts:
+        name = None
+        if type(item) is tuple:
+            name, item = item
+        draft: dict[str, Any]
+        if type(item) is dict:
+            draft = {
+                key: (ids[value] if key == "head" and value in ids else value)
+                for key, value in item.items()
+            }
+            if "edits" in draft:
+                draft["edits"] = [
+                    {**edit, "target": ids.get(edit["target"], edit["target"])}
+                    for edit in cast(list[dict[str, Any]], draft["edits"])
+                ]
+        else:
+            draft = {"kind": KINDS[type(item)], "model": [encode_canonical(item)]}
+        entry = session.commit(partial(_append, conversation, draft))
+        if name is not None:
+            ids[name] = entry.id
+    task_id = session.commit(
+        lambda tx: tx.create_task(
+            task,
+            encode_canonical(seed(tmp_path)),
+            ownership={"kind": "conversation"},
+            conversation_id=conversation,
+        )
+    )
+    done, _ = completion(session, task_id)
+    scheduler = TaskScheduler(session, [task])
+    scheduler.open()
+    scheduler.resume()
+    current = cast(Any, session.commit(lambda tx: tx.task(task_id))).to_tree()
+    assert current["state"]["status"] == "terminal" or done.wait(10)
+    record = cast(Any, session.commit(lambda tx: tx.task(task_id))).to_tree()
+    entries = session.commit(
+        lambda tx: tx.scan_entries(EntryQuery({"conversationId": conversation}), 100)
+    ).items
+    return wire, {"task": record, "entries": [e.to_tree() for e in entries]}
+
+
+def saved_request(observed: dict) -> Any:
+    return cast(Any, decode_canonical(answer(observed)["data"]["request"])).request
+
+
+def answer(observed: dict) -> dict:
+    """The generated answer: the assistant entry carrying its receipt."""
+
+    found_all = [e for e in observed["entries"] if "receipt" in e.get("data", {})]
+    assert len(found_all) == 1, observed["task"]["state"]
+    (found,) = found_all
+    return found
+
+
+def wire_messages(wire: Wire) -> list[dict]:
+    ((_, kwargs),) = wire.calls
+    body = kwargs.get("json") or kwargs.get("body")
+    if isinstance(body, (bytes, str)):
+        body = json.loads(body)
+    return body["messages"]
+
+
+def describe(message: object) -> str:
+    if type(message) is AgentUserMessage:
+        return f"user:{message.content.value}"
+    if type(message) is AgentAssistantMessage:
+        return f"assistant:{message.content.value}"
+    assert type(message) is AgentToolResultMessage
+    return f"result:{message.provider_correlation_id}:{message.content.value}"
+
+
+def test_the_request_follows_the_newest_head_and_edits(rig, tmp_path):
+    wire, observed = run(
+        rig,
+        tmp_path,
+        [
+            user("old"),
+            ("kept", user("kept")),
+            assistant("answer"),
+            ("steer", user("steer")),
+            {"kind": "summary", "head": "kept", "model": [encode_canonical(user("s"))]},
+            {
+                "kind": "edit",
+                "edits": [
+                    {
+                        "target": "steer",
+                        "action": "replace",
+                        "messages": [encode_canonical(user("steer v2"))],
+                    }
+                ],
+            },
+            assistant("stopped", stop=AgentStopReason.ABORTED),
+            user("next"),
+        ],
+    )
+    assert len(wire.calls) == 1
+    request = saved_request(observed)
+    assert [describe(m) for m in request.messages] == [
+        "user:s",
+        "user:kept",
+        "assistant:answer",
+        "user:steer v2",
+        "user:next",
+    ]
+    generated = answer(observed)
+    newest = max(e["id"] for e in observed["entries"] if e is not generated)
+    assert generated["data"]["receipt"]["identity"]["cutoff"] == newest
+    assert [m["content"] for m in wire_messages(wire) if m["role"] == "user"] == [
+        "s",
+        "kept",
+        "steer v2",
+        "next",
+    ]
+
+
+def test_a_cut_off_call_gets_a_synthesized_error_result(rig, tmp_path):
+    wire, observed = run(
+        rig,
+        tmp_path,
+        [
+            user("go"),
+            assistant("calling", (("x", "read"), ("y", "read"))),
+            result("y", "read", "late y"),
+            user("next"),
+        ],
+    )
+    request = saved_request(observed)
+    assert [describe(m) for m in request.messages] == [
+        "user:go",
+        "assistant:calling",
+        f"result:x:{MISSING_RESULT_TEXT}",
+        "result:y:late y",
+        "user:next",
+    ]
+    missing = request.messages[2]
+    assert missing.is_error and dict(missing.details) == {"reason": "missing_result"}
+    tools = [m for m in wire_messages(wire) if m["role"] == "tool"]
+    assert [m["tool_call_id"] for m in tools] == ["x", "y"]
+
+
+def test_system_entries_become_anchored_request_system_messages(rig, tmp_path):
+    baseline = AgentSystemMessage(sections=(("preamble", "You help."),))
+    later = AgentSystemMessage(sections=(("cwd", "/repo"),))
+    wire, observed = run(
+        rig,
+        tmp_path,
+        [user("first"), baseline, assistant("answer"), user("next"), later],
+    )
+    request = saved_request(observed)
+    assert [describe(m) for m in request.messages] == [
+        "user:first",
+        "assistant:answer",
+        "user:next",
+    ]
+    assert [(a.position, a.message) for a in request.system_messages] == [
+        (0, baseline),
+        (3, later),
+    ]
+    # The replay is the prompt; the ordinary cross-provider projection keeps
+    # the later message in place where a model accepts it, else collapses.
+    assert request.system_prompt == "You help.\n\n/repo"
+    kept = resolve_request_transcript(request, supports_mid_convo=True)
+    assert kept.mid_convo is True
+    assert kept.leading_text == "You help."
+    assert kept.items == (*request.messages, later)
+    collapsed = resolve_request_transcript(request, supports_mid_convo=False)
+    assert collapsed.mid_convo is False
+    assert collapsed.items == request.messages
+    (first, *_) = wire_messages(wire)
+    assert first == {"role": "system", "content": "You help.\n\n/repo"}
+
+
+@pytest.mark.parametrize(
+    "transcript",
+    [
+        pytest.param(
+            [user("go"), assistant("c", (("x", "read"), ("x", "read")))],
+            id="duplicate-call-id",
+        ),
+        pytest.param(
+            [
+                user("go"),
+                assistant("c", (("x", "read"),)),
+                result("x", "write", "wrong tool"),
+                user("next"),
+            ],
+            id="tool-name-mismatch",
+        ),
+        pytest.param(
+            [user("go"), {"kind": "pi.user", "model": [{"codec_version": 1}]}],
+            id="undecodable-model",
+        ),
+        pytest.param(
+            [{"kind": "reset", "head": 10**9}, user("go")],
+            id="head-after-marker",
+        ),
+    ],
+)
+def test_malformed_transcripts_fail_before_the_provider(rig, tmp_path, transcript):
+    wire, observed = run(rig, tmp_path, transcript)
+    assert wire.calls == []
+    state = observed["task"]["state"]
+    assert state["status"] == "terminal"
+    assert state["outcome"]["status"] in ("faulted", "failed")
+    assert not any("data" in e for e in observed["entries"])

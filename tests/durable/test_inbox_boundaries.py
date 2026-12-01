@@ -681,6 +681,10 @@ def test_history_drops_a_result_whose_call_precedes_the_range():
         def __init__(self, tree):
             self.tree = tree
 
+        @property
+        def id(self):
+            return self.tree["id"]
+
         def to_tree(self):
             return self.tree
 
@@ -695,7 +699,9 @@ def test_history_drops_a_result_whose_call_precedes_the_range():
         {"id": 3, **message_entry(result)},
         {"id": 4, "kind": "cut", "head": 3, "model": [user("c")]},
     ]
-    history, cutoff = _history(tuple(Row(r) for r in rows))
+    entries = tuple(Row(r) for r in rows)
+    history, anchors, cutoff = _history(entries, entries[-1])
+    assert anchors == ()
     assert [type(m).__name__ for m in history] == ["AgentUserMessage"]
     assert cutoff == 4
 

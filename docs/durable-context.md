@@ -93,6 +93,30 @@ a retained `pi.system` delta removed it: once the baseline omits that delta,
 the declaration comes back, and the replay differs from the desired state. A
 test pins this Pi behaviour.
 
+## Generation requests (DE20c)
+
+Generation prepares its request from the derived context at the
+conversation's newest entry, which is recorded as the request's cutoff. The
+newest head marker comes from the same transaction. The tool-round order
+index is still validated. Results already follow their call in call order,
+so the index does not reorder the history. System messages leave the history
+and become `ProviderSystemMessage` anchors before the message they precede.
+Their replayed text becomes the request's system prompt, so the ordinary
+cross-provider projection keeps later messages in place where a model
+accepts them and collapses them elsewhere. Without system messages in
+context, the seed's prompt state stands.
+
+Before any provider call, preparation refuses (the task faults with
+"Durable generation is incompatible"):
+
+- every derivation refusal above;
+- duplicate call IDs in one assistant message;
+- a result whose tool name differs from its call;
+- an empty history.
+
+Writing `pi.system` entries from agent sections and tools belongs with the
+agent configuration (DE21).
+
 ## Refusals
 
 The native store keeps model messages as canonical trees. A message that does
