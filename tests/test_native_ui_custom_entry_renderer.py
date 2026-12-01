@@ -22,6 +22,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+import pytest
+
 from pipy_harness.extensions import lines_component
 from pipy_harness.native.coding import CodingInputQueue
 from pipy_harness.native.coding.effects import CodingEffectCoordinator
@@ -44,7 +46,9 @@ from pipy_harness.native.ui.screen import ScreenRenderInputs
 class _Harness:
     """A renderer wired to a real transcript, counting shell effects."""
 
-    def __init__(self, tmp_path: Path, *, attached: bool = True) -> None:
+    def __init__(
+        self, tmp_path: Path, *, attached: bool = True, persist: bool = False
+    ) -> None:
         self.repaints = 0
         self.scrollback_resets = 0
         self.widths: list[int] = []
@@ -56,7 +60,7 @@ class _Harness:
         )
         self.error_stream = io.StringIO()
         coordinator = CodingEffectCoordinator()
-        self.tree = NativeSessionTree.create(tmp_path, persist=False)
+        self.tree = NativeSessionTree.create(tmp_path, persist=persist)
         self.tree.bind_mutation_lock(coordinator.lock)
         self.input_queue = CodingInputQueue(mutation_lock=coordinator.lock)
         self.renderer = CustomEntryRenderer(
@@ -205,3 +209,21 @@ def test_redraw_for_active_branch_replaces_transcript_rows(tmp_path: Path) -> No
     )
     # Wholesale row replacement goes through the shell's scrollback reset.
     assert harness.scrollback_resets == 1
+
+
+def test_extension_cannot_append_through_a_retired_tree(tmp_path: Path) -> None:
+    from pipy_harness.native.session_writer_fence import claim_identity
+
+    harness = _Harness(tmp_path, attached=False, persist=True)
+    tree = harness.tree
+    assert tree.path
+    harness.renderer.extension_append_entry("before", None)
+    tree.close_writer()
+    before = tree.path.read_bytes()
+    with (
+        claim_identity(tree.session_id, exclusive=True),
+        pytest.raises(ValueError, match="closed"),
+    ):
+        harness.renderer.extension_append_entry("stale", None)
+    assert tree.path.read_bytes() == before
+    assert len(tree.entries) == 1

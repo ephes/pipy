@@ -2392,6 +2392,11 @@ def _run_startup_resume_picker(args: Any) -> Path | None:
         # The interactive picker ran and the user cancelled it; abort cleanly
         # (exit 0) instead of falling through to continue-most-recent.
         raise StartupSessionAborted("")
+    args.picked_native_session_id = next(
+        row.session_id
+        for row in (*project_sessions, *all_sessions)
+        if row.path == picked
+    )
     return picked
 
 
@@ -2637,15 +2642,19 @@ def _resolve_native_startup_session(args: Any) -> Any:
     def confirm(ref: Any) -> bool:
         return _confirm_cross_project_fork(getattr(ref, "cwd", "") or "")
 
-    return resolve_startup_session(
+    tree = resolve_startup_session(
         cwd,
         mode=mode,
         target=target,
         name=name,
         session_id=session_id if mode in ("fork", "session") else None,
+        expected_id=getattr(args, "picked_native_session_id", None),
         sessions_root=sessions_root,
         confirm_fork=confirm,
     )
+    if tree is not None:
+        tree.close_writer_with_session = True
+    return tree
 
 
 def _resolve_startup_resume_mode(args: Any) -> tuple[str, str | None]:

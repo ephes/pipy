@@ -44,6 +44,7 @@ from pipy_harness.native.session_tree import (
     list_session_files,
     native_sessions_root,
 )
+from pipy_harness.native.session_writer_fence import guard_replacement
 
 FILTER_MODES = ("default", "no-tools", "user-only", "labeled-only", "all")
 
@@ -613,6 +614,7 @@ class SessionRefResult:
     arg: str
     path: Path | None = None
     cwd: str | None = None
+    session_id: str | None = None
 
 
 def _looks_like_path(ref: str) -> bool:
@@ -672,7 +674,9 @@ def resolve_session_ref(
     local_dir = root / _encode_cwd(resolved_cwd)
     local = _match_by_id(list_native_sessions(local_dir), ref)
     if local is not None:
-        return SessionRefResult(kind="local", arg=ref, path=local.path)
+        return SessionRefResult(
+            kind="local", arg=ref, path=local.path, session_id=local.session_id
+        )
     global_match = _match_by_id(list_all_native_sessions(root), ref)
     if global_match is not None:
         return SessionRefResult(
@@ -680,6 +684,7 @@ def resolve_session_ref(
             arg=ref,
             path=global_match.path,
             cwd=global_match.cwd or None,
+            session_id=global_match.session_id,
         )
     return SessionRefResult(kind="not_found", arg=ref)
 
@@ -690,7 +695,9 @@ def _encode_cwd(cwd: Path) -> str:
     return encode_cwd_dir_name(cwd)
 
 
-def resolve_session_target(session_dir: Path, ref: str) -> Path | None:
+def resolve_session_target(
+    session_dir: Path, ref: str
+) -> tuple[Path, str | None] | None:
     """Resolve a path, id-prefix, or 1-based index to a native session file."""
 
     ref = ref.strip()
@@ -698,21 +705,22 @@ def resolve_session_target(session_dir: Path, ref: str) -> Path | None:
         return None
     candidate = Path(ref).expanduser()
     if candidate.is_file():
-        return candidate
+        return candidate, None
     sessions = list_native_sessions(session_dir)
     # A small in-range number is a 1-based index; otherwise treat the digits as
     # an id prefix (session ids are uuids that can be all digits).
     if ref.isdigit():
         value = int(ref)
         if 1 <= value <= len(sessions):
-            return sessions[value - 1].path
+            entry = sessions[value - 1]
+            return entry.path, entry.session_id
     matches = [
         entry
         for entry in sessions
         if entry.session_id.startswith(ref) or entry.path.stem.startswith(ref)
     ]
     if len(matches) == 1:
-        return matches[0].path
+        return matches[0].path, matches[0].session_id
     return None
 
 
@@ -731,6 +739,7 @@ def resolve_startup_session(
     target: str | None = None,
     name: str | None = None,
     session_id: str | None = None,
+    expected_id: str | None = None,
     state_root: Path | None = None,
     sessions_root: Path | None = None,
     confirm_fork: Callable[[SessionRefResult], bool] | None = None,
@@ -771,6 +780,8 @@ def resolve_startup_session(
         sessions_root=sessions_root,
         confirm_fork=confirm_fork,
     )
+    if tree is not None:
+        tree.require_identity(expected_id)
     if tree is not None and name:
         cleaned = name.strip()
         if cleaned:
@@ -840,7 +851,9 @@ def _resolve_session_id_startup_tree(
         None,
     )
     if existing_entry is not None:
-        return NativeSessionTree.open(existing_entry.path)
+        tree = NativeSessionTree.open(existing_entry.path)
+        tree.require_identity(target)
+        return tree
     return NativeSessionTree.create(
         resolved_cwd, session_dir=proj_dir, session_id=target
     )
@@ -867,9 +880,15 @@ def _resolve_named_startup_tree(
         if confirm_fork is not None and not confirm_fork(ref):
             raise StartupSessionAborted(ref.cwd or "")
         return NativeSessionTree.fork_from(
-            ref.path, resolved_cwd, session_dir=proj_dir, session_id=session_id
+            ref.path,
+            resolved_cwd,
+            session_dir=proj_dir,
+            session_id=session_id,
+            expected_source_id=ref.session_id,
         )
-    return NativeSessionTree.open(ref.path)
+    tree = NativeSessionTree.open(ref.path)
+    tree.require_identity(ref.session_id)
+    return tree
 
 
 def _resolve_fork_startup_tree(
@@ -894,11 +913,17 @@ def _resolve_fork_startup_tree(
     if ref.kind == "not_found" or ref.path is None:
         raise ValueError(f"no native session matched {target!r}")
     return NativeSessionTree.fork_from(
-        ref.path, resolved_cwd, session_dir=proj_dir, session_id=session_id
+        ref.path,
+        resolved_cwd,
+        session_dir=proj_dir,
+        session_id=session_id,
+        expected_source_id=ref.session_id,
     )
 
 
-def delete_native_session(path: Path) -> tuple[bool, str]:
+def delete_native_session(
+    path: Path, *, expected_id: str | None = None
+) -> tuple[bool, str]:
     """Delete a native session file, preferring the ``trash`` CLI when present.
 
     Matches Pi's safety posture: use ``trash`` if available, otherwise remove
@@ -907,17 +932,21 @@ def delete_native_session(path: Path) -> tuple[bool, str]:
     touched.
     """
 
+    path = Path(path).expanduser()
+    if not path.is_file():
+        return False, f"no native session file at {sanitize_label_text(str(path))}"
+    try:
+        with guard_replacement(path, expected_id):
+            return _delete_native_file(path)
+    except (ValueError, OSError) as exc:
+        return False, sanitize_label_text(str(exc))
+
+
+def _delete_native_file(path: Path) -> tuple[bool, str]:
     import shutil
     import subprocess
 
-    path = Path(path).expanduser()
-    # The detail strings are surfaced in the terminal and embed the file name,
-    # which (via list_session_files) can be an arbitrary on-disk *.jsonl name;
-    # sanitize it against terminal escape injection.
     safe_name = sanitize_label_text(path.name)
-    safe_path = sanitize_label_text(str(path))
-    if not path.is_file():
-        return False, f"no native session file at {safe_path}"
     trash = shutil.which("trash")
     if trash is not None:
         try:

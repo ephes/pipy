@@ -77,6 +77,14 @@ def test_private_staged_history(tmp_path: Path, header_only: bool) -> None:
         extension = after.by_id["extension"]
         assert "opaqueField" not in _entry_to_json(extension)
         with closing(sqlite3.connect(stage)) as db:
+            (label,) = db.execute(
+                "SELECT raw FROM entries WHERE legacy_id = 'label'"
+            ).fetchone()
+            (result,) = db.execute(
+                "SELECT raw FROM entries WHERE legacy_id = ?",
+                (json.loads(label)["targetId"],),
+            ).fetchone()
+            assert json.loads(result)["message"]["blocks"][1]["mimeType"] == "image/png"
             seq, blob = db.execute(
                 "SELECT seq, raw FROM entries WHERE legacy_id = 'extension'"
             ).fetchone()

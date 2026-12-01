@@ -72,6 +72,7 @@ from pipy_harness.native.session_tree import (
 )
 from pipy_harness.native.session_tree_commands import (
     BranchSummarySelectionResult,
+    SessionListEntry,
     TreeCommandOutcome,
 )
 from pipy_harness.native.tui import TerminalUi
@@ -1724,9 +1725,14 @@ def test_live_resume_cancel_and_current_selection_are_ungated_noops(
         *,
         session_tree: NativeSessionTree,
         terminal_ui: TerminalUi,
-    ) -> Path | None:
+    ) -> SessionListEntry | None:
         del terminal_ui
-        return None if picker_result == "cancel" else session_tree.path
+        assert session_tree.path is not None
+        return (
+            None
+            if picker_result == "cancel"
+            else SessionListEntry(session_tree.path, session_tree.session_id, None, 0)
+        )
 
     def open_tree(
         path: Path, *, persist: bool = True, strict: bool = False
@@ -1775,9 +1781,10 @@ def test_resume_switch_order_gate_and_fresh_history(
         *,
         session_tree: NativeSessionTree,
         terminal_ui: TerminalUi,
-    ) -> Path | None:
+    ) -> SessionListEntry | None:
         del session_tree, terminal_ui
-        return selected.path
+        assert selected.path is not None
+        return SessionListEntry(selected.path, selected.session_id, None, 0)
 
     def open_tree(
         path: Path, *, persist: bool = True, strict: bool = False
@@ -2350,7 +2357,7 @@ def test_interactive_resume_picker_wiring(tmp_path: Path) -> None:
         session_tree=active,
         terminal_ui=ui,  # type: ignore[arg-type]
     )
-    assert chosen == other.path
+    assert chosen is not None and chosen.path == other.path
     # The picker received both project sessions and the active session as current.
     listed_ids = {e.session_id for e in ui.kwargs["project_sessions"]}
     assert {active.session_id, other.session_id} <= listed_ids
@@ -2365,6 +2372,23 @@ def test_interactive_resume_picker_wiring(tmp_path: Path) -> None:
     assert ok
     assert not other_path.exists()
     assert active.path.exists()
+
+
+def test_stale_picker_cannot_rename_or_delete_a_replacement(tmp_path: Path) -> None:
+    directory = tmp_path / "trees"
+    active = NativeSessionTree.create(tmp_path, session_dir=directory)
+    shown = NativeSessionTree.create(tmp_path, session_dir=directory)
+    assert shown.path
+    ui = _StubPickerUi(lambda _kwargs: None)
+    run_interactive_session_picker(session_tree=active, terminal_ui=ui)  # type: ignore[arg-type]
+    replacement = NativeSessionTree.create(tmp_path, session_dir=directory)
+    assert replacement.path
+    replacement.path.replace(shown.path)
+    before = shown.path.read_bytes()
+    with pytest.raises(ValueError, match="replaced"):
+        ui.kwargs["on_rename"](shown.path, "stale")
+    assert not ui.kwargs["on_delete"](shown.path)[0]
+    assert shown.path.read_bytes() == before
 
 
 class _RenameActiveUi:

@@ -8,6 +8,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Persistent native JSONL writers hold a shared logical-session lease. An
+  exclusive claim blocks writable reopen, fork/import targets and picker
+  mutations for that ID. The ordinary TUI still uses JSONL.
+  [Session tree](docs/session-tree.md#native-writer-lifetime)
+
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its
   abort signal after publication. A live built-in descendant rejects the

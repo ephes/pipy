@@ -62,10 +62,11 @@ _LEASES: dict[Path, object] = {}
 
 
 class _CanonicalSessionLease:
-    __slots__ = ("path", "_token")
+    __slots__ = ("path", "_token", "owned_tree")
 
     def __init__(self, path: Path, token: object) -> None:
         self.path = path
+        self.owned_tree: NativeSessionTree | None = None
         self._token: object | None = token
 
     def finish(self) -> None:
@@ -76,6 +77,9 @@ class _CanonicalSessionLease:
             self._token = None
             if _LEASES.get(self.path) is token:
                 del _LEASES[self.path]
+            owned_tree, self.owned_tree = self.owned_tree, None
+        if owned_tree is not None:
+            owned_tree.close_writer()
 
 
 class CanonicalSessionLeaseRegistry:
@@ -450,12 +454,18 @@ class SessionTransitionCoordinator:
         self,
         session_path: Path,
         *,
+        expected_id: str | None = None,
         leases: CanonicalSessionLeaseSlot,
         before_switch: Callable[[str], bool],
     ) -> ProductSessionTransitionResult:
         """Adopt a terminal-resolved target with its presentation-aware gate."""
 
-        return self._switch(session_path, leases=leases, before_switch=before_switch)
+        return self._switch(
+            session_path,
+            leases=leases,
+            before_switch=before_switch,
+            expected_id=expected_id,
+        )
 
     def switch_admitted(  # pragma: no cover - future D6b3 private seam
         self, session_path: Path, *, leases: CanonicalSessionLeaseSlot
@@ -533,6 +543,7 @@ class SessionTransitionCoordinator:
         self,
         session_path: Path,
         *,
+        expected_id: str | None = None,
         leases: CanonicalSessionLeaseSlot,
         before_switch: Callable[[str], bool],
     ) -> ProductSessionTransitionResult:
@@ -581,6 +592,8 @@ class SessionTransitionCoordinator:
                     return
                 try:
                     candidate = NativeSessionTree.open(handoff.lease.path, strict=True)
+                    handoff.lease.owned_tree = candidate
+                    candidate.require_identity(expected_id)
                     header_cwd = Path(candidate.header.cwd)
                     if (
                         not header_cwd.is_absolute()
@@ -619,6 +632,7 @@ class SessionTransitionCoordinator:
         handoff: _LeaseHandoff,
         translate_failures: bool = True,
     ) -> None:
+        handoff.lease.owned_tree = candidate
         try:
             self._replace_tree(operation, candidate)
         except BaseException:  # noqa: BLE001 - preserve terminal failure
@@ -786,6 +800,7 @@ class SessionTransitionCoordinator:
                         )
                     )
                     return
+                handoff.lease.owned_tree = child
                 try:
                     self._replace_tree(operation, child)
                 except BaseException:  # noqa: BLE001 - translated at public boundary

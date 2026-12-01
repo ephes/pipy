@@ -144,11 +144,15 @@ def run_startup_session_picker(
 
     from pipy_harness.native.session_tree_commands import delete_native_session
 
+    shown = {row.path: row.session_id for row in (*all_sessions, *project_sessions)}
+
     def on_rename(path: Path, new_name: str) -> None:
-        NativeSessionTree.open(path).append_session_info(new_name)
+        tree = NativeSessionTree.open(path)
+        tree.require_identity(shown[path])
+        tree.append_session_info(new_name)
 
     def on_delete(path: Path) -> tuple[bool, str]:
-        return delete_native_session(path)
+        return delete_native_session(path, expected_id=shown[path])
 
     ui = TerminalUi(
         input_stream=sys.stdin,
