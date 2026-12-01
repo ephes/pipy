@@ -47,11 +47,15 @@ def _reader(pages: list[Any], errors: list[str]) -> Any:
         whole = await runtime.entries(None, 100)
         pages.append([entry.id for entry in whole.items])
         assert whole.next is None
+        # Any positive safe integer is a page size, as Storage takes it.
+        largest = await runtime.entries(None, 2**53 - 1)
+        assert [e.id for e in largest.items] == pages[-1]
         for bad, limit, cursor in (
             ({"conversationId": 1}, 1, None),
             (["order"], 1, None),
             (None, 0, None),
             (None, True, None),
+            (None, 2**53, None),
             (None, 1, "next"),
         ):
             try:
@@ -131,6 +135,7 @@ def test_a_task_pages_raw_history_unchanged_by_compaction(
         assert errors == [
             "TypeError",
             "TypeError",
+            "ValueError",
             "ValueError",
             "ValueError",
             "TypeError",

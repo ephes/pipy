@@ -22,7 +22,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   any visible cutoff (DE20a). The newest head marker, edits, excluded stop
   reasons, call-order tool results, synthesized missing results and the
   leading system baseline follow Pi 1.5.0. A cutoff read equals the context
-  of a fork at that entry. [Context](docs/durable-context.md)
+  of a fork at that entry. An invalid conversation ID or cutoff raises
+  `TypeError` without failing the Session. [Context](docs/durable-context.md)
 
 - A standalone durable planner computes the `pi.system` entries that keep
   named system sections and tools in order (DE20b): minimal patches, order
@@ -36,7 +37,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   entry was committed between the call and its results. A transcript fails
   before the provider is called if it has duplicate call IDs, a result for
   the wrong tool, or system-message tool declarations other than the
-  request's authorized tools.
+  request's authorized tools (a name declared twice in one system message
+  included). The DE19b boundary heads and the dropped
+  result of a call before the active range now come from this derivation.
+  Seed system messages stay unchecked against the authorized tools until
+  DE21.
 
 - Durable tasks can page their conversation's raw history with
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction

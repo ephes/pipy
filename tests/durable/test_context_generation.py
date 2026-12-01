@@ -369,7 +369,14 @@ def test_transcript_tools_must_equal_the_authorized_tools(rig, tmp_path):
 
 @pytest.mark.parametrize(
     ("declared", "authorized"),
-    [(("historical",), ("read",)), ((), ("read",)), (("read",), ())],
+    [
+        (("historical",), ("read",)),
+        ((), ("read",)),
+        (("read",), ()),
+        # Replay collapses a duplicate, but a leading anchor's additions are
+        # sent as written (Anthropic), so the tool would be offered twice.
+        (("read", "read"), ("read",)),
+    ],
 )
 def test_unauthorized_or_missing_transcript_tools_fail_before_the_provider(
     rig, tmp_path, declared, authorized

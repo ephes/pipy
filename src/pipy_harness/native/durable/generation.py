@@ -308,8 +308,10 @@ def _authorized_tools(
     Hidden and undeclared names are filtered by every provider projection.
     Every other
     declaration in any anchor (Anthropic's native tool changes send removed
-    ones too) must equal the authorized declaration of that name, and the
-    final replay must offer exactly the authorized tools in order.
+    ones too) must equal the authorized declaration of that name, no anchor
+    may declare a name twice (a leading anchor's additions are sent as
+    written), and the final replay must offer exactly the authorized tools
+    in order.
     """
 
     # The names every provider projection filters out of declarations.
@@ -321,8 +323,11 @@ def _authorized_tools(
     }
     messages = tuple(anchor.message for anchor in anchors)
     for message in messages:
-        for tool in message.tools_added:
-            if tool.name not in hidden and authorized.get(tool.name) != tool:
+        visible = [tool for tool in message.tools_added if tool.name not in hidden]
+        if len({tool.name for tool in visible}) != len(visible):
+            _fail()
+        for tool in visible:
+            if authorized.get(tool.name) != tool:
                 _fail()
     final = tuple(tool for tool in current_tools(messages) if tool.name not in hidden)
     if final != tuple(authorized.values()):

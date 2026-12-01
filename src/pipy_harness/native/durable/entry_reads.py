@@ -8,12 +8,15 @@ compaction summary or a reset never changes what these reads return.
 
 from __future__ import annotations
 
+from .records import SAFE_INTEGER
 from .storage import Cursor, EntryQuery
 
 QUERY_KEYS = frozenset({"order", "minEntryId", "maxEntryId"})
 
 
-MAX_PAGE = 2**31 - 1
+# Storage takes any positive safe-integer page size (SQLite clamps its row
+# count internally).
+MAX_PAGE = SAFE_INTEGER
 
 
 def task_entry_query(

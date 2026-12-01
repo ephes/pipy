@@ -21,7 +21,9 @@ entry starts with. The derivation follows Pi 1.5.0 `harness/context.ts`
 
 1. **Bounds.** The tail is the newest visible entry, or the requested cutoff
    `at`. A cutoff that is not visible from the conversation fails with
-   "Entry … is not visible from conversation …". The head marker is the
+   "Entry … is not visible from conversation …". A conversation ID or
+   cutoff outside the positive safe integers raises `TypeError` before
+   Storage is read, so the Session keeps working. The head marker is the
    newest visible marker at or before the tail.
 2. **Range.** The visible entries from the marker's `head` (or transcript
    start) through the tail, oldest first. Fork ancestry is followed by the
@@ -117,7 +119,10 @@ prompt and anchors stand on every round. A later round's seed is the
 previous request, whose anchors may be stale after a reset. Seed anchors
 are handled as before DE20 and are not checked against the authorized
 tools; an existing product template seeds a declaration the request does not
-authorize.
+authorize. By coordinator decision this stays until DE21, which checks seed
+anchors like transcript anchors and fixes the product seeds.
+The heads that DE19b inbox boundaries write select the range like any other
+head marker, and a tool result whose call lies before that range is dropped.
 
 Before any provider call, preparation refuses (the task faults with
 "Durable generation is incompatible"):
@@ -129,6 +134,8 @@ Before any provider call, preparation refuses (the task faults with
 - an unauthorized tool declaration in any anchor derived from the transcript,
   including ones that a later
   message removes, because Anthropic's native tool changes send those too;
+- a tool name that one anchor declares twice, because a leading anchor's
+  additions are sent as written;
 - a final replayed tool set that differs from the authorized tools in order.
   Names the request hides or leaves undeclared are skipped, as every provider
   projection filters them. So a provider that loads tools from system messages never sees an

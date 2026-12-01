@@ -199,8 +199,10 @@ def supported_write(entry: dict[str, Any]) -> bool:
     """Whether native history and the completed projection can read a write.
 
     An application kind with at most one user or assistant model message.
-    Context edits and assistant tool calls need DE20; built-in kinds and
-    multi-message entries need DE20/DE27 projection.
+    Generation derives context edits since DE20c, but the completed
+    projection reads none before DE27. Assistant tool calls need their
+    results in the same round; built-in kinds and multi-message entries need
+    DE20/DE27 projection.
     """
     kind = entry.get("kind")
     if type(kind) is not str or kind.startswith("pi.") or entry.get("edits"):

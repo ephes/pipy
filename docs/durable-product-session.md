@@ -109,7 +109,8 @@ DE19a exercises the inbox privately on the Session line. It stores queued inputs
 and writes in submission ID order. A busy display-only write lands immediately
 unless queued behind a reset. Withdrawing a queued item removes its position and
 preserves the first unanswered reason on replay. A write with a nonempty
-`edits` list is refused before any write until DE20 derives context edits.
+`edits` list is refused before any write: generation derives context edits
+since DE20c, but the completed projection reads none before DE27.
 
 DE19b consumes the inbox at the run's round endings, as Pi's
 `prepareBoundary`/`applyBoundary` do. The boundary reads the newest head marker

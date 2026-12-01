@@ -46,7 +46,7 @@ from pipy_harness.native.agent.messages import (
 )
 
 from .canonical_codec import CanonicalCodecError, decode_canonical
-from .records import EntryId, EntryRecord
+from .records import SAFE_INTEGER, EntryId, EntryRecord
 from .storage import Cursor, EntryQuery, Page
 
 if TYPE_CHECKING:
@@ -424,10 +424,15 @@ def _not_visible(conversation_id: int, at: int) -> ContextError:
     )
 
 
-def _cutoff(at: object) -> int:
-    if type(at) is not int or at < 0:
-        raise TypeError("Expected an entry ID")
-    return at
+def _record_id(value: object, role: str) -> int:
+    """A positive safe-integer ID, checked before guarded Storage sees it.
+
+    Storage faults its Session on an out-of-domain ID; a caller's bad ID
+    must raise here instead.
+    """
+    if type(value) is not int or not 1 <= value <= SAFE_INTEGER:
+        raise TypeError(f"Expected {role} ID")
+    return value
 
 
 def _range_query(conversation_id: int, bounds: ContextBounds) -> EntryQuery:
@@ -442,13 +447,14 @@ def context_bounds(
 ) -> ContextBounds | None:
     """Pi ``captureContextBounds`` over one Storage view."""
 
+    _record_id(conversation_id, "a conversation")
     if at is None:
         page = storage.scan_entries(_query(conversation_id), 1)
         if not page.items:
             return None
         tail = page.items[0].id
     else:
-        tail = _cutoff(at)
+        tail = _record_id(at, "an entry")
         if storage.entry(EntryId(tail), conversation_id=conversation_id) is None:
             raise _not_visible(conversation_id, tail)
     return ContextBounds(storage.find_latest_head_marker(conversation_id, tail), tail)

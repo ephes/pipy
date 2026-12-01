@@ -568,6 +568,28 @@ def test_cutoff_reads_equal_a_fork_at_that_entry(chat: Chat) -> None:
         read_context(chat.storage, other, tail.id)
 
 
+@pytest.mark.parametrize(
+    ("conversation", "at"),
+    [
+        (None, 0),
+        (None, 2**53),
+        (None, True),
+        (0, None),
+        (2**53, 1),
+        ("1", None),
+    ],
+)
+def test_invalid_ids_refuse_before_storage(
+    chat: Chat, conversation: object, at: object
+) -> None:
+    first = chat.message(user("first"))
+    cid = chat.cid if conversation is None else conversation
+    with pytest.raises(TypeError):
+        read_session_context(chat.session, cid, at)  # type: ignore[arg-type]
+    # The guarded Storage never saw the bad ID, so the Session keeps reading.
+    assert described(chat.context(first.id)) == ["user:first"]
+
+
 def test_an_empty_conversation_has_an_empty_view(chat: Chat) -> None:
     view = chat.context()
     assert view == ContextView(None, (), (), ())

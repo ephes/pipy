@@ -669,7 +669,8 @@ def test_unsupported_shapes_refuse_at_admission_and_settle_when_already_queued(
     asyncio.run(asyncio.wait_for(exercise(), 30))
 
 
-def test_history_drops_a_result_whose_call_precedes_the_range():
+@pytest.mark.parametrize("rounds", [None, {2: [3]}])
+def test_history_drops_a_result_whose_call_precedes_the_range(rounds):
     from pipy_harness.native.agent.messages import (
         AgentAssistantMessage,
         AgentToolCall,
@@ -700,7 +701,8 @@ def test_history_drops_a_result_whose_call_precedes_the_range():
         {"id": 4, "kind": "cut", "head": 3, "model": [user("c")]},
     ]
     entries = tuple(Row(r) for r in rows)
-    history, anchors, cutoff = _history(entries, entries[-1])
+    # The round index still names the result's assistant, which the head cut.
+    history, anchors, cutoff = _history(entries, entries[-1], rounds)
     assert anchors == ()
     assert [type(m).__name__ for m in history] == ["AgentUserMessage"]
     assert cutoff == 4

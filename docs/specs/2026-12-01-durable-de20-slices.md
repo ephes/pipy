@@ -100,15 +100,30 @@ kept ranges) has no native counterpart. It changes cost, not the view.
   stays open there.
 - Generation does not yet render agent sections or write `pi.system`
   entries; that belongs with agent configuration (DE21).
-- No DE19b/c inbox behaviour is used or needed by these slices.
-- Owner question: seed anchors (a request's own `system_messages`) are still
-  sent unchecked against the authorized tools when the transcript has no
-  system messages, as before DE20. Anthropic's native tool changes can then
-  offer a tool that generation answers with `tool_unavailable`. The product
-  template seeds such a declaration today. Options: (a) check seed anchors
-  like transcript anchors and fix the product seeds; (b) collapse seed
-  anchors to the authorized catalog; (c) keep the current behaviour until DE21
-  writes `pi.system` entries. Recommendation: (a) with DE21.
+- No DE19b/c inbox behaviour is used by these slices. Carried onto DE19b,
+  DE20c's derived context replaces DE19b's interim head-range selection in
+  generation: it follows the heads DE19b boundaries write and drops a tool
+  result whose call lies before the active range (Pi `orderToolResults`),
+  also when the round index still names the cut assistant
+  (`tests/durable/test_inbox_boundaries.py`). Inbox admission still refuses
+  writes with context edits, because the completed projection reads none
+  before DE27.
+- Decided (coordinator, 2026-12-01): seed anchors (a request's own
+  `system_messages`) stay unchecked against the authorized tools for now, as
+  before DE20, when the transcript has no system messages. Anthropic's native
+  tool changes can then offer a tool that generation answers with
+  `tool_unavailable`; the product template seeds such a declaration today.
+  DE21 checks seed anchors like transcript anchors and fixes the product
+  seeds.
+
+## Carry onto DE19b
+
+The review of the whole range on the DE19b base added three fixes with
+failing-first tests: context reads refuse a conversation ID or cutoff outside
+the positive safe integers with `TypeError` before Storage, so the Session
+survives (`test_invalid_ids_refuse_before_storage`); an anchor that declares
+one tool name twice faults before the provider; and task entry reads take any
+positive safe-integer page size, as Storage does.
 
 
 The pinned reference runner needs Node v26.13.0, which this host lacks. The
