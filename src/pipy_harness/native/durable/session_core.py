@@ -1582,12 +1582,14 @@ class Session:
 
     def _hold(self, core: _TxCore, within: float) -> bool:
         """Hold a deferred commit: adopt it in memory and queue its changes."""
-        plans = core.holdable()
+        plans = core.holdable(self._holds.get)
         if plans is None:
             return False
         try:
-            # Before adoption: a failing clock fails only this commit.
+            # Before adoption: a failing clock fails only this commit, and a
+            # Session that failed meanwhile refuses it.
             deadline = self._now() + within
+            self._assert_healthy()
         except BaseException:
             core.discard()
             raise
@@ -1670,10 +1672,13 @@ class Session:
             except BaseException as error:  # noqa: BLE001 - re-raised once armed
                 interrupted = error
         self._hold_timer = None
-        if armed is not None:
-            self._disarm(armed)
-        if at != math.inf:
-            self._install_hold_timer(at, max(0.0, at - now))
+        try:
+            if armed is not None:
+                self._disarm(armed)
+        finally:
+            # An interrupted disarm still leaves the next hold its timer.
+            if at != math.inf:
+                self._install_hold_timer(at, max(0.0, at - now))
         if interrupted is not None:
             raise interrupted
 
@@ -1706,7 +1711,9 @@ class Session:
             else:
                 if disarm is not None:
                     return disarm
-        timer = threading.Timer(delay / 1000, callback)
+        # A longer wait overflows the timer thread; firing early only stores
+        # the held changes before their deadline.
+        timer = threading.Timer(min(delay / 1000, threading.TIMEOUT_MAX), callback)
         timer.daemon = True
         timer.start()
         return timer.cancel

@@ -1621,12 +1621,16 @@ class _TxCore:
 
     # -- deferred commits (Pi 1.5 holdable/adoptHeld/takeHeld, bridge U20) --
 
-    def holdable(self) -> tuple[_Plan, ...] | None:
+    def holdable(
+        self, holds: Callable[[int], HeldDocument | None]
+    ) -> tuple[_Plan, ...] | None:
         """The plans a deferred commit holds, or ``None`` when it must store.
 
         Every write must change an existing incarnation of a latest,
         initial-fork conversation document, or of a task document whose
-        definition opts in: no table write, creation or retirement.
+        definition opts in: no table write, creation or retirement. A commit
+        that reads a held document it does not write builds on unstored
+        changes, so it stores them with its own (``take_held``).
         """
         if not self._assembled or self._adopted:
             raise RuntimeError("Holding requires one assembled, unadopted transaction")
@@ -1635,6 +1639,8 @@ class _TxCore:
         held = []
         for plan in self._plans:
             if plan.content is None and not plan.retiring:
+                if type(plan.record) is DocumentRecord and holds(plan.record.id):
+                    return None
                 continue
             if plan.retiring or plan.loaded is None or not _deferrable(plan):
                 return None

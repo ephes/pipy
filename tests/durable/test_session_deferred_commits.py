@@ -1200,3 +1200,114 @@ def test_an_observer_of_an_async_held_store_cannot_reenter_the_line(rig):
 
     asyncio.run(run())
     assert seen == [ReentrantSessionCall]
+
+
+def test_a_deferred_commit_reading_another_held_document_stores_with_it(rig):
+    other = rig.conversation()
+    rig.session.commit(lambda tx: tx.doc(TEXT, conversation_id=other))
+    other_id = rig.snapshot(cid=other).record.id
+    rig.append("a")
+
+    def derive(tx):
+        text = tx.doc(TEXT, conversation_id=rig.cid)["text"]
+        tx.doc(TEXT, conversation_id=other)["text"] = "from " + text
+
+    # It builds on the held document, so it stores, with the held text first.
+    batches = rig.mark()
+    rig.session.commit(derive, persistence=DEFERRED)
+    assert len(batches()) == 1
+    assert rig.session.held_documents == 0
+    assert rig.stored_value(other_id) == {"text": "from a"}
+    rig.session.fail(RuntimeError("crash"))
+    assert reopened_texts(rig, rig.cid, other) == [{"text": "a"}, {"text": "from a"}]
+
+
+def reopened_texts(rig, *cids):
+    """What a reopen shows for each conversation's text after a failure."""
+    rig.close()
+    reopened = rig.reopened()
+    try:
+        session = Session(reopened if rig.kind != "memory" else MemoryWrapper(reopened))
+        try:
+            return [
+                session.snapshot(TEXT, conversation_id=cid).value.thaw() for cid in cids
+            ]
+        finally:
+            session.close(timeout=10)
+    finally:
+        if rig.kind != "memory":
+            reopened.close()
+
+
+def test_a_session_failing_during_the_hold_clock_read_refuses_the_commit(rig):
+    from pipy_harness.native.durable.session import SessionFailed
+
+    rig.append("stored", IMMEDIATE)
+
+    def clock():
+        rig.session.fail(RuntimeError("crash"))
+        return rig.clock
+
+    rig.session._now = clock
+    with pytest.raises(SessionFailed):
+        rig.append("lost")
+    assert rig.session.held_documents == 0
+    assert reopened_texts(rig, rig.cid) == [{"text": "stored"}]
+
+
+def test_an_interrupted_host_disarm_still_installs_the_next_timer(rig):
+    other = rig.conversation()
+    rig.session.commit(lambda tx: tx.doc(TEXT, conversation_id=other))
+    other_id = rig.snapshot(cid=other).record.id
+    first = True
+
+    def set_timer(callback, delay):
+        nonlocal first
+        timer = Armed(callback, delay)
+        rig.timers.append(timer)
+        if not first:
+            return timer.disarm
+        first = False
+
+        def disarm():
+            raise asyncio.CancelledError()
+
+        return disarm
+
+    rig.session._set_timer = set_timer
+    rig.append("a", within(50))
+    rig.append("b", within(100), cid=other)
+    assert [t.delay for t in rig.timers] == [50]
+    with pytest.raises(asyncio.CancelledError):
+        rig.append("!", IMMEDIATE)
+    assert rig.stored_value() == {"text": "a!"}
+    assert [t.delay for t in rig.timers] == [50, 100]
+    rig.timers[-1].callback()
+    assert rig.stored_value(other_id) == {"text": "b"}
+    assert rig.session.held_documents == 0
+
+
+def test_an_own_timer_waits_for_a_window_beyond_the_thread_timeout(tmp_path):
+    import threading
+
+    errors = []
+    previous = threading.excepthook
+    threading.excepthook = errors.append
+    session = Session(MemoryStorage())
+    try:
+        cid = session.commit(
+            lambda tx: tx.create_conversation({"kind": "ownerless"})
+        ).id
+        session.commit(lambda tx: tx.doc(TEXT, conversation_id=cid))
+
+        def change(tx):
+            tx.doc(TEXT, conversation_id=cid)["text"] += "held"
+
+        session.commit(change, persistence=within(1e300))
+        timer = session._hold_timer.disarm.__self__
+        timer.join(0.5)
+        assert timer.is_alive()
+        assert errors == []
+    finally:
+        session.close(timeout=10)
+        threading.excepthook = previous

@@ -23,7 +23,10 @@ of these kinds:
   retires with its task. Pi keeps them in the conversation's `pi.live`.
 
 Anything else stores at once: a table write, a document creation or
-retirement, another document kind, or a mix. `within_ms` must be a number of
+retirement, another document kind, or a mix. A deferred commit that reads a
+held document it does not write also stores at once, with that document's
+held changes first, so Storage never keeps a value derived from changes it
+lost. `within_ms` must be a number of
 milliseconds, 0 or more, or `math.inf`; anything else raises `TypeError` before
 the commit runs.
 
@@ -83,12 +86,15 @@ without a scheduler it runs on an own non-daemon thread, independent of the
 loop and its executor.
 
 A deferred commit reads the clock for its deadline before adoption: if that
-raises, the commit fails and nothing is held. When the commit then arms or
+raises, or the Session failed meanwhile, the commit fails and nothing is held. When the commit then arms or
 replaces a finite timer, it reads the clock again, so an overdue hold is due
 at once. If it raises an
 `Exception`, the error is reported and the timer is armed at once. Any other
 exception arms the timer, fails the Session (which then stores nothing) and
-propagates.
+propagates. A host disarm interrupted while the timer moves on still leaves
+the replacement timer armed before the interrupt propagates. The Session's
+own timer thread waits at most `threading.TIMEOUT_MAX`; a longer window
+stores early instead of losing its timer.
 
 ## Generation partials
 

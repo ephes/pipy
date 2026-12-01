@@ -417,7 +417,10 @@ def test_sigkill_loses_only_the_unstored_partial(tmp_path, cut_at):
 def test_a_failed_progress_commit_does_not_fail_the_attempt(
     owners, tmp_path, monkeypatch
 ):
+    failed = threading.Event()
+
     async def broken(self, taken):
+        failed.set()
         raise RuntimeError("progress commit failed")
 
     monkeypatch.setattr(generation._PartialThrottle, "_commit", broken)
@@ -425,6 +428,8 @@ def test_a_failed_progress_commit_does_not_fail_the_attempt(
     done, _ = completion(session, tid)
     for index in range(4):
         stream.emit(index)
+    # The provider finishes only after a progress commit really failed.
+    assert failed.wait(10)
     stream.finish.set()
     assert done.wait(10)
     outcome = session.commit(lambda tx: tx.task(tid)).to_tree()["state"]["outcome"]
