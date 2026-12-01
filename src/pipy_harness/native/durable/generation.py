@@ -526,6 +526,14 @@ class _Generation:
         binding = await tx.doc(HEADER)
         return bool(binding.get("latest_generation") == current["id"])
 
+    def _consumes_inbox(self) -> bool:
+        """Boundaries need the saved tool catalog unchanged.
+
+        A recovery resume under a narrowed catalog must not seed a successor
+        with the saved tools; its run leaves the inbox for a later boundary.
+        """
+        return self.catalog is not None and self.catalog.unchanged
+
     async def prepare(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
     ) -> None:
@@ -937,7 +945,9 @@ class _Generation:
             )
             identified = ordinary_answer and await self._run_of(tx, current)
             entry = (
-                await tx._append_run_answer(draft, self.queue_modes)
+                await tx._append_run_answer(
+                    draft, self.queue_modes, boundary=self._consumes_inbox()
+                )
                 if identified
                 else await tx.append_entry(draft)
             )
@@ -981,7 +991,7 @@ class _Generation:
                 blocked["phase"] = "blocked"
                 return {"status": "pending", "checkpoint": blocked}
             boundary = None
-            if await self._run_of(tx, current):
+            if self._consumes_inbox() and await self._run_of(tx, current):
                 from .inbox import prepare_boundary, queue_modes
                 from .submissions import active_run
 

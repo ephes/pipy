@@ -542,3 +542,118 @@ asyncio.run(run())
         assert json.dumps(seen["runs"][seen["latest"]]["inputs"]) == json.dumps([f1])
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_changed_catalog_recovery_leaves_the_inbox_queued(tmp_path):
+    """A narrowed recovery catalog must not seed a successor with saved tools."""
+    from interrupted_cut_support import provider_bodies, raw
+    from test_tool_interrupted_sdk import cold, start_cut
+
+    from pipy_harness.native.durable.session_core import Session
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    start_cut(tmp_path, "effect", "safe")
+    cid = next(r for r in raw(tmp_path)["tasks"] if r["kind"] == "pi.generation")[
+        "conversationId"
+    ]
+    session = Session(
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+    )
+    try:
+        sid = session.commit(
+            lambda tx: inbox.admit(tx, cid, "followUp", "later", request_id="f").id
+        )
+    finally:
+        session.close()
+    result, _ = cold(tmp_path, replay="safe", current="missing")
+    assert result["event"] == "result" and result["status"] == "terminal", result
+    data = raw(tmp_path)
+    assert [r["id"] for r in data["tasks"] if r["kind"] == "pi.generation"] == [
+        next(r["id"] for r in data["tasks"] if r["kind"] == "pi.generation")
+    ]
+    body = provider_bodies(tmp_path)[-1]
+    assert [t["function"]["name"] for t in body["tools"]] == ["later", "unused"]
+    session = Session(
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+    )
+    try:
+        row = session.commit(lambda tx: tx.submission(sid)).to_tree()
+        items = session.snapshot(inbox.INBOX, conversation_id=cid).value.thaw()
+    finally:
+        session.close()
+    assert row["status"] == "queued"
+    assert [i["id"] for i in items["items"]] == [sid]
+
+
+@pytest.mark.usefixtures("stores")
+def test_unsupported_shapes_refuse_at_admission_and_settle_when_already_queued(
+    tmp_path,
+):
+    from pipy_harness.native.durable.records import OMITTED
+
+    async def exercise():
+        wire = Script()
+        async with await create(tmp_path / "session.sqlite", wire) as p:
+            first = await p.submit("first")
+            for draft in (
+                {"kind": "two", "model": [user("a"), user("b")]},
+                {"kind": "pi.user", "model": [user("a")]},
+                {"kind": "edit", "edits": [{"target": 1, "action": "omit"}]},
+            ):
+                with pytest.raises(api.DurableProductError, match="not_supported"):
+                    await queue(p, "write", draft)
+            with pytest.raises(api.DurableProductError, match="invalid_request"):
+                await queue(p, "steer", {"rich": True})
+            keyed = await queue(p, "steer", "text", "k")
+            # A saved receipt wins before the new payload is validated.
+            assert await queue(p, "steer", {"rich": True}, "k") == keyed
+
+            def legacy(tx):
+                # The shapes an earlier private admission could have queued.
+                cid = p._conversation_id
+                ids = []
+                items = tx.doc(inbox.INBOX, conversation_id=cid)["items"]
+                for item in (
+                    {"mode": "followUp", "content": {"rich": True}},
+                    {
+                        "mode": "write",
+                        "entry": {"kind": "two", "model": [user("a"), user("b")]},
+                    },
+                ):
+                    kind = "write" if item["mode"] == "write" else "input"
+                    row = tx.create_submission(
+                        {
+                            "conversationId": cid,
+                            "type": kind,
+                            "status": "queued",
+                            "requestId": OMITTED,
+                        }
+                    )
+                    items.append({"id": row.id, **item})
+                    ids.append(row.id)
+                return ids
+
+            rich, two = await asyncio.to_thread(p._session.commit, legacy)
+            result = await p.resume()
+            seen = await state(p)
+        assert result.status == "terminal"
+        for sid in (rich, two):
+            row = seen["submissions"][sid]
+            assert (row["status"], row["reason"]) == ("unanswered", "not_supported")
+        # The text steer started the successor; nothing else was placed.
+        assert seen["runs"][seen["latest"]]["inputs"] == [keyed]
+        assert seen["submissions"][first.submission_id]["status"] == "done"
+        assert seen["items"] == []
+        assert [(k, t) for _, k, t in seen["trace"]] == [
+            ("pi.user", ("first",)),
+            ("pi.assistant", ("done",)),
+            ("pi.user", ("text",)),
+            ("pi.assistant", ("done",)),
+        ]
+        # Boundary-placed inputs are not attributed by the event projection.
+        from pipy_harness.native.durable.event_projection import _facts
+
+        with pytest.raises(ValueError, match="boundary-placed"):
+            _facts(result.completed)
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

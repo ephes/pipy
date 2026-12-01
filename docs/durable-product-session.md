@@ -108,9 +108,8 @@ with this version if an older pipy must still read it.
 DE19a exercises the inbox privately on the Session line. It stores queued inputs
 and writes in submission ID order. A busy display-only write lands immediately
 unless queued behind a reset. Withdrawing a queued item removes its position and
-preserves the first unanswered reason on replay. Queued input is text. A write
-with a nonempty `edits` list is refused before any write until DE20 derives
-context edits.
+preserves the first unanswered reason on replay. A write with a nonempty
+`edits` list is refused before any write until DE20 derives context edits.
 
 DE19b consumes the inbox at the run's round endings, as Pi's
 `prepareBoundary`/`applyBoundary` do. The boundary reads the newest head marker
@@ -137,16 +136,24 @@ the inbox removals commit together.
   (ending task, inputs, reason and the run's first entry) and the generation
   completes with the tool-calling assistant. Selected users start the successor
   in the reset's context and keep that `runFailure`; a later run that starts
-  without a failure removes it.
+  without a failure, including an ordinary admission, removes it.
 
 Explicit `resume()` without a selection follows the successor runs that its
 boundaries start and returns the last one's result. A held terminate round, a
 failed answer, a retry successor and the restart limit leave the inbox untouched
-(DE25, DE19d, DE19c). Generation history and the completed projection follow the
-newest head marker. They keep application entries: an entry without `model`
-projects nothing, and a single model message projects with `application=True`.
-The event projection refuses snapshots with application entries until DE19c
-attributes them to runs.
+(DE25, DE19d, DE19c). So does a recovery resume whose tool catalog differs from
+the saved one: it must not seed a successor with the saved tools. Its queued
+items wait for a later boundary.
+
+The provider request uses the active context: the newest head marker and the
+entries from its head on. The completed projection is the whole transcript and
+keeps the entries before a reset. Both read application entries: an entry
+without model messages contributes nothing, and a single model message projects
+with `application=True`. Admission accepts writes with an application kind and
+at most one user or assistant model message, and queued input as text. A
+boundary settles an item queued earlier in another shape `unanswered` with
+reason `not_supported` instead of placing it. The event projection refuses
+snapshots with boundary-placed entries until DE19c attributes them to runs.
 
 ## Public API and boundaries
 

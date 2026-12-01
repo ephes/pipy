@@ -83,6 +83,7 @@ from .native.durable.session_core import Session, SyncTx
 from .native.durable.sqlite import open_sqlite_storage
 from .native.durable.storage import Cursor, Storage
 from .native.durable.submissions import (
+    LIVE,
     request_key,
     same_type,
     scoped_record,
@@ -452,7 +453,15 @@ class DurableProductSession:
                 ownership={"kind": "conversation"},
                 conversation_id=value["conversation"],
             )
-            placed = start_run(tx, cid, entry.id, task_id, key)
+            live = peek_document(self._session._owner.storage, LIVE, cid)
+            placed = start_run(
+                tx,
+                cid,
+                entry.id,
+                task_id,
+                key,
+                clear_failure=live is not None and "runFailure" in live["value"],
+            )
             if value["initial_generation"] is None:
                 draft.update({"initial_entry": entry.id, "initial_generation": task_id})
             draft["latest_generation"] = task_id

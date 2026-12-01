@@ -66,6 +66,7 @@ def start_run(
     key: str | None,
     *,
     answer: int | None = None,
+    clear_failure: bool = False,
 ) -> SubmissionRecord:
     placed = tx.create_submission(
         {
@@ -80,6 +81,10 @@ def start_run(
     run = tx.doc(RUN, conversation_id=cid, key=str(generation), seed=None)
     if run:
         raise ValueError("Run already exists")
+    if clear_failure:
+        # Pi startRun: a run started outside a failed run's commit clears it.
+        # Callers peek first, so admission creates no empty document.
+        del tx.doc(LIVE, conversation_id=cid)["runFailure"]
     run.update(
         {
             "runId": generation,
@@ -95,7 +100,13 @@ def start_run(
 
 
 async def append_answer(
-    tx: AsyncTx, cid: int, generation: int, draft: Tree, modes: tuple[str, str]
+    tx: AsyncTx,
+    cid: int,
+    generation: int,
+    draft: Tree,
+    modes: tuple[str, str],
+    *,
+    boundary: bool = True,
 ) -> EntryRecord:
     """Pi answer(): the answer settles the run, then the final boundary.
 
@@ -104,12 +115,13 @@ async def append_answer(
     from .inbox import apply_boundary, prepare_boundary, queue_modes
 
     run = await active_run(tx, cid, generation)
-    boundary = await prepare_boundary(tx, cid, queue_modes(modes))
+    prepared = await prepare_boundary(tx, cid, queue_modes(modes)) if boundary else None
     entry = await tx.append_entry(cid, draft)
-    placed = await apply_boundary(tx, boundary, "final")
     await end_run(tx, cid, run, answer=entry.id)
-    if placed.users:
-        await start_successor(tx, cid, placed.users, placed.first)
+    if prepared is not None:
+        placed = await apply_boundary(tx, prepared, "final")
+        if placed.users:
+            await start_successor(tx, cid, placed.users, placed.first)
     return entry
 
 

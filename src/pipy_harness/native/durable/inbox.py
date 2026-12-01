@@ -12,9 +12,9 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from pipy_harness.native.agent.content import ProductContent
-from pipy_harness.native.agent.messages import AgentUserMessage
+from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
 
-from .canonical_codec import encode_canonical
+from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .generation_tasks import GENERATION_NAME
@@ -86,13 +86,13 @@ def admit(
         raise DurableProductError("invalid_request")
     extra = _input_entry(mode, input_entry)
     kind = "write" if mode == "write" else "input"
-    if kind == "input":
-        user_message(payload)
     key = request_key(request_id)
     if key is not None:
         known = same_type(tx.submission_by_request(cid, key), kind)
         if known is not None:
             return known
+    if kind == "input":
+        user_message(payload)
     extra = cast(dict[str, Any], OwnedJson(extra).thaw())
     payload = OwnedJson(payload).thaw()
     fields = {
@@ -103,8 +103,7 @@ def admit(
     items = tx.doc(INBOX, conversation_id=cid)["items"]
     if mode == "write":
         entry = entry_draft(payload)
-        if entry.get("edits"):
-            # Context edits need DE20's context derivation before placement.
+        if not supported_write(entry):
             raise DurableProductError("not_supported")
         reset_queued = any(
             item["mode"] == "write" and item["entry"].get("head") == "self"
@@ -154,6 +153,28 @@ def withdraw(
             tx.settle_submission(sid, {"status": "unanswered", "reason": "aborted"})
             return "aborted"
     raise DurableProductError("incompatible")
+
+
+def supported_write(entry: dict[str, Any]) -> bool:
+    """Whether native history and the completed projection can read a write.
+
+    An application kind with at most one user or assistant model message.
+    Context edits need DE20; built-in kinds and multi-message entries need
+    DE20/DE27 projection.
+    """
+    kind = entry.get("kind")
+    if type(kind) is not str or kind.startswith("pi.") or entry.get("edits"):
+        return False
+    model = entry.get("model", [])
+    if type(model) is not list or len(model) > 1:
+        return False
+    try:
+        return all(
+            type(decode_canonical(arena)) in (AgentUserMessage, AgentAssistantMessage)
+            for arena in model
+        )
+    except (ValueError, TypeError, KeyError, IndexError, RecursionError):
+        return False
 
 
 def user_message(content: object) -> AgentUserMessage:
@@ -257,6 +278,12 @@ async def apply_boundary(
     for index in writes:
         item = items[index]
         draft = item["entry"]
+        if not supported_write(draft):
+            # Queued by an earlier private admission; never placed.
+            tx.settle_submission(
+                item["id"], {"status": "unanswered", "reason": "not_supported"}
+            )
+            continue
         head = draft.get("head")
         if type(head) is int and boundary.head is not None and head < boundary.head:
             tx.settle_submission(
@@ -271,7 +298,13 @@ async def apply_boundary(
     placed: list[PlacedUser] = []
     for index in users:
         item = items[index]
-        message = user_message(item["content"])
+        try:
+            message = user_message(item["content"])
+        except DurableProductError:
+            tx.settle_submission(
+                item["id"], {"status": "unanswered", "reason": "not_supported"}
+            )
+            continue
         written = await tx.append_entry(cid, input_entry(message, item.get("entry")))
         placed.append(PlacedUser(item["id"], written.id, message))
         first = written.id if first is None else first
