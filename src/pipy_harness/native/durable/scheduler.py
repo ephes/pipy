@@ -42,7 +42,14 @@ from .scheduler_timers import Disarm, ForegroundTimers, SetTimer
 from .scheduler_wake import Wake, project
 from .session import SessionClosedError, SessionFailed
 from .session_core import AsyncTx, CommitPublication, Session, SyncTx, _observer_tasks
-from .storage import ConversationQuery, EntryQuery, StorageWrite, TaskQuery
+from .storage import (
+    ConversationQuery,
+    Cursor,
+    EntryQuery,
+    Page,
+    StorageWrite,
+    TaskQuery,
+)
 from .task_values import identity, json_equal
 from .tasks import Task, migrate
 
@@ -414,6 +421,23 @@ class TaskRuntime:
     @property
     def signal(self) -> TaskSignal:
         return self._invocation.context.signal
+
+    async def entries(
+        self, query: object, limit: int, cursor: Cursor | None = None
+    ) -> Page[EntryRecord]:
+        """Raw history of this task's conversation (Pi ``TaskRuntime.entries``).
+
+        ``query`` may set ``order``, ``minEntryId`` and ``maxEntryId``; head
+        markers and edits do not apply, so compaction never changes a page.
+        """
+        from .entry_reads import task_entry_query
+
+        scan = task_entry_query(self.conversation_id, query)
+
+        async def read(tx: AsyncTx, _current: Tree) -> Page[EntryRecord]:
+            return await tx.scan_entries(scan, limit, cursor)
+
+        return await self._scheduler._gated(self._invocation, read)
 
     async def abort_owned(self, task_id: int) -> None:
         """Abort a direct child and wait for its terminal receipt."""

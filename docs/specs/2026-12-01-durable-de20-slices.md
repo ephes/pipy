@@ -14,7 +14,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE20a | `context.py`: bounds at a cutoff, active entries under the newest head marker, newest edit per target, excluded stop reasons, tool results in call order with missing-result synthesis, the leading baseline. Pure derivation plus a Storage read. | Implemented |
 | DE20b | `prompt.py`: named system sections and tool deltas: replay, section rendering, minimal patches, order rewrites and the post-head baseline (Pi `prompt.ts`). | Implemented |
 | DE20c | `generation.py`: generation prepares its request from the derived context at its cutoff. System messages become request anchors and their replay the prompt. Malformed correlations fail before the provider. | Implemented |
-| DE20d | Raw-history entry reads for tasks, stable across compaction (U48). | Planned |
+| DE20d | `entry_reads.py` and `TaskRuntime.entries`: raw-history entry reads for tasks, stable across compaction (U48). Hook reads wait for DE22. | Implemented |
 
 ## DE20a acceptance
 
@@ -67,10 +67,28 @@ after its marker fault the task with no provider call and no answer.
 Without the change, ten of the fourteen cases fail. The existing generation,
 DE17 and product suites still pass.
 
+## DE20d acceptance
+
+`tests/durable/test_context_entry_reads.py` ports "pages a task's
+conversation history by entry ID range" over Memory and SQLite, plus a read
+from a reopened SQLite store. One page is ascending with limit 1, the next
+continues from its cursor, and a third is bounded by `minEntryId`/`maxEntryId`.
+The whole history comes back descending. A compaction summary and a reset
+leave every raw page unchanged while the derived context shrinks to the
+reset. A foreign `conversationId` or a non-dict query raises `TypeError`.
+
 Pi's incremental range cache (`readContextFrom`, `advanceRange`, retention of
 kept ranges) has no native counterpart. It changes cost, not the view.
 
 ## Left out
+
+- `HookApi.entry()` and `entries()` (U48 hook side) need durable hooks
+  (DE22). Pi's "reads raw history and single entries from a hook" case
+  stays open there.
+- Generation does not yet render agent sections or write `pi.system`
+  entries; that belongs with agent configuration (DE21).
+- No DE19b/c inbox behaviour is used or needed by these slices.
+
 
 The pinned reference runner needs Node v26.13.0, which this host lacks. The
 expected views come from the Pi tests' own assertions, not from a new pinned

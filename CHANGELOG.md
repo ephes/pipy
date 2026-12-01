@@ -35,6 +35,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   messages. A transcript with duplicate call IDs or a result for the wrong
   tool fails before the provider is called.
 
+- Durable tasks can page their conversation's raw history with
+  `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction
+  and resets do not change these pages.
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with

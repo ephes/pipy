@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "4e4e4b6d46a0a40653fe1f83ad2bf19dffda2c166c268b2ba0b03a004c646992"
+    "definition_publication": "b9bd8bba6ca8ce304970b7938f9967bc1d356845ef8cb40386ba35793b11bdd2"
   },
   "closure": {
-    "CHANGELOG.md": "936db5951859f9fae4e4c45e6dae47bfa42f1e6550c838064980f3369edb5e75",
+    "CHANGELOG.md": "f863fa0e20b5d5e0077ff7756b398838f1be1b60ea3820c9ba888541e30aee54",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -20,7 +20,7 @@
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "fb6f8cfd0bba1c17a0a6ac41d84ad56d2a38a41f9bbce7876b159806191e86fd",
-    "docs/durable-task-runtime.md": "e89b4136d7629e843e5aa3f9779233d5ef977743b97b8f9821aed9480946761d",
+    "docs/durable-task-runtime.md": "ab0cd3bfc9555a1f4971990820d3e34468270169cc979062860a5d091f17d38b",
     "docs/durable-tools.md": "9a780fd0d3de1530317de5db147ba2c54022bf975ba84db17b005d9a44bbe9d9",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
@@ -29,7 +29,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "eac3da4318e0a2be92710f94d62a7a49e4cbbf8e5363bd14b36e046515665b5b",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "e3c2bda2d2a9e7a76ed8117ad2d8bdebe0296bbb923c1ff3a6e82049beba130a",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "ea2879a53f24f377492ea2e59ccd9f4eacf9676a914ddb164fd2a8fc8a8534d7",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c1-interrupted-continuation-plan.md": "4dadbf722734c313860f1e2a70b081f3663578efe34eeccf7618c26c7aaabc92",
@@ -262,7 +262,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "79ca9b36d2cef35a74b837b9791fb45ccca32fa412fe6cdf93d8dadf97feaf58",
+    "src/pipy_harness/native/durable/scheduler.py": "9efbde6a189043291711839a65435dfd1c193e5791e1e85c69dcdb6be9d5a4f8",
     "src/pipy_harness/native/durable/session.py": "daaa8087c874f618642a97e5dadc7cfdc705e61aef06bb71f9ecab202e0e5e2a",
     "src/pipy_harness/native/durable/session_core.py": "14bf4f301785eaa74c5c589e10e981ed98a6fef1cb9e0bc0b8f9bd938fce83c4",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
@@ -771,7 +771,8 @@
     "src/pipy_harness/native/durable/scheduler_wake.py": "928b372984a41609d7b4518f0e0a0d948f024063cf157830c49da1b885f91d21",
     "src/pipy_harness/native/session_writer_fence.py": "f9d85db0496c0e726d2a4e7fa0c5b5ca1bb985ab24565d9773d9892787abfb30",
     "src/pipy_harness/native/durable/context.py": "d6b538785cb0d38cfc0688486b5b104721aa3b70c06adba5ff6d66cd72f1c1f6",
-    "src/pipy_harness/native/durable/prompt.py": "89a72154b2a53389f0a6252ef2be53909ddb0c235873a94a2c1e5604391f3c8e"
+    "src/pipy_harness/native/durable/prompt.py": "89a72154b2a53389f0a6252ef2be53909ddb0c235873a94a2c1e5604391f3c8e",
+    "src/pipy_harness/native/durable/entry_reads.py": "0991a3ca1501f2eec37157ec6509f0831f94b1e8f22cae4eb027ced30030445d"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",

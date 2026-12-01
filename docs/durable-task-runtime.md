@@ -819,3 +819,19 @@ uv run pytest tests/durable/test_ordinary_waiting.py -k fail_fast --basetemp="$s
 Pi writes the MemoryStorage or SQLite batch calls to `pi-fail-fast-*.json` beside
 the config. The native case directories retain `native-held.json`,
 `native-subsets.json`, `native-active.json` and `native-reopen.json`.
+
+## Raw-history entry reads (DE20d)
+
+`await runtime.entries(query, limit, cursor=None)` pages the raw entries
+visible from the task's conversation, including fork ancestry (Pi 1.5
+`TaskRuntime.entries`, bridge U48). `query` is `None` or a dict with
+`order` (`"ascending"` or `"descending"`, default descending), `minEntryId`
+and `maxEntryId`. Any other key, including `conversationId`, raises
+`TypeError`. The page's `next` cursor continues the scan. Reads run as
+invocation-gated transactions, as `runtime.commit` does.
+
+These reads return history, not context. Head markers and edits apply only
+to the derived context ([Context](durable-context.md)). A compaction
+summary or a reset never changes a page. `HookApi.entry()` and `entries()`,
+the hook side of U48, wait for durable hooks (DE22).
+
