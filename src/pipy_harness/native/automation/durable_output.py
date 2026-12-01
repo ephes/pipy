@@ -156,6 +156,9 @@ def completed_message(value: CompletedMessage) -> dict[str, Any]:
     }
     if value.intermediate:
         result["intermediate"] = True
+    if value.application:
+        # A placed application entry, not a provider or tool message.
+        result["application"] = True
     if value.tool_output is not None:
         raw, outcome = read_native_tool_output(value.tool_output.thaw())
         completed_at = decode_canonical(raw["completedAt"])

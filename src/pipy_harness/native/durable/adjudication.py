@@ -26,7 +26,7 @@ from .generation_tasks import (
     TOOL_VERSION,
 )
 from .inspection_read import entries, peek_document, tasks
-from .product_binding import header, run_roots
+from .product_binding import header, owns_round
 from .product_values import DurableAdjudication
 from .records import DocumentCreate, TaskId, TaskRecord, safe_integer, shape
 from .recovery_catalog import RecoveryCatalog
@@ -157,7 +157,7 @@ def _source(
         parent_row["conversationId"] != source["conversationId"]
         or (parent_row["kind"], parent_row["version"])
         != (GENERATION_NAME, GENERATION_VERSION)
-        or source["owner"] not in run_roots(storage, actual)
+        or not owns_round(storage, actual, source["owner"])
         or source["abortRequested"]
         or source["background"]
         or source.get("abandonOnRestart")

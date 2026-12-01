@@ -885,6 +885,14 @@ def test_cli_final_text_skips_an_application_assistant_write(tmp_path):
             _, result = await run_held(p, wire, enqueue)
         assert result.completed.messages[-1].application
         assert final_text(result) == "done"
+        from pipy_harness.native.automation.durable_output import completed_message
+
+        rows = [completed_message(m) for m in result.completed.messages]
+        assert [r.get("application", False) for r in rows] == [
+            False,
+            False,
+            True,
+        ]
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
 
@@ -929,5 +937,62 @@ def test_boundary_run_tool_hold_can_be_adjudicated(tmp_path):
             assert await p.adjudicate_interrupted(held[0].task_id, nonce="c" * 32) == (
                 decision
             )
+            # Another boundary run follows; the replay still finds the
+            # historical run through its persisted run document.
+            await queue(p, "followUp", "third")
+            final = await p.resume()
+            assert final.status == "terminal"
+            assert final.task_id not in (result.task_id, first.generation_task_id)
+            assert await p.adjudicate_interrupted(held[0].task_id, nonce="c" * 32) == (
+                decision
+            )
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+@pytest.mark.usefixtures("stores")
+def test_deep_application_input_data_and_idle_multi_input_projection(tmp_path):
+    from pipy_harness.native.durable.event_projection import _facts
+
+    deep: object = 1
+    for _ in range(1400):
+        deep = [deep]
+
+    async def exercise():
+        wire = Script()
+        path = tmp_path / "session.sqlite"
+        async with await create(path, wire) as p:
+            await p.submit("first")
+
+            def deep_input(tx):
+                return inbox.admit(
+                    tx,
+                    p._conversation_id,
+                    "followUp",
+                    "deep",
+                    input_entry={"kind": "chat.deep", "data": deep},
+                ).id
+
+            async def enqueue():
+                return await asyncio.to_thread(p._session.commit, deep_input)
+
+            sid, result = await run_held(p, wire, enqueue)
+            assert result.status == "terminal"
+            seen = await state(p)
+            assert seen["runs"][seen["latest"]]["inputs"] == [sid]
+        async with await create(tmp_path / "idle.sqlite", wire) as p:
+            await p.submit("first")
+            await p.resume()
+            p._queue_modes = ("one-at-a-time", "all")
+            a, b = await inject(
+                p,
+                {"mode": "followUp", "content": "a"},
+                {"mode": "followUp", "content": "b"},
+            )
+            result = await p.resume()
+            seen = await state(p)
+        assert seen["runs"][seen["latest"]]["inputs"] == [a, b]
+        with pytest.raises(ValueError, match="boundary-placed"):
+            _facts(result.completed)
 
     asyncio.run(asyncio.wait_for(exercise(), 30))

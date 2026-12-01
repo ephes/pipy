@@ -259,17 +259,21 @@ def bound_seed(
     if not own or type(entry.get("model")) is not list:
         raise DurableProductError("incompatible")
     message = decode_canonical(entry["model"][0])
-    if type(message) is not AgentUserMessage or OwnedJson(entry).thaw() != (
-        {
-            **message_entry(message),
-            "kind": kind,
-            **(
-                {"data": entry["data"]} if "data" in entry and kind != "pi.user" else {}
-            ),
-            **({} if placed_by is None else {"byTaskId": placed_by}),
-            "id": value["initial_entry"],
-            "conversationId": value["conversation"],
-        }
+    if type(message) is not AgentUserMessage:
+        raise DurableProductError("incompatible")
+    assert isinstance(message, AgentUserMessage)
+    expected_entry = {
+        **message_entry(message),
+        "kind": kind,
+        **({"data": entry["data"]} if "data" in entry and kind != "pi.user" else {}),
+        **({} if placed_by is None else {"byTaskId": placed_by}),
+        "id": value["initial_entry"],
+        "conversationId": value["conversation"],
+    }
+    # Compare owned values in the stored key order; opaque application data
+    # can be deeper than a recursive Python comparison allows.
+    if set(entry) != set(expected_entry) or OwnedJson(entry) != OwnedJson(
+        {k: expected_entry[k] for k in entry}
     ):
         raise DurableProductError("incompatible")
     template = decode_canonical(value["template"])
@@ -290,13 +294,21 @@ def validate_generation(row: Tree, value: Tree, expected: object) -> None:
         raise DurableProductError("incompatible")
 
 
-def run_roots(storage: Storage, value: Tree) -> set[int]:
-    """Generations that own a product round: the initial run, its retry
-    winners and the latest run, which a boundary may have started."""
-    roots = {value["initial_generation"], *retry_edges(storage, value)}
-    if "latest_generation" in value:
-        roots.add(value["latest_generation"])
-    return roots
+def owns_round(storage: Storage, value: Tree, generation: int) -> bool:
+    """Whether a generation owns a product round: the initial run, its retry
+    winners, or a run a boundary or admission started (its persisted run
+    document, which outlives the run)."""
+    if generation == value["initial_generation"] or generation in retry_edges(
+        storage, value
+    ):
+        return True
+    saved = peek_document(storage, RUN, value["conversation"], key=str(generation))
+    run = None if saved is None else saved["value"]
+    return (
+        type(run) is dict
+        and run.get("runId") == generation
+        and run.get("taskId") == generation
+    )
 
 
 def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:

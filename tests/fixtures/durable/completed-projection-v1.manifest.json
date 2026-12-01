@@ -3,7 +3,7 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "26b2403adf7dcc7bea5c86d84121fabf4a5b6029391e34473c2be956c5a416aa"
+    "tools": "9df2d06ad2144024baf17b7a35c95a505280010721e54aab9f4a63955b492448"
   },
   "closure": {
     "CHANGELOG.md": "2c269a5df7c8f1c182dbc071ec5c48dc9b5444b589b24ca18ce5405837e89019",
@@ -106,7 +106,7 @@
     "src/pipy_harness/native/automation/agent_events.py": "13f97974f25086ac1d7145764ca81233171bb77dd1bdbf81cf205c591ebe2e3a",
     "src/pipy_harness/native/automation/durable_args.py": "033573ddb603de2f16c2ceb0115e76fb8c6502c6e7277455ece136be1456518c",
     "src/pipy_harness/native/automation/durable_lifetime.py": "00151781217735e4a40b4d50b10e77fa66ecc208f192685df5e91bf8a4ba6c02",
-    "src/pipy_harness/native/automation/durable_output.py": "ac5d97fb9bcb93fdc8157175f8233e1b588a479464a8717164781ee0ac55ec38",
+    "src/pipy_harness/native/automation/durable_output.py": "700305e9e852b113a33c3a1a5a2f720dd59968d20f51dcebff104759a84bc7ea",
     "src/pipy_harness/native/automation/events.py": "2f8444a2eda6fb7047f38c47c1c19490f37fb684b447c61000a49dc37a178859",
     "src/pipy_harness/native/automation/jsonl.py": "9c595c5a8962576178d5ad69613bbc0d39f018bcd014f643364dbdda8f2e0d2d",
     "src/pipy_harness/native/automation/rpc.py": "714028f560ebef6f658ade81f35557caf4bc47fbd2fba94a938d31d2a2ef014b",
@@ -162,8 +162,8 @@
     "src/pipy_harness/native/diagnostics.py": "08c48291ea9051a220e9a5941419f069844dcec8789db4f99708c035697e5c81",
     "src/pipy_harness/native/ds4.py": "eb30642fd93d017f0f3213f28ea2d8613312817f94428adb4e091005aa1965d3",
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
-    "src/pipy_harness/native/durable/adjudication.py": "bca82ea1eb1c2747316367f9f92cedc2574b594a717dc151948f81c7b6688a63",
-    "src/pipy_harness/native/durable/adjudication_policy.py": "4591c52239a7a986b6b0e673cabd0c7cdd8203eba6a08a778f976651047ff7cc",
+    "src/pipy_harness/native/durable/adjudication.py": "e4edf8c4a5baad2e02f5dbcc61933ef3dcaca3741daf06990e0cc20fd7ad347f",
+    "src/pipy_harness/native/durable/adjudication_policy.py": "a1861048645061703c2188462bdb78fafe92ecb025d4a41355cd2061ad698019",
     "src/pipy_harness/native/durable/canonical_codec.py": "4b019e9b2a2a436b58a8e272cb5564cfb2eba96f48ea6fd15aabc7e36f30c759",
     "src/pipy_harness/native/durable/checkpoint_codec.py": "917b8a98d67b55fab5ed5ba4e8f1eddf7b222f593a8dcb7e7aade149d8f3abda",
     "src/pipy_harness/native/durable/codec.py": "6ceedbcb552b811bda5cb6956a31ad32b7a0ff1d3ca2eaf6d11fe46a3f47be24",
@@ -185,7 +185,7 @@
     "src/pipy_harness/native/durable/memory.py": "5c7c951e45b1d18ce6e8245d3c24a410329a2264f3d6782b6de7462ba1d06301",
     "src/pipy_harness/native/durable/ownership.py": "5ecc1933733ab36be36635d541262d821a91ff766dc7f6cf09ad7db4b7e00155",
     "src/pipy_harness/native/durable/product_acquisition.py": "de4821ca3c0c41dbad56a91174762efe8a1678462c198814e8c2cf7d12926e7d",
-    "src/pipy_harness/native/durable/product_binding.py": "75377d2f323403c9a51e5cdfa30fb8eef6951fa848ac045a012fb3ae64c35414",
+    "src/pipy_harness/native/durable/product_binding.py": "2c9d36bf64855b256fe04a23438c0a0d51124eb30e196dfe0afe868f93a4f018",
     "src/pipy_harness/native/durable/product_values.py": "01d18fa2ce222441498a51814f447e04e2a49befcd6b5a3f1d8b1fc590707d5d",
     "src/pipy_harness/native/durable/product_wake.py": "3619c76e4c2bdcb8599e226cac3e319ad45ee3176707dd10c1b57b2b2b541258",
     "src/pipy_harness/native/durable/provider_checkpoint.py": "56cf33434219766cf09651929a8526ca0a6dc1b10729ce9a7ef9cc742b89fedb",
@@ -583,7 +583,7 @@
     "tests/durable/owned_completing_support.py": "c2d148f776e49320724245133a40ec7d125b4ead9f617f9100697fb260287394",
     "docs/specs/de15b-owned-completing.md": "c6fafdcb744b218933507268cfd58c60c933875665b13ce89e9a19fb5e63fc76",
     "src/pipy_harness/native/agent/turn.py": "18878edef25f1383a08f2c2e086d88fa64400674202554a11823f595f1891df3",
-    "src/pipy_harness/native/durable/event_projection.py": "765898db1d1a0ba93a1d197562099955de4af5d9cd5ee4ad6229c3e45bf18089",
+    "src/pipy_harness/native/durable/event_projection.py": "8a0132f4f87131bb3020bb717040e5a98256655da9439fedb99ffec166f47e89",
     "src/pipy_harness/native/durable/ordinary_abort.py": "f3dbe34b5f044466798f212125761fa5087c663f17896602833827b08b6e4439",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",

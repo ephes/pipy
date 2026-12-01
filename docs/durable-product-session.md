@@ -146,7 +146,8 @@ the saved one: it must not seed a successor with the saved tools. When the
 latest run has ended with items still queued, the next `resume()` without a
 selection and with the saved catalog first commits that deferred final boundary,
 as Pi's idle admission does, and then runs the successor. A boundary run's
-tools can be adjudicated like the initial run's.
+tools can be adjudicated like the initial run's, and a same-nonce replay finds
+the run through its persisted run document after later runs start.
 
 The provider request uses the active context: the newest head marker and the
 entries from its head on. The completed projection is the whole transcript and
@@ -162,7 +163,11 @@ in another shape `unanswered` with reason `not_supported` before it selects
 users, so such an item takes no slot and such a reset does not end the run. The
 event projection also refuses a run that a queued reset ended, and CLI final
 text skips application messages. The event projection refuses
-snapshots with boundary-placed entries until DE19c attributes them to runs.
+snapshots with boundary-placed entries, including adjacent inputs of one run,
+until DE19c attributes them to runs. CLI JSON marks a placed application entry
+with `"application": true`. A run that a queued reset ended without a successor
+still completes its generation with the tool-calling assistant, as Pi does; CLI
+presentation of that ending waits for public busy admission.
 
 ## Public API and boundaries
 

@@ -166,16 +166,13 @@ Fact = tuple[str, int, tuple[AgentEvent, ...]]
 def _facts(snapshot: CompletedSnapshot) -> list[Fact]:
     """Every committed fact of the snapshot with its events, in order."""
 
+    users = [type(m.decode()) is AgentUserMessage for m in snapshot.messages]
     if any(
-        message.application
-        or (
-            message.by_task_id is not None
-            and type(message.decode()) is AgentUserMessage
-        )
-        for message in snapshot.messages
-    ):
+        message.application or (message.by_task_id is not None and user)
+        for message, user in zip(snapshot.messages, users, strict=True)
+    ) or any(a and b for a, b in zip(users, users[1:], strict=False)):
         # A boundary placed these entries: one run can hold several inputs
-        # and steers join a run mid-way. Attribution needs DE19c's persisted
+        # (adjacent user messages) and steers join a run mid-way. Attribution needs DE19c's persisted
         # run membership.
         raise ValueError("boundary-placed entries are not projected")
     by_entry = {m.entry_id: m for m in snapshot.messages}
