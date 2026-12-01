@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, TypeVar, cast
 
@@ -81,7 +81,12 @@ from .native.durable.session import SessionClosedError
 from .native.durable.session_core import Session, SyncTx
 from .native.durable.sqlite import open_sqlite_storage
 from .native.durable.storage import Cursor, Storage
-from .native.durable.submissions import same_type, start_run
+from .native.durable.submissions import (
+    same_type,
+    scoped_record,
+    start_run,
+    wait_submission,
+)
 from .native.durable.tasks import Task
 from .native.durable.tool_execution import (
     RECEIPT_DOC,
@@ -210,6 +215,20 @@ def _input_receipt(record: SubmissionRecord) -> DurableAdmission:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class DurableSubmission:
+    """One conversation's submission, reacquired by ID on each open Session."""
+
+    id: int
+    _product: DurableProductSession = field(repr=False)
+
+    async def status(self) -> SubmissionRecord:
+        return await self._product.submission_status(self.id)
+
+    async def wait(self) -> SubmissionRecord:
+        return await self._product.wait_submission(self.id)
+
+
 class DurableProductSession:
     """Caller-loop affiliated, owned selected-run lifetime."""
 
@@ -222,7 +241,10 @@ class DurableProductSession:
         tool: _Tool,
         selection: DurableRunSelection | None,
         restart_limit: object = 5,
+        *,
+        conversation_id: int,
     ) -> None:
+        self._conversation_id = conversation_id
         self._restart_policy = RestartPolicy(restart_limit)
         self._session, self._path, self._workspace = session, path, workspace
         self._tool_driver = tool
@@ -445,6 +467,33 @@ class DurableProductSession:
         result = await owned_call(lambda: self._session.commit(change))
         self._initial_admitted = True
         return result
+
+    async def _submission_record(self, submission_id: int) -> SubmissionRecord | None:
+        self._check("durable_submission")
+        sid = product_task_id(submission_id)
+        return await self._read(
+            lambda: scoped_record(
+                self._session._owner.storage, self._conversation_id, sid
+            )
+        )
+
+    async def get_submission(self, submission_id: int) -> DurableSubmission | None:
+        record = await self._submission_record(submission_id)
+        return None if record is None else DurableSubmission(record.id, self)
+
+    async def submission_status(self, submission_id: int) -> SubmissionRecord:
+        record = await self._submission_record(submission_id)
+        if record is None:
+            raise DurableProductError("not_found")
+        return record
+
+    async def wait_submission(self, submission_id: int) -> SubmissionRecord:
+        self._check("durable_submission_wait")
+        sid = product_task_id(submission_id)
+        try:
+            return await wait_submission(self._session, self._conversation_id, sid)
+        except Exception as error:  # noqa: BLE001 - expose only public refusal codes
+            raise self._product_error(error) from None
 
     async def inspect(
         self,
@@ -1051,10 +1100,12 @@ def _options(unsupported: dict[str, object]) -> None:
 
 
 async def _acquire(
-    opener: Callable[[], Storage], setup: Callable[[Session], None]
-) -> Session:
+    opener: Callable[[], Storage], setup: Callable[[Session], T]
+) -> tuple[Session, T]:
+    binding: list[T] = []
     try:
-        return await acquire(opener, setup)
+        session = await acquire(opener, lambda owner: binding.append(setup(owner)))
+        return session, binding[0]
     except StoreGuardHeld as error:
         raise DurableProductError("store_guard_held", guard=error) from None
     except DurableProductError:
@@ -1081,8 +1132,8 @@ async def create_durable_product_session(
     definition = _captured_tool_definition(tool)
     template = _template(profile, workspace, definition, request_template)
 
-    def setup(session: Session) -> None:
-        def create(tx: SyncTx) -> None:
+    def setup(session: Session) -> int:
+        def create(tx: SyncTx) -> int:
             draft = tx.doc(HEADER)
             conversation = tx.create_conversation({"kind": "ownerless"})
             draft.update(
@@ -1099,13 +1150,22 @@ async def create_durable_product_session(
                 }
             )
 
-        session.commit(create)
+            return conversation.id
 
-    session = await _acquire(
+        return session.commit(create)
+
+    session, conversation_id = await _acquire(
         lambda: open_sqlite_storage(str(path), mode="create", durability="full"), setup
     )
     return DurableProductSession(
-        session, path, workspace, profile, tool, None, restart_limit
+        session,
+        path,
+        workspace,
+        profile,
+        tool,
+        None,
+        restart_limit,
+        conversation_id=conversation_id,
     )
 
 
@@ -1130,10 +1190,8 @@ async def open_durable_product_session(
     path, workspace = _paths(path, workspace)
     tool = _tool_definition(tools, workspace)
 
-    initial: list[bool] = []
-
-    def setup(session: Session) -> None:
-        def validate(tx: SyncTx) -> None:
+    def setup(session: Session) -> tuple[bool, int]:
+        def validate(tx: SyncTx) -> tuple[bool, int]:
             value = header(session._owner.storage, path, workspace)
             if selection is not None:
                 select_run(session._owner.storage, value, selection)
@@ -1141,18 +1199,25 @@ async def open_durable_product_session(
                 raise DurableProductError("incompatible")
             if "initial_request_id" in value:
                 adopt_initial(tx, session._owner.storage, value)
-            initial.append(value["initial_generation"] is not None)
+            return value["initial_generation"] is not None, value["conversation"]
 
-        session.commit(validate)
+        return session.commit(validate)
 
-    session = await _acquire(
+    session, (initial, conversation_id) = await _acquire(
         lambda: open_sqlite_storage(
             str(path), mode="open", schema_policy="validate_current"
         ),
         setup,
     )
     product = DurableProductSession(
-        session, path, workspace, profile, tool, selection, restart_limit
+        session,
+        path,
+        workspace,
+        profile,
+        tool,
+        selection,
+        restart_limit,
+        conversation_id=conversation_id,
     )
-    product._initial_admitted = initial[0]
+    product._initial_admitted = initial
     return product

@@ -105,6 +105,8 @@ def test_sdk_surface_is_product_only() -> None:
         "NestedCallEvidence",
         "NestedCallRecord",
         "DurableAdmission",
+        "DurableSubmission",
+        "SubmissionRecord",
         "DurableAdjudication",
         "DurableProductError",
         "DurableProductSession",

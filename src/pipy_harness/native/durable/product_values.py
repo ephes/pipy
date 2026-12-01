@@ -48,6 +48,7 @@ class DurableProductError(ValueError):
             "uninitialized_product",
             "already_admitted",
             "no_input",
+            "not_found",
             "profile_required",
             "selection_required",
             "foreign_live_task",

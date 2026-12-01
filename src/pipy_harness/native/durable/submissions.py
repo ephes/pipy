@@ -10,8 +10,10 @@ from __future__ import annotations
 from typing import Any
 
 from .documents import DocFamily, define_doc_family
-from .records import OMITTED, EntryRecord, SubmissionRecord
-from .session_core import AsyncTx, SyncTx
+from .generation_transport import owned_call
+from .records import OMITTED, EntryRecord, SubmissionId, SubmissionRecord
+from .session_core import AsyncTx, CommitPublication, Session, SyncTx
+from .storage import Storage, StorageWrite
 
 Tree = dict[str, Any]
 RUN: DocFamily[object, Tree] = define_doc_family(
@@ -97,3 +99,38 @@ async def append_answer(
         tx.settle_submission(sid, {"status": "done", "answer": entry.id})
     run["active"] = False
     return entry
+
+
+def scoped_record(storage: Storage, cid: int, sid: int) -> SubmissionRecord | None:
+    record = storage.submission(SubmissionId(sid))
+    if record is not None and record.to_tree()["conversationId"] == cid:
+        return record
+    return None
+
+
+async def wait_submission(session: Session, cid: int, sid: int) -> SubmissionRecord:
+    """Read or attach on one line grant; only the selected publication can resolve it."""
+    from .product_values import DurableProductError
+
+    def initial() -> SubmissionRecord | None:
+        record = scoped_record(session._owner.storage, cid, sid)
+        if record is None:
+            raise DurableProductError("not_found")
+        return record if record.to_tree()["status"] in ("done", "unanswered") else None
+
+    def settled(publication: CommitPublication) -> SubmissionRecord | None:
+        for change in publication.changes:
+            if isinstance(change, StorageWrite):
+                write = change.to_tree()
+                if write["type"] == "submission":
+                    value = write["value"]
+                    if (
+                        isinstance(value, dict)
+                        and value["id"] == sid
+                        and value["conversationId"] == cid
+                        and value["status"] in ("done", "unanswered")
+                    ):
+                        return SubmissionRecord(value)
+        return None
+
+    return await session._wait_on_line(lambda: owned_call(initial), settled)

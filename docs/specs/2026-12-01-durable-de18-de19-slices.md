@@ -65,7 +65,7 @@ ack. Compare IDs, one generation and original payload. Cut before/after answer c
 answer and all placed inputs' receipts become visible together. Simple completions can ship
 now. Interrupted attempts follow DE17.
 
-### DE18c — observe status and wait (ready after DE18b)
+### DE18c — observe status and wait (implemented)
 
 Expose get/status/wait using DE16g's atomic Session-line read/register pattern. Cancelling
 one waiter detaches its listeners. Pending waits reject on Session close. Files:

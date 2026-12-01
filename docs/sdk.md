@@ -12,9 +12,9 @@ It is separate from the existing synchronous product API below.
 
 `create_durable_product_session` and `open_durable_product_session` expose the
 new native SQLite task runtime explicitly. Existing SDK/CLI defaults remain
-unchanged. This Milestone A API accepts one literal input; `submit()` acknowledges
-its atomic durable admission, and a separate `resume()` executes it. It does not
-expand slash commands, load extensions, compact, fork or queue another input.
+unchanged. Pass a conversation-scoped `request_id` to `submit()` to recover the
+original admission after a lost acknowledgement. Explicit `resume()` executes
+the run. A tool-free session accepts fresh input after an ordinary answer.
 
 ```python
 from pathlib import Path
@@ -30,15 +30,16 @@ async def run(profile: DurableProviderProfile) -> None:
     async with await create_durable_product_session(
         path, workspace=workspace, profile=profile
     ) as session:
-        admission = await session.submit("Read the project and explain it")
+        admission = await session.submit("Read the project and explain it", request_id="read-project")
         result = await session.resume()
         print(admission.generation_task_id, result.status)
 
     async with await open_durable_product_session(
         path, workspace=workspace, profile=profile
     ) as session:
-        result = await session.resume()  # reuses committed work; no resubmission
-        print(result.inspection.outcome)
+        handle = await session.get_submission(admission.submission_id)
+        if handle is not None:
+            print((await handle.status()).to_tree())
 ```
 
 `DurableProviderProfile` takes an exact `NativeModelSpec` plus explicit absolute

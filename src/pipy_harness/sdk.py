@@ -16,6 +16,7 @@ __lazy_modules__ = ("pipy_harness.product_api",)
 
 from pipy_harness.durable_product_api import (
     DurableProductSession,
+    DurableSubmission,
     create_durable_product_session,
     open_durable_product_session,
 )
@@ -36,6 +37,7 @@ from pipy_harness.native.durable.product_values import (
     DurableRunSelection,
     UnsupportedDurableCapability,
 )
+from pipy_harness.native.durable.records import SubmissionRecord
 from pipy_harness.native.mcp.options import McpOptions
 from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.session_builtins import CodemodeOptions
@@ -56,6 +58,8 @@ __all__ = [
     "NestedCallEvidence",
     "NestedCallRecord",
     "DurableProductSession",
+    "DurableSubmission",
+    "SubmissionRecord",
     "DurableAdmission",
     "DurableAdjudication",
     "DurableProductError",

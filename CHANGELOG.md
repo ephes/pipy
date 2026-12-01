@@ -45,6 +45,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - The opt-in durable SDK accepts a `request_id` on its first input. Reusing the
   key after a lost acknowledgement returns the original entry and generation,
   including after reopening the session.
+- Durable SDK callers can read a submission's status and wait for its stored
+  answer or unanswered reason. Cancelling one waiter leaves the run and other
+  waiters active. Reopening by ID returns the saved receipt.
+
 - The durable SDK returns a submission ID, replays a conversation's request
   key after reopen and accepts fresh input after an ordinary answer in a tool-free session. The answer
   and all of its run's placed input receipts commit together.

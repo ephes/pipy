@@ -955,9 +955,11 @@ def _refused_awaitable(result: object, message: str) -> TypeError:
 class _CommitWait(Generic[T]):
     """Select an outcome under the Session seal, deliver it on the caller's loop."""
 
-    def __init__(self, owner: SessionLifecycle, read: Callable[[], T | None]) -> None:
+    def __init__(
+        self, owner: SessionLifecycle, select: Callable[[CommitPublication], T | None]
+    ) -> None:
         self.owner = owner
-        self.read = read
+        self.select = select
         self.loop = asyncio.get_running_loop()
         self.done: asyncio.Future[T] = self.loop.create_future()
         self._outcome: tuple[T | None, Exception | None] | None = None
@@ -986,9 +988,9 @@ class _CommitWait(Generic[T]):
             if not self.loop.is_closed():
                 raise
 
-    def follow(self, _publication: CommitPublication) -> _CommitWait[T] | None:
+    def follow(self, publication: CommitPublication) -> _CommitWait[T] | None:
         try:
-            value = self.read()
+            value = self.select(publication)
         except Exception as error:  # noqa: BLE001 - reject just this observation
             return self._claim(error=error)
         # Own observers select on adoption. Host observers run before delivery
@@ -1600,14 +1602,22 @@ class Session:
         A non-None sample belongs to that publication even if the next commit
         changes it again. Only the delivery runs on the caller's event loop.
         """
-        waiter = _CommitWait(self._owner, read)
+        return await self._wait_on_line(read, lambda _: read())
+
+    async def _wait_on_line(
+        self,
+        read: Callable[[], T | None | Awaitable[T | None]],
+        select: Callable[[CommitPublication], T | None],
+    ) -> T:
+        waiter = _CommitWait(self._owner, select)
         with ExitStack() as subscriptions:
 
-            def acquire() -> T | None:
+            async def acquire() -> T | None:
                 # A queued read may finish at close, but a queued wait must
                 # still check the seal even when its record is now terminal.
                 self._owner._assert_usable()
-                value = read()
+                sample = read()
+                value = await sample if inspect.isawaitable(sample) else sample
                 if value is None:
                     subscriptions.callback(self._follow_commits(waiter.follow))
                     subscriptions.callback(self.subscribe_close(waiter.closing))
@@ -1616,7 +1626,7 @@ class Session:
                 return value
 
             try:
-                value = await self.aread_on_line(acquire)
+                value: T | None = await self.aread_on_line(acquire)
                 return value if value is not None else await waiter.done
             finally:
                 waiter.done.cancel()

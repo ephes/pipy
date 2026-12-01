@@ -233,7 +233,10 @@ asyncio.run(run())
                 path, workspace=tmp_path, tools={}
             ) as p:
                 receipt = await p.submit("again", request_id="key")
-                state = row(p, receipt.submission_id)
+                handle = await p.get_submission(receipt.submission_id)
+                state = (await handle.status()).to_tree()
+                if cut == "after":
+                    assert (await handle.wait()).to_tree() == state
                 entries, generations = await contents(p)
                 assert len(generations) == 1
                 if cut == "after":

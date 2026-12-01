@@ -86,15 +86,13 @@ async def owned_call(run: Callable[[], T]) -> T:
     work = asyncio.create_task(asyncio.to_thread(run))
     try:
         return await asyncio.shield(work)
-    finally:
-        # Cancellation of an API/phase waiter cannot detach accepted transport.
-        # Only this host loop inspects its asyncio task; foreign threads only
-        # observe TaskSignal's concurrent.futures.Future and threading.Events.
-        while not work.done():
+    except asyncio.CancelledError:
+        # Keep the physical operation joined without replacing the caller's
+        # cancellation with a late error from its worker thread.
+        joined = asyncio.gather(work, return_exceptions=True)
+        while not joined.done():
             try:
-                await asyncio.shield(work)
+                await asyncio.shield(joined)
             except asyncio.CancelledError:
                 continue
-        # Retrieve an exception even when the first waiter was cancelled.
-        if not work.cancelled():
-            work.exception()
+        raise

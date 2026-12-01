@@ -25,6 +25,8 @@ def test_sdk_exports_expected_surface() -> None:
         "DurableProductSession",
         "DurableProviderProfile",
         "DurableAdmission",
+        "DurableSubmission",
+        "SubmissionRecord",
         "DurableAdjudication",
         "DurableRunSelection",
         "DurableRunResult",

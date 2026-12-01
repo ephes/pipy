@@ -97,7 +97,7 @@ Ambiguous history refuses adoption. Older unkeyed stores retain their single inp
 ## Public API and boundaries
 
 The factories and `DurableProductSession`, `DurableProviderProfile`,
-`DurableAdmission`, `DurableAdjudication`, `DurableRunSelection`, `DurableRunResult`,
+`DurableAdmission`, `DurableSubmission`, `SubmissionRecord`, `DurableAdjudication`, `DurableRunSelection`, `DurableRunResult`,
 `DurableProductError` and `UnsupportedDurableCapability` are exported from
 `pipy_harness.sdk`. All methods belong to the acquiring asyncio loop.
 
@@ -106,12 +106,20 @@ The factories and `DurableProductSession`, `DurableProviderProfile`,
 | `await create_durable_product_session(path, workspace=..., profile=...)` | Create one empty product header and actual ownerless conversation together. |
 | `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. |
 | `await product.submit(text_or_user_message, request_id=None)` | Commit the input, submission ID and run membership together. Return the numeric admission receipt. |
+| `await product.get_submission(id)` | Return the conversation's handle, or `None` if absent. |
+| `await handle.status()` / `await product.submission_status(id)` | Read the current immutable `SubmissionRecord`. Use `.to_tree()` for an owned copy. |
+| `await handle.wait()` / `await product.wait_submission(id)` | Return the first stored `done` or `unanswered` record. Pending waits reject on Session close. Cancellation detaches one waiter. |
 | `await product.resume(selection=None)` | Join active same-selection work or request fresh execution until selected terminal outcome or positively proven hold; disable/quiesce before releasing the control lease. |
 | `await product.inspect(task_id=None)` | Existing DE10 closed live metadata or one same-conversation task, with material still not_checked. |
 | `await product.observe_completed()` | Actual DE09 completed replacement watch; no accumulator or durable replay cursor. |
 | `await product.authorize_retry(task_id, nonce=...)` | A new DE10 attempt under the paused control lease. Same nonce recovers its winner; a fresh sibling generation refuses. No request override is accepted. |
 | `await product.adjudicate_interrupted(task_id, nonce=...)` | Explicit same-attempt historical decision; preserve a valid receipt or commit an uncertain interruption, then acknowledge only the decision. Resume remains separate. |
 | `await product.close()` / `async with` | Seal, stop future watch admission and await actual ownership, then report native close failure under the rules below. |
+
+Waiting is passive. Run `resume()` concurrently when the input still needs
+execution. Synchronous host commit notifications finish before the wait resumes.
+After reopening, acquire a new handle with the saved submission ID.
+An unknown or foreign ID gives `not_found` on direct status and wait calls.
 
 A held result can carry waiting parent metadata with a blocked child; use
 `inspect()` for that child's closed reason. When a later paged read discovers a
