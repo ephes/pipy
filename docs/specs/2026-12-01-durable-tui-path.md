@@ -96,6 +96,18 @@ winner. A throwing pure hook propagates at the kernel boundary. Durable hook
 composition and reporting remain DE22. An effectful hook needs an explicit
 at-least-once contract or a separate task with its own replay policy.
 
+**Order 4 prepared.** `tests/durable/test_round_admission_vectors.py` compares
+zero and one remaining place and a mixed three-call round with the ordinary
+kernel. Its fixture commits slots, pending tasks, the offer and the budget in
+one SQLite Session transaction. It rolls back admission, reopens after a
+successful admission and settles tasks in reverse order. The unoffered slot
+and its task carry the flag through reopen. Only offered names reach the
+fixture resolver. The U46 shapes follow Pi 1.5.0's
+[round admission](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/src/harness/generation.ts#L1005-L1062)
+and [tool dispatch](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/src/harness/tool.ts#L135-L158).
+The budget is native policy. Production task migrations, controls and scheduling
+remain DE25.
+
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
 

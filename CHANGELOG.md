@@ -23,6 +23,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   If a live child already carries a restart abort mark, `abort_owned`
   raises `UnsupportedTaskExecution` and preserves the mark.
 
+- Pin durable round admission, including Pi 1.5 unoffered slots, across rollback, reopen and reversed completion.
+
 - Add durable replay fixtures for pure tool-result transforms and first-writer memo decisions.
 
 - The internal durable scheduler can mark an ordinary owner and its live
