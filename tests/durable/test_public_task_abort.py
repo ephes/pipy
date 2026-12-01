@@ -13,10 +13,7 @@ from owned_completing_support import DONE, make_child
 from restart_policy_live_support import owner
 from task_migration_support import Rig, definition
 
-from pipy_harness.native.durable.scheduler import (
-    InvocationEnded,
-    UnsupportedTaskExecution,
-)
+from pipy_harness.native.durable.scheduler import InvocationEnded
 
 
 @pytest.fixture(params=["memory", "sqlite"])
@@ -192,33 +189,48 @@ def test_running_owner_waits_for_direct_child_receipt(rig, tmp_path):
     )
 
 
-def test_abort_owned_rejects_restart_held_child(rig):
-    refused = threading.Event()
+@pytest.mark.parametrize("kind", ["child", "pi.generation", "pi.tool"])
+def test_abort_owned_joins_restart_cleanup_bottom_up(rig, tmp_path, kind):
+    held = Gate()
+    events = []
 
     async def phase(_row, runtime, _ctx):
-        with pytest.raises(UnsupportedTaskExecution, match="restart"):
-            await runtime.abort_owned(child)
-        refused.set()
+        await runtime.abort_owned(child)
+        record = await asyncio.to_thread(rig.record, child)
+        assert record["state"] == ABORTED and record["abortReason"] == "restart"
+        events.append("owner continued")
         await runtime.commit(lambda _tx, _row: DONE)
 
-    async def cleanup(_row, runtime, _ctx):
+    async def cleanup(row, runtime, _ctx):
+        events.append((row["id"], row["abortReason"]))
+        if row["id"] == leaf:
+            await held.wait()
         await runtime.commit(lambda _tx, _row: ABORTED)
 
     parent_task = definition("parent", phase=phase)
-    child_task = replace(definition("child"), abort=cleanup)
+    child_task = replace(definition(kind), abort=cleanup)
     parent = rig.create(parent_task)
     child = make_child(rig, parent, child_task)
-    rig.change(
-        child, lambda row: row.update(abortRequested=True, abortReason="restart")
-    )
-    held = rig.record(child)
+    leaf = make_child(rig, child, child_task)
+    rig.change(child, lambda row: row.update(abandonOnRestart=True))
+    if rig.backend == "sqlite":
+        reopen(rig)
     scheduler = owner(rig, [parent_task, child_task])
+    assert not rig.record(child)["abortRequested"]
     scheduler.resume()
-    assert refused.wait(5)
-    assert rig.record(child) == held
-    assert asyncio.run(scheduler.aabort_task(child)) == "marked"
-    assert receipt(scheduler, child)["state"] == ABORTED
+    try:
+        assert held.entered.wait(5)
+        assert rig.record(parent)["state"]["status"] == "running"
+        assert rig.record(child)["state"]["status"] == "pending"
+    finally:
+        held.release.set()
     assert receipt(scheduler, parent)["state"] == DONE
+    assert events == [(leaf, "restart"), (child, "restart"), "owner continued"]
+    records = [rig.record(id) for id in (parent, child, leaf)]
+    if rig.backend == "sqlite":
+        reopen(rig)
+        assert records == [rig.record(id) for id in (parent, child, leaf)]
+    (tmp_path / "native-owned-restart.json").write_text(json.dumps(records))
 
 
 def test_pausing_owner_can_drain_an_incompatible_grandchild(rig):

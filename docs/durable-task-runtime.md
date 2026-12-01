@@ -521,28 +521,31 @@ its cleanup. Close signals and joins active callbacks before releasing storage.
 
 Pi 1.5.0 (`f9a26365`) calls `abort` with `keepRestart=true` from
 `abortOwned`, preserving a live child’s `abortReason: "restart"` while it
-waits for the child’s terminal receipt. Until DE16n can dispatch restart
-cleanup, native `abort_owned` raises `UnsupportedTaskExecution` for that
-child and preserves its record. A host can still request an explicit abort
-with `aabort_task`. [Pi scheduler](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/src/harness/scheduler.ts#L2777-L2787)
+waits for the child’s terminal receipt. Native follows the same rule. The
+owner’s cleanup driver drains the child's foreground subtree bottom-up with
+the restart reason. Missing code holds the child and its waiter. While the
+owner occupies the slot, the usual busy-definition publication rule applies.
+A host can release that wait with an explicit `aabort_task`, which settles
+a missing leaf as `orphaned/missing_task`. [Pi scheduler](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/src/harness/scheduler.ts#L2777-L2787)
 
 | Observation | Pi durable 1.5.0 and native |
 | --- | --- |
 | Hold the background run’s finalizer, then its abort handler | The first hold delays the public acknowledgement. During the second hold a repeat returns `marked`. One abort handler settles the task. |
 | Abort a direct child twice from a running owner | Foreign access rejects. The child settles once and the owner can commit its next state after the receipt. |
+| Reopen a flagged child with a foreground leaf | The leaf and then the child run abort cleanup with the restart reason. The owner continues after the child’s terminal receipt. |
 | Reopen blocked work under a changed registry | The request returns `marked` and the stored orphan receipt identifies the reason. Another reopen preserves it. |
 
 For a successful migration Pi stores the original version with the mark and
 records the new version on abort reservation. Native stores the migrated
 checkpoint in the mark transaction. Both reach the new version’s abort receipt
 after reopen. Pi may already have dispatched the child’s normal phase. Native keeps the
-owner’s normal slot and dispatches the requested cleanup. The direct entry
-point covers ordinary tasks. Their owned generations and tools still drain
-through DE16j. The single-run product adapter and conversation abort belong
-to DE16l. P10 remains open.
+owner’s normal slot and dispatches the requested cleanup. A new public mark
+targets an ordinary task. An owner may also join a generation or tool child
+already marked for restart cleanup. DE16l covers ordinary conversation abort.
+Submission-aware product abort awaits DE18/DE19. P10 remains open.
 
 With `package` set to the pinned release snapshot’s `packages/durable`, run
-the seven paired programs alongside the five upstream cases. The Pi programs
+the eight paired programs alongside the five upstream cases. The Pi programs
 write `pi-public-*.json` beside the config. The native cases retain the
 observed rows in `native-*.json` beneath the pytest base directory.
 
@@ -588,9 +591,8 @@ dormant top enters its normal phase before the explicit request. The native
 trace captures the rows before resume, after the cascade, on second open,
 after the explicit mark and after settlement. SQLite reopens the same file.
 The Memory test carries the published in-process snapshot into a fresh test
-store. The owner-bound case runs when the DE16k API is present. A real native
-model round also checks that a flagged generation abandons its pending tools
-before they execute. DE19 owns the presentation of a run failure.
+store. A real native model round also checks that a flagged generation
+abandons its pending tools before they execute. DE19 owns the presentation of a run failure.
 
 To reproduce the raw traces, use the [pinned reference snapshot](durable-reference.md#reproduction)
 at `v1.5.0` (`f9a26365`) and its `snapshot/packages/durable` as `package`.

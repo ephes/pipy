@@ -177,11 +177,9 @@ async def public_mark(
     _healthy(scheduler)
     if row["state"]["status"] == "terminal":
         return "terminal", None
-    if owner is not None and row.get("abortReason") == "restart":
-        raise UnsupportedTaskExecution(
-            "abort_owned cannot settle a child held for restart cleanup"
-        )
-
+    if owner is not None and _restart_marked(row):
+        # Pi's keepRestart: the owner joins cleanup under the existing mark.
+        return "marked", None
     if not _ordinary(row):
         raise UnsupportedTaskExecution("Public task abort requires an ordinary target")
 

@@ -64,11 +64,13 @@ until a migration or verifier establishes what happened.
 
 ## Next work packages
 
-1. **Verify owner-bound cleanup** against Pi's treatment of
-   restart abandonment. **Accept** each slice against its Pi trace and
-   reopen cases, with child receipts visible before parent cleanup and
-   unrelated work preserved. **Risk:** host-SIGKILL containment remains
-   open at DE16 acceptance. [Slice dependencies and acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#work-orders)
+1. **DE16a–n are implemented for the ordinary scheduler. DE16/P10 acceptance
+   remains open.** After host SIGKILL, a surviving writer that dropped its guard
+   can still act after SQLite takeover. The literal invocation-bound submission
+   and queued-input/passive-write replays await DE18/DE19. Run the integrated
+   gates on a host that permits the process tests.
+   [Slice acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#work-orders) ·
+   [Host-death evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 2. **Integrate DE17 after DE16 acceptance.** Wire wakeups and retry backoff
    into the product scheduler and provider. **Accept** when reopen preserves
    the deadline, charges an interrupted request or poll once, reuses the poll

@@ -1,9 +1,12 @@
 # DE16 remainder at Pi 1.5.0
 
 **Status.** The owner approved DE16e implementation on 2026-11-30 after three
-independent design reviews. DE16e, DE16j and DE16m are implemented on Memory and SQLite. DE16j supersedes
-the original built-in refusal below. DE16d and DE16f–i have their own
-delivery evidence. DE16k adds the public ordinary-task boundary, DE16l implements ordinary conversation abort and DE16n handles restart abandonment.
+independent design reviews. DE16a–n are implemented for ordinary tasks on Memory and SQLite.
+DE16j supersedes DE16e’s initial built-in refusal. DE16k’s owner-bound abort
+now joins DE16n restart cleanup, preserving the child’s reason. DE16/P10
+acceptance remains open for host SIGKILL when a descendant drops its store
+guard and continues writing after takeover, and for integrated validation.
+DE18/DE19 own the literal submission and queued-input/passive-write replays.
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)

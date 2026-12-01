@@ -20,8 +20,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - The durable task scheduler can abort an ordinary task by ID, including
   background tasks. A running task can abort a direct child and await its
   terminal receipt. Blocked leaves record the reason they were orphaned.
-  If a live child already carries a restart abort mark, `abort_owned`
-  raises `UnsupportedTaskExecution` and preserves the mark.
+  A running owner can also join a restart-marked child’s cleanup. The child
+  keeps its restart reason through settlement.
 
 - Exercise Pi 1.5 deferred progress and crash cuts with a fake clock, replacement snapshots and the ordinary UI reducer.
 

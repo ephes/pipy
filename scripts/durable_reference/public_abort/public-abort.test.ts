@@ -187,3 +187,79 @@ it.each(["missing_task", "task_too_old", "no_migrate", "migration_failed", "migr
 		}
 	},
 );
+
+it("joins a restart-marked direct child after its foreground cleanup", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "pi-owned-restart-"));
+	const release = deferred(),
+		cleaning = deferred(),
+		joining = deferred();
+	let child: TaskId, leaf: TaskId;
+	const events: (TaskId | string)[] = [];
+	const work = defineTask<null, { phase: "run" }, null>({
+		name: "restart.child",
+		version: 1,
+		initial: () => ({ phase: "run" }),
+		phases: {
+			run: async () => {
+				throw new Error("abandoned normal phase ran");
+			},
+		},
+		abort: async (row, runtime, ctx) => {
+			expect(row.abortReason).toBe("restart");
+			events.push(row.id);
+			if (row.id === leaf) {
+				cleaning.resolve();
+				await release.promise;
+			}
+			await runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), ctx);
+		},
+	});
+	const owner = defineTask<null, { phase: "run" }, null>({
+		name: "restart.owner",
+		version: 1,
+		initial: () => ({ phase: "run" }),
+		phases: {
+			run: async (_row, runtime, ctx) => {
+				const wait = runtime.abortOwned(child, ctx);
+				joining.resolve();
+				await wait;
+				expect(await runtime.getTask(child, ctx)).toMatchObject({
+					abortReason: "restart",
+					state: { status: "terminal", outcome: { status: "aborted" } },
+				});
+				events.push("owner continued");
+				await runtime.commit(() => completed(null), ctx);
+			},
+		},
+		abort: async () => {},
+	});
+	const path = join(dir, "session.sqlite");
+	try {
+		const first = await openTasks(await openNodeSqliteStorage(path), [owner, work]);
+		const root = await first.harness.root(context);
+		const parent = await root.commit(async (tx) => {
+			const id = await tx.createTask(owner, null, rootOwner);
+			child = await tx.createTask(work, null, { ownership: { kind: "task", taskId: id }, abandonOnRestart: true });
+			leaf = await tx.createTask(work, null, { ownership: { kind: "task", taskId: child } });
+			return id;
+		}, context);
+		await first.harness.close(context);
+		const { harness } = await openTasks(await openNodeSqliteStorage(path), [owner, work]);
+		try {
+			harness.resume();
+			await Promise.all([joining.promise, cleaning.promise]);
+			expect(events).toEqual([leaf!]);
+			release.resolve();
+			const terminal = await harness.waitForTask(parent, context);
+			expect(terminal.state.outcome.status).toBe("completed");
+			expect(events).toEqual([leaf!, child!, "owner continued"]);
+			const records = await Promise.all([parent, child!, leaf!].map((id) => harness.getTask(id, context)));
+			await writeFile("pi-public-owned-restart.json", JSON.stringify(records, null, 2));
+		} finally {
+			release.resolve();
+			await harness.close(context);
+		}
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});

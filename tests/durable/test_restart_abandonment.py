@@ -12,7 +12,6 @@ from restart_policy_live_support import owner
 from task_migration_support import ObservedStorage, Rig, definition, observe_reservation
 
 from pipy_harness.native.durable.memory import MemoryStorage
-from pipy_harness.native.durable.scheduler import TaskRuntime
 from pipy_harness.native.durable.session_core import Session
 
 ORPHAN = {
@@ -316,10 +315,6 @@ def test_open_snapshot_rereads_settled_and_explicitly_marked_rows(rig):
     assert states.rows[0]["restarts"] == 1
 
 
-@pytest.mark.skipif(
-    not hasattr(TaskRuntime, "abort_owned"),
-    reason="requires the parallel DE16k runtime API",
-)
 def test_abort_owned_keeps_missing_child_waiting_for_cleanup(rig, monkeypatch):
     import threading
 

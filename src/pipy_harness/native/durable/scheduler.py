@@ -1454,13 +1454,11 @@ class TaskScheduler:
         ]
         with self._guard:
             owner.owned_requests.difference_update(requested.difference(roots))
-        from .ordinary_abort import _mark_row
+        from .ordinary_abort import reconcile
 
         scope = {*roots, *ownership.cascade_targets(roots)}
         scoped = [row for row in rows if row["id"] in scope]
-        for row in scoped:
-            if ownership.refuses(row["id"], cascade_only=True):
-                _mark_row(tx, row)
+        reconcile(tx, scoped, ownership)
         return [
             row
             for row in self._finalize_owned(tx, scoped, ownership)
