@@ -424,13 +424,8 @@ def _bind_rpc_transition_port(
     active_tree: NativeSessionTree,
     controller: CodingSessionController,
 ) -> None:
-    initial_lease = None
+    initial_lease = CanonicalSessionLeaseRegistry.claim_initial(active_tree)
     try:
-        if active_tree.path is not None and active_tree.persist:
-            initial_lease = CanonicalSessionLeaseRegistry.claim(active_tree.path)
-            active_tree.require_writer()
-            if active_tree.close_writer_with_session:
-                initial_lease.owned_tree = active_tree
         slot = CanonicalSessionLeaseSlot(initial_lease)
         controller.bind_rpc_transition_port(
             _RpcSessionTransitionPort(bridge, transition, slot), slot.finish
@@ -2152,14 +2147,8 @@ def _bind_terminal_transition_lease(
 
     if leases is None:
         return
-    initial_lease = None
+    initial_lease = CanonicalSessionLeaseRegistry.claim_initial(ctl.session_tree)
     try:
-        active_tree = ctl.session_tree
-        if active_tree.path is not None and active_tree.persist:
-            initial_lease = CanonicalSessionLeaseRegistry.claim(active_tree.path)
-            active_tree.require_writer()
-            if active_tree.close_writer_with_session:
-                initial_lease.owned_tree = active_tree
         leases.bind_initial(initial_lease)
         loop_controller.bind_transition_lease_finisher(leases.finish)
     except BaseException:
