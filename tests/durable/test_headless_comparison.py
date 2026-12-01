@@ -40,13 +40,18 @@ def test_actual_cli_output_receipts_reopen_and_source_projection(native_run):
     for case in profiles:
         view = m.profiles.native_view(case, m.parent)
         assert view["committed"] and view["before_requests"] == 0
-        assert view["input"] == "input" and view["session_consistent"]
-        assert view["model"] == ["openai", "gpt-test", "openai-completions"]
         prepared = case["id"] == "prepared-current"
+        assert view["input"] == "input"
+        assert view["session_consistent"] is (None if prepared else True)
+        assert view["model"] == [
+            "openai",
+            "gpt-test",
+            None if prepared else "openai-completions",
+        ]
         assert case["resumed"]["code"] == int(prepared)
         assert len(case["resumed"]["requests"]) == int(not prepared)
         assert case["resumed"]["output"]["inspection"]["outcome"] == (
-            "faulted" if prepared else "completed"
+            "failed" if prepared else "completed"
         )
 
 

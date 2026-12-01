@@ -96,7 +96,10 @@ across unrelated stores.
 Snapshots contain immutable canonical completed messages, retained provider
 outcome payloads, native tool outputs including completion time/duration, logical
 closed rounds, actual terminal task outcomes and the committed usage document.
-There is no second usage accumulator. Calling `CompletedMessage.decode()` or
+Assistant messages retained from an interrupted or retried attempt carry
+`intermediate=True` in the snapshot and `"intermediate": true` in CLI JSON.
+They contribute to the transcript and usage while the turn stays open for its
+next attempt or terminal outcome. There is no second usage accumulator. Calling `CompletedMessage.decode()` or
 thawing an owned payload yields fresh descendants, retaining raw argument text,
 correlation/signatures/images, absent versus null structured output, numeric
 type/signed zero and optional usage presence. Outward completion DTOs exclude

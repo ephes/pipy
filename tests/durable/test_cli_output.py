@@ -76,6 +76,7 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         "canonical",
         "provider_outcome",
         "tool_output",
+        "intermediate",
     }
     assert {f.name for f in fields(CompletedSnapshot)} == {
         "conversation_id",
@@ -346,3 +347,14 @@ def test_provider_outcome_encoding_is_public_payload_not_request_settings():
         json_output(encode_canonical(ProviderTurnOutcome(result=PROVIDER)))
     )
     assert type(decode_canonical(encoded)) is ProviderTurnOutcome
+
+
+def test_output_marks_intermediate_assistants_only_when_present():
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.automation.durable_output import completed_message
+    from pipy_harness.native.durable.canonical_codec import encode_canonical
+
+    assistant = AgentAssistantMessage(ProductContent("partial"))
+    saved = CompletedMessage(1, 2, 3, 4, OwnedJson(encode_canonical(assistant)))
+    assert "intermediate" not in completed_message(saved)
+    assert completed_message(replace(saved, intermediate=True))["intermediate"] is True

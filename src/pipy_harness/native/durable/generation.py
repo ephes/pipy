@@ -1,4 +1,4 @@
-"""Private completed-only native generation on the existing Session line.
+"""Native generation and attempt recovery on the existing Session line.
 
 Adapted from Pi durable harness/{generation,provider,usage}.ts at
 2ec55d808d455b1a64a2bf7888198207a096120a, MIT Copyright (c) 2025
@@ -8,6 +8,7 @@ projection DE09–12, retries DE17 and committed partial streaming DE26.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
@@ -42,11 +43,13 @@ from pipy_harness.native.agent.messages import (
 from pipy_harness.native.agent.provider_result_validation import (
     validate_provider_result,
 )
+from pipy_harness.native.agent.provider_retry import is_managed_retry_eligible
 from pipy_harness.native.agent.provider_turn import ProviderTurnOutcome
 from pipy_harness.native.agent.request import (
     AgentProviderRequestSnapshot,
     snapshot_provider_request,
 )
+from pipy_harness.native.agent.results import AgentCancellationReason
 from pipy_harness.native.agent.usage import (
     AgentProviderUsageSample,
     AgentTokenPricing,
@@ -61,6 +64,8 @@ from pipy_harness.native.client_identity import (
     validate_client_identity,
 )
 from pipy_harness.native.http import JsonHTTPClient
+from pipy_harness.native.models import ProviderRequest
+from pipy_harness.native.provider import ProviderPort
 from pipy_harness.native.provider_construction import ConstructionOptions
 from pipy_harness.native.providers.mistral_wire import MISTRAL_CONVERSATIONS_API
 from pipy_harness.status import HarnessStatus
@@ -70,12 +75,24 @@ from .checkpoint_codec import CanonicalCheckpoint, decode_checkpoint, encode_che
 from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
+from .generation_backoff import (
+    DEFAULT_RETRY,
+    GenerationAttempt,
+    GenerationRetry,
+    Phase,
+    classify_attempt,
+)
 from .generation_tasks import (
     GENERATION_NAME,
     GENERATION_VERSION,
     TOOL_TASK,
 )
-from .generation_transport import execute_provider, owned_call
+from .generation_transport import (
+    DeferredProvider,
+    DeferredResponse,
+    execute_provider,
+    owned_call,
+)
 from .provider_checkpoint import (
     PreparedProviderSettings,
     prepare_provider_settings,
@@ -90,7 +107,8 @@ from .provider_settings import (
 )
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .restart_policy import cut_off_count
-from .scheduler import TaskContext, TaskRuntime, TaskTx
+from .scheduler import InvocationEnded, TaskContext, TaskRuntime, TaskSignal, TaskTx
+from .session import SessionClosedError
 from .tasks import Task, define_task
 
 Tree = dict[str, Any]
@@ -108,6 +126,13 @@ RECEIPT_DOC: Doc[Tree] = define_doc(
     1,
     "task",
     dict,
+    checkpoint_when=lambda _value, _ops, _info: False,
+)
+PARTIAL_DOC: Doc[Tree] = define_doc(
+    "pi.generation.partial",
+    1,
+    "task",
+    lambda: {"blocks": []},
     checkpoint_when=lambda _value, _ops, _info: False,
 )
 ROUND_DOC: Doc[Tree] = define_doc(
@@ -337,6 +362,126 @@ def _record_usage(
     ledger["settlements"][request_id] = entry_id
 
 
+def _continuation(
+    frame: CanonicalCheckpoint, phase: str, attempt: GenerationAttempt
+) -> Tree:
+    return {**frame.to_tree(), "phase": phase, "execution": attempt.to_tree()}
+
+
+async def _transition(
+    runtime: TaskRuntime, frame: CanonicalCheckpoint, state: Tree
+) -> None:
+    def commit(tx: TaskTx, current: Tree) -> Tree:
+        _current(current, frame)
+        return state
+
+    await runtime.commit(commit)
+
+
+async def _adopt_handle(
+    remote: DeferredProvider,
+    provider: ProviderPort,
+    response: DeferredResponse,
+    frame: CanonicalCheckpoint,
+    attempt: GenerationAttempt,
+    runtime: TaskRuntime,
+) -> None:
+    try:
+        now = runtime.now()
+        until = now + response.poll_after_ms
+        if attempt.handle is not None and attempt.until is not None:
+            until = max(until, attempt.until + 1)
+        waiting = replace(attempt, until=until, handle=response.handle)
+        await _transition(
+            runtime,
+            frame,
+            {
+                "status": "sleeping",
+                "until": until,
+                "checkpoint": _continuation(frame, "poll", waiting),
+            },
+        )
+    except (InvocationEnded, SessionClosedError):
+        # The mark/close won before adoption. The next owner can only
+        # clean up the old handle. Retire a newly returned job here.
+        if response.handle != attempt.handle:
+            try:
+                await remote.cancel(
+                    provider, response.handle, TaskContext(TaskSignal())
+                )
+            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - payload-free host report
+                runtime._scheduler._session._listener_error(
+                    GenerationError("Deferred provider cancellation failed")
+                )
+        raise
+
+
+async def _sleep_if_early(
+    frame: CanonicalCheckpoint, attempt: GenerationAttempt, runtime: TaskRuntime
+) -> bool:
+    if attempt.until is None or runtime.now() >= attempt.until:
+        return False
+    await _transition(
+        runtime,
+        frame,
+        {"status": "sleeping", "until": attempt.until, "checkpoint": frame.to_tree()},
+    )
+    return True
+
+
+def _attempt_entry(
+    frame: CanonicalCheckpoint,
+    outcome: ProviderTurnOutcome,
+    assistant: AgentAssistantMessage,
+) -> Tree:
+    # Each non-final assistant has its own receipt and settlement key. A clean
+    # close can leave several partials on the same logical attempt.
+    identity = frame.identity
+    receipt = _frame("settle", "provider_outcome", identity, outcome, frame.settings)
+    draft = message_entry(assistant)
+    draft["data"] = {
+        "request": frame.to_tree()["payload"],
+        "receipt": receipt.to_tree(),
+        "intermediate": True,
+    }
+    return draft
+
+
+async def _append_attempt(
+    tx: TaskTx,
+    frame: CanonicalCheckpoint,
+    draft: Tree,
+    assistant: AgentAssistantMessage,
+) -> None:
+    entry = await tx.append_entry(draft)
+    _record_usage(
+        await tx.doc(USAGE_DOC),
+        f"{frame.identity['request']}:attempt-entry:{entry.id}",
+        entry.id,
+        assistant,
+    )
+
+
+async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
+    document = await tx.doc(PARTIAL_DOC)
+    blocks = document["blocks"].snapshot().thaw()
+    if not blocks:
+        return
+    outcome = ProviderTurnOutcome(
+        cancellation_reason=AgentCancellationReason.PROVIDER_CANCELLED
+    )
+    streamed = tuple(
+        TextContent(b["text"]) if b["kind"] == "text" else ThinkingContent(b["text"])
+        for b in blocks
+    )
+    snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
+    assistant = _assistant(outcome, snapshot, None, streamed)
+    await _append_attempt(
+        tx, frame, _attempt_entry(frame, outcome, assistant), assistant
+    )
+    document["blocks"] = []
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class _Generation:
     spec: NativeModelSpec
@@ -349,6 +494,9 @@ class _Generation:
     pricing: AgentTokenPricing | None
     http_client: JsonHTTPClient | None
     identity: ClientIdentity | None
+    retry_policy: GenerationRetry
+    deferred: DeferredProvider | None
+    deferred_binding: str | None
     catalog: RecoveryCatalog | None = None
 
     async def prepare(
@@ -411,23 +559,19 @@ class _Generation:
 
         def prepared(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
-            return {"status": "running", "checkpoint": request.to_tree()}
+            checkpoint = request.to_tree()
+            if self.deferred_binding is not None:
+                checkpoint = _continuation(
+                    request, "request", GenerationAttempt(binding=self.deferred_binding)
+                )
+            return {"status": "running", "checkpoint": checkpoint}
 
         await runtime.commit(prepared)
 
-    async def request(
-        self, record: Tree, runtime: TaskRuntime, context: TaskContext
-    ) -> None:
-        frame = _read(record, "request", "request")
-        if runtime.cut_off_too_often(record):
-            # Until DE17 charges an interrupted request, a request cut off
-            # repeatedly is resent and so ends here (bridge U04).
-            await _end_cut_off(record, runtime, frame)
-            return
-        snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
+    async def _provider(self, frame: CanonicalCheckpoint) -> ProviderPort:
         saved = frame.settings
         assert saved is not None
-        provider = await owned_call(
+        return await owned_call(
             partial(
                 reconstruct_provider,
                 saved,
@@ -439,6 +583,210 @@ class _Generation:
                 http_client=self.http_client,
             )
         )
+
+    def _remote(self, attempt: GenerationAttempt) -> DeferredProvider:
+        if self.deferred is None or self.deferred_binding != attempt.binding:
+            _fail()
+        return self.deferred
+
+    async def _cancel(
+        self,
+        frame: CanonicalCheckpoint,
+        attempt: GenerationAttempt,
+        runtime: TaskRuntime,
+        context: TaskContext,
+    ) -> None:
+        if attempt.handle is None:
+            return
+        try:
+            remote = self._remote(attempt)
+            provider = await self._provider(frame)
+            await runtime.commit(lambda tx, current: _current(current, frame))
+            await remote.cancel(provider, attempt.handle, context)
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - best effort, retryable after a crash
+            runtime._scheduler._session._listener_error(
+                GenerationError("Deferred provider cancellation failed")
+            )
+
+    async def retry(
+        self, record: Tree, runtime: TaskRuntime, context: TaskContext
+    ) -> None:
+        frame = _read(record, "retry", "request")
+        attempt = GenerationAttempt.read(frame.to_tree())
+        if (ending := runtime.restart_ending(record)) is not None:
+            await self._limit(
+                record, frame, attempt, runtime, context, salvage=ending == "salvage"
+            )
+            return
+        assert attempt.until is not None
+        now = runtime.now()
+        if now < attempt.until:
+            await _transition(
+                runtime,
+                frame,
+                {
+                    "status": "sleeping",
+                    "until": attempt.until,
+                    "checkpoint": frame.to_tree(),
+                },
+            )
+            return
+        phase = "poll" if attempt.handle is not None else "request"
+        checkpoint = _continuation(
+            frame,
+            phase,
+            replace(
+                attempt,
+                number=attempt.number + 1,
+                until=now if attempt.handle is not None else attempt.until,
+            ),
+        )
+        await _transition(
+            runtime, frame, {"status": "running", "checkpoint": checkpoint}
+        )
+
+    async def _limit(
+        self,
+        record: Tree,
+        frame: CanonicalCheckpoint,
+        attempt: GenerationAttempt,
+        runtime: TaskRuntime,
+        context: TaskContext,
+        *,
+        salvage: bool,
+    ) -> None:
+        if salvage:
+            await self._cancel(frame, attempt, runtime, context)
+        await _end_cut_off(record, runtime, frame, salvage=salvage)
+
+    async def _charge(
+        self,
+        frame: CanonicalCheckpoint,
+        phase: Phase,
+        attempt: GenerationAttempt,
+        runtime: TaskRuntime,
+        context: TaskContext,
+        failed: tuple[ProviderTurnOutcome, AgentAssistantMessage] | None = None,
+    ) -> bool:
+        decision = classify_attempt(
+            phase,
+            "cut_off" if failed is None else "retryable_error",
+            now=runtime.now(),
+            attempt=attempt.number,
+            policy=self.retry_policy,
+        )
+        if decision.action == "failed":
+            return False  # Settle the completed final error through its usual receipt.
+        if decision.action == "interrupted":
+            await self._cancel(frame, attempt, runtime, context)
+
+        draft = None if failed is None else _attempt_entry(frame, *failed)
+
+        async def charge(tx: TaskTx, current: Tree) -> Tree:
+            _current(current, frame)
+            if failed is None:
+                await _convert_partial(tx, frame)
+            else:
+                assert draft is not None
+                await _append_attempt(tx, frame, draft, failed[1])
+                (await tx.doc(PARTIAL_DOC))["blocks"] = []
+            if decision.at is None:
+                cause = (
+                    "the model was answering"
+                    if phase == "request"
+                    else "the deferred answer was fetched"
+                )
+                return {
+                    "status": "terminal",
+                    "outcome": {
+                        "status": "failed",
+                        "error": {
+                            "message": f"The host stopped while {cause}, on attempt {attempt.number}",
+                            "detail": {"reason": "interrupted"},
+                        },
+                    },
+                }
+            next_attempt = replace(
+                attempt,
+                until=decision.at,
+                handle=attempt.handle if decision.action == "retry_poll" else None,
+            )
+            return {
+                "status": "sleeping",
+                "until": decision.at,
+                "checkpoint": _continuation(frame, "retry", next_attempt),
+            }
+
+        await runtime.commit(charge)
+        return True
+
+    async def _dispatch(
+        self,
+        provider: ProviderPort,
+        outgoing: ProviderRequest,
+        frame: CanonicalCheckpoint,
+        attempt: GenerationAttempt,
+        runtime: TaskRuntime,
+        context: TaskContext,
+    ) -> tuple[ProviderTurnOutcome, tuple[TextContent | ThinkingContent, ...]] | None:
+        async def save(kind: str, delta: str) -> None:
+            async def append(tx: TaskTx, current: Tree) -> None:
+                _current(current, frame)
+                blocks = (await tx.doc(PARTIAL_DOC))["blocks"]
+                if blocks and blocks[-1]["kind"] == kind:
+                    blocks[-1]["text"] += delta
+                else:
+                    blocks.append({"kind": kind, "text": delta})
+
+            await runtime.commit(append)
+
+        if attempt.binding is None:
+            return await execute_provider(provider, outgoing, context, save)
+        remote = self._remote(attempt)
+        try:
+            response = (
+                await remote.start(provider, outgoing, context)
+                if attempt.handle is None
+                else await remote.poll(provider, outgoing, attempt.handle, context)
+            )
+        except asyncio.CancelledError:
+            if context.signal.cancelled:
+                return None
+            await self._cancel(frame, attempt, runtime, context)
+            _fail()
+        except Exception:
+            if not context.signal.cancelled:
+                await self._cancel(frame, attempt, runtime, context)
+            raise
+        if isinstance(response, DeferredResponse):
+            await _adopt_handle(remote, provider, response, frame, attempt, runtime)
+            return None
+        return ProviderTurnOutcome(result=response), ()
+
+    async def request(
+        self, record: Tree, runtime: TaskRuntime, context: TaskContext
+    ) -> None:
+        phase: Phase = record["state"]["checkpoint"]["phase"]
+        frame = _read(record, phase, "request")
+        attempt = GenerationAttempt.read(frame.to_tree())
+        if (ending := runtime.restart_ending(record)) is not None:
+            await self._limit(
+                record, frame, attempt, runtime, context, salvage=ending == "salvage"
+            )
+            return
+        if "restarts" in record:
+            await self._charge(frame, phase, attempt, runtime, context)
+            return
+        if await _sleep_if_early(frame, attempt, runtime):
+            return
+        snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
+
+        async def start(tx: TaskTx, current: Tree) -> None:
+            _current(current, frame)
+            await _convert_partial(tx, frame)
+
+        await runtime.commit(start)
+        provider = await self._provider(frame)
         await runtime.commit(lambda tx, current: _current(current, frame))
         if context.signal.cancelled:
             return
@@ -450,13 +798,41 @@ class _Generation:
                 snapshot.request.identity,
             ),
         )
-        outcome, buffered = await execute_provider(provider, outgoing, context)
+
+        if await _sleep_if_early(frame, attempt, runtime):
+            return
+        response = await self._dispatch(
+            provider, outgoing, frame, attempt, runtime, context
+        )
+        if response is None:
+            return
+        outcome, buffered = response
         if context.signal.cancelled:
             return
+        await self._receive(frame, phase, attempt, runtime, context, outcome, buffered)
+
+    async def _receive(
+        self,
+        frame: CanonicalCheckpoint,
+        phase: Phase,
+        attempt: GenerationAttempt,
+        runtime: TaskRuntime,
+        context: TaskContext,
+        outcome: ProviderTurnOutcome,
+        buffered: tuple[TextContent | ThinkingContent, ...],
+    ) -> None:
+        saved = frame.settings
+        assert saved is not None
+        snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
         _outcome_api(outcome, saved)
         # Own the exact provider result AND the completed fallback assistant
         # before either crosses the Session queue/suspension boundary.
         assistant = _assistant(outcome, snapshot, saved.pricing, buffered)
+        if outcome.result is not None and is_managed_retry_eligible(outcome.result):
+            if await self._charge(
+                frame, phase, attempt, runtime, context, (outcome, assistant)
+            ):
+                return
         receipt = OwnedJson(
             {
                 "identity": frame.identity,
@@ -468,11 +844,33 @@ class _Generation:
 
         async def received(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
+            (await tx.doc(PARTIAL_DOC))["blocks"] = []
             document = await tx.doc(RECEIPT_DOC)
             document.update(receipt.thaw())
             return {"status": "running", "checkpoint": settled.to_tree()}
 
         await runtime.commit(received)
+
+    async def abort(
+        self, record: Tree, runtime: TaskRuntime, context: TaskContext
+    ) -> None:
+        phase = record["state"]["checkpoint"].get("phase")
+        frame = None
+        if phase in ("request", "retry", "poll"):
+            frame = _read(record, phase, "request")
+            await self._cancel(
+                frame, GenerationAttempt.read(frame.to_tree()), runtime, context
+            )
+
+        async def finish(tx: TaskTx, current: Tree) -> Tree:
+            if frame is not None:
+                _current(current, frame)
+                await _convert_partial(tx, frame)
+            if phase in ("tools", "blocked"):
+                await _close_aborted_round(tx, current)
+            return {"status": "terminal", "outcome": {"status": "aborted"}}
+
+        await runtime.commit(finish, context)
 
     async def settle(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
@@ -586,7 +984,11 @@ class _Generation:
 
 
 async def _end_cut_off(
-    record: Tree, runtime: TaskRuntime, frame: CanonicalCheckpoint
+    record: Tree,
+    runtime: TaskRuntime,
+    frame: CanonicalCheckpoint,
+    *,
+    salvage: bool = False,
 ) -> None:
     """End a generation cut off the restart limit times in a row (Pi 1.5 endCutOff).
 
@@ -603,8 +1005,10 @@ async def _end_cut_off(
         + " phase"
     )
 
-    def ended(tx: TaskTx, current: Tree) -> Tree:
+    async def ended(tx: TaskTx, current: Tree) -> Tree:
         _current(current, frame)
+        if salvage:
+            await _convert_partial(tx, frame)
         return {
             "status": "terminal",
             "outcome": {
@@ -670,15 +1074,6 @@ def _safe(
             _fail()
 
     return invoke
-
-
-async def _abort(record: Tree, runtime: TaskRuntime, context: TaskContext) -> None:
-    async def finish(tx: TaskTx, current: Tree) -> Tree:
-        if current["state"]["checkpoint"].get("phase") in ("tools", "blocked"):
-            await _close_aborted_round(tx, current)
-        return {"status": "terminal", "outcome": {"status": "aborted"}}
-
-    await runtime.commit(finish, context)
 
 
 async def _close_aborted_round(tx: TaskTx, parent: Tree) -> None:
@@ -751,6 +1146,8 @@ def _capture_generation(
     pricing: AgentTokenPricing | None = None,
     http_client: JsonHTTPClient | None = None,
     identity: ClientIdentity | None = None,
+    retry: GenerationRetry = DEFAULT_RETRY,
+    deferred: DeferredProvider | None = None,
 ) -> _Generation:
     """Fixed native construction; input is an encoded request snapshot seed.
 
@@ -760,6 +1157,13 @@ def _capture_generation(
     """
     spec, config, environment = own_construction_inputs(spec, config, env)
     validate_client_identity(identity)
+    binding = None if deferred is None else deferred.binding
+    if (
+        type(retry) is not GenerationRetry
+        or deferred is not None
+        and (type(binding) is not str or not binding)
+    ):
+        _fail()
     driver = _Generation(
         spec,
         auth_path,
@@ -771,6 +1175,9 @@ def _capture_generation(
         decode_pricing(encode_pricing(pricing)),
         http_client,
         identity,
+        retry,
+        deferred,
+        binding,
     )
     return driver
 
@@ -783,14 +1190,21 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
         {
             "prepare": _safe(driver.prepare),
             "request": _safe(driver.request),
+            "poll": _safe(driver.request),
+            "retry": _safe(driver.retry),
             "settle": _safe(driver.settle),
             "tools": _safe(driver.tools),
         },
-        _safe(_abort),
+        _safe(driver.abort),
         support=ExecutionSupport(
             {
                 "family": "generation",
                 "version": 1,
+                **(
+                    {"deferred_binding": driver.deferred_binding}
+                    if driver.deferred_binding is not None
+                    else {}
+                ),
                 "provider": driver.spec.provider_name,
                 "model": driver.spec.model_id,
                 "api": driver.spec.api,
@@ -814,6 +1228,8 @@ def define_generation(
     pricing: AgentTokenPricing | None = None,
     http_client: JsonHTTPClient | None = None,
     identity: ClientIdentity | None = None,
+    retry: GenerationRetry = DEFAULT_RETRY,
+    deferred: DeferredProvider | None = None,
 ) -> Task[Any, Any, Any]:
     """Capture ordinary native construction without a product catalog binding."""
     return _generation_definition(
@@ -828,5 +1244,7 @@ def define_generation(
             pricing=pricing,
             http_client=http_client,
             identity=identity,
+            retry=retry,
+            deferred=deferred,
         )
     )

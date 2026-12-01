@@ -100,12 +100,63 @@ request. Overflow stays available to the compaction policy.
 The `retry` reference program gates real Pi requests and polls against a faux
 provider on SQLite. It records the live retry time and both stored deadlines,
 a clean-close resend, two interrupted requests exhausting one retry, and one
-request with two polls of the same handle. The fixture stops requests before
-a partial is emitted. **U04 remains open on the native provider path.** Native generation currently
-executes a completed request and buffers stream deltas in memory. An
-interrupted request below the restart limit can be resent on reopen. The next
-slice must persist the charge, absolute deadline, partial and next action in
-one commit, bind a deferred response to its original provider for poll/cancel,
-and enforce the retry and restart limits. Reopen during backoff, abort during
-sleep/poll, exhaustion and clean-close resend require execution tests on both
-backends before accepting U04.
+request with two polls of the same handle. The native tests execute the same cases against Memory and SQLite and compare
+external effect counts, outcomes, handle identity, attempt numbers and deadlines
+with the Pi fixtures. For the poll-clock case, both owners start a poll at 1010,
+recover at 1000, and cancel the original handle with retries disabled.
+The generation task records the failure reason. DE18/19 own submission and run
+settlement, including the corresponding unanswered input.
+
+### Native provider settings and recovery
+
+Pass `retry=GenerationRetry(enabled, max_retries, base_delay_ms, max_agent_delay_ms)`
+to `define_generation` or `DurableProviderProfile`. Defaults are three retries,
+2000 ms base delay and a 60,000 ms cap. The current host supplies the policy at
+charge time. Once charged, a retry sleeps until its committed absolute deadline
+even after another reopen or a change to the host policy. The frozen request,
+construction target and pricing remain authoritative for subsequent dispatch.
+Each normal transport call receives one logical attempt allowance. The native
+error classifier excludes billing failures and context overflow from reissue.
+
+A running request or poll recovered with a restart count consumes its stored
+one-based attempt. A single Session commit converts any stored text and thinking
+blocks to an aborted assistant entry, records its usage, and writes the retry
+checkpoint and sleeping deadline or the terminal failure. A retryable provider
+error retains the completed error assistant and its usage in the same commit.
+A due retry advances the attempt once. The restart limit also bounds recovery
+that dies while charging. At the limit the driver tries to salvage the partial
+and cancel the deferred job. Past the limit it ends immediately.
+
+A healthy close puts an in-flight call back to pending. A replacement owner
+preserves the partial before resending a request, or polls the outstanding
+handle when due. Streamed assistant text and thinking deltas are saved privately on the
+Session line before their synchronous sink returns. DE26 owns coalesced writes
+and live stream publication.
+
+A host with a deferred provider supplies a `DeferredProvider` as `deferred=`.
+Its stable `binding` identifies the remote job namespace. `start` and `poll`
+receive the provider reconstructed from the saved model, target and auth
+binding, the frozen outgoing request, and the invocation's cancellation signal.
+They return a completed provider result or `DeferredResponse(handle, poll_after_ms)`.
+The initial default poll delay is 5000 ms. After a deferred poll, the next poll
+deadline advances by at least 1 ms relative to its previous poll time.
+A missing or incompatible binding refuses dispatch. Built-in synchronous
+providers continue to use their existing completion port.
+
+A standalone request, sleeping retry or deferred poll accepts the scheduler's
+leaf abort. Provider phase, kind and root-leaf eligibility are validated on the
+Session line in the mark transaction. Its committed row is the authority for a
+refusal too. If a replacement row invalidates an index-based route while the
+mark waits, abort retries admission against the new row. Cancellation of a
+running call joins its invocation. A stored
+remote job is cancelled on abort, exhausted interruption or salvageable restart
+limit. Cancellation is best effort and must tolerate repetition if the owner
+dies before the terminal commit. A job returned after a mark or healthy close
+is cancelled if its handle could not be adopted. A process killed between
+provider acceptance and the first durable handle has no identifier to recover.
+
+`test_de17_generation_sigkill.py` kills separate SQLite owners in a real
+request or poll and on both sides of the subsequent charge COMMIT. Before
+COMMIT the replacement clock determines the deadline. After COMMIT the saved
+deadline and aborted entry survive together. The final host issues one retry
+or polls the same job, with no second conversion of the partial.

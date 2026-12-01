@@ -2,12 +2,11 @@
 
 import json
 import signal
-import threading
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from generation_support import SPEC, Wire, admit, definition, seed
+from generation_support import SPEC, Wire, admit, completion, definition, seed
 from sqlite_child_support import Child
 from test_generation_sqlite import CHILD as GENERATION_CHILD
 from test_resolution import setup
@@ -17,6 +16,7 @@ from tool_support import counts
 
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.durable.generation import define_generation
+from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.inspection import inspect_task
 from pipy_harness.native.durable.inspection_values import InspectionSupport
 from pipy_harness.native.durable.memory import MemoryStorage
@@ -128,6 +128,7 @@ def test_saved_request_actual_execution_refuses_drift_before_transport(
         env={"PIPY_CACHE_RETENTION": "long"} if drift == "environment" else {},
         runtime_api_key="fixture-key",
         http_client=wire,
+        retry=GenerationRetry(True, 1, 0),
     )
     session = Session(
         open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
@@ -156,18 +157,9 @@ def test_saved_request_actual_execution_refuses_drift_before_transport(
         assert report.execution_material == "not_checked"
         scheduler = TaskScheduler(session, [generation])
         scheduler.open()
-        idle = threading.Event()
-        reserve = scheduler._reserve
-
-        async def drained():
-            result = await reserve()
-            if result is None:
-                idle.set()
-            return result
-
-        scheduler._reserve = drained
+        terminal, _ = completion(session, ready["task_id"])
         scheduler.resume()
-        assert idle.wait(10), session.failure
+        assert terminal.wait(10), session.failure
         assert wire.calls == []
         row = next(r.to_tree() for r in scheduler.inspect() if r.id == ready["task_id"])
         assert (

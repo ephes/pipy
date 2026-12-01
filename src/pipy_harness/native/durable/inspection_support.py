@@ -58,7 +58,12 @@ def matches(
 
 def _generation(row: Tree, current: Tree) -> bool:
     phase = row["state"]["checkpoint"]["phase"]
-    role = {"prepare": "prepare", "request": "request"}.get(phase, "provider_outcome")
+    role = {
+        "prepare": "prepare",
+        "request": "request",
+        "retry": "request",
+        "poll": "request",
+    }.get(phase, "provider_outcome")
     frame = decode_checkpoint(
         row["state"]["checkpoint"],
         name=row["kind"],
@@ -66,6 +71,9 @@ def _generation(row: Tree, current: Tree) -> bool:
         phase=phase,
         role=role,
     )
+    binding = frame.to_tree().get("execution", {}).get("binding")
+    if binding is not None and binding != current.get("deferred_binding"):
+        return False
     seed = decode_canonical(row["input"])
     if type(seed) is not AgentProviderRequestSnapshot or (
         seed.request.provider_name,

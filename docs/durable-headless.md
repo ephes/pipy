@@ -222,13 +222,10 @@ The source-closed `headless-cli-v1` oracle uses genuine pinned public Harness
 creation/submit/wait/reopen and COMMIT/SIGKILL/reopen request phases. Pi exposes
 no durable CLI. The common profile compares only committed logical message,
 tool order/effect counts, saved usage and unchanged terminal reuse. Exact raw
-observations remain retained. Pi looks up the current model again at request;
-native protected prepared-target refusal is a separately checked policy
-difference (`pi-current-model-vs-native-prepared-target-refusal-v1`), not raw
-target/API equivalence or whole-P16 closure. Release 1.5 charges the prepared
-attempt that was in flight at host death instead of resending it, so the
-reference sends no request for that case; its model API and session facts are
-declared divergences owned by DE17 (bridge U04). Generated IDs normalize only by
+observations remain retained. With retries disabled, the prepared request cut ends
+`interrupted` on both hosts before transport. The comparison reads the saved
+model and cutoff and checks that no request carried an API or session.
+The unprepared case resolves the current model and sends one request. Generated IDs normalize only by
 actual within-side correlation. Schema-valid CLI0/1 controls and malformed CLI2
 bodies remain distinct, and every pure API attester runs in its own fresh
 process, imports explicit pure lazy roots, rejects loaded-unlisted/source drift
@@ -236,7 +233,7 @@ and never reruns effects. All mutant bodies live under `mutants/`; all process
 receipts/streams under `processes/`; producer/recipe files remain immutable.
 
 Original DE12/Milestone A acceptance and all43 whole OPEN parity rows remain.
-DE14b–16 graph/version/cleanup, DE17 retries, DE18/19 queues, DE20 context,
+DE14b–16 graph/version/cleanup, DE18/19 queues, DE20 context,
 DE24/25/30 nested/extensions/full controls, DE26 streaming, DE27/28 history/
 views and DE27/28/41 publication budgets, and DE41–44 broader adoption/defaults
 retain their owners. Pi successor-generation versus native same-parent graph

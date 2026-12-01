@@ -1,4 +1,4 @@
-"""Pure P16 relational view and explicit Pi/native target-policy difference.
+"""P16 observations for unprepared resolution and prepared request interruption.
 
 No credential/material lookup, provider construction, migration or effects occur
 here. Only retained synthetic records and public source codecs are consumed.
@@ -24,7 +24,7 @@ FIELDS = {
     "session_consistent",
     "unprepared_target",
 }
-POLICY = "pi-current-model-vs-native-prepared-target-refusal-v1"
+POLICY = "prepared-interruption-current-model-v1"
 MUTANTS = (
     "pre_effect",
     "cutoff",
@@ -74,13 +74,15 @@ def native_view(value, parent):
         "model": [
             frame["settings"]["provider"],
             frame["settings"]["model"],
-            frame["settings"]["api"],
+            None if prepared else frame["settings"]["api"],
         ],
         "thinking": frame["settings"]["thinking"],
         "cutoff_consistent": frame["identity"]["cutoff"] == capture["entry"]
         if prepared
         else None,
-        "session_consistent": bool(snapshot.request.session_id)
+        "session_consistent": None
+        if prepared
+        else bool(snapshot.request.session_id)
         and resumed["final"][0]["provider"]["sessionId"] == snapshot.request.session_id,
         "unprepared_target": None
         if prepared
@@ -145,7 +147,7 @@ def reference_view(value, parent):
 
 
 def policy_valid(reference, native, parent, declared=(), used=None):
-    """The prepared-target difference is checked explicitly, never called parity."""
+    """Check the prepared interruption and unprepared resolution against raw effects."""
     d = parent.d
     d.require(
         [v["id"] for v in reference] == list(IDS) == [v["id"] for v in native],
@@ -194,8 +196,18 @@ def policy_valid(reference, native, parent, declared=(), used=None):
             0 if prepared else 1
         ):
             return False
+        if prepared:
+            final = next(
+                t
+                for t in current["final"][0]["tasks"]
+                if t["id"] == py["capture"]["task"]["id"]
+            )
+            if final["state"]["outcome"]["error"].get("detail") != {
+                "reason": "interrupted"
+            }:
+                return False
         if current["output"]["inspection"]["outcome"] != (
-            "faulted" if prepared else "completed"
+            "failed" if prepared else "completed"
         ):
             return False
     return True
@@ -221,7 +233,7 @@ def mutate(native, name):
             "high"
         )
     elif name == "session":
-        prepared["resumed"]["final"][0]["provider"]["sessionId"] += "-other"
+        unprepared["resumed"]["final"][0]["provider"]["sessionId"] += "-other"
     elif name == "unprepared_target":
         unprepared["resumed"]["requests"][0]["url"] = (
             "https://fixture.invalid/original/chat/completions"

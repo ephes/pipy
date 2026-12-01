@@ -277,10 +277,12 @@ provider behavior on the existing path until DE16 is accepted.
 native scheduler on Memory and SQLite. Their tests replay the deadline and
 post-adoption wake observations from Pi 1.5.0 (`f9a26365`, `harness-sleep`,
 U15), including early and late SQLite reopen. They now run on the DE16k–n
-scheduler; main acceptance is pending. The `harness-restart-failure` request/poll traces
-and classifier cover preparation only. U04 still requires native provider
-execution with atomic attempt charging, retained partials, poll identity,
-cancellation and clean-close resend. [Scheduler and retry status](../durable-sleep-retry.md)
+scheduler; main acceptance is pending. The U04 implementation executes the pinned
+`harness-restart-failure` request, poll, clean-close and exhaustion cases on
+Memory and SQLite. A second SQLite SIGKILL before or after the recovery COMMIT
+distinguishes a rolled-back charge from a saved attempt, partial and deadline.
+Additional native cases abort the sleeping and polling provider and redeliver an
+early timer after rollback. [Scheduler and retry status](../durable-sleep-retry.md)
 
 DE18 owns submission identity, admission and settlement. DE19 owns inbox boundaries and
 failed-run policy. Neither supplies a prerequisite for the ordinary task and Session races

@@ -80,9 +80,11 @@ def authority(folder: Path, *, target: str = "original") -> None:
 
 
 def install_wire(wire) -> None:
+    from pipy_harness.native.durable.generation_backoff import GenerationRetry
+
     original = parent.DurableProviderProfile
     durable_cli.DurableProviderProfile = lambda *args, **kwargs: original(
-        *args, **kwargs, http_client=wire
+        *args, **kwargs, http_client=wire, retry=GenerationRetry(False, 0, 0)
     )
 
 

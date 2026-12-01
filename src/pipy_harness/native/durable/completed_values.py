@@ -51,6 +51,7 @@ class CompletedMessage:
     canonical: OwnedJson
     provider_outcome: OwnedJson | None = None
     tool_output: OwnedJson | None = None
+    intermediate: bool = False
 
     def decode(self) -> object:
         """Each consumer owns fresh decoded descendants."""
@@ -242,7 +243,9 @@ def _entry_owners(entries: tuple[EntryRecord, ...], rows: list[Tree]) -> None:
         if tree["kind"] == "pi.assistant" and (
             (owner["kind"], owner["version"]) != (GENERATION_NAME, GENERATION_VERSION)
             or type(tree.get("data")) is not dict
-            or set(tree["data"]) != {"receipt", "request"}
+            or set(tree["data"])
+            != {"receipt", "request"}
+            | ({"intermediate"} if tree["data"].get("intermediate") is True else set())
         ):
             refuse()
 
@@ -338,6 +341,7 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
         OwnedJson(model[0]),
         provider,
         tool,
+        data.get("intermediate") is True,
     )
 
 

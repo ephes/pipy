@@ -53,7 +53,12 @@ def _generation(tree: Tree) -> None:
             "options",
             "pricing",
         },
+        {"deferred_binding"},
     )
+    if "deferred_binding" in tree and (
+        type(tree["deferred_binding"]) is not str or not tree["deferred_binding"]
+    ):
+        raise ValueError("Execution support is incompatible")
     if any(type(tree[k]) is not str for k in ("provider", "model", "api")):
         raise ValueError("Execution support is incompatible")
     if tree["thinking"] is not None and type(tree["thinking"]) is not str:

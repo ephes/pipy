@@ -185,9 +185,13 @@ def _cancellation_changed(
 
 
 def _ordinary(record: Tree) -> bool:
-    from .generation_tasks import GENERATION_NAME, TOOL_NAME
+    from .generation_tasks import GENERATION_NAME, TOOL_NAME, provider_phase
 
-    return record["kind"] not in (GENERATION_NAME, TOOL_NAME)
+    # A directly marked provider leaf uses the ordinary terminal-only cleanup
+    # protocol. Its unmarked run keeps every built-in generation graph fence.
+    return record["kind"] not in (GENERATION_NAME, TOOL_NAME) or (
+        record["abortRequested"] and "owner" not in record and provider_phase(record)
+    )
 
 
 async def _ordinary_capture(tx: AsyncTx, rows: list[Tree]) -> _AsyncOwnedLive | None:
@@ -497,11 +501,17 @@ class TaskRuntime:
         The owner's current policy is read only for a task that was cut off at
         all, when the phase starts (Pi durable 1.5 ``cutOffTooOften``).
         """
+        return self.restart_ending(record) is not None
+
+    def restart_ending(self, record: Tree) -> Literal["salvage", "end"] | None:
+        """Sample the limit once for ending and partial/deferred cleanup."""
         if "restarts" not in record:
-            return False
+            return None
         with self._scheduler._guard:
             policy = self._scheduler._restart_policy
-        return policy.reached(record)
+        if not policy.reached(record):
+            return None
+        return "salvage" if record["restarts"] == policy.limit else "end"
 
     def _reporting_preflight(self) -> None:
         """Refuse a blocking reporter on its own Session line or ended token."""
@@ -1116,13 +1126,16 @@ class TaskScheduler:
     async def _abort_request(
         self, task_id: int, *, public: bool
     ) -> Literal["marked", "terminal"]:
+        from .generation_tasks import request_leaf_abort
         from .ordinary_abort import ready, request
 
         self._session._refuse_reentry("aabort_task" if public else "aabort_leaf")
         if asyncio.get_running_loop() is self._loop:
             raise RuntimeError("Cannot abort a leaf from its phase host")
         id = safe_integer(task_id)
-        work = request(self, id, public=True) if public else request(self, id)
+        work = (
+            request(self, id, public=True) if public else request_leaf_abort(self, id)
+        )
         future = None
         submitted = False
         try:

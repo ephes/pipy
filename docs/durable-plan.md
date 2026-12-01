@@ -28,7 +28,7 @@ still uses the synchronous loop and its JSONL tree.
 | Abandon flagged tasks on restart (DE16n) | The first enabled pass marks flagged work captured at open. A missing, too-old or unmigratable definition holds cleanup, as in Pi, until a usable definition or a stronger request; an owner waiting on it waits too. [Restart and reopen evidence](durable-task-runtime.md#abandoning-flagged-work-on-restart-de16n) |
 | Cancel one wait or close during a commit (DE16g/h) | A task-terminal or foreground-idle waiter can cancel independently. At close, a receipt selected before the seal still reaches its waiter. Pending waits fail, an admitted commit publishes once, and close joins the active callback before releasing storage. [Wait cancellation](durable-task-runtime.md#cancelling-one-wait-de16g) · [Close ordering](durable-task-runtime.md#closing-with-an-admitted-commit-de16h) |
 | Close a running POSIX bash tool (DE16i) | Live close stops the group and reaps the shell. After host death or clean close, SQLite refuses takeover while a descendant holds the inherited guard, including a detached background job. **DE16 remains open** for writers that drop the guard and continue after takeover. [Diagnostics and process evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i) |
-| Schedule durable sleeps (DE17) | The scheduler reserves due checkpoints, preserves deadlines across reopen and reports host wake changes after adoption. Native provider charge, backoff and deferred poll/cancel remain open. [Clock, wake and backoff](durable-sleep-retry.md) |
+| Schedule durable sleeps (DE17) | The scheduler reserves due checkpoints, preserves deadlines across reopen and reports host wake changes after adoption. Generation charges an interrupted request or poll once, preserves its partial, and retries on a stored deadline. A deferred poll retains its original handle. [Clock, wake and backoff](durable-sleep-retry.md) |
 | Share behaviour with the ordinary loop | S1–S4 compare omitted output and signed tool text. S5 extracts the ordinary loop's turn kernel. S6 projects committed facts into events and refuses ambiguous retry attribution. Product consumption awaits a durable run link. [Integration design](durable-loop-integration-design.md) · [Reporting and projection evidence index](specs/2026-10-19-durable-execution-evidence.md#reporting-and-projection-evidence-index-2026-11-30) |
 
 New Pi comparisons cover batch-copy receipts on Memory and SQLite (native
@@ -72,8 +72,9 @@ until a migration or verifier establishes what happened.
    [Slice acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#work-orders) ·
    [Host-death evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
 2. **Integrate DE17 after DE16 acceptance.** Scheduler timers, sleeping
-   reservations and host wake run on the DE16k–n scheduler. Finish provider
-   charging, partial retention and deferred poll/cancel. **Accept** when reopen preserves
+   reservations, host wake and provider recovery run on the DE16k–n
+   scheduler. Charge, partial retention and deferred poll/cancel are
+   exercised against pinned Pi traces and SQLite process death. **Accept** when reopen preserves
    the deadline, charges an interrupted request or poll once, reuses the poll
    handle and resends cleanly closed work within policy. **Risk:** clock
    rollback or a stale timer can dispatch an extra paid attempt.

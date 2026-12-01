@@ -12,6 +12,7 @@ from pipy_harness.native.agent.tools import ToolExecutionOutcome
 
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
+from .generation_backoff import GenerationAttempt
 from .provider_checkpoint import PreparedProviderSettings, decode_provider_settings
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .tasks import Task, define_task
@@ -59,6 +60,30 @@ class CanonicalCheckpoint:
         return dict(self.to_tree()["identity"])
 
 
+def _fields(tree: dict[str, Any], name: str, role: str, phase: str) -> None:
+    fields = {
+        "envelope_version",
+        "definition",
+        "definition_version",
+        "phase",
+        "role",
+        "identity",
+        "payload",
+        "settings",
+    }
+    if (
+        name == "pi.generation"
+        and role == "request"
+        and phase in ("request", "retry", "poll")
+    ):
+        if "execution" in tree or phase != "request":
+            fields.add("execution")
+    if set(tree) != fields:
+        _fail()
+    if "execution" in fields:
+        GenerationAttempt.read(tree)
+
+
 def decode_checkpoint(
     value: object, *, name: str, version: int | float, phase: str, role: str
 ) -> CanonicalCheckpoint:
@@ -69,17 +94,9 @@ def decode_checkpoint(
             _fail()
         OwnedJson(version)
         tree = OwnedJson(value).thaw()
-        if type(tree) is not dict or set(tree) != {
-            "envelope_version",
-            "definition",
-            "definition_version",
-            "phase",
-            "role",
-            "identity",
-            "payload",
-            "settings",
-        }:
+        if type(tree) is not dict:
             _fail()
+        _fields(tree, name, role, phase)
         if (
             type(tree["envelope_version"]) is not int
             or tree["envelope_version"] != 1

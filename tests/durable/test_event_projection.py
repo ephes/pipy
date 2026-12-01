@@ -32,6 +32,7 @@ from pipy_harness.native.agent.results import (
 )
 from pipy_harness.native.durable.completed_projection import observe_completed
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
+from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import CommitCallback, Session
 
@@ -192,7 +193,7 @@ def test_a_failed_provider_response_fails_the_turn_and_the_run(tmp_path, monkeyp
 
     isolate(tmp_path, monkeypatch)
     session = Session(store_at(tmp_path, "memory"))
-    task = definition(tmp_path, _FailingWire())
+    task = definition(tmp_path, _FailingWire(), retry=GenerationRetry(False, 0, 0))
     cid, _, parent = admit(session, task, seed(tmp_path))
     scheduler, terminal = run_to_terminal(session, [task], parent)
     scheduler.resume()
@@ -579,3 +580,26 @@ def test_a_provider_cancelled_generation_cancels_the_turn_and_the_run(
     assert result.cancellation_reason is reason
     # The cancelled turn adds no usage: only the first turn's raw tokens.
     assert result.usage == AgentUsage(20, 10, 3, 4, 0, 0.0)
+
+
+@pytest.mark.parametrize(
+    ("status", "ending"), [("aborted", "cancelled"), ("failed", "failed")]
+)
+def test_terminal_after_retry_message_closes_its_turn(
+    tmp_path, monkeypatch, status, ending
+):
+    cid, parent, final = _finished_tool_run(tmp_path, monkeypatch)
+    last = replace(final.messages[-1], intermediate=True)
+    snapshot = replace(
+        final,
+        messages=(*final.messages[:-1], last),
+        outcomes=(_ended(final, parent, {"status": status}),),
+    )
+    sink = Sink()
+    CommittedEventProjection(cid, sink).apply(snapshot)
+    turns = [event for event in sink.events if isinstance(event, TurnStarted)]
+    closed = [event for event in sink.events if isinstance(event, TurnCompleted)]
+    assert [event.turn_index for event in closed] == [
+        event.turn_index for event in turns
+    ]
+    assert closed[-1].outcome.value == ending

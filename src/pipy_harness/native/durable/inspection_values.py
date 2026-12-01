@@ -19,6 +19,8 @@ STATUSES = {"pending", "running", "waiting", "sleeping", "completing", "terminal
 PHASES = {
     "prepare",
     "request",
+    "retry",
+    "poll",
     "settle",
     "tools",
     "call",

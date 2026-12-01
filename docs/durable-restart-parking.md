@@ -74,13 +74,13 @@ work again, as Pi durable release 1.5 does (bridge U01, U05):
   a changed tool catalog, where a call that would run again still refuses; the
   limit includes the restart that opening the scheduler adds to a cold running
   call, and only a count the ending can record qualifies.
-- A generation in its `prepare`, `request` or `tools` phase fails with
+- A generation in its `prepare`, `request`, `poll`, `retry` or `tools` phase fails with
   `The generation was interrupted N times in a row in its <phase> phase` and the
   same detail, without another provider request. Native generation has no
   `pi.live` run or input records yet, so the run failure record and the inputs'
-  `unanswered` settlement belong to DE19. Until DE17 charges a request that was
-  in flight at host death, recovery resends it, so repeated host death in
-  `request` ends a run `restart_limit` where 1.5 ends it `interrupted`.
+  `unanswered` settlement belong to DE19. Below the consecutive restart limit, an interrupted request
+  or poll consumes one generation attempt. Its retry deadline and partial
+  settle together (see [Generation retry](durable-sleep-retry.md)).
 - A `settle` phase only commits what a receipt already holds and runs no tool
   or provider again, so it settles that first winner at the limit too, as an
   answered 1.5 run completes. The settled outcome then decides the task.

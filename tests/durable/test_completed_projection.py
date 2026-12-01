@@ -62,11 +62,13 @@ def assert_public_completion(snapshot, stored):
             "canonical",
             "provider_outcome",
             "tool_output",
+            "intermediate",
         }
         row = stored[message.entry_id]
         assert message.canonical == OwnedJson(row["model"][0])
         data = row.get("data", {})
         expected = OwnedJson(data["receipt"]["payload"]) if "receipt" in data else None
+        assert message.intermediate is (data.get("intermediate") is True)
         assert message.provider_outcome == expected
         expected_tool = (
             OwnedJson(data["nativeToolOutput"]) if "nativeToolOutput" in data else None

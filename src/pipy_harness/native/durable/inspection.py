@@ -51,6 +51,8 @@ def _known_frame(row: Tree, phase: object) -> None:
         role = {
             "prepare": "prepare",
             "request": "request",
+            "retry": "request",
+            "poll": "request",
             "settle": "provider_outcome",
             "tools": "provider_outcome",
             "blocked": "provider_outcome",

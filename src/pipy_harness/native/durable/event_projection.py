@@ -308,13 +308,16 @@ class _Facts:
         if run.task_id is None or run.task_id not in self.outcomes:
             return
         outcome = self.outcomes.pop(run.task_id)
-        self.facts.append(
-            (
-                f"outcome:{outcome.task_id}",
-                self.derived,
-                events + _run_end(run, outcome),
-            )
-        )
+        end = _run_end(run, outcome)
+        if run.samples and run.samples[-1].intermediate:
+            last = run.messages[-1]
+            assert isinstance(last, AgentAssistantMessage)
+            if isinstance(end[0], RunCancelled):
+                cancelled = TurnCompleted(run.turn, AgentTurnOutcome.CANCELLED, last)
+                end = (end[0], cancelled, *end[1:])
+            else:
+                end = (TurnCompleted(run.turn, AgentTurnOutcome.FAILED, last), *end)
+        self.facts.append((f"outcome:{outcome.task_id}", self.derived, events + end))
 
     def finish(self) -> list[Fact]:
         if self.run is not None:
@@ -327,9 +330,16 @@ def _assistant(
 ) -> tuple[AgentEvent, ...]:
     events: list[AgentEvent] = []
     if run.assistant is not None:
-        # A generation after a closed tool round is the run's next turn.
         run.turn += 1
         events.append(TurnStarted(run.turn))
+        run.assistant = None
+    if message.intermediate:
+        run.task_id = message.by_task_id
+        return (
+            *events,
+            MessageStarted(run.turn, AgentAssistantMessage(ProductContent(""))),
+            MessageCompleted(run.turn, value),
+        )
     run.assistant = value
     run.task_id = message.by_task_id
     run.calls = {call.provider_correlation_id: call for call in value.tool_calls}

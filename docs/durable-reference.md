@@ -89,8 +89,7 @@ acceptance and 31 phases.
   - `canonical-checkpoint-b-v1`: three result leaves that keep the negative
     zero the cache serves (U18).
   - `generation-b-v1`: the `pi.tool` task of the unoffered call (DE25, U46).
-  - `headless-cli-v1`: the prepared P16 case, whose attempt in flight at host
-    death 1.5 charges instead of resending (DE17, U04).
+  - DE17 closes the two U04 leaves of `headless-cli-v1`. Both sides end the prepared P16 case before transport with retries disabled.
 
 A declared divergence is an open item of its owner and never closes a row. The
 `pi_anchor` fields of the session recipes name the release 1.4.0 lines each
@@ -1732,13 +1731,10 @@ signal/worker/OS-lease ownership remain native-only evidence.
 
 The P16 protocol performs real SQLite COMMIT→SIGKILL→open→resume before first
 prepare and after request preparation, with independent committed SQL readback.
-Actual Pi getModel/streamSimple records show current model resolution at request;
-native protected prepared-target refusal is checked as an explicit policy
-difference while cutoff/model/thinking/session correlation and unprepared-current
-facts are compared. At release 1.5 the reference charges the prepared attempt
-that was in flight at host death instead of resending it, so it sends no
-request for that case; its model API and session facts are declared
-divergences owned by DE17 (U04). Raw exact records stay retained; no whole-P16/raw target
+The unprepared case resolves the current model. A prepared request cut with
+retries disabled ends `interrupted` on both hosts. The trace compares the
+model and cutoff stored at preparation, the absence of a transported API or
+session, and the observed call counts. Raw exact records stay retained; no whole-P16/raw target
 parity or paid exactly-once claim follows. All source, actual imported modules,
 child argv/inputs/streams/process lifecycles, immutable recipes and mutant bodies
 are bound by fresh pure API attesters; effects never run during attest. Each
@@ -2114,7 +2110,7 @@ uv run python scripts/durable_model_cases.py request-interruption \
 The driver runs both SQLite restart tests with retries disabled. It measures
 each Faux provider's call count and reads the reopened submission status.
 `observed.jsonl` retains the measurements. Exit 0 means they match the
-checked-in fixture. DE17 owns native recovery of in-flight requests (U04).
+checked-in fixture. The [native U04 cases](durable-sleep-retry.md#native-provider-settings-and-recovery) exercise the corresponding provider calls, task endings and deadlines.
 
 Use `answer-thinking` with the same command and a new output directory to
 run the upstream streamed/polled generation test. The driver records the

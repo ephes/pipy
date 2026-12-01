@@ -36,6 +36,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   waits too. Installing a definition that can run the cleanup, or an explicit
   cancellation, releases the hold. Inspection reports the blocking reason.
 
+- Durable generation now counts a request or deferred poll interrupted by host
+  death against its retry budget. It keeps the streamed partial as an aborted
+  assistant entry and saves the backoff deadline in the same commit. A clean
+  close can resend, and an interrupted poll retries the original remote job.
+
 - Durable task phases can arm one-shot timers on the scheduler clock. Abort,
   close and invocation retirement discard late callbacks. Sleeping tasks now
   release their slot and resume from a stored checkpoint at an absolute

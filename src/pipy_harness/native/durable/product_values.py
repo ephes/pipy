@@ -16,6 +16,8 @@ from pipy_harness.native.provider_construction import ConstructionOptions
 
 from .completed_values import CompletedSnapshot
 from .generation import _capture_generation, _Generation, _generation_definition
+from .generation_backoff import DEFAULT_RETRY, GenerationRetry
+from .generation_transport import DeferredProvider
 from .inspection_values import TaskInspection, _refusal_detail
 from .provider_checkpoint import FAMILIES
 from .provider_inputs import own_construction_inputs
@@ -155,6 +157,8 @@ class DurableProviderProfile:
         pricing: AgentTokenPricing | None = None,
         http_client: JsonHTTPClient | None = None,
         identity: ClientIdentity | None = None,
+        retry: GenerationRetry = DEFAULT_RETRY,
+        deferred: DeferredProvider | None = None,
     ) -> None:
         try:
             spec, config, environment = own_construction_inputs(spec, config, env)
@@ -183,6 +187,8 @@ class DurableProviderProfile:
                 pricing=decode_pricing(encode_pricing(pricing)),
                 http_client=http_client,
                 identity=identity,
+                retry=retry,
+                deferred=deferred,
             )
         except Exception:  # noqa: BLE001 - never expose construction inputs
             raise UnsupportedDurableCapability from None

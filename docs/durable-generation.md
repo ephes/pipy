@@ -10,8 +10,9 @@ session identity before transport. Saved construction semantics and pricing win
 current defaults. Identity defaults are the explicit narrow exception described
 below: current host identity fills only omitted saved request fields at transport. Recovery from request uses that committed request; recovery
 from a response receipt performs only settlement. A request interrupted before
-its receipt may have been paid and may be reissued. There is no exactly-once
-provider claim and no durable partial-stream claim.
+its receipt may have been paid. Recovery charges the attempt against the retry
+budget before another dispatch. Committed stream deltas survive as an aborted
+assistant entry. [Attempt recovery and settings](durable-sleep-retry.md#native-provider-settings-and-recovery)
 
 Provider work runs outside the Session line. A durable-only executor retains its
 real provider threads; the phase finalizer joins actual wrapper and worker
@@ -23,7 +24,7 @@ The executor uses the existing caller-managed allowance of one logical attempt.
 `retry_policy=None` would invoke Codex's standalone retry loop, so prepared ports
 must receive `ProviderAttemptAllowance(1, 1)` through the existing executor seam.
 This does not claim one wire connection: adapter-owned transport fallback can
-still reconnect within that attempt. Durable attempt retry/backoff remains DE17.
+still reconnect within that attempt. The durable driver owns the retry budget and backoff.
 
 The response receipt retains the original outcome, request and completed rich
 assistant in canonical arenas. One settlement commits assistant, saved-price
@@ -44,8 +45,8 @@ The original DE07 admission token holds rounds without execution. Registering
 [DE08's real tool definition](durable-tools.md) enables direct owned-leaf
 eligibility, tool intent/result/safety, captured-parent wait reconciliation on
 the Session line and fresh-request generation continuation. DE15 still
-owns general graph/wait/cycle/completing/background semantics. Retries/deferred
-handles remain DE17, committed partials DE26, and product projection DE09–12.
+owns general graph/wait/cycle/completing/background semantics. Retries and deferred
+handles use DE17, live partial publication follows in DE26, and product projection DE09–12.
 All original DE07/P15/P16/P17/P19 acceptance remains; all43 parity rows are OPEN.
 
 Required evidence includes real Memory/SQLite/reopen, process death and ack/fault
@@ -65,7 +66,7 @@ The seed supplies supported request policy fields; preparation replaces history
 with committed model entries from this conversation only. `message_entry(dto)`
 encodes the supported user/assistant/tool-result model entry representation.
 Edits, head changes and other context semantics refuse here; full derivation is
-DE20. No caller callback/provider factory or sequential-round control is admitted.
+DE20. Deferred response polling uses the private binding captured with the provider profile. Sequential-round controls and caller-supplied provider factories remain outside preparation.
 
 The conversation's first provider ID is generated durably. A supplied session
 ID must already match that conversation's persisted winner; callers cannot give
@@ -138,7 +139,7 @@ error detail `{"reason": "restart_limit"}`, sending no further request. This
 is the native form of release 1.5's run failure `restart_limit`; without a
 native `pi.live` run or input records, DE19 owns the run failure and the
 inputs' `unanswered` settlement. A `request` that was in flight at host death
-is still resent below the limit until DE17 charges it as a failed attempt.
+consumes one attempt below the limit. The current retry policy determines its next deadline or interrupted ending.
 `settle` commits only what its receipt holds, so it settles that outcome even
 at the limit. See [restart limits](durable-restart-parking.md#built-in-restart-limit-endings-r15-2b).
 
@@ -185,7 +186,7 @@ effects. Material availability is not probed merely to inspect.
 An explicit operator retry supports only eligible ownerless failed/faulted/
 aborted terminal generation with no live descendants and a new canonical seed.
 It admits fresh request/attempt identity without changing the old terminal row.
-Pending blocked terminate is not retryable. Product activation, automatic retries,
+Pending blocked terminate is not retryable. Product activation,
 full graphs/controls and request-history/publication budgets keep their later
 owners; this does not close the Pi successor-task/native same-parent difference.
 

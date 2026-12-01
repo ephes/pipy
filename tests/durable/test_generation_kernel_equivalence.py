@@ -44,6 +44,7 @@ from pipy_harness.native.durable.canonical_codec import (
 )
 from pipy_harness.native.durable.checkpoint_codec import decode_checkpoint
 from pipy_harness.native.durable.generation import define_generation
+from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.generation_tasks import (
     GENERATION_NAME,
     GENERATION_VERSION,
@@ -85,7 +86,9 @@ def session_fixture(tmp_path, monkeypatch):
 
 def _durable_round(tmp_path, session, wire, offered):
     """Run one real generation; the committed facts the kernel is held to."""
-    task = definition(tmp_path, wire, pricing=PRICING)
+    task = definition(
+        tmp_path, wire, pricing=PRICING, retry=GenerationRetry(False, 0, 0)
+    )
     conversation, _, task_id = admit(session, task, seed(tmp_path, offered))
     done, _ = completion(session, task_id)
     scheduler = TaskScheduler(session, [task])

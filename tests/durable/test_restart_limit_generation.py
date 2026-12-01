@@ -171,7 +171,7 @@ def test_request_below_the_limit_is_resent(tmp_path):
     task_id = stop_in_request(path, tmp_path, wire, task)
     seed_count(path, task_id, 4, "request")
     ended = run_to_end(path, [task], task_id)
-    # Until DE17 charges an interrupted request, recovery resends it.
+    # A single interrupted attempt below the restart limit fits the default retry budget.
     assert ended["state"]["outcome"]["status"] == "completed"
     assert len(wire.calls) == 2
 

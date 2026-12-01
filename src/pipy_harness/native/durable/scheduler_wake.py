@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Any, NotRequired, TypedDict, cast
 
 from .definition_generation import DefinitionBinding, DefinitionGeneration
-from .generation_tasks import LIMITS_RESTARTS, TOOL_NAME
+from .generation_tasks import LIMITS_RESTARTS, TOOL_NAME, provider_phase
 from .ordinary_ownership import (
     Node,
     _cancellation_intent,
@@ -68,7 +68,11 @@ def project(
             if status == "completing":
                 wake["active"] = ordinary or row["abortRequested"] and id in cascade
                 continue
-            if not ordinary and id not in cascade:
+            if (
+                not ordinary
+                and id not in cascade
+                and not ("owner" not in row and provider_phase(row))
+            ):
                 continue
         elif id in held or id in cascade:
             continue

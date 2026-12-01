@@ -154,6 +154,8 @@ def completed_message(value: CompletedMessage) -> dict[str, Any]:
         else value.provider_outcome.thaw(),
         "tool_output": None if value.tool_output is None else value.tool_output.thaw(),
     }
+    if value.intermediate:
+        result["intermediate"] = True
     if value.tool_output is not None:
         raw, outcome = read_native_tool_output(value.tool_output.thaw())
         completed_at = decode_canonical(raw["completedAt"])
