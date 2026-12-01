@@ -149,10 +149,13 @@ The provider request uses the active context: the newest head marker and the
 entries from its head on. The completed projection is the whole transcript and
 keeps the entries before a reset. Both read application entries: an entry
 without model messages contributes nothing, and a single model message projects
-with `application=True`. Admission accepts writes with an application kind and
-at most one user or assistant model message, and queued input as text. A
+with `application=True`. A tool result whose call lies before the active range
+is dropped from the request, as Pi's `orderToolResults` drops unmatched
+results. Admission accepts writes with an application kind and at most one
+user model message or assistant message without tool calls, and queued input as
+text. A numeric head must name a committed entry of the conversation. A
 boundary settles an item queued earlier in another shape `unanswered` with
-reason `not_supported` instead of placing it. The event projection refuses
+reason `not_supported` instead of placing it; such a reset does not end the run. The event projection refuses
 snapshots with boundary-placed entries until DE19c attributes them to runs.
 
 ## Public API and boundaries

@@ -102,9 +102,7 @@ def admit(
     }
     items = tx.doc(INBOX, conversation_id=cid)["items"]
     if mode == "write":
-        entry = entry_draft(payload)
-        if not supported_write(entry):
-            raise DurableProductError("not_supported")
+        entry = _write_entry(tx, cid, payload)
         reset_queued = any(
             item["mode"] == "write" and item["entry"].get("head") == "self"
             for item in items
@@ -119,6 +117,18 @@ def admit(
     member = "entry" if kind == "write" else "content"
     items.append({"id": row.id, "mode": mode, member: payload, **extra})
     return row
+
+
+def _write_entry(tx: SyncTx, cid: int, payload: object) -> dict[str, object]:
+    """A placeable write whose numeric head names a committed entry here."""
+    entry = entry_draft(payload)
+    if not supported_write(entry):
+        raise DurableProductError("not_supported")
+    if type(entry.get("head")) is int:
+        target = tx.entry(cast(int, entry["head"]))
+        if target is None or target.to_tree()["conversationId"] != cid:
+            raise DurableProductError("invalid_request")
+    return entry
 
 
 def _append_write(
@@ -159,8 +169,8 @@ def supported_write(entry: dict[str, Any]) -> bool:
     """Whether native history and the completed projection can read a write.
 
     An application kind with at most one user or assistant model message.
-    Context edits need DE20; built-in kinds and multi-message entries need
-    DE20/DE27 projection.
+    Context edits and assistant tool calls need DE20; built-in kinds and
+    multi-message entries need DE20/DE27 projection.
     """
     kind = entry.get("kind")
     if type(kind) is not str or kind.startswith("pi.") or entry.get("edits"):
@@ -169,12 +179,15 @@ def supported_write(entry: dict[str, Any]) -> bool:
     if type(model) is not list or len(model) > 1:
         return False
     try:
-        return all(
-            type(decode_canonical(arena)) in (AgentUserMessage, AgentAssistantMessage)
-            for arena in model
-        )
+        decoded = [decode_canonical(arena) for arena in model]
     except (ValueError, TypeError, KeyError, IndexError, RecursionError):
         return False
+    # An assistant call needs its results in the same round (DE20).
+    return all(
+        type(message) is AgentUserMessage
+        or (type(message) is AgentAssistantMessage and not message.tool_calls)
+        for message in decoded
+    )
 
 
 def user_message(content: object) -> AgentUserMessage:
@@ -207,6 +220,8 @@ class Boundary:
     follow_up: QueueMode
     # Start of the active range; advanced by heads written in this commit.
     head: int | None
+    # Writes an earlier private admission queued in a shape never placed.
+    unplaceable: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,7 +256,20 @@ async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary
     items = inbox["items"]
     queued = cast(list[dict[str, Any]], items.snapshot().thaw())
     steering, follow_up = queue_modes(modes)
-    return Boundary(cid, items, queued, steering, follow_up, head)
+    unplaceable = set()
+    for item in queued:
+        if item["mode"] != "write":
+            continue
+        target = item["entry"].get("head")
+        if not supported_write(item["entry"]):
+            unplaceable.add(item["id"])
+        elif type(target) is int:
+            found = await tx.entry(target)
+            if found is None or found.to_tree()["conversationId"] != cid:
+                unplaceable.add(item["id"])
+    return Boundary(
+        cid, items, queued, steering, follow_up, head, frozenset(unplaceable)
+    )
 
 
 def has_queued_reset(items: list[dict[str, Any]]) -> bool:
@@ -262,7 +290,10 @@ async def apply_boundary(
     users in their run. Selected and stale items leave the inbox positionally.
     """
     cid, items = boundary.conversation_id, boundary.queued
-    reset = has_queued_reset(items)
+    # Only a reset that lands cuts the context.
+    reset = has_queued_reset(
+        [item for item in items if item["id"] not in boundary.unplaceable]
+    )
     final = at == "final" or reset
 
     def pick(mode: str, queue_mode: QueueMode) -> list[int]:
@@ -278,7 +309,7 @@ async def apply_boundary(
     for index in writes:
         item = items[index]
         draft = item["entry"]
-        if not supported_write(draft):
+        if item["id"] in boundary.unplaceable:
             # Queued by an earlier private admission; never placed.
             tx.settle_submission(
                 item["id"], {"status": "unanswered", "reason": "not_supported"}

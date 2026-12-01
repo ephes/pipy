@@ -247,6 +247,7 @@ def _active(entries: tuple[Any, ...]) -> tuple[list[Tree], int]:
 def _history(entries: tuple[Any, ...]) -> tuple[tuple[AgentMessage, ...], int]:
     history: list[AgentMessage] = []
     active, cutoff = _active(entries)
+    calls: set[str] = set()
     for entry in active:
         for arena in entry.get("model", []):
             message = decode_canonical(arena)
@@ -256,6 +257,15 @@ def _history(entries: tuple[Any, ...]) -> tuple[tuple[AgentMessage, ...], int]:
                 AgentToolResultMessage,
             ):
                 _fail()
+            if type(message) is AgentAssistantMessage:
+                calls.update(c.provider_correlation_id for c in message.tool_calls)
+            elif (
+                type(message) is AgentToolResultMessage
+                and message.provider_correlation_id not in calls
+            ):
+                # Pi orderToolResults drops a result whose call lies before
+                # the active range.
+                continue
             history.append(cast(AgentMessage, message))
     if not history or not cutoff:
         _fail()

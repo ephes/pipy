@@ -9,6 +9,7 @@ so a postTools boundary keeps the run's generation and run ID.
 
 import asyncio
 import json
+import threading
 
 import pytest
 from generation_support import Wire
@@ -33,14 +34,22 @@ MODES = ("one-at-a-time", "all")
 class Script(Wire):
     """Answer ``done``; call ``keyed`` on the listed request numbers."""
 
-    def __init__(self, tool_at=()):
+    def __init__(self, tool_at=(), hold_at=0):
         super().__init__()
         self.tool_at = set(tool_at)
+        self.hold_at = hold_at
         self.bodies = []
+        self.reached = threading.Event()
+        self.gate = threading.Event()
+        self.gate.set()
 
     def post_json(self, url, **kwargs):
         self.bodies.append(kwargs["body"])
-        self.tool_calls = ("keyed",) if len(self.bodies) - 1 in self.tool_at else ()
+        index = len(self.bodies) - 1
+        self.tool_calls = ("keyed",) if index in self.tool_at else ()
+        if index == self.hold_at:
+            self.reached.set()
+            assert self.gate.wait(10)
         return super().post_json(url, **kwargs)
 
     def texts(self, n):
@@ -128,14 +137,14 @@ def model_boundaries(queued, steering, follow_up):
 
 
 async def run_held(p, wire, enqueue):
-    """Hold the first provider request, queue items, then resume to idle."""
-    wire.release.clear()
+    """Hold the selected provider request, queue items, then resume to idle."""
+    wire.gate.clear()
     running = asyncio.create_task(p.resume())
     try:
-        assert await asyncio.to_thread(wire.entered.wait, 5)
+        assert await asyncio.to_thread(wire.reached.wait, 5)
         queued = await enqueue()
     finally:
-        wire.release.set()
+        wire.gate.set()
     return queued, await running
 
 
@@ -655,5 +664,100 @@ def test_unsupported_shapes_refuse_at_admission_and_settle_when_already_queued(
 
         with pytest.raises(ValueError, match="boundary-placed"):
             _facts(result.completed)
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_head_inside_a_tool_round_drops_the_orphaned_result(tmp_path):
+    registry = tools(tmp_path)
+
+    async def exercise():
+        wire = Script(tool_at={0, 1}, hold_at=1)
+        async with await api.create_durable_product_session(
+            tmp_path / "s.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=registry,
+        ) as p:
+            await p.submit("first")
+
+            async def enqueue():
+                trace = (await state(p))["trace"]
+                result = next(e for e, k, _ in trace if k == "pi.tool-result")
+                return await queue(
+                    p, "write", {"kind": "cut", "head": result, "model": [user("c")]}
+                )
+
+            cut, result = await run_held(p, wire, enqueue)
+            seen = await state(p)
+        assert result.status == "terminal"
+        assert seen["submissions"][cut]["status"] == "done"
+        # The range starts at the first round's result; its call lies before.
+        assert [role for role, _ in wire.texts(2)] == ["user", "assistant", "tool"]
+        assert wire.texts(2)[0] == ("user", "c")
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+@pytest.mark.usefixtures("stores")
+def test_only_a_landing_reset_ends_the_run_and_heads_must_exist(tmp_path):
+    from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentToolCall
+    from pipy_harness.native.durable.records import OMITTED
+
+    registry = tools(tmp_path)
+
+    async def exercise():
+        wire = Script(tool_at={0})
+        async with await api.create_durable_product_session(
+            tmp_path / "s.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=registry,
+        ) as p:
+            first = await p.submit("first")
+            with pytest.raises(api.DurableProductError, match="invalid_request"):
+                await queue(p, "write", {"kind": "far", "head": 10**6, "model": []})
+            call = AgentToolCall("call:x", "keyed", ProductContent("{}"))
+            assistant = AgentAssistantMessage(ProductContent(""), tool_calls=(call,))
+            with pytest.raises(api.DurableProductError, match="not_supported"):
+                await queue(
+                    p,
+                    "write",
+                    {"kind": "a", "model": [encode_canonical(assistant)]},
+                )
+
+            async def enqueue():
+                def legacy(tx):
+                    cid = p._conversation_id
+                    items = tx.doc(inbox.INBOX, conversation_id=cid)["items"]
+                    ids = []
+                    for entry in (
+                        {"kind": "r", "head": "self", "model": [user("a"), user("b")]},
+                        {"kind": "far", "head": 10**6},
+                    ):
+                        row = tx.create_submission(
+                            {
+                                "conversationId": cid,
+                                "type": "write",
+                                "status": "queued",
+                                "requestId": OMITTED,
+                            }
+                        )
+                        items.append({"id": row.id, "mode": "write", "entry": entry})
+                        ids.append(row.id)
+                    return ids
+
+                return await asyncio.to_thread(p._session.commit, legacy)
+
+            ids, result = await run_held(p, wire, enqueue)
+            seen = await state(p)
+        assert result.status == "terminal" and result.inspection.outcome == "completed"
+        for sid in ids:
+            row = seen["submissions"][sid]
+            assert (row["status"], row["reason"]) == ("unanswered", "not_supported")
+        # The unplaceable reset did not end the run: its input has the answer.
+        assert seen["submissions"][first.submission_id]["status"] == "done"
+        assert seen["live"] is None
+        assert len(wire.bodies) == 2
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
