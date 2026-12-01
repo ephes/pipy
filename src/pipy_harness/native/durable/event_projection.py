@@ -178,6 +178,20 @@ def _facts(snapshot: CompletedSnapshot) -> list[Fact]:
         # and steers join a run mid-way. Attribution needs DE19c's persisted
         # run membership.
         raise ValueError("boundary-placed entries are not projected")
+    by_entry = {m.entry_id: m for m in snapshot.messages}
+    for outcome in snapshot.outcomes:
+        value = outcome.outcome.thaw()
+        entry = (
+            value.get("result", {}).get("entryId")
+            if outcome.kind == GENERATION_NAME and type(value) is dict
+            else None
+        )
+        answer = by_entry.get(entry) if type(entry) is int else None
+        decoded = None if answer is None else answer.decode()
+        if type(decoded) is AgentAssistantMessage and decoded.tool_calls:
+            # A queued reset ended the run after tools without an answer; the
+            # unanswered settlement is not in the completed snapshot.
+            raise ValueError("a run ended at a queued reset is not projected")
     builder = _Facts(snapshot)
     for message in snapshot.messages:
         builder.add(message)

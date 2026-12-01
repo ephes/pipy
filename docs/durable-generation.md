@@ -65,8 +65,11 @@ Create it through Session Tx with `encode_canonical(request_snapshot)` as input.
 The seed supplies supported request policy fields; preparation replaces history
 with committed model entries from this conversation only. `message_entry(dto)`
 encodes the supported user/assistant/tool-result model entry representation.
-Edits, head changes and other context semantics refuse here; full derivation is
-DE20. Deferred response polling uses the private binding captured with the provider profile. Sequential-round controls and caller-supplied provider factories remain outside preparation.
+Preparation follows the newest head marker: the request holds the marker and
+the later entries from its head on, and drops a tool result whose call lies
+before that range (Pi `selectActive` and `orderToolResults`). Application
+entries contribute their model messages. Nonempty context edits and other
+context semantics refuse here; full derivation is DE20. Deferred response polling uses the private binding captured with the provider profile. Sequential-round controls and caller-supplied provider factories remain outside preparation.
 
 The conversation's first provider ID is generated durably. A supplied session
 ID must already match that conversation's persisted winner; callers cannot give

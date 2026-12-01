@@ -124,11 +124,20 @@ def _write_entry(tx: SyncTx, cid: int, payload: object) -> dict[str, object]:
     entry = entry_draft(payload)
     if not supported_write(entry):
         raise DurableProductError("not_supported")
-    if type(entry.get("head")) is int:
-        target = tx.entry(cast(int, entry["head"]))
-        if target is None or target.to_tree()["conversationId"] != cid:
-            raise DurableProductError("invalid_request")
+    if type(entry.get("head")) is int and not head_target(
+        tx.entry(cast(int, entry["head"])), cid
+    ):
+        raise DurableProductError("invalid_request")
     return entry
+
+
+def head_target(found: Any, cid: int) -> bool:
+    """A numeric head starts the range at a committed input of this
+    conversation, so the next request opens with a user message."""
+    if found is None:
+        return False
+    tree = found.to_tree()
+    return bool(tree["conversationId"] == cid and tree["kind"] == "pi.user")
 
 
 def _append_write(
@@ -220,8 +229,8 @@ class Boundary:
     follow_up: QueueMode
     # Start of the active range; advanced by heads written in this commit.
     head: int | None
-    # Writes an earlier private admission queued in a shape never placed.
-    unplaceable: frozenset[int] = frozenset()
+    # Items an earlier private admission queued in a shape never placed.
+    unusable: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,20 +265,26 @@ async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary
     items = inbox["items"]
     queued = cast(list[dict[str, Any]], items.snapshot().thaw())
     steering, follow_up = queue_modes(modes)
-    unplaceable = set()
+    unusable = set()
     for item in queued:
         if item["mode"] != "write":
+            if type(item["content"]) is not str or not _text(item["content"]):
+                unusable.add(item["id"])
             continue
         target = item["entry"].get("head")
         if not supported_write(item["entry"]):
-            unplaceable.add(item["id"])
-        elif type(target) is int:
-            found = await tx.entry(target)
-            if found is None or found.to_tree()["conversationId"] != cid:
-                unplaceable.add(item["id"])
-    return Boundary(
-        cid, items, queued, steering, follow_up, head, frozenset(unplaceable)
-    )
+            unusable.add(item["id"])
+        elif type(target) is int and not head_target(await tx.entry(target), cid):
+            unusable.add(item["id"])
+    return Boundary(cid, items, queued, steering, follow_up, head, frozenset(unusable))
+
+
+def _text(content: str) -> bool:
+    try:
+        user_message(content)
+    except DurableProductError:
+        return False
+    return True
 
 
 def has_queued_reset(items: list[dict[str, Any]]) -> bool:
@@ -290,17 +305,22 @@ async def apply_boundary(
     users in their run. Selected and stale items leave the inbox positionally.
     """
     cid, items = boundary.conversation_id, boundary.queued
+    # Unusable items settle first and take no placement slot.
+    dropped = [i for i, item in enumerate(items) if item["id"] in boundary.unusable]
+    for index in dropped:
+        tx.settle_submission(
+            items[index]["id"], {"status": "unanswered", "reason": "not_supported"}
+        )
+    usable = [i for i in range(len(items)) if i not in dropped]
     # Only a reset that lands cuts the context.
-    reset = has_queued_reset(
-        [item for item in items if item["id"] not in boundary.unplaceable]
-    )
+    reset = has_queued_reset([items[i] for i in usable])
     final = at == "final" or reset
 
     def pick(mode: str, queue_mode: QueueMode) -> list[int]:
-        found = [i for i, item in enumerate(items) if item["mode"] == mode]
+        found = [i for i in usable if items[i]["mode"] == mode]
         return found if queue_mode == "all" else found[:1]
 
-    writes = [i for i, item in enumerate(items) if item["mode"] == "write"]
+    writes = [i for i in usable if items[i]["mode"] == "write"]
     users = pick("steer", boundary.steering)
     if final:
         users += pick("followUp", boundary.follow_up)
@@ -309,12 +329,6 @@ async def apply_boundary(
     for index in writes:
         item = items[index]
         draft = item["entry"]
-        if item["id"] in boundary.unplaceable:
-            # Queued by an earlier private admission; never placed.
-            tx.settle_submission(
-                item["id"], {"status": "unanswered", "reason": "not_supported"}
-            )
-            continue
         head = draft.get("head")
         if type(head) is int and boundary.head is not None and head < boundary.head:
             tx.settle_submission(
@@ -329,16 +343,10 @@ async def apply_boundary(
     placed: list[PlacedUser] = []
     for index in users:
         item = items[index]
-        try:
-            message = user_message(item["content"])
-        except DurableProductError:
-            tx.settle_submission(
-                item["id"], {"status": "unanswered", "reason": "not_supported"}
-            )
-            continue
+        message = user_message(item["content"])
         written = await tx.append_entry(cid, input_entry(message, item.get("entry")))
         placed.append(PlacedUser(item["id"], written.id, message))
         first = written.id if first is None else first
-    for index in sorted(writes + users, reverse=True):
+    for index in sorted(dropped + writes + users, reverse=True):
         del boundary.items[index]
     return BoundaryResult(tuple(placed), first, reset)

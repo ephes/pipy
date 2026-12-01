@@ -15,7 +15,7 @@ from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 from .codec import OwnedJson
 from .generation_tasks import TOOL_NAME, TOOL_VERSION
 from .inspection_read import peek_document, round_facts, tasks, terminate_index
-from .product_binding import retry_edges
+from .product_binding import run_roots
 from .recovery_catalog import RecoveryCatalog
 from .resolution_policy import _prefix, leaf
 from .resolution_read import capture_facts
@@ -101,9 +101,7 @@ def capture(storage: Storage, task_id: int, header: Tree) -> Tree:
 def catalog_admission(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -> None:
     row, header = facts["task"], facts["header"]
     parent = next(r for r in facts["tasks"] if r["id"] == row["owner"])
-    if parent["id"] != header["initial_generation"] and parent["id"] not in retry_edges(
-        storage, header
-    ):
+    if parent["id"] not in run_roots(storage, header):
         raise ResolutionError("incompatible")
     allowed = {parent["id"], *facts["round"]["value"]["tools"]}
     for child in facts["tasks"]:

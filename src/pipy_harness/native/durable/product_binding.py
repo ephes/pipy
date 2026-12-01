@@ -290,6 +290,15 @@ def validate_generation(row: Tree, value: Tree, expected: object) -> None:
         raise DurableProductError("incompatible")
 
 
+def run_roots(storage: Storage, value: Tree) -> set[int]:
+    """Generations that own a product round: the initial run, its retry
+    winners and the latest run, which a boundary may have started."""
+    roots = {value["initial_generation"], *retry_edges(storage, value)}
+    if "latest_generation" in value:
+        roots.add(value["latest_generation"])
+    return roots
+
+
 def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:
     """Validate every generation winner, including progressed descendant rows."""
 

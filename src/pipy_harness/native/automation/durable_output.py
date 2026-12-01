@@ -231,6 +231,9 @@ def run_output(value: DurableRunResult) -> dict[str, Any]:
 
 def final_text(value: DurableRunResult) -> str:
     for row in reversed(value.completed.messages):
+        if row.application:
+            # A placed application write is not the run's answer.
+            continue
         decoded = row.decode()
         if type(decoded) is AgentAssistantMessage:
             return decoded.content.value

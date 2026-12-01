@@ -254,3 +254,27 @@ async def start_successor(
         if "runFailure" in live:
             del live["runFailure"]
     return task_id
+
+
+async def idle_boundary(tx: AsyncTx, cid: int, modes: tuple[str, str]) -> bool:
+    """Run a deferred final boundary for an idle conversation's queued items.
+
+    A run can end while its boundary is withheld (a recovery resume under a
+    narrowed catalog). Pi's idle admission places the queued items and starts
+    the next run; the product does it before an explicit resume selects.
+    """
+    from .inbox import apply_boundary, prepare_boundary, queue_modes
+    from .recovery_catalog import HEADER
+
+    binding = cast(Tree, (await tx.doc(HEADER)).snapshot().thaw())
+    latest = binding.get("latest_generation")
+    if latest is None:
+        return False
+    run = await tx.doc(RUN, conversation_id=cid, key=str(latest), seed=None)
+    if run["active"] is not False:
+        return False
+    prepared = await prepare_boundary(tx, cid, queue_modes(modes))
+    placed = await apply_boundary(tx, prepared, "final")
+    if placed.users:
+        await start_successor(tx, cid, placed.users, placed.first)
+    return bool(placed.users)

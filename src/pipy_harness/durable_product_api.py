@@ -30,7 +30,7 @@ from .native.durable.completed_projection import (
 from .native.durable.generation import message_entry
 from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import owned_call
-from .native.durable.inbox import DEFAULT_QUEUE_MODES, queue_modes
+from .native.durable.inbox import DEFAULT_QUEUE_MODES, INBOX, queue_modes
 from .native.durable.inspection import ainspect_live, ainspect_task
 from .native.durable.inspection_read import (
     peek_document,
@@ -79,11 +79,12 @@ from .native.durable.resolution_values import ResolutionError, ResolutionResult
 from .native.durable.restart_policy import RestartPolicy
 from .native.durable.scheduler import TaskScheduler
 from .native.durable.session import SessionClosedError
-from .native.durable.session_core import Session, SyncTx
+from .native.durable.session_core import AsyncTx, Session, SyncTx
 from .native.durable.sqlite import open_sqlite_storage
 from .native.durable.storage import Cursor, Storage
 from .native.durable.submissions import (
     LIVE,
+    idle_boundary,
     request_key,
     same_type,
     scoped_record,
@@ -763,6 +764,15 @@ class DurableProductSession:
     async def _run(self, selection: DurableRunSelection | None) -> DurableRunResult:
         if self._scheduler is not None:
             await self._scheduler.apause()
+        if selection is None and await self._read(self._deferred_boundary):
+            cid = self._conversation_id
+            modes = queue_modes(self._queue_modes)
+
+            async def boundary(tx: AsyncTx) -> bool:
+                return await idle_boundary(tx, cid, modes)
+
+            started: bool = await self._session.acommit(boundary)
+            del started
         value, root = await self._read(lambda: self._selected(selection))
         watch = await observe_completed(self._session, value["conversation"])
         self._watches.append(watch)
@@ -886,6 +896,23 @@ class DurableProductSession:
                 if metadata is None:
                     raise DurableProductError("incompatible")
         return metadata, held
+
+    def _deferred_boundary(self) -> bool:
+        """Whether the latest run ended with items queued behind it."""
+        if self._profile is None:
+            return False
+        value = self._header()
+        latest = value.get("latest_generation")
+        storage = self._session._owner.storage
+        if (
+            latest is None
+            or run_membership(storage, value["conversation"], latest)["active"]
+        ):
+            return False
+        saved = peek_document(storage, INBOX, value["conversation"])
+        if saved is None or not saved["value"]["items"]:
+            return False
+        return RecoveryCatalog.capture(value, _tool_tree(self._tool)).unchanged
 
     def _successor(self, root: Tree) -> Tree | None:
         latest = self._header().get("latest_generation")

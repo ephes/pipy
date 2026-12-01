@@ -668,33 +668,50 @@ def test_unsupported_shapes_refuse_at_admission_and_settle_when_already_queued(
     asyncio.run(asyncio.wait_for(exercise(), 30))
 
 
-def test_head_inside_a_tool_round_drops_the_orphaned_result(tmp_path):
-    registry = tools(tmp_path)
+def test_history_drops_a_result_whose_call_precedes_the_range():
+    from pipy_harness.native.agent.messages import (
+        AgentAssistantMessage,
+        AgentToolCall,
+        AgentToolResultMessage,
+    )
+    from pipy_harness.native.durable.generation import _history, message_entry
 
+    class Row:
+        def __init__(self, tree):
+            self.tree = tree
+
+        def to_tree(self):
+            return self.tree
+
+    call = AgentToolCall("call:0", "keyed", ProductContent("{}"))
+    assistant = AgentAssistantMessage(ProductContent(""), tool_calls=(call,))
+    result = AgentToolResultMessage(
+        "pipy-tool-r", "keyed", ProductContent("out"), "call:0"
+    )
+    rows = [
+        {"id": 1, **message_entry(AgentUserMessage(ProductContent("first")))},
+        {"id": 2, **message_entry(assistant)},
+        {"id": 3, **message_entry(result)},
+        {"id": 4, "kind": "cut", "head": 3, "model": [user("c")]},
+    ]
+    history, cutoff = _history(tuple(Row(r) for r in rows))
+    assert [type(m).__name__ for m in history] == ["AgentUserMessage"]
+    assert cutoff == 4
+
+
+@pytest.mark.usefixtures("stores")
+def test_head_must_name_a_committed_input(tmp_path):
     async def exercise():
-        wire = Script(tool_at={0, 1}, hold_at=1)
-        async with await api.create_durable_product_session(
-            tmp_path / "s.sqlite",
-            workspace=tmp_path,
-            profile=profile(tmp_path, wire),
-            tools=registry,
-        ) as p:
-            await p.submit("first")
-
-            async def enqueue():
-                trace = (await state(p))["trace"]
-                result = next(e for e, k, _ in trace if k == "pi.tool-result")
-                return await queue(
-                    p, "write", {"kind": "cut", "head": result, "model": [user("c")]}
-                )
-
-            cut, result = await run_held(p, wire, enqueue)
-            seen = await state(p)
-        assert result.status == "terminal"
-        assert seen["submissions"][cut]["status"] == "done"
-        # The range starts at the first round's result; its call lies before.
-        assert [role for role, _ in wire.texts(2)] == ["user", "assistant", "tool"]
-        assert wire.texts(2)[0] == ("user", "c")
+        async with await create(tmp_path / "session.sqlite", Script()) as p:
+            first = await p.submit("first")
+            await p.resume()
+            answer = max(e for e, k, _ in (await state(p))["trace"])
+            await p.submit("second")
+            for head in (answer, 10**6):
+                with pytest.raises(api.DurableProductError, match="invalid_request"):
+                    await queue(p, "write", {"kind": "cut", "head": head})
+            fine = await queue(p, "write", {"kind": "cut", "head": first.entry_id})
+            assert [i["id"] for i in (await state(p))["items"]] == [fine]
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
 
@@ -759,5 +776,158 @@ def test_only_a_landing_reset_ends_the_run_and_heads_must_exist(tmp_path):
         assert seen["submissions"][first.submission_id]["status"] == "done"
         assert seen["live"] is None
         assert len(wire.bodies) == 2
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+async def inject(p, *items):
+    """Queue items as an earlier private admission could have, unvalidated."""
+    from pipy_harness.native.durable.records import OMITTED
+
+    def legacy(tx):
+        cid = p._conversation_id
+        queued = tx.doc(inbox.INBOX, conversation_id=cid)["items"]
+        ids = []
+        for item in items:
+            kind = "write" if item["mode"] == "write" else "input"
+            row = tx.create_submission(
+                {
+                    "conversationId": cid,
+                    "type": kind,
+                    "status": "queued",
+                    "requestId": OMITTED,
+                }
+            )
+            queued.append({"id": row.id, **item})
+            ids.append(row.id)
+        return ids
+
+    return await asyncio.to_thread(p._session.commit, legacy)
+
+
+@pytest.mark.usefixtures("stores")
+def test_unusable_items_take_no_slot_and_idle_resume_runs_a_deferred_boundary(
+    tmp_path,
+):
+    async def exercise():
+        wire = Script()
+        async with await create(tmp_path / "session.sqlite", wire) as p:
+            await p.submit("first")
+            await p.resume()
+            assert len(wire.bodies) == 1
+            # Items left behind an ended run, as a narrowed-catalog recovery
+            # resume leaves them: the next resume places them first.
+            rich, valid = await inject(
+                p,
+                {"mode": "followUp", "content": {"rich": True}},
+                {"mode": "followUp", "content": "valid"},
+            )
+            result = await p.resume()
+            seen = await state(p)
+            assert result.status == "terminal"
+            assert result.task_id == seen["latest"]
+            row = seen["submissions"][rich]
+            assert (row["status"], row["reason"]) == ("unanswered", "not_supported")
+            assert seen["runs"][seen["latest"]]["inputs"] == [valid]
+            assert seen["submissions"][valid]["status"] == "done"
+            assert seen["items"] == []
+            assert len(wire.bodies) == 2
+            # Nothing queued: a further resume writes nothing.
+            before = await state(p)
+            await p.resume()
+            assert await state(p) == before
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_reset_ended_run_refuses_event_projection(tmp_path):
+    from pipy_harness.native.durable.event_projection import _facts
+
+    registry = tools(tmp_path)
+
+    async def exercise():
+        wire = Script(tool_at={0})
+        async with await api.create_durable_product_session(
+            tmp_path / "s.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=registry,
+        ) as p:
+            await p.submit("first")
+
+            async def enqueue():
+                return await queue(p, "write", {"kind": "reset", "head": "self"})
+
+            _, result = await run_held(p, wire, enqueue)
+            seen = await state(p)
+        assert seen["live"]["runFailure"]["reason"] == "reset"
+        assert len(seen["runs"]) == 1 and len(wire.bodies) == 1
+        with pytest.raises(ValueError, match="queued reset"):
+            _facts(result.completed)
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+@pytest.mark.usefixtures("stores")
+def test_cli_final_text_skips_an_application_assistant_write(tmp_path):
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+    from pipy_harness.native.automation.durable_output import final_text
+
+    async def exercise():
+        wire = Script()
+        async with await create(tmp_path / "session.sqlite", wire) as p:
+            await p.submit("first")
+            note = encode_canonical(AgentAssistantMessage(ProductContent("note")))
+
+            async def enqueue():
+                return await queue(p, "write", {"kind": "note", "model": [note]})
+
+            _, result = await run_held(p, wire, enqueue)
+        assert result.completed.messages[-1].application
+        assert final_text(result) == "done"
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_boundary_run_tool_hold_can_be_adjudicated(tmp_path):
+    from tool_support import Keyed, reporting_infrastructure_failure
+
+    invocations = []
+
+    class Second(Keyed):
+        def invoke(self, request, context):
+            invocations.append(request)
+            result = super().invoke(request, context)
+            if len(invocations) == 2:
+                return reporting_infrastructure_failure(
+                    self.root, request, context, result
+                )
+            return result
+
+    registry = tools(tmp_path, port_type=Second)
+
+    async def exercise():
+        wire = Script(tool_at={0, 2})
+        async with await api.create_durable_product_session(
+            tmp_path / "s.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=registry,
+        ) as p:
+            first = await p.submit("first")
+
+            async def enqueue():
+                return await queue(p, "followUp", "next")
+
+            _, result = await run_held(p, wire, enqueue)
+            assert result.status == "held"
+            assert result.task_id != first.generation_task_id
+            held = [t for t in (await p.inspect()).tasks if t.reason is not None]
+            assert len(held) == 1
+            decision = await p.adjudicate_interrupted(held[0].task_id, nonce="c" * 32)
+            assert decision is not None
+            assert await p.adjudicate_interrupted(held[0].task_id, nonce="c" * 32) == (
+                decision
+            )
 
     asyncio.run(asyncio.wait_for(exercise(), 30))

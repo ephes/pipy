@@ -142,8 +142,11 @@ Explicit `resume()` without a selection follows the successor runs that its
 boundaries start and returns the last one's result. A held terminate round, a
 failed answer, a retry successor and the restart limit leave the inbox untouched
 (DE25, DE19d, DE19c). So does a recovery resume whose tool catalog differs from
-the saved one: it must not seed a successor with the saved tools. Its queued
-items wait for a later boundary.
+the saved one: it must not seed a successor with the saved tools. When the
+latest run has ended with items still queued, the next `resume()` without a
+selection and with the saved catalog first commits that deferred final boundary,
+as Pi's idle admission does, and then runs the successor. A boundary run's
+tools can be adjudicated like the initial run's.
 
 The provider request uses the active context: the newest head marker and the
 entries from its head on. The completed projection is the whole transcript and
@@ -153,9 +156,12 @@ with `application=True`. A tool result whose call lies before the active range
 is dropped from the request, as Pi's `orderToolResults` drops unmatched
 results. Admission accepts writes with an application kind and at most one
 user model message or assistant message without tool calls, and queued input as
-text. A numeric head must name a committed entry of the conversation. A
-boundary settles an item queued earlier in another shape `unanswered` with
-reason `not_supported` instead of placing it; such a reset does not end the run. The event projection refuses
+text. A numeric head must name a committed `pi.user` entry of the conversation,
+so a range opens with a user message. A boundary settles an item queued earlier
+in another shape `unanswered` with reason `not_supported` before it selects
+users, so such an item takes no slot and such a reset does not end the run. The
+event projection also refuses a run that a queued reset ended, and CLI final
+text skips application messages. The event projection refuses
 snapshots with boundary-placed entries until DE19c attributes them to runs.
 
 ## Public API and boundaries
