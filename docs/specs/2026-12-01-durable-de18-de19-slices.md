@@ -175,7 +175,10 @@ After DE19b, record the ending task ID, settled input IDs, reason and optional d
 entry in runFailure for the remaining failure paths. Apply afterFailedRun keep, continue or
 withdraw in the failure commit. Keep leaves the inbox for later admission, continue applies
 final, withdraw settles queued inputs run_failed and retains writes. A conversation abort
-withdraws queued inputs and retains writes. Aborting a generation alone leaves the inbox
+withdraws queued inputs and retains writes. A task abort withdraws queued inputs
+in the owned foreground conversations it drains and keeps the queue of the
+conversation that contains the aborted task (Pi `harness-ownership`; native
+pin `tests/durable/test_abort_queued_inbox.py`). Aborting a generation alone leaves the inbox
 available. Connect public conversation abort only after DE16k–n supply its scope and joins.
 Real interrupted/abandoned failure reasons also need DE17/DE16. Ordinary model-failure
 policy can precede them. Explicit continue after a failure also requires DE18d.

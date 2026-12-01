@@ -41,6 +41,7 @@ where the condition concerns process death.
 | Condition | Evidence | Missing |
 | --- | --- | --- |
 | Abort mark commits before signal and join; no run write after the mark (DE16a–c) | `test_ordinary_abort.py::test_mark_ACK_is_real_intent_without_dispatch_and_repeat_is_silent`, `test_ordinary_abort_active.py::test_B1_real_mark_COMMIT_precedes_signal_and_late_write_admission`, `::test_B2_four_positive_SIGKILL_boundaries_have_distinct_cold_authority` | — |
+| No runtime write after a normal invocation ends; close keeps resumable work unaborted | `test_task_runtime.py::test_runtime_queued_before_end_refuses_when_executed_after_end`, `::test_close_joins_finally_and_latest_checkpoint` | — |
 | Abort races a completing result, registry publication, a new child and close | `test_ordinary_abort_active_core.py::test_real_runtime_transaction_wins_fifo_before_mark`, `test_ordinary_abort.py::test_definition_and_request_take_actual_FIFO_order`, `test_owned_abort_fairness.py::test_new_conversation_child_and_owner_mark_share_fifo`, `test_ordinary_abort.py::test_cancelled_mark_waiter_and_close_join_worker_before_lease_release` | — |
 | A retired waiting leaf aborts from its checkpoint (DE16d) | `test_ordinary_abort_waiting.py::test_abort_retired_waiter_while_target_is_pending` | — |
 | Owner mark in one commit, fair reservation (DE16e) | `test_owned_abort_fairness.py::test_first_free_reservation_selects_control`, `::test_new_conversation_child_and_owner_mark_share_fifo`, `::test_mixed_owner_marks_all_descendants_while_sibling_holds_slot` | — |
@@ -70,8 +71,9 @@ Native refuses takeover while any guard copy is held. Once the last copy is
 closed, the old writer can act under the new owner. The receipt stays
 interrupted and uncertain, and the tool still has one invocation. Closing the
 gap needs a new execution boundary covering every writer (the mechanism table
-in the host-death design). That is a product decision beyond Pi parity, not a
-DE16 acceptance condition.
+in the host-death design). This goes beyond Pi parity. If the owner confirms
+the documented limit at DE16 acceptance, that boundary stays a separate
+product decision. Otherwise it becomes a DE16 prerequisite.
 
 ## DE16e decision proposal
 

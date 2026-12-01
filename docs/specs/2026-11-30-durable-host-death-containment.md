@@ -91,5 +91,6 @@ extra FDs, and same-user commands that unlock or replace the guard can all
 outlive takeover. Keep unrestricted bash effects uncertain and ineligible for
 automatic replay. A general claim about absence of unowned mutations requires
 enforced isolation of the effect destination or a stronger execution boundary
-covering every writer. That goes beyond Pi parity and needs its own owner
-decision; the mechanism table above lists the options.
+covering every writer. That goes beyond Pi parity. If the owner declines the
+documented limit at DE16 acceptance, one of the mechanisms above becomes a
+DE16 prerequisite.

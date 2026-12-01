@@ -639,7 +639,7 @@ def test_detached_bash_writer_after_shell_exit_and_host_death(tmp_path, mode):
 def test_bash_writer_dropping_guard_acts_after_takeover_and_stays_uncertain(
     tmp_path,
 ):
-    """Pin the accepted DE16/P10 limit, which Pi 1.5.0 shares.
+    """Pin the documented DE16/P10 limit, which Pi 1.5.0 shares.
 
     The running call's shell closes its guard copy and keeps running after host
     SIGKILL. Nothing refuses takeover. The new owner settles the call as
