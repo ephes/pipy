@@ -13,8 +13,8 @@ unchanged. [Release 1.5 bridge](specs/2026-11-03-durable-release-1.5-bridge.md) 
 `Session.commit()` and `acommit()` accept
 `persistence=DeferredPersistence(within_ms=None)` (or the shared `DEFERRED`).
 The default and `IMMEDIATE` store before the call returns. A deferred commit
-is held only when every write changes an existing document incarnation of one
-of these kinds:
+is held only when it writes exactly one document, and that write changes an
+existing document incarnation of one of these kinds:
 
 - a conversation document with `history="latest"` and `fork="initial"`, as in
   Pi;
@@ -26,9 +26,18 @@ Anything else stores at once: a table write, a document creation or
 retirement, another document kind, or a mix. A deferred commit that reads a
 held document it does not write also stores at once, with that document's
 held changes first, so Storage never keeps a value derived from changes it
-lost. `within_ms` must be a number of
-milliseconds, 0 or more, or `math.inf`; anything else raises `TypeError` before
-the commit runs.
+lost.
+
+A deferred commit that writes more than one document stores at once, with
+the held changes of every document it reads or writes. No hold is kept per
+document across documents, so no held change depends on another hold, and a
+later commit that stores one document can never leave a value derived from
+one a crash then loses. This is a native rule (coordinator decision,
+2026-12-01); Pi 1.5 queues each document of such a commit separately.
+Generation partials write one document and stay deferred.
+
+`within_ms` must be a number of milliseconds, 0 or more, or `math.inf`;
+anything else raises `TypeError` before the commit runs.
 
 A held commit is adopted at once. `snapshot()` and later transactions see its
 value. Its operations queue per incarnation, and the cached revision stays
@@ -92,7 +101,11 @@ at once. If it raises an
 `Exception`, the error is reported and the timer is armed at once. Any other
 exception arms the timer, fails the Session (which then stores nothing) and
 propagates. A host disarm interrupted while the timer moves on still leaves
-the replacement timer armed before the interrupt propagates. The Session's
+the replacement timer armed before the interrupt propagates. A host
+`set_timer` that raises an `Exception` is reported, and the Session arms its
+own timer thread instead. If the host arm is interrupted (for example by
+`CancelledError`), the Session also arms its own timer thread and re-raises
+afterwards, so a held change always has a timer. The Session's
 own timer thread waits at most `threading.TIMEOUT_MAX`; a longer window
 stores early instead of losing its timer.
 
@@ -165,9 +178,10 @@ without reading it in a writing commit.
 
 `tests/durable/test_session_deferred_commits.py` ports Pi 1.5.0's
 `session-deferred-commits.test.ts` to Memory and SQLite. It covers hold
-eligibility, folding into a writing or reading commit, failures before Storage,
-the deadline and its timer, close, unload, retirement, bases and overflow,
-observer replicas and a failed Session. Three SQLite children send themselves
+eligibility (including the native one-document rule), folding into a writing
+or reading commit, failures before Storage, the deadline and its timer,
+close, unload, retirement, bases and overflow, observer replicas and a failed
+Session. Three SQLite children send themselves
 SIGKILL: while a commit is held, and before and after the deadline store's
 `COMMIT`. Reopen shows the last stored text each time.
 

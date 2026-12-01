@@ -1626,11 +1626,13 @@ class _TxCore:
     ) -> tuple[_Plan, ...] | None:
         """The plans a deferred commit holds, or ``None`` when it must store.
 
-        Every write must change an existing incarnation of a latest,
+        The one write must change an existing incarnation of a latest,
         initial-fork conversation document, or of a task document whose
         definition opts in: no table write, creation or retirement. A commit
-        that reads a held document it does not write builds on unstored
-        changes, so it stores them with its own (``take_held``).
+        that writes more documents stores, so no hold depends on another
+        (native rule). One that reads a held document it does not write
+        builds on unstored changes, so it stores them with its own
+        (``take_held``).
         """
         if not self._assembled or self._adopted:
             raise RuntimeError("Holding requires one assembled, unadopted transaction")
@@ -1645,7 +1647,7 @@ class _TxCore:
             if plan.retiring or plan.loaded is None or not _deferrable(plan):
                 return None
             held.append(plan)
-        return tuple(held)
+        return tuple(held) if len(held) <= 1 else None
 
     def adopt_held(self) -> tuple[DocumentChanged, ...]:
         """Adopt a held commit in memory only: nothing was stored.

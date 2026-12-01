@@ -68,7 +68,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   shown at once and stored with the next writing commit that reads the
   document, at a deadline (1 s by default), on unload or at close. A crash
   loses only the unstored window. A deferred commit that reads another held
-  document stores at once, together with that document's held changes.
+  document, or writes more than one document, stores at once, together with
+  the held changes it builds on.
 
 - Durable generation commits streamed partials as deferred progress, at most
   every 100 ms. After a crash only the stored partial becomes an aborted

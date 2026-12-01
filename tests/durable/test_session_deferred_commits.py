@@ -1311,3 +1311,85 @@ def test_an_own_timer_waits_for_a_window_beyond_the_thread_timeout(tmp_path):
     finally:
         session.close(timeout=10)
         threading.excepthook = previous
+
+
+def test_a_deferred_commit_writing_two_documents_stores_at_once(rig):
+    other = rig.conversation()
+    rig.session.commit(lambda tx: tx.doc(TEXT, conversation_id=other))
+    other_id = rig.snapshot(cid=other).record.id
+
+    def derive(tx):
+        doc = tx.doc(TEXT, conversation_id=rig.cid)
+        doc["text"] += "a"
+        tx.doc(TEXT, conversation_id=other)["text"] = "from " + doc["text"]
+
+    # No hold per document: the second write depends on the first.
+    batches = rig.mark()
+    rig.session.commit(derive, persistence=DEFERRED)
+    assert len(batches()) == 1
+    assert rig.session.held_documents == 0
+    assert rig.stored_value() == {"text": "a"}
+    assert rig.stored_value(other_id) == {"text": "from a"}
+    # A later write to one of them leaves no derived value without its source.
+    rig.append("!", IMMEDIATE, cid=other)
+    rig.session.fail(RuntimeError("crash"))
+    assert reopened_texts(rig, rig.cid, other) == [{"text": "a"}, {"text": "from a!"}]
+
+
+def test_a_deferred_commit_writing_a_held_and_another_document_stores_both(rig):
+    other = rig.conversation()
+    rig.session.commit(lambda tx: tx.doc(TEXT, conversation_id=other))
+    rig.append("a")
+
+    def derive(tx):
+        doc = tx.doc(TEXT, conversation_id=rig.cid)
+        doc["text"] += "b"
+        tx.doc(TEXT, conversation_id=other)["text"] = "from " + doc["text"]
+
+    rig.session.commit(derive, persistence=DEFERRED)
+    assert rig.session.held_documents == 0
+    rig.append("!", IMMEDIATE, cid=other)
+    rig.session.fail(RuntimeError("crash"))
+    assert reopened_texts(rig, rig.cid, other) == [
+        {"text": "ab"},
+        {"text": "from ab!"},
+    ]
+
+
+def test_an_interrupted_replacement_arm_falls_back_to_an_own_timer(rig):
+    import threading
+    import time
+
+    other = rig.conversation()
+    rig.session.commit(lambda tx: tx.doc(TEXT, conversation_id=other))
+    other_id = rig.snapshot(cid=other).record.id
+    calls = 0
+
+    def set_timer(callback, delay):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise asyncio.CancelledError()
+        timer = Armed(callback, delay)
+        rig.timers.append(timer)
+        return timer.disarm
+
+    rig.session._set_timer = set_timer
+    rig.append("a", within(50))
+    rig.append("b", within(100), cid=other)
+    # The immediate commit stores the first hold; the replacement arm for the
+    # second is interrupted, so the Session's own timer takes over.
+    with pytest.raises(asyncio.CancelledError):
+        rig.append("!", IMMEDIATE)
+    assert rig.stored_value() == {"text": "a!"}
+    assert calls == 2
+    armed = rig.session._hold_timer
+    assert armed is not None
+    assert isinstance(armed.disarm.__self__, threading.Timer)
+    deadline = time.monotonic() + 10
+    while rig.session.held_documents and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert rig.session.held_documents == 0
+    assert rig.stored_value(other_id) == {"text": "b"}
+    rig.append("c", IMMEDIATE)
+    assert rig.stored_value() == {"text": "a!c"}

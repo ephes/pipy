@@ -1692,8 +1692,10 @@ class Session:
             self._deadline_due(timer)
 
         # The job fences on identity; it runs on the line only after this.
-        timer.disarm = self._arm(due, delay)
+        timer.disarm, interrupted = self._arm(due, delay)
         self._hold_timer = timer
+        if interrupted is not None:
+            raise interrupted
 
     def _disarm(self, timer: _HoldTimer) -> None:
         """Cancel ``timer``; a host disarm that raises is reported, not raised."""
@@ -1702,21 +1704,33 @@ class Session:
         except Exception as error:  # noqa: BLE001 - its job is fenced anyway
             self._listener_error(error)
 
-    def _arm(self, callback: Callable[[], None], delay: float) -> Callable[[], None]:
+    def _arm(
+        self, callback: Callable[[], None], delay: float
+    ) -> tuple[Callable[[], None], BaseException | None]:
+        """Arm ``callback``; also the interrupt of a host arm, to re-raise.
+
+        A host arm that raises falls back to an own timer, so a held change
+        always has one: an ``Exception`` is reported, anything else (such as
+        ``CancelledError``) is returned for the caller to raise once the
+        timer is installed. A duplicate delivery is harmless (``fired``).
+        """
+        interrupted: BaseException | None = None
         if self._set_timer is not None:
             try:
                 disarm = self._set_timer(callback, delay)
             except Exception as error:  # noqa: BLE001 - fall back to an own timer
                 self._listener_error(error)
+            except BaseException as error:  # noqa: BLE001 - re-raised once armed
+                interrupted = error
             else:
                 if disarm is not None:
-                    return disarm
+                    return disarm, None
         # A longer wait overflows the timer thread; firing early only stores
         # the held changes before their deadline.
         timer = threading.Timer(min(delay / 1000, threading.TIMEOUT_MAX), callback)
         timer.daemon = True
         timer.start()
-        return timer.cancel
+        return timer.cancel, interrupted
 
     def _deadline_due(self, timer: _HoldTimer) -> None:
         """Store every held document as a line job, off any event loop."""
