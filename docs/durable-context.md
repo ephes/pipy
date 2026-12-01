@@ -145,6 +145,19 @@ Before any provider call, preparation refuses (the task faults with
 Writing `pi.system` entries from agent sections and tools belongs with the
 agent configuration (DE21).
 
+## Retry runs (DE19c)
+
+A generation that an operator retry created (DE19c) works for the run it
+retries, and its request must not see a run started later. Generation reads
+its run link and passes a native-only `RunCut(boundary, owners)` to
+`run_range(entries, cut)`: an entry counts when it is at or before the run's
+committed placement boundary, or when one of `owners`, the retry chain's
+generations and their tool tasks, appended it. Of those entries the newest is
+the tail (the request's cutoff) and the newest head marker fixes the range, as
+for an ordinary read; `derive_context` then runs unchanged. A head marker of a
+later run is outside the cut and does not apply. Pi has no operator retry and
+no such cut.
+
 ## Refusals
 
 The native store keeps model messages as canonical trees. A message that does

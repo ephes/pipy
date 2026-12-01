@@ -651,13 +651,17 @@ def test_tool_session_admits_its_first_input_after_a_continue(tmp_path):
             assert first.entry_id is not None
             await product.resume()
             calls = len(wire.calls)
-            # A second input stays refused (DE19c); an idle continue does not.
-            with pytest.raises(DurableProductError, match="already_admitted"):
-                await product.submit("second")
+            # Since DE19c a tool session admits its next input with its own
+            # run; an idle continue after its answer has nothing to answer.
+            second = await product.submit("second")
+            assert second.entry_id is not None
+            assert second.generation_task_id != first.generation_task_id
+            await product.resume()
+            assert len(wire.calls) == calls + 1
             after = await product.submit_continue()
             await product.resume()
             assert row(product, after.submission_id)["reason"] == "nothing_to_answer"
-            assert len(wire.calls) == calls
+            assert len(wire.calls) == calls + 1
 
     asyncio.run(asyncio.wait_for(exercise(), 25))
 

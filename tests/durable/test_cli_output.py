@@ -87,6 +87,8 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         "rounds",
         "outcomes",
         "usage",
+        # DE19c run attribution; CLI output does not print it.
+        "runs",
     }
     assert {f.name for f in fields(DurableRunResult)} == {
         "task_id",

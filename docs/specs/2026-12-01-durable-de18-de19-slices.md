@@ -148,7 +148,7 @@ with an assistant tool call that the private DE19a path placed while idle can
 still reach the provider; and a run that ends by reset without a successor is
 shown as success by the CLI. DE19d takes over the last one.
 
-### DE19c — preserve run ownership across generations and retries
+### DE19c — preserve run ownership across generations and retries (implemented)
 
 After DE18b, extend its persisted generation-to-run links across operator retry. Store each
 retry generation's original run ID in the same commit as its audit. Validate the source,
@@ -170,6 +170,26 @@ successor/edge commit on each store. Repeat the nonce. Assert one successor, B a
 A's retry request, and the retry answer, usage and events attributed only to A. B retains
 its own run and result. Legacy single-root stores use only validated header/audit edges.
 Missing or conflicting evidence keeps S6's refusal.
+
+**DE19c delivery.** The audit commit stores the private run link
+`pipy.run.retry` (run ID, source, the run's committed placement boundary,
+retry chain); an active run is handed to the retry as Pi's `handOver` does.
+DE20 derives a linked retry's request through a run cut (`context.run_range`):
+entries up to the boundary plus the chain's own entries. A settled run keeps
+its receipts and records `attempts`. `authorize_retry` runs after later runs;
+the DE18b gate on sessions with tools is lifted. `retry_edges` validates every
+link against the run seed, source, chain and recomputed boundary; stores with
+older retries are linked to the initial run on open. `CompletedSnapshot.runs`
+lets the event projection attribute a retry to its run.
+`test_run_ownership.py` admits A, fails it, admits and answers B and retries
+A (tool-free and with a tool round): B is absent from every retry request, A's
+receipt stays, the retry's answer, usage and events belong to A, B keeps its
+run. A failed retry and a retry of it form one chain. Memory and SQLite cut
+either side of the retry commit and reopen twice, SQLite SIGKILL on either
+side of COMMIT keeps integrity, and the repeated nonce finds one successor. A
+tampered link refuses. Open: the event projection still refuses multi-input
+runs (boundary-placed entries, adjacent inputs); a postTools write followed
+only by a run end without another entry lies after the computed boundary.
 
 ### DE18d — admit in the caller's commit and continue (implemented)
 
@@ -231,8 +251,8 @@ kept items, and a cut on either side of the `nothing_to_answer` commit under
 Review follow-ups on the new base: a callback returning while its admission
 runs refuses the commit; an in-commit admission is busy while a `resume()`
 is active after its run settled; an input queues behind items a continue
-kept before any input (product and in-commit), which a tool session refuses
-(`already_admitted`, DE19d admits behind kept items only without tools); a keyed
+kept before any input (product and in-commit), also in a tool session
+since DE19c (before, it refused with `already_admitted`); a keyed
 `submit()` takes the product control before a `resume()` called after it.
 
 Coordinator decisions (2026-12-01): the public host-commit API (like Pi

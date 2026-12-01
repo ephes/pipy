@@ -8,6 +8,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- An operator retry of a durable run keeps that run (DE19c). It can be
+  authorized after later inputs ran, its request stops at the retried run's
+  committed boundary (later inputs never enter it), the retried inputs keep
+  their receipts and the retry's outcome is recorded as an attempt on the run.
+  Sessions with tools now admit their next input, after an answer, after a
+  failed run and behind items a failed run or a continue kept. The
+  completed snapshot lists each generation's run, and the event projection
+  attributes a retry's events to its run. Opening a store with older retries
+  links them to the initial run.
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error
   text), an interrupted request, the restart limit, an abort and a fault. A

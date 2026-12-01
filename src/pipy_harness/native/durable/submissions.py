@@ -28,6 +28,17 @@ RUN: DocFamily[object, Tree] = define_doc_family(
     "initial",
     checkpoint_when=lambda _value, _ops, _info: False,
 )
+# DE19c: a retry generation's run, keyed by the generation. Written in the
+# commit of the operator audit that creates the generation; never retired.
+RETRY_RUN: DocFamily[object, Tree] = define_doc_family(
+    "pipy.run.retry",
+    1,
+    "conversation",
+    lambda _: {},
+    "latest",
+    "initial",
+    checkpoint_when=lambda _value, _ops, _info: False,
+)
 # Pi ``pi.live.runFailure``: the newest run that ended without an answer.
 LIVE: Doc[Tree] = define_doc(
     "pipy.live",
@@ -347,12 +358,17 @@ def after_failed_run(value: object) -> AfterFailedRun:
 
 @dataclass(slots=True)
 class Failure:
-    """What a failed run's end reads before the commit's first table write."""
+    """What a failed run's end reads before the commit's first table write.
+
+    ``attempt`` is a retry generation (DE19c): its failure is recorded on the
+    run its link names and ends that run only while the retry controls it.
+    """
 
     conversation_id: int
     run: Any
     policy: AfterFailedRun | None
     boundary: Any = None
+    attempt: Attempt | None = None
 
 
 async def prepare_failure(
@@ -372,7 +388,10 @@ async def prepare_failure(
     from .inbox import prepare_boundary, queue_modes
 
     if not doc_stored(tx, RUN, cid, str(task_id)):
-        return None
+        attempt = await prepare_attempt(tx, cid, task_id)
+        if attempt is None:
+            return None
+        return Failure(cid, attempt.run, None, attempt=attempt)
     found = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
     if found["active"] is not True:
         return None
@@ -400,6 +419,16 @@ async def end_failed_run(
     from .inbox import apply_boundary, withdraw_queued_inputs
 
     cid = failure.conversation_id
+    if failure.attempt is not None:
+        await record_attempt(
+            tx,
+            cid,
+            failure.attempt,
+            reason=reason,
+            detail=detail,
+            settlement=settlement,
+        )
+        return
     await end_run(
         tx, cid, failure.run, reason=reason, detail=detail, settlement=settlement
     )
@@ -410,6 +439,101 @@ async def end_failed_run(
     placed = await apply_boundary(tx, failure.boundary, "final")
     if placed.users:
         await start_successor(tx, cid, placed.users, placed.first, keep_failure=True)
+
+
+async def retry_link(tx: AsyncTx, cid: int, task_id: int) -> Tree | None:
+    """The run link of retry generation ``task_id`` (DE19c), if it has one."""
+    if not doc_stored(tx, RETRY_RUN, cid, str(task_id)):
+        return None
+    link = await tx.doc(RETRY_RUN, conversation_id=cid, key=str(task_id), seed=None)
+    value = cast(Tree, link.snapshot().thaw())
+    if (
+        type(value.get("runId")) is not int
+        or type(value.get("boundary")) is not int
+        or type(value.get("chain")) is not list
+        or value["chain"][-1:] != [task_id]
+    ):
+        raise ValueError("Invalid retry run link")
+    return value
+
+
+@dataclass(slots=True)
+class Attempt:
+    """A retry generation's run, read before the commit's first table write."""
+
+    task_id: int
+    run: Any
+    controls: bool
+
+
+async def prepare_attempt(tx: AsyncTx, cid: int, task_id: int) -> Attempt | None:
+    """The run a linked retry generation works for (DE19c), or ``None``.
+
+    Reads (and, for a run the retry controls, validates the placed inputs)
+    before any table write, as every commit on the Session line must.
+    """
+    link = await retry_link(tx, cid, task_id)
+    if link is None:
+        return None
+    run = await tx.doc(RUN, conversation_id=cid, key=str(link["runId"]), seed=None)
+    if run["runId"] != link["runId"]:
+        raise ValueError("Incompatible retry run")
+    controls = run["active"] is True and run["taskId"] == task_id
+    if controls:
+        for sid in list(run["inputs"]):
+            record = await tx.submission(sid)
+            fields = {} if record is None else record.to_tree()
+            if (
+                fields.get("conversationId"),
+                fields.get("runId"),
+                fields.get("status"),
+            ) != (cid, run["runId"], "placed"):
+                raise ValueError("Invalid placed input")
+    return Attempt(task_id, run, controls)
+
+
+async def record_attempt(
+    tx: AsyncTx,
+    cid: int,
+    attempt: Attempt,
+    *,
+    answer: int | None = None,
+    reason: str | None = None,
+    detail: str | None = None,
+    settlement: Tree | None = None,
+) -> None:
+    """Record a retry generation's outcome as an attempt on its run (DE19c).
+
+    A run that already ended keeps its inputs' receipts: Pi settles each
+    input once. A run the retry controls (Pi ``handOver`` moved ``taskId``
+    to it while the run was active) ends here, as its own generation would
+    have ended it; the inbox is left for a later boundary.
+    """
+    run = attempt.run
+    value: Tree = {"taskId": attempt.task_id}
+    if answer is not None:
+        value.update({"status": "done", "answer": answer})
+    elif settlement is not None:
+        value.update(settlement)
+    else:
+        assert reason is not None
+        value.update({"status": "unanswered", "reason": reason})
+        if detail is not None:
+            value["detail"] = detail
+    if "attempts" in run:
+        run["attempts"].append(value)
+    else:
+        run["attempts"] = [value]
+    if attempt.controls:
+        await end_run(
+            tx,
+            cid,
+            run,
+            answer=answer,
+            reason=reason,
+            detail=detail,
+            settlement=settlement,
+        )
 
 
 def unanswered_reason(storage: Storage, cid: int, task_id: int) -> str | None:

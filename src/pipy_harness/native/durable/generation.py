@@ -84,7 +84,7 @@ from pipy_harness.status import HarnessStatus
 from .canonical_codec import decode_canonical, encode_canonical
 from .checkpoint_codec import CanonicalCheckpoint, decode_checkpoint, encode_checkpoint
 from .codec import OwnedJson
-from .context import ContextBounds, ContextError, derive_context
+from .context import ContextBounds, ContextError, RunCut, derive_context, run_range
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
 from .generation_backoff import (
@@ -244,6 +244,7 @@ def _history(
     entries: tuple[EntryRecord, ...],
     head: EntryRecord | None,
     rounds: dict[int, list[int]] | None = None,
+    cut: RunCut | None = None,
 ) -> tuple[tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...], int]:
     """The request history derived from the committed context (DE20c).
 
@@ -254,23 +255,29 @@ def _history(
     reject (an undecodable message, a malformed range, duplicate call IDs in
     one assistant message, a result whose tool differs from its call) fails
     here, before the provider. An empty history (a continue before any input)
-    is left to :func:`_answerable`.
+    is left to :func:`_answerable`. A retry generation's ``cut`` (DE19c)
+    limits the derivation to its run: the run's committed placement boundary
+    and the retry chain's own later entries.
     """
 
-    ascending = sorted(entries, key=lambda entry: entry.id)
-    if not ascending:
-        return (), (), 0
-    cutoff = ascending[-1].id
-    start = None if head is None else head.to_tree().get("head")
-    scanned = [
-        entry
-        for entry in ascending
-        if start is None or (type(start) is int and entry.id >= start)
-    ]
     try:
-        view = derive_context(ContextBounds(head, cutoff), scanned, rounds)
+        if cut is not None:
+            bounds, scanned = run_range(entries, cut)
+        else:
+            ascending = sorted(entries, key=lambda entry: entry.id)
+            if not ascending:
+                return (), (), 0
+            start = None if head is None else head.to_tree().get("head")
+            bounds = ContextBounds(head, ascending[-1].id)
+            scanned = tuple(
+                entry
+                for entry in ascending
+                if start is None or (type(start) is int and entry.id >= start)
+            )
+        view = derive_context(bounds, scanned, rounds)
     except ContextError:
         _fail()
+    cutoff = bounds.tail
     history: list[AgentMessage] = []
     anchors: list[ProviderSystemMessage] = []
     for message in view.messages:
@@ -280,6 +287,32 @@ def _history(
             history.append(cast(AgentMessage, message))
     _correlations(history)
     return tuple(history), tuple(anchors), cutoff
+
+
+async def _run_cut(
+    tx: TaskTx, current: Tree, entries: tuple[EntryRecord, ...]
+) -> RunCut | None:
+    """A linked retry generation's view of its run (DE19c), else ``None``.
+
+    The link names the run's committed placement boundary and the retry
+    chain; entries after the boundary count when a chain generation or one
+    of its tool tasks appended them.
+    """
+    from .submissions import retry_link
+
+    link = await retry_link(tx._tx, current["conversationId"], current["id"])
+    if link is None:
+        return None
+    chain = frozenset(link["chain"])
+    owners = set(chain)
+    for entry in entries:
+        by = entry.to_tree().get("byTaskId")
+        if entry.id <= link["boundary"] or type(by) is not int or by in owners:
+            continue
+        row = await tx._tx.task(by)
+        if row is not None and row.to_tree().get("owner") in chain:
+            owners.add(by)
+    return RunCut(link["boundary"], frozenset(owners))
 
 
 def _correlations(history: list[AgentMessage]) -> None:
@@ -396,14 +429,22 @@ async def _provider_session(tx: TaskTx, seed: AgentProviderRequestSnapshot) -> s
 
 
 async def _context(
-    tx: TaskTx, initial_seed: AgentProviderRequestSnapshot
+    tx: TaskTx,
+    initial_seed: AgentProviderRequestSnapshot,
+    current: Tree,
+    *,
+    product: bool,
 ) -> tuple[
     AgentProviderRequestSnapshot,
     tuple[AgentMessage, ...],
     tuple[ProviderSystemMessage, ...],
     int,
 ]:
-    """The request seed and the committed context it is sent with."""
+    """The request seed and the committed context it is sent with.
+
+    Only ``product`` stores have runs, hence retry links and a run cut
+    (DE19c).
+    """
     from .tool_history import ORDER_DOC, PREPARE_DOC, ordered_entries
 
     next_value = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
@@ -413,7 +454,8 @@ async def _context(
     ordered_entries(entries, order)  # refuses a malformed round index
     rounds = {int(key): ids for key, ids in order["rounds"].items()}
     head = await tx._tx.latest_head_marker(tx._conversation_id)
-    history, anchors, cutoff = _history(entries, head, rounds)
+    cut = await _run_cut(tx, current, entries) if product else None
+    history, anchors, cutoff = _history(entries, head, rounds, cut)
     return seed, history, anchors, cutoff
 
 
@@ -846,7 +888,9 @@ class _Generation:
 
         async def capture(tx: TaskTx, current: Tree) -> Tree | None:
             _current(current, frame)
-            seed, history, anchors, cutoff = await _context(tx, initial_seed)
+            seed, history, anchors, cutoff = await _context(
+                tx, initial_seed, current, product=self.catalog is not None
+            )
             if not _answerable(history):
                 # As for a continue after an answer or in an empty context.
                 return await self._nothing_to_answer(tx, current)
@@ -1274,6 +1318,12 @@ class _Generation:
             )
             ordinary_answer = succeeded and not assistant.tool_calls
             identified = ordinary_answer and await self._run_of(tx, current)
+            # A linked retry's run, read before the first table write (DE19c).
+            retried = (
+                await _retry_attempt(tx, current)
+                if ordinary_answer and self.catalog is not None
+                else None
+            )
             # A failed response ends the run (Pi failModelError).
             ending = None if succeeded else await self._failure(tx, current)
             entry = (
@@ -1283,6 +1333,12 @@ class _Generation:
                 if identified
                 else await tx.append_entry(draft)
             )
+            if retried is not None:
+                from .submissions import record_attempt
+
+                await record_attempt(
+                    tx._tx, current["conversationId"], retried, answer=entry.id
+                )
             _record_usage(ledger, frame.identity["request"], entry.id, assistant)
             if (
                 outcome.result is not None
@@ -1365,6 +1421,13 @@ class _Generation:
             return {"status": "running", "checkpoint": prepared}
 
         await runtime.commit(closed)
+
+
+async def _retry_attempt(tx: TaskTx, current: Tree) -> Any:
+    """The run a linked retry generation answers for (DE19c), if any."""
+    from .submissions import prepare_attempt
+
+    return await prepare_attempt(tx._tx, current["conversationId"], current["id"])
 
 
 async def _post_tools(

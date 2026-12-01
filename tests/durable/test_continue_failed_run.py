@@ -258,9 +258,9 @@ def test_input_queues_behind_items_kept_before_any_input(tmp_path, stores, in_co
 
 
 @pytest.mark.parametrize("in_commit", [False, True])
-def test_tool_session_refuses_an_input_behind_kept_items(tmp_path, in_commit):
-    """DE19d admits behind kept items only without tools; a kept follow-up
-    already holds the one input a tool session retains (DE19c)."""
+def test_tool_session_queues_an_input_behind_kept_items(tmp_path, in_commit):
+    """Since DE19c a tool session admits behind kept items as DE19d does
+    without tools: the kept follow-up goes first, each in its own run."""
     from test_product_session import tools
     from tool_support import CountedWire
 
@@ -280,19 +280,26 @@ def test_tool_session_refuses_an_input_behind_kept_items(tmp_path, in_commit):
             # Idle: the continue ended and the follow-up stays kept.
             assert not any(run["active"] for run in before["runs"].values())
             assert before["submissions"][f1]["status"] == "queued"
-            with pytest.raises(api.DurableProductError, match="already_admitted"):
-                if in_commit:
-                    await p._session.acommit(
-                        lambda tx: p._submit_in_commit(tx, "input")
-                    )
-                else:
-                    await p.submit("input")
-            assert await state(p) == before
+            if in_commit:
+                nxt = await p._session.acommit(
+                    lambda tx: p._submit_in_commit(tx, "input")
+                )
+            else:
+                nxt = await p.submit("input")
+            assert (nxt.entry_id, nxt.generation_task_id) == (None, None)
+            seen = await state(p)
+            assert seen["submissions"][f1]["status"] == "placed"
+            assert seen["submissions"][nxt.submission_id]["status"] == "queued"
+            result = await p.resume()
+            assert result.inspection.outcome == "completed"
+            seen = await state(p)
+            assert seen["submissions"][f1]["status"] == "done"
+            assert seen["submissions"][nxt.submission_id]["status"] == "done"
+            f1_run = seen["submissions"][f1]["runId"]
+            assert seen["submissions"][nxt.submission_id]["runId"] != f1_run
         async with await api.open_durable_product_session(
             path, workspace=tmp_path, tools=tools(tmp_path)
         ) as reopened:
-            with pytest.raises(api.DurableProductError, match="already_admitted"):
-                await reopened.submit("input")
-            assert await state(reopened) == before
+            assert await state(reopened) == seen
 
     asyncio.run(asyncio.wait_for(exercise(), 30))

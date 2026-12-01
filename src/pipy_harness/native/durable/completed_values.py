@@ -22,8 +22,16 @@ from .codec import OwnedJson
 from .documents import Token, check_scope, resolve
 from .generation import ROUND_DOC, USAGE_DOC
 from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
-from .records import ConversationId, DocumentId, EntryId, EntryRecord, safe_integer
-from .storage import EntryQuery, Storage, TaskQuery
+from .records import (
+    ConversationId,
+    DocumentId,
+    EntryId,
+    EntryRecord,
+    SubmissionId,
+    safe_integer,
+)
+from .storage import DocumentQuery, EntryQuery, Storage, TaskQuery
+from .submissions import RETRY_RUN, RUN
 from .tool_graph import (
     _round_calls,
     child_result_id,
@@ -74,6 +82,15 @@ class TerminalOutcome:
     outcome: OwnedJson
 
 
+@dataclass(frozen=True, slots=True)
+class RunLink:
+    """A product generation's run (DE19c) and the entry of the run's input."""
+
+    task_id: int
+    run_id: int
+    input_entry_id: int
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class CompletedSnapshot:
     conversation_id: int
@@ -83,6 +100,7 @@ class CompletedSnapshot:
     rounds: tuple[ClosedRound, ...]
     outcomes: tuple[TerminalOutcome, ...]
     usage: OwnedJson | None
+    runs: tuple[RunLink, ...] = ()
 
 
 def document(
@@ -365,6 +383,64 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
     )
 
 
+def _documents(storage: Storage, cid: int, kind: str) -> list[object]:
+    values = []
+    cursor = None
+    while True:
+        page = storage.scan_documents(
+            DocumentQuery(
+                {
+                    "scope": {"kind": "conversation", "conversationId": cid},
+                    "at": "current",
+                    "kind": kind,
+                }
+            ),
+            128,
+            cursor,
+        )
+        for record in page.items:
+            found = storage.document(DocumentId(record.id))
+            if found is None:
+                refuse()
+            assert found is not None
+            values.append(found.to_tree()["value"])
+        cursor = page.next
+        if cursor is None:
+            return values
+
+
+def _runs(storage: Storage, cid: int) -> tuple[RunLink, ...]:
+    """Every product generation's run (DE19c): run documents name their own
+    generation, retry links the run of the generation they retry. A run
+    whose first input is not on record stays unattributed."""
+    inputs: dict[int, int] = {}
+    links = []
+    for run in _documents(storage, cid, RUN.kind):
+        if type(run) is not dict or type(run.get("inputs")) is not list:
+            refuse()
+        assert type(run) is dict
+        first = storage.submission(SubmissionId(safe_integer(run["inputs"][0])))
+        fields = {} if first is None else first.to_tree()
+        entry = fields.get("entry")
+        if fields.get("conversationId") != cid or type(entry) is not int:
+            # Unattributed: the projection then keeps its pre-DE19c rules.
+            continue
+        inputs[safe_integer(run["runId"])] = entry
+        links.append(RunLink(run["runId"], run["runId"], entry))
+    for link in _documents(storage, cid, RETRY_RUN.kind):
+        if type(link) is not dict or type(link.get("chain")) is not list:
+            refuse()
+        assert type(link) is dict
+        run_id = link.get("runId")
+        if not link["chain"]:
+            refuse()
+        if run_id not in inputs:
+            continue
+        task = safe_integer(link["chain"][-1])
+        links.append(RunLink(task, cast(int, run_id), inputs[cast(int, run_id)]))
+    return tuple(sorted(links, key=lambda link: link.task_id))
+
+
 def capture(storage: Storage, cid: int) -> CompletedSnapshot:
     """No initialization, migrations, pricing, credentials or effects on this path."""
     try:
@@ -400,6 +476,7 @@ def capture(storage: Storage, cid: int) -> CompletedSnapshot:
                 if row["state"]["status"] == "terminal"
             ),
             None if usage is None else OwnedJson(usage),
+            _runs(storage, cid),
         )
     except (ValueError, TypeError, KeyError, IndexError, RecursionError):
         refuse()

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
@@ -164,12 +165,18 @@ def _winner_binding(
         raise ResolutionError("conflict")
 
 
+# DE19c: called in the audit commit with the new generation's ID, so the
+# product can store the retry's run link with the edge.
+RetryLink = Callable[[SyncTx, int], None]
+
+
 def resolve(
     scheduler: TaskScheduler,
     target: ResolutionTarget,
     *,
     nonce: str,
     new_request: AgentProviderRequestSnapshot | None = None,
+    link: RetryLink | None = None,
 ) -> ResolutionResult:
     proposal = _inputs(scheduler, target, nonce, new_request)
     _metadata(scheduler)
@@ -209,6 +216,8 @@ def resolve(
                 ownership={"kind": "conversation"},
                 conversation_id=cid,
             )
+            if link is not None:
+                link(tx, new_id)
         audit.update(
             {
                 "version": 1,
@@ -265,6 +274,7 @@ async def aresolve(
     *,
     nonce: str,
     new_request: AgentProviderRequestSnapshot | None = None,
+    link: RetryLink | None = None,
 ) -> ResolutionResult:
     scheduler._session._refuse_reentry("aresolve")
     # Own caller input on this loop, before the first suspension.
@@ -282,6 +292,7 @@ async def aresolve(
             target,
             nonce=nonce,
             new_request=cast(AgentProviderRequestSnapshot | None, detached),
+            link=link,
         )
     )
     return cast(ResolutionResult, await asyncio.shield(work.work))

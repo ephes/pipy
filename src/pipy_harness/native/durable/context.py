@@ -83,6 +83,46 @@ class ContextBounds:
 
 
 @dataclass(frozen=True, slots=True)
+class RunCut:
+    """Native DE19c: the part of the transcript a retry generation's run owns.
+
+    ``boundary`` is the run's committed placement boundary, the newest entry
+    of the run when its retry was authorized. Later entries count only when
+    one of ``owners`` (the retry chain's generations and their tool tasks)
+    appended them, so a run started after the retried one never enters the
+    retry's context. Pi has no operator retry, hence no such cut.
+    """
+
+    boundary: int
+    owners: frozenset[int]
+
+    def admits(self, entry: EntryRecord) -> bool:
+        return entry.id <= self.boundary or _tree(entry).get("byTaskId") in self.owners
+
+
+def run_range(
+    entries: Iterable[EntryRecord], cut: RunCut
+) -> tuple[ContextBounds, tuple[EntryRecord, ...]]:
+    """The bounds and range of a retry generation's context (DE19c).
+
+    Of the entries ``cut`` admits, the newest is the tail and the newest head
+    marker fixes the range, exactly as :func:`read_context` chooses them over
+    a conversation's visible entries; markers the cut leaves out do not
+    apply.
+    """
+
+    admitted = sorted((e for e in entries if cut.admits(e)), key=lambda e: e.id)
+    if not admitted:
+        raise ContextError("Context range is empty")
+    head = next((e for e in reversed(admitted) if "head" in _tree(e)), None)
+    start = None if head is None else _tree(head).get("head")
+    if head is not None and type(start) is not int:
+        raise ContextError("Head marker is malformed")
+    scanned = tuple(e for e in admitted if start is None or e.id >= start)
+    return ContextBounds(head, admitted[-1].id), scanned
+
+
+@dataclass(frozen=True, slots=True)
 class ContextView:
     """Pi ``ContextView``: active entries, their contributions and messages.
 

@@ -18,12 +18,12 @@ from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
 from .inspection_read import conversations, entries, peek_document, tasks
 from .product_values import DurableProductError, DurableRunSelection
 from .provider_checkpoint import FAMILIES
-from .records import SubmissionId, safe_integer
+from .records import SubmissionId, TaskId, safe_integer
 from .recovery_catalog import HEADER
 from .resolution import AUDIT, _winner_binding
 from .session_core import SyncTx
 from .storage import DocumentQuery, Storage, SubmissionQuery
-from .submissions import LIVE, RUN, end_unanswered, start_run
+from .submissions import LIVE, RETRY_RUN, RUN, end_unanswered, start_run
 from .tool_values import _model_declaration
 
 Tree = dict[str, Any]
@@ -215,13 +215,222 @@ def run_membership(storage: Storage, cid: int, generation: int) -> Tree:
     if (
         type(run) is not dict
         or run.get("runId") != generation
-        or run.get("taskId") != generation
+        or not _controller(storage, cid, generation, run.get("taskId"))
         or type(run.get("active")) is not bool
         or type(run.get("inputs")) is not list
         or not run["inputs"]
     ):
         raise DurableProductError("incompatible")
     return run
+
+
+def _controller(storage: Storage, cid: int, run_id: int, task_id: object) -> bool:
+    """The run's own generation, or a retry Pi ``handOver`` gave it to."""
+    if task_id == run_id:
+        return True
+    if type(task_id) is not int:
+        return False
+    link = peek_document(storage, RETRY_RUN, cid, key=str(task_id))
+    return link is not None and link["value"].get("runId") == run_id
+
+
+def generation_run(storage: Storage, value: Tree, task_id: int) -> int | None:
+    """The run a product generation works for (DE19c), if it has one.
+
+    A run's own generation names it; a retry generation's link names the
+    run of the generation it retries. Stores from before DE18b have no runs.
+    """
+    cid = value["conversation"]
+    if peek_document(storage, RUN, cid, key=str(task_id)) is not None:
+        run_membership(storage, cid, task_id)
+        return task_id
+    link = peek_document(storage, RETRY_RUN, cid, key=str(task_id))
+    if link is None:
+        return None
+    run_id = link["value"].get("runId")
+    if type(run_id) is not int:
+        raise DurableProductError("incompatible")
+    run_membership(storage, cid, run_id)
+    return run_id
+
+
+def run_seed(
+    storage: Storage, value: Tree, run_id: int
+) -> AgentProviderRequestSnapshot:
+    """The validated request a run's generation started from."""
+    if run_id == value["initial_generation"]:
+        return bound_seed(storage, value)
+    run = run_membership(storage, value["conversation"], run_id)
+    first = storage.submission(SubmissionId(safe_integer(run["inputs"][0])))
+    fields = {} if first is None else first.to_tree()
+    if (fields.get("runId"), fields.get("conversationId")) != (
+        run_id,
+        value["conversation"],
+    ) or "entry" not in fields:
+        raise DurableProductError("incompatible")
+    _opener(storage, value["conversation"], run, safe_integer(fields["entry"]))
+    return bound_seed(
+        storage,
+        {**value, "initial_generation": run_id, "initial_entry": fields["entry"]},
+        boundary=True,
+    )
+
+
+def run_boundary(storage: Storage, cid: int, run_id: int) -> int:
+    """A run's committed placement boundary: its newest entry (DE19c).
+
+    That is the newest of its placed inputs' entries and the entries its
+    generation and that generation's tool tasks appended, leaving out what
+    the generation placed for anyone else (writes and later runs' inputs at
+    its final boundary, a queued reset after tools). Retry generations'
+    entries are not part of the boundary; their chain owns them.
+    """
+    run = run_membership(storage, cid, run_id)
+    inputs = set(run["inputs"])
+    own: set[int] = set()
+    foreign: set[int] = set()
+    cursor = None
+    while True:
+        page = storage.scan_submissions(
+            SubmissionQuery({"conversationId": cid}), 128, cursor
+        )
+        for record in page.items:
+            fields = record.to_tree()
+            if "entry" in fields:
+                (own if record.id in inputs else foreign).add(
+                    safe_integer(fields["entry"])
+                )
+        cursor = page.next
+        if cursor is None:
+            break
+    owners = {run_id} | {
+        row["id"] for row in tasks(storage, cid) if row.get("owner") == run_id
+    }
+    candidates = {safe_integer(run["first"]), *own}
+    for eid, entry in entries(storage, cid).items():
+        if eid not in foreign and entry.to_tree().get("byTaskId") in owners:
+            candidates.add(eid)
+    return max(candidates)
+
+
+def retry_link(storage: Storage, value: Tree, source: int, new_id: int) -> Tree | None:
+    """The run link a generation retry of ``source`` stores (DE19c)."""
+    cid = value["conversation"]
+    run_id = generation_run(storage, value, source)
+    if run_id is None:
+        return None
+    saved = peek_document(storage, RETRY_RUN, cid, key=str(source))
+    if saved is not None:
+        base = cast(Tree, saved["value"])
+        return {
+            "runId": run_id,
+            "source": source,
+            "boundary": base["boundary"],
+            "chain": [*base["chain"], new_id],
+        }
+    if source != run_id:
+        raise DurableProductError("incompatible")
+    return {
+        "runId": run_id,
+        "source": source,
+        "boundary": run_boundary(storage, cid, run_id),
+        "chain": [new_id],
+    }
+
+
+def link_retry(
+    tx: SyncTx, storage: Storage, value: Tree, source: int, new_id: int
+) -> None:
+    """Store the retry's run link in its audit commit; hand over an active run.
+
+    Pi ``handOver`` moves an active run's control to the successor, which
+    then settles its inputs. A run that already ended keeps its receipts.
+    """
+    link = retry_link(storage, value, source, new_id)
+    if link is None:
+        return
+    cid = value["conversation"]
+    draft = tx.doc(RETRY_RUN, conversation_id=cid, key=str(new_id), seed=None)
+    if draft:
+        raise DurableProductError("incompatible")
+    draft.update(link)
+    run = tx.doc(RUN, conversation_id=cid, key=str(link["runId"]), seed=None)
+    if run["active"] is True:
+        if run["taskId"] != source:
+            raise DurableProductError("incompatible")
+        run["taskId"] = new_id
+
+
+def link_legacy_retries(tx: SyncTx, storage: Storage, value: Tree) -> None:
+    """Link the generation retries a store kept from before DE19c.
+
+    Such retries could only follow the initial run while it was the latest
+    one, so their validated audit edges name that run. An active run is
+    handed to the newest live retry, or ended from the newest retry's
+    outcome when every retry ended.
+    """
+    if "latest_generation" not in value or value["initial_generation"] is None:
+        return
+    cid = value["conversation"]
+    initial = value["initial_generation"]
+    edges = retry_edges(storage, value)
+    pending = sorted(
+        new_id
+        for new_id in edges
+        if peek_document(storage, RETRY_RUN, cid, key=str(new_id)) is None
+    )
+    if not pending:
+        return
+    if value["latest_generation"] != initial:
+        raise DurableProductError("incompatible")
+    links: dict[int, Tree] = {}
+    boundary = run_boundary(storage, cid, initial)
+    for new_id in pending:
+        source = edges[new_id][0]
+        chain = [new_id] if source == initial else [*links[source]["chain"], new_id]
+        links[new_id] = {
+            "runId": initial,
+            "source": source,
+            "boundary": boundary,
+            "chain": chain,
+        }
+        tx.doc(RETRY_RUN, conversation_id=cid, key=str(new_id), seed=None).update(
+            links[new_id]
+        )
+    run = tx.doc(RUN, conversation_id=cid, key=str(initial), seed=None)
+    if run["active"] is not True:
+        return
+    leaf = pending[-1]
+    run["taskId"] = leaf
+    row = storage.task(TaskId(leaf))
+    state = None if row is None else cast(Tree, row.to_tree())["state"]
+    if state is None or state["status"] != "terminal":
+        return
+    outcome = state["outcome"]
+    answer = outcome.get("result", {}).get("entryId")
+    attempt: Tree = {"taskId": leaf}
+    if outcome["status"] == "completed" and type(answer) is int:
+        attempt.update({"status": "done", "answer": answer})
+        for sid in list(run["inputs"]):
+            tx.settle_submission(sid, {"status": "done", "answer": answer})
+        run["active"] = False
+    else:
+        ending = _stranded_ending(storage, cid, outcome)
+        if ending is None:
+            return
+        reason, detail, settlement = ending
+        attempt.update(
+            settlement
+            or {
+                "status": "unanswered",
+                "reason": reason,
+                **({} if detail is None else {"detail": detail}),
+            }
+        )
+        end_unanswered(
+            tx, run, tx.doc(LIVE, conversation_id=cid), reason, detail, settlement
+        )
+    run["attempts"] = [attempt]
 
 
 def settle_stranded_run(tx: SyncTx, storage: Storage, value: Tree) -> None:
@@ -490,14 +699,24 @@ def _first_is_input(storage: Storage, run: Tree) -> bool:
 
 
 def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:
-    """Validate every generation winner, including progressed descendant rows."""
+    """Validate every generation winner, including progressed descendant rows.
 
-    if value["initial_generation"] is None:
-        # Before the first input only continue runs exist; DE11 retries none.
-        return {}
-    expected = encode_canonical(bound_seed(storage, value))
+    Since DE19c each generation retry carries a run link: the retried
+    request is that run's seed, the chain leads back to the run's own
+    generation, and the link repeats the source's boundary and chain. An edge
+    without a link is from before DE19c and belongs to the initial run.
+    Missing or conflicting evidence refuses.
+    """
     cid = value["conversation"]
+    seeds: dict[int, object] = {}
+
+    def expected(run_id: int) -> object:
+        if run_id not in seeds:
+            seeds[run_id] = encode_canonical(run_seed(storage, value, run_id))
+        return seeds[run_id]
+
     result: dict[int, tuple[int, Tree]] = {}
+    links: dict[int, Tree | None] = {}
     sources: set[int] = set()
     cursor = None
     while True:
@@ -513,7 +732,7 @@ def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:
             cursor,
         )
         for record in page.items:
-            source, audit = _audit(storage, record.id, cid, value, expected)
+            source, audit = _audit(storage, record.id, cid, value, expected, links)
             if audit["proposal"]["new_request"] is None:
                 continue
             new_id = audit["new_task_id"]
@@ -524,19 +743,72 @@ def retry_edges(storage: Storage, value: Tree) -> dict[int, tuple[int, Tree]]:
         cursor = page.next
         if cursor is None:
             break
-    root = value["initial_generation"]
-    for child in result:
+    _check_links(storage, value, result, links)
+    return result
+
+
+def _check_links(
+    storage: Storage,
+    value: Tree,
+    result: dict[int, tuple[int, Tree]],
+    links: dict[int, Tree | None],
+) -> None:
+    """Each edge's link repeats its source's run, boundary and chain."""
+    boundaries: dict[int, int] = {}
+    for child, (origin, _) in result.items():
+        link = links[child]
+        root = value["initial_generation"] if link is None else link["runId"]
+        if origin in result:
+            before = links[origin]
+            if (before is None) != (link is None) or (
+                link is not None
+                and before is not None
+                and (
+                    link["runId"] != before["runId"]
+                    or link["boundary"] != before["boundary"]
+                    or link["chain"] != [*before["chain"], child]
+                )
+            ):
+                raise DurableProductError("incompatible")
+        elif origin != root:
+            raise DurableProductError("incompatible")
+        elif link is not None:
+            if root not in boundaries:
+                boundaries[root] = run_boundary(storage, value["conversation"], root)
+            if link["chain"] != [child] or link["boundary"] != boundaries[root]:
+                raise DurableProductError("incompatible")
         seen: set[int] = set()
         while child != root:
             if child in seen or child not in result:
                 raise DurableProductError("incompatible")
             seen.add(child)
             child = result[child][0]
-    return result
+
+
+def _link(storage: Storage, cid: int, source: int, new_id: int) -> Tree | None:
+    saved = peek_document(storage, RETRY_RUN, cid, key=str(new_id))
+    if saved is None:
+        return None
+    link = saved["value"]
+    if (
+        type(link) is not dict
+        or set(link) != {"runId", "source", "boundary", "chain"}
+        or link["source"] != source
+        or type(link["runId"]) is not int
+        or type(link["boundary"]) is not int
+        or type(link["chain"]) is not list
+    ):
+        raise DurableProductError("incompatible")
+    return cast(Tree, link)
 
 
 def _audit(
-    storage: Storage, record_id: int, cid: int, value: Tree, expected: object
+    storage: Storage,
+    record_id: int,
+    cid: int,
+    value: Tree,
+    expected: Any,
+    links: dict[int, Tree | None],
 ) -> tuple[Tree, Tree]:
     from .records import DocumentId, TaskId, TaskRecord
 
@@ -561,9 +833,16 @@ def _audit(
         source, cast(Tree, old.to_tree()), cast(Tree, new.to_tree()), cid, proposal
     )
     if proposal["new_request"] is not None:
-        validate_generation(source, value, expected)
-        validate_generation(cast(Tree, new.to_tree()), value, expected)
-        if OwnedJson(proposal["new_request"]) != OwnedJson(expected):
+        link = _link(storage, cid, source["id"], audit["new_task_id"])
+        links[audit["new_task_id"]] = link
+        if link is None and value["initial_generation"] is None:
+            # An unlinked edge names the initial run; before any input only
+            # continue runs exist, and DE11 retries none of them.
+            raise DurableProductError("incompatible")
+        seed = expected(value["initial_generation"] if link is None else link["runId"])
+        validate_generation(source, value, seed)
+        validate_generation(cast(Tree, new.to_tree()), value, seed)
+        if OwnedJson(proposal["new_request"]) != OwnedJson(seed):
             raise DurableProductError("incompatible")
     return source, cast(Tree, audit)
 
@@ -578,11 +857,13 @@ def select_run(
         raise DurableProductError("no_input")
     edges = retry_edges(storage, value)
     if selection is None:
-        if edges:
-            raise DurableProductError("selection_required")
         task_id = safe_integer(
             value.get("latest_generation", value["initial_generation"])
         )
+        # A retry needs its explicit selection; a run admitted after every
+        # retry is the latest one (DE19c).
+        if any(new_id > task_id for new_id in edges):
+            raise DurableProductError("selection_required")
     else:
         if type(selection) is not DurableRunSelection or selection.task_id not in edges:
             raise DurableProductError("incompatible")

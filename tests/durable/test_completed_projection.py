@@ -52,6 +52,8 @@ def assert_public_completion(snapshot, stored):
         "rounds",
         "outcomes",
         "usage",
+        # DE19c run attribution; CLI output does not print it.
+        "runs",
     }
     for message in snapshot.messages:
         assert {field.name for field in fields(message)} == {

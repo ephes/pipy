@@ -293,7 +293,16 @@ user message a generation placed (a steer or boundary input, `by_task_id`
 set), two adjacent user messages (one run holding several inputs), and a
 generation that completed with a tool-calling assistant (a run a queued reset
 ended unanswered). DE19c's run records must replace these refusals before
-multi-input product wiring (DE42/DE43). The run's usage is the loop's: the raw provider samples of the
+multi-input product wiring (DE42/DE43). Since DE19c the snapshot carries
+`runs`, every product generation's `RunLink(task_id, run_id,
+input_entry_id)`. When every generation in it has a link, a failed earlier
+generation no longer refuses later runs, and an operator retry projects as an
+attempt of its run: `attempt:<task id>` emits `AgentRunStarted` and
+`TurnStarted(0)` before the retry's first assistant (the retried input is not
+emitted again), the retry's messages, tool results and usage form that run's
+result, and `outcome:<task id>` ends it. A retry that ended without an
+assistant projects its failed attempt before the next input. The multi-input
+refusals above remain. The run's usage is the loop's: the raw provider samples of the
 committed provider outcomes, and the cost each assistant was priced at. An
 operator retry's new generation in a run whose generation ended, with or
 without an assistant and whichever of the two committed one, is refused with

@@ -8,7 +8,7 @@ It reads only committed snapshots, never scheduler state, and runs no effect.
 
 Every event belongs to one committed fact with a stable key in its
 conversation (``entry:<id>``, ``round:<assistant entry id>``,
-``outcome:<task id>``). A fact's events are emitted together, once: the
+``outcome:<task id>``, ``attempt:<task id>``). A fact's events are emitted together, once: the
 projection skips facts whose key it has delivered, so a redelivered or
 reconnected snapshot emits nothing again. The keys are the caller's cursor;
 a caller that persists them after each delivered fact and passes them back on
@@ -20,8 +20,14 @@ Order: new facts are emitted in the snapshot's committed order, which is
 commit order except within a tool round, where the projection follows the
 committed round order (the loop's call order) and holds results behind an
 unfinished earlier call. No product wiring yet: the run route is DE42/DE43,
-streaming partials DE26, and queued-input, retry and provider-failure events
-wait for DE18/DE19's run records.
+streaming partials DE26, and queued-input and provider-failure events wait
+for DE18/DE19's run records.
+
+An operator retry (DE19c) is an attempt of the run it retries: the
+snapshot's run links name that run, so its generation's facts project as a
+new loop run over the retried run's input (``attempt:<task id>`` starts it;
+the input's own message is not emitted again), whatever later runs came
+between.
 """
 
 from __future__ import annotations
@@ -102,6 +108,8 @@ class _Run:
     samples: list[CompletedMessage] | None = None
     cancelled: AgentCancellationReason | None = None
     input_id: int = 0
+    # An operator retry's generation (DE19c): the run is its attempt.
+    attempt: int | None = None
 
 
 class CommittedEventProjection:
@@ -207,6 +215,13 @@ class _Facts:
             if m.provider_outcome is not None and m.by_task_id is not None
         }
         self.values = {m.entry_id: m.decode() for m in snapshot.messages}
+        links = {link.task_id: link for link in snapshot.runs}
+        # Retry generations and the input entry of the run each retries.
+        self.retries = {
+            task_id: link.input_entry_id
+            for task_id, link in links.items()
+            if link.task_id != link.run_id
+        }
         inputs = [
             m.entry_id
             for m in snapshot.messages
@@ -219,16 +234,24 @@ class _Facts:
         # later input, and the snapshot does not say what a generation
         # retries, so no generation is attributed to a run after such an
         # earlier generation: it is refused until DE18/DE19's run records.
+        # With every generation's run on record (DE19c) a retry is known.
+        known = all(task_id in links for task_id in self.outcomes)
         self.retryable = [
             task_id
             for task_id, outcome in self.outcomes.items()
-            if _status(outcome) in _RETRYABLE
+            if _status(outcome) in _RETRYABLE and not known
         ]
         # Generations that ended before committing an assistant (for example
         # at the restart limit in their prepare phase), by run.
         self.unclaimed: dict[int, list[int]] = {}
+        # Retry generations that ended before committing an assistant.
+        self.unclaimed_attempts = [
+            task_id
+            for task_id in sorted(self.outcomes)
+            if task_id in self.retries and task_id not in claimed
+        ]
         for task_id in sorted(self.outcomes):
-            if task_id in claimed:
+            if task_id in claimed or task_id in self.retries:
                 continue
             owner = max((i for i in inputs if i < task_id), default=None)
             if owner is None:
@@ -257,12 +280,56 @@ class _Facts:
             raise ValueError("an earlier run's generation is not projected")
         self.attributable(run.input_id)
 
+    def start_attempt(self, task_id: int, seq: int) -> _Run:
+        """A retry's loop run over the retried run's input (DE19c)."""
+        if self.run is not None:
+            self.settle(self.run)
+            self.run = None
+        self.flush_attempts(task_id)
+        user = self.values.get(self.retries[task_id])
+        if type(user) is not AgentUserMessage:
+            raise ValueError("a retry's run input is not projected")
+        run = _Run(
+            user, [user], turn=0, input_id=self.retries[task_id], attempt=task_id
+        )
+        events = (AgentRunStarted(), TurnStarted(0))
+        self.facts.append((f"attempt:{task_id}", seq, events))
+        return run
+
+    def flush_attempts(self, before: int | None = None) -> None:
+        """Retries that ended without an assistant, created before ``before``."""
+        while self.unclaimed_attempts and (
+            before is None or self.unclaimed_attempts[0] < before
+        ):
+            task_id = self.unclaimed_attempts.pop(0)
+            run = self.start_attempt(task_id, self.derived)
+            run.task_id = task_id
+            empty = AgentAssistantMessage(ProductContent(""))
+            outcome = self.outcomes.pop(task_id)
+            events = (TurnCompleted(0, AgentTurnOutcome.FAILED, empty),)
+            end = _run_end(run, outcome)
+            self.facts.append((f"outcome:{task_id}", self.derived, events + end))
+
+    def enter_attempt(self, message: CompletedMessage, value: object) -> None:
+        """A retry generation's first assistant starts its attempt."""
+        task_id = message.by_task_id
+        if (
+            type(value) is AgentAssistantMessage
+            and task_id in self.retries
+            and (self.run is None or self.run.attempt != task_id)
+        ):
+            assert task_id is not None
+            self.run = self.start_attempt(task_id, message.commit_seq)
+
     def add(self, message: CompletedMessage) -> None:
         value = self.values[message.entry_id]
         key = f"entry:{message.entry_id}"
+        self.enter_attempt(message, value)
         if type(value) is AgentUserMessage:
             if self.run is not None:
                 self.settle(self.run)
+                self.run = None
+            self.flush_attempts(message.entry_id)
             self.run = _Run(value, [value], turn=0, input_id=message.entry_id)
             events: tuple[AgentEvent, ...] = (
                 AgentRunStarted(),
@@ -277,7 +344,7 @@ class _Facts:
             raise ValueError("committed facts start with an input")
         if type(value) is AgentAssistantMessage and (
             (run.task_id is not None and message.by_task_id != run.task_id)
-            or self.unclaimed.get(run.input_id)
+            or (run.attempt is None and self.unclaimed.get(run.input_id))
         ):
             # An operator retry's new generation continues a run whose
             # generation ended (with or without an assistant, before or after
@@ -320,7 +387,7 @@ class _Facts:
 
     def settle(self, run: _Run) -> None:
         events: tuple[AgentEvent, ...] = ()
-        ended = self.unclaimed.pop(run.input_id, [])
+        ended = [] if run.attempt is not None else self.unclaimed.pop(run.input_id, [])
         if len(ended) > 1 or (ended and run.task_id is not None):
             raise ValueError("a second generation in one run is not projected")
         if ended:
@@ -345,6 +412,8 @@ class _Facts:
     def finish(self) -> list[Fact]:
         if self.run is not None:
             self.settle(self.run)
+            self.run = None
+        self.flush_attempts()
         return self.facts
 
 

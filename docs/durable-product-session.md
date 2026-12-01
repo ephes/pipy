@@ -25,7 +25,7 @@ result and final quiescence. All-store live preflight refuses work outside the
 selected real root/owned graph. A retry is a new explicit authorization, stays
 disabled until resume, and cannot mint a second successor from a source.
 Same-nonce winner recovery has priority. Generation retry derives the exact
-bound initial seed and validates every audit edge; it accepts no request
+bound seed of the retried run and validates every audit edge and run link; it accepts no request
 override or second user input. Actual preparation reads full committed ordered
 history. There is no latest-row choice or second active-pointer commit.
 
@@ -82,12 +82,10 @@ An admitted input has a numeric `submission_id`. An optional conversation-scoped
 type and payload. Repeating the key returns the saved ID before the busy check,
 even after reopen. A different type conflicts. Concurrent callers sharing an
 admission can cancel their own waits independently. A fresh input can start a
-run after the previous ordinary answer in a tool-free session. Sessions with tools
-retain their first run and its existing recovery controls through DE19c. Busy
-product input is still refused; the private inbox below queues it.
-Explicit resume selects the last admitted run. Operator retries across multiple
-inputs await DE19c. A DE11 successor can already execute with its retry selector.
-Its answer does not yet settle the original placed input.
+run once the previous run has ended, with or without tools. Busy product input
+is still refused; the private inbox below queues it. Explicit resume without a
+selection selects the last admitted run; a retry needs its explicit selection
+(see the DE19c section below).
 
 The first generation names the run. Its conversation document retains the first
 entry, current generation and ordered input IDs after completion. The final answer,
@@ -166,8 +164,8 @@ run keeps the failure, also when a narrowed recovery catalog withheld the
 boundary and the next `resume()` runs it. An abort, a fault and a reset leave
 the queue as it is.
 A run that ends unanswered makes the conversation idle, so the next `submit()`
-is admitted in a tool-free session (sessions with tools keep their first run
-until DE19c). When items are still queued, it queues the new input as a
+is admitted, also in a session with tools (DE19c keeps a later retry of the
+failed run out of the new run). When items are still queued, it queues the new input as a
 follow-up behind them and applies the final boundary, as Pi's idle admission
 does: the kept items run first and the receipt has no entry or generation
 until a boundary places the input. A later run that starts without a failure
@@ -195,9 +193,47 @@ generation abort handler cut off the restart limit times end the task but not
 the run; Pi ends it `orphaned` and `aborted`. Pi's `no_model`,
 `nothing_to_answer` and `turn_limit` endings have no native path yet.
 
+DE19c keeps an operator retry with the run it retries, across later runs.
+`authorize_retry` of a run's generation, or of a retry of it, also works after
+later inputs were admitted and answered. Its commit creates the retry
+generation, the audit edge and the private run link (`pipy.run.retry`, keyed
+by the new generation): the run ID, the source, the run's committed placement
+boundary and the retry chain. The boundary is the run's newest entry: its
+placed inputs and what its generation and that generation's tool tasks
+appended, without what the generation placed for others at its final boundary
+(writes, the next run's inputs, a queued reset). The retried request is that
+run's seed.
+
+- **Context.** A linked retry's request is derived from the entries up to the
+  boundary and the entries its chain (the retry generations and their tool
+  tasks) appended later, as [DE20's run cut](durable-context.md#retry-runs-de19c)
+  describes. An input admitted after the retried run never enters it.
+- **Receipts.** A run that already ended keeps its inputs' receipts: each input
+  settles once, as in Pi. The retry's outcome is an attempt on the run's
+  document (`attempts`: task, `done` with the answer, or `unanswered` with
+  reason and detail); `runFailure` stays. A run still active when the retry is
+  authorized (a generation abort handler cut off at the limit, a retry kept
+  from an older store) is handed to the retry, as Pi's `handOver` moves
+  `run.taskId`: the retry's answer or failure ends it and settles its inputs.
+  A retry never runs an inbox boundary.
+- **Selection.** `resume()` without a selection refuses `selection_required`
+  while a retry is newer than the latest run; a run admitted after every retry
+  is selected as usual.
+- **Validation (S6).** Every generation edge must carry a link whose run seed is
+  the retried request, whose source and chain repeat the source's link and
+  whose boundary is recomputed from the committed run. Missing or conflicting
+  evidence refuses `incompatible` on resume, retry and admission. Opening a
+  store with retries from before DE19c links them to the initial run once, in a
+  commit after the open validation; such a store must still have the initial
+  run as its latest run.
+- **Projection.** The completed snapshot lists every product generation's run
+  (`CompletedSnapshot.runs`), and the event projection projects a retry as a
+  new loop run over the retried run's input, keyed `attempt:<task id>`.
+
 Explicit `resume()` without a selection follows the successor runs that its
 boundaries start and returns the last one's result. A held terminate round and
-a retry successor leave the inbox untouched (DE25, DE19c). So does a recovery resume whose tool catalog differs from
+a retry successor leave the inbox untouched (DE25, DE19c: a retry never runs a
+boundary). So does a recovery resume whose tool catalog differs from
 the saved one: it must not seed a successor with the saved tools. When the
 latest run has answered with items still queued, the next `resume()` without a
 selection and with the saved catalog first commits that deferred final boundary,
@@ -221,7 +257,7 @@ users, so such an item takes no slot and such a reset does not end the run. The
 event projection also refuses a run that a queued reset ended, and CLI final
 text skips application messages. The event projection refuses
 snapshots with entries a generation placed, application entries and adjacent
-inputs of one run, until DE19c attributes them to runs. A deferred idle
+inputs of one run; DE19c's run links attribute only operator retries so far. A deferred idle
 boundary that places a single plain input is projected like an ordinary
 admission, which it equals. CLI JSON marks a placed application entry
 with `"application": true`. A run that a queued reset ended without a successor
@@ -251,10 +287,9 @@ refused (`already_admitted`). `when_idle="reject"` refuses an idle
 conversation with `idle` before any write. Behind items a failed run kept, an
 input takes DE19d's path in the same admission: it is queued and a final
 boundary places the kept items first, also when they were kept behind a
-continue that ran before any input set the initial binding. As in DE19d,
-only a session without tools admits behind kept items: a session with tools
-refuses that input with `already_admitted`, since a kept follow-up already
-holds the one input it retains. A keyed
+continue that ran before any input set the initial binding. Since DE19c a
+session with tools admits there too, and its next input after an answer:
+each run keeps its own request and retries. A keyed
 `submit()` queues for the product control before it replays its key, so a
 `resume()` called after it runs the admitted input. The in-commit form is not public yet:
 the public host-commit API (like Pi `harness.commit`) comes with the DE31
@@ -313,7 +348,7 @@ The factories and `DurableProductSession`, `DurableProviderProfile`,
 | `await product.resume(selection=None)` | Join active same-selection work or request fresh execution until selected terminal outcome or positively proven hold; disable/quiesce before releasing the control lease. |
 | `await product.inspect(task_id=None)` | Existing DE10 closed live metadata or one same-conversation task, with material still not_checked. |
 | `await product.observe_completed()` | Actual DE09 completed replacement watch; no accumulator or durable replay cursor. |
-| `await product.authorize_retry(task_id, nonce=...)` | A new DE10 attempt under the paused control lease. Same nonce recovers its winner; a fresh sibling generation refuses. No request override is accepted. |
+| `await product.authorize_retry(task_id, nonce=...)` | A new DE10 attempt under the paused control lease. Same nonce recovers its winner; a fresh sibling generation refuses. No request override is accepted. A generation retry stores its run link in the audit commit and may follow later runs (DE19c). |
 | `await product.adjudicate_interrupted(task_id, nonce=...)` | Explicit same-attempt historical decision; preserve a valid receipt or commit an uncertain interruption, then acknowledge only the decision. Resume remains separate. |
 | `await product.close()` / `async with` | Seal, stop future watch admission and await actual ownership, then report native close failure under the rules below. |
 
@@ -331,11 +366,13 @@ guarded captures, not an atomic multi-page snapshot. Ordinary waiting/idle is
 never reported as terminal completion. Nonfinal terminate leaves later work pending;
 final/only terminate remains pending blocked. No policy rewrite is performed.
 
-Generation retry derives the exact initial bound seed and requires an explicit
-`DurableRunSelection(new_task_id, resolution_nonce)` for a retried root. Every
-ancestor winner is validated back to the initial run, including progressed
-descendants. There is no latest-row selection or mutable active-run pointer.
-Tool retry remains within the actual original root and replaces its real slot.
+Generation retry derives the exact bound seed of the retried run and requires
+an explicit `DurableRunSelection(new_task_id, resolution_nonce)` for a retried
+root. Every ancestor winner is validated back to that run's generation,
+including progressed descendants (DE19c). There is no latest-row selection;
+only an active run's control moves to its retry, as Pi's `handOver` does.
+Tool retry remains within the actual original root of any product run and
+replaces its real slot.
 Terminal fast paths still refuse live owned children/conversations.
 
 Profiles capture the existing finite native construction inputs, not an arbitrary

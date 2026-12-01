@@ -110,9 +110,12 @@ async def main():
     product=await open_durable_product_session(root/'product.sqlite',workspace=root,profile=profile,tools=registry)
     assert product._scheduler is None and counts(root)==before
     try:
-        try:await product.submit('must never be accepted again')
-        except DurableProductError as e:assert e.code=='already_admitted'
-        else:raise AssertionError('repeated input accepted')
+        # After the final commit the run has answered: since DE19c a session
+        # with tools admits the next input, so only a live run refuses it.
+        if cut!='final':
+            try:await product.submit('must never be accepted again')
+            except DurableProductError as e:assert e.code=='already_admitted'
+            else:raise AssertionError('repeated input accepted')
         result=await product.resume()
         assert result.status=='terminal' and result.inspection.outcome=='completed'
         assert len(result.completed.messages)==5 and len(result.completed.rounds)==1

@@ -56,9 +56,14 @@ from .native.durable.product_acquisition import acquire
 from .native.durable.product_binding import (
     adopt_initial,
     bound_seed,
+    generation_run,
     header,
+    link_legacy_retries,
+    link_retry,
+    owns_round,
     retry_edges,
     run_membership,
+    run_seed,
     seed,
     select_run,
     settle_stranded_run,
@@ -634,15 +639,12 @@ class DurableProductSession:
 
         Items a failed run kept (afterFailedRun ``keep``) are placed first; the
         new input is queued as a follow-up behind them and placed only if the
-        boundary selects it. The users it selects start one run. Only a
-        session without tools admits here (DE19d), also behind items a
-        continue kept before any input set the initial binding: a kept
-        follow-up already holds the one input a tool session retains (DE19c). Called before
-        the admission's first table write.
+        boundary selects it. The users it selects start one run, also behind
+        items a continue kept before any input set the initial binding. Since
+        DE19c a session with tools admits here too: each run keeps its own
+        request and retries. Called before the admission's first table write.
         """
         cid = value["conversation"]
-        if value["tools"]["tools"]:
-            raise DurableProductError("already_admitted")
         text = message.content.value
         if type(text) is not str:
             raise DurableProductError("not_supported")
@@ -683,17 +685,12 @@ class DurableProductSession:
             raise DurableProductError("already_admitted" if kind == "input" else "busy")
         if when_idle == "reject":
             raise DurableProductError("idle")
-        if (
-            kind == "input"
-            and value["initial_generation"] is not None
-            and value["tools"]["tools"]
-        ):
-            # Sessions with tools retain their first input's run (DE19c).
-            raise DurableProductError("already_admitted")
         if latest is not None or value["initial_generation"] is not None:
-            if retry_edges(storage, value) or any(
-                row["state"]["status"] != "terminal" for row in tasks(storage)
-            ):
+            # Retry edges must validate: since DE19c a retry keeps its run, so
+            # a later run, also in a session with tools, never enters its
+            # request.
+            retry_edges(storage, value)
+            if any(row["state"]["status"] != "terminal" for row in tasks(storage)):
                 raise DurableProductError("incompatible")
 
     async def _run_unanswered(self, task_id: int) -> str | None:
@@ -1267,10 +1264,19 @@ class DurableProductSession:
 
             await self._read(lambda: self._retry_preflight(value, row))
             target = await scheduler.aresolution_target(task_id)
-            return await scheduler.aresolve(
+            from .native.durable.resolution import aresolve
+
+            def link(tx: SyncTx, new_id: int) -> None:
+                # The retry's run link commits with its audit edge (DE19c).
+                storage = self._session._owner.storage
+                link_retry(tx, storage, self._header(), task_id, new_id)
+
+            return await aresolve(
+                scheduler,
                 target,
                 nonce=nonce,
                 new_request=cast(AgentProviderRequestSnapshot | None, request),
+                link=link if request is not None else None,
             )
 
         return await self._owned(authorize)
@@ -1286,24 +1292,28 @@ class DurableProductSession:
         ):
             raise DurableProductError("incompatible")
         row = cast(Tree, row_record.to_tree())
-        if (
-            value.get("latest_generation", value["initial_generation"])
-            != value["initial_generation"]
-        ):
-            raise DurableProductError("incompatible")
-        original = bound_seed(storage, value)
-        request = original if row["kind"] == GENERATION_NAME else None
+        edges = retry_edges(storage, value)
+        request = None
+        if row["kind"] == GENERATION_NAME:
+            # The retried request is the seed of the source's run (DE19c);
+            # only a product run's generation or a validated retry qualifies.
+            run_id = (
+                generation_run(storage, value, task_id)
+                if value.get("latest_generation") is not None
+                else None
+            )
+            if run_id is None:
+                if task_id != value["initial_generation"] and task_id not in edges:
+                    raise DurableProductError("incompatible")
+                request = bound_seed(storage, value)
+            elif task_id != run_id and task_id not in edges:
+                raise DurableProductError("incompatible")
+            else:
+                request = run_seed(storage, value, run_id)
         proposed = {
             "source_task_id": task_id,
             "new_request": None if request is None else encode_canonical(request),
         }
-        edges = retry_edges(storage, value)
-        if (
-            request is not None
-            and task_id != value["initial_generation"]
-            and task_id not in edges
-        ):
-            raise DurableProductError("incompatible")
         winner = _winner(storage, value["conversation"], nonce, proposed)
         if winner is not None:
             return row, request, winner
@@ -1326,8 +1336,7 @@ class DurableProductSession:
             if parent is None:
                 raise DurableProductError("incompatible")
             root = cast(Tree, parent.to_tree())
-            edges = retry_edges(self._session._owner.storage, value)
-            if root["id"] != value["initial_generation"] and root["id"] not in edges:
+            if not owns_round(self._session._owner.storage, value, root["id"]):
                 raise DurableProductError("incompatible")
         self._preflight_ownership(root)
 
@@ -1521,7 +1530,14 @@ async def open_durable_product_session(
                 settle_stranded_run(tx, session._owner.storage, value)
             return cast(int, value["conversation"])
 
-        return session.commit(validate)
+        def relink(tx: SyncTx) -> None:
+            # Retries from before DE19c get their run link once (idempotent).
+            value = header(session._owner.storage, path, workspace)
+            link_legacy_retries(tx, session._owner.storage, value)
+
+        opened = session.commit(validate)
+        session.commit(relink)
+        return opened
 
     session, conversation_id = await _acquire(
         lambda: open_sqlite_storage(

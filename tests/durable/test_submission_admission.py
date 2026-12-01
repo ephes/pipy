@@ -133,11 +133,40 @@ def legacy_admission(tx, product, key):
         draft["initial_request_id"] = key
 
 
-async def _unanswered_legacy(p, admission, old):
+async def _unanswered_legacy(p, admission, old, wire):
     settled = row(p, admission.submission_id)
     if old == "retry":
-        # A retried seed keeps its run for DE19c.
+        from pipy_harness.native.durable.inspection_read import peek_document
+        from pipy_harness.native.durable.submissions import RETRY_RUN, RUN
+        from pipy_harness.sdk import DurableRunSelection
+
+        # Opening linked the older retry to the still active initial run and
+        # handed the run to it (DE19c, Pi handOver); its answer settles A.
         assert settled["status"] == "placed"
+        gen = admission.generation_task_id
+        retry = await p.authorize_retry(gen, nonce="a" * 32)
+
+        def docs():
+            storage, cid = p._session._owner.storage, p._conversation_id
+            return (
+                peek_document(storage, RETRY_RUN, cid, key=str(retry.new_task_id)),
+                peek_document(storage, RUN, cid, key=str(gen)),
+            )
+
+        link, run = await p._read(docs)
+        assert link["value"]["runId"] == gen
+        assert link["value"]["chain"] == [retry.new_task_id]
+        assert run["value"]["taskId"] == retry.new_task_id
+        wire.failure = False
+        result = await p.resume(DurableRunSelection(retry.new_task_id, "a" * 32))
+        assert result.inspection.outcome == "completed"
+        done = row(p, admission.submission_id)
+        assert done["status"] == "done"
+        _, run = await p._read(docs)
+        assert run["value"]["active"] is False
+        assert run["value"]["attempts"] == [
+            {"taskId": retry.new_task_id, "status": "done", "answer": done["answer"]}
+        ]
         return
     # The adoption commit also ends the failed run (DE19d); the transport
     # error faulted the generation.
@@ -190,7 +219,7 @@ def test_adopt_only_identified_legacy_seed(tmp_path, old):
                 return
             a = await p.submit("ignored", request_id="key")
             if old in ("failed", "retry"):
-                await _unanswered_legacy(p, a, old)
+                await _unanswered_legacy(p, a, old, wire)
                 return
             assert row(p, a.submission_id)["status"] == old
             if old == "placed":
