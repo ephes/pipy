@@ -1,0 +1,89 @@
+# Deferred progress commits (DE26)
+
+Pi durable 1.5 shows streamed progress before Storage stores it. A Session
+commit can ask to be deferred; the Session then adopts it in memory and stores
+it later (bridge U20). The private native Session in
+`native/durable/session_core.py` implements this for progress-only commits.
+It does not make durable execution the product default, and the normal TUI is
+unchanged. [Release 1.5 bridge](specs/2026-11-03-durable-release-1.5-bridge.md) ·
+[Execution plan, DE26](specs/2026-10-19-durable-execution-plan.md)
+
+## What a deferred commit holds
+
+`Session.commit()` and `acommit()` accept
+`persistence=DeferredPersistence(within_ms=None)` (or the shared `DEFERRED`).
+The default and `IMMEDIATE` store before the call returns. A deferred commit
+is held only when every write changes an existing document incarnation of one
+of these kinds:
+
+- a conversation document with `history="latest"` and `fork="initial"`, as in
+  Pi;
+- a task document whose definition sets `deferrable=True`. This is a native
+  layout choice: native keeps generation partials in a task document, which
+  retires with its task. Pi keeps them in the conversation's `pi.live`.
+
+Anything else stores at once: a table write, a document creation or
+retirement, another document kind, or a mix. `within_ms` must be a number of
+milliseconds, 0 or more, or `math.inf`; anything else raises `TypeError` before
+the commit runs.
+
+A held commit is adopted at once. `snapshot()` and later transactions see its
+value. Its operations queue per incarnation, and the cached revision stays
+pinned until it is stored. A token of another version refuses as before and
+keeps the held revision. The commit gets no Storage call and no seq. Host
+commit observers (`observe_commits`) see nothing yet. Internal followers are not
+called. Watches and views, which would see it in Pi, belong to DE28.
+
+## What stores it
+
+Held changes are stored in four ways:
+
+1. **The next writing commit that reads or writes the incarnation.** This
+   includes a commit that only acquires the document and writes something
+   else. Its held operations precede the commit's own operations in one
+   `document.change`. A retiring commit stores them before the retirement.
+   A commit with no writes stores nothing. An unrelated commit also stores
+   nothing.
+2. **The deadline.** Each hold keeps the earliest deadline of its commits. The
+   Session arms one timer for the earliest deadline of all holds. When it
+   fires, every held document is stored in one Storage commit. The default
+   window is `Session(persist_within_ms=...)`, or 1,000 ms
+   (Pi `settings.progress.persistWithinMs`). `math.inf` arms no timer.
+3. **`unload_documents()`.** Held changes are stored before the cache is
+   dropped.
+4. **Close.** Held changes are stored after the commits admitted before close.
+   A failure there fails the Session; the end reports it.
+
+A store that Storage refuses before the backend keeps every held operation. A
+failed Session stores nothing more.
+
+The store writes a delta of the held operations, appended in commit order.
+Pi's Chord merges adjacent appends; native concatenates them. It writes a base
+instead when a held commit selected one through its checkpoint policy, or when
+more than 10,000 operations are held (Chord's `MAX_PENDING_OPS`). After an
+overflow, durable observers get one root replacement. Each store counts as one
+delta for the checkpoint count.
+
+Host commit observers get exactly what each Storage commit stored. A replica
+built from their publications equals Storage. Internal followers see only a
+commit's own changes, since memory already had the held ones. The line stays
+held through storage (deviation D1), so every hold and store is a line job.
+A timer fire on an event-loop thread runs the store on a short-lived thread.
+
+## What a crash loses
+
+A crash loses what is held: Storage keeps the last stored state, and reopen
+holds nothing. The loss is at most the window plus the line and I/O delay, and
+the held line of D1 can lengthen it. Only state whose loss is acceptable, such
+as streamed progress, may be deferred, and nothing durable may depend on it
+without reading it in a writing commit.
+
+## Evidence
+
+`tests/durable/test_session_deferred_commits.py` ports Pi 1.5.0's
+`session-deferred-commits.test.ts` to Memory and SQLite. It covers hold
+eligibility, folding into a writing or reading commit, failures before Storage,
+the deadline and its timer, close, unload, retirement, bases and overflow,
+observer replicas and a failed Session. Three SQLite children send themselves
+SIGKILL: while a commit is held, and before and after the deadline store's
+`COMMIT`. Reopen shows the last stored text each time.

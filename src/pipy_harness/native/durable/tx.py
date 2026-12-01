@@ -382,6 +382,57 @@ class DocumentRetired:
 
 DocumentCommitChange = DocumentChanged | DocumentRetired
 
+# Held operations past which a store writes the whole value (Chord's
+# ``MAX_PENDING_OPS``), so a long-held document has a bounded store.
+MAX_PENDING_OPS: Final = 10_000
+
+
+@dataclass(slots=True)
+class HeldDocument:
+    """Changes of one incarnation adopted in memory and not stored yet.
+
+    Pi 1.5 ``HeldDocument`` (bridge U20): its operations queue in commit
+    order, ``base`` is set when a held commit selected a checkpoint, and an
+    overflow past ``MAX_PENDING_OPS`` stores the whole value. The memory value
+    is the cached revision, pinned until the store.
+    """
+
+    key: _Key
+    record: DocumentRecord
+    version: int | float
+    conversation_id: int | None
+    deadline: float
+    ops: list[Any] = field(default_factory=list)
+    base: bool = False
+    overflowed: bool = False
+
+    def push(self, ops: Iterable[Any]) -> None:
+        if not self.overflowed:
+            self.ops.extend(ops)
+            if len(self.ops) > MAX_PENDING_OPS:
+                self.overflowed = True
+                self.ops = []
+
+    def take(
+        self, own: list[Any], value: OwnedJson, *, base: bool = False
+    ) -> tuple[Tree, OwnedJson]:
+        """The stored content with this commit's own operations, and its ops.
+
+        Pure: the hold changes only when its store succeeds and releases it,
+        so a store refused before Storage keeps every held operation.
+        """
+        overflowed = self.overflowed or len(self.ops) + len(own) > MAX_PENDING_OPS
+        ops: Any = [["r", value.thaw()]] if overflowed else [*self.ops, *own]
+        if base or self.base or overflowed:
+            content: Tree = {
+                "version": self.version,
+                "kind": "base",
+                "value": value.thaw(),
+            }
+        else:
+            content = {"version": self.version, "kind": "delta", "ops": ops}
+        return content, OwnedJson(ops)
+
 
 def _check_version(raw: Token, record: DocumentRecord, version: int | float) -> None:
     tree = _tree(record)
@@ -398,11 +449,14 @@ def _check_version(raw: Token, record: DocumentRecord, version: int | float) -> 
 class _DocumentCache:
     """Session cache of committed incarnations by address; never a candidate."""
 
-    __slots__ = ("_documents", "_lock")
+    __slots__ = ("_documents", "_lock", "_pinned")
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._documents: dict[_Key, CommittedDocument] = {}
+        # Addresses with held changes (deferred commits): memory is ahead of
+        # Storage there, so a reload must never replace the cached revision.
+        self._pinned: set[_Key] = set()
 
     def get(self, key: _Key) -> CommittedDocument | None:
         with self._lock:
@@ -439,9 +493,22 @@ class _DocumentCache:
         with self._lock:
             self._documents.pop(key, None)
 
+    def pin(self, key: _Key) -> None:
+        with self._lock:
+            self._pinned.add(key)
+
+    def unpin(self, key: _Key) -> None:
+        with self._lock:
+            self._pinned.discard(key)
+
+    def pinned(self, key: _Key) -> bool:
+        with self._lock:
+            return key in self._pinned
+
     def clear(self) -> None:
         with self._lock:
             self._documents.clear()
+            self._pinned.clear()
 
 
 async def _load_document(
@@ -459,6 +526,11 @@ async def _load_document(
     cached = cache.get(key)
     if cached is not None and cached.version == raw.version:
         return cached
+    if cached is not None and cache.pinned(key):
+        # Held changes are only in memory; a version mismatch refuses as a
+        # reload would (native has no migrations), keeping them.
+        _check_scope(raw, cached.record)
+        _check_version(raw, cached.record, cached.version)
     if cached is not None:
         cache.drop(key)
     record = await _Io(partial(storage.find_document, address, "current"))
@@ -809,6 +881,11 @@ class _Plan:
     conversation_id: int | None = None
     checkpoint_when: CheckpointWhen | None = None
     checkpoint: bool = False
+    deferrable: bool = False
+    # Set when this commit also stores held changes of the incarnation: the
+    # operations Storage gets, and whether the commit itself changed it.
+    held_ops: OwnedJson | None = None
+    observed: bool = True
 
 
 def _plan(document: _DocEntry) -> _Plan | None:
@@ -857,7 +934,16 @@ def _plan(document: _DocEntry) -> _Plan | None:
         version,
         loaded,
         checkpoint_when=document.checkpoint_when,
+        deferrable=cast(Doc[Any], document.raw).deferrable,
     )
+
+
+def _deferrable(plan: _Plan) -> bool:
+    tree = _tree(plan.record)
+    scope = tree["scope"]["kind"]
+    if scope == "conversation":
+        return tree.get("history") == "latest" and tree.get("fork") == "initial"
+    return scope == "task" and plan.deferrable
 
 
 def _publishes(plan: _Plan) -> bool:
@@ -965,6 +1051,7 @@ class _TxCore:
         self._documents: list[_DocEntry] = []
         self._latest: dict[_Key, _DocEntry] = {}
         self._plans: list[_Plan] = []
+        self._published: dict[int, DocumentCommitChange] = {}
         self._table_count = 0
 
     # -- phase and lifecycle helpers ---------------------------------------
@@ -1522,9 +1609,149 @@ class _TxCore:
             raise RuntimeError("Adoption requires one assembled, unadopted transaction")
         self._adopted = True
         commit = _id(seq, "commit sequence")
-        return tuple(
-            change for plan in self._plans if (change := self._adopt(plan, commit))
-        )
+        observed = []
+        for plan in self._plans:
+            change = self._adopt(plan, commit)
+            if change is None:
+                continue
+            self._published[id(plan)] = change
+            if plan.observed:
+                observed.append(change)
+        return tuple(observed)
+
+    # -- deferred commits (Pi 1.5 holdable/adoptHeld/takeHeld, bridge U20) --
+
+    def holdable(self) -> tuple[_Plan, ...] | None:
+        """The plans a deferred commit holds, or ``None`` when it must store.
+
+        Every write must change an existing incarnation of a latest,
+        initial-fork conversation document, or of a task document whose
+        definition opts in: no table write, creation or retirement.
+        """
+        if not self._assembled or self._adopted:
+            raise RuntimeError("Holding requires one assembled, unadopted transaction")
+        if self._table_count:
+            return None
+        held = []
+        for plan in self._plans:
+            if plan.content is None and not plan.retiring:
+                continue
+            if plan.retiring or plan.loaded is None or not _deferrable(plan):
+                return None
+            held.append(plan)
+        return tuple(held)
+
+    def adopt_held(self) -> tuple[DocumentChanged, ...]:
+        """Adopt a held commit in memory only: nothing was stored.
+
+        The cache advances by pointer swap with the stored delta count kept;
+        returns the commit's own changes.
+        """
+        if not self._assembled or self._adopted:
+            raise RuntimeError("Adoption requires one assembled, unadopted transaction")
+        self._adopted = True
+        changes = []
+        for plan in self._plans:
+            change, prepared, loaded = plan.change, plan.prepared, plan.loaded
+            if change is None:
+                continue
+            adopted = plan.content is not None
+            change.settle(adopted)
+            if not adopted:
+                continue
+            assert prepared is not None and loaded is not None
+            own = prepared.ops
+            new = CommittedDocument(
+                loaded.record, plan.version, prepared.value, loaded.deltas_since_base
+            )
+            self._cache.swap(plan.key, loaded, new)
+            changes.append(
+                DocumentChanged(
+                    loaded.record,
+                    plan.conversation_id,
+                    plan.version,
+                    prepared.value,
+                    own,
+                )
+            )
+        return tuple(changes)
+
+    def take_held(
+        self, holds: Callable[[int], HeldDocument | None]
+    ) -> tuple[tuple[HeldDocument, ...], tuple[StorageWrite, ...]]:
+        """Store held changes of every incarnation this commit reads or writes.
+
+        They precede its own operations in one change, so Storage never misses
+        an operation the commit builds on. Called right before Storage
+        admission, after every fallible step. Returns the holds it took and
+        the batch, rebuilt when it took any.
+        """
+        if not self._assembled or self._adopted:
+            raise RuntimeError("Holds join one assembled, unadopted transaction")
+        taken = []
+        for plan in self._plans:
+            if type(plan.record) is not DocumentRecord:
+                continue  # A new incarnation holds nothing yet.
+            hold = holds(plan.record.id)
+            if hold is None:
+                continue
+            taken.append(hold)
+            prepared = plan.prepared
+            observed = plan.content is not None
+            if prepared is not None:
+                value = prepared.value
+                own = cast(list[Any], prepared.ops.thaw()) if observed else []
+            else:
+                cached = self._cache.get(plan.key)
+                assert cached is not None and cached.record.id == plan.record.id
+                value, own = cached.value, []
+            content, ops = hold.take(own, value, base=observed and plan.checkpoint)
+            plan.content = StorageWrite(
+                {"type": "document.change", "id": plan.record.id, "content": content}
+            )
+            plan.checkpoint = content["kind"] == "base"
+            plan.held_ops = ops
+            plan.observed = observed
+            if not plan.version:
+                plan.version = cast(int, hold.version)
+            if plan.conversation_id is None:
+                plan.conversation_id = hold.conversation_id
+        if not taken:
+            return (), ()
+        return tuple(taken), self._batch(self._plans)
+
+    def stored_changes(
+        self, observed: tuple[DocumentCommitChange, ...]
+    ) -> tuple[DocumentCommitChange, ...]:
+        """What Storage got, for durable observers: ``observed`` with held ops.
+
+        A change that also stored held operations carries every stored
+        operation; one this commit only read appears too. Without held
+        changes this is ``observed``.
+        """
+        if not self._adopted:
+            raise RuntimeError("Stored changes follow adoption")
+        if not any(plan.held_ops is not None for plan in self._plans):
+            return observed
+        own = iter(observed)
+        stored: list[DocumentCommitChange] = []
+        for plan in self._plans:
+            change = self._published.get(id(plan))
+            if change is None:
+                continue
+            if plan.observed:
+                mine = next(own)
+                assert mine is change
+            if plan.held_ops is not None and type(change) is DocumentChanged:
+                change = DocumentChanged(
+                    change.record,
+                    change.conversation_id,
+                    change.version,
+                    change.value,
+                    plan.held_ops,
+                )
+            stored.append(change)
+        return tuple(stored)
 
     def _adopt(self, plan: _Plan, seq: int) -> DocumentCommitChange | None:
         committed = type(plan.record) is DocumentRecord

@@ -68,6 +68,17 @@ Python spelling, documented decisions:
   background work (a reporter's) goes to the loop's exception handler (or,
   once the loop is closed, to ``threading.excepthook``, falling back to a
   stderr traceback; never raising); it is not delivered to a specific closer. Without a running loop the claimer closes inline (b1a).
+* Deferred commits (Pi 1.5 ``CommitPersistence``, bridge U20): a commit
+  passed ``persistence=DeferredPersistence()`` whose every write changes an
+  existing latest, initial-fork conversation document, or a task document
+  whose definition opts in (``deferrable``), is adopted in memory and not
+  stored. Its changes queue per incarnation, pinned in the cache, and are
+  stored with the next writing commit that reads or writes that incarnation,
+  at the earliest deadline (``persist_within_ms``, default 1,000 ms), before
+  ``unload_documents()`` and at close. Host commit observers see what Storage
+  got, when it got it; a crash loses what is held. Because the line is held
+  through storage (deviation D1), every hold and store is a line job.
+  Memory publication to watches waits for DE28; snapshots show held state.
 * ``wait_closed``/``await_closed`` refuse the line holder, like ``close``,
   and a close listener (no end exists yet); a ``close``/``aclose`` from a
   close listener requests close and returns without waiting (Pi's nested
@@ -78,6 +89,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import math
 import sys
 import threading
 import traceback
@@ -98,6 +110,7 @@ from .records import (
     SubmissionRecord,
     TaskRecord,
 )
+from .scheduler_timers import SetTimer
 from .session import (
     CancelView,
     Reporter,
@@ -122,8 +135,10 @@ from .storage import (
 from .tasks import Task
 from .tx import (
     CommittedDocument,
+    DocumentChanged,
     DocumentCommitChange,
     Draft,
+    HeldDocument,
     PendingTxOperations,
     TxAffinityError,
     _check_version,
@@ -139,6 +154,50 @@ from .tx import (
 )
 
 T = TypeVar("T")
+
+
+@dataclass(frozen=True, slots=True)
+class ImmediatePersistence:
+    """Store the commit before it resolves (Pi ``{ kind: "immediate" }``)."""
+
+
+@dataclass(frozen=True, slots=True)
+class DeferredPersistence:
+    """Hold a progress-only commit in memory (Pi ``{ kind: "deferred" }``).
+
+    ``within_ms`` bounds how long it may stay unstored; ``None`` takes the
+    Session's ``persist_within_ms`` and ``math.inf`` waits for a reading or
+    writing commit, unload or close.
+    """
+
+    within_ms: float | None = None
+
+
+CommitPersistence = ImmediatePersistence | DeferredPersistence
+IMMEDIATE = ImmediatePersistence()
+DEFERRED = DeferredPersistence()
+# Pi ``settings.progress.persistWithinMs``.
+DEFAULT_PERSIST_WITHIN_MS = 1_000.0
+
+
+def persist_within(ms: object) -> float:
+    """A window as given when it is milliseconds, 0 or more; else the default."""
+    if type(ms) is int or type(ms) is float:
+        value = float(ms)
+        if not math.isnan(value) and value >= 0:
+            return value
+    return DEFAULT_PERSIST_WITHIN_MS
+
+
+class _HoldTimer:
+    """The armed store of held documents; ``fired`` once its job is queued."""
+
+    __slots__ = ("at", "disarm", "fired")
+
+    def __init__(self, at: float) -> None:
+        self.at = at
+        self.fired = False
+        self.disarm: Callable[[], None] = lambda: None
 
 
 class CommitCancelled(Exception):
@@ -1011,11 +1070,15 @@ class Session:
         "_close_listeners",
         "_close_change",
         "_commit_listeners",
+        "_holds",
+        "_hold_timer",
         "_internal_listeners",
         "_now",
         "_owner",
+        "_persist_within",
         "_reporter",
         "_phase_loop",
+        "_set_timer",
     )
 
     def __init__(
@@ -1024,9 +1087,18 @@ class Session:
         *,
         reporter: Reporter | None = None,
         now: Callable[[], float] = _clock,
+        set_timer: SetTimer | None = None,
+        persist_within_ms: float | None = None,
     ) -> None:
         if not callable(now):
             raise TypeError("Session now must be a millisecond clock")
+        if set_timer is not None and not callable(set_timer):
+            raise TypeError("Session set_timer must be callable")
+        self._set_timer = set_timer
+        self._persist_within = persist_within(persist_within_ms)
+        # Held documents by incarnation; only line jobs read or write them.
+        self._holds: dict[int, HeldDocument] = {}
+        self._hold_timer: _HoldTimer | None = None
         self._reporter = reporter
         self._phase_loop: asyncio.AbstractEventLoop | None = None
         self._now = now
@@ -1057,10 +1129,14 @@ class Session:
     # -- commit ----------------------------------------------------------------
 
     def commit(
-        self, change: Callable[[SyncTx], T], *, cancel: CancelView | None = None
+        self,
+        change: Callable[[SyncTx], T],
+        *,
+        cancel: CancelView | None = None,
+        persistence: CommitPersistence | None = None,
     ) -> T:
         """Run one atomic transaction on the line from this thread (Pi ``commit``)."""
-        return self._commit(change, cancel=cancel)
+        return self._commit(change, cancel=cancel, persistence=persistence)
 
     def _commit(
         self,
@@ -1069,15 +1145,21 @@ class Session:
         cancel: CancelView | None = None,
         conversation_id: int | None = None,
         task_id: int | None = None,
+        persistence: CommitPersistence | None = None,
     ) -> T:
         """Internal sync counterpart of _acommit's existing scoped authority."""
         view = _view(cancel)
+        within = self._deferral(persistence)
         self._refuse_reentry("commit")
         _refuse_loop_thread("commit", "acommit")
         ticket = self._enter_sync()
         try:
             result = self._run_sync(
-                change, view, conversation_id=conversation_id, task_id=task_id
+                change,
+                view,
+                conversation_id=conversation_id,
+                task_id=task_id,
+                within=within,
             )
         except BaseException:
             self._leave(ticket, raising=True)
@@ -1093,6 +1175,7 @@ class Session:
         publish: bool = True,
         conversation_id: int | None = None,
         task_id: int | None = None,
+        within: float | None = None,
     ) -> T:
         self._grant_checks(view)
         driver = _SyncDriver()
@@ -1112,13 +1195,19 @@ class Session:
         if not writes:
             core.discard()
             return result
+        if within is not None and self._hold(core, within):
+            return result
+        taken, writes = self._take_held(core, writes)
         try:
             # Once admitted, caller cancellation does not interrupt settlement.
             seq, rejected = self._store(writes)
         except BaseException:
             core.discard()  # _store failed the owner
             raise
-        self._settle_stored(core, writes, seq, rejected, view, publish=publish)
+        try:
+            self._settle_stored(core, writes, seq, rejected, view, publish=publish)
+        finally:
+            self._release(taken)
         return result
 
     async def acommit(
@@ -1126,9 +1215,10 @@ class Session:
         change: Callable[[AsyncTx], T | Awaitable[T]],
         *,
         cancel: CancelView | None = None,
+        persistence: CommitPersistence | None = None,
     ) -> T:
         """Run one atomic transaction on the line from this task (Pi ``commit``)."""
-        return await self._acommit(change, cancel=cancel)
+        return await self._acommit(change, cancel=cancel, persistence=persistence)
 
     async def _acommit(
         self,
@@ -1138,9 +1228,11 @@ class Session:
         at_grant: Callable[[], None] | None = None,
         conversation_id: int | None = None,
         task_id: int | None = None,
+        persistence: CommitPersistence | None = None,
     ) -> T:
         """Internal scoped entry; the same line, driver and settlement owner."""
         view = _view(cancel)
+        within = self._deferral(persistence)
         loop = asyncio.get_running_loop()
         caller = asyncio.current_task()
         self._refuse_reentry("acommit")
@@ -1171,7 +1263,7 @@ class Session:
             # backend call); the rest is owned, shielded settlement.
             prepared = driver.spawn(core.settle_success())
             settlement = self._settle_async(
-                core, prepared, cast(T, value), ticket, handed_off, view
+                core, prepared, cast(T, value), ticket, handed_off, view, within
             )
             try:
                 settle = loop.create_task(settlement)
@@ -1259,6 +1351,7 @@ class Session:
         ticket: _LineTicket,
         handed_off: Callable[[], None],
         view: CancelView | None,
+        within: float | None = None,
     ) -> T:
         handed_off()
         self._settlement_actor(ticket)
@@ -1270,7 +1363,8 @@ class Session:
                 raise
             if not writes:
                 core.discard()
-            else:
+            elif within is None or not self._hold(core, within):
+                taken, writes = self._take_held(core, writes)
                 commit = partial(self._store, writes)
                 try:
                     seq, rejected = await asyncio.get_running_loop().run_in_executor(
@@ -1279,7 +1373,10 @@ class Session:
                 except BaseException:
                     core.discard()  # _store failed the owner
                     raise
-                self._settle_stored(core, writes, seq, rejected, view)
+                try:
+                    self._settle_stored(core, writes, seq, rejected, view)
+                finally:
+                    self._release(taken)
         except BaseException:
             self._leave(ticket, raising=True)
             raise
@@ -1383,9 +1480,20 @@ class Session:
         the adoption and publication inside it; it must run them exactly once
         before it returns, since the Session line is held (deviation D1).
         """
-        scope = self._owner.storage.publishing if publish else None
+        run = partial(
+            self._adopt_and_publish, core, writes, seq, publish, cause, context
+        )
+        if not publish:
+            return run()
+        return self._scoped_publication(run, cause)
+
+    def _scoped_publication(
+        self, run: Callable[[], BaseException | None], cause: BaseException | None
+    ) -> BaseException | None:
+        """Run adoption and publication once, inside Storage's scope if any."""
+        scope = self._owner.storage.publishing
         if scope is None:
-            return self._adopt_and_publish(core, writes, seq, publish, cause, context)
+            return run()
         ran: list[BaseException | None] = []
         listener_error = None
 
@@ -1394,9 +1502,7 @@ class Session:
             if ran:
                 raise RuntimeError("Storage.publishing ran the publication twice")
             try:
-                listener_error = self._adopt_and_publish(
-                    core, writes, seq, publish, cause, context
-                )
+                listener_error = run()
             except BaseException as error:  # noqa: BLE001 - raised to the committer below
                 ran.append(error)
             else:
@@ -1429,13 +1535,206 @@ class Session:
     ) -> BaseException | None:
         try:
             documents = core.adopt(seq)
+            stored = core.stored_changes(documents)
         except BaseException as error:
             # Storage already committed; memory would stay behind it.
             self._owner.fail(error if cause is None else cause)
             raise
         if publish:
-            return self._publish(seq, core.table_changes(writes), documents, context)
+            return self._publish(
+                seq, core.table_changes(writes), documents, context, stored
+            )
         return None
+
+    # -- deferred commits (Pi 1.5 #hold/#storeHolds/#armHoldTimer, bridge U20) --
+
+    @property
+    def held_documents(self) -> int:
+        """How many incarnations have held changes (Pi ``documentCacheSizes.held``)."""
+        return len(self._holds)
+
+    def _deferral(self, persistence: object) -> float | None:
+        """The window of a deferred commit, ``None`` for an immediate one."""
+        if persistence is None or type(persistence) is ImmediatePersistence:
+            return None
+        if type(persistence) is not DeferredPersistence:
+            raise TypeError("Expected a CommitPersistence")
+        ms: object = persistence.within_ms
+        if ms is None:
+            return self._persist_within
+        if type(ms) is int or type(ms) is float:
+            value = float(ms)
+            if not math.isnan(value) and value >= 0:
+                return value
+        raise TypeError(
+            "DeferredPersistence.within_ms must be a number of milliseconds, 0 or more"
+        )
+
+    def _hold(self, core: _TxCore, within: float) -> bool:
+        """Hold a deferred commit: adopt it in memory and queue its changes."""
+        plans = core.holdable()
+        if plans is None:
+            return False
+        try:
+            core.adopt_held()
+        except BaseException as error:
+            # As for a stored commit: memory could not adopt it.
+            self._owner.fail(error)
+            raise
+        deadline = self._now() + within
+        for plan in plans:
+            loaded, prepared = plan.loaded, plan.prepared
+            assert loaded is not None and prepared is not None
+            hold = self._holds.get(loaded.record.id)
+            if hold is None:
+                hold = HeldDocument(
+                    plan.key,
+                    loaded.record,
+                    plan.version,
+                    plan.conversation_id,
+                    deadline,
+                )
+                self._holds[loaded.record.id] = hold
+                self._cache.pin(plan.key)
+            hold.push(cast(list[Any], prepared.ops.thaw()))
+            if plan.checkpoint:
+                hold.base = True
+            hold.deadline = min(hold.deadline, deadline)
+        self._arm_hold_timer()
+        return True
+
+    def _take_held(
+        self, core: _TxCore, writes: tuple[StorageWrite, ...]
+    ) -> tuple[tuple[HeldDocument, ...], tuple[StorageWrite, ...]]:
+        if not self._holds:
+            return (), writes
+        taken, batch = core.take_held(self._holds.get)
+        return (taken, batch) if taken else ((), writes)
+
+    def _release(self, holds: tuple[HeldDocument, ...]) -> None:
+        """After their store: forget ``holds``, unpin, move the timer on."""
+        if not holds:
+            return
+        for hold in holds:
+            if self._holds.get(hold.record.id) is hold:
+                del self._holds[hold.record.id]
+                self._cache.unpin(hold.key)
+        self._arm_hold_timer()
+
+    def _arm_hold_timer(self) -> None:
+        """Keep one timer for the earliest deadline; once fired it stays."""
+        if self._owner._line_sealed:
+            return  # Close stores what is held itself.
+        at = min((hold.deadline for hold in self._holds.values()), default=math.inf)
+        armed = self._hold_timer
+        if armed is not None and (armed.fired or armed.at == at):
+            return
+        if armed is not None:
+            armed.disarm()
+        self._hold_timer = None
+        if at == math.inf:
+            return
+        timer = _HoldTimer(at)
+
+        def due() -> None:
+            if timer.fired:
+                return
+            timer.fired = True
+            self._deadline_due(timer)
+
+        self._hold_timer = timer
+        timer.disarm = self._arm(due, max(0.0, at - self._now()))
+
+    def _arm(self, callback: Callable[[], None], delay: float) -> Callable[[], None]:
+        if self._set_timer is not None:
+            try:
+                disarm = self._set_timer(callback, delay)
+            except Exception as error:  # noqa: BLE001 - fall back to an own timer
+                self._listener_error(error)
+            else:
+                if disarm is not None:
+                    return disarm
+        timer = threading.Timer(delay / 1000, callback)
+        timer.daemon = True
+        timer.start()
+        return timer.cancel
+
+    def _deadline_due(self, timer: _HoldTimer) -> None:
+        """Store every held document as a line job, off any event loop."""
+
+        def job() -> None:
+            if self._hold_timer is timer:
+                self._hold_timer = None
+            self._store_holds()
+            self._arm_hold_timer()
+
+        def run() -> None:
+            try:
+                self._on_line_sync("store_held", job)
+            except (SessionClosedError, SessionFailed):
+                pass  # Close stores what is held; a failed Session stores nothing.
+            except Exception as error:  # noqa: BLE001 - a timer has no caller
+                self.fail(error)
+
+        if _running_loop() is None:
+            run()
+        else:
+            threading.Thread(target=run, name="pipy-durable-held", daemon=True).start()
+
+    def _store_holds(self) -> None:
+        """On the line: store every held document in one Storage commit.
+
+        Memory has them already, so only host commit observers see the store.
+        A failure fails the Session, as every Storage failure does.
+        """
+        holds = tuple(self._holds.values())
+        if not holds or self._owner.failure is not None:
+            return
+        writes, changes, values = [], [], []
+        for hold in holds:
+            cached = self._cache.get(hold.key)
+            assert cached is not None and cached.record.id == hold.record.id
+            content, ops = hold.take([], cached.value)
+            writes.append(
+                StorageWrite(
+                    {
+                        "type": "document.change",
+                        "id": hold.record.id,
+                        "content": content,
+                    }
+                )
+            )
+            changes.append(
+                DocumentChanged(
+                    hold.record, hold.conversation_id, hold.version, cached.value, ops
+                )
+            )
+            values.append((cached, content["kind"] == "base"))
+        batch = tuple(writes)
+        seq, rejected = self._store(batch)
+
+        def adopt() -> BaseException | None:
+            for hold, (cached, base) in zip(holds, values, strict=True):
+                count = 0 if base else cached.deltas_since_base + 1
+                self._cache.swap(
+                    hold.key,
+                    cached,
+                    CommittedDocument(
+                        cached.record, cached.version, cached.value, count
+                    ),
+                )
+            self._release(holds)
+            with self._owner._cond:
+                has_hosts = bool(self._commit_listeners)
+            if has_hosts:
+                publication = CommitPublication(seq, tuple(changes))
+                self._advance_commit_observers(publication, None)
+            return None
+
+        self._scoped_publication(adopt, rejected)
+        if rejected is not None:
+            self._owner.fail(rejected)
+            raise rejected
 
     def _unknown_outcome(self, error: BaseException) -> None:
         # A process-control exception during settlement leaves the durable
@@ -1504,14 +1803,21 @@ class Session:
     # -- read-only line jobs and snapshots ----------------------------------------
 
     def unload_documents(self) -> None:
-        """Drop committed document residency on the line; retained snapshots live."""
+        """Drop committed document residency on the line; retained snapshots live.
+
+        Held changes are stored first, so a later access reloads them.
+        """
         self._owner._assert_usable()
-        self._on_line_sync("unload_documents", self._cache.clear)
+        self._on_line_sync("unload_documents", self._unload)
 
     async def aunload_documents(self) -> None:
         """Queue committed document unloading on the same line as acommit()."""
         self._owner._assert_usable()
-        await self._on_line_async("aunload_documents", self._cache.clear)
+        await self._on_line_async("aunload_documents", self._unload)
+
+    def _unload(self) -> None:
+        self._store_holds()
+        self._cache.clear()
 
     def read_on_line(self, job: Callable[[], T]) -> T:
         """Run a read-only job on the line (Pi ``readOnLine``)."""
@@ -1696,6 +2002,7 @@ class Session:
         tables: tuple[StorageWrite, ...],
         documents: tuple[DocumentCommitChange, ...],
         context: CancelView | None,
+        stored: tuple[DocumentCommitChange, ...] | None = None,
     ) -> BaseException | None:
         with self._owner._cond:
             internal = self._internal_listeners.copy()
@@ -1703,6 +2010,13 @@ class Session:
         if not internal and not has_hosts:
             return None  # Pi: no listener, no publication
         publication = CommitPublication(seq, (*tables, *documents))
+        # Host observers get what Storage got: held changes this commit
+        # stored too (Pi 1.5 ``AdoptedDocuments.stored``).
+        durable = (
+            publication
+            if stored is None or stored is documents
+            else CommitPublication(seq, (*tables, *stored))
+        )
         # The commit is durable: a failing listener neither fails the commit
         # nor skips the others (Pi #publish 806–816).
         selected: list[_CommitWait[Any]] = []
@@ -1724,7 +2038,7 @@ class Session:
                 error = self._call_listener(partial(follow, listener), self._owner.fail)
                 if first_error is None:
                     first_error = error
-            self._advance_commit_observers(publication, context)
+            self._advance_commit_observers(durable, context)
         finally:
             # Even a process-control interrupt cannot strand a receipt already
             # selected by an own observer. These only post to waiter loops.
@@ -1756,6 +2070,9 @@ class Session:
         with self._owner._cond:
             change, healthy = self._close_change, self._owner._failure is None
         try:
+            if healthy:
+                # After the commits admitted before close: store what is held.
+                self._store_holds()
             if change is not None and healthy:
                 self._run_sync(change, None, publish=False)
         except BaseException as error:
@@ -1774,6 +2091,10 @@ class Session:
                 self._close_listeners.take(),
             )
         del dropped  # a listener's __del__ never runs under the owner lock
+        timer, self._hold_timer = self._hold_timer, None
+        if timer is not None:
+            timer.disarm()
+        self._holds.clear()
         self._cache.clear()
         end = CommitObserverEnd(
             "failed", RuntimeError("session closed") if failure is None else failure

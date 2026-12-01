@@ -64,6 +64,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   caller's own transaction share one admission path, which must come before
   that commit's first table write and is stored or lost with it.
 
+- The durable Session can defer a progress-only commit, as Pi 1.5 does. It is
+  shown at once and stored with the next writing commit that reads the
+  document, at a deadline (1 s by default), on unload or at close. A crash
+  loses only the unstored window.
+
 - Pin two DE16/P10 durable limits with tests. A bash writer that closes its
   store guard can still act after host death and takeover, as in Pi 1.5.0.
   A call still running at host death stays interrupted and uncertain with

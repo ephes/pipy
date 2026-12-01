@@ -70,6 +70,16 @@ def _fields(
         raise TypeError(f"Document {kind} has invalid history/fork semantics") from None
 
 
+def _deferrable(kind: str, scope: str, deferrable: object) -> None:
+    # A deferred commit may hold an existing latest, initial-fork conversation
+    # document, as in Pi 1.5 (bridge U20). Native task-scoped progress
+    # documents opt in here; they retire with their task.
+    if type(deferrable) is not bool:
+        raise TypeError(f"Document {kind} deferrable must be an exact bool")
+    if deferrable and scope != "task":
+        raise TypeError(f"Only task documents opt in to deferred commits: {kind}")
+
+
 @dataclass(frozen=True, slots=True)
 class Doc(Generic[V]):
     """Immutable singleton definition; its initializer runs only for absent state."""
@@ -81,6 +91,7 @@ class Doc(Generic[V]):
     history: Literal["latest", "rewindable"] | None = None
     fork: Literal["current", "initial", "asOf"] | None = None
     checkpoint_when: CheckpointWhen = field(kw_only=True)
+    deferrable: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         scope, history, fork = _fields(
@@ -92,6 +103,7 @@ class Doc(Generic[V]):
             self.fork,
             self.checkpoint_when,
         )
+        _deferrable(self.kind, scope, self.deferrable)
         object.__setattr__(self, "scope", scope)
         object.__setattr__(self, "history", history)
         object.__setattr__(self, "fork", fork)
@@ -108,6 +120,7 @@ class DocFamily(Generic[S, V]):
     history: Literal["latest", "rewindable"] | None = None
     fork: Literal["current", "initial", "asOf"] | None = None
     checkpoint_when: CheckpointWhen = field(kw_only=True)
+    deferrable: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         scope, history, fork = _fields(
@@ -119,6 +132,7 @@ class DocFamily(Generic[S, V]):
             self.fork,
             self.checkpoint_when,
         )
+        _deferrable(self.kind, scope, self.deferrable)
         object.__setattr__(self, "scope", scope)
         object.__setattr__(self, "history", history)
         object.__setattr__(self, "fork", fork)
@@ -136,9 +150,17 @@ def define_doc(
     fork: Literal["current", "initial", "asOf"] | None = None,
     *,
     checkpoint_when: CheckpointWhen,
+    deferrable: bool = False,
 ) -> Doc[V]:
     return Doc(
-        kind, version, scope, initial, history, fork, checkpoint_when=checkpoint_when
+        kind,
+        version,
+        scope,
+        initial,
+        history,
+        fork,
+        checkpoint_when=checkpoint_when,
+        deferrable=deferrable,
     )
 
 

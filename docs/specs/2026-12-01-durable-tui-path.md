@@ -121,6 +121,11 @@ Repeated delivery settles the two-turn usage once. Pi 1.5.0 pins these cuts in
 and [Harness progress recovery](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/test/harness-deferred-progress.test.ts).
 Product store batching, run/retry links and the opt-in TUI remain open.
 
+**Order 5, Session part landed.** The native Session holds deferred commits
+and stores them at the next reader, the deadline, unload and close; SQLite
+SIGKILL cuts lose only the unstored window. See
+[deferred progress commits](../durable-deferred-progress.md).
+
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
 

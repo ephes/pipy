@@ -235,7 +235,7 @@ async def unload_witness(session_type, inner, reached):
 
 @pytest.mark.parametrize("mutation", ["no-clear", "eager-clear", "write"])
 def test_unload_production_mutants_fail_real_queued_witness(backend, mutation):
-    old = '        await self._on_line_async("aunload_documents", self._cache.clear)'
+    old = '        await self._on_line_async("aunload_documents", self._unload)'
     changed = {
         "no-clear": '        await self._on_line_async("aunload_documents", lambda: None)',
         "eager-clear": "        self._cache.clear()\n" + old,
