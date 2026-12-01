@@ -77,8 +77,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   replacing the session fail with a lock error. Without hard links, imports
   use the kernel's no-replace rename and fail where that is missing too. A new
   session file is written under a private name and published the same way, so
-  a failed create never removes another process's file; without either
-  operation it is created in place as before. The ordinary TUI still uses JSONL.
+  a failed create never removes another process's file. Without either
+  operation it is created in place as before, and a foreign rename during a
+  failed create's cleanup remains a narrow risk there. The ordinary TUI still uses JSONL.
   [Session tree](docs/session-tree.md#native-writer-lifetime)
 
 - The internal durable scheduler can mark an ordinary owner and its live

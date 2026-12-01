@@ -144,7 +144,9 @@ Deletion and export replacement are refused while a writer has that exact
 file open (a per-file `flock` next to the identity lease). An append checks the backing inode under the catalog
 directory lock; a removed or replaced file fails it. A new session file is
 written privately and published without replacing any name, so a failed
-create never deletes another process's file. A passive strict open
+create never deletes another process's file. Filesystems with neither hard
+links nor a no-replace rename create it in place and keep a narrow
+foreign-rename race in that cleanup. A passive strict open
 takes no writer lease. The lock directory lives under the account home, so
 `HOME`/`TMPDIR` overrides and tmp cleaners cannot split the lease. Pi 1.5.0 describes one process per store
 and an optional read-only harness. The cooperating JSONL fence is specific to

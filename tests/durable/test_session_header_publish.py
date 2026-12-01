@@ -130,17 +130,20 @@ def test_header_falls_back_to_the_no_replace_rename(
         raise OSError(errno.EPERM, "hard links not supported")
 
     def recording_rename(source: Path, target: Path) -> None:
+        try:
+            rename_no_replace(source, target)
+        except OSError as exc:
+            # Production would fall back to the in-place create here, which
+            # this test must not mistake for a rename publication.
+            unsupported = (errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL, errno.ENOSYS)
+            if exc.errno in unsupported:
+                pytest.skip("no exclusive rename on this filesystem")
+            raise
         renames.append(target.name)
-        rename_no_replace(source, target)
 
     monkeypatch.setattr(os, "link", no_link)
     monkeypatch.setattr(session_tree, "rename_no_replace", recording_rename)
-    try:
-        tree = _create(tmp_path)
-    except OSError as exc:
-        if exc.errno not in (errno.ENOTSUP, errno.EOPNOTSUPP, errno.EINVAL):
-            raise
-        pytest.skip("no exclusive rename on this filesystem")
+    tree = _create(tmp_path)
     assert renames == [FINAL_NAME]
     _round_trip(tree)
 
