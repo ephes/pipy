@@ -3,10 +3,10 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "e521a4076f983f8a8d76f3d23e94c17b5295642c93210620e82edb4b0e388b68"
+    "orphan_missing_migration": "c247034cb9bce5f1a6cac943e4bf2db73b0caa09a49b3b81ec6ad4cec81ddeb9"
   },
   "closure": {
-    "CHANGELOG.md": "e1c08ddb18552fd3054125f89747adae668b75381f6a7140180a3de9a2ecb92f",
+    "CHANGELOG.md": "37fa2675dd4e3bb86f881928cfd96c7760d9d0db96fe17bbff2c039328f14e8f",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -283,7 +283,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "9a89cd9c2ea1d98075758b3e9e9b340a4259862766e10d639c8f6bc3f3afd8a4",
+    "src/pipy_harness/native/durable/scheduler.py": "2ae59864ae851b85216bc869931618829369ce251b0cb0f7fa7087e976a87397",
     "src/pipy_harness/native/durable/session.py": "daaa8087c874f618642a97e5dadc7cfdc705e61aef06bb71f9ecab202e0e5e2a",
     "src/pipy_harness/native/durable/session_core.py": "14bf4f301785eaa74c5c589e10e981ed98a6fef1cb9e0bc0b8f9bd938fce83c4",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
@@ -818,7 +818,8 @@
     "src/pipy_harness/native/durable/generation_backoff.py": "947d3ef9e59d3fa78c2737cc1b536aec2ed085460637564dbff099ced98c59d0",
     "src/pipy_harness/native/durable/bash_guard.py": "0e53255a635421bca601c3f6d289bdcb74786c4d185c0c804aa14f4e9a9433aa",
     "src/pipy_harness/native/durable/submissions.py": "19352d5eaee0b6941cbdd0ee75ff0a8b5a2199afc714c80955a74bc7f2697ac5",
-    "src/pipy_harness/native/durable/inbox.py": "909d354c2d4d9a72d76fc770ca2ba688f92f4af21c78e85ac80650e38506ec84"
+    "src/pipy_harness/native/durable/inbox.py": "909d354c2d4d9a72d76fc770ca2ba688f92f4af21c78e85ac80650e38506ec84",
+    "src/pipy_harness/native/durable/scheduler_timers.py": "dc4bc4ddc26b89f20b8777f707e09323aa9ec9c9e9eed5c9ef8a4ef5a8abca26"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

@@ -36,6 +36,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   waits too. Installing a definition that can run the cleanup, or an explicit
   cancellation, releases the hold. Inspection reports the blocking reason.
 
+- Durable task phases can arm one-shot timers on the scheduler clock. Abort,
+  close and phase retirement discard late callbacks.
+
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its
   abort signal after publication. Cleanup now reaches owned generations and

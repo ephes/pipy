@@ -12,6 +12,7 @@ import asyncio
 import concurrent.futures
 import inspect
 import threading
+import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -36,6 +37,7 @@ from .ordinary_ownership import (
 )
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
 from .restart_policy import RestartPolicy
+from .scheduler_timers import Disarm, ForegroundTimers, SetTimer
 from .session import SessionClosedError, SessionFailed
 from .session_core import AsyncTx, CommitPublication, Session, SyncTx, _observer_tasks
 from .storage import ConversationQuery, EntryQuery, StorageWrite, TaskQuery
@@ -110,6 +112,7 @@ class _Invocation:
     cancellation_changed: asyncio.Event = field(default_factory=asyncio.Event)
     owned_requests: set[int] = field(default_factory=set)
     owned_wake: asyncio.Event = field(default_factory=asyncio.Event)
+    timers: set[Disarm] = field(default_factory=set)  # phase-loop owned
     ended: bool = False
     mark_published: bool = False
     retired: concurrent.futures.Future[None] = field(
@@ -408,6 +411,48 @@ class TaskRuntime:
             ended.cancel()
             await asyncio.gather(terminal, ended, return_exceptions=True)
 
+    def now(self) -> float:
+        self._scheduler._check(self._invocation)
+        return self._scheduler._now()
+
+    def set_timer(self, callback: Callable[[], None], delay_ms: float) -> Disarm:
+        """Arm and cancel on the phase loop. Host delivery may use any thread."""
+        scheduler, invocation = self._scheduler, self._invocation
+
+        def admitted() -> bool:
+            with scheduler._guard:
+                if (
+                    invocation.ended
+                    or invocation.mark_published
+                    or scheduler._invocation is not invocation
+                    or scheduler._owner._line_sealed
+                ):
+                    return False
+                record = scheduler._index.get(invocation.task_id)
+            return (
+                record is not None
+                and cast(Tree, record.to_tree()["state"])["status"] == "running"
+            )
+
+        if not admitted():
+            return lambda: None
+        if asyncio.get_running_loop() is not scheduler._loop:
+            raise RuntimeError("Invocation timers belong to the phase loop")
+
+        def fire() -> None:
+            invocation.timers.discard(cancel)
+            if admitted():
+                callback()
+
+        disarm = scheduler._timers.arm(fire, delay_ms)
+
+        def cancel() -> None:
+            invocation.timers.discard(cancel)
+            disarm()
+
+        invocation.timers.add(cancel)
+        return cancel
+
     def cut_off_too_often(self, record: Tree) -> bool:
         """Whether a built-in phase must end its task at the current restart limit.
 
@@ -689,6 +734,8 @@ class TaskScheduler:
         definitions: Iterable[Task[Any, Any, Any]],
         *,
         restart_limit: object = 5,
+        now: Callable[[], float] | None = None,
+        set_timer: SetTimer | None = None,
     ) -> None:
         generation = DefinitionGeneration(
             DefinitionBinding.own(raw) for raw in definitions
@@ -715,6 +762,8 @@ class TaskScheduler:
         self._host_done = False
         self._startup_failed = False
         self._loop = asyncio.new_event_loop()
+        self._now = now if now is not None else lambda: time.time_ns() // 1_000_000
+        self._timers = ForegroundTimers(self._loop, set_timer, session._listener_error)
         self._wake = asyncio.Event()
         # Only the host operates this event. Activity itself uses the same
         # lifecycle guard as reservation/enable/close; event completion is
@@ -1321,6 +1370,7 @@ class TaskScheduler:
                 self._invocation is invocation and invocation.execution.mode == "run"
             )
         if current:
+            self._stop_timers(invocation)
             invocation.context.signal._signal()
 
     async def _service(self) -> None:
@@ -1841,6 +1891,7 @@ class TaskScheduler:
         self, invocation: _Invocation, failure: BaseException | None = None
     ) -> None:
         self._end(invocation)
+        self._stop_timers(invocation)
         invocation.context.signal._signal()
         with self._guard:
             old = self._invocation
@@ -1855,6 +1906,11 @@ class TaskScheduler:
             invocation.retired.set_result(None)
         else:
             invocation.retired.set_exception(failure)
+
+    @staticmethod
+    def _stop_timers(invocation: _Invocation) -> None:
+        for cancel in tuple(invocation.timers):
+            cancel()
 
     def _end(self, invocation: _Invocation) -> None:
         with self._guard:
@@ -2085,6 +2141,7 @@ class TaskScheduler:
             active = (self._invocation, *self._owned_invocations.values())
         for invocation in active:
             if invocation is not None:
+                self._stop_timers(invocation)
                 invocation.context.signal._signal()
         self._wake_drains()
         service = self._service_task

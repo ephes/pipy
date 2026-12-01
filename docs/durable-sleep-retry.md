@@ -1,4 +1,4 @@
-# DE17 sleep and retry preparation
+# DE17 sleep and retry
 
 ## Manual clock
 
@@ -16,8 +16,13 @@ uv run python scripts/durable_de17_reference.py clock "$scratch/reference" "$scr
 ```
 
 The local source checkout was at `11296003`; the runner exported and verified
-Pi 1.5.0 at `f9a26365`. The JSON fixture is the captured Pi output. The Python
-timer is test support for later scheduler integration.
+Pi 1.5.0 at `f9a26365`. The JSON fixture is the captured Pi output. The native phase host accepts a millisecond clock and a foreground timer
+factory. A phase reads `runtime.now()` and arms a one-shot callback with
+`runtime.set_timer(callback, delay_ms)`. The returned function disarms it
+on the phase loop. Host delivery may arrive from another thread. Abort, close
+and invocation retirement fence a previously queued callback. A host that
+throws or declines falls back to the phase loop timer and reports the first
+such failure through the Session reporter.
 
 The `poll-clock` program uses the same runner command. A faux deferred poll
 starts at 1010 before the simulated SQLite host crash. A replacement host
