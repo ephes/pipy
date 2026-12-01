@@ -420,18 +420,17 @@ def test_import_falls_back_when_hard_links_are_unsupported(
     def no_link(*_args: object, **_kwargs: object) -> None:
         raise OSError(errno.EPERM, "hard links not supported")
 
-    real_rename = os.rename
-    visible: list[list[str]] = []
+    real_lexists = os.path.lexists
 
-    def observed_rename(src: object, dst: object) -> None:
-        visible.append(sorted(p.name for p in imports.glob("*.jsonl")))
-        real_rename(src, dst)  # type: ignore[arg-type]
+    def stale_lexists(path: object) -> bool:
+        # A creator outside the directory claim may appear after any check.
+        if Path(str(path)).parent == imports:
+            return False
+        return real_lexists(path)  # type: ignore[arg-type]
 
     monkeypatch.setattr(os, "link", no_link)
-    monkeypatch.setattr(os, "rename", observed_rename)
+    monkeypatch.setattr(os.path, "lexists", stale_lexists)
     imported = import_native_session_jsonl(tree.path, session_dir=imports)
-    # No empty placeholder is visible to a picker or --continue meanwhile.
-    assert visible == [[tree.path.name]]
     assert imported.path is not None
     assert imported.path.name == f"{tree.path.stem}-1{tree.path.suffix}"
     assert imported.path.read_bytes() == tree.path.read_bytes()
@@ -450,6 +449,7 @@ def test_import_publication_failure_is_an_export_error(
 ) -> None:
     import errno
 
+    from pipy_harness.native import export_distribution
     from pipy_harness.native.export_distribution import NativeExportError
 
     tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
@@ -460,7 +460,9 @@ def test_import_publication_failure_is_an_export_error(
         raise OSError(errno.EPERM, "refused")
 
     monkeypatch.setattr(os, "link", refuse)
-    monkeypatch.setattr(os, "rename", refuse)
+    monkeypatch.setattr(
+        export_distribution, "_rename_into_free_name", lambda *_args: refuse()
+    )
     with pytest.raises(NativeExportError, match="could not publish"):
         import_native_session_jsonl(tree.path, session_dir=imports)
     assert list(imports.iterdir()) == []
@@ -630,9 +632,77 @@ def test_unreadable_import_source_is_an_export_error(tmp_path: Path) -> None:
     with pytest.raises(NativeExportError, match="cannot read import file"):
         import_native_session_jsonl(source, session_dir=tmp_path / "imports")
     source.write_text("{}\n")
-    source.chmod(0)
-    try:
+    real_read = Path.read_bytes
+
+    def denied(self: Path) -> bytes:
+        if self == source:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_read(self)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Path, "read_bytes", denied)
         with pytest.raises(NativeExportError, match="cannot read import file"):
             import_native_session_jsonl(source, session_dir=tmp_path / "imports")
-    finally:
-        source.chmod(0o600)
+    real_is_file = Path.is_file
+
+    def unsearchable(self: Path) -> bool:
+        if self == source:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_is_file(self)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Path, "is_file", unsearchable)
+        with pytest.raises(NativeExportError, match="cannot read import file"):
+            import_native_session_jsonl(source, session_dir=tmp_path / "imports")
+
+
+def test_relative_lock_dir_override_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pipy_harness.native.session_writer_fence import WriterFenceUnavailable
+
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", "relative/locks")
+    with pytest.raises(WriterFenceUnavailable, match="absolute"):
+        claim_identity("relative-override")
+
+
+@pytest.mark.parametrize("disagree", [True, False])
+def test_active_rename_checks_the_displayed_identity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, disagree: bool
+) -> None:
+    from types import SimpleNamespace
+
+    from pipy_harness.native.repl import session_commands
+    from pipy_harness.native.session_tree_commands import SessionListEntry
+
+    active = NativeSessionTree.create(tmp_path, session_dir=tmp_path / "trees")
+    assert active.path is not None
+    live = SessionListEntry(active.path, active.session_id, None, 0)
+    other = SessionListEntry(active.path, "other-session", None, 0)
+    # Either the two scans disagree, or both show a session that is no longer
+    # the live tree's identity.
+    monkeypatch.setattr(
+        session_commands,
+        "list_native_sessions",
+        lambda _d: [live if disagree else other],
+    )
+    monkeypatch.setattr(
+        session_commands, "list_all_native_sessions", lambda _r: [other]
+    )
+    captured: dict[str, object] = {}
+
+    def picker(**kwargs: object) -> None:
+        captured.update(kwargs)
+
+    ui = SimpleNamespace(
+        components=SimpleNamespace(modals=SimpleNamespace(run_session_picker=picker))
+    )
+    session_commands.run_interactive_session_picker(
+        session_tree=active,
+        terminal_ui=ui,  # type: ignore[arg-type]
+    )
+    on_rename = captured["on_rename"]
+    assert callable(on_rename)
+    with pytest.raises(ValueError, match="replaced"):
+        on_rename(active.path, "wrong")
+    assert active.name is None

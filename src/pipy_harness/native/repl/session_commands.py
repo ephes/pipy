@@ -86,10 +86,12 @@ def run_interactive_session_picker(
         # Renaming the currently active session must update the live tree so
         # `/session` and the footer reflect the new name immediately; other
         # sessions are renamed through a separately opened tree.
+        expected_id = shown(path).session_id
         if session_tree.path is not None and path == session_tree.path:
+            session_tree.require_identity(expected_id)
             session_tree.append_session_info(name)
         else:
-            rename_native_session(path, name, expected_id=shown(path).session_id)
+            rename_native_session(path, name, expected_id=expected_id)
 
     def on_delete(path: Path) -> tuple[bool, str]:
         try:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import errno
 import io
 import json
 import os
@@ -479,9 +480,9 @@ def import_native_session_jsonl(
     source_path: Path, *, session_dir: Path, missing_cwd: Path | None = None
 ) -> NativeSessionTree:
     source = Path(source_path).expanduser()
-    if not source.is_file():
-        raise NativeExportError(f"import file not found: {source}")
     try:
+        if not source.is_file():
+            raise NativeExportError(f"import file not found: {source}")
         raw = source.read_bytes()
         header, _ = _decode_file_entries(raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError) as exc:
@@ -534,8 +535,7 @@ def _copy_import(
             # Bind the already-open inode to its final name. No partial import
             # can be selected, even by a caller opening the exact destination.
             # Pipy creates, imports and replaces catalog names only under this
-            # exclusive directory claim, so the rename fallback's free-name
-            # check cannot race another pipy publication.
+            # exclusive directory claim.
             with claim_directory(path.parent, exclusive=True):
                 tree.path = _publish_import(complete, path)
         except BaseException:
@@ -600,13 +600,30 @@ def _publish_import(complete: Path, path: Path) -> Path:
 
 
 def _rename_into_free_name(complete: Path, candidate: Path) -> None:
-    # Without hard links there is no portable no-replace publication. The
-    # caller holds the exclusive directory claim, so no pipy process can create
-    # the name between this check and the rename, and no empty placeholder is
-    # ever visible to pickers or --continue.
-    if os.path.lexists(candidate):
-        raise FileExistsError(candidate)
-    os.rename(complete, candidate)
+    """Rename without ever replacing an existing name, or raise ``OSError``.
+
+    Without hard links, only the kernel's no-replace rename publishes the
+    completed file atomically against every creator, including processes
+    outside the directory claim, and without a visible empty placeholder.
+    """
+
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    source, target = os.fsencode(complete), os.fsencode(candidate)
+    if sys.platform == "darwin" and hasattr(libc, "renamex_np"):
+        rename_excl = 0x00000004
+        result = libc.renamex_np(source, target, ctypes.c_uint(rename_excl))
+    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+        at_fdcwd, rename_noreplace = -100, 1
+        result = libc.renameat2(
+            at_fdcwd, source, at_fdcwd, target, ctypes.c_uint(rename_noreplace)
+        )
+    else:
+        raise OSError(errno.ENOTSUP, "no exclusive rename on this platform")
+    if result != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(candidate))
 
 
 def resolve_github_token(

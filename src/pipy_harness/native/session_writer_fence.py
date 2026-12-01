@@ -46,6 +46,9 @@ def writer_lock_root() -> Path:
 
     override = os.environ.get(LOCK_DIR_ENV)
     if override:
+        if not os.path.isabs(override):
+            # A relative value would resolve per working directory.
+            raise WriterFenceUnavailable(f"{LOCK_DIR_ENV} must be an absolute path")
         return Path(override)
     try:
         home = pwd.getpwuid(os.getuid()).pw_dir
