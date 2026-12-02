@@ -122,7 +122,11 @@ tool hooks) gets detached copies of the call and the result, so it changes
 the stored result only through its return value. A transform the stored
 output cannot hold (an interrupted or failed ending keeps an error result)
 is reported and the previous result is kept. The stored receipt, the result
-entry and the next request carry the transformed result.
+entry and the next request carry the transformed result. A result the
+Harness wrote itself (`invalid_arguments`, `blocked`, `interrupted`,
+`restart_limit`) keeps no structured content after the hooks, also when a
+hook turned it into a success: the tool never produced one (Pi
+`afterHarnessResult`, DE24a).
 
 At the restart limit the hooks run on the `restart_limit` result; once the
 task was cut off more often than that they do not run, since they may be

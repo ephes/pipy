@@ -179,6 +179,18 @@ control hold from the round/receipt, rather than present unexplained active work
 Full all-terminate/any-handoff behavior remains DE25/30. The unused tool
 checkpoint reason unsupported_control is not an admitted emitted state.
 
+## Final-argument checkpoint (DE24a)
+
+The `call` phase repairs the arguments (the tool's `prepare_arguments`),
+validates them, runs `beforeTool`, validates its replacement and commits
+the result as the intent's final arguments before the tool runs. Only
+recovery reaches the `execute` phase: it never repairs again and never runs
+`beforeTool` again. A replay-safe call (stored and current policy both
+`safe`) runs with the stored final arguments; any other call settles
+`interrupted` and its `afterTool` hooks see those arguments. Nested keyed
+calls, their restart counting and the structured-output contract are the
+open DE24b–e slices. [Work orders](specs/2026-12-02-durable-de24-slices.md)
+
 ## Explicit operator new-attempt authorization (DE10)
 
 [Private recovery operations](durable-inspection.md) do not make an old unsafe

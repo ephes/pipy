@@ -76,6 +76,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   and old code is released once the run that used it has ended.
   [Reload](docs/durable-reload.md)
 
+- A durable tool result the Harness writes itself (`invalid_arguments`,
+  `blocked`, `interrupted`, `restart_limit`) no longer keeps structured
+  content an `afterTool` hook added, as in Pi 1.5 (DE24a). Execute recovery
+  is pinned to the stored final arguments: it never repairs them or runs
+  `beforeTool` again. [Tools](docs/durable-tools.md#final-argument-checkpoint-de24a)
+
 - Durable tool tasks take their `beforeTool`/`afterTool` hooks from the
   scheduler's agent source (`TaskScheduler(..., agent=...)`, DE23b) instead
   of recognising the exact generation definition, so a host may wrap a

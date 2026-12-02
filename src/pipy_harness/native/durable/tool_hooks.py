@@ -24,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, cast
 
+from pipy_harness.native.agent.content import NO_STRUCTURED_CONTENT
 from pipy_harness.native.agent.loop_policy import AgentToolPolicy
 from pipy_harness.native.agent.messages import AgentToolCall, AgentToolResultMessage
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
@@ -207,6 +208,14 @@ async def after_tool(
         current = (candidate, build(candidate))
 
     await hooks.each("afterTool", apply)
+    if code is not None and current[0].result.structured_content is not (
+        NO_STRUCTURED_CONTENT
+    ):
+        # A result the Harness wrote itself keeps no structured output: the
+        # tool never produced one (Pi ``afterHarnessResult``, bridge U45).
+        result = replace(current[0].result, structured_content=NO_STRUCTURED_CONTENT)
+        candidate = replace(current[0], result=result)
+        current = (candidate, build(candidate))
     return current
 
 
