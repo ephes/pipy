@@ -918,3 +918,19 @@ def test_a_reused_registration_is_captured_once_per_snapshot():
     with pytest.raises(ValueError, match="two tools named"):
         registry.install(Extension("x", tools=(shifting, shifting)))
     assert registry.snapshot() is before
+
+
+# ── DE21 follow-up review ───────────────────────────────────────────────
+
+
+def test_a_retained_extension_keeps_its_published_routing():
+    registry: Registry[Any] = Registry()
+    # Validation and the first capture read "write"; every later read "read".
+    shifting = ShiftingName(["write", "write", "read"])
+    registry.install(Extension("a", tools=(tool("read"), shifting)))
+    registry.install(Extension("b", tools=(tool("other"),)))
+    # Uninstalling an unrelated extension does not re-read "a"'s names.
+    registry.uninstall("b")
+    snapshot = registry.snapshot()
+    assert [e.name for e in snapshot.installed()] == ["a"]
+    assert snapshot.routing(shifting).name == "write"

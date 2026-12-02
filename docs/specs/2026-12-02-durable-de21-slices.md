@@ -164,6 +164,14 @@ more points; the coordinator decided both (2026-12-02):
   pins that (Memory and SQLite), and that the same agent offering the
   application entry's order answers. It passes before and after this slice.
 
+The follow-up review (Sol, high, over the two carry commits and this
+slice) found that rebuilding a snapshot re-read the computed names of every
+retained extension, so uninstalling an unrelated extension could raise and
+leave it installed. A retained extension object now keeps the routing the
+previous snapshot captured
+(`test_a_retained_extension_keeps_its_published_routing`, fails without the
+change).
+
 Open, for a later slice:
 
 - Tool tasks do not re-resolve the agent at execute time (Pi resolves a

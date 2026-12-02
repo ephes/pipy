@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Generic, Literal, Protocol, TypeVar
@@ -189,8 +189,14 @@ class RegistrySnapshot(Generic[ToolT]):
     """Immutable published registry state (Pi ``RegistrySnapshot``)."""
 
     __slots__ = ("_by_name", "_extensions", "_routes", "_tasks")
+    _extensions: tuple[Extension[ToolT], ...]
+    _routes: Mapping[int, Routing]
 
-    def __init__(self, extensions: Sequence[Extension[ToolT]]) -> None:
+    def __init__(
+        self,
+        extensions: Sequence[Extension[ToolT]],
+        previous: RegistrySnapshot[ToolT] | None = None,
+    ) -> None:
         tasks: dict[bytes, tuple[str, Task[Any, Any, Any] | None]] = {
             identity(name): (name, None) for name in BUILTIN_TASK_NAMES
         }
@@ -210,13 +216,21 @@ class RegistrySnapshot(Generic[ToolT]):
         self._tasks = MappingProxyType(tasks)
         # The snapshot holds every tool, so their ids stay unique while it lives.
         # Names are checked again on the captured values it publishes, as a
-        # computed name may differ from the one validation read.
+        # computed name may differ from the one validation read. An extension
+        # object ``previous`` published keeps the routing it captured, so a
+        # change elsewhere never re-reads (or refuses) a retained extension.
         routes: dict[int, Routing] = {}
         for extension in self._extensions:
+            kept: Mapping[int, Routing] = (
+                previous._routes
+                if previous is not None
+                and any(e is extension for e in previous._extensions)
+                else {}
+            )
             seen: set[bytes] = set()
             for tool in extension.tools:
                 # A registration listed twice is captured once.
-                routing = routes.get(id(tool)) or check_tool(tool)
+                routing = routes.get(id(tool)) or kept.get(id(tool)) or check_tool(tool)
                 routes[id(tool)] = routing
                 if identity(routing.name) in seen:
                     raise ValueError(
@@ -306,6 +320,6 @@ class Registry(Generic[ToolT]):
 
     def _publish(self, extensions: tuple[Extension[ToolT], ...]) -> None:
         # Built first: a task name collision raises before anything changes.
-        self._current = RegistrySnapshot(extensions)
+        self._current = RegistrySnapshot(extensions, self._current)
         for listener in tuple(self._listeners):
             listener()

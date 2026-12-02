@@ -64,7 +64,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `pi.agent` document with `configure` and `addTools`; host settings
   resolution; and agent resolution with selected extensions, wrappers,
   enabled and model-offered tools, callers and deferred tools. Tool names are
-  checked again on the routing values a snapshot publishes.
+  checked again on the routing values a snapshot publishes; an extension
+  kept across a change keeps the routing captured when it was published.
   [Agent](docs/durable-agent.md)
 
 - A durable generation given an agent source reads the conversation's agent
