@@ -413,7 +413,7 @@ def test_an_earlier_wider_offer_does_not_fault_a_narrower_seed(session, tmp_path
     assert systems[-1].tools_removed == ("bash",)
 
 
-def test_settings_are_read_once_per_prepare(session, tmp_path):
+def test_settings_are_read_once_per_agent_phase(session, tmp_path):
     reads: list[int] = []
 
     def settings() -> HarnessSettings:
@@ -426,7 +426,8 @@ def test_settings_are_read_once_per_prepare(session, tmp_path):
     )
     _, record = rig.run(session)
     assert record["state"]["outcome"]["status"] == "completed", record
-    assert len(reads) == 2
+    # Two rounds; prepare and request each resolve the agent once (DE22).
+    assert len(reads) == 4
 
 
 # ── review round 2 ──────────────────────────────────────────────────────

@@ -71,10 +71,20 @@ class WrapSection:
 
 @dataclass(frozen=True, slots=True)
 class Hook:
-    """Handlers for one task's hooks (Pi ``hook``); composed by DE22."""
+    """Handlers for one task's hooks (Pi ``hook``); composed by DE22.
+
+    ``handlers`` maps exact hook names to callables. A ``dict`` is copied
+    into a read-only mapping here, so a later change to the caller's dict
+    cannot change a published snapshot or a phase that selected it.
+    """
 
     task: str
     handlers: object
+
+    def __post_init__(self) -> None:
+        if type(self.handlers) in (dict, MappingProxyType):
+            owned = MappingProxyType(dict(self.handlers))  # type: ignore[call-overload]
+            object.__setattr__(self, "handlers", owned)
 
 
 @dataclass(frozen=True, slots=True, eq=False)

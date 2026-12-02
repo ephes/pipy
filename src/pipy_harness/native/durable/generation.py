@@ -121,7 +121,7 @@ from .generation_transport import (
     execute_provider,
     owned_call,
 )
-from .hooks import UnadaptedHook
+from .hooks import UnadaptedHook, phase_hooks
 from .provider_checkpoint import (
     PreparedProviderSettings,
     prepare_provider_settings,
@@ -1382,6 +1382,10 @@ class _Generation:
             return
         if await _sleep_if_early(frame, attempt, runtime):
             return
+        if self.agent is not None:
+            # DE22: a recovered request checks the hooks again before any
+            # dispatch, so a hook selected since prepare is never skipped.
+            await phase_hooks(self.agent, runtime, context, GENERATION_NAME)
         snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
 
         async def start(tx: TaskTx, current: Tree) -> None:

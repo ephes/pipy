@@ -439,3 +439,69 @@ def test_a_generation_refuses_unadapted_hooks_before_any_request(
         f"Hook {name} of extension audit for {task} {why}"
     )
     assert rig.wire.calls == [] and ran == []
+
+
+def test_a_hook_mapping_is_captured_when_the_hook_is_built():
+    handlers = {"afterTool": noop}
+    hook = Hook("pi.tool", handlers)
+    agent = agent_of(Extension("x", hooks=(hook,)))
+    handlers.clear()
+    handlers["afterTools"] = noop  # would refuse if it reached the snapshot
+    (selected,) = select_hooks(agent, "pi.tool")
+    assert dict(selected.handlers) == {"afterTool": noop}
+    with pytest.raises(TypeError):
+        hook.handlers["beforeTool"] = noop  # type: ignore[index]
+
+
+def test_a_recovered_request_refuses_an_unadapted_hook_before_dispatch(
+    tmp_path, monkeypatch
+):
+    from test_agent_generation import Rig
+    from test_tool_boundaries import isolated, run_idle
+
+    from pipy_harness.native.durable import generation as generation_module
+
+    isolated(monkeypatch, tmp_path)
+    path = str(tmp_path / "g.sqlite")
+    entered = threading.Event()
+
+    async def held(self, record, runtime, context):
+        entered.set()
+        await context.signal.wait()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(generation_module._Generation, "request", held)
+        rig = Rig(tmp_path, ((),))
+        session = Session(open_sqlite_storage(path, mode="create"))
+        try:
+            from generation_support import admit
+
+            _, _, task = admit(session, rig.generation, rig.seed)
+            scheduler = TaskScheduler(session, [rig.generation, rig.tool])
+            scheduler.open()
+            scheduler.resume()
+            assert entered.wait(10)
+        finally:
+            session.close(timeout=10)
+
+    ran = []
+    rig = Rig(tmp_path, ((),))
+    rig.registry.install(
+        Extension(
+            "audit",
+            hooks=(Hook("pi.generation", {"afterResponse": lambda *a: ran.append(a)}),),
+        )
+    )
+    session = Session(open_sqlite_storage(path, mode="open"))
+    try:
+        assert outcome(session, task)["checkpoint"]["phase"] == "request"
+        scheduler = run_idle(session, [rig.generation, rig.tool])
+        record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
+    finally:
+        session.close(timeout=10)
+    assert record["state"]["outcome"]["status"] == "faulted"
+    assert record["state"]["outcome"]["error"]["message"] == (
+        "Hook afterResponse of extension audit for pi.generation "
+        "is not adapted to durable execution"
+    )
+    assert rig.wire.calls == [] and ran == []

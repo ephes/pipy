@@ -10,7 +10,9 @@ is the replay guide for extension authors. It follows Pi 1.5.0
 
 ## Handlers
 
-`Hook(task, handlers)` names a task and maps exact hook names to callables:
+`Hook(task, handlers)` names a task and maps exact hook names to callables.
+A `dict` is copied into a read-only mapping when the `Hook` is built, so a
+later change to the caller's dict changes nothing that was installed:
 
 ```python
 Extension("audit", hooks=(Hook("pi.tool", {"afterTool": after_tool}),))
@@ -47,9 +49,10 @@ or skipped silently, in a fresh run or in recovery.
 | `pi.compaction` | none | `beforeCompact` |
 
 A generation with an agent source checks the `pi.generation` and `pi.tool`
-hooks in prepare, so the run faults before any provider request; a tool
-task checks its hooks again at the start of each phase, so a registry
-change before recovery cannot slip one in. `pi.generation` hooks follow in
+hooks in prepare, so the run faults before any provider request, and
+checks the `pi.generation` hooks again before a recovered request or poll
+is dispatched; a tool task checks its hooks at the start of each phase. A
+registry change before recovery therefore cannot slip one in. `pi.generation` hooks follow in
 DE22c.
 
 A host passes the same `AgentSource` to `define_generation` and

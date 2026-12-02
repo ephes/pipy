@@ -39,6 +39,15 @@ or `pi.tool` hook native has not adapted; the task faults with the hook's
 name (four cases, which fail without the prepare check). Without `hooks.py`
 the test file does not import.
 
+Review round 1 found two defects, fixed with failing-first cases: a
+recovered generation at `request` sent its provider request although the
+agent now selected an unadapted `pi.generation` hook (the check ran only in
+prepare); the request phase now checks before dispatch. And a hook's
+handler dict stayed the caller's object, so a change after install altered
+what a phase selected; `Hook` now copies a dict into a read-only mapping.
+The tool half of the first finding (a recovered tool task skipping the
+check) is closed by DE22b, whose tool phases check their hooks.
+
 Native keeps one deviation in the reads: `HookApi.memo(name)` returns
 `None` when nothing is stored (Pi returns `undefined`), so a stored JSON
 `null` and an absent memo read alike; with a candidate the result is always
