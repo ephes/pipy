@@ -406,7 +406,10 @@ def guard_replacement(
                 session_id = stored_identity(reader)
         if expected_id is not None and session_id != expected_id:
             raise ValueError("selected native session was replaced")
+        # A plain deletion admits the file a DE41 route selects; a
+        # replacement never overwrites a selected tree.
+        tree = path if published_id is None else None
         for identity in dict.fromkeys((session_id, published_id)):
             if identity is not None:
-                claims.enter_context(claim_identity(identity))
+                claims.enter_context(claim_identity(identity, tree=tree))
         yield

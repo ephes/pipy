@@ -292,3 +292,34 @@ def test_case_variant_of_the_selected_tree_is_the_same_tree(tmp_path):
     assert route.store == "jsonl"
     NativeSessionTree.open(variant).close_writer()
     assert reverse_migration(source, staged.path, workspace=workspace) == route
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses file modes")
+def test_traversal_only_ancestor_does_not_block_reverse(tmp_path):
+    # pipy never creates a directory it cannot list, so it needs no sync.
+    passage = tmp_path / "passage"
+    base = passage / "inner"
+    base.mkdir(parents=True)
+    source, workspace, staged, _ = activated(base)
+    passage.chmod(0o100)
+    try:
+        reverse_migration(source, staged.path, workspace=workspace)
+        assert_reversed(source, workspace, staged, 2)
+    finally:
+        passage.chmod(0o700)
+
+
+def test_reselected_tree_can_be_deleted_again(tmp_path, monkeypatch):
+    import shutil
+
+    source, workspace, staged, _ = activated(tmp_path)
+    copy = source.with_name("copy.jsonl")
+    copy.write_bytes(source.read_bytes())
+    reverse_migration(source, staged.path, workspace=workspace)
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    # A copy with the same session ID is still not the selected tree.
+    deleted, message = delete_native_session(copy, expected_id=IDENTITY)
+    assert not deleted and "another tree" in message and copy.exists()
+    deleted, message = delete_native_session(source, expected_id=IDENTITY)
+    assert deleted, message
+    assert not source.exists()

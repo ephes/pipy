@@ -164,8 +164,16 @@ def same_file(path: Path, selected: str) -> bool:
 def routes_selecting(path: Path) -> list[Route]:
     """Every durable route whose selected store is ``path`` (by name)."""
     found = []
+    directory = route_directory()
     try:
-        names = sorted(os.listdir(route_directory()))
+        try:
+            names = sorted(os.listdir(directory))
+        except PermissionError:
+            # As in ``read_route``: a publisher killed between mkdir and
+            # chmod must not block ordinary durable create and open.
+            if not _repair_directory(directory):
+                raise
+            names = sorted(os.listdir(directory))
     except FileNotFoundError:
         return []
     except OSError as exc:
@@ -174,7 +182,7 @@ def routes_selecting(path: Path) -> list[Route]:
         if name.startswith(".") or not name.endswith(".json"):
             continue
         try:
-            body = json.loads(_read_record(route_directory() / name))
+            body = json.loads(_read_record(directory / name))
             identity = body["identity"]
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise RouteRecoveryRequired("native session route is not valid") from exc

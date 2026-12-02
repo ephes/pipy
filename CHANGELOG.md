@@ -23,7 +23,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - DE41 guarded reverse migration (private Python API): while the migrated
   store has committed nothing since activation and the frozen tree is
   unchanged, the next routing record generation selects the native tree
-  again; it then admits only writers of that exact file.
+  again; it then admits only writers of that exact file, and that file can
+  be deleted again through the normal delete path.
+- DE41 follow-ups: an owner-inaccessible `routes/` directory is repaired
+  before durable product create/open list it instead of refusing with
+  `recovery_required`, and reverse migration no longer refuses because of a
+  traversal-only ancestor directory.
 - Native session writer lock files are owner-readable and -writable even
   when they were created under a restrictive umask.
 - An operator retry of a durable run keeps that run (DE19c). It can be

@@ -509,3 +509,37 @@ def test_stage_publication_waits_for_a_replacing_export(tmp_path):
         assert worker.is_alive() and not destination.exists()
     worker.join(30)
     assert done and destination.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses file modes")
+def test_unlistable_route_directory_does_not_block_ordinary_durable_stores(tmp_path):
+    from pipy_harness.native.session_routes import route_directory
+    from pipy_harness.sdk import create_durable_product_session
+
+    (tmp_path / "workspace").mkdir()
+    plain = tmp_path / "plain.sqlite"
+
+    async def create():
+        product = await create_durable_product_session(
+            plain, workspace=tmp_path / "workspace", profile=profile(tmp_path), tools={}
+        )
+        await product.close()
+
+    async def reopen():
+        product = await open_durable_product_session(
+            plain, workspace=tmp_path / "workspace", tools={}
+        )
+        await product.close()
+
+    # A publisher killed between mkdir and chmod under umask 0777.
+    route_directory().parent.mkdir(mode=0o700, exist_ok=True)
+    route_directory().mkdir(mode=0o700)
+    route_directory().chmod(0)
+    try:
+        asyncio.run(asyncio.wait_for(create(), 15))
+        assert route_directory().stat().st_mode & 0o777 == 0o700
+        route_directory().chmod(0)
+        asyncio.run(asyncio.wait_for(reopen(), 15))
+        assert route_directory().stat().st_mode & 0o777 == 0o700
+    finally:
+        route_directory().chmod(0o700)

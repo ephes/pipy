@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import stat
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -682,13 +683,31 @@ def _sync_tree(source: Path) -> None:
         finally:
             os.close(fd)
         # Native creation does not sync new directories: every entry on the
-        # way to the tree must be durable, or the route is not published.
+        # way to the tree that pipy may have created must be durable, or the
+        # route is not published.
         for directory in (source.parent, *source.parent.parents):
-            _sync_directory(directory)
+            _sync_created_directory(directory)
     except OSError as exc:
         raise LegacyMigrationError(
             "native session file cannot be appended to or synced"
         ) from exc
+
+
+def _sync_created_directory(directory: Path) -> None:
+    """Sync ``directory``; tolerate one pipy cannot have created unsynced.
+
+    A directory that cannot be opened is skipped only when it belongs to
+    another user or its owner cannot list it (traversal only): pipy's
+    directory creation leaves new directories listable by their owner, so
+    such a directory needs no sync from pipy, just as activation never syncs
+    above the lock root's parent. Any other failure refuses.
+    """
+    try:
+        _sync_directory(directory)
+    except PermissionError:
+        info = os.stat(directory)
+        if info.st_uid == os.getuid() and info.st_mode & stat.S_IRUSR:
+            raise
 
 
 _NEW_WRITES = (
