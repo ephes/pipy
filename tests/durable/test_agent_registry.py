@@ -906,3 +906,15 @@ def test_duplicate_names_are_checked_on_the_routing_the_snapshot_publishes():
     with pytest.raises(ValueError, match="two tools named read"):
         registry.install(Extension("x", tools=(tool("read"), shifting)))
     assert registry.snapshot() is before
+
+
+def test_a_reused_registration_is_captured_once_per_snapshot():
+    registry: Registry[Any] = Registry()
+    before = registry.snapshot()
+    # One object listed twice: validation and a per-occurrence capture would
+    # both read "write" then "read" and pass, while the snapshot would route
+    # both occurrences as "read". Captured once, both carry one name.
+    shifting = ShiftingName(["write", "read", "write", "read"])
+    with pytest.raises(ValueError, match="two tools named"):
+        registry.install(Extension("x", tools=(shifting, shifting)))
+    assert registry.snapshot() is before

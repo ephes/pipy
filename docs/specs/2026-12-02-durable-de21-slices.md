@@ -141,7 +141,9 @@ code itself. Fixed with failing-first cases: a store whose saved template
 predates the seed anchor check now refuses input and continue with
 `incompatible` before any write (it was admitted and faulted before the
 provider); the registry checks tool names again on the routing values the
-snapshot captures. Open, for a later slice:
+snapshot captures, once per registration object (the delta review found a
+reused registration with a computed name). Open, for a later slice (the
+delta review reported both again):
 
 - On the last render `_write_system` plans on the fresh context without the
   change check, so a section updated during every render can be overwritten

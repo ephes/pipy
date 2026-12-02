@@ -215,7 +215,9 @@ class RegistrySnapshot(Generic[ToolT]):
         for extension in self._extensions:
             seen: set[bytes] = set()
             for tool in extension.tools:
-                routing = routes[id(tool)] = check_tool(tool)
+                # A registration listed twice is captured once.
+                routing = routes.get(id(tool)) or check_tool(tool)
+                routes[id(tool)] = routing
                 if identity(routing.name) in seen:
                     raise ValueError(
                         f"Extension {extension.name} has two tools named {routing.name}"

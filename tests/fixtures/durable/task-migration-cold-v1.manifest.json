@@ -3,7 +3,7 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "9c7765bf3e1826ef242d2c506c2f88775be10fa66e7d0b7a38e559c0ade62c4a"
+    "interrupted": "9df29ca91d381101b600585cf584db228c215083a702f303c8251dee66dedec1"
   },
   "closure": {
     "CHANGELOG.md": "478b1ce72550f3a02152fca5ae2fc33e8fa22a61fa86fb1bd234ff1977063b34",
@@ -741,7 +741,7 @@
     "src/pipy_harness/native/durable/scheduler_tool_admission.py": "41fa399fdf481d008f75b979f8c57677852900c2cd1e0fe589a66ecc02d3cdb2",
     "src/pipy_harness/native/durable/agent.py": "9026c4b04c2a0e3d12baf4c05f6b141356a88b590329ebed4cb591eff20c3d99",
     "src/pipy_harness/native/durable/agent_settings.py": "4ac1313bece5f16548b011325a92a46ff9f815fed61512c2ddccb02981d3c659",
-    "src/pipy_harness/native/durable/registry.py": "54d8bdc6aa498cbe890efef8a6bb13dbb6c03d727eec2f54cf0d794e1e1b079b",
+    "src/pipy_harness/native/durable/registry.py": "dcff65352700b67ede1ba069f3db571acac54a711dec713733ca27dd4df4f387",
     "src/pipy_harness/native/durable/generation_agent.py": "dc54199dba8a5f6e6f645b4db922e5e1fd9b827ad6de7669b79f9959f9688aca"
   },
   "reference_sources": {
