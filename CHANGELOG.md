@@ -150,8 +150,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   kept across a change keeps the routing captured when it was published.
   [Agent](docs/durable-agent.md)
 
-- A durable generation given an agent source reads the conversation's agent
-  at each prepare (DE21c): the agent's sections and offered tools become
+- A durable generation built with `agent=True` reads the conversation's
+  agent at each prepare (DE21c), through the agent source given to its
+  `TaskScheduler` (DE23b): the agent's sections and offered tools become
   `pi.system` entries before the request, the request offers exactly those
   tools (never one the task's seed does not authorize), and a configuration
   change after prepare only affects the next request. Tool admission now

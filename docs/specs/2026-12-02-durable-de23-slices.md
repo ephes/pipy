@@ -166,3 +166,16 @@ lock); and a stale CHANGELOG line. Reinstalling a Task reflected on after
 its uninstall captures it again: Task objects are trusted host values, as
 hooks are (documented, not fixed).
 
+## DE23b review round 2
+
+Three more, each with a case failing without the fix: a tool routing getter
+that installed an extension while a snapshot was built under the lock lost
+that install (a registry change now builds its snapshot outside the lock and
+publishes only if nothing changed meanwhile, else builds again, at most 100
+times); an incoming Task that was already published was captured again (only
+unpublished Tasks are captured now, so a replacement reusing a published
+Task keeps its published declaration); and every phase of an agent-bound
+scheduler pinned the registry snapshot, keeping removed extensions alive
+during unrelated long phases (only `pi.generation` and `pi.tool` phases pin
+it now).
+

@@ -133,6 +133,7 @@ class _Execution:
 
 
 _UNREPORTED = object()
+_READS_AGENT = ("pi.generation", "pi.tool")
 
 
 @dataclass(eq=False, slots=True)
@@ -2542,7 +2543,9 @@ class TaskScheduler:
                     )
                 # Pi's phase snapshot: taken as the phase starts, so a
                 # publication during the phase applies from the next one.
-                if self._agent is not None:
+                # Only the built-in kinds that read the agent pin it, so an
+                # unrelated long phase keeps no removed extension alive.
+                if self._agent is not None and current["kind"] in _READS_AGENT:
                     invocation.snapshot = self._agent.registry.snapshot()
                 await handler(current, runtime, invocation.context)
             except Exception as error:  # noqa: BLE001 - phase faults commit on the line

@@ -3,10 +3,10 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "ef3d5f5362b695aaacf3553b18cc3b05b146d4c620d7c6d350e23f0abd6754ef"
+    "interrupted": "7cb7dc866e3bb65923482efabed0af0728e3050d111772dd425a123162048fb6"
   },
   "closure": {
-    "CHANGELOG.md": "c647ec75511cb05703f2068439a9b02d42366fb9f6e41fa03306ddd0aa95db99",
+    "CHANGELOG.md": "9eb09fe051cfe85da2878eca64e9a7abc82f0866aa411fbbed8966538a59a489",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -239,7 +239,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "36480a6beb7741b9cdebc46ae1478d1878f9db5f7bd4458b5e9981f687f6c809",
+    "src/pipy_harness/native/durable/scheduler.py": "966e85c6fd69898433df8597883941f72deab28c4876af4406b1cc01549108a5",
     "src/pipy_harness/native/durable/session.py": "0ea78993c620fea9e677c06d175588c96de1b9ff1ef73d1c920b3317ddf15c9c",
     "src/pipy_harness/native/durable/session_core.py": "a5fe90533c465518d9e3b0e2ef40810f298f5a4b8c80a45bb43058e1f5b2e368",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
@@ -741,7 +741,7 @@
     "src/pipy_harness/native/durable/scheduler_tool_admission.py": "41fa399fdf481d008f75b979f8c57677852900c2cd1e0fe589a66ecc02d3cdb2",
     "src/pipy_harness/native/durable/agent.py": "9026c4b04c2a0e3d12baf4c05f6b141356a88b590329ebed4cb591eff20c3d99",
     "src/pipy_harness/native/durable/agent_settings.py": "4ac1313bece5f16548b011325a92a46ff9f815fed61512c2ddccb02981d3c659",
-    "src/pipy_harness/native/durable/registry.py": "e8d89c6af24c3a195c6bf1cd96c69ba40f1b002d5bddc0e29c830bf9c1f5a59e",
+    "src/pipy_harness/native/durable/registry.py": "b46bba3a6d7bd6f8d78f0709947f030e9a847addd517295df3a0adeb4e6d4247",
     "src/pipy_harness/native/durable/generation_agent.py": "2e57e3b798c33439e61256a245914e32eca04b2b045720dcbb4d82034e74b7f0",
     "src/pipy_harness/native/durable/hooks.py": "0b1ca87bf97575c764fbb0b1ea8fcca6fa370554aa8ddfaa75a8ddab1ea63e84",
     "src/pipy_harness/native/durable/tool_hooks.py": "547ec40c963cfc8c271d10fdc2c443aa3f15248f6ef2c6bcd0e03e77b9b42a02",

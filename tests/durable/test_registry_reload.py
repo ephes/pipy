@@ -16,6 +16,7 @@ import threading
 import time
 import weakref
 from collections.abc import Mapping
+from dataclasses import dataclass
 from types import MappingProxyType
 
 import pytest
@@ -689,3 +690,65 @@ def test_a_declaration_copied_during_install_cannot_lose_a_nested_install():
     registry.install(Extension("outer", tasks=(task,)))
     names = [e.name for e in registry.snapshot().installed()]
     assert names == ["nested", "outer"]
+
+
+# DE23b review round 2.
+
+
+def test_a_routing_getter_that_installs_does_not_lose_that_install():
+    registry = Registry()
+    reads = []
+
+    @dataclass(frozen=True)
+    class Sneaky:
+        callers: tuple | None = None
+        deferred: bool = False
+
+        @property
+        def name(self):
+            reads.append(1)
+            # Validation reads it first; the snapshot build reads it again.
+            if len(reads) == 2:
+                registry.install(Extension("nested"))
+            return "sneaky"
+
+    registry.install(Extension("outer", tools=(Sneaky(),)))
+    assert len(reads) >= 2
+    assert [e.name for e in registry.snapshot().installed()] == ["nested", "outer"]
+
+
+def test_a_replacement_reusing_a_published_task_keeps_its_declaration(rig):
+    log = []
+    definition = job(log=log)
+    rig.registry.install(Extension("jobs", tasks=(definition,)))
+    object.__setattr__(definition, "version", "bad")
+    rig.registry.install(Extension("jobs", tasks=(definition,)))
+    task_id = create(rig.session, job())
+    rig.own().resume()
+    assert rig.finished(task_id)["state"]["outcome"]["result"] == "v1"
+    assert log == [("v1", "a")]
+
+
+def test_an_unrelated_long_phase_keeps_no_removed_extension_alive(rig):
+    log, gate = [], Gate()
+    definition = gated(log, gate)
+    gone = job("app.gone")
+    removed = weakref.ref(gone.phases["a"])
+    rig.registry.install(Extension("jobs", tasks=(definition,)))
+    rig.registry.install(Extension("gone", tasks=(gone,)))
+    del gone
+    task_id = create(rig.session, definition)
+    scheduler = rig.own()
+    scheduler.resume()
+    assert gate.started.wait(TIMEOUT)
+    try:
+        rig.registry.uninstall("gone")
+        deadline = time.monotonic() + TIMEOUT
+        while scheduler._synced is not rig.registry.snapshot():
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        gc.collect()
+        assert removed() is None
+    finally:
+        gate.release.set()
+    assert rig.finished(task_id)["state"]["outcome"]["result"] == "v1"

@@ -74,8 +74,10 @@ source the scheduler is not bound to"). A tool task on a scheduler without a sou
 pi.generation reads an agent the scheduler is not bound to"), so recovery
 never skips hooks. Without an agent source on either side no hook runs.
 
-The scheduler takes each phase's registry snapshot as the phase starts
-(before its first read): a registry change during the phase (even one a
+The scheduler takes the registry snapshot of each `pi.generation` and
+`pi.tool` phase as the phase starts (before its first read; other kinds,
+which may not read the agent, keep no snapshot alive and read the current
+one when they ask): a registry change during the phase (even one a
 hook makes) applies from the next phase, so `beforeTool` and `afterTool`
 of one call come from one snapshot.
 

@@ -361,42 +361,67 @@ class Registry(Generic[ToolT]):
 
     def install(self, extension: Extension[ToolT]) -> None:
         validate_extension(extension)
-        # Captured before the lock: a declaration may run host code while it
-        # is copied, which must not run inside a publication.
-        fresh = {id(task): capture(task) for task in extension.tasks}
-        with self._lock:
-            current = self._current.installed()
+        key = identity(extension.name)
+
+        def following(
+            current: tuple[Extension[ToolT], ...],
+        ) -> tuple[Extension[ToolT], ...]:
             keys = [identity(installed.name) for installed in current]
-            if identity(extension.name) in keys:
-                at = keys.index(identity(extension.name))
-                following = (*current[:at], extension, *current[at + 1 :])
-            else:
-                following = (*current, extension)
-            listeners = self._publish(following, fresh)
-        _notify(listeners)
+            if key in keys:
+                at = keys.index(key)
+                return (*current[:at], extension, *current[at + 1 :])
+            return (*current, extension)
+
+        _notify(self._publish(following, extension.tasks))
 
     def uninstall(self, extension: Extension[ToolT] | str) -> None:
         name = extension if type(extension) is str else extension.name  # type: ignore[union-attr]
         if type(name) is not str:
             raise TypeError("Uninstall an Extension or an exact string name")
         key = identity(name)
-        with self._lock:
-            current = self._current.installed()
+
+        def following(
+            current: tuple[Extension[ToolT], ...],
+        ) -> tuple[Extension[ToolT], ...] | None:
             if all(identity(installed.name) != key for installed in current):
-                return
-            listeners = self._publish(
-                tuple(e for e in current if identity(e.name) != key)
-            )
-        _notify(listeners)
+                return None
+            return tuple(e for e in current if identity(e.name) != key)
+
+        _notify(self._publish(following))
 
     def _publish(
         self,
-        extensions: tuple[Extension[ToolT], ...],
-        fresh: Mapping[int, Task[Any, Any, Any]] | None = None,
+        following: Callable[
+            [tuple[Extension[ToolT], ...]], tuple[Extension[ToolT], ...] | None
+        ],
+        tasks: tuple[Task[Any, Any, Any], ...] = (),
     ) -> tuple[Callable[[], None], ...]:
-        # Built first: a task name collision raises before anything changes.
-        self._current = RegistrySnapshot(extensions, self._current, fresh)
-        return tuple(self._listeners)
+        """Build the next snapshot outside the lock, since building it reads
+        host values (tool routing, task declarations) that may run host
+        code, even code that changes this registry; publish it only if the
+        registry did not change meanwhile, else build again on the newer
+        state, so a nested change is never overwritten. An invalid change
+        raises before anything is published."""
+        for _attempt in range(_PUBLISH_ATTEMPTS):
+            base = self._current
+            extensions = following(base.installed())
+            if extensions is None:
+                return ()
+            # Only declarations not published yet are captured.
+            fresh = {
+                id(task): capture(task)
+                for task in tasks
+                if id(task) not in base._captured
+            }
+            snapshot = RegistrySnapshot(extensions, base, fresh)
+            with self._lock:
+                if self._current is base:
+                    self._current = snapshot
+                    return tuple(self._listeners)
+        raise RuntimeError("The registry changed while every publication attempt ran")
+
+
+_PUBLISH_ATTEMPTS = 100
 
 
 def _notify(listeners: tuple[Callable[[], None], ...]) -> None:
