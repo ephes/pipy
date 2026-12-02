@@ -157,8 +157,8 @@ imported history as model context and a reverse export of new durable
 writes become their own later slices. Steps 1–4 of the process acceptance below pass on
 macOS in `tests/durable/test_tui_process.py` (Linux not run yet); step 5
 runs its stored-stream and retry-after-B cases (below); its subagent call,
-abort, picker and tree/fork parts stay open, as do abort, busy input, compaction and queue
-projection, which the durable side does not provide yet.
+abort, picker and tree/fork parts stay open, as do busy input, compaction and
+queue projection, which the durable side does not provide yet.
 [Opt-in durable TUI](../durable-tui.md)
 
 **Order 7, step 5 where the durable side supports it.**
