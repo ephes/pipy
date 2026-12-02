@@ -39,6 +39,7 @@ from .ordinary_ownership import (
 )
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
 from .restart_policy import RestartPolicy
+from .scheduler_nested import nested_candidate, nested_tool_call, tool_authority
 from .scheduler_registry import (
     Outdated,
     check_agent,
@@ -328,43 +329,6 @@ def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -
     )
 
 
-async def _indexed(tx: AsyncTx, current: Tree, parent: Tree) -> bool:
-    """The caller made this nested call: its call ID and its document for
-    the key name this task (checked before the call runs, DE24b)."""
-    from .tool_nested import NESTED_CALL_DOC
-
-    value = current["input"]
-    parent_input = parent["input"]
-    call_id = (
-        parent_input["call"]["id"]
-        if parent_input.get("kind") == "nested"
-        else parent_input.get("callId")
-    )
-    if value["parentCallId"] != call_id:
-        return False
-    document = await tx.doc(
-        NESTED_CALL_DOC, task_id=parent["id"], key=value["key"], seed=None
-    )
-    state = cast(Tree, document.snapshot().thaw())
-    return bool(state.get("taskId") == current["id"])
-
-
-async def _tool_authority(
-    tx: AsyncTx,
-    current: Tree,
-    rows: list[Tree],
-    conversations: list[Tree],
-    entries: dict[int, EntryRecord] | None = None,
-) -> object | None:
-    """The direct model-call or nested-call relation (DE24b) of a tool task."""
-    from .generation_tasks import is_nested
-    from .tool_graph import model_call, nested_call
-
-    if is_nested(current):
-        return nested_call(current, rows, conversations)
-    return await model_call(tx, current, rows, conversations, entries)
-
-
 class TaskRuntime:
     """Invocation-scoped async commits and first-writer memos."""
 
@@ -558,7 +522,7 @@ class TaskRuntime:
             )
             from .tool_graph import overlay, reconcile
 
-            supported_leaf = await _tool_authority(
+            supported_leaf = await tool_authority(
                 tx,
                 current,
                 overlay(tasks, tx),
@@ -732,20 +696,7 @@ class TaskTx:
 
     async def nested_tool_call(self) -> Any:
         """This nested call's relation to the running tool that made it (DE24b)."""
-        from .tool_graph import nested_call, overlay
-
-        found = await self._tx.task(self._task_id)
-        if found is None:
-            raise UnsupportedTaskExecution("Nested tool no longer exists")
-        current = cast(Tree, found.to_tree())
-        value = nested_call(
-            current,
-            overlay(await _tasks(self._tx), self._tx),
-            await _conversations(self._tx),
-        )
-        if value is None or not await _indexed(self._tx, current, value.parent):
-            raise UnsupportedTaskExecution("Nested tool authority is incompatible")
-        return value
+        return await nested_tool_call(self._tx, self._task_id)
 
     async def tool_round(self) -> Any:
         from .tool_graph import overlay, result, round_context
@@ -1737,52 +1688,6 @@ class TaskScheduler:
             if row["abortRequested"]
         ]
 
-    async def _nested_candidate(
-        self,
-        tx: AsyncTx,
-        owner: _Invocation,
-        rows: list[Tree],
-        occupied: set[int],
-        policy: RestartPolicy,
-        generation: DefinitionGeneration,
-        ownership: _AsyncOwnedLive | None,
-    ) -> tuple[Task[Any, Any, Any], Tree] | None:
-        """A nested call the running tool waits for, run by its phase host
-        while the tool holds the sequential slot (DE24b)."""
-        from .tool_graph import nested_child
-        from .tool_values import blocked_record
-
-        with self._guard:
-            requested = owner.nested_requests.copy()
-        if not requested:
-            return None
-        settled = set()
-        conversations: list[Tree] | None = None
-        for row in rows:
-            if row["id"] not in requested:
-                continue
-            if (
-                not nested_child(row, owner.task_id)
-                or row["state"]["status"] == "terminal"
-                or blocked_record(row)
-            ):
-                settled.add(row["id"])
-                continue
-            if row["id"] in occupied or row["abortRequested"]:
-                continue
-            if conversations is None:
-                conversations = await _conversations(tx)
-            selected = await self._candidate(
-                tx, row, rows, conversations, {}, policy, generation, ownership
-            )
-            if selected is not None:
-                return selected
-        with self._guard:
-            owner.nested_requests.difference_update(
-                settled | (requested - {r["id"] for r in rows})
-            )
-        return None
-
     def _can_dispatch(self, owner: _Invocation | None) -> bool:
         """Under the guard, pause retains work needed by an admitted owner."""
         if self._owner._line_sealed:
@@ -1837,8 +1742,8 @@ class TaskScheduler:
                     )
                     if selected is not None:
                         return selected
-            return await self._nested_candidate(
-                tx, owner, rows, occupied, policy, generation, ownership
+            return await nested_candidate(
+                self, tx, owner, rows, occupied, policy, generation, ownership
             )
 
         from .tool_graph import capture_entries
@@ -2075,7 +1980,7 @@ class TaskScheduler:
             _model_tool(row) or _owned(row, rows, conversations)
         ):
             if (
-                await _tool_authority(tx, row, rows, conversations, graph_entries)
+                await tool_authority(tx, row, rows, conversations, graph_entries)
                 is None
             ):
                 with self._guard:
@@ -2308,7 +2213,7 @@ class TaskScheduler:
         elif not _ordinary(current) and (
             _model_tool(current) or _owned(current, rows, conversations)
         ):
-            if await _tool_authority(tx, current, rows, conversations) is None:
+            if await tool_authority(tx, current, rows, conversations) is None:
                 raise InvocationEnded("Model tool authority ended")
 
     async def _step(
@@ -2335,7 +2240,7 @@ class TaskScheduler:
             if (ownership is not None and ownership.refuses(current["id"])) or (
                 not _ordinary(current)
                 and (_model_tool(current) or _owned(current, rows, conversations))
-                and await _tool_authority(tx, current, rows, conversations) is None
+                and await tool_authority(tx, current, rows, conversations) is None
             ):
                 self._end(invocation)
                 tx.set_task(

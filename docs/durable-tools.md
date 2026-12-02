@@ -297,7 +297,7 @@ the value.
 
 The schema check uses the stdlib keyword set of the foreign argument
 validator (`tools/foreign_schema.py`), so its error wording is pipy's, not
-pi-schema's (DE24e). **Deviation from the ordinary loop:** the non-durable
+pi-schema's (U49, a later slice for both loops). **Deviation from the ordinary loop:** the non-durable
 agent loop does not check structured content against `output_schema`; the
 check is durable-only, as in Pi, where only the durable Harness has it.
 

@@ -20,7 +20,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE24b | Nested keyed calls: a running durable tool calls another tool through `ToolContext.nested_tools`; each call is a `pi.tool` task (input `kind: "nested"`) owned by the caller, admitted under its key in the caller's `pi.tool.nested-call` document family, run by the caller's phase host, and its result stored in that document. Key reuse with another tool or other arguments is refused before any effect; an unsafe nested call interrupted after its intent settles a stored `interrupted` error that the caller receives, without running again. | Implemented |
 | DE24c | Nested restart counting and abandonment (U06): a caller that ends without running again abandons its live nested calls (an unsafe caller's with `abortReason: "restart"`); a settling caller ends the calls a rerun did not make again; a crash counts the caller and its nested calls; a replay-safe caller reattaches by key. | Implemented |
 | DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), bounding after the hooks; nested usage has nothing to record natively. | Implemented |
-| DE24e | pi-schema validation, coercion and error wording (U49) for tool arguments, and the extension/MCP tool adapters for the durable tool task. | Open; scoped below for DE25 |
+| DE24e | The extension/MCP tool adapters for the durable tool task. The pi-schema coercion and error-text port (U49) is its own later slice for both loops (coordinator decision, 2026-12-02). | Open; scoped below for DE25 |
 
 ## DE24a acceptance
 
@@ -305,7 +305,8 @@ closures, and the manifests are rehashed.
 
 - A Harness result that a hook turns into a nested success gets no output
   value (Pi `afterHarnessResult`), and the report names no extension.
-- Schema error wording is the stdlib validator's, not pi-schema's (DE24e).
+- Schema error wording is the stdlib validator's, not pi-schema's (the U49
+  slice for both loops).
 - A schema-less nested result with blocks gets its block texts unbounded as
   the value (Pi bounds the whole content).
 - Native tool results carry no usage, so nested usage has nothing to
@@ -328,9 +329,11 @@ Not reached in this worker run; what it needs, from the pin:
   messages come from pi-schema's `explain.ts`. Native wording is pipy's.
 - **Shared with the ordinary loop.** pi-ai's `validateToolArguments` is the
   ordinary loop's validator too, so porting U49 changes the non-durable
-  loop's coercion and error text as well; whether that lands as one change
-  is a coordinator decision. The DE24d structured-output check would then
-  use the same validator and wording.
+  loop's coercion and error text as well. Coordinator decision
+  (2026-12-02): the U49 port (coercion and error text) is its own later
+  slice that changes the durable and the ordinary loop together; DE24e
+  does not take it. The DE24d structured-output check then uses the same
+  validator and wording.
 - **Extension/MCP adapters** for the durable tool task (registrations from
   extensions and MCP servers, their `callable` set, `parent` on hook
   calls), and a Pi 1.5 comparison case over `tool-args-typebox` and
