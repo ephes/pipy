@@ -39,8 +39,16 @@ def isolated(monkeypatch, root):
         monkeypatch.setenv(name, str(root / name.lower()))
 
 
-def run_idle(session, definitions, scheduler=None):
-    scheduler = scheduler or TaskScheduler(session, definitions)
+OMITTED = object()
+
+
+def run_idle(session, definitions, scheduler=None, agent=OMITTED):
+    if scheduler is None:
+        from generation_support import agent_of
+
+        # A generation built with an agent runs on a scheduler bound to it.
+        bound = agent_of(definitions) if agent is OMITTED else agent
+        scheduler = TaskScheduler(session, definitions, agent=bound)
     idle = threading.Event()
     original = scheduler._reserve
 

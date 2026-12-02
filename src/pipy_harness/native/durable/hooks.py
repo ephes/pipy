@@ -34,14 +34,12 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import weakref
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from .agent import Agent, agent_hooks
-from .codec import OwnedJson
 from .records import OMITTED, EntryRecord
 from .scheduler import UnsupportedTaskExecution
 from .storage import Cursor, Page
@@ -49,7 +47,6 @@ from .storage import Cursor, Page
 if TYPE_CHECKING:
     from .generation_agent import AgentSource
     from .scheduler import TaskContext, TaskRuntime
-    from .tasks import Task
 
 # Every hook Pi 1.5 defines for a built-in task (``types.ts``).
 PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
@@ -305,117 +302,34 @@ async def phase_hooks(
     return HookRunner(runtime, context, select_hooks(agent, task_name), report)
 
 
-@dataclass(frozen=True, slots=True)
-class _Bound:
-    """What identifies a definition that reads an agent source. The abort
-    callback keys it and is held weakly, so the entry ends with it."""
+def scheduler_source(runtime: TaskRuntime) -> AgentSource | None:
+    """The agent source of the scheduler running the phase (DE23b).
 
-    source: AgentSource
-    abort: weakref.ref[Callable[..., Any]]
-    # Name, version, phase names in order and support as durable JSON, so
-    # values Python calls equal (``1.0`` and ``True``) still differ.
-    data: OwnedJson
-    initial: Callable[..., Any]
-    phases: tuple[Callable[..., Any], ...]
-    migrate: Callable[..., Any] | None
-
-
-# The agent source of a built-in task definition, keyed by its abort
-# callable: a published definition keeps its callbacks' identity (the
-# scheduler captures a copy of the definition, not the object), so the
-# definition the scheduler runs is recognised by its exact callbacks.
-_DEFINITIONS: weakref.WeakKeyDictionary[Callable[..., Any], _Bound] = (
-    weakref.WeakKeyDictionary()
-)
-# Every callback of a definition bound to a source, so a definition that
-# reuses one of them without matching exactly is refused, not hook-free.
-_CALLBACKS: weakref.WeakSet[Callable[..., Any]] = weakref.WeakSet()
-
-
-def _support_tree(task: Task[Any, Any, Any]) -> object:
-    return None if task.support is None else task.support.to_tree()
-
-
-def _data(task: Task[Any, Any, Any]) -> OwnedJson:
-    return OwnedJson(
-        {
-            "name": task.name,
-            "version": task.version,
-            "phases": list(task.phases),
-            "support": _support_tree(task),
-        }
-    )
-
-
-def bind_definition(task: Task[Any, Any, Any], source: AgentSource) -> None:
-    """Record that the definition ``task`` reads ``source``."""
-    _DEFINITIONS[task.abort] = _Bound(
-        source,
-        weakref.ref(task.abort),
-        _data(task),
-        task.initial,
-        tuple(task.phases.values()),
-        task.migrate,
-    )
-    for callback in (*task.phases.values(), task.abort):
-        _CALLBACKS.add(callback)
-
-
-def _bound_to(task: Task[Any, Any, Any]) -> _Bound | None:
-    try:
-        return _DEFINITIONS.get(task.abort)
-    except TypeError:  # not weakly referenceable or hashable
-        return None
-
-
-def _known(callback: Callable[..., Any]) -> bool:
-    try:
-        return callback in _CALLBACKS
-    except TypeError:  # not weakly referenceable or hashable
-        return False
-
-
-def active_source(runtime: TaskRuntime, task_name: str) -> AgentSource | None:
-    """The agent source of the definition the scheduler runs for
-    ``task_name`` now, or ``None`` when it reads no agent.
-
-    The source is found only for the exact definition that was bound to it:
-    the same name, version, initial, phase map (names, order and callables),
-    abort, migration and support descriptor. Raises :class:`UnadaptedHook`
-    when the running definition is not such an exact match but says it reads
-    an agent (its support descriptor) or reuses any callback of a bound
-    definition, so a wrapped, spliced or edited definition never silently
-    drops or borrows hooks.
+    A scheduler has at most one agent source, as Pi's Harness has one
+    registry; tool tasks take their hooks from it, whatever definition of
+    ``pi.generation`` the scheduler runs (a host may wrap its phases). A
+    scheduler without one runs no tool hooks, and refuses when its
+    ``pi.generation`` says it reads an agent (its support descriptor), so a
+    tool task never silently skips hooks its generation's agent selects.
     """
+    from .generation_tasks import GENERATION_NAME
     from .task_values import identity
 
     scheduler = runtime._scheduler
+    source = scheduler._agent
+    if source is not None:
+        return source
     with scheduler._guard:
         generation = scheduler._definition_generation
-    binding = generation.bindings.get(identity(task_name))
-    if binding is None:
-        return None
-    task = binding.captured
-    bound = _bound_to(task)
-    phases = tuple(task.phases.values())
-    if (
-        bound is not None
-        and bound.abort() is task.abort
-        and bound.initial is task.initial
-        and bound.migrate is task.migrate
-        and len(bound.phases) == len(phases)
-        and all(a is b for a, b in zip(bound.phases, phases, strict=True))
-        and bound.data == _data(task)
-    ):
-        return bound.source
-    support = _support_tree(task)
-    if (
-        bound is not None
-        or any(_known(callback) for callback in (*task.phases.values(), task.abort))
-        or (type(support) is dict and support.get("agent") is True)
-    ):
+    definition = generation.definitions.get(identity(GENERATION_NAME))
+    support = (
+        None
+        if definition is None or definition.support is None
+        else definition.support.to_tree()
+    )
+    if type(support) is dict and support.get("agent") is True:
         raise UnadaptedHook(
-            f"The running {task_name} reads an agent whose source cannot be found"
+            "The running pi.generation reads an agent the scheduler is not bound to"
         )
     return None
 

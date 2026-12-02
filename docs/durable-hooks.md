@@ -58,25 +58,26 @@ neither runs nor checks hooks. A registry change before recovery therefore
 cannot slip an unadapted hook into a phase that runs hooks. A refused poll
 first cancels its remote job.
 
-A tool task reads the hooks of the agent source of the `pi.generation`
-definition the scheduler runs at the start of the `call` and `execute`
-phases, so
-`define_tool_task` needs no source of its own (as Pi has one agent per
-harness). The source is found only for the exact definition it was bound
-to: the same name, version, initial, phases (names, order and callables),
-abort, migration and support descriptor (compared as durable JSON, so
-`1.0` and `true` differ). A generation built with an agent
-says so in its support descriptor (`"agent": true`). If the running
-definition is not that exact definition (a host wrapped a phase, added or
-spliced one in, or reused a callback of another bound definition), the tool
-task faults before it runs anything instead of skipping or borrowing hooks.
-So does a tool task given a source that differs from the running
-generation's.
-Without an agent source on either side no hook runs.
+A tool task reads its hooks from the agent source of the scheduler that
+runs it: `TaskScheduler(..., agent=source)`, one source per scheduler, as
+Pi's Harness has one registry (DE23b, [reload](durable-reload.md)).
+`define_tool_task` takes no source of its own. The source does not depend
+on which `pi.generation` definition the scheduler runs, so a host may wrap
+the generation's phases or abort, or add a phase: the tool tasks still run
+the hooks the conversation's agent selects. A generation built with an
+agent (its support descriptor says `"agent": true`) runs only on a
+scheduler bound to that same source; on another scheduler it faults in
+prepare, before any provider request, and before a recovered request is
+dispatched ("The generation reads an agent source the scheduler is not
+bound to"). A tool task on a scheduler without a source whose running
+`pi.generation` reads an agent faults before it runs anything ("The running
+pi.generation reads an agent the scheduler is not bound to"), so recovery
+never skips hooks. Without an agent source on either side no hook runs.
 
-This lookup through the running `pi.generation` definition stays for now;
-a lookup bound to the registry comes with DE23 (registry reload and
-versioned task handover).
+Each tool phase that runs hooks takes its registry snapshot once, at its
+start: a registry change during the phase (even one a hook makes) applies
+from the next phase, so `beforeTool` and `afterTool` of one call come from
+one snapshot.
 
 A handler mapping that is empty selects nothing.
 

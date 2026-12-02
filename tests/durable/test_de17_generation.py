@@ -73,8 +73,14 @@ def owners(request, tmp_path, monkeypatch):
         )
         session = Session(store)
         opened.append(session)
+        from generation_support import agent_of
+
         scheduler = TaskScheduler(
-            session, [task], now=lambda: clock.now, set_timer=clock.set_timer
+            session,
+            [task],
+            now=lambda: clock.now,
+            set_timer=clock.set_timer,
+            agent=agent_of([task]),
         )
         scheduler.open()
         return session, scheduler

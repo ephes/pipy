@@ -4,6 +4,7 @@ import asyncio
 import threading
 
 import pytest
+from generation_support import agent_of as generation_agent
 from generation_support import completion
 from test_task_runtime import CaptureClose, abort
 
@@ -478,7 +479,11 @@ def test_a_recovered_request_refuses_an_unadapted_hook_before_dispatch(
             from generation_support import admit
 
             _, _, task = admit(session, rig.generation, rig.seed)
-            scheduler = TaskScheduler(session, [rig.generation, rig.tool])
+            scheduler = TaskScheduler(
+                session,
+                [rig.generation, rig.tool],
+                agent=generation_agent([rig.generation]),
+            )
             scheduler.open()
             scheduler.resume()
             assert entered.wait(10)

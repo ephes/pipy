@@ -129,7 +129,9 @@ requests.
 
 `define_generation(..., agent=AgentSource(registry, settings, report))` makes
 each prepare phase read the conversation's agent
-(`generation_agent.py`):
+(`generation_agent.py`). The scheduler that runs it must be bound to the
+same source (`TaskScheduler(..., agent=source)`, DE23b); its tool tasks take
+their hooks from it ([hooks](durable-hooks.md)):
 
 1. **Snapshot boundary.** The phase takes one registry snapshot and resolves
    the host settings (a value or a getter, read once) at its start. A

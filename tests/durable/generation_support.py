@@ -1,6 +1,7 @@
 """Isolated fixed-wire support shared by actual DE07 execution probes."""
 
 import threading
+import weakref
 from pathlib import Path
 
 from pipy_harness.native.agent.content import ProductContent
@@ -63,13 +64,35 @@ class Wire:
 
 
 def definition(tmp_path, wire, **kwargs):
-    return define_generation(
-        SPEC,
-        auth_path=tmp_path / "auth.json",
-        env={},
-        runtime_api_key="fixture-key",
-        http_client=wire,
-        **kwargs,
+    return remember(
+        define_generation(
+            SPEC,
+            auth_path=tmp_path / "auth.json",
+            env={},
+            runtime_api_key="fixture-key",
+            http_client=wire,
+            **kwargs,
+        ),
+        kwargs.get("agent"),
+    )
+
+
+# The agent source each fixture generation was built with, keyed by its
+# abort callable, so the scheduler running it can be bound to it (DE23b).
+AGENTS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def remember(generation, agent):
+    if agent is not None:
+        AGENTS[generation.abort] = agent
+    return generation
+
+
+def agent_of(definitions):
+    """The agent source of the ``pi.generation`` among ``definitions``."""
+    return next(
+        (AGENTS.get(d.abort) for d in definitions if d.name == "pi.generation"),
+        None,
     )
 
 

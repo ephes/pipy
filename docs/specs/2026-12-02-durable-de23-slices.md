@@ -15,7 +15,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE23a | `scheduler.py`: a scheduler built with an `AgentSource` subscribes to its registry and runs the registry's extension tasks; a publication wakes it. Missing tasks block and run once installed; a run keeps its definition for the running phase and hands over after durable progress to a replacement that can take it (same version, or newer with a migration, which runs at the next reservation); otherwise it keeps running, reported once (`TaskOutdated`). Migration failures are remembered per definition (Task object), so a reinstall does not retry and a new definition does. A displaced definition is released once the runs that use it are joined. | Implemented |
-| DE23b | `hooks.py`, `tool_execution.py`, `generation.py`: the tool task's hook source is the scheduler's agent source (registry-bound) instead of the exact running generation definition; a generation's agent must be the scheduler's. Host wrapping of generation phases is allowed again. | Open |
+| DE23b | `hooks.py`, `tool_execution.py`, `generation.py`: the tool task's hook source is the scheduler's agent source (registry-bound) instead of the exact running generation definition; a generation's agent must be the scheduler's. Host wrapping of generation phases is allowed again. | Implemented |
 | DE23c | `documents.py`, `tx.py`: document tokens with `migrate` read older stored versions (Pi `checkRecordVersion`/`materializeDocumentValue`), so an extension reinstalled with a newer document version keeps its documents. | Open |
 
 ## DE23a acceptance
@@ -116,3 +116,36 @@ fixes were reviewed with DE23b (baseline before them).
   publishes it and keeps that capture; reflection on a published Task
   changes nothing. Construct a new Task for an intentional change (DE14b3
   refuses a changed known source instead).
+
+## DE23b acceptance
+
+`tests/durable/test_tool_hooks.py` over Memory and SQLite:
+
+- **Host wrapping allowed.** A generation whose phases and abort a host
+  wrapped, or with an added phase, runs on a scheduler bound to its source:
+  the tool task runs the agent's `beforeTool` (the call is blocked, the
+  tool never runs). Under DE22 both faulted.
+- **One source.** A generation reading an agent faults before any provider
+  request on a scheduler without a source or bound to another one; no tool
+  task is created.
+- **Recovery never skips hooks.** On SQLite, a process cut after the tool
+  intent and reopened with a scheduler without a source faults the
+  recovered tool task without running the tool or a hook.
+- **In-flight snapshot.** A `beforeTool` that reloads an extension
+  mid-phase: the running call's `beforeTool` and `afterTool` come from the
+  old code, the next call's from the new.
+
+The DE22 cases for the exact-definition lookup (a spliced foreign phase, a
+foreign callback under many names, a support value equal only in Python,
+a tool task with another source) are removed with the lookup: the tool task
+no longer recognises definitions. The hook test helpers bind the scheduler
+to the fixture generation's source (`generation_support.agent_of`).
+
+## DE23b decision
+
+`define_tool_task` loses its `agent` parameter (no deprecation shim, as
+pipy has no users): the scheduler's source is the only hook source, which
+is what makes it sound to drop the definition matching and allow host
+wrapping. A generation without an agent on a scheduler with one still
+offers its seed's tools, and its tool tasks run the scheduler's hooks.
+

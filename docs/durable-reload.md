@@ -82,3 +82,14 @@ paused scheduler too.
 The host wake counts a task explicitly marked for abort as active when the
 next reservation would settle it: one waiting for a migrated abort handler
 and one the replacement cannot take (it is orphaned).
+
+## Tool hooks follow the scheduler's source (DE23b)
+
+The scheduler's agent source is also where tool tasks find their hooks
+([hooks](durable-hooks.md)): not through the `pi.generation` definition the
+scheduler runs, so a host may wrap a generation's phases again. A generation
+that reads an agent must run on a scheduler bound to the same source. Each
+tool phase takes one registry snapshot at its start; a reload during the
+phase applies from the next one (the next call's), so one call's
+`beforeTool` and `afterTool` come from the same code.
+

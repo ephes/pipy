@@ -13,7 +13,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from generation_support import admit
+from generation_support import admit, agent_of
 from test_agent_generation import Rig, entries, requests, session_fixture
 from test_de17_generation import owners
 from test_tool_boundaries import isolated, run_idle
@@ -138,7 +138,11 @@ def test_a_cancelled_hook_dispatches_nothing_and_reruns_on_recovery(
     session = Session(open_sqlite_storage(path, mode="create"))
     try:
         _, _, task = admit(session, rig.generation, rig.seed)
-        scheduler = TaskScheduler(session, [rig.generation, rig.tool])
+        scheduler = TaskScheduler(
+            session,
+            [rig.generation, rig.tool],
+            agent=agent_of([rig.generation]),
+        )
         scheduler.open()
         scheduler.resume()
         assert entered.wait(10)
@@ -300,18 +304,19 @@ def test_a_catalog_spec_with_read_only_mappings_reaches_the_hook(tmp_path, monke
 
     registry.install(generation_hooks(beforeProviderRequest=observe))
     wire = Wire()
+    source = AgentSource(registry, report=lambda e, x: reports.append(str(e)))
     task = define_generation(
         replace(SPEC, thinking_level_map=MappingProxyType({"high": "high"})),
         auth_path=tmp_path / "auth.json",
         env={},
         runtime_api_key="fixture-key",
         http_client=wire,
-        agent=AgentSource(registry, report=lambda e, x: reports.append(str(e))),
+        agent=source,
     )
     session = Session(MemoryStorage())
     try:
         admit(session, task, seed(tmp_path))
-        run_idle(session, [task])
+        run_idle(session, [task], agent=source)
     finally:
         session.close(timeout=10)
     assert reports == [] and seen == [{"high": "high"}]
@@ -355,18 +360,19 @@ def test_a_nested_read_only_compat_mapping_reaches_the_hook(tmp_path, monkeypatc
     registry.install(generation_hooks(beforeProviderRequest=observe))
     wire = Wire()
     compat = MappingProxyType({"routing": MappingProxyType({"order": ("a",)})})
+    source = AgentSource(registry, report=lambda e, x: reports.append(str(e)))
     task = define_generation(
         replace(SPEC, compat=compat),
         auth_path=tmp_path / "auth.json",
         env={},
         runtime_api_key="fixture-key",
         http_client=wire,
-        agent=AgentSource(registry, report=lambda e, x: reports.append(str(e))),
+        agent=source,
     )
     session = Session(MemoryStorage())
     try:
         admit(session, task, seed(tmp_path))
-        run_idle(session, [task])
+        run_idle(session, [task], agent=source)
     finally:
         session.close(timeout=10)
     assert reports == [] and seen == [{"order": ("a",)}]
@@ -401,18 +407,19 @@ def test_a_compat_sequence_reaches_each_hook_detached(tmp_path, monkeypatch, kin
     registry.install(generation_hooks("a", beforeProviderRequest=mutate))
     registry.install(generation_hooks("b", beforeProviderRequest=observe))
     live = {"routing": "first"}
+    source = AgentSource(registry, report=lambda e, x: reports.append(str(e)))
     task = define_generation(
         replace(SPEC, compat=kind([live])),
         auth_path=tmp_path / "auth.json",
         env={},
         runtime_api_key="fixture-key",
         http_client=Wire(),
-        agent=AgentSource(registry, report=lambda e, x: reports.append(str(e))),
+        agent=source,
     )
     session = Session(MemoryStorage())
     try:
         admit(session, task, seed(tmp_path))
-        run_idle(session, [task])
+        run_idle(session, [task], agent=source)
     finally:
         session.close(timeout=10)
     assert seen == [(1, False)]

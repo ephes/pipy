@@ -56,6 +56,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   and old code is released once the run that used it has ended.
   [Reload](docs/durable-reload.md)
 
+- Durable tool tasks take their `beforeTool`/`afterTool` hooks from the
+  scheduler's agent source (`TaskScheduler(..., agent=...)`, DE23b) instead
+  of recognising the exact generation definition, so a host may wrap a
+  generation's phases again. A generation reading an agent must run on a
+  scheduler bound to the same source; `define_tool_task` no longer takes an
+  `agent`. A reload during a tool phase applies from the next call.
+
 - An operator retry of a durable run keeps that run (DE19c). It can be
   authorized after later inputs ran, its request stops at the retried run's
   committed boundary (later inputs never enter it), the retried inputs keep
@@ -75,8 +82,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   in the phases that run hooks (`call`, `execute`). [Hooks and replay](docs/durable-hooks.md)
 
 - Durable tool tasks run `beforeTool` and `afterTool` hooks (DE22b) from
-  the agent source of the generation the scheduler runs; a tool task given
-  a different source faults before running anything. The first block wins and a
+  the scheduler's agent source (DE23b). The first block wins and a
   throwing `beforeTool` blocks; replaced arguments are validated again.
   `afterTool` sees and may replace every result the task writes, including
   invalid-argument, blocked, interrupted and restart-limit results, before

@@ -27,16 +27,14 @@ from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
 from .generation import message_entry
-from .generation_agent import AgentSource
 from .generation_tasks import (
-    GENERATION_NAME,
     TOOL_NAME,
     TOOL_VERSION,
     _initial,
     abort_tool,
 )
 from .generation_transport import owned_call
-from .hooks import HookRunner, UnadaptedHook, active_source, phase_hooks
+from .hooks import HookRunner, UnadaptedHook, phase_hooks, scheduler_source
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .tasks import Task, define_task
@@ -333,18 +331,11 @@ class _Tool:
     registrations: Mapping[str, _Registration]
     workspace: Path
     catalog: RecoveryCatalog | None = None
-    # DE22b: the conversation's agent selects the tool hooks.
-    agent: AgentSource | None = None
 
     async def _hooks(self, runtime: TaskRuntime, context: TaskContext) -> HookRunner:
-        """The phase's hooks, from the agent source of the generation the
-        scheduler runs now when this definition has none of its own."""
-        running = active_source(runtime, GENERATION_NAME)
-        if self.agent is not None and running is not None and running is not self.agent:
-            raise UnadaptedHook(
-                "The tool task and the generation use different agent sources"
-            )
-        source = self.agent if self.agent is not None else running
+        """The phase's hooks, from the scheduler's agent source (DE23b); the
+        registry snapshot is taken once at the phase's start."""
+        source = scheduler_source(runtime)
         return await phase_hooks(source, runtime, context, TOOL_NAME)
 
     def support(self) -> ExecutionSupport:
@@ -1056,7 +1047,6 @@ def _capture_tool(
     registrations: Mapping[str, ToolRegistration],
     *,
     workspace_root: Path,
-    agent: AgentSource | None = None,
 ) -> _Tool:
     """Fixed current model-callable registry; live reload belongs to DE21/23."""
     if (
@@ -1069,7 +1059,7 @@ def _capture_tool(
         owned = MappingProxyType(
             {name: _capture(name, raw) for name, raw in registrations.items()}
         )
-        return _Tool(owned, workspace_root, agent=agent)
+        return _Tool(owned, workspace_root)
     except (TypeError, ValueError):
         refuse()
 
@@ -1093,13 +1083,10 @@ def define_tool_task(
     registrations: Mapping[str, ToolRegistration],
     *,
     workspace_root: Path,
-    agent: AgentSource | None = None,
 ) -> Task[Any, Any, Any]:
     """Fixed current model-callable registry without a product catalog binding.
 
-    With ``agent`` (the generation's agent source) the conversation's agent
-    selects ``beforeTool``/``afterTool`` hooks (DE22b).
+    On a scheduler with an agent source the conversation's agent selects
+    ``beforeTool``/``afterTool`` hooks (DE22b, DE23b).
     """
-    return _tool_definition(
-        _capture_tool(registrations, workspace_root=workspace_root, agent=agent)
-    )
+    return _tool_definition(_capture_tool(registrations, workspace_root=workspace_root))

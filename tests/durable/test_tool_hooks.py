@@ -21,7 +21,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from generation_support import admit, definition, seed
+from generation_support import admit, agent_of, definition, seed
 from test_tool_boundaries import isolated, run_idle
 from test_tool_sqlite import cut_store
 from tool_support import CountedWire, Keyed, counts, database
@@ -47,7 +47,6 @@ def hooked(
     *extensions,
     replay="safe",
     reports=None,
-    tool_source=True,
     wire=None,
     schema=None,
     options=None,
@@ -71,7 +70,6 @@ def hooked(
     tool = define_tool_task(
         {"keyed": ToolRegistration(port, "fixture.keyed", "1", replay)},
         workspace_root=root,
-        agent=source if tool_source else None,
     )
     wire = wire if wire is not None else CountedWire(root, ("keyed",))
     generation = definition(
@@ -327,7 +325,7 @@ import os, signal, sys, threading
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 root = Path(sys.argv[2])
-from generation_support import admit
+from generation_support import admit, agent_of
 from test_tool_hooks import hooked, tool_hooks
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
@@ -345,7 +343,7 @@ async def crash(call, result, api, context):
 generation, tool, snapshot = hooked(root, tool_hooks(afterTool=crash))
 session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode="create"))
 admit(session, generation, snapshot)
-scheduler = TaskScheduler(session, [generation, tool])
+scheduler = TaskScheduler(session, [generation, tool], agent=agent_of([generation]))
 scheduler.open()
 scheduler.resume()
 threading.Event().wait(30)
@@ -444,7 +442,6 @@ def test_a_tool_task_without_a_source_uses_the_running_generations(session, tmp_
     generation, _, snapshot = hooked(
         tmp_path,
         tool_hooks(beforeTool=lambda *a: {"block": "by generation"}),
-        tool_source=False,
     )
     port = Keyed(tmp_path, "keyed")
     tool = define_tool_task(
@@ -458,31 +455,6 @@ def test_a_tool_task_without_a_source_uses_the_running_generations(session, tmp_
     (entry,) = results(session, conversation)
     assert model(entry).content.value == "Tool call blocked: by generation"
     assert counts(tmp_path)["calls"] == 0
-
-
-def test_a_tool_task_with_another_source_never_runs_the_tool(session, tmp_path):
-    ran = []
-    generation, _, snapshot = hooked(
-        tmp_path,
-        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
-        tool_source=False,
-    )
-    port = Keyed(tmp_path, "keyed")
-    tool = define_tool_task(
-        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
-        workspace_root=tmp_path,
-        agent=AgentSource(Registry()),
-    )
-    admit(session, generation, snapshot)
-    scheduler = run_idle(session, [generation, tool])
-    child = next(
-        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
-    )
-    assert child["state"]["outcome"]["status"] == "faulted"
-    assert child["state"]["outcome"]["error"]["message"] == (
-        "The tool task and the generation use different agent sources"
-    )
-    assert ran == [] and counts(tmp_path)["calls"] == 0
 
 
 class BigIntegerWire(CountedWire):
@@ -583,78 +555,6 @@ class Slotted:
         raise AssertionError("never dispatched")
 
 
-@pytest.mark.parametrize("change", ["wrapped prepare", "slotted extra phase"])
-def test_a_changed_generation_definition_refuses_tool_execution(
-    session, tmp_path, change
-):
-    """Only the exact bound definition resolves its source: a definition
-    with one phase wrapped or a phase added faults the tool task before the
-    tool runs."""
-    ran = []
-    generation, tool, snapshot = hooked(
-        tmp_path,
-        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
-        tool_source=False,
-    )
-    phases = dict(generation.phases)
-    if change == "wrapped prepare":
-        original = phases["prepare"]
-
-        async def prepare(record, runtime, context):
-            await original(record, runtime, context)
-
-        phases["prepare"] = prepare
-    else:
-        phases = {"aaa": Slotted(), **phases}
-    generation = replace(generation, phases=phases)
-    admit(session, generation, snapshot)
-    scheduler = run_idle(session, [generation, tool])
-    child = next(
-        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
-    )
-    assert child["state"]["outcome"]["status"] == "faulted"
-    assert child["state"]["outcome"]["error"]["message"] == (
-        "The running pi.generation reads an agent whose source cannot be found"
-    )
-    assert ran == [] and counts(tmp_path)["calls"] == 0
-
-
-def test_an_unresolvable_agent_generation_refuses_tool_execution(session, tmp_path):
-    ran = []
-    generation, _, snapshot = hooked(
-        tmp_path,
-        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
-        tool_source=False,
-    )
-    port = Keyed(tmp_path, "keyed")
-    tool = define_tool_task(
-        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
-        workspace_root=tmp_path,
-    )
-
-    def wrap(callback):
-        async def wrapped(record, runtime, context):
-            await callback(record, runtime, context)
-
-        return wrapped
-
-    generation = replace(
-        generation,
-        phases={k: wrap(v) for k, v in generation.phases.items()},
-        abort=wrap(generation.abort),
-    )
-    admit(session, generation, snapshot)
-    scheduler = run_idle(session, [generation, tool])
-    child = next(
-        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
-    )
-    assert child["state"]["outcome"]["status"] == "faulted"
-    assert child["state"]["outcome"]["error"]["message"] == (
-        "The running pi.generation reads an agent whose source cannot be found"
-    )
-    assert ran == [] and counts(tmp_path)["calls"] == 0
-
-
 class DeepWire(CountedWire):
     """Sends a schema-invalid call whose arguments nest 750 levels deep."""
 
@@ -684,31 +584,6 @@ def test_after_tool_sees_deeply_nested_raw_arguments(session, tmp_path):
     (entry,) = results(session, conversation)
     assert model(entry).content.value == "seen"
     assert seen == [("invalid_arguments", 749)]
-
-
-def test_a_generation_mixing_agent_sources_refuses_tool_execution(session, tmp_path):
-    generation, _, snapshot = hooked(
-        tmp_path, tool_hooks(beforeTool=lambda *a: {"block": "x"}), tool_source=False
-    )
-    (tmp_path / "other").mkdir()
-    other, _, _ = hooked(tmp_path / "other", tool_source=False)
-    port = Keyed(tmp_path, "keyed")
-    tool = define_tool_task(
-        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
-        workspace_root=tmp_path,
-    )
-    generation = replace(
-        generation, phases={"aaa": other.phases["request"], **generation.phases}
-    )
-    admit(session, generation, snapshot)
-    scheduler = run_idle(session, [generation, tool])
-    child = next(
-        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
-    )
-    assert child["state"]["outcome"]["error"]["message"] == (
-        "The running pi.generation reads an agent whose source cannot be found"
-    )
-    assert counts(tmp_path)["calls"] == 0
 
 
 class ArgumentsWire(CountedWire):
@@ -793,45 +668,6 @@ def test_unusable_replaced_arguments_settle_without_running(session, tmp_path, k
     assert counts(tmp_path)["calls"] == 0
 
 
-def test_a_spliced_foreign_phase_does_not_lend_its_source(session, tmp_path):
-    ran = []
-    generation, _, snapshot = hooked(
-        tmp_path,
-        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
-        tool_source=False,
-    )
-    (tmp_path / "other").mkdir()
-    other, _, _ = hooked(tmp_path / "other", tool_source=False)
-    port = Keyed(tmp_path, "keyed")
-    tool = define_tool_task(
-        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
-        workspace_root=tmp_path,
-    )
-
-    def wrap(callback):
-        async def wrapped(record, runtime, context):
-            await callback(record, runtime, context)
-
-        return wrapped
-
-    phases = {k: wrap(v) for k, v in generation.phases.items()}
-    generation = replace(
-        generation,
-        phases={"aaa": other.phases["request"], **phases},
-        abort=wrap(generation.abort),
-    )
-    admit(session, generation, snapshot)
-    scheduler = run_idle(session, [generation, tool])
-    child = next(
-        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
-    )
-    assert child["state"]["outcome"]["status"] == "faulted"
-    assert child["state"]["outcome"]["error"]["message"] == (
-        "The running pi.generation reads an agent whose source cannot be found"
-    )
-    assert ran == [] and counts(tmp_path)["calls"] == 0
-
-
 class Unprintable(Exception):
     def __str__(self):
         raise RuntimeError("cannot format")
@@ -882,80 +718,6 @@ def test_a_before_tool_error_whose_text_raises_cancelled_error_still_blocks(
     assert counts(tmp_path)["calls"] == 0
 
 
-def test_a_foreign_callback_under_many_names_does_not_lend_its_source(
-    session, tmp_path
-):
-    """Outnumbering the wrapped definition's own callbacks with one foreign
-    callback gives the definition no agent source: it faults."""
-    ran = []
-    generation, _, snapshot = hooked(
-        tmp_path,
-        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
-        tool_source=False,
-    )
-    (tmp_path / "other").mkdir()
-    other, _, _ = hooked(tmp_path / "other", tool_source=False)
-    port = Keyed(tmp_path, "keyed")
-    tool = define_tool_task(
-        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
-        workspace_root=tmp_path,
-    )
-
-    def wrap(callback):
-        async def wrapped(record, runtime, context):
-            await callback(record, runtime, context)
-
-        return wrapped
-
-    own = {k: wrap(v) for k, v in generation.phases.items()}
-    foreign = dict.fromkeys(
-        (f"unused{n}" for n in range(len(own) + 2)), other.phases["request"]
-    )
-    generation = replace(
-        generation, phases={**foreign, **own}, abort=wrap(generation.abort)
-    )
-    admit(session, generation, snapshot)
-    scheduler = run_idle(session, [generation, tool])
-    child = next(
-        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
-    )
-    assert child["state"]["outcome"]["status"] == "faulted"
-    assert child["state"]["outcome"]["error"]["message"] == (
-        "The running pi.generation reads an agent whose source cannot be found"
-    )
-    assert ran == [] and counts(tmp_path)["calls"] == 0
-
-
-def test_a_support_value_equal_only_in_python_refuses_tool_execution(session, tmp_path):
-    """The support descriptor is compared as durable JSON: ``1.0`` changed
-    to ``True`` (equal in Python) is a different definition, so the tool
-    task faults."""
-    from pipy_harness.native.durable.execution_support import ExecutionSupport
-    from pipy_harness.native.provider_construction import ConstructionOptions
-
-    ran = []
-    generation, tool, snapshot = hooked(
-        tmp_path,
-        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
-        tool_source=False,
-        options=ConstructionOptions(openai_codex_timeout_seconds=1.0),
-    )
-    tree = generation.support.to_tree()
-    (key,) = [k for k, v in tree["options"].items() if v == 1.0 and v is not True]
-    tree["options"][key] = True
-    generation = replace(generation, support=ExecutionSupport(tree))
-    admit(session, generation, snapshot)
-    scheduler = run_idle(session, [generation, tool])
-    child = next(
-        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
-    )
-    assert child["state"]["outcome"]["status"] == "faulted"
-    assert child["state"]["outcome"]["error"]["message"] == (
-        "The running pi.generation reads an agent whose source cannot be found"
-    )
-    assert ran == [] and counts(tmp_path)["calls"] == 0
-
-
 def test_replaced_arguments_with_a_non_string_key_block(session, tmp_path):
     after = []
 
@@ -999,3 +761,127 @@ def test_replaced_arguments_may_share_a_value(session, tmp_path):
     with closing(sqlite3.connect(tmp_path / "effects.sqlite")) as db:
         args = [json.loads(r[0]) for r in db.execute("SELECT args FROM calls")]
     assert args == [{"x": 1, "prepared": True, "a": [1, 2], "b": [1, 2]}]
+
+
+# DE23b: the tool task's hooks come from the scheduler's agent source.
+
+
+def wrap(callback):
+    async def wrapped(record, runtime, context):
+        await callback(record, runtime, context)
+
+    return wrapped
+
+
+@pytest.mark.parametrize("change", ["wrapped phases", "slotted extra phase"])
+def test_a_host_wrapped_generation_runs_the_schedulers_tool_hooks(
+    session, tmp_path, change
+):
+    """A host may wrap the generation's phases (and its abort) or add one:
+    the tool task still runs the hooks of the scheduler's source."""
+    ran = []
+    generation, tool, snapshot = hooked(
+        tmp_path, tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"})
+    )
+    source = agent_of([generation])
+    if change == "wrapped phases":
+        generation = replace(
+            generation,
+            phases={k: wrap(v) for k, v in generation.phases.items()},
+            abort=wrap(generation.abort),
+        )
+    else:
+        generation = replace(generation, phases={"aaa": Slotted(), **generation.phases})
+    conversation, _, task = admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool], agent=source)
+    rows = {r.id: r.to_tree() for r in scheduler.inspect()}
+    assert rows[task]["state"]["outcome"]["status"] == "completed", rows[task]
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "Tool call blocked: x"
+    assert len(ran) == 1 and counts(tmp_path)["calls"] == 0
+
+
+@pytest.mark.parametrize("bound", ["none", "other"])
+def test_a_generation_refuses_a_scheduler_bound_elsewhere(session, tmp_path, bound):
+    """A generation reading an agent faults before any provider call on a
+    scheduler without its source or bound to another one."""
+    generation, tool, snapshot = hooked(
+        tmp_path, tool_hooks(beforeTool=lambda *a: {"block": "x"})
+    )
+    (tmp_path / "other").mkdir()
+    other, _, _ = hooked(tmp_path / "other")
+    _, _, task = admit(session, generation, snapshot)
+    scheduler = run_idle(
+        session,
+        [generation, tool],
+        agent=None if bound == "none" else agent_of([other]),
+    )
+    rows = {r.id: r.to_tree() for r in scheduler.inspect()}
+    assert rows[task]["state"]["outcome"]["error"]["message"] == (
+        "The generation reads an agent source the scheduler is not bound to"
+    )
+    assert [r for r in rows.values() if r["kind"] == "pi.tool"] == []
+    assert counts(tmp_path)["providers"] == 0
+
+
+def test_a_recovered_tool_task_refuses_a_scheduler_without_the_source(
+    tmp_path, monkeypatch
+):
+    """Recovered on a scheduler without an agent source, a tool task whose
+    generation reads an agent faults instead of skipping its hooks."""
+    isolated(monkeypatch, tmp_path)
+    cut_store(tmp_path, "intent-after", "safe")
+    ran = []
+    generation, tool, _ = hooked(
+        tmp_path, tool_hooks(afterTool=lambda *a: ran.append(a))
+    )
+    session = Session(
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+    )
+    try:
+        before = counts(tmp_path)
+        scheduler = run_idle(session, [generation, tool], agent=None)
+        rows = [r.to_tree() for r in scheduler.inspect()]
+    finally:
+        session.close(timeout=10)
+    child = next(r for r in rows if r["kind"] == "pi.tool")
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "The running pi.generation reads an agent the scheduler is not bound to"
+    )
+    assert ran == []
+    assert counts(tmp_path)["calls"] == before["calls"]
+
+
+def test_a_reload_during_a_tool_phase_applies_from_the_next_phase(session, tmp_path):
+    """A hook that reloads an extension mid-phase: the running phase keeps
+    the snapshot it took (the old ``beforeTool`` and ``afterTool`` of that
+    call still run), the next call's phase uses the new code."""
+    seen = []
+
+    def version(tag):
+        return tool_hooks(
+            "versioned",
+            beforeTool=lambda *a: seen.append((tag, "before")),
+            afterTool=lambda *a: seen.append((tag, "after")),
+        )
+
+    def reload(*args):
+        registry.install(version("v2"))
+
+    generation, tool, snapshot = hooked(
+        tmp_path,
+        tool_hooks("reloader", beforeTool=reload),
+        version("v1"),
+        wire=CountedWire(tmp_path, ("keyed", "keyed")),
+    )
+    registry = agent_of([generation]).registry
+    conversation, _, task = admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    rows = {r.id: r.to_tree() for r in scheduler.inspect()}
+    assert rows[task]["state"]["outcome"]["status"] == "completed", rows[task]
+    assert seen == [
+        ("v1", "before"),
+        ("v1", "after"),
+        ("v2", "before"),
+        ("v2", "after"),
+    ]

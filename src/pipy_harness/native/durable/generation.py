@@ -122,7 +122,7 @@ from .generation_transport import (
     execute_provider,
     owned_call,
 )
-from .hooks import HookRunner, UnadaptedHook, bind_definition, phase_hooks
+from .hooks import HookRunner, UnadaptedHook, phase_hooks
 from .provider_checkpoint import (
     PreparedProviderSettings,
     prepare_provider_settings,
@@ -944,6 +944,16 @@ class _Generation:
         """
         return self.catalog is not None and self.catalog.unchanged
 
+    def _check_agent(self, runtime: TaskRuntime) -> None:
+        """A generation that reads an agent runs only on a scheduler bound to
+        that agent source (DE23b): tool tasks take their hooks from the
+        scheduler's source, so the two must be one, as Pi's Harness has one
+        registry."""
+        if self.agent is not None and runtime._scheduler._agent is not self.agent:
+            raise UnadaptedHook(
+                "The generation reads an agent source the scheduler is not bound to"
+            )
+
     async def prepare(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
     ) -> None:
@@ -951,6 +961,7 @@ class _Generation:
         if runtime.cut_off_too_often(record):
             await _end_cut_off(self, record, runtime, frame)
             return
+        self._check_agent(runtime)
         initial_seed = _seed(record["input"])
         chosen: list[Any] = []
         # The registry snapshot of this phase, taken once at its start (Pi).
@@ -1431,6 +1442,7 @@ class _Generation:
         context: TaskContext,
     ) -> HookRunner:
         try:
+            self._check_agent(runtime)
             return await phase_hooks(self.agent, runtime, context, GENERATION_NAME)
         except UnadaptedHook:
             # A refused poll still owns its remote job: cancel it first.
@@ -1938,7 +1950,7 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
                     if driver.deferred_binding is not None
                     else {}
                 ),
-                # DE22: tool tasks must find this generation's agent source.
+                # Inspection and tool tasks see that it reads an agent.
                 **({"agent": True} if driver.agent is not None else {}),
                 "provider": driver.spec.provider_name,
                 "model": driver.spec.model_id,
@@ -1949,10 +1961,6 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
             }
         ),
     )
-    if driver.agent is not None:
-        # Tool tasks read the running generation's source; only this exact
-        # definition resolves it (DE22b).
-        bind_definition(task, driver.agent)
     return task
 
 
