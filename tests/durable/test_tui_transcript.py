@@ -189,3 +189,132 @@ def test_an_unsupported_shape_is_reported_once_and_paints_nothing_else(
         assert terminal.rows() == [("notice", UNSUPPORTED_NOTICE.splitlines()[0])]
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def _edit_round(tmp_path):
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import (
+        AgentAssistantMessage,
+        AgentToolCall,
+        AgentToolResultMessage,
+    )
+
+    call = AgentToolCall(
+        "call:0",
+        "edit",
+        ProductContent(
+            '{"path": "%s", "edits": [{"oldText": "a", "newText": "b"}]}'
+            % (tmp_path / "gone.txt")
+        ),
+    )
+    assistant = AgentAssistantMessage(ProductContent(""), tool_calls=(call,))
+    result = AgentToolResultMessage(
+        tool_request_id="pipy-tool-call:0",
+        tool_name="edit",
+        content=ProductContent("stored failure"),
+        provider_correlation_id="call:0",
+        is_error=True,
+    )
+    return assistant, call, result
+
+
+def test_committed_tool_calls_draw_as_stored_without_a_live_preview(
+    tmp_path, monkeypatch
+):
+    """A committed edit is history: no preview reads today's workspace."""
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.events import (
+        MessageCompleted,
+        MessageStarted,
+        ToolCallCompleted,
+        ToolCallStarted,
+    )
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+    from pipy_harness.native.ui.components import tool_loop_renderer
+
+    previews = []
+    monkeypatch.setattr(
+        tool_loop_renderer,
+        "compute_edit_preview",
+        lambda *args: previews.append(args),
+    )
+    terminal = Terminal(tmp_path)
+    assistant, call, result = _edit_round(tmp_path)
+    for event in (
+        MessageStarted(0, AgentAssistantMessage(ProductContent(""))),
+        MessageCompleted(0, assistant),
+        ToolCallStarted(0, call),
+        ToolCallCompleted(0, result),
+    ):
+        terminal.sink.emit(event)
+    assert previews == []
+    ((_, lines),) = [
+        b for b in terminal.transcript.history_blocks if b[0] == "tool_box"
+    ]
+    (state,) = [
+        b.state for b in terminal.transcript.history_blocks if b[0] == "tool_box"
+    ]
+    assert state.preview is None and lines
+
+
+def test_run_end_stops_the_working_row(tmp_path):
+    from pipy_harness.native.agent.events import AgentRunCompleted, AgentRunSettled
+    from pipy_harness.native.agent.results import AgentRunOutcome, AgentRunResult
+
+    terminal = Terminal(tmp_path)
+    renderer = terminal.sink._renderer
+    renderer._chrome.working_visible = True
+    terminal.sink.set_live(True)
+    assert renderer._working_thread is not None
+    done = AgentRunResult(AgentRunOutcome.SUCCEEDED, ())
+    terminal.sink.emit(AgentRunCompleted(done))
+    assert renderer._working_thread is None
+    terminal.sink.emit(AgentRunSettled(done))
+    # Still live (the resume has not returned): the end does not restart it.
+    assert renderer._working_thread is None
+    assert terminal.transcript.working_text == ""
+
+
+def test_a_committed_skill_prompt_folds_like_a_restored_one(tmp_path):
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.events import MessageCompleted
+    from pipy_harness.native.agent.messages import AgentUserMessage
+
+    terminal = Terminal(tmp_path)
+    text = '<skill name="demo" location="/s/demo.md">\nbody\n</skill>\n\nargs here'
+    terminal.sink.emit(MessageCompleted(0, AgentUserMessage(ProductContent(text))))
+    kinds = [kind for kind, _ in terminal.transcript.history_blocks]
+    assert kinds[-1] == "user" and terminal.rows()[-1] == ("user", "args here")
+    assert len(kinds) == 2 and "body" not in str(terminal.rows()[-1])
+
+
+def test_a_paint_failure_is_not_reported_as_an_unsupported_shape(
+    tmp_path,
+    stores,  # noqa: F811
+    monkeypatch,
+):
+    import pytest
+
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        terminal = Terminal(tmp_path)
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools={},
+        ) as product:
+            await product.submit("prompt A")
+
+            def broken(self, text):
+                raise ValueError("paint failed")
+
+            monkeypatch.setattr(TuiToolLoopRenderer, "render_user_message", broken)
+            watch = await product.observe_completed()
+            with pytest.raises(ValueError, match="paint failed"):
+                attach_transcript(watch, terminal.sink, terminal.transcript)
+            watch.stop()
+        assert UNSUPPORTED_NOTICE not in str(terminal.rows())
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))

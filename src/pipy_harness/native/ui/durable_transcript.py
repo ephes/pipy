@@ -15,12 +15,12 @@ and a reopened prompt appears once, above its run.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from pipy_harness.native.agent.events import (
     AgentEvent,
     AgentRunCompleted,
+    AgentRunSettled,
     MessageCompleted,
     MessageStarted,
 )
@@ -29,11 +29,9 @@ from pipy_harness.native.agent.results import AgentRunOutcome
 from pipy_harness.native.durable.completed_projection import CompletedWatch
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
+from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.components.transcript import TranscriptComponent
-from pipy_harness.native.ui.rendering import (
-    AgentEventRenderer,
-    RenderingAgentEventAdapter,
-)
+from pipy_harness.native.ui.rendering import RenderingAgentEventAdapter
 from pipy_harness.native.ui.stopped_turn import stopped_assistant_marker
 
 UNSUPPORTED_NOTICE = (
@@ -45,37 +43,57 @@ UNSUPPORTED_NOTICE = (
 class DurableTranscriptSink:
     """Route projected events to the transcript and the ordinary reducer.
 
-    ``live`` tells whether a run is executing in this process; while it is,
-    the working row is shown again after each fact, since committed facts
-    arrive in bursts with no provider stream between them.
+    Every committed row is history, also while its run is live: the events
+    go to a replaying copy of the TUI renderer (``detached``), which draws
+    tool calls as stored, without an edit preview read from today's files.
+    Prompts use the ordinary user-message verb, so a skill block folds as
+    in a restored session.
+
+    While :meth:`set_live` says a run executes in this process, the working
+    row is shown again after each fact, since committed facts arrive in
+    bursts with no provider stream between them; a run's end stops it.
     """
 
     def __init__(
-        self,
-        renderer: AgentEventRenderer,
-        transcript: TranscriptComponent,
-        *,
-        show_working: Callable[[], None] | None = None,
-        live: Callable[[], bool] = lambda: False,
+        self, renderer: TuiToolLoopRenderer, transcript: TranscriptComponent
     ) -> None:
-        self._adapter = RenderingAgentEventAdapter(renderer)
+        self._renderer = renderer.detached(transcript)
+        self._adapter = RenderingAgentEventAdapter(self._renderer)
         self._transcript = transcript
-        self._show_working = show_working
+        self._live = False
+        # Set when the renderer raised, so the feed does not mistake a paint
+        # failure for a projection refusal.
+        self.render_failed = False
+
+    def set_live(self, live: bool) -> None:
         self._live = live
+        if live:
+            self._renderer.show_working()
+        else:
+            self._renderer.stop_working()
 
     def emit(self, event: AgentEvent) -> None:
+        try:
+            self._emit(event)
+        except BaseException:
+            self.render_failed = True
+            raise
+
+    def _emit(self, event: AgentEvent) -> None:
         if isinstance(event, (MessageStarted, MessageCompleted)) and (
             type(event.message) is AgentUserMessage
         ):
             if isinstance(event, MessageCompleted):
-                self._transcript.submit_user_message(event.message.content.value)
+                self._renderer.render_user_message(event.message.content.value)
             return
         self._adapter.emit(event)
-        if isinstance(event, AgentRunCompleted):
-            self._run_failure(event)
+        if isinstance(event, (AgentRunCompleted, AgentRunSettled)):
+            if isinstance(event, AgentRunCompleted):
+                self._run_failure(event)
+            self._renderer.stop_working()
             return
-        if self._show_working is not None and self._live():
-            self._show_working()
+        if self._live:
+            self._renderer.show_working()
 
     def _run_failure(self, event: AgentRunCompleted) -> None:
         """A failed run's cause, unless its stopped answer already shows one.
@@ -102,6 +120,7 @@ class DurableTranscriptFeed:
 
     watch: CompletedWatch
     projection: CommittedEventProjection
+    sink: DurableTranscriptSink
     transcript: TranscriptComponent
     unsupported: bool = False
 
@@ -111,6 +130,9 @@ class DurableTranscriptFeed:
         try:
             self.projection.apply(snapshot)
         except ValueError:
+            if self.sink.render_failed:
+                # A paint failure is the listener's error, not a store shape.
+                raise
             # A committed shape the projection refuses (for example entries a
             # boundary placed): say so once and stop drawing, rather than
             # guess an attribution. The store and the session stay usable.
@@ -131,7 +153,10 @@ def attach_transcript(
 
     snapshot = watch.snapshot
     feed = DurableTranscriptFeed(
-        watch, CommittedEventProjection(snapshot.conversation_id, sink), transcript
+        watch,
+        CommittedEventProjection(snapshot.conversation_id, sink),
+        sink,
+        transcript,
     )
     feed.apply(snapshot)
 

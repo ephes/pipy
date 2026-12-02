@@ -276,6 +276,11 @@ class TuiToolLoopRenderer:
         self._working_thread = thread
         thread.start()
 
+    def stop_working(self) -> None:
+        """Stop and clear the working row (a durable run ended or detached)."""
+
+        self._stop_working(clear=True)
+
     def complete_assistant_message(self, *, has_tool_calls: bool) -> None:
         del has_tool_calls
         self._finish_provider_turn()
