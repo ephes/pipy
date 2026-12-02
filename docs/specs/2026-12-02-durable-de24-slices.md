@@ -194,10 +194,17 @@ three Warnings and three Suggestions. Fixed: a held nested call (blocked
 `incompatible`, for example an unsafe nested caller that owns a live call
 after a crash) stalled the whole scheduler, because its caller kept the
 sequential slot while waiting; the caller now gets an error result
-("is held and cannot run") and the held call stays inspectable (the case
+("is held and cannot run"; no operator action releases a nested hold yet, only aborting the conversation) and the held call stays inspectable (the case
 fails without the fix). A nested call is now checked against its caller's
 index (its `parentCallId` and the caller's document for the key) before it
 runs, not only when it settles. The other two Warnings and the remaining
 Suggestion are the consequences listed above. The `_store_nested`
 docstring no longer claims a caller is never terminal before its nested
 calls.
+
+## DE24b review round 2
+
+A fresh Opus reviewer re-read the delta: CLEAN. Its suggestion to drop the
+hint that a nested hold can be resolved was taken; two others remain open:
+a case for the pre-effect index check, and treating a malformed `blocked`
+row (one `blocked_record` does not recognise) as held too.

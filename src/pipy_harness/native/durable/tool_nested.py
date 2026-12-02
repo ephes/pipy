@@ -105,7 +105,7 @@ def fallback_result(call_id: str, name: str, outcome: Tree) -> NestedToolResult:
 def held_result(call_id: str, name: str) -> NestedToolResult:
     """A nested call that is held (blocked ``incompatible``) and cannot run."""
     return NestedToolResult(
-        f"Tool {name} is held and cannot run until its hold is resolved",
+        f"Tool {name} is held and cannot run",
         is_error=True,
         tool_call_id=call_id,
     )
