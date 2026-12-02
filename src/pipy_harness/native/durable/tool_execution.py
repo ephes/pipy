@@ -28,9 +28,15 @@ from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
 from .generation import message_entry
 from .generation_agent import AgentSource
-from .generation_tasks import TOOL_NAME, TOOL_VERSION, _initial, abort_tool
+from .generation_tasks import (
+    GENERATION_NAME,
+    TOOL_NAME,
+    TOOL_VERSION,
+    _initial,
+    abort_tool,
+)
 from .generation_transport import owned_call
-from .hooks import HookRunner, UnadaptedHook, phase_hooks
+from .hooks import HookRunner, UnadaptedHook, active_source, phase_hooks
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .tasks import Task, define_task
@@ -326,7 +332,15 @@ class _Tool:
     agent: AgentSource | None = None
 
     async def _hooks(self, runtime: TaskRuntime, context: TaskContext) -> HookRunner:
-        return await phase_hooks(self.agent, runtime, context, TOOL_NAME)
+        """The phase's hooks, from the agent source of the generation the
+        scheduler runs now when this definition has none of its own."""
+        running = active_source(runtime, GENERATION_NAME)
+        if self.agent is not None and running is not None and running is not self.agent:
+            raise UnadaptedHook(
+                "The tool task and the generation use different agent sources"
+            )
+        source = self.agent if self.agent is not None else running
+        return await phase_hooks(source, runtime, context, TOOL_NAME)
 
     def support(self) -> ExecutionSupport:
         return ExecutionSupport(
@@ -1076,8 +1090,6 @@ def define_tool_task(
     With ``agent`` (the generation's agent source) the conversation's agent
     selects ``beforeTool``/``afterTool`` hooks (DE22b).
     """
-    if agent is not None:
-        agent.bind_tool_task()
     return _tool_definition(
         _capture_tool(registrations, workspace_root=workspace_root, agent=agent)
     )

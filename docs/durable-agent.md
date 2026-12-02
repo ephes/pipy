@@ -129,7 +129,8 @@ each prepare phase read the conversation's agent
    the host settings (a value or a getter, read once) at its start. A
    registry or settings change during the phase affects the next prepare.
    The request phase resolves the agent again (one more snapshot and
-   settings read) to check its hooks before dispatch ([hooks](durable-hooks.md)).
+   settings read) to check its hooks before dispatch, and so does each tool
+   task phase that runs hooks ([hooks](durable-hooks.md)).
 2. **Live read.** The `pi.agent` document is read in the prepare's first
    commit, together with the context; a `configure` committed later belongs
    to the next prepare.

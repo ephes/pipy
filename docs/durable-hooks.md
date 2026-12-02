@@ -44,7 +44,7 @@ or skipped silently, in a fresh run or in recovery.
 
 | Task | Adapted | Refused (not adapted yet) |
 | --- | --- | --- |
-| `pi.generation` | none yet | `beforeRequest`, `beforeProviderRequest`, `afterResponse`, `onYield`, `afterTools`, `afterRun` |
+| `pi.generation` | `beforeProviderRequest` | `beforeRequest`, `afterResponse`, `onYield`, `afterTools`, `afterRun` |
 | `pi.tool` | `beforeTool`, `afterTool` | none |
 | `pi.compaction` | none | `beforeCompact` |
 
@@ -52,15 +52,17 @@ A generation with an agent source checks the `pi.generation` and `pi.tool`
 hooks in prepare, so the run faults before any provider request, and
 checks the `pi.generation` hooks again before a recovered request or poll
 is dispatched; a tool task checks its hooks at the start of each phase. A
-registry change before recovery therefore cannot slip one in. `pi.generation` hooks follow in
-DE22c.
+registry change before recovery therefore cannot slip one in. A refused
+poll first cancels its remote job.
 
-A host passes the same `AgentSource` to `define_generation` and
-`define_tool_task`. A tool task built without one runs no hooks, so a
-generation whose agent selects `pi.tool` hooks refuses in prepare (before
-any request) unless some tool task definition took its source. The check
-proves the source was given to a tool task definition, not that the
-scheduler runs that definition.
+A tool task reads the hooks of the agent source of the `pi.generation`
+definition the scheduler runs at the start of each phase, so
+`define_tool_task` needs no source of its own (as Pi has one agent per
+harness). A tool task given a source that differs from the running
+generation's faults before it runs anything. Without an agent source on
+either side no hook runs.
+
+A handler mapping that is empty selects nothing.
 
 An extension task's hooks are its own contract: any name is accepted and the
 task invokes them itself.
@@ -82,7 +84,9 @@ error result `Tool call blocked: <reason>` with details `{"code": "blocked"}`.
 writes, before the commit that stores its receipt: the result of an executed
 call (failures included) and the error results for `invalid_arguments`,
 `blocked`, `interrupted` and `restart_limit`. `call` is a `ToolHookCall` with
-`id`, `name`, `arguments` and `code`, which names the Harness's result
+`id`, `name`, `arguments` (a deep copy; for `invalid_arguments` the model's
+parsed JSON, which may hold values the durable JSON domain refuses, such as
+an integer beyond 2⁵³) and `code`, which names the Harness's result
 (`None` for one the tool returned). A handler returns `None`, a
 `ProductContent` or an `AgentToolResultTransform`, applied as the ordinary
 loop's `transform_tool_result` applies a policy's. Every handler (of both
@@ -101,6 +105,23 @@ native writes it in the generation's round admission, so `afterTool` does not
 see it. An aborted tool task stores no new result (only one already stored
 is appended), so no `afterTool` runs at an abort. Pi carries the result's
 code in its diagnostics; native passes it as `call.code`.
+
+## Generation hooks (DE22c)
+
+`beforeProviderRequest({"model": spec, "payload": request}, api, context)`
+runs before every provider request attempt of the request phase: a fresh
+one, a retried one and one recovered after a crash or close. `payload` is
+the native provider seam's `ProviderRequest` (Pi passes the provider body
+pi-ai built; native providers build their body from this value). A handler
+returns `None` or `{"payload": ProviderRequest}`, which replaces the
+request for that attempt only and is what the next handler sees. The saved
+request snapshot, its offered tools and the receipt are unchanged, so a
+call to a tool the hook added settles `tool_unavailable`. A replacement for
+another provider or model, or any other value, is reported like a throw and
+the previous request is kept.
+
+`afterRun` run-end tasks (bridge U43) and the other generation hooks are not
+adapted: a selected one makes the generation fault before any request.
 
 ## HookApi
 

@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import weakref
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -68,7 +69,10 @@ PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
 # The hooks native runs durably. Any other selected hook refuses the phase.
 # A name joins this table in the slice that wires it into its task.
 ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
-    {"pi.tool": frozenset({"beforeTool", "afterTool"})}
+    {
+        "pi.generation": frozenset({"beforeProviderRequest"}),
+        "pi.tool": frozenset({"beforeTool", "afterTool"}),
+    }
 )
 
 Report = Callable[[BaseException, str | None], None]
@@ -107,6 +111,8 @@ def select_hooks(agent: Agent[Any], task_name: str) -> tuple[SelectedHooks, ...]
                 "names to callables"
             )
         owned = dict(handlers)  # type: ignore[call-overload]
+        if not owned:
+            continue  # selects no handler
         for name in owned:
             # An extension task's hooks are its own contract, invoked by it.
             if task_name in PI_HOOKS and name not in adapted:
@@ -280,6 +286,37 @@ async def phase_hooks(
     await runtime.commit(read)
     agent = resolve_agent(state[0], inputs.registry, inputs.settings, report)
     return HookRunner(runtime, context, select_hooks(agent, task_name), report)
+
+
+# The agent source of a built-in task definition, keyed by one of its phase
+# callables: a published definition keeps its callbacks' identity, so the
+# source of the definition the scheduler runs can be found again.
+_SOURCES: weakref.WeakKeyDictionary[Callable[..., Any], AgentSource] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def bind_source(phase: Callable[..., Any], source: AgentSource) -> None:
+    """Record that the definition owning ``phase`` reads ``source``."""
+    _SOURCES[phase] = source
+
+
+def active_source(runtime: TaskRuntime, task_name: str) -> AgentSource | None:
+    """The agent source of the definition the scheduler runs for
+    ``task_name`` now, or ``None``."""
+    from .task_values import identity
+
+    scheduler = runtime._scheduler
+    with scheduler._guard:
+        generation = scheduler._definition_generation
+    binding = generation.bindings.get(identity(task_name))
+    if binding is None:
+        return None
+    for phase in binding.captured.phases.values():
+        source = _SOURCES.get(phase)
+        if source is not None:
+            return source
+    return None
 
 
 def _ignore(_error: BaseException, _extension: str | None) -> None:

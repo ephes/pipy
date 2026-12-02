@@ -41,7 +41,7 @@ from pipy_harness.native.durable.tool_execution import (
 from pipy_harness.native.tools.base import ToolDefinition
 
 
-def hooked(root, *extensions, replay="safe", reports=None, tool_source=True):
+def hooked(root, *extensions, replay="safe", reports=None, tool_source=True, wire=None):
     """Generation and tool task sharing one agent source whose registry
     offers ``keyed`` and installs ``extensions`` after it."""
 
@@ -63,7 +63,8 @@ def hooked(root, *extensions, replay="safe", reports=None, tool_source=True):
         workspace_root=root,
         agent=source if tool_source else None,
     )
-    generation = definition(root, CountedWire(root, ("keyed",)), agent=source)
+    wire = wire if wire is not None else CountedWire(root, ("keyed",))
+    generation = definition(root, wire, agent=source)
     snapshot = snapshot_provider_request(
         replace(seed(root).request, system_prompt="", available_tools=(declared,))
     )
@@ -426,10 +427,28 @@ def test_an_unadapted_tool_hook_never_runs_in_recovery(tmp_path, monkeypatch):
     assert counts(tmp_path)["calls"] == before["calls"]
 
 
-@pytest.mark.parametrize("other", [False, True])
-def test_tool_hooks_need_a_tool_task_with_the_agent_source(session, tmp_path, other):
-    """The generation refuses before any request when no tool task
-    definition takes its agent source (none, or another one)."""
+def test_a_tool_task_without_a_source_uses_the_running_generations(session, tmp_path):
+    """The tool task runs the hooks of the generation the scheduler runs."""
+    generation, _, snapshot = hooked(
+        tmp_path,
+        tool_hooks(beforeTool=lambda *a: {"block": "by generation"}),
+        tool_source=False,
+    )
+    port = Keyed(tmp_path, "keyed")
+    tool = define_tool_task(
+        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
+        workspace_root=tmp_path,
+    )
+    conversation, _, task = admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
+    assert record["state"]["outcome"]["status"] == "completed", record
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "Tool call blocked: by generation"
+    assert counts(tmp_path)["calls"] == 0
+
+
+def test_a_tool_task_with_another_source_never_runs_the_tool(session, tmp_path):
     ran = []
     generation, _, snapshot = hooked(
         tmp_path,
@@ -440,17 +459,54 @@ def test_tool_hooks_need_a_tool_task_with_the_agent_source(session, tmp_path, ot
     tool = define_tool_task(
         {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
         workspace_root=tmp_path,
-        agent=AgentSource(Registry()) if other else None,
+        agent=AgentSource(Registry()),
     )
-    _, _, task = admit(session, generation, snapshot)
+    admit(session, generation, snapshot)
     scheduler = run_idle(session, [generation, tool])
-    record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
-    assert record["state"]["outcome"]["status"] == "faulted"
-    assert record["state"]["outcome"]["error"]["message"] == (
-        "Tool hooks are selected but no tool task definition takes this agent source"
+    child = next(
+        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
+    )
+    assert child["state"]["outcome"]["status"] == "faulted"
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "The tool task and the generation use different agent sources"
     )
     assert ran == [] and counts(tmp_path)["calls"] == 0
-    assert provider_bodies(tmp_path) == []
+
+
+class BigIntegerWire(CountedWire):
+    """Sends a schema-invalid call with an integer beyond 2**53."""
+
+    def post_json(self, url, **kwargs):
+        response = super().post_json(url, **kwargs)
+        for choice in response.body["choices"]:
+            for call in choice["message"].get("tool_calls", ()):
+                call["function"]["arguments"] = (
+                    '{"x": 9007199254740993.5, "n": 9007199254740993}'
+                )
+        return response
+
+
+def test_after_tool_sees_raw_arguments_outside_the_durable_json_domain(
+    session, tmp_path
+):
+    seen = []
+
+    def observe(call, result, api, context):
+        seen.append((call.code, call.arguments))
+        return ProductContent("seen")
+
+    generation, tool, snapshot = hooked(
+        tmp_path,
+        tool_hooks(afterTool=observe),
+        wire=BigIntegerWire(tmp_path, ("keyed",)),
+    )
+    conversation, _, _ = admit(session, generation, snapshot)
+    run_idle(session, [generation, tool])
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "seen"
+    assert seen == [
+        ("invalid_arguments", {"x": 9007199254740993.5, "n": 9007199254740993})
+    ]
 
 
 def test_hooks_get_detached_arguments_and_results(session, tmp_path):

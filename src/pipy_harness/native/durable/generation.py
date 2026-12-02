@@ -110,6 +110,7 @@ from .generation_backoff import (
     Phase,
     classify_attempt,
 )
+from .generation_hooks import before_provider_request
 from .generation_tasks import (
     GENERATION_NAME,
     GENERATION_VERSION,
@@ -121,7 +122,7 @@ from .generation_transport import (
     execute_provider,
     owned_call,
 )
-from .hooks import UnadaptedHook, phase_hooks
+from .hooks import UnadaptedHook, bind_source, phase_hooks
 from .provider_checkpoint import (
     PreparedProviderSettings,
     prepare_provider_settings,
@@ -1382,10 +1383,14 @@ class _Generation:
             return
         if await _sleep_if_early(frame, attempt, runtime):
             return
-        if self.agent is not None:
-            # DE22: a recovered request checks the hooks again before any
-            # dispatch, so a hook selected since prepare is never skipped.
-            await phase_hooks(self.agent, runtime, context, GENERATION_NAME)
+        # DE22: the request phase resolves its hooks before any dispatch, so
+        # a hook selected since prepare is never skipped on recovery.
+        try:
+            hooks = await phase_hooks(self.agent, runtime, context, GENERATION_NAME)
+        except UnadaptedHook:
+            # A refused poll still owns its remote job: cancel it first.
+            await self._cancel(frame, attempt, runtime, context)
+            raise
         snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
 
         async def start(tx: TaskTx, current: Tree) -> None:
@@ -1406,7 +1411,8 @@ class _Generation:
             ),
         )
 
-        if await _sleep_if_early(frame, attempt, runtime):
+        outgoing = await before_provider_request(hooks, self.spec, outgoing)
+        if context.signal.cancelled or await _sleep_if_early(frame, attempt, runtime):
             return
         response = await self._dispatch(
             provider, outgoing, frame, attempt, runtime, context
@@ -1895,12 +1901,15 @@ def _capture_generation(
 
 
 def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
+    prepare = _safe(driver.prepare)
+    if driver.agent is not None:
+        bind_source(prepare, driver.agent)
     return define_task(
         GENERATION_NAME,
         GENERATION_VERSION,
         _initial,
         {
-            "prepare": _safe(driver.prepare),
+            "prepare": prepare,
             "request": _safe(driver.request),
             "poll": _safe(driver.request),
             "retry": _safe(driver.retry),

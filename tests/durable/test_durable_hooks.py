@@ -327,7 +327,7 @@ def noop(*args):
             {"onYield": noop},
             "Hook onYield of extension x for pi.tool is not a hook of this task",
         ),
-        ("pi.generation", {"beforeProviderRequest": noop}, "is not adapted"),
+        ("pi.generation", {"onYield": noop}, "is not adapted"),
         (
             "pi.generation",
             {"afterResponse": noop},
@@ -357,6 +357,11 @@ def test_unadapted_hooks_are_refused(task, handlers, message):
     )
     with pytest.raises(UnadaptedHook, match=message):
         select_hooks(agent, task)
+
+
+def test_an_empty_handler_mapping_selects_nothing():
+    agent = agent_of(Extension("x", hooks=(Hook("pi.tool", {}),)))
+    assert select_hooks(agent, "pi.tool") == ()
 
 
 def test_extension_task_hooks_are_selected_in_order():
@@ -409,11 +414,7 @@ def test_runner_without_hooks_is_empty(rig):
     ("task", "name", "why"),
     [
         ("pi.tool", "afterTools", "is not a hook of this task"),
-        (
-            "pi.generation",
-            "beforeProviderRequest",
-            "is not adapted to durable execution",
-        ),
+        ("pi.generation", "afterTools", "is not adapted to durable execution"),
         ("pi.generation", "afterRun", "is not adapted to durable execution"),
     ],
 )

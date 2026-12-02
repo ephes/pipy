@@ -22,15 +22,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
   with its extension and the next runs, and cancellation propagates. Hooks
   get first-writer memos shared with their task and raw history reads
   (`entry`, `entries`). A hook native has not adapted yet makes the phase
-  fault with its name; a generation checks in prepare, before any provider
-  request. [Hooks and replay](docs/durable-hooks.md)
+  fault with its name: a generation checks in prepare and again before a
+  recovered request or poll (cancelling a remote poll first), a tool task
+  at each phase. [Hooks and replay](docs/durable-hooks.md)
 
-- Durable tool tasks run `beforeTool` and `afterTool` hooks (DE22b) when
-  built with the generation's agent source. The first block wins and a
+- Durable tool tasks run `beforeTool` and `afterTool` hooks (DE22b) from
+  the agent source of the generation the scheduler runs; a tool task given
+  a different source faults before running anything. The first block wins and a
   throwing `beforeTool` blocks; replaced arguments are validated again.
   `afterTool` sees and may replace every result the task writes, including
   invalid-argument, blocked, interrupted and restart-limit results, before
   the receipt is stored; a crash before that commit runs the hooks again.
+
+- Durable generations run `beforeProviderRequest` hooks (DE22c) before
+  every provider request attempt, including a recovered one. A hook may
+  replace the outgoing request for that attempt; the saved request and its
+  offered tools stay as prepared.
 
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error

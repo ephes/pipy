@@ -14,7 +14,8 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- |
 | DE22a | `hooks.py`: composition in extension order (a throw is reported with its extension, cancel propagates), `HookApi` with first-writer memos and raw `entry`/`entries` reads (U48), per-phase agent resolution, refusal of unadapted hooks. | Implemented |
 | DE22b | `tool_hooks.py`, `tool_execution.py`: `beforeTool` (first block wins, a throw blocks, arguments replace) and `afterTool` on every result the tool task writes (U45), run before the receipt commit. | Implemented |
-| DE22c | `pi.generation`: `beforeProviderRequest` on every request attempt (U47); `afterRun` run-end tasks (U43). | Open |
+| DE22c | `generation_hooks.py`: `beforeProviderRequest` on every request attempt (U47). | Implemented |
+| DE22d | `afterRun` run-end tasks (U43): generation version 2 with `finish`/`drain`, owned run-end children keeping the run busy, final boundary after them. | Open (refused as unadapted) |
 
 ## DE22a acceptance
 
@@ -105,3 +106,40 @@ execute phases sampled the restart policy twice, so a limit changed in
 between could skip the hooks at the salvage threshold; each phase now
 decides once (no test: it needs a policy change between two commits of one
 phase).
+
+## DE22c acceptance
+
+`tests/durable/test_generation_hooks.py` runs real generations with an
+agent source over Memory and SQLite. Three `beforeProviderRequest` handlers
+compose (the throwing one is reported, the last sees the first's
+replacement), the wire body carries the replacement and the saved request
+does not. A non-dict, a non-request payload, an extra key and a payload for
+another model are each reported and dropped, and the request goes out
+unchanged. Each round's request runs the hook. On SQLite a hook that is
+waiting when the session closes raises under cancellation: nothing is
+dispatched and nothing reported; on reopen the hook runs again on the
+recovered attempt, reads the first run's memo and its replacement is sent.
+All 13 cases fail without the change.
+
+Native difference: Pi passes the provider body pi-ai built and runs the
+hook again whenever pi-ai rebuilds it within one attempt; native passes the
+`ProviderRequest` its providers build the body from, once per attempt.
+
+## Review round 2 (DE22a and DE22b fixes)
+
+Five findings. The binding guard proved only that some tool task definition
+took the agent source, not that the scheduler ran it; a definition built
+with the source and a different installed one ran the tool past a blocking
+`beforeTool`. Each built-in definition's source is now registered by its
+phase callable (a published definition keeps callback identity), and a tool
+task reads the hooks of the source of the `pi.generation` definition the
+scheduler runs, at each phase; one with a different source of its own
+faults before running anything. The prepare-time binding flag is gone.
+`afterTool` copied raw model arguments with the durable JSON codec, so an
+integer beyond 2⁵³ faulted the task before the hook; the copy is now a deep
+copy. A recovered poll refused for an unadapted hook left its remote job
+running; the refusal now cancels it first (no test: it needs a deferred
+provider fixture with a saved handle). An empty handler mapping no longer
+counts as a selection. The CHANGELOG describes the recovered-request check
+and the source rule. Seven failing-first cases cover the first, second and
+fourth finding.

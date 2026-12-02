@@ -19,6 +19,7 @@ result) is reported like a throw and the previous result is kept.
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 from collections.abc import Callable
 from dataclasses import replace
@@ -165,13 +166,14 @@ async def after_tool(
     current: tuple[ToolExecutionOutcome, Tree] = (outcome, build(outcome))
     if hooks is None or not hooks.has("afterTool"):
         return current
-    owned = OwnedJson(arguments)
 
     async def apply(handler: Callable[..., Any]) -> None:
         nonlocal current
         # Detached copies: a handler changes the result only by returning.
+        # deepcopy, not OwnedJson: raw model arguments may hold values the
+        # durable JSON domain refuses (an integer beyond 2**53).
         seen = ToolHookCall(
-            call.provider_correlation_id, call.tool_name, owned.thaw(), code
+            call.provider_correlation_id, call.tool_name, copy.deepcopy(arguments), code
         )
         value = await hooks.call(handler, seen, _detached(current[0].result))
         if value is None:

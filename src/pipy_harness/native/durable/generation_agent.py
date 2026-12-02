@@ -26,7 +26,7 @@ thinking level, ``cwd`` and ``maxTurns`` are stored but not yet applied.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.messages import AgentTranscriptMessage
@@ -42,7 +42,7 @@ from pipy_harness.native.tools.base import ToolDefinition
 from .agent import AGENT_DOC, Agent, resolve_agent, section_extension
 from .agent_settings import Settings, SettingsSource, current_settings
 from .generation_tasks import GENERATION_NAME, TOOL_NAME
-from .hooks import UnadaptedHook, select_hooks
+from .hooks import select_hooks
 from .prompt import PromptSection, render_sections, replay_sections
 from .registry import Caller, Registry, RegistrySnapshot
 
@@ -77,24 +77,10 @@ class AgentSource:
     registry: Registry[DurableTool]
     settings: SettingsSource = None
     report: Callable[[BaseException, str | None], None] = _ignore
-    # DE22b: set once a tool task definition takes this source, so a
-    # generation never offers tools whose selected hooks no tool task runs.
-    _tool_tasks: list[bool] = field(
-        default_factory=list, init=False, repr=False, compare=False
-    )
 
     def __post_init__(self) -> None:
         if type(self.registry) is not Registry or not callable(self.report):
             raise TypeError("AgentSource takes a Registry and a report callable")
-
-    def bind_tool_task(self) -> None:
-        """Record that a tool task definition runs this source's hooks."""
-        if not self._tool_tasks:
-            self._tool_tasks.append(True)
-
-    @property
-    def runs_tool_hooks(self) -> bool:
-        return bool(self._tool_tasks)
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,12 +223,8 @@ async def prepare_agent(
     agent = resolve_agent(state, inputs.registry, inputs.settings, report)
     # DE22: a selected hook of the generation or of the tool tasks it
     # creates that native does not run refuses the run before any request.
-    select_hooks(agent, GENERATION_NAME)
-    if select_hooks(agent, TOOL_NAME) and not source.runs_tool_hooks:
-        raise UnadaptedHook(
-            "Tool hooks are selected but no tool task definition takes "
-            "this agent source"
-        )
+    for task_name in (GENERATION_NAME, TOOL_NAME):
+        select_hooks(agent, task_name)
     model = agent.model
     if model is not None and (model.provider, model.model_id) != (
         spec.provider_name,
