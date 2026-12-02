@@ -167,9 +167,11 @@ pipy. [Writer tests](../../tests/durable/test_legacy_writer_fence.py) ·
 Staging has landed: under the exclusive fence the strict source bytes are
 copied into a private store bound to its final path, which then gets that
 name by a no-replace rename. Product open refuses it. An existing
-destination is never opened, removed or replaced.
+destination is never opened, removed or replaced. Validation rereads the
+fenced source and compares it byte for byte and entry by entry, then
+every branch with both context projections.
 [Native session migration](../durable-legacy-migration.md)
-Validation, route selection, activation crash cuts, the old-binary
+Route selection, activation crash cuts, the old-binary
 exclusion procedure and reverse migration remain open under DE41. The
 ordinary TUI continues to use the JSONL tree. Its opt-in waits for DE26.
 

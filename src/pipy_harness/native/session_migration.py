@@ -16,10 +16,18 @@ import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from pipy_harness.durable_product_api import create_bound_store
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
-from pipy_harness.native.durable.legacy_import import IMPORT_VERSION, write_import
+from pipy_harness.native.durable.legacy_import import (
+    IMPORT_VERSION,
+    LegacyImportError,
+    check_exact_import,
+    check_no_execution,
+    read_import,
+    write_import,
+)
 from pipy_harness.native.durable.ownership import (
     GUARD_SUFFIX,
     LOCK_SUFFIX,
@@ -31,9 +39,17 @@ from pipy_harness.native.durable.ownership import (
 from pipy_harness.native.durable.ownership import _precheck as precheck
 from pipy_harness.native.durable.ownership import _resolve as resolve_request
 from pipy_harness.native.durable.ownership import _sync_directory as sync_directory
-from pipy_harness.native.durable.product_values import DurableProviderProfile
+from pipy_harness.native.durable.product_binding import header
+from pipy_harness.native.durable.product_values import (
+    DurableProviderProfile,
+)
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tool_execution import ToolRegistration
-from pipy_harness.native.session_tree import _decode_file_entries_strict
+from pipy_harness.native.session_tree import (
+    CompactionEntry,
+    NativeSessionTree,
+    _decode_file_entries_strict,
+)
 from pipy_harness.native.session_writer_fence import (
     claim_identity,
     rename_no_replace,
@@ -254,3 +270,160 @@ def stage_legacy_session(
         finally:
             shutil.rmtree(private, ignore_errors=True)
         return StagedSession(destination, identity, source, snapshot.sha256)
+
+
+@dataclass(frozen=True, slots=True)
+class ValidatedStage:
+    """A stage whose every branch matched its source while it was fenced."""
+
+    path: Path
+    identity: str
+    source: Path
+    sha256: str
+    entries: int
+
+
+def _stage_contents(path: Path, workspace: Path) -> tuple[dict[str, Any], bytes]:
+    """Read a stage's import record and bytes; check binding and fingerprint.
+
+    The product header must bind exactly ``path`` and ``workspace``, mark the
+    imported session and carry no input or run, so no execution state exists.
+    """
+    try:
+        storage = open_sqlite_storage(
+            str(path), mode="open", schema_policy="validate_current"
+        )
+    except Exception as exc:  # noqa: BLE001 - no store paths or payloads in errors
+        raise LegacyMigrationError("destination is not a valid staged store") from exc
+    try:
+        try:
+            bound = header(storage, path, workspace)
+            record, lines = read_import(storage)
+            check_exact_import(storage, lines)
+        except Exception as exc:  # noqa: BLE001 - damage of any kind refuses
+            raise LegacyMigrationError(
+                "destination is not a valid staged store"
+            ) from exc
+        try:
+            check_no_execution(storage, bound["conversation"])
+        except LegacyImportError as exc:
+            raise LegacyMigrationError("staged store has execution state") from exc
+        except Exception as exc:  # noqa: BLE001 - no store paths in errors
+            raise LegacyMigrationError(
+                "destination is not a valid staged store"
+            ) from exc
+    finally:
+        storage.close()
+    if (
+        bound.get("legacy_import") != record["identity"]
+        or bound["initial_generation"] is not None
+        or "latest_generation" in bound
+        or "initial_request_id" in bound
+    ):
+        raise LegacyMigrationError("destination is not a valid staged store")
+    try:
+        data = "\n".join([record["header"], *(line for _, line in lines), ""]).encode()
+    except UnicodeEncodeError as exc:
+        raise LegacyMigrationError(
+            "staged store does not match its import record"
+        ) from exc
+    if (
+        record.get("size") != len(data)
+        or record.get("sha256") != hashlib.sha256(data).hexdigest()
+    ):
+        raise LegacyMigrationError("staged store does not match its import record")
+    return record, data
+
+
+def _tree(raw: bytes) -> NativeSessionTree:
+    header_record, entries = _decode_file_entries_strict(raw.decode("utf-8"))
+    tree = NativeSessionTree(header=header_record, path=None, persist=False)
+    tree._load_entries(entries)
+    return tree
+
+
+def _replay(source: bytes, staged: bytes) -> int:
+    """Compare both trees entry by entry, then every branch and its contexts."""
+    try:
+        return _compare(source, staged)
+    except LegacyMigrationError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - e.g. a summary too long to project
+        raise LegacyMigrationError("staged history cannot be replayed") from exc
+
+
+def _differs(left: object, right: object) -> bool:
+    # Opaque payloads may hold NaN, which never equals itself; the textual
+    # form compares such values as written.
+    return left != right and repr(left) != repr(right)
+
+
+def _compare(source: bytes, staged: bytes) -> int:
+    before, after = _tree(source), _tree(staged)
+    if (
+        _differs(before.header, after.header)
+        or before.leaf_id != after.leaf_id
+        or before.labels_by_id != after.labels_by_id
+        or before.name != after.name
+        or [e.id for e in before.entries] != [e.id for e in after.entries]
+    ):
+        raise LegacyMigrationError("staged history differs from its source")
+    if any(_differs(entry, after.by_id[entry.id]) for entry in before.entries):
+        raise LegacyMigrationError("staged history differs from its source")
+    # Every branch ends at a leaf (an entry without children); the stored
+    # leaf is checked too. Branches of inner entries are prefixes of these.
+    parents = {entry.parent_id for entry in before.entries}
+    leaves = [e.id for e in before.entries if e.id not in parents]
+    # A compaction drops earlier entries from later projections, so the
+    # entry before each compaction and the compaction itself are endpoints.
+    cuts = [
+        point
+        for e in before.entries
+        if isinstance(e, CompactionEntry)
+        for point in (e.parent_id, e.id)
+    ]
+    for leaf in dict.fromkeys([*leaves, *cuts, before.leaf_id]):
+        if leaf is None:
+            continue
+        before.set_leaf(leaf)
+        after.set_leaf(leaf)
+        if (
+            _differs(before.get_branch(), after.get_branch())
+            or _differs(before.build_context(), after.build_context())
+            or _differs(before.build_coding_context(), after.build_coding_context())
+        ):
+            raise LegacyMigrationError("staged history differs from its source")
+    return len(before.entries)
+
+
+def validate_staged_session(
+    source: Path, destination: Path, *, workspace: Path
+) -> ValidatedStage:
+    """Check a stage against its source under the exclusive identity fence.
+
+    Synchronous; call it off the event loop. The source must be strictly
+    valid and byte for byte what was staged (path, size and SHA-256 included),
+    and the stage's binding and rows must be intact. Every branch and both
+    native context projections are then compared at every branch end and
+    around every compaction. No record is written on either side, but the
+    stage is opened as its owner: its lock files may be created and its WAL
+    is checkpointed on close. An open writer raises ``LegacyWriterBusy``.
+    """
+    source = _source_path(source)
+    destination = _destination(destination)
+    if not isinstance(workspace, Path):
+        raise LegacyMigrationError("workspace must be a path")
+    identity = source_identity(source)
+    with claim_identity(identity, exclusive=True):
+        snapshot = read_locked_source(source)
+        if snapshot.identity != identity:
+            raise LegacyMigrationError("native session identity changed")
+        if workspace.resolve() != Path(snapshot.cwd):
+            raise LegacyMigrationError("workspace does not match the native session")
+        record, data = _stage_contents(destination, workspace.resolve())
+        if record["identity"] != identity or record.get("source") != str(source):
+            raise LegacyMigrationError("destination stages another source")
+        if data != snapshot.raw or record["sha256"] != snapshot.sha256:
+            raise LegacyMigrationError("source changed since it was staged")
+        entries = _replay(snapshot.raw, data)
+    return ValidatedStage(destination, identity, source, snapshot.sha256, entries)

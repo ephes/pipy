@@ -74,8 +74,48 @@ that predate the field refuse the header as `incompatible`, so an older
 binary cannot start a run in it. The legacy tree is
 unchanged and stays the only writer.
 
+## Validation
+
+`validate_staged_session(source, destination, workspace=...)` checks a
+stage against its source. It is synchronous and changes no record on either
+side. It opens the stage as its durable owner, so like `durable inspect` it
+may create the store's `.lock` and `-wal-shm` files and checkpoints the
+WAL into the database on close. Under the exclusive writer fence (an open
+writer raises `LegacyWriterBusy`) it:
+
+1. strict-reads the source again, with the same rules as staging;
+2. requires the product header to bind exactly `destination` and
+   `workspace`, to name the imported session in `legacy_import` and to carry
+   no input or run;
+3. reads every row with the checks above, requires the session documents to
+   be exactly the header, the import record, one row per position and one
+   index entry per legacy ID, each of the current document version and
+   with no retired session document beside them, and
+   requires the reproduced bytes to match the import record's size and
+   SHA-256;
+4. requires a store without execution state: its tables hold no
+   submission, task or entry, no conversation besides the header's and no
+   conversation or task document, whatever owner a row names;
+5. requires the record's session ID and resolved source path to name this
+   source, and the reproduced bytes to equal the current source exactly. A
+   tree that changed after staging refuses with "source changed";
+6. builds both trees and compares the header, leaf, labels, name, entry
+   order and every entry, then the branch and both native context
+   projections (`build_context` and `build_coding_context`) at every branch
+   end (each entry without children, and the stored leaf) and on both sides
+   of every compaction, since a compaction drops earlier entries from later
+   projections. The branch of any other entry is a prefix of one of these.
+   The cost grows with the number of branch ends and compactions times the
+   history depth. Values compare as written, so an opaque payload holding
+   `NaN` matches itself. A tree whose
+   projection fails, such as a branch summary too long for one message,
+   refuses with "cannot be replayed" and cannot be migrated yet.
+
+It returns a `ValidatedStage` with the fingerprint and the number of
+entries. Any mismatch raises `LegacyMigrationError`. This is also how to
+check a stage that a lost acknowledgement left behind.
+
 ## Not yet available
 
-Validation of every branch against the staged store, activation through a
-routing record under the cross-process fences, and reverse migration are the
-next DE41 changes.
+Activation through a routing record under the cross-process fences and
+reverse migration are the next DE41 changes.

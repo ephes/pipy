@@ -11,12 +11,19 @@ never opened as a product session by this slice.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from .documents import Doc, DocFamily, define_doc, define_doc_family, resolve
 from .records import DocumentId
+from .recovery_catalog import HEADER
 from .session_core import SyncTx
-from .storage import Storage
+from .storage import (
+    Cursor,
+    DocumentQuery,
+    Page,
+    Storage,
+)
 
 Tree = dict[str, Any]
 
@@ -67,7 +74,8 @@ def _value(storage: Storage, token: Any, key: str | None = None) -> Tree | None:
         raise LegacyImportError("staged history is damaged")
     tree = stored.to_tree()
     value = tree.get("value")
-    if type(value) is not dict:
+    # The typed reader refuses another version at the same address too.
+    if tree.get("version") != token.version or type(value) is not dict:
         raise LegacyImportError("staged history is damaged")
     return value
 
@@ -143,3 +151,67 @@ def legacy_entry(storage: Storage, legacy_id: str) -> str | None:
     if set(index) != {"seq"} or type(seq) is not int or not 1 <= seq <= record["count"]:
         raise LegacyImportError("staged history is damaged")
     return _checked_row(storage, seq, legacy_id)[1]
+
+
+def _all(fetch: Callable[[Cursor | None], Page[Any]]) -> list[Any]:
+    found: list[Any] = []
+    cursor = None
+    while True:
+        page = fetch(cursor)
+        found.extend(page.items)
+        cursor = page.next
+        if cursor is None:
+            return found
+
+
+def _documents(storage: Storage, scope: Tree) -> list[tuple[str, str | None]]:
+    rows = _all(
+        lambda cursor: storage.scan_documents(
+            DocumentQuery({"scope": scope, "at": "current"}), 128, cursor
+        )
+    )
+    return [(row.to_tree()["kind"], row.to_tree().get("key")) for row in rows]
+
+
+def check_exact_import(storage: Storage, lines: list[tuple[str, str]]) -> None:
+    """Require the session documents to be the header and this import, exactly."""
+    expected: set[tuple[str, str | None]] = {(HEADER.kind, None), (IMPORT.kind, None)}
+    expected |= {(ENTRY.kind, str(seq)) for seq in range(1, len(lines) + 1)}
+    expected |= {(LEGACY_ID.kind, legacy_id) for legacy_id, _ in lines}
+    found = _documents(storage, {"kind": "session"})
+    if len(found) != len(expected) or set(found) != expected:
+        raise LegacyImportError("staged history is damaged")
+    from .sqlite import SqliteStorage
+
+    if type(storage) is not SqliteStorage:
+        raise LegacyImportError("staged history needs a SQLite store")
+    with storage._authority() as connection:
+        # Retired rows count too: a stage never retires a document.
+        (rows,) = connection.execute(
+            "SELECT count(*) FROM documents WHERE scope_kind = 'session'"
+        ).fetchone()
+    if rows != len(expected):
+        raise LegacyImportError("staged history is damaged")
+
+
+def check_no_execution(storage: Storage, conversation_id: int) -> None:
+    """Require a store without submissions, tasks, entries or run documents.
+
+    The rows are counted in the store's own tables, so a row that names a
+    missing conversation or task owner counts as well.
+    """
+    from .sqlite import SqliteStorage
+
+    if type(storage) is not SqliteStorage:
+        raise LegacyImportError("staged history needs a SQLite store")
+    with storage._authority() as connection:
+        busy = any(
+            connection.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+            for table in ("entries", "tasks", "submissions", "submission_requests")
+        )
+        owned = connection.execute(
+            "SELECT 1 FROM documents WHERE scope_kind != 'session' LIMIT 1"
+        ).fetchone()
+        found = [row[0] for row in connection.execute("SELECT id FROM conversations")]
+    if busy or owned or found != [conversation_id]:
+        raise LegacyImportError("staged store has execution state")

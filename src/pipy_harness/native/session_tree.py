@@ -877,8 +877,9 @@ def _active_branch_path(
     path: list[SessionEntry] = []
     current: SessionEntry | None = leaf
     while current is not None:
-        path.insert(0, current)
+        path.append(current)
         current = by_id.get(current.parent_id) if current.parent_id else None
+    path.reverse()
     return path
 
 
@@ -2302,8 +2303,9 @@ class NativeSessionTree:
         start_id = from_id if from_id is not None else self.leaf_id
         current = self.by_id.get(start_id) if start_id else None
         while current is not None:
-            path.insert(0, current)
+            path.append(current)
             current = self.by_id.get(current.parent_id) if current.parent_id else None
+        path.reverse()
         return path
 
     @_guarded_tree_api

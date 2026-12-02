@@ -12,6 +12,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   session can be copied, strictly validated and byte for byte, into a new
   durable SQLite store bound to its final path. The legacy session stays the
   only writer; product open refuses a staged store (`staged_import`).
+- DE41 validation (private Python API): a staged store is checked against
+  its source under the writer fence, byte for byte, entry by entry and on
+  every branch, including both native context projections. Building a
+  native session branch is now linear in its depth.
 - Native session writer lock files are owner-readable and -writable even
   when they were created under a restrictive umask.
 - An operator retry of a durable run keeps that run (DE19c). It can be
