@@ -150,6 +150,15 @@ def _has_handler(
     if binding is None:
         # An explicit mark orphans the task; restart cleanup waits for code.
         return bool(row["abortRequested"]) and not restart
+    if (
+        migrates_marks
+        and row["abortRequested"]
+        and not restart
+        and row["kind"] not in LIMITS_RESTARTS
+    ):
+        # A registry-bound reservation settles an explicit mark on an
+        # ordinary task: it migrates and runs the handler, or orphans it.
+        return True
     definition = binding.captured
     return binding is not failed and (
         definition.version == row["version"]

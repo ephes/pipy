@@ -62,12 +62,13 @@ An abort handler runs to its end on the definition it was reserved with. A
 task marked for abort while its run finished on replaced code runs the
 abort handler of the registry's current definition, migrated first when it
 is newer (Pi resolves an abort reservation like any other); classification,
-migration and the handler come from one set of definitions. A task whose
-declaration was changed by reflection after install so that it no longer
-captures, or whose name changed since it was published, is left out (its
-tasks block) and reported to the report sink with its extension, without a
-traceback that would keep old code alive. Definitions are bound to the
-names the registry snapshot recorded at publication.
+migration and the handler come from one set of definitions.
+
+The registry captures each task declaration when a snapshot first publishes
+it (an invalid one makes the install raise) and carries that capture
+forward to later snapshots. Reflection on an installed Task object (a new
+name or version) therefore changes nothing the scheduler runs; construct a
+new Task and install it to change a definition.
 
 ## Old code is released after joined use
 
@@ -77,3 +78,7 @@ remembered). Once the run is joined, nothing the scheduler holds keeps the
 old extension's callables alive, so a reloaded module can be collected. The
 scheduler syncs on every publication on its own thread, so this holds for a
 paused scheduler too.
+
+The host wake counts a task explicitly marked for abort as active when the
+next reservation would settle it: one waiting for a migrated abort handler
+and one the replacement cannot take (it is orphaned).

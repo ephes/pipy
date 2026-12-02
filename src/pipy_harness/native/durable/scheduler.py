@@ -919,8 +919,7 @@ class TaskScheduler:
         remembered failed migration), so a reinstalled definition is the same
         definition and a new Task object is a changed one. A displaced
         binding stays referenced only by the invocations that still run it.
-        A task whose declaration cannot be captured (changed by reflection
-        after install) is left out, so its tasks block, and reported.
+        The registry captured each declaration when it first published it.
         """
         source = self._agent
         if source is None:
@@ -935,7 +934,7 @@ class TaskScheduler:
                 failures = tuple(self._migration_failures.values())
             if synced is snapshot:
                 return
-            candidate, refused = _registry_generation(snapshot, previous, failures)
+            candidate = _registry_generation(snapshot, previous, failures)
             with self._guard:
                 current = self._synced is synced
                 if current:
@@ -945,9 +944,6 @@ class TaskScheduler:
             # Displaced references are released outside the condition.
             del previous, failures
             if current:
-                for error, name in refused:
-                    # The traceback would keep the displaced definitions.
-                    self._report(error.with_traceback(None), name)
                 return
 
     def _report(self, error: BaseException, extension: str | None) -> None:
@@ -2607,35 +2603,28 @@ def _registry_generation(
     snapshot: RegistrySnapshot[Any],
     previous: DefinitionGeneration,
     failures: tuple[DefinitionBinding, ...],
-) -> tuple[DefinitionGeneration, list[tuple[BaseException, str]]]:
+) -> DefinitionGeneration:
     """The constructor's built-ins plus the snapshot's extension tasks,
-    reusing known bindings by Task identity; refused declarations with
-    their extension."""
+    reusing known bindings by Task identity."""
     known = (*previous.bindings.values(), *failures)
     bindings = [
         binding for key, binding in previous.bindings.items() if key in RESERVED
     ]
     installers: dict[bytes, str] = {}
-    refused: list[tuple[BaseException, str]] = []
-    # Bound to the names the snapshot recorded at publication: a declaration
-    # whose name changed since (reflection) is refused, never run as a kind
-    # it was not installed for.
-    for name, task, extension in snapshot.extension_tasks():
-        reused = next((b for b in known if b.source is task), None)
-        if reused is None:
-            try:
-                reused = DefinitionBinding.own(task)
-            except Exception as error:  # noqa: BLE001 - a broken declaration blocks its tasks
-                refused.append((error, extension))
-                continue
-        if identity(reused.captured.name) != identity(name):
-            refused.append(
-                (ValueError(f"Task {name} changed its name after install"), extension)
-            )
-            continue
-        bindings.append(reused)
-        installers[identity(name)] = extension
-    return DefinitionGeneration(bindings, installers), refused
+    # The snapshot's declarations were captured when first published, so
+    # reflection on an installed Task changes nothing here. A known binding
+    # of the same Task is reused only for the same published name.
+    for task, declaration, extension in snapshot.extension_tasks():
+        key = identity(declaration.name)
+        reused = next(
+            (b for b in known if b.source is task and identity(b.captured.name) == key),
+            None,
+        )
+        bindings.append(
+            reused if reused is not None else DefinitionBinding(task, declaration)
+        )
+        installers[key] = extension
+    return DefinitionGeneration(bindings, installers)
 
 
 def _off_loop(method: str, alternative: str) -> None:

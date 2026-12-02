@@ -51,7 +51,9 @@ extension sharing a registration with a retained one routes it as captured. Task
 task definitions do. The built-in names hold no definition in the registry.
 A scheduler built with an agent source runs the registry's extension tasks
 and follows its reloads ([reload](durable-reload.md), DE23); an extension
-task must be a valid `Task` declaration when it is installed.
+task must be a valid `Task` declaration when it is installed; the snapshot
+that first publishes it captures it, and later snapshots carry that capture
+(`RegistrySnapshot.extension_tasks()`).
 
 ## The `pi.agent` document
 

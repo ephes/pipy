@@ -385,7 +385,7 @@ def test_an_agent_scheduler_takes_extension_tasks_only_from_its_registry(rig):
 
 
 def test_an_extension_task_must_be_a_task_definition():
-    with pytest.raises(TypeError, match="task definition"):
+    with pytest.raises(TypeError, match="Task definition"):
         Registry().install(Extension("x", tasks=(object(),)))
 
 
@@ -488,24 +488,6 @@ def test_a_paused_scheduler_releases_displaced_code(rig):
     assert old() is None
 
 
-def test_a_task_changed_by_reflection_after_install_blocks_only_its_tasks(rig):
-    broken = job("app.broken")
-    rig.registry.install(Extension("broken", tasks=(broken,)))
-    object.__setattr__(broken, "version", "bad")
-    healthy = job()
-    rig.registry.install(Extension("jobs", tasks=(healthy,)))
-    broken_id = create(rig.session, job("app.broken"))
-    healthy_id = create(rig.session, healthy)
-    scheduler = rig.own()
-    scheduler.resume()
-    assert rig.finished(healthy_id)["state"]["outcome"]["result"] == "v1"
-    rig.settle()
-    assert rig.row(broken_id)["state"]["status"] == "pending"
-    assert scheduler.inspect_task(broken_id).reason == "definition_missing"
-    assert [ext for _, ext in rig.reports] == ["broken"]
-    assert rig.session.failure is None
-
-
 def test_an_invalid_task_declaration_is_refused_at_install():
     task = job()
     object.__setattr__(task, "version", "bad")
@@ -546,34 +528,6 @@ def test_a_report_sink_raising_cancelled_error_does_not_fail_the_session(rig):
 # Review round 2.
 
 
-@pytest.mark.parametrize("renamed", ["pi.compaction", "app.job"])
-def test_a_task_renamed_after_install_is_refused_not_run_as_another_kind(rig, renamed):
-    ran = []
-    drifting = job("app.drift", log=ran, tag="drift")
-    rig.registry.install(Extension("drift", tasks=(drifting,)))
-    healthy = job(log=ran)
-    rig.registry.install(Extension("jobs", tasks=(healthy,)))
-    object.__setattr__(drifting, "name", renamed)
-    drift_id = create(rig.session, job("app.drift"))
-    healthy_id = create(rig.session, healthy)
-    scheduler = rig.own()
-    scheduler.resume()
-    assert rig.finished(healthy_id)["state"]["outcome"]["result"] == "v1"
-    rig.settle()
-    assert ran == [("v1", "a")]
-    assert rig.row(drift_id)["state"]["status"] == "pending"
-    assert [(str(e), ext) for e, ext in rig.reports] == [
-        ("Task app.drift changed its name after install", "drift")
-    ]
-    with scheduler._guard:
-        names = list(scheduler._definition_generation.bindings)
-    assert names.count(identity("app.job")) == 1
-    assert identity("pi.compaction") not in names
-    rig.registry.uninstall("drift")
-    rig.settle()
-    assert rig.session.failure is None
-
-
 def test_a_marked_task_awaiting_a_migrated_abort_handler_is_active(rig):
     log = []
 
@@ -607,15 +561,6 @@ def test_a_marked_task_awaiting_a_migrated_abort_handler_is_active(rig):
     assert log == [("v2", "abort", 2)]
 
 
-def test_a_reported_capture_error_holds_no_traceback(rig):
-    broken = job("app.broken")
-    rig.registry.install(Extension("broken", tasks=(broken,)))
-    object.__setattr__(broken, "version", "bad")
-    rig.own().wake()
-    ((error, extension),) = rig.reports
-    assert extension == "broken" and error.__traceback__ is None
-
-
 def test_a_sync_never_replaces_a_newer_one(rig, monkeypatch):
     """A sync overtaken by a newer one while it builds its definitions
     keeps the newer definitions."""
@@ -642,3 +587,53 @@ def test_a_sync_never_replaces_a_newer_one(rig, monkeypatch):
         synced = scheduler._synced
     assert overtaken and synced is rig.registry.snapshot()
     assert current.bindings[identity("app.job")].source is newer
+
+
+# Review round 3: a published declaration is captured once.
+
+
+@pytest.mark.parametrize("change", ["pi.compaction", "app.job", "bad version"])
+def test_reflection_on_a_published_task_changes_nothing_the_scheduler_runs(rig, change):
+    """A Task changed by reflection after install (renamed to a built-in or
+    to another installed kind, or given an invalid version) runs as it was
+    published, also after unrelated publications rebuild the snapshot."""
+    ran = []
+    drifting = job("app.drift", log=ran, tag="drift")
+    rig.registry.install(Extension("drift", tasks=(drifting,)))
+    healthy = job(log=ran)
+    rig.registry.install(Extension("jobs", tasks=(healthy,)))
+    if change == "bad version":
+        object.__setattr__(drifting, "version", "bad")
+    else:
+        object.__setattr__(drifting, "name", change)
+    rig.registry.install(Extension("empty"))
+    drift_id = create(rig.session, job("app.drift"))
+    healthy_id = create(rig.session, healthy)
+    scheduler = rig.own()
+    scheduler.resume()
+    assert rig.finished(healthy_id)["state"]["outcome"]["result"] == "v1"
+    assert rig.finished(drift_id)["state"]["outcome"]["result"] == "drift"
+    assert sorted(ran) == [("drift", "a"), ("v1", "a")]
+    with scheduler._guard:
+        names = list(scheduler._definition_generation.bindings)
+    assert names.count(identity("app.job")) == 1
+    assert identity("app.drift") in names
+    assert identity("pi.compaction") not in names
+    assert rig.reports == [] and rig.session.failure is None
+
+
+def test_an_explicit_mark_waiting_to_be_orphaned_is_active(rig):
+    """A marked task whose replacement is newer without a migration is
+    orphaned by the next reservation, so the wake calls it active."""
+    stored = job()
+    rig.registry.install(Extension("jobs", tasks=(stored,)))
+    task_id = create(rig.session, stored)
+    scheduler = rig.own()
+    assert asyncio.run(scheduler.aabort_task(task_id)) == "marked"
+    rig.registry.install(Extension("jobs", tasks=(job(version=2),)))
+    assert scheduler.wake()["active"] is True
+    row = rig.finished(task_id)
+    assert row["state"]["outcome"] == {
+        "status": "orphaned",
+        "reason": "migration_failed",
+    }

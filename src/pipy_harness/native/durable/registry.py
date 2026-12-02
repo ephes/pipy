@@ -164,8 +164,8 @@ def _parts(extension: Extension[Any]) -> None:
         if type(hook) is not Hook or type(hook.task) is not str:
             raise TypeError("A hook is a Hook of an exact task name")
     for task in extension.tasks:
-        # The declaration a scheduler will capture must be valid now.
-        capture(task)
+        if type(task) is not Task:
+            raise TypeError("An extension task is a Task definition")
 
 
 def validate_extension(extension: Extension[Any]) -> None:
@@ -230,30 +230,52 @@ def _capture_routes(
     return routes
 
 
+@dataclass(frozen=True, slots=True)
+class _TaskEntry:
+    name: str
+    task: Task[Any, Any, Any] | None
+    declaration: Task[Any, Any, Any] | None
+    extension: str | None
+
+
 class RegistrySnapshot(Generic[ToolT]):
     """Immutable published registry state (Pi ``RegistrySnapshot``)."""
 
-    __slots__ = ("_by_name", "_extensions", "_routes", "_tasks")
+    __slots__ = ("_by_name", "_captured", "_extensions", "_routes", "_tasks")
     _extensions: tuple[Extension[ToolT], ...]
     _routes: Mapping[int, Routing]
+    _captured: Mapping[int, Task[Any, Any, Any]]
 
     def __init__(
         self,
         extensions: Sequence[Extension[ToolT]],
         previous: RegistrySnapshot[ToolT] | None = None,
     ) -> None:
-        tasks: dict[bytes, tuple[str, Task[Any, Any, Any] | None, str | None]] = {
-            identity(name): (name, None, None) for name in BUILTIN_TASK_NAMES
+        tasks: dict[bytes, _TaskEntry] = {
+            identity(name): _TaskEntry(name, None, None, None)
+            for name in BUILTIN_TASK_NAMES
         }
+        # A task's declaration is captured once, when a snapshot first
+        # publishes it; later snapshots carry that capture forward, so
+        # reflection on a published Task changes nothing a scheduler runs.
+        carried = {} if previous is None else previous._captured
+        captured: dict[int, Task[Any, Any, Any]] = {}
         for extension in extensions:
             for task in extension.tasks:
-                key = identity(task.name)
+                declaration = captured.get(id(task)) or carried.get(id(task))
+                if declaration is None:
+                    declaration = capture(task)
+                captured[id(task)] = declaration
+                key = identity(declaration.name)
                 if key in tasks:
                     raise ValueError(
-                        f"Task {task.name} of extension {extension.name} "
+                        f"Task {declaration.name} of extension {extension.name} "
                         "is already installed"
                     )
-                tasks[key] = (task.name, task, extension.name)
+                tasks[key] = _TaskEntry(
+                    declaration.name, task, declaration, extension.name
+                )
+        self._captured = MappingProxyType(captured)
         self._extensions = tuple(extensions)
         self._by_name = MappingProxyType(
             {identity(e.name): e for e in self._extensions}
@@ -279,20 +301,25 @@ class RegistrySnapshot(Generic[ToolT]):
 
     def task_names(self) -> tuple[str, ...]:
         """Built-in names first, then extension tasks in install order."""
-        return tuple(name for name, _, _ in self._tasks.values())
+        return tuple(entry.name for entry in self._tasks.values())
 
     def task(self, name: str) -> Task[Any, Any, Any] | None:
         """An extension's task definition; built-in names hold no definition."""
         found = self._tasks.get(identity(name))
-        return None if found is None else found[1]
+        return None if found is None else found.task
 
-    def extension_tasks(self) -> tuple[tuple[str, Task[Any, Any, Any], str], ...]:
-        """Each extension task with the name it was published under and its
-        extension's name, in install order."""
+    def extension_tasks(
+        self,
+    ) -> tuple[tuple[Task[Any, Any, Any], Task[Any, Any, Any], str], ...]:
+        """Each extension task in install order: the installed Task, the
+        declaration captured when it was first published (its name is the
+        published name) and its extension's name."""
         return tuple(
-            (name, task, extension)
-            for name, task, extension in self._tasks.values()
-            if task is not None and extension is not None
+            (entry.task, entry.declaration, entry.extension)
+            for entry in self._tasks.values()
+            if entry.task is not None
+            and entry.declaration is not None
+            and entry.extension is not None
         )
 
 

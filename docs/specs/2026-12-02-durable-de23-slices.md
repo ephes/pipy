@@ -82,6 +82,21 @@ waiting for a migrated abort handler inactive (the wake now matches the
 registry-bound reservation); and a reported capture error's traceback kept
 the displaced definitions alive (it is detached).
 
+Review round 3 (the last for this slice) found that the round-2 rename fix
+and traceback detachment were not enough: an unrelated install rebuilt the
+snapshot from the live (renamed) Task, and reporting a capture error could
+call the exception's own methods or keep the Task through its attributes.
+Instead of chasing reflection further, the registry now captures each
+declaration once, when a snapshot first publishes it (an invalid one makes
+the install raise), and carries the capture forward; the scheduler binds
+these captures and never captures or reports at sync. The round-2 rename
+and traceback cases are replaced by one case (rename to a built-in, rename
+to another kind, invalid version, each followed by an unrelated install)
+in which the task runs as published. Round 3 also found that the wake
+called an explicit mark that the next reservation would orphan inactive;
+it is now active. Both new cases fail without the change. These round-3
+fixes were reviewed with DE23b (baseline before them).
+
 ## Decisions
 
 - **Built-in definitions stay the constructor's.** Pi's registry holds the
@@ -97,6 +112,7 @@ the displaced definitions alive (it is detached).
   them (reservation, the progress decision, inspection, resolution,
   orphaning, abort admission and the host wake). No line work runs in the
   installer's thread.
-- **Reflection.** A Task object the scheduler already captured keeps its
-  captured declaration when it is published again; construct a new Task for
-  an intentional change (as DE14b3, which refuses it instead).
+- **Reflection.** The registry captures a declaration when it first
+  publishes it and keeps that capture; reflection on a published Task
+  changes nothing. Construct a new Task for an intentional change (DE14b3
+  refuses a changed known source instead).
