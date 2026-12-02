@@ -84,6 +84,14 @@ Task objects are trusted host values, as hooks are
 is captured again, so reflection on it in between (an `object.__setattr__`
 on a frozen Task) is the host's responsibility.
 
+Handover, refused versions, a failing handover migration across reopen and
+lazy document migration match Pi 1.5.0 on Memory and SQLite, and so do
+blocked tasks that run once reinstalled and orphaning versus abort handlers.
+Pi also reports `migration_failed` to the host; native shows it only in
+inspection.
+[Reload comparison](specs/2026-10-19-durable-execution-evidence.md#reload-handover-and-document-migration) ·
+[Reinstall comparison](specs/2026-10-19-durable-execution-evidence.md#definitions-across-reinstall-and-reopen)
+
 ## Old code is released after joined use
 
 The scheduler holds a displaced definition only while a run that uses it

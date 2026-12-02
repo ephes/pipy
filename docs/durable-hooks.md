@@ -227,3 +227,7 @@ runs every hook again when it resumes.
   system) happen again on replay. Guard them with a memo key the remote side
   deduplicates, or move them into a task with its own replay policy. Native
   never claims such an effect ran once.
+
+Hook order, per-hook failure reports and the memo a reopened `afterTool`
+replays after host death match Pi 1.5.0 on Memory and SQLite.
+[Pi comparison](specs/2026-10-19-durable-execution-evidence.md#hook-composition-and-memo-replay)

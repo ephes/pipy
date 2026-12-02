@@ -195,3 +195,9 @@ throttled into few commits. Two SQLite children send themselves SIGKILL while
 the partial is held, and after it was stored with an unstored suffix.
 `tests/durable/test_stream_projection_vectors.py` keeps the reducer and
 projection vectors that need run links.
+
+`tests/durable/test_deferred_progress_reopen.py` compares storage by a
+reading commit, a deadline and a clean close, and the loss on a failed
+Session, with a pinned Pi 1.5.0 capture on Memory and SQLite. The
+two-document commit is the declared difference above.
+[Pi comparison](specs/2026-10-19-durable-execution-evidence.md#deferred-progress-across-crash-and-close)

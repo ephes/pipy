@@ -114,6 +114,11 @@ task in extension order; [hooks](durable-hooks.md) compose them (DE22). `section
 `tool_extension` name the last selected extension that provides or wraps a
 section or tool, which is the one a failure is reported for.
 
+Replacing an extension keeps its position and its wrappers, and an
+uninstalled name stays in a stored selection and resolves again on
+reinstall, as in Pi 1.5.0 across SQLite reopen.
+[Pi comparison](specs/2026-10-19-durable-execution-evidence.md#registry-changes-over-stored-agents)
+
 ## Host settings
 
 `resolve_settings(HarnessSettings(...))` puts every field over its Pi default

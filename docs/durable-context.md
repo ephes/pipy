@@ -55,6 +55,10 @@ entry starts with. The derivation follows Pi 1.5.0 `harness/context.ts`
 The view has the head marker, the active entries, each entry's contribution
 and the ordered messages, system messages included.
 
+The view at every entry of a conversation with edits, a reset, a summary and
+missing tool results matches Pi 1.5.0 on Memory and SQLite after reopen.
+[Pi comparison](specs/2026-10-19-durable-execution-evidence.md#context-at-every-cutoff)
+
 ## Named system sections and tools (DE20b)
 
 In Pi, generation keeps the model's system prompt and tool set in

@@ -1,0 +1,106 @@
+[
+  {
+    "replay": "unsafe",
+    "first": {
+      "log": [
+        "a:beforeProviderRequest",
+        "b:beforeProviderRequest",
+        "a:beforeTool x=1",
+        "b:beforeTool x=2",
+        "a:afterTool null",
+        "b:afterTool null first"
+      ],
+      "reports": [
+        [
+          "b request",
+          "b"
+        ],
+        [
+          "a broke",
+          "a"
+        ]
+      ],
+      "runs": 1,
+      "providerCalls": 1
+    },
+    "second": {
+      "log": [
+        "a:afterTool interrupted",
+        "b:afterTool interrupted first",
+        "a:beforeProviderRequest",
+        "b:beforeProviderRequest"
+      ],
+      "reports": [
+        [
+          "a broke",
+          "a"
+        ],
+        [
+          "b request",
+          "b"
+        ]
+      ],
+      "runs": 1,
+      "providerCalls": 2,
+      "status": "done",
+      "result": {
+        "prefix": "first",
+        "isError": true,
+        "codes": [
+          "interrupted"
+        ]
+      }
+    }
+  },
+  {
+    "replay": "safe",
+    "first": {
+      "log": [
+        "a:beforeProviderRequest",
+        "b:beforeProviderRequest",
+        "a:beforeTool x=1",
+        "b:beforeTool x=2",
+        "a:afterTool null",
+        "b:afterTool null first"
+      ],
+      "reports": [
+        [
+          "b request",
+          "b"
+        ],
+        [
+          "a broke",
+          "a"
+        ]
+      ],
+      "runs": 1,
+      "providerCalls": 1
+    },
+    "second": {
+      "log": [
+        "a:afterTool null",
+        "b:afterTool null first",
+        "a:beforeProviderRequest",
+        "b:beforeProviderRequest"
+      ],
+      "reports": [
+        [
+          "a broke",
+          "a"
+        ],
+        [
+          "b request",
+          "b"
+        ]
+      ],
+      "runs": 2,
+      "providerCalls": 2,
+      "status": "done",
+      "result": {
+        "prefix": "first",
+        "isError": false,
+        "codes": []
+      }
+    }
+  }
+]

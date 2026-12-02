@@ -180,6 +180,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction
   and resets add their own entries but never hide or change earlier ones.
 
+- Compare six more Pi 1.5.0 durable cases on Memory and SQLite with reopen:
+  context at every cutoff, registry changes over stored agents, hook order
+  and memo replay after host death, blocked definitions and reinstall,
+  reload handover with document migration, and deferred progress across
+  crash and close. Native sends no `migration_failed` host report. All
+  durable parity criteria stay open.
+
 - Compare two more Pi 1.5.0 durable cases on Memory and SQLite. A parent
   waiting on, or holding its outcome over, a sleeping child keeps the host
   idle across reopen. A sleeper's abort runs at once. Host death while a

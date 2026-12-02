@@ -42,7 +42,9 @@ distinguish host death from clean close, check the requested thinking level
 on stored streamed and polled answers, and compare model attribution at the
 request boundary. Round 4 compares sleeping parents and sleeper aborts across
 SQLite reopen, and shows that host death outside a request charges no
-attempt. **All parent criteria P01–P43 remain OPEN.**
+attempt. Round 5 pairs six cases for context cutoffs, registry changes, hook
+memo replay, definition reinstall, reload handover and deferred progress.
+**All parent criteria P01–P43 remain OPEN.**
 [Batch copy](specs/2026-10-19-durable-execution-evidence.md#batch-copy-reference-2026-11-30) ·
 [Open reader](specs/2026-10-19-durable-execution-evidence.md#open-reader-identity-2026-11-30) ·
 [Request interruption, answer thinking and model identity](durable-reference.md#selected-model-request-cases) ·

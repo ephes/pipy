@@ -1,0 +1,699 @@
+{
+  "current": {
+    "stage1": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer",
+        "resultA",
+        "round2",
+        "cut"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer"
+        ],
+        [
+          "result:a:tool-a:ok:result a"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [
+          "user:cut short"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:ok:result a",
+        "result:b:tool-b:ok:result b",
+        "user:steer",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:error:Tool result unavailable: history ends before this call completed.:missing_result",
+        "user:cut short"
+      ]
+    },
+    "stage2": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer",
+        "resultA",
+        "round2",
+        "cut",
+        "resultC",
+        "editSteer",
+        "omitCut"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer v2"
+        ],
+        [
+          "result:a:tool-a:ok:result a"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [],
+        [
+          "result:c:tool-c:ok:result c"
+        ],
+        [],
+        []
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:ok:result a",
+        "result:b:tool-b:ok:result b",
+        "user:steer v2",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:ok:result c"
+      ]
+    },
+    "stage3": {
+      "head": "summary",
+      "entries": [
+        "summary",
+        "round2",
+        "cut",
+        "resultC",
+        "editSteer",
+        "omitCut",
+        "system2",
+        "tail"
+      ],
+      "contributions": [
+        [
+          "user:summary"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [],
+        [
+          "result:c:tool-c:ok:result c"
+        ],
+        [],
+        [],
+        [
+          "system:preamble=P2,style=-"
+        ],
+        [
+          "user:tail"
+        ]
+      ],
+      "messages": [
+        "user:summary",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:ok:result c",
+        "system:preamble=P2,style=-",
+        "user:tail"
+      ]
+    }
+  },
+  "cutoffs": {
+    "one": {
+      "head": null,
+      "entries": [
+        "one"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ]
+      ],
+      "messages": [
+        "user:one"
+      ]
+    },
+    "system": {
+      "head": null,
+      "entries": [
+        "one",
+        "system"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one"
+      ]
+    },
+    "round1": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:error:Tool result unavailable: history ends before this call completed.:missing_result",
+        "result:b:tool-b:error:Tool result unavailable: history ends before this call completed.:missing_result"
+      ]
+    },
+    "resultB": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:error:Tool result unavailable: history ends before this call completed.:missing_result",
+        "result:b:tool-b:ok:result b"
+      ]
+    },
+    "steer": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:error:Tool result unavailable: history ends before this call completed.:missing_result",
+        "result:b:tool-b:ok:result b",
+        "user:steer"
+      ]
+    },
+    "resultA": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer",
+        "resultA"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer"
+        ],
+        [
+          "result:a:tool-a:ok:result a"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:ok:result a",
+        "result:b:tool-b:ok:result b",
+        "user:steer"
+      ]
+    },
+    "round2": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer",
+        "resultA",
+        "round2"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer"
+        ],
+        [
+          "result:a:tool-a:ok:result a"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:ok:result a",
+        "result:b:tool-b:ok:result b",
+        "user:steer",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:error:Tool result unavailable: history ends before this call completed.:missing_result"
+      ]
+    },
+    "cut": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer",
+        "resultA",
+        "round2",
+        "cut"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer"
+        ],
+        [
+          "result:a:tool-a:ok:result a"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [
+          "user:cut short"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:ok:result a",
+        "result:b:tool-b:ok:result b",
+        "user:steer",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:error:Tool result unavailable: history ends before this call completed.:missing_result",
+        "user:cut short"
+      ]
+    },
+    "resultC": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer",
+        "resultA",
+        "round2",
+        "cut",
+        "resultC"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer"
+        ],
+        [
+          "result:a:tool-a:ok:result a"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [
+          "user:cut short"
+        ],
+        [
+          "result:c:tool-c:ok:result c"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:ok:result a",
+        "result:b:tool-b:ok:result b",
+        "user:steer",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:ok:result c",
+        "user:cut short"
+      ]
+    },
+    "editSteer": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer",
+        "resultA",
+        "round2",
+        "cut",
+        "resultC",
+        "editSteer"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer v2"
+        ],
+        [
+          "result:a:tool-a:ok:result a"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [
+          "user:cut short"
+        ],
+        [
+          "result:c:tool-c:ok:result c"
+        ],
+        []
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:ok:result a",
+        "result:b:tool-b:ok:result b",
+        "user:steer v2",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:ok:result c",
+        "user:cut short"
+      ]
+    },
+    "omitCut": {
+      "head": null,
+      "entries": [
+        "one",
+        "system",
+        "round1",
+        "resultB",
+        "steer",
+        "resultA",
+        "round2",
+        "cut",
+        "resultC",
+        "editSteer",
+        "omitCut"
+      ],
+      "contributions": [
+        [
+          "user:one"
+        ],
+        [
+          "system:preamble=P,style=terse"
+        ],
+        [
+          "assistant:round 1:calls=a,b"
+        ],
+        [
+          "result:b:tool-b:ok:result b"
+        ],
+        [
+          "user:steer v2"
+        ],
+        [
+          "result:a:tool-a:ok:result a"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [],
+        [
+          "result:c:tool-c:ok:result c"
+        ],
+        [],
+        []
+      ],
+      "messages": [
+        "system:preamble=P,style=terse",
+        "user:one",
+        "assistant:round 1:calls=a,b",
+        "result:a:tool-a:ok:result a",
+        "result:b:tool-b:ok:result b",
+        "user:steer v2",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:ok:result c"
+      ]
+    },
+    "reset": {
+      "head": "reset",
+      "entries": [
+        "reset"
+      ],
+      "contributions": [
+        [
+          "user:again"
+        ]
+      ],
+      "messages": [
+        "user:again"
+      ]
+    },
+    "system2": {
+      "head": "reset",
+      "entries": [
+        "reset",
+        "system2"
+      ],
+      "contributions": [
+        [
+          "user:again"
+        ],
+        [
+          "system:preamble=P2,style=-"
+        ]
+      ],
+      "messages": [
+        "system:preamble=P2,style=-",
+        "user:again"
+      ]
+    },
+    "summary": {
+      "head": "summary",
+      "entries": [
+        "summary",
+        "round2",
+        "cut",
+        "resultC",
+        "editSteer",
+        "omitCut",
+        "system2"
+      ],
+      "contributions": [
+        [
+          "user:summary"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [],
+        [
+          "result:c:tool-c:ok:result c"
+        ],
+        [],
+        [],
+        [
+          "system:preamble=P2,style=-"
+        ]
+      ],
+      "messages": [
+        "user:summary",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:ok:result c",
+        "system:preamble=P2,style=-"
+      ]
+    },
+    "tail": {
+      "head": "summary",
+      "entries": [
+        "summary",
+        "round2",
+        "cut",
+        "resultC",
+        "editSteer",
+        "omitCut",
+        "system2",
+        "tail"
+      ],
+      "contributions": [
+        [
+          "user:summary"
+        ],
+        [
+          "assistant:round 2:calls=c"
+        ],
+        [],
+        [
+          "result:c:tool-c:ok:result c"
+        ],
+        [],
+        [],
+        [
+          "system:preamble=P2,style=-"
+        ],
+        [
+          "user:tail"
+        ]
+      ],
+      "messages": [
+        "user:summary",
+        "assistant:round 2:calls=c",
+        "result:c:tool-c:ok:result c",
+        "system:preamble=P2,style=-",
+        "user:tail"
+      ]
+    }
+  },
+  "history": [
+    "one",
+    "system",
+    "round1",
+    "resultB",
+    "steer",
+    "resultA",
+    "round2",
+    "cut",
+    "resultC",
+    "editSteer",
+    "omitCut",
+    "reset",
+    "system2",
+    "summary",
+    "tail"
+  ]
+}

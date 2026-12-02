@@ -1,0 +1,239 @@
+{
+  "sameVersion": {
+    "log": [
+      "old:a start",
+      "old:a end",
+      "new:b start",
+      "new:b end",
+      "new:c"
+    ],
+    "record": {
+      "version": 1,
+      "state": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": "new"
+        }
+      },
+      "restarts": null
+    },
+    "reports": []
+  },
+  "newerWithMigration": {
+    "log": [
+      "old:a start",
+      "old:a end",
+      "v2:c"
+    ],
+    "record": {
+      "version": 2,
+      "state": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": "v2"
+        }
+      },
+      "restarts": null
+    },
+    "reports": [],
+    "migrations": [
+      {
+        "input": null,
+        "checkpoint": {
+          "phase": "b"
+        },
+        "fromVersion": 1
+      }
+    ]
+  },
+  "keptOld": {
+    "log": [
+      "old:a start",
+      "old:a end",
+      "old:b start",
+      "old:b end",
+      "old:c"
+    ],
+    "record": {
+      "version": 1,
+      "state": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": "old"
+        }
+      },
+      "restarts": null
+    },
+    "reports": [
+      {
+        "kind": "task_outdated",
+        "reason": "missing_task",
+        "extension": "jobs"
+      },
+      {
+        "kind": "task_outdated",
+        "reason": "migration_failed",
+        "extension": "jobs"
+      }
+    ]
+  },
+  "tooOld": {
+    "log": [
+      "old:a start",
+      "old:a end",
+      "old:b start",
+      "old:b end",
+      "old:c"
+    ],
+    "record": {
+      "version": 2,
+      "state": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": "old"
+        }
+      },
+      "restarts": null
+    },
+    "reports": [
+      {
+        "kind": "task_outdated",
+        "reason": "task_too_old",
+        "extension": "jobs"
+      }
+    ]
+  },
+  "brokenThenReopened": {
+    "blocked": {
+      "log": [
+        "old:a start",
+        "old:a end"
+      ],
+      "record": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "b"
+          }
+        },
+        "restarts": null
+      },
+      "reports": [
+        {
+          "kind": "migration_failed",
+          "reason": null,
+          "extension": "jobs"
+        }
+      ],
+      "failures": 1
+    },
+    "beforeResume": {
+      "version": 1,
+      "state": {
+        "status": "pending",
+        "checkpoint": {
+          "phase": "b"
+        }
+      },
+      "restarts": null
+    },
+    "done": {
+      "log": [
+        "old:a start",
+        "old:a end",
+        "fixed:b start",
+        "fixed:b end",
+        "fixed:c"
+      ],
+      "record": {
+        "version": 2,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "completed",
+            "result": "fixed"
+          }
+        },
+        "restarts": null
+      },
+      "reports": []
+    },
+    "migrations": [
+      {
+        "input": null,
+        "checkpoint": {
+          "phase": "b"
+        },
+        "fromVersion": 1
+      }
+    ],
+    "failures": 1
+  },
+  "memoAcrossHandover": {
+    "log": [
+      "new:b old"
+    ],
+    "record": {
+      "version": 1,
+      "state": {
+        "status": "terminal",
+        "outcome": {
+          "status": "completed",
+          "result": "old"
+        }
+      },
+      "restarts": null
+    },
+    "reports": []
+  },
+  "documentReload": {
+    "stored": {
+      "count": 4
+    },
+    "migratedRead": {
+      "v3": {
+        "count": 14,
+        "labels": [
+          "migrated"
+        ]
+      },
+      "calls": [
+        {
+          "value": {
+            "count": 4
+          },
+          "fromVersion": 1
+        }
+      ]
+    },
+    "olderAfterRead": {
+      "v1": {
+        "count": 4
+      }
+    },
+    "firstWrite": {
+      "v3": {
+        "count": 14,
+        "labels": [
+          "migrated"
+        ]
+      },
+      "calls": 2
+    },
+    "afterBase": {
+      "v3": {
+        "count": 14,
+        "labels": [
+          "migrated"
+        ]
+      },
+      "calls": 2,
+      "v1Refused": "Document 2 (reload.counter) has newer version 3 than 1"
+    }
+  }
+}

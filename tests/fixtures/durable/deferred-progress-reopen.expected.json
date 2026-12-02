@@ -1,0 +1,149 @@
+{
+  "held": {
+    "memory": {
+      "a": "ab",
+      "b": ""
+    },
+    "stored": {
+      "a": "",
+      "b": ""
+    },
+    "held": 1,
+    "armed": [
+      1000
+    ],
+    "published": []
+  },
+  "unrelated": {
+    "memory": {
+      "a": "ab",
+      "b": ""
+    },
+    "stored": {
+      "a": "",
+      "b": ""
+    },
+    "held": 1,
+    "armed": [
+      1000
+    ],
+    "published": [
+      [
+        "entry"
+      ]
+    ]
+  },
+  "reader": {
+    "memory": {
+      "a": "ab",
+      "b": ""
+    },
+    "stored": {
+      "a": "ab",
+      "b": ""
+    },
+    "held": 0,
+    "armed": [],
+    "published": [
+      [
+        "change:ab",
+        "entry"
+      ]
+    ]
+  },
+  "deadline": {
+    "armedBefore": [
+      400
+    ],
+    "memory": {
+      "a": "abc",
+      "b": "x"
+    },
+    "stored": {
+      "a": "abc",
+      "b": "x"
+    },
+    "held": 0,
+    "armed": [],
+    "published": [
+      [
+        "change:abc",
+        "change:x"
+      ]
+    ]
+  },
+  "crash": {
+    "before": {
+      "memory": {
+        "a": "abcd",
+        "b": "x"
+      },
+      "held": 1
+    },
+    "end": "failed",
+    "reopened": {
+      "memory": {
+        "a": "abc",
+        "b": "x"
+      },
+      "stored": {
+        "a": "abc",
+        "b": "x"
+      },
+      "held": 0,
+      "armed": [],
+      "published": []
+    }
+  },
+  "close": {
+    "before": {
+      "memory": {
+        "a": "abce",
+        "b": "x"
+      },
+      "held": 1,
+      "armed": []
+    },
+    "reopened": {
+      "memory": {
+        "a": "abce",
+        "b": "x"
+      },
+      "stored": {
+        "a": "abce",
+        "b": "x"
+      },
+      "held": 0,
+      "armed": [],
+      "published": []
+    }
+  },
+  "multi": {
+    "memory": {
+      "a": "abcem",
+      "b": "xm"
+    },
+    "stored": {
+      "a": "abce",
+      "b": "x"
+    },
+    "held": 2,
+    "armed": [
+      1000
+    ],
+    "published": [],
+    "reopened": {
+      "memory": {
+        "a": "abcem",
+        "b": "xm"
+      },
+      "stored": {
+        "a": "abcem",
+        "b": "xm"
+      },
+      "held": 0,
+      "armed": [],
+      "published": []
+    }
+  }
+}

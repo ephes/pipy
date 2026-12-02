@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "d3ba75c2e43264e56d82eec4067b00526a3f76ebcb31ee895df8a3dea7adb336"
+    "normal_details": "92f1b10cf70ec3844308ade78a2099c6039008444e4a1675a634e72cc9cf6456"
   },
   "closure": {
-    "CHANGELOG.md": "6062535802c71a9de0bc3218b745af3b49f16a8d1b67b49880f6060e1e9ae55b",
+    "CHANGELOG.md": "016aa9fa9ea213c9a5e6d38839ef0c3218786087e7a46727dd38e3432ff220a3",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -26,7 +26,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "eac3da4318e0a2be92710f94d62a7a49e4cbbf8e5363bd14b36e046515665b5b",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "1693096e147178ed8e6660d8168d53d2232dcb174d8ea2795daaa66d524a3fa6",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "db487d722f942cde49303bdb1587f0c574c6aa621035ac0ad081fc96b6ce1ef2",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",

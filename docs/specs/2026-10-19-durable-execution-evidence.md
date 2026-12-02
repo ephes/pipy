@@ -10076,3 +10076,169 @@ uv run python scripts/durable_model_cases.py uncharged-sleep \
   --reference "$reference" --output "$(mktemp -d)/uncharged-sleep"
 uv run pytest -q tests/durable/test_sleep_parked_owners.py tests/durable/test_uncharged_sleep.py
 ```
+
+### Round 5 evidence (2026-12-02)
+
+Branch evidence on top of `9082d604`. All 43 criteria remain OPEN.
+[Scope and closure check](2026-11-30-durable-parity-gap.md#round-5-2026-12-02)
+
+| Criterion | Round 5 evidence | Still open for this criterion |
+| --- | --- | --- |
+| P07 | [Definitions across reinstall](#definitions-across-reinstall-and-reopen): blocked to runnable, reinstall, failed-migration retry, orphan versus abort handler | DE14 changed definitions on interrupted or restart-marked work, `migration_failed` host report, DE28 graph |
+| P14 | [Context at every cutoff](#context-at-every-cutoff): 18 views and the raw history through edits, a reset, a summary and missing results | Baseline leading after a head, incremental task context reads, DE30 fork/reset/handoff |
+| P24 | [Registry changes](#registry-changes-over-stored-agents): replacement, uninstall and reinstall over two stored agents | Live getter boundaries inside a phase, execute-time tool resolution, model selection, product agent source |
+| P25 | [Hook composition](#hook-composition-and-memo-replay): extension order, per-hook failures, memo replay after host death | `afterRun` (DE22d), `afterTool` on `tool_unavailable` and abort results, unadapted hooks |
+| P26 | [Reload handover](#reload-handover-and-document-migration): handover after progress, migration, refused versions, document migration | DE32b watch readiness and overflow, `migration_failed` host report |
+| P27 | [Deferred progress](#deferred-progress-across-crash-and-close): storage by reader, deadline and close, loss on crash | Live generation partials and slots, deferred tool output (U21), DE28 views, U58 cost, DE32b–33 spill cleanup |
+| P43 | Six paired cases with negative controls | Integrated validation on a delivered revision |
+
+Two declared differences stand. Native sends no `migration_failed` host
+report; it shows the reason only in inspection (P07, P26). A deferred commit
+writing two documents is stored at once natively and held per document in Pi
+(the 2026-12-01 decision in [deferred progress](../durable-deferred-progress.md)).
+The native host death in these tests is a failed Session, not a SIGKILL.
+
+#### Context at every cutoff
+
+The [Pi Session case](../../scripts/durable_reference/cases/context-cutoffs.mts)
+writes one root conversation on Node SQLite in three stages with a close and
+reopen between them: two tool rounds with a result after a user steer and a
+round cut short, a `pi.system` entry, an edit replacing and one omitting an
+entry, a reset, a second system entry and a summary heading the second round.
+It reads each stage's current view, the view at every entry after the last
+reopen and the raw history. A cutoff before a result yields the
+`missing_result` error, a late result moves after its call, and under the
+summary only round 2 onward stays, with the newest in-range edit and the
+second system entry in place.
+[Pi observations](../../tests/fixtures/durable/context-cutoffs.expected.json)
+
+The [native test](../../tests/durable/test_context_cutoffs.py) repeats the
+stages on Memory and SQLite and compares head, entries, contributions and
+messages of all 18 views and the history, with entry IDs as labels. Four
+fixture edits fail both backends, as do removing missing-result synthesis,
+keeping older head markers active, letting the oldest edit win and never
+leading with a system message. Leading the baseline after a head is not
+exercised: here both system messages lead by the user-only rule.
+
+#### Registry changes over stored agents
+
+The [Pi case](../../scripts/durable_reference/cases/registry-agent-reopen.mts)
+installs `coding`, `skills` and `timing` (tool and section wrappers), replaces
+`coding` in place, uninstalls and reinstalls `skills`. Two conversations
+configure `pi.agent` (default selection edited by `remove`, an exact list with
+a loaded deferred tool, `addTools`, a cleared selection), and each stage reads
+both documents from a freshly reopened Node SQLite Session. The replacement
+keeps its position and the wrapper follows it, a wrapper that renames `write`
+is dropped and reported with `timing`, the uninstalled name is skipped and
+resolves again on reinstall at the end of the default order, and bash then
+comes from `skills`.
+[Pi observations](../../tests/fixtures/durable/registry-agent-reopen.expected.json)
+
+The [native test](../../tests/durable/test_registry_agent_reopen.py) matches
+every stored value, selection, offered/callable/deferred tool, rendered
+section, source extension, hook order and report on Memory (retained image)
+and SQLite (reopened file). A fixture edit and an install that moves a
+replacement to the end both fail.
+
+#### Hook composition and memo replay
+
+The [Pi case](../../scripts/durable_reference/cases/hook-memo-replay.mts)
+installs extensions `a` and `b` with `beforeTool`, `afterTool` and
+`beforeProviderRequest`. They run in extension order, `b` sees `a`'s
+replaced arguments, and a throwing `afterTool` or `beforeProviderRequest`
+is reported with its extension. The host dies in `b`'s `afterTool` after
+`memo("decision", "first")`. The reopened host reruns only the `afterTool`
+hooks: the memo returns `first` to the candidate `second`, an unsafe tool
+stores `interrupted` without running again, a safe one runs again, and the
+run ends `done`.
+[Pi observations](../../tests/fixtures/durable/hook-memo-replay.expected.json)
+
+The [native test](../../tests/durable/test_hook_memo_replay.py) matches the
+logs, reports, tool runs, provider calls and stored result on Memory and
+SQLite, with a failed Session as host death. A completed generation stands in
+for Pi's `done` submission. A fixture edit, a candidate winning over the
+stored memo and reversed hook order each fail.
+
+#### Definitions across reinstall and reopen
+
+The [Pi case](../../scripts/durable_reference/cases/definition-reinstall.mts)
+follows `harness-blocked` and the blocked-task tests of
+`harness-tasks-recovery` on Node SQLite. A task without a definition stays
+pending as `missing_task` with an inactive wake, before and after reopen.
+Installing its extension wakes the host and runs it. Uninstalling blocks a
+new task, and reinstalling runs it. A record newer than its definition waits
+as `task_too_old`. A failed migration is not retried for the same definition,
+a new process tries again, and a fixed one migrates from version 1. An abort
+mark orphans a blocked task in the mark commit, runs the handler of an
+installed one once, and orphans a running task whose definition was removed
+without calling its handler. After reopen with one of two definitions, the
+removed task is orphaned and the kept one aborts.
+[Pi observations](../../tests/fixtures/durable/definition-reinstall.expected.json)
+
+The [native test](../../tests/durable/test_definition_reinstall.py) runs the
+same stages on Memory and SQLite with a registry-bound scheduler and maps the
+inspection reason onto Pi's graph `blocked`. Pi also reports
+`migration_failed` to the host; native does not (declared above). Five fixture
+edits failed all five tests. Removing the orphan when an abort mark is
+admitted failed the two abort tests, and retrying a failed migration for the
+same definition failed the migration test, on both backends.
+
+#### Reload handover and document migration
+
+The [Pi case](../../scripts/durable_reference/cases/reload-handover.mts)
+replaces `test.handover` while phase a runs, on Node SQLite. A same-version
+replacement takes over at phase b, and a newer one migrates (`fromVersion` 1)
+to phase c. An uninstall followed by an unmigratable version keeps the old
+code and reports `missing_task`, then `migration_failed`. An older one
+reports `task_too_old`. A failing handover migration leaves the task pending
+at b, version 1, until a fixed extension runs it after reopen. Memos survive
+the handover. A session document reinstalled at version 3 migrates on each
+cold read and writes nothing. The first write stores a base, and the version 1
+token is then refused.
+[Pi observations](../../tests/fixtures/durable/reload-handover.expected.json)
+
+The [native test](../../tests/durable/test_reload_handover.py) matches every
+log, record, report and document stage on Memory and SQLite, except the
+`migration_failed` report of the failing handover (declared above). Three
+fixture edits failed their tests. Never handing over failed the five handover
+cases, and dropping the newer-version refusal failed the document case, on
+both backends. Release of old code after the run is joined has no Pi
+observation and stays a native-only test.
+
+#### Deferred progress across crash and close
+
+The [Pi Session case](../../scripts/durable_reference/cases/deferred-progress-reopen.mts)
+follows `session-deferred-commits.test.ts` on Node SQLite with a manual clock
+and timers. Two deferred appends stay in memory with one timer at 1000 ms. An
+entry-only and a write-free commit store nothing. A commit that reads the
+document stores the held text with the entry it derives. Windows of 400 ms and
+the default arm 400, and its fire stores both documents in one publication. A
+failed Session loses a held append and reopen reads the last stored text. An
+infinite window arms no timer and a clean close stores it.
+[Pi observations](../../tests/fixtures/durable/deferred-progress-reopen.expected.json)
+
+The [native test](../../tests/durable/test_deferred_progress_reopen.py) runs
+the same stages on Memory and SQLite with reopen and matches every stage
+except the two-document commit (declared above); both sides read the same
+values after the next close. Three fixture edits failed all six cases. A
+reading commit that takes no held change and a close that skips the held
+store each failed the compared stages on both backends.
+
+Reproduce with Node 26.13.0 in the
+[verified Pi 1.5.0 snapshot](../durable-reference.md#reproduction). From the
+pipy root, set `reference` to the runner's output directory:
+
+```sh
+set -e
+snapshot="$reference/snapshot"
+for case_name in context-cutoffs registry-agent-reopen hook-memo-replay \
+    definition-reinstall reload-handover deferred-progress-reopen; do
+  cp "scripts/durable_reference/cases/$case_name.mts" "$snapshot/"
+  (cd "$snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+    "$case_name.mts") > "$snapshot/$case_name.json"
+  diff -u "tests/fixtures/durable/$case_name.expected.json" "$snapshot/$case_name.json"
+done
+uv run pytest -q tests/durable/test_context_cutoffs.py tests/durable/test_registry_agent_reopen.py \
+  tests/durable/test_hook_memo_replay.py tests/durable/test_definition_reinstall.py \
+  tests/durable/test_reload_handover.py tests/durable/test_deferred_progress_reopen.py
+```

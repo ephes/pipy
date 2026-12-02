@@ -1,0 +1,294 @@
+{
+  "reinstallAcrossReopen": {
+    "before": {
+      "task": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "run"
+          }
+        },
+        "abortRequested": false,
+        "blocked": "missing_task"
+      },
+      "wake": {
+        "active": false
+      }
+    },
+    "reopened": {
+      "task": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "run"
+          }
+        },
+        "abortRequested": false,
+        "blocked": "missing_task"
+      },
+      "wake": {
+        "active": false
+      }
+    },
+    "installed": {
+      "task": {
+        "version": 1,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "completed",
+            "result": "v1"
+          }
+        },
+        "abortRequested": false,
+        "blocked": null
+      }
+    },
+    "uninstalled": {
+      "task": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "run"
+          }
+        },
+        "abortRequested": false,
+        "blocked": "missing_task"
+      }
+    },
+    "reinstalled": {
+      "task": {
+        "version": 1,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "completed",
+            "result": "v1"
+          }
+        },
+        "abortRequested": false,
+        "blocked": null
+      },
+      "reports": []
+    }
+  },
+  "newerRecordWaits": {
+    "waiting": {
+      "version": 2,
+      "state": {
+        "status": "pending",
+        "checkpoint": {
+          "phase": "run"
+        }
+      },
+      "abortRequested": false,
+      "blocked": "task_too_old"
+    },
+    "done": {
+      "task": {
+        "version": 2,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "completed",
+            "result": "new"
+          }
+        },
+        "abortRequested": false,
+        "blocked": null
+      },
+      "reports": []
+    }
+  },
+  "failedMigrationAcrossProcesses": {
+    "failed": {
+      "task": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "run"
+          }
+        },
+        "abortRequested": false,
+        "blocked": "migration_failed"
+      },
+      "failures": 1,
+      "reports": [
+        "migration_failed"
+      ]
+    },
+    "nextProcess": {
+      "task": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "run"
+          }
+        },
+        "abortRequested": false,
+        "blocked": "migration_failed"
+      },
+      "failures": 2,
+      "reports": [
+        "migration_failed"
+      ]
+    },
+    "fixed": {
+      "task": {
+        "version": 2,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "completed",
+            "result": "v2"
+          }
+        },
+        "abortRequested": false,
+        "blocked": null
+      },
+      "migrations": [
+        1
+      ],
+      "failures": 2
+    }
+  },
+  "orphanOrAbort": {
+    "marks": {
+      "blocked": "marked",
+      "kept": "marked"
+    },
+    "atMark": {
+      "blocked": {
+        "version": 1,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "orphaned",
+            "reason": "missing_task"
+          }
+        },
+        "abortRequested": false,
+        "blocked": null
+      },
+      "kept": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "run"
+          }
+        },
+        "abortRequested": true,
+        "blocked": null
+      }
+    },
+    "settled": {
+      "blocked": {
+        "version": 1,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "orphaned",
+            "reason": "missing_task"
+          }
+        },
+        "abortRequested": false,
+        "blocked": null
+      },
+      "kept": {
+        "version": 1,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "aborted",
+            "reason": "kept"
+          }
+        },
+        "abortRequested": true,
+        "blocked": null
+      },
+      "aborts": [
+        "kept:abort"
+      ]
+    },
+    "running": {
+      "mark": "marked",
+      "task": {
+        "version": 1,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "orphaned",
+            "reason": "missing_task"
+          }
+        },
+        "abortRequested": true,
+        "blocked": null
+      },
+      "aborts": [
+        "kept:abort"
+      ]
+    }
+  },
+  "marksAcrossReopen": {
+    "reopened": {
+      "orphan": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "run"
+          }
+        },
+        "abortRequested": true,
+        "blocked": null
+      },
+      "handler": {
+        "version": 1,
+        "state": {
+          "status": "pending",
+          "checkpoint": {
+            "phase": "run"
+          }
+        },
+        "abortRequested": true,
+        "blocked": null
+      }
+    },
+    "settled": {
+      "orphan": {
+        "version": 1,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "orphaned",
+            "reason": "missing_task"
+          }
+        },
+        "abortRequested": true,
+        "blocked": null
+      },
+      "handler": {
+        "version": 1,
+        "state": {
+          "status": "terminal",
+          "outcome": {
+            "status": "aborted",
+            "reason": "kept"
+          }
+        },
+        "abortRequested": true,
+        "blocked": null
+      },
+      "aborts": [
+        "kept:abort"
+      ],
+      "reports": []
+    }
+  }
+}

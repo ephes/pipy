@@ -1,0 +1,551 @@
+[
+  {
+    "stage": "installed",
+    "installed": [
+      "coding",
+      "skills",
+      "timing"
+    ],
+    "a": {
+      "stored": {
+        "extensions": {
+          "remove": [
+            "skills"
+          ]
+        },
+        "tools": {
+          "remove": [
+            "edit"
+          ]
+        },
+        "instructions": "Be terse."
+      },
+      "extensions": [
+        "coding",
+        "timing"
+      ],
+      "tools": [
+        [
+          "read",
+          "read tool"
+        ],
+        [
+          "bash",
+          "bash tool (timed)"
+        ]
+      ],
+      "callable": [
+        "read",
+        "bash",
+        "index"
+      ],
+      "deferred": [],
+      "sections": [
+        [
+          "preamble",
+          "You code.",
+          false
+        ],
+        [
+          "cwd",
+          "/repo!",
+          true
+        ],
+        [
+          "instructions",
+          "Be terse.",
+          true
+        ]
+      ],
+      "bashFrom": "timing",
+      "cwdFrom": "timing",
+      "toolHooks": [
+        [
+          "coding",
+          "coding"
+        ]
+      ],
+      "reports": []
+    },
+    "b": {
+      "stored": {
+        "extensions": [
+          "skills",
+          "coding",
+          "timing"
+        ],
+        "modelTools": {
+          "add": [
+            "search"
+          ]
+        }
+      },
+      "extensions": [
+        "skills",
+        "coding",
+        "timing"
+      ],
+      "tools": [
+        [
+          "bash",
+          "bash tool (timed)"
+        ],
+        [
+          "read",
+          "read tool"
+        ],
+        [
+          "edit",
+          "edit tool"
+        ],
+        [
+          "search",
+          "search tool"
+        ]
+      ],
+      "callable": [
+        "search",
+        "bash",
+        "read",
+        "edit",
+        "index"
+      ],
+      "deferred": [],
+      "sections": [
+        [
+          "skills",
+          "S",
+          true
+        ],
+        [
+          "preamble",
+          "You code.",
+          false
+        ],
+        [
+          "cwd",
+          "/repo!",
+          true
+        ]
+      ],
+      "bashFrom": "timing",
+      "cwdFrom": "timing",
+      "toolHooks": [
+        [
+          "skills",
+          "skills"
+        ],
+        [
+          "coding",
+          "coding"
+        ]
+      ],
+      "reports": []
+    }
+  },
+  {
+    "stage": "replaced",
+    "installed": [
+      "coding",
+      "skills",
+      "timing"
+    ],
+    "a": {
+      "stored": {
+        "extensions": {
+          "remove": [
+            "skills"
+          ]
+        },
+        "tools": {
+          "remove": [
+            "edit"
+          ]
+        },
+        "instructions": "Be terse.",
+        "modelTools": {
+          "add": [
+            "write"
+          ]
+        }
+      },
+      "extensions": [
+        "coding",
+        "timing"
+      ],
+      "tools": [
+        [
+          "bash",
+          "bash v2 (timed)"
+        ],
+        [
+          "read",
+          "read tool"
+        ]
+      ],
+      "callable": [
+        "bash",
+        "read"
+      ],
+      "deferred": [],
+      "sections": [
+        [
+          "preamble",
+          "You code, v2.",
+          false
+        ],
+        [
+          "instructions",
+          "Be terse.",
+          true
+        ]
+      ],
+      "bashFrom": "timing",
+      "cwdFrom": "timing",
+      "toolHooks": [
+        [
+          "coding",
+          "coding2"
+        ]
+      ],
+      "reports": [
+        "timing: Wrapper renamed write to written"
+      ]
+    },
+    "b": {
+      "stored": {
+        "extensions": [
+          "skills",
+          "coding",
+          "timing"
+        ],
+        "modelTools": {
+          "add": [
+            "search"
+          ]
+        }
+      },
+      "extensions": [
+        "skills",
+        "coding",
+        "timing"
+      ],
+      "tools": [
+        [
+          "bash",
+          "bash v2 (timed)"
+        ],
+        [
+          "read",
+          "read tool"
+        ],
+        [
+          "search",
+          "search tool"
+        ]
+      ],
+      "callable": [
+        "search",
+        "bash",
+        "read"
+      ],
+      "deferred": [],
+      "sections": [
+        [
+          "skills",
+          "S",
+          true
+        ],
+        [
+          "preamble",
+          "You code, v2.",
+          false
+        ]
+      ],
+      "bashFrom": "timing",
+      "cwdFrom": "timing",
+      "toolHooks": [
+        [
+          "skills",
+          "skills"
+        ],
+        [
+          "coding",
+          "coding2"
+        ]
+      ],
+      "reports": [
+        "timing: Wrapper renamed write to written"
+      ]
+    }
+  },
+  {
+    "stage": "uninstalled",
+    "installed": [
+      "coding",
+      "timing"
+    ],
+    "a": {
+      "stored": {
+        "extensions": {
+          "remove": [
+            "skills"
+          ]
+        },
+        "tools": {
+          "remove": [
+            "edit"
+          ]
+        },
+        "instructions": "Be terse.",
+        "modelTools": {
+          "add": [
+            "write"
+          ]
+        }
+      },
+      "extensions": [
+        "coding",
+        "timing"
+      ],
+      "tools": [
+        [
+          "bash",
+          "bash v2 (timed)"
+        ],
+        [
+          "read",
+          "read tool"
+        ]
+      ],
+      "callable": [
+        "bash",
+        "read"
+      ],
+      "deferred": [],
+      "sections": [
+        [
+          "preamble",
+          "You code, v2.",
+          false
+        ],
+        [
+          "instructions",
+          "Be terse.",
+          true
+        ]
+      ],
+      "bashFrom": "timing",
+      "cwdFrom": "timing",
+      "toolHooks": [
+        [
+          "coding",
+          "coding2"
+        ]
+      ],
+      "reports": [
+        "timing: Wrapper renamed write to written"
+      ]
+    },
+    "b": {
+      "stored": {
+        "extensions": [
+          "skills",
+          "coding",
+          "timing"
+        ],
+        "modelTools": {
+          "add": [
+            "search",
+            "edit",
+            "write"
+          ]
+        }
+      },
+      "extensions": [
+        "coding",
+        "timing"
+      ],
+      "tools": [
+        [
+          "bash",
+          "bash v2 (timed)"
+        ],
+        [
+          "read",
+          "read tool"
+        ]
+      ],
+      "callable": [
+        "bash",
+        "read"
+      ],
+      "deferred": [],
+      "sections": [
+        [
+          "preamble",
+          "You code, v2.",
+          false
+        ]
+      ],
+      "bashFrom": "timing",
+      "cwdFrom": "timing",
+      "toolHooks": [
+        [
+          "coding",
+          "coding2"
+        ]
+      ],
+      "reports": [
+        "timing: Wrapper renamed write to written"
+      ]
+    }
+  },
+  {
+    "stage": "reinstalled",
+    "installed": [
+      "coding",
+      "timing",
+      "skills"
+    ],
+    "a": {
+      "stored": {
+        "tools": [
+          "write",
+          "read",
+          "bash",
+          "search"
+        ],
+        "instructions": "Be terse.",
+        "modelTools": {
+          "add": [
+            "write"
+          ]
+        }
+      },
+      "extensions": [
+        "coding",
+        "timing",
+        "skills"
+      ],
+      "tools": [
+        [
+          "read",
+          "read tool"
+        ],
+        [
+          "bash",
+          "skills bash (timed)"
+        ]
+      ],
+      "callable": [
+        "read",
+        "bash",
+        "search"
+      ],
+      "deferred": [
+        "search"
+      ],
+      "sections": [
+        [
+          "preamble",
+          "You code, v2.",
+          false
+        ],
+        [
+          "skills",
+          "S",
+          true
+        ],
+        [
+          "instructions",
+          "Be terse.",
+          true
+        ]
+      ],
+      "bashFrom": "skills",
+      "cwdFrom": "timing",
+      "toolHooks": [
+        [
+          "coding",
+          "coding2"
+        ],
+        [
+          "skills",
+          "skills"
+        ]
+      ],
+      "reports": [
+        "timing: Wrapper renamed write to written"
+      ]
+    },
+    "b": {
+      "stored": {
+        "extensions": [
+          "skills",
+          "coding",
+          "timing"
+        ],
+        "modelTools": {
+          "add": [
+            "search",
+            "edit",
+            "write"
+          ]
+        }
+      },
+      "extensions": [
+        "skills",
+        "coding",
+        "timing"
+      ],
+      "tools": [
+        [
+          "bash",
+          "bash v2 (timed)"
+        ],
+        [
+          "read",
+          "read tool"
+        ],
+        [
+          "search",
+          "search tool"
+        ]
+      ],
+      "callable": [
+        "search",
+        "bash",
+        "read"
+      ],
+      "deferred": [],
+      "sections": [
+        [
+          "skills",
+          "S",
+          true
+        ],
+        [
+          "preamble",
+          "You code, v2.",
+          false
+        ]
+      ],
+      "bashFrom": "timing",
+      "cwdFrom": "timing",
+      "toolHooks": [
+        [
+          "skills",
+          "skills"
+        ],
+        [
+          "coding",
+          "coding2"
+        ]
+      ],
+      "reports": [
+        "timing: Wrapper renamed write to written"
+      ]
+    }
+  }
+]
