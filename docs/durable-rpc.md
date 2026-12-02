@@ -45,9 +45,9 @@ controls below). Private backend failures answer `unavailable`.
 ## Busy controls (DE43c)
 
 Each busy control or setting goes to its durable product counterpart
-(`steer`, `follow_up`, `abort`, `compact`, `configure`; `abort_retry` to
-`abort`), which the async SDK, the synchronous SDK and RPC share. None of
-them is a public durable capability yet, so each refuses with the product's
+(`steer`, `follow_up`, `abort`, `compact`, `configure`), which the async SDK, the synchronous SDK and RPC share. None of
+them is a public durable capability yet, so each refuses (`abort_retry`,
+which has no counterpart, refuses the same way directly) with the product's
 payload-free `incompatible` before any write, while a run executes and while
 idle; the run continues unchanged. What each waits for:
 

@@ -92,14 +92,16 @@ DRAIN_TIMEOUT = 120.0
 # command reports what that counterpart says. None is public yet: steering
 # and follow-up need busy admission over the DE19 inbox, abort the public
 # conversation abort (DE16l) and DE25's round abort, ``abort_retry`` the
-# selected run's retry cancellation, the settings a durable configuration
+# selected run's retry cancellation (refused here directly), the settings a durable configuration
 # document (DE18 submission policy) and compaction DE27. Each refuses with
 # the product's payload-free ``incompatible`` before any write.
-_PRODUCT_CONTROLS = {
+_PRODUCT_CONTROLS: dict[str, str | None] = {
     "steer": "steer",
     "follow_up": "follow_up",
     "abort": "abort",
-    "abort_retry": "abort",
+    # No counterpart: retry-attempt cancellation is not ``abort`` and must
+    # never become it when a public abort lands.
+    "abort_retry": None,
     "compact": "compact",
     "set_model": "configure",
     "cycle_model": "configure",
@@ -280,10 +282,14 @@ class DurableRpcServer:
             data = self._call(lambda: reader(self))
             self._respond(cid, ctype, data)
             return
-        control = _PRODUCT_CONTROLS.get(ctype)
-        if control is not None:
-            # Raises the product's refusal (``_handle_line`` answers it).
-            self._call(lambda: self._control(control))
+        if ctype in _PRODUCT_CONTROLS:
+            control = _PRODUCT_CONTROLS[ctype]
+            if control is not None:
+                # Raises the product's refusal (``_handle_line`` answers it).
+                self._call(lambda: self._control(control))
+                # A counterpart that stopped refusing needs its own response
+                # here before it is routed: never report an effect as refused.
+                raise AssertionError("busy control dispatch needs its response")
             raise DurableProductError("incompatible")
         self._respond_error(cid, ctype, UNSUPPORTED)
 

@@ -143,9 +143,9 @@ slice); the ordinary automation comparison gate stays green.
 ### DE43c — busy controls
 
 Delivered as far as the durable side supports them: RPC routes `steer`,
-`follow_up`, `abort`, `abort_retry` (to the product's `abort`), `compact`
+`follow_up`, `abort`, `compact`
 and the model, thinking, queue-mode and auto settings to the product
-counterparts both SDKs share, so all three modes report the same
+counterparts both SDKs share (`abort_retry` has none and refuses directly), so all three modes report the same
 `incompatible` refusal before any write, while a run executes and while
 idle, and the run continues unchanged (`test_durable_rpc.py`,
 `test_sync_product_session.py`). No control commits anything yet, so the
