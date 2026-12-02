@@ -16,6 +16,7 @@ before any effect otherwise.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import inspect
 import threading
 from collections.abc import Callable
@@ -149,6 +150,11 @@ class DurableNestedCalls:
     _sequence: int = 0
     _ended: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    # Calls under way (Pi ``admissions``): the caller waits for them before
+    # it stores its result, so it settles after every call it made (DE24c).
+    _pending: list[concurrent.futures.Future[NestedToolResult]] = field(
+        default_factory=list
+    )
 
     def tools(self) -> tuple[ToolInfo, ...]:
         return self.callable
@@ -156,6 +162,17 @@ class DurableNestedCalls:
     def end(self) -> None:
         with self._lock:
             self._ended = True
+
+    async def join(self) -> None:
+        """Wait for the calls a thread of the tool still has under way."""
+        self.end()
+        with self._lock:
+            pending = list(self._pending)
+        if pending:
+            await asyncio.gather(
+                *(asyncio.wrap_future(future) for future in pending),
+                return_exceptions=True,
+            )
 
     def execute(
         self,
@@ -185,9 +202,13 @@ class DurableNestedCalls:
             OwnedJson(owned)
         except (ValueError, TypeError, RecursionError, OverflowError) as error:
             raise NestedCallRefused(str(error)) from None
-        future = asyncio.run_coroutine_threadsafe(
-            self._call(tool_name, cast(Tree, owned), chosen), self.loop
-        )
+        with self._lock:
+            if self._ended:
+                raise RuntimeError(f"Tool call {self.call_id} has settled")
+            future = asyncio.run_coroutine_threadsafe(
+                self._call(tool_name, cast(Tree, owned), chosen), self.loop
+            )
+            self._pending.append(future)
         return future.result()
 
     async def _call(self, name: str, arguments: Tree, key: str) -> NestedToolResult:
@@ -253,6 +274,72 @@ class DurableNestedCalls:
             if stored is None:
                 return fallback_result(call_id, name, outcome)
         return returned(stored, call_id, cast(Tree, copy_json(arguments)), None)
+
+
+def _replay(row: Tree) -> object:
+    """The replay policy a tool task's intent stored, if it has one."""
+    intent = row["state"].get("checkpoint", {}).get("intent")
+    return intent["definition"]["replay"] if type(intent) is dict else None
+
+
+async def end_nested(
+    tx: Any, caller: Tree, *, restart: bool, settling: bool = False
+) -> bool:
+    """End the live nested calls below ``caller`` before it settles (DE24c).
+
+    Pi ``settle`` aborts every live nested call its task owns, also those an
+    earlier attempt made and a rerun never made again, and a caller that
+    cannot rerun flags its calls ``abandonOnRestart``, so a restart marks
+    them with reason ``restart``. Native ends them in the caller's commit,
+    deepest first, with the tool abort handler's terminal state (their
+    stored result, if any, goes to their caller's document). ``restart``:
+    the caller ends after a restart, so the calls of a caller whose stored
+    policy is not replay-safe are abandoned (``abortReason: "restart"``).
+    Returns ``False``, ending nothing, when ``caller`` owns other work (when
+    ``settling``, other live work: ended work may stay below a settled call,
+    but not below an interrupted one).
+    """
+    from .scheduler import TaskTx, _state, _tasks
+    from .tool_execution import settle_aborted_tool
+    from .tool_graph import nested_child
+
+    raw = tx._tx
+    rows = {row["id"]: row for row in await _tasks(raw)}
+    rows.update(
+        (record.id, cast(Tree, record.to_tree())) for record in raw.staged_tasks()
+    )
+    if any(
+        row.get("owner") == caller["id"]
+        and not nested_child(row, caller["id"])
+        and not (settling and row["state"]["status"] == "terminal")
+        for row in rows.values()
+    ):
+        return False
+    ended: list[Tree] = []
+
+    async def below(owner: Tree) -> None:
+        for row in sorted(rows.values(), key=lambda row: cast(int, row["id"])):
+            if not nested_child(row, owner["id"]):
+                continue
+            await below(row)
+            if row["state"]["status"] == "terminal":
+                continue
+            marked = {**row, "abortRequested": True}
+            marked.pop("restarts", None)
+            if restart and _replay(owner) != "safe":
+                marked["abortReason"] = "restart"
+            else:
+                marked.pop("abortReason", None)
+            state = await settle_aborted_tool(
+                TaskTx(raw, row["conversationId"], row["id"]), marked
+            )
+            ended.append(_state(marked, state))
+
+    await below(caller)
+    # Every state is built before the first write, so a refusal leaves none.
+    for row in ended:
+        raw.set_task(row)
+    return True
 
 
 def bound(

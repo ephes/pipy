@@ -189,13 +189,13 @@ before that intent commit replays the `call` phase, which repairs and runs
 phase, which never repairs again or runs `beforeTool` again. It decides in
 this order:
 
-1. A receipt already stored is reused unchanged, unless it is an
-   `interrupted` one and the task owns task records other than its settled nested calls:
-   then it is held (`incompatible`).
+1. A receipt already stored is reused unchanged. If it is an `interrupted`
+   one and the task still has live nested calls, they end first (see
+   [restart and abandonment](#nested-calls-across-a-restart-de24c)).
 2. Malformed receipt or progress state, and a model-issued call whose
    offered declaration, workspace or request no longer match, are held
    (`incompatible`), as is a call that would end interrupted while it owns
-   task records other than its settled nested calls.
+   task records other than its nested calls.
 3. At the restart limit a call that would run again or end interrupted
    ends with a `restart_limit` error result instead; its `afterTool` hooks
    run only at exactly the limit and are skipped past it.
@@ -208,8 +208,8 @@ this order:
    settles `interrupted` without running; its `afterTool` hooks see the
    stored final arguments.
 
-Nested calls are DE24b; nested restart counting, the structured-output
-contract, pi-schema coercion and the extension/MCP adapters are open.
+Nested calls are DE24b and DE24c; the structured-output contract,
+pi-schema coercion and the extension/MCP adapters are open.
 [Work orders](specs/2026-12-02-durable-de24-slices.md)
 
 ## Nested keyed calls (DE24b)
@@ -236,11 +236,42 @@ receives without the call running again. A nested result's `terminate`
 does not reach the caller. A nested call that is held (`incompatible`)
 gives its caller an error result instead of keeping it waiting.
 
-Abort, abandonment and restart counting of nested calls are open (DE24c,
-DE25). Until then a replay-safe caller whose rerun skips a key it used
-before leaves that nested task live and never run, and a replay-unsafe
-caller cut off during a nested call is held, which keeps its run waiting
-until the conversation is aborted.
+## Nested calls across a restart (DE24c)
+
+A nested call runs only while its caller runs. After a restart the caller
+decides first: a replay-safe caller reruns and reattaches to its calls by
+key (bridge U06 counts them below); any other caller never runs again.
+
+- **Abandonment.** A caller that ends without running again (it is not
+  replay-safe, or its stored and current policies disagree, or it reached
+  the restart limit) first ends every live nested call below it in the same
+  commit, deepest first, as the tool abort handler would: a call with a
+  stored receipt keeps that result, one that may have run ends
+  `{"status": "aborted", "reason": "interrupted"}` (Pi's `interrupted`
+  code) and one that never reached its intent ends `{"status": "aborted"}`
+  (Pi's `abandoned`). The calls of a caller whose stored policy is not
+  replay-safe are marked `abortReason: "restart"`, as Pi's
+  `abandonOnRestart` marks them; the caller then stores its own
+  `interrupted` or `restart_limit` result. Such a caller is no longer held.
+- **Calls a rerun did not make again.** A caller that settles first ends
+  the live nested calls an earlier attempt made and this one did not call
+  again (plain abort, no `abortReason`), so no nested task outlives its
+  caller. Calls a thread of the tool still has under way finish before the
+  caller stores its result; a call started after the tool returned is
+  refused.
+- **Restart counting (U06).** A crash counts every running task, so it
+  counts a caller waiting for a nested call and that call alike. The caller
+  makes no progress while it waits, so it reaches the restart limit no
+  later than its nested calls, and at the limit the model sees the caller's
+  own `restart_limit` result.
+
+Deviations from Pi: native stores no `abandonOnRestart` flag on nested
+tasks (the caller's stored policy decides when it ends them), and an ended
+call without a receipt stores no result in its caller's document, because
+the native stored tool output has no `aborted` or `abandoned` ending; the
+caller that ends them never reads them. A caller aborted while a nested
+call runs, the per-call `signal`, and inspection/adjudication of a held
+caller that owns ended nested calls stay DE25.
 
 ## Explicit operator new-attempt authorization (DE10)
 

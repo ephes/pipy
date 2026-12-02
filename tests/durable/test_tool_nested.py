@@ -82,6 +82,17 @@ PLANS = {
 }
 
 
+# Plans that also read the caller's attempt count (its effect lines).
+ROOTED = {
+    # The first attempt makes a call under key "slow"; a rerun makes none.
+    "first-only": lambda nested, root: (
+        [nested.execute("keyed", {"x": 2}, key="slow")]
+        if caller_lines(root).count("caller") == 1
+        else []
+    ),
+}
+
+
 def refused(call):
     try:
         call()
@@ -103,7 +114,11 @@ class Caller:
 
     def invoke(self, request, context):
         record(self.root, "caller")
-        outcomes = PLANS[self.plan](context.nested_tools)
+        outcomes = (
+            ROOTED[self.plan](context.nested_tools, self.root)
+            if self.plan in ROOTED
+            else PLANS[self.plan](context.nested_tools)
+        )
         text = "\n".join(o if type(o) is str else describe(o) for o in outcomes)
         record(self.root, "returned " + text)
         return ToolExecutionResult(
@@ -445,20 +460,26 @@ def test_the_tool_hooks_run_on_nested_calls(session, tmp_path):
     assert keyed_args(tmp_path) == []
 
 
-def test_a_held_nested_call_returns_an_error_instead_of_stalling(tmp_path, monkeypatch):
+def test_an_unsafe_nested_caller_abandons_its_own_nested_call(tmp_path, monkeypatch):
     isolated(monkeypatch, tmp_path)
     # caller (safe) -> inner (unsafe) -> keyed (unsafe), cut in keyed's intent.
     killed(tmp_path, "deep-intent", "first", "outer")
     rows, (result,) = resumed(tmp_path, "outer")
-    # inner is held (it owns live work and would end interrupted); its
-    # caller gets an error for it instead of waiting, and the run completes.
-    inner = next(
-        r
+    # inner cannot rerun: it abandons keyed (DE24c) and ends interrupted
+    # instead of being held; its caller gets that error and the run completes.
+    by_name = {
+        r["input"]["call"]["name"]: r
         for r in rows
-        if r["kind"] == "pi.tool" and r["input"].get("call", {}).get("name") == "inner"
-    )
-    assert inner["state"]["checkpoint"]["phase"] == "blocked"
-    assert ":True:" in result.content.value and "held" in result.content.value
+        if r["kind"] == "pi.tool" and r["input"]["kind"] == "nested"
+    }
+    assert by_name["inner"]["state"]["outcome"]["status"] == "failed"
+    assert by_name["keyed"]["abortReason"] == "restart"
+    assert by_name["keyed"]["state"]["outcome"] == {
+        "status": "aborted",
+        "reason": "interrupted",
+    }
+    assert ":True:" in result.content.value
+    assert "interrupted" in result.content.value
     generation = next(r for r in rows if r["kind"] == "pi.generation")
     assert generation["state"]["outcome"]["status"] == "completed"
     assert counts(tmp_path)["calls"] == 0

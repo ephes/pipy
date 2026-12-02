@@ -45,7 +45,7 @@ from .tool_hooks import (
     raw_arguments,
     stored_arguments,
 )
-from .tool_nested import NESTED_CALL_DOC, bound, infos, nested_result
+from .tool_nested import NESTED_CALL_DOC, bound, end_nested, infos, nested_result
 from .tool_output_values import ending_error, project_tool_output
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
@@ -614,12 +614,20 @@ class _Tool:
                 replay.append(model.call)
                 return None
             final = previous["intent"]
-            if model.has_descendants and (
-                decision.disposition == "interrupted"
-                or cut_off
-                or decision.saved is not None
-                and cast(Tree, decision.saved.thaw())["nativeToolOutput"].get("ending")
-                == "interrupted"
+            # A call that ends without running again first ends the nested
+            # calls it left; an unsafe caller's are abandoned (DE24c).
+            if (
+                model.has_descendants
+                and (
+                    decision.disposition == "interrupted"
+                    or cut_off
+                    or decision.saved is not None
+                    and cast(Tree, decision.saved.thaw())["nativeToolOutput"].get(
+                        "ending"
+                    )
+                    == "interrupted"
+                )
+                and not await end_nested(tx, current, restart=True)
             ):
                 return {
                     "status": "pending",
@@ -765,22 +773,27 @@ class _Tool:
         await runtime.commit(attempt)
         if context.signal.cancelled:
             return
+        nested = nested_calls(runtime, call, self.registrations)
         try:
             executor = ToolExecutor(
                 MappingProxyType({call.tool_name: registration.port})
             )
-            outcome, retained = await _transport(
-                executor,
-                call,
-                final["arguments"],
-                self.workspace,
-                final["key"],
-                context,
-                runtime,
-                previous,
-                admitted[0],
-                nested_calls(runtime, call, self.registrations),
-            )
+            try:
+                outcome, retained = await _transport(
+                    executor,
+                    call,
+                    final["arguments"],
+                    self.workspace,
+                    final["key"],
+                    context,
+                    runtime,
+                    previous,
+                    admitted[0],
+                    nested,
+                )
+            finally:
+                # Calls a thread of the tool still has under way end first.
+                await nested.join()
             if context.signal.cancelled:
                 return
             reported = cast(Tree, retained.thaw())["diagnostics"]
@@ -906,6 +919,10 @@ class _Tool:
                     },
                 }
             full = saved["nativeToolOutput"]
+            # Nested calls an earlier attempt made and this one did not make
+            # again end before their caller (Pi ``settle``, DE24c).
+            if not await end_nested(tx, current, restart=False, settling=True):
+                refuse()
             result = (
                 await _store_nested(tx, current, saved)
                 if nested
@@ -1129,9 +1146,9 @@ async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
 
 async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
     """Write a nested call's result into its caller's document (Pi
-    ``settle``). Native does not yet abort the nested calls a caller left
-    unsettled (DE24c/DE25), so this refuses unless the caller still lists
-    this task under the key."""
+    ``settle``). A caller ends its live nested calls before it settles
+    (DE24c), so this refuses unless the caller still lists this task under
+    the key without a result."""
     value = current["input"]
     document = await tx._tx.doc(
         NESTED_CALL_DOC, task_id=value["parent"], key=value["key"], seed=None

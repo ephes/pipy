@@ -76,6 +76,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   and old code is released once the run that used it has ended.
   [Reload](docs/durable-reload.md)
 
+- Durable nested tool calls across a restart (DE24c): a caller that cannot
+  run again abandons its unfinished nested calls instead of being held, a
+  caller that settles ends the nested calls its rerun did not make again,
+  and a crash counts the caller and its nested calls, so at the restart
+  limit the model sees the caller's own `restart_limit` result.
+  [Tools](docs/durable-tools.md#nested-calls-across-a-restart-de24c)
+
 - A running durable tool can call other tools (DE24b): its
   `context.nested_tools` admits each call as its own keyed `pi.tool` task
   owned by the caller, and the result goes to the caller, not into the

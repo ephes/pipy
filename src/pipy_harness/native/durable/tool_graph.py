@@ -214,7 +214,8 @@ def _child_result_id(
             or child["abortRequested"]
             or child["background"]
             or child.get("abandonOnRestart")
-            or any(row.get("owner") == child["id"] for row in rows)
+            # Its ended nested calls stay owned by it (DE24c).
+            or _descendants(child, rows)
         ):
             refuse()
     elif found is not None:
@@ -428,7 +429,9 @@ def nested_call(
             parent is None
             or parent["kind"] != TOOL_NAME
             or parent["conversationId"] != current["conversationId"]
-            or parent["state"]["status"] not in ("pending", "running", "sleeping")
+            # Only while its caller runs: after a restart the caller decides
+            # first whether it reattaches or abandons its calls (DE24c).
+            or parent["state"]["status"] != "running"
         ):
             return None
         state = current["state"]

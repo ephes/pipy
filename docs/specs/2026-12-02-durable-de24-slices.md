@@ -18,7 +18,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- |
 | DE24a | Model-issued calls: the final-argument checkpoint (repair and `beforeTool` run in the `call` phase; recovery from a committed intent never runs them again and runs from the stored intent) and a Harness result keeps no structured output after `afterTool` (U45). | Implemented |
 | DE24b | Nested keyed calls: a running durable tool calls another tool through `ToolContext.nested_tools`; each call is a `pi.tool` task (input `kind: "nested"`) owned by the caller, admitted under its key in the caller's `pi.tool.nested-call` document family, run by the caller's phase host, and its result stored in that document. Key reuse with another tool or other arguments is refused before any effect; an unsafe nested call interrupted after its intent settles a stored `interrupted` error that the caller receives, without running again. | Implemented |
-| DE24c | Nested restart counting and abandonment (U06): a replay-unsafe caller's nested calls are flagged `abandonOnRestart`; a crash counts the caller and its nested calls; a replay-safe caller reattaches by key. | Open |
+| DE24c | Nested restart counting and abandonment (U06): a caller that ends without running again abandons its live nested calls (an unsafe caller's with `abortReason: "restart"`); a settling caller ends the calls a rerun did not make again; a crash counts the caller and its nested calls; a replay-safe caller reattaches by key. | Implemented |
 | DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), nested usage recorded once. | Open |
 | DE24e | pi-schema validation, coercion and error wording (U49) for tool arguments, and the extension/MCP tool adapters for the durable tool task. | Open |
 
@@ -208,3 +208,58 @@ A fresh Opus reviewer re-read the delta: CLEAN. Its suggestion to drop the
 hint that a nested hold can be resolved was taken; two others remain open:
 a case for the pre-effect index check, and treating a malformed `blocked`
 row (one `blocked_record` does not recognise) as held too.
+
+## DE24c acceptance
+
+`tests/durable/test_tool_nested_restart.py` (SQLite, real processes killed
+with SIGKILL; a restart needs a reopened store, so Memory has no case) and
+the updated DE24b case in `tests/durable/test_tool_nested.py`:
+
+- **Abandoned calls of an unsafe caller.** Killed right after the nested
+  call's admission (`call` phase) or in its effect; the nested tool is
+  replay-safe, so only the abandonment keeps it from running again. On
+  reopen the caller does not rerun, the nested call ends
+  `abortReason: "restart"` with `{"status": "aborted"}` or
+  `{"status": "aborted", "reason": "interrupted"}`, the effect count does
+  not change, the model sees the caller's `interrupted` error and the run
+  completes.
+- **A rerun that does not make a call again.** A replay-safe caller's first
+  attempt calls key `slow` and is killed in its effect; the rerun makes no
+  call and settles, ending that call (aborted, no `abortReason`); one
+  effect.
+- **Restart counting (U06).** Restart limit 2, replay-safe caller and
+  nested call, killed twice in the nested effect. Both tasks carry
+  `restarts: 1` after the second cut; on reopen the caller is at the limit,
+  ends its nested call and stores its `restart_limit` result, which the
+  model sees; two effects.
+- **Nested caller** (`test_an_unsafe_nested_caller_abandons_its_own_nested_call`,
+  replacing the DE24b held case): caller (safe) → inner (unsafe) → keyed,
+  cut in keyed's intent. inner abandons keyed and ends `interrupted`
+  instead of being held; the run completes; no effect.
+
+All four fail without the change (the caller is held, the generation never
+completes, or the left call stays pending).
+
+### How it runs
+
+`tool_nested.end_nested` runs in the caller's own commit: in the `execute`
+recovery commit before an `interrupted` or `restart_limit` ending (with
+`restart=True`), and in the `settle` commit (with `restart=False`). It
+builds each live nested call's terminal state with `settle_aborted_tool`
+(deepest first) before writing any, and refuses to end anything when the
+caller owns other work (then the caller is held as before).
+`tool_graph.nested_call` accepts a nested call only while its caller is
+`running`, so the main drain no longer runs a nested call before its
+caller after a restart. `DurableNestedCalls.join` waits for calls a tool
+thread still has under way before the caller stores its result. A failed
+model-issued tool result may now own ended nested calls
+(`tool_graph._child_result_id`).
+
+## Not adapted in DE24c
+
+- No `abandonOnRestart` flag on nested tasks; no stored result (and no
+  `aborted`/`abandoned` code) for an ended call without a receipt.
+- A caller aborted while a nested call runs, the per-call `signal`, and the
+  read-only recovery and adjudication paths (`tool_recovery.committed`,
+  `adjudication_policy`), which still refuse a tool that owns ended nested
+  calls (DE25).
