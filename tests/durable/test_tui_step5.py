@@ -107,8 +107,7 @@ def private(root):
 
 def finish(child: TuiChild) -> list[str]:
     child.type("\x04")
-    assert child.process.wait(timeout=60) == 0
-    child._drainer.join(timeout=10)
+    assert child.exited() == 0
     return screen_rows(child)
 
 

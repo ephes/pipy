@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import hashlib
 import importlib.util
+import json
 import os
 import sys
 from pathlib import Path
@@ -40,6 +42,24 @@ def actual(oracle, tmp_path_factory):
 @pytest.fixture(scope="module")
 def reference(oracle):
     return oracle.fixture()
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value).encode()).hexdigest()
+
+
+@pytest.fixture(scope="module")
+def unmutated(oracle, reference, actual):
+    """The pure unmutated comparison once per module, with input digests.
+
+    A test that relies on it first shows that the shared inputs still have
+    these digests, so the comparison would again return 0. The comparison
+    itself leaves both inputs unchanged.
+    """
+    before = digest(reference), digest(actual)
+    assert oracle.comparison(reference, actual) == 0
+    assert (digest(reference), digest(actual)) == before
+    return before
 
 
 def test_actual_native_three_backends_match_pinned_session_with_closed_differences(
@@ -74,8 +94,10 @@ def test_actual_native_three_backends_match_pinned_session_with_closed_differenc
         "native-order",
     ],
 )
-def test_valid_semantic_mutations_reach_the_comparison(oracle, reference, actual, name):
-    assert oracle.comparison(reference, actual) == 0
+def test_valid_semantic_mutations_reach_the_comparison(
+    oracle, reference, actual, unmutated, name
+):
+    assert (digest(reference), digest(actual)) == unmutated
     changed = oracle.mutate(actual, name)
     oracle.trace(changed, False)
     if not name.startswith("native-"):

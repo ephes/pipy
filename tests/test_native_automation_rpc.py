@@ -2478,6 +2478,10 @@ def test_prompt_during_active_run_is_queued_observably(client) -> None:
     client.send({"id": "s", "type": "get_state"})
     state = client.wait_for(lambda r: r.get("id") == "s")
     assert state["data"]["pendingMessageCount"] >= 1
+    # End the held run now; otherwise teardown waits out its 5 s block.
+    client.send({"id": "ab", "type": "abort"})
+    client.wait_for(lambda r: r.get("id") == "ab" and r.get("success") is True)
+    client.wait_for(lambda r: r.get("type") == "agent_end")
 
 
 def test_idle_abort_does_not_poison_next_prompt(client) -> None:

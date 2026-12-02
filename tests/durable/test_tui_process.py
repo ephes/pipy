@@ -143,6 +143,7 @@ class TuiChild:
         self.initial_mode = termios.tcgetattr(slave)
         # Kept open to read the terminal mode after the child is gone.
         self.slave = slave
+        self.final_mode: list = []
         events_r, events_w = os.pipe()
         commands_r, self.commands = os.pipe()
         state = root / "state"
@@ -237,6 +238,22 @@ class TuiChild:
         snapshot = parse_ansi_screen(text, columns=COLUMNS, rows=ROWS)
         return "\n".join(snapshot.viewport)
 
+    def exited(self, timeout: float = 60) -> int:
+        """Wait for the child's own exit, then for every byte it wrote.
+
+        The terminal mode is read from our slave copy once the child is gone
+        (``final_mode``). Closing that last slave copy then ends the drainer's
+        read (EOF or EIO) as soon as the PTY buffer is empty, so the captured
+        output is complete when this returns.
+        """
+        code = self.process.wait(timeout=timeout)
+        self.final_mode = termios.tcgetattr(self.slave)
+        os.close(self.slave)
+        self.slave = -1
+        self._drainer.join(timeout=10)
+        assert not self._drainer.is_alive(), "PTY output did not end"
+        return code
+
     def close(self) -> None:
         if self.process.poll() is None:
             os.kill(self.process.pid, signal.SIGKILL)
@@ -244,6 +261,8 @@ class TuiChild:
         # Our slave copy keeps the PTY open: close it first so the drainer's
         # read ends (EIO) before the master closes under it.
         for fd in (self.commands, self.events, self.slave):
+            if fd < 0:
+                continue
             try:
                 os.close(fd)
             except OSError:
@@ -381,11 +400,10 @@ def test_kill_during_a_tool_call_reopen_shows_one_result_and_a_usable_prompt(
         child.type("prompt B\r")
         child.ready_after(b"answer-for B", after=refused)
         child.type("\x04")
-        assert child.process.wait(timeout=60) == 0
-        child._drainer.join(timeout=10)
+        assert child.exited() == 0
         tail = child.captured()
         assert tail.rfind(RELEASED) > tail.rfind(READY)
-        assert restored(termios.tcgetattr(child.slave)) == restored(child.initial_mode)
+        assert restored(child.final_mode) == restored(child.initial_mode)
         assert_screen(screen_rows(child), with_b=True)
     finally:
         child.close()
@@ -410,8 +428,7 @@ def test_kill_during_a_tool_call_reopen_shows_one_result_and_a_usable_prompt(
         assert child.event()["event"] == "launch"
         child.ready_after(b"answer-for B")
         child.type("\x04")
-        assert child.process.wait(timeout=60) == 0
-        child._drainer.join(timeout=10)
+        assert child.exited() == 0
         assert_screen(screen_rows(child), with_b=True)
     finally:
         child.close()
@@ -505,8 +522,7 @@ def test_a_migrated_store_answers_on_its_imported_history(tmp_path, monkeypatch)
         child.type("prompt X\r")
         child.ready_after(b"answer-for X", after=ready)
         child.type("\x04")
-        assert child.process.wait(timeout=60) == 0
-        child._drainer.join(timeout=10)
+        assert child.exited() == 0
         lines = screen_rows(child)
     finally:
         child.close()
@@ -589,8 +605,7 @@ def test_a_failed_transcript_paint_stops_input_and_draws_nothing_twice(
         child.type("prompt Z\r")
         child.ready_after(b"disconnect and reopen", after=stopped)
         child.type("\x04")
-        assert child.process.wait(timeout=60) == 0
-        child._drainer.join(timeout=10)
+        assert child.exited() == 0
         lines = screen_rows(child)
     finally:
         child.close()
@@ -640,8 +655,7 @@ def test_a_store_the_view_refuses_takes_no_input(tmp_path):
         child.type("prompt W\r")
         child.ready_after(b"takes no input here", after=ready)
         child.type("\x04")
-        assert child.process.wait(timeout=60) == 0
-        child._drainer.join(timeout=10)
+        assert child.exited() == 0
         lines = screen_rows(child)
     finally:
         child.close()

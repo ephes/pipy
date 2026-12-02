@@ -69,7 +69,7 @@
     "tests/durable/test_records.py": "0bd8d39c1f97cf7287ea8a2b648d402efaf1e746fd8066d2d6292f4f8f2c7735",
     "tests/durable/test_session_callback_authority.py": "191f1e3795fb0422800b8d85b2aa6eeb83b48b2101964c1a1ab648ab874d9574",
     "tests/durable/test_session_checkpoints.py": "12b2b56802cae9f42d0878c39261cc20ade8ca342813a72296742e7933b4dd3d",
-    "tests/durable/test_session_checkpoints_comparison.py": "8f04cf572d8145c17d617f8d83dfaf8ee5ae8b2ef6f0f8714e7cc3705621a0a6",
+    "tests/durable/test_session_checkpoints_comparison.py": "eccf5f5fc2bf255758759aa5646f35145b6e07e3403e12cd4f0f8497ff676fb4",
     "tests/durable/test_session_commit.py": "6cfce23f5e687860eb2b490e0c5534e52d0b4fbbe9b0ce6f555bcd63bf6b3d32",
     "tests/durable/test_session_commit_comparison.py": "fa1181091a2f4001820fa6d08c5c3f96b75e9f62fa0fe4c3975fece7a806e72f",
     "tests/durable/test_session_deltas.py": "a2211e3574390724119b5739809b657d461e41f6a16f9af0a12d570ac3e0e559",
