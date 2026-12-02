@@ -27,11 +27,14 @@ from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
 from .generation import message_entry
+from .generation_agent import AgentSource
 from .generation_tasks import TOOL_NAME, TOOL_VERSION, _initial, abort_tool
 from .generation_transport import owned_call
+from .hooks import HookRunner, UnadaptedHook, phase_hooks
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .tasks import Task, define_task
+from .tool_hooks import after_tool, decide_arguments, model_arguments
 from .tool_output_values import ending_error, project_tool_output
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
@@ -319,6 +322,11 @@ class _Tool:
     registrations: Mapping[str, _Registration]
     workspace: Path
     catalog: RecoveryCatalog | None = None
+    # DE22b: the conversation's agent selects the tool hooks.
+    agent: AgentSource | None = None
+
+    async def _hooks(self, runtime: TaskRuntime, context: TaskContext) -> HookRunner:
+        return await phase_hooks(self.agent, runtime, context, TOOL_NAME)
 
     def support(self) -> ExecutionSupport:
         return ExecutionSupport(
@@ -349,8 +357,9 @@ class _Tool:
 
         await runtime.commit(read)
         model = captured[0]
+        hooks = await self._hooks(runtime, context)
         if runtime.cut_off_too_often(record):
-            await self.end_cut_off(record, runtime, previous, model.call)
+            await self.end_cut_off(record, runtime, previous, model.call, hooks)
             return
         registration = self.registrations.get(model.call.tool_name)
         if (
@@ -386,15 +395,21 @@ class _Tool:
         key = await runtime.memo("pi.tool.call-key", "pipy-tool-" + uuid4().hex)
         if type(key) is not str:
             refuse()
-        if type(prepared) is ToolExecutionOutcome:
-            await self.receive(runtime, previous, None, record["input"], key, prepared)
+        decided = await decide_arguments(hooks, executor, model.call, prepared)
+        if context.signal.cancelled:
+            return
+        if type(decided) is tuple:
+            outcome, code, seen = decided
+            await self._reject(
+                runtime, previous, record, key, hooks, model.call, outcome, code, seen
+            )
             return
         final = intent(
             {
                 "call": record["input"],
                 "key": key,
                 "definition": registration.descriptor.thaw(),
-                "arguments": prepared,
+                "arguments": decided,
                 "workspace": str(self.workspace),
             }
         )
@@ -411,7 +426,39 @@ class _Tool:
         await runtime.commit(admit)
         # This fresh acknowledged continuation may execute unsafe exactly once.
         await self.run(
-            record, runtime, context, execute, model.call, registration, fresh=True
+            record,
+            runtime,
+            context,
+            execute,
+            model.call,
+            registration,
+            fresh=True,
+            hooks=hooks,
+        )
+
+    async def _reject(
+        self,
+        runtime: TaskRuntime,
+        previous: Tree,
+        record: Tree,
+        key: str,
+        hooks: HookRunner,
+        call: Any,
+        outcome: ToolExecutionOutcome,
+        code: str,
+        arguments: object,
+    ) -> None:
+        """Store an error result decided in the call phase, after afterTool."""
+        outcome, output = await after_tool(
+            hooks,
+            call,
+            arguments,
+            outcome,
+            code,
+            lambda value: native_tool_output(value, datetime.now(timezone.utc)),
+        )
+        await self.receive(
+            runtime, previous, None, record["input"], key, outcome, output=output
         )
 
     async def execute(
@@ -421,8 +468,13 @@ class _Tool:
 
         previous = checkpoint(record["state"]["checkpoint"])
         replay = []
+        # An interrupted call's result, built after the hooks and stored in
+        # a second commit, so they run before the commit that consumes them.
+        ending: list[Any] = []
         # Checked when the phase starts, before any replay decision (R15-2b).
         limited = runtime.cut_off_too_often(record)
+        salvage = runtime.restart_ending(record) != "end"
+        hooks = await self._hooks(runtime, context)
 
         async def recover(tx: TaskTx, current: Tree) -> Tree | None:
             _same(current, previous)
@@ -491,30 +543,17 @@ class _Tool:
                 }
             if decision.disposition == "interrupted" or cut_off:
                 assert decision.retained is not None
-                retained = cast(Tree, decision.retained.thaw())
-                result = ToolExecutor({}).error_result(model.call, retained["output"])
-                outcome = ToolExecutionOutcome(
-                    replace(result, details=detail_value(retained["details"])),
-                    execution_seconds=None,
+                result = (
+                    model.call,
+                    cast(Tree, decision.retained.thaw()),
+                    decision.restarts,
+                    cut_off,
                 )
-                output = native_tool_output(
-                    outcome,
-                    datetime.now(timezone.utc),
-                    diagnostics=retained["diagnostics"],
-                    interrupted={
-                        "reason": "restart_limit" if cut_off else "interrupted",
-                        "attempts": retained["attempts"],
-                        "restarts": decision.restarts,
-                    },
-                )
-                saved = {
-                    "version": 2,
-                    "intent": final,
-                    "call": current["input"],
-                    "key": final["key"],
-                    "nativeToolOutput": output,
-                }
-                receipt(saved)
+                if salvage and hooks.has("afterTool"):
+                    # Built after the hooks, in a second commit.
+                    ending.append(result)
+                    return None
+                saved = _interrupted_receipt(previous, current["input"], *result)
                 saved_doc.update(saved)
             # A valid existing receipt is the first winner. No payload rewrite.
             return {
@@ -523,8 +562,34 @@ class _Tool:
             }
 
         await runtime.commit(recover)
-        if replay:
-            call = replay[0]
+        await self._recovered(
+            runtime, context, record, previous, ending, replay, salvage, hooks
+        )
+
+    async def _recovered(
+        self,
+        runtime: TaskRuntime,
+        context: TaskContext,
+        record: Tree,
+        previous: Tree,
+        ending: list[Any],
+        replay: list[Any],
+        salvage: bool,
+        hooks: HookRunner,
+    ) -> None:
+        """Store an interrupted result, or run the call again, after recovery."""
+        for call, retained, restarts, cut_off in ending:
+            await self._interrupted(
+                runtime,
+                previous,
+                record,
+                call,
+                retained,
+                restarts,
+                cut_off,
+                hooks if salvage else None,
+            )
+        for call in replay:
             await self.run(
                 record,
                 runtime,
@@ -532,7 +597,42 @@ class _Tool:
                 previous,
                 call,
                 self.registrations[call.tool_name],
+                hooks=hooks,
             )
+
+    async def _interrupted(
+        self,
+        runtime: TaskRuntime,
+        previous: Tree,
+        record: Tree,
+        call: Any,
+        retained: Tree,
+        restarts: int | None,
+        cut_off: bool,
+        hooks: HookRunner | None,
+    ) -> None:
+        """Store an interrupted call's error result after afterTool.
+
+        Past the restart limit (``hooks`` is ``None``) the hooks may be what
+        cuts the task off, so they do not run (Pi ``salvageable``).
+        """
+        final = previous["intent"]
+        saved = await _interrupted_receipt_after(
+            previous, record["input"], call, retained, restarts, cut_off, hooks
+        )
+
+        async def store(tx: TaskTx, current: Tree) -> Tree:
+            _same(current, previous)
+            document = await tx.doc(RECEIPT_DOC)
+            if document.snapshot().thaw():
+                refuse()  # A committed receipt is the first winner.
+            document.update(saved)
+            return {
+                "status": "running",
+                "checkpoint": {"phase": "settle", "version": 1, "key": final["key"]},
+            }
+
+        await runtime.commit(store)
 
     async def run(
         self,
@@ -544,6 +644,7 @@ class _Tool:
         registration: _Registration,
         *,
         fresh: bool = False,
+        hooks: HookRunner | None = None,
     ) -> None:
         final = previous["intent"]
         admitted: list[OwnedJson] = []
@@ -592,30 +693,47 @@ class _Tool:
             )
             if context.signal.cancelled:
                 return
+            reported = cast(Tree, retained.thaw())["diagnostics"]
             try:
                 match_result(outcome.result, call)
                 output = native_tool_output(
-                    outcome,
-                    datetime.now(timezone.utc),
-                    diagnostics=cast(Tree, retained.thaw())["diagnostics"],
+                    outcome, datetime.now(timezone.utc), diagnostics=reported
                 )
             except (ValueError, TypeError, KeyError, IndexError):
                 raise _ToolDomainFailure(
                     "invalid_result", retained, outcome.execution_seconds
                 ) from None
+            outcome, output = await after_tool(
+                hooks,
+                call,
+                final["arguments"],
+                outcome,
+                None,
+                lambda value: native_tool_output(
+                    value, datetime.now(timezone.utc), diagnostics=reported
+                ),
+            )
         except _ToolDomainFailure as error:
             retained = error.retained
+            category = error.category
             tree = cast(Tree, retained.thaw())
             result = executor.error_result(call, tree["output"])
             outcome = ToolExecutionOutcome(
                 replace(result, details=detail_value(tree["details"])),
                 execution_seconds=error.seconds,
             )
-            output = native_tool_output(
+            outcome, output = await after_tool(
+                hooks,
+                call,
+                final["arguments"],
                 outcome,
-                datetime.now(timezone.utc),
-                diagnostics=tree["diagnostics"],
-                failure=error.category,
+                None,
+                lambda value: native_tool_output(
+                    value,
+                    datetime.now(timezone.utc),
+                    diagnostics=tree["diagnostics"],
+                    failure=category,
+                ),
             )
         except ProgressEnded:
             if context.signal.cancelled:
@@ -708,7 +826,12 @@ class _Tool:
         await runtime.commit(settled)
 
     async def end_cut_off(
-        self, record: Tree, runtime: TaskRuntime, previous: Tree, call: Any
+        self,
+        record: Tree,
+        runtime: TaskRuntime,
+        previous: Tree,
+        call: Any,
+        hooks: HookRunner,
     ) -> None:
         """End a call phase cut off at the restart limit with an error result.
 
@@ -722,15 +845,25 @@ class _Tool:
             refuse()
         result = ToolExecutor({}).error_result(call, "")
         outcome = ToolExecutionOutcome(result, execution_seconds=None)
-        output = native_tool_output(
+        restarts = counter(record["restarts"])
+        # Past the limit the hooks may be what cuts the task off (Pi).
+        salvage = runtime.restart_ending(record) == "salvage"
+        outcome, output = await after_tool(
+            hooks if salvage else None,
+            call,
+            model_arguments(call),
             outcome,
-            datetime.now(timezone.utc),
-            diagnostics=[],
-            interrupted={
-                "reason": "restart_limit",
-                "attempts": None,
-                "restarts": counter(record["restarts"]),
-            },
+            "restart_limit",
+            lambda value: native_tool_output(
+                value,
+                datetime.now(timezone.utc),
+                diagnostics=[],
+                interrupted={
+                    "reason": "restart_limit",
+                    "attempts": None,
+                    "restarts": restarts,
+                },
+            ),
         )
         await self.receive(
             runtime, previous, None, record["input"], key, outcome, output=output
@@ -756,10 +889,82 @@ class _Tool:
         await runtime.commit(blocked_state)
 
 
+def _interrupted_outcome(
+    call: Any, retained: Tree, restarts: int | None, cut_off: bool
+) -> tuple[ToolExecutionOutcome, str, Any]:
+    """An interrupted call's error result, its code and its output builder."""
+    result = ToolExecutor({}).error_result(call, retained["output"])
+    outcome = ToolExecutionOutcome(
+        replace(result, details=detail_value(retained["details"])),
+        execution_seconds=None,
+    )
+    reason = "restart_limit" if cut_off else "interrupted"
+
+    def build(value: ToolExecutionOutcome) -> Tree:
+        return native_tool_output(
+            value,
+            datetime.now(timezone.utc),
+            diagnostics=retained["diagnostics"],
+            interrupted={
+                "reason": reason,
+                "attempts": retained["attempts"],
+                "restarts": restarts,
+            },
+        )
+
+    return outcome, reason, build
+
+
+def _saved(previous: Tree, call_input: Tree, output: Tree) -> Tree:
+    final = previous["intent"]
+    saved = {
+        "version": 2,
+        "intent": final,
+        "call": call_input,
+        "key": final["key"],
+        "nativeToolOutput": output,
+    }
+    receipt(saved)
+    return saved
+
+
+def _interrupted_receipt(
+    previous: Tree,
+    call_input: Tree,
+    call: Any,
+    retained: Tree,
+    restarts: int | None,
+    cut_off: bool,
+) -> Tree:
+    """The interrupted receipt without hooks, stored in the recovery commit."""
+    outcome, _, build = _interrupted_outcome(call, retained, restarts, cut_off)
+    return _saved(previous, call_input, build(outcome))
+
+
+async def _interrupted_receipt_after(
+    previous: Tree,
+    call_input: Tree,
+    call: Any,
+    retained: Tree,
+    restarts: int | None,
+    cut_off: bool,
+    hooks: HookRunner | None,
+) -> Tree:
+    """The interrupted receipt after the ``afterTool`` hooks."""
+    outcome, reason, build = _interrupted_outcome(call, retained, restarts, cut_off)
+    _, output = await after_tool(
+        hooks, call, previous["intent"]["arguments"], outcome, reason, build
+    )
+    return _saved(previous, call_input, output)
+
+
 def _safe(handler: Any) -> Any:
     async def invoke(record: Tree, runtime: TaskRuntime, context: TaskContext) -> None:
         try:
             await handler(record, runtime, context)
+        except UnadaptedHook:
+            # Names only host extensions and hooks: safe to persist.
+            raise
         except Exception:  # noqa: BLE001 - faults are persisted and must be payload-free
             refuse()
 
@@ -819,7 +1024,10 @@ async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
 
 
 def _capture_tool(
-    registrations: Mapping[str, ToolRegistration], *, workspace_root: Path
+    registrations: Mapping[str, ToolRegistration],
+    *,
+    workspace_root: Path,
+    agent: AgentSource | None = None,
 ) -> _Tool:
     """Fixed current model-callable registry; live reload belongs to DE21/23."""
     if (
@@ -832,7 +1040,7 @@ def _capture_tool(
         owned = MappingProxyType(
             {name: _capture(name, raw) for name, raw in registrations.items()}
         )
-        return _Tool(owned, workspace_root)
+        return _Tool(owned, workspace_root, agent=agent)
     except (TypeError, ValueError):
         refuse()
 
@@ -853,7 +1061,16 @@ def _tool_definition(driver: _Tool) -> Task[Any, Any, Any]:
 
 
 def define_tool_task(
-    registrations: Mapping[str, ToolRegistration], *, workspace_root: Path
+    registrations: Mapping[str, ToolRegistration],
+    *,
+    workspace_root: Path,
+    agent: AgentSource | None = None,
 ) -> Task[Any, Any, Any]:
-    """Fixed current model-callable registry without a product catalog binding."""
-    return _tool_definition(_capture_tool(registrations, workspace_root=workspace_root))
+    """Fixed current model-callable registry without a product catalog binding.
+
+    With ``agent`` (the generation's agent source) the conversation's agent
+    selects ``beforeTool``/``afterTool`` hooks (DE22b).
+    """
+    return _tool_definition(
+        _capture_tool(registrations, workspace_root=workspace_root, agent=agent)
+    )

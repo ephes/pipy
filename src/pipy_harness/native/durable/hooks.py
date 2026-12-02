@@ -67,7 +67,9 @@ PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
 )
 # The hooks native runs durably. Any other selected hook refuses the phase.
 # A name joins this table in the slice that wires it into its task.
-ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType({})
+ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {"pi.tool": frozenset({"beforeTool", "afterTool"})}
+)
 
 Report = Callable[[BaseException, str | None], None]
 
@@ -119,6 +121,25 @@ def select_hooks(agent: Agent[Any], task_name: str) -> tuple[SelectedHooks, ...]
                 )
         selected.append(SelectedHooks(extension, MappingProxyType(owned)))
     return tuple(selected)
+
+
+@dataclass(frozen=True, slots=True)
+class ToolHookCall:
+    """A model call as tool hooks see it (Pi ``ToolHookCall``).
+
+    ``id`` is the provider's call ID and ``arguments`` the arguments the
+    call runs with (for ``invalid_arguments``, what the model sent: the
+    parsed JSON value, or the raw text when it is not JSON). ``code`` tells
+    ``afterTool`` the results the Harness wrote itself apart (native: Pi
+    carries the code in the result): ``invalid_arguments``, ``blocked``,
+    ``interrupted`` or ``restart_limit``; ``None`` for a result the tool
+    returned, its failures included.
+    """
+
+    id: str
+    name: str
+    arguments: object
+    code: str | None = None
 
 
 class HookApi:
@@ -179,6 +200,10 @@ class HookRunner:
 
     def __bool__(self) -> bool:
         return bool(self._selected)
+
+    @property
+    def cancelled(self) -> bool:
+        return self._context.signal.cancelled
 
     def has(self, name: str) -> bool:
         return any(name in hooks.handlers for hooks in self._selected)

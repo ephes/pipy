@@ -43,18 +43,53 @@ or skipped silently, in a fresh run or in recovery.
 | Task | Adapted | Refused (not adapted yet) |
 | --- | --- | --- |
 | `pi.generation` | none yet | `beforeRequest`, `beforeProviderRequest`, `afterResponse`, `onYield`, `afterTools`, `afterRun` |
-| `pi.tool` | none yet | `beforeTool`, `afterTool` |
+| `pi.tool` | `beforeTool`, `afterTool` | none |
 | `pi.compaction` | none | `beforeCompact` |
 
-DE22a delivers the composition kernel and the refusal. A generation with
-an agent source checks the `pi.generation` and `pi.tool` hooks in prepare,
-so the run faults before any provider request, and before it creates a tool
-task that would skip them. The built-in tasks run hooks from DE22b
-(`pi.tool`) and DE22c (`pi.generation`); each hook joins the adapted column
-in the slice that wires it.
+A generation with an agent source checks the `pi.generation` and `pi.tool`
+hooks in prepare, so the run faults before any provider request; a tool
+task checks its hooks again at the start of each phase, so a registry
+change before recovery cannot slip one in. `pi.generation` hooks follow in
+DE22c.
+
+A host passes the same `AgentSource` to `define_generation` and
+`define_tool_task`. A tool task built without one runs no hooks.
 
 An extension task's hooks are its own contract: any name is accepted and the
 task invokes them itself.
+
+## Tool hooks (DE22b)
+
+`beforeTool(call, api, context)` runs after the arguments are validated and
+before the intent is committed. It may return `None`, `{"block": reason}`
+or `{"arguments": {...}}`. The first block wins and later handlers do not
+run; otherwise each replacement is what the next handler sees. A handler
+that raises or returns anything else blocks with its error text. The
+remaining arguments are validated again; refused ones settle
+`invalid_arguments` without running the tool. A blocked call settles the
+error result `Tool call blocked: <reason>` with details `{"code": "blocked"}`.
+
+`afterTool(call, result, api, context)` runs on every result the tool task
+writes, before the commit that stores its receipt: the result of an executed
+call (failures included) and the error results for `invalid_arguments`,
+`blocked`, `interrupted` and `restart_limit`. `call` is a `ToolHookCall` with
+`id`, `name`, `arguments` and `code`, which names the Harness's result
+(`None` for one the tool returned). A handler returns `None`, a
+`ProductContent` or an `AgentToolResultTransform`, applied as the ordinary
+loop's `transform_tool_result` applies a policy's. A transform the stored
+output cannot hold (an interrupted or failed ending keeps an error result)
+is reported and the previous result is kept. The stored receipt, the result
+entry and the next request carry the transformed result.
+
+At the restart limit the hooks run on the `restart_limit` result; once the
+task was cut off more often than that they do not run, since they may be
+what cuts it off (Pi `salvageable`).
+
+Native deviations: Pi writes the `tool_unavailable` result in the tool task;
+native writes it in the generation's round admission, so `afterTool` does not
+see it. An aborted tool task stores no new result (only one already stored
+is appended), so no `afterTool` runs at an abort. Pi carries the result's
+code in its diagnostics; native passes it as `call.code`.
 
 ## HookApi
 
@@ -80,6 +115,12 @@ runs every hook again when it resumes.
   an answer from a remote service) go into `memo(name, candidate)`. The memo
   is committed before the hook returns, so a rerun reads the first writer's
   value. Two contenders in one run also get one value.
+- **Tool results.** `afterTool` runs before the receipt commit (for an
+  interrupted call recovery stores the result in a second commit when an
+  `afterTool` hook is selected, else in the recovery commit as before). After a crash
+  in that window a replay-safe tool runs again under its stable call key and
+  the hooks see its new result; any other tool ends `interrupted` without
+  running again, and the hooks see that result (`call.code` `interrupted`).
 - **Effects outside the Session** (a notification, a write to another
   system) happen again on replay. Guard them with a memo key the remote side
   deduplicates, or move them into a task with its own replay policy. Native

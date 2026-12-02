@@ -1,0 +1,173 @@
+"""Tool task hooks (DE22b, Pi 1.5.0 ``tool.ts`` ``beforeTool``/``afterTool``).
+
+``beforeTool`` runs after the arguments are validated and before the intent
+is committed: the first ``{"block": reason}`` wins, otherwise
+``{"arguments": {...}}`` replaces the arguments, which are validated again.
+A handler that raises (or returns anything else) blocks the call with its
+error message, unless the invocation is cancelled.
+
+``afterTool`` runs on every result the tool task writes, before the commit
+that stores it: an executed call's result (its failures included) and the
+error results the Harness writes itself (``invalid_arguments``,
+``blocked``, ``interrupted``, ``restart_limit``). Each handler may return
+``None`` (keep), a ``ProductContent`` or an ``AgentToolResultTransform``;
+the ordinary loop's ``transform_tool_result`` applies it. A transform the
+stored output cannot hold (an interrupted or failed ending keeps an error
+result) is reported like a throw and the previous result is kept.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Callable
+from dataclasses import replace
+from typing import Any, cast
+
+from pipy_harness.native.agent.loop_policy import AgentToolPolicy
+from pipy_harness.native.agent.messages import AgentToolCall, AgentToolResultMessage
+from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
+from pipy_harness.native.agent.turn import transform_tool_result
+
+from .codec import OwnedJson
+from .generation_transport import owned_call
+from .hooks import HookRunner, ToolHookCall
+
+Tree = dict[str, Any]
+
+
+def model_arguments(call: AgentToolCall) -> object:
+    """What the model sent: the parsed JSON value, else the raw text."""
+    try:
+        return json.loads(call.arguments_json.value)
+    except (ValueError, TypeError):
+        return call.arguments_json.value
+
+
+def _decision(value: object) -> tuple[str | None, Tree | None]:
+    """A ``beforeTool`` result: its block reason or replaced arguments."""
+    if value is None:
+        return None, None
+    if type(value) is not dict or not set(value) <= {"block", "arguments"}:
+        raise TypeError("beforeTool returns None, block or arguments")
+    block, arguments = value.get("block"), value.get("arguments")
+    if block is not None:
+        if type(block) is not str:
+            raise TypeError("beforeTool block is a string")
+        return block, None
+    if arguments is not None and type(arguments) is not dict:
+        raise TypeError("beforeTool arguments are an object")
+    if arguments is None:
+        return None, None
+    return None, cast(Tree, OwnedJson(arguments).thaw())
+
+
+async def before_tool(
+    hooks: HookRunner, call: AgentToolCall, arguments: Tree
+) -> tuple[str | None, Tree]:
+    """The block reason (first wins) and the arguments the hooks leave."""
+
+    block: str | None = None
+    current = arguments
+
+    async def decide(handler: Callable[..., Any]) -> None:
+        nonlocal block, current
+        if block is not None:
+            return
+        try:
+            seen = ToolHookCall(
+                call.provider_correlation_id,
+                call.tool_name,
+                OwnedJson(current).thaw(),
+            )
+            reason, replaced = _decision(await hooks.call(handler, seen))
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001 - a throw blocks (Pi)
+            if hooks.cancelled:
+                raise
+            reason, replaced = str(error), None
+        if reason is not None:
+            block = reason
+        elif replaced is not None:
+            current = replaced
+
+    await hooks.each("beforeTool", decide)
+    return block, current
+
+
+async def decide_arguments(
+    hooks: HookRunner,
+    executor: ToolExecutor,
+    call: AgentToolCall,
+    prepared: Tree | ToolExecutionOutcome,
+) -> Tree | tuple[ToolExecutionOutcome, str, object]:
+    """The arguments the call runs with, or the error result to store with
+    its code and the arguments ``afterTool`` sees (Pi ``call`` phase)."""
+
+    if type(prepared) is ToolExecutionOutcome:
+        return prepared, "invalid_arguments", model_arguments(call)
+    assert type(prepared) is dict
+    if not hooks.has("beforeTool"):
+        return prepared
+    block, replaced = await before_tool(hooks, call, prepared)
+    if block is not None:
+        result = executor.error_result(call, f"Tool call blocked: {block}")
+        blocked = ToolExecutionOutcome(replace(result, details={"code": "blocked"}))
+        return blocked, "blocked", replaced
+    checked = await owned_call(lambda: executor.checked_arguments(call, replaced))
+    if type(checked) is ToolExecutionOutcome:
+        return checked, "invalid_arguments", replaced
+    assert type(checked) is dict
+    return checked
+
+
+class _Returned:
+    """An ``AgentToolPolicy`` whose transform is a hook's returned value."""
+
+    def __init__(self, value: object) -> None:
+        self._value = value
+
+    def transform_result(
+        self,
+        call: AgentToolCall,
+        result: AgentToolResultMessage,
+        arguments: dict[str, Any],
+        parent_call_id: str | None,
+    ) -> Any:
+        return self._value
+
+
+async def after_tool(
+    hooks: HookRunner | None,
+    call: AgentToolCall,
+    arguments: object,
+    outcome: ToolExecutionOutcome,
+    code: str | None,
+    build: Callable[[ToolExecutionOutcome], Tree],
+) -> tuple[ToolExecutionOutcome, Tree]:
+    """The outcome and its stored output after the ``afterTool`` hooks.
+
+    ``build`` makes the stored output of an outcome and raises when it
+    cannot hold it; ``hooks`` is ``None`` where the hooks must not run
+    (past the restart limit).
+    """
+
+    current: tuple[ToolExecutionOutcome, Tree] = (outcome, build(outcome))
+    if hooks is None or not hooks.has("afterTool"):
+        return current
+    seen = ToolHookCall(call.provider_correlation_id, call.tool_name, arguments, code)
+
+    async def apply(handler: Callable[..., Any]) -> None:
+        nonlocal current
+        value = await hooks.call(handler, seen, current[0].result)
+        if value is None:
+            return
+        policy = cast(AgentToolPolicy, _Returned(value))
+        result = transform_tool_result(policy, call, current[0].result, {}, None)
+        candidate = replace(current[0], result=result)
+        # Built before it is kept: an output the ending cannot hold raises.
+        current = (candidate, build(candidate))
+
+    await hooks.each("afterTool", apply)
+    return current

@@ -25,6 +25,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   fault with its name; a generation checks in prepare, before any provider
   request. [Hooks and replay](docs/durable-hooks.md)
 
+- Durable tool tasks run `beforeTool` and `afterTool` hooks (DE22b) when
+  built with the generation's agent source. The first block wins and a
+  throwing `beforeTool` blocks; replaced arguments are validated again.
+  `afterTool` sees and may replace every result the task writes, including
+  invalid-argument, blocked, interrupted and restart-limit results, before
+  the receipt is stored; a crash before that commit runs the hooks again.
+
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error
   text), an interrupted request, the restart limit, an abort and a fault. A

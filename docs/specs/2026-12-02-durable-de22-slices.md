@@ -13,7 +13,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE22a | `hooks.py`: composition in extension order (a throw is reported with its extension, cancel propagates), `HookApi` with first-writer memos and raw `entry`/`entries` reads (U48), per-phase agent resolution, refusal of unadapted hooks. | Implemented |
-| DE22b | `pi.tool`: `beforeTool` (first block wins, a throw blocks, arguments replace) and `afterTool` on every result the tool task writes (U45), run before the consuming commit. | Open |
+| DE22b | `tool_hooks.py`, `tool_execution.py`: `beforeTool` (first block wins, a throw blocks, arguments replace) and `afterTool` on every result the tool task writes (U45), run before the receipt commit. | Implemented |
 | DE22c | `pi.generation`: `beforeProviderRequest` on every request attempt (U47); `afterRun` run-end tasks (U43). | Open |
 
 ## DE22a acceptance
@@ -43,3 +43,39 @@ Native keeps one deviation in the reads: `HookApi.memo(name)` returns
 `None` when nothing is stored (Pi returns `undefined`), so a stored JSON
 `null` and an absent memo read alike; with a candidate the result is always
 the stored value.
+
+## DE22b acceptance
+
+`tests/durable/test_tool_hooks.py` runs real generations and tool tasks
+that share one agent source. Over Memory and SQLite: three `afterTool`
+handlers compose on an executed result (the throwing one is reported with
+its extension), and the result entry and the next provider request carry
+the transformed result; the first `beforeTool` block wins, a throwing one
+blocks with its message, the tool never runs and `afterTool` sees code
+`blocked` with the arguments; replaced arguments reach the tool and the
+next handler; replaced arguments the schema refuses settle
+`invalid_arguments` without running the tool, and a malformed decision
+blocks; a tool task without an agent source runs no hook. On SQLite after a
+process kill inside an unsafe tool, recovery writes the `interrupted`
+result through `afterTool`; a transform that clears its error flag is
+reported and dropped.
+
+Crash in a hook before the consuming commit: a child process runs a
+generation whose `afterTool` hook stores a memo, appends a line to an
+outside file and SIGKILLs itself (blocking until the signal lands). No
+result entry exists after the kill. On reopen the hook runs again, gets the
+child's memo and the outside file has two lines: the documented replay,
+not exactly-once. A replay-safe tool runs again under its stable key (two
+calls, one application); an unsafe one ends `interrupted` without running.
+
+Unadapted hooks in recovery: a store killed after the tool intent reopens
+with a registry whose extension adds an unknown `pi.tool` hook; the tool
+task faults with the hook's name, no handler runs and the tool does not run
+again.
+
+All 20 cases fail on the DE22a code (the tool task takes no agent source).
+
+The two DE22 preparation cases in `test_transform_replay.py` stay as
+kernel-level fixtures; the product cases above replace their "Product hooks
+wait for DE22" boundary. Not covered by a test yet: the restart-limit
+salvage rule (hooks at the limit, none beyond it).

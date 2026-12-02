@@ -124,14 +124,14 @@ async def cut_actual_sdk(root, monkeypatch, *, with_prefix=False):
     original_run = tool_execution._Tool.run
 
     async def held_run(
-        self, record, runtime, context, previous, call, registration, *, fresh=False
+        self, record, runtime, context, previous, call, registration, **kwargs
     ):
         if call.tool_name == "first" and not with_prefix:
             entered.set()
             await context.signal.wait()
             return
         return await original_run(
-            self, record, runtime, context, previous, call, registration, fresh=fresh
+            self, record, runtime, context, previous, call, registration, **kwargs
         )
 
     monkeypatch.setattr(tool_execution._Tool, "run", held_run)

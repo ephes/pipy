@@ -1,0 +1,429 @@
+"""DE22b: ``beforeTool`` and ``afterTool`` in the durable tool task.
+
+Real generations and tool tasks over Memory and SQLite with an agent source
+(Pi 1.5.0 ``tool.ts``, ``harness-tool-hooks``, bridge U45): the hooks of the
+selected extensions compose in order, ``afterTool`` runs before the commit
+that stores the result on every result the tool task writes, and a crash in
+a hook before that commit replays the hook with the first writer's memo.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import sqlite3
+import subprocess
+import sys
+from contextlib import closing
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from generation_support import admit, definition, seed
+from test_tool_boundaries import isolated, run_idle
+from test_tool_sqlite import cut_store
+from tool_support import CountedWire, Keyed, counts, database
+
+from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
+from pipy_harness.native.agent.request import snapshot_provider_request
+from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
+from pipy_harness.native.durable.memory import MemoryStorage
+from pipy_harness.native.durable.registry import Extension, Hook, Registry
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.sqlite import _decode, open_sqlite_storage
+from pipy_harness.native.durable.storage import EntryQuery
+from pipy_harness.native.durable.tool_execution import (
+    ToolRegistration,
+    define_tool_task,
+)
+from pipy_harness.native.tools.base import ToolDefinition
+
+
+def hooked(root, *extensions, replay="safe", reports=None):
+    """Generation and tool task sharing one agent source whose registry
+    offers ``keyed`` and installs ``extensions`` after it."""
+
+    database(root)
+    port = Keyed(root, "keyed")
+    declared = ToolDefinition(
+        port.definition.name, port.definition.description, port.definition.input_schema
+    )
+    registry = Registry()
+    registry.install(Extension("coding", tools=(DurableTool(declared),)))
+    for extension in extensions:
+        registry.install(extension)
+    sink = reports if reports is not None else []
+    source = AgentSource(
+        registry, report=lambda error, extension: sink.append((str(error), extension))
+    )
+    tool = define_tool_task(
+        {"keyed": ToolRegistration(port, "fixture.keyed", "1", replay)},
+        workspace_root=root,
+        agent=source,
+    )
+    generation = definition(root, CountedWire(root, ("keyed",)), agent=source)
+    snapshot = snapshot_provider_request(
+        replace(seed(root).request, system_prompt="", available_tools=(declared,))
+    )
+    return generation, tool, snapshot
+
+
+def tool_hooks(name="audit", **handlers):
+    return Extension(name, hooks=(Hook("pi.tool", handlers),))
+
+
+@pytest.fixture(name="session", params=["memory", "sqlite"])
+def session_fixture(tmp_path, monkeypatch, request):
+    isolated(monkeypatch, tmp_path)
+    session = Session(
+        MemoryStorage()
+        if request.param == "memory"
+        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create")
+    )
+    yield session
+    session.close(timeout=10)
+
+
+def run(session, root, *extensions, replay="safe", reports=None):
+    generation, tool, snapshot = hooked(
+        root, *extensions, replay=replay, reports=reports
+    )
+    conversation, _, task = admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    rows = {r.id: r.to_tree() for r in scheduler.inspect()}
+    return conversation, rows[task], rows
+
+
+def results(session, conversation):
+    found = session.commit(
+        lambda tx: tx.scan_entries(EntryQuery({"conversationId": conversation}), 100)
+    ).items
+    return [
+        e.to_tree()
+        for e in sorted(found, key=lambda e: e.id)
+        if e.to_tree()["kind"] == "pi.tool-result"
+    ]
+
+
+def model(entry):
+    from pipy_harness.native.durable.canonical_codec import decode_canonical
+
+    return decode_canonical(entry["model"][0])
+
+
+def provider_bodies(root):
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        return [json.loads(row[0]) for row in db.execute("SELECT body FROM providers")]
+
+
+def sent_results(root):
+    """The tool messages of the last provider request."""
+    return [m for m in provider_bodies(root)[-1]["messages"] if m["role"] == "tool"]
+
+
+def test_after_tool_composes_on_an_executed_result(session, tmp_path):
+    reports, seen = [], []
+
+    def first(call, result, api, context):
+        seen.append((call.name, call.arguments, call.code, result.content.value))
+        return ProductContent("first:" + result.content.value)
+
+    def broken(call, result, api, context):
+        raise ValueError("audit refused")
+
+    async def last(call, result, api, context):
+        return AgentToolResultTransform(
+            ProductContent(result.content.value + ":last"),
+            details={"task": api.task_id},
+        )
+
+    conversation, record, rows = run(
+        session,
+        tmp_path,
+        tool_hooks("a", afterTool=first),
+        tool_hooks("b", afterTool=broken),
+        tool_hooks("c", afterTool=last),
+        reports=reports,
+    )
+    assert record["state"]["outcome"]["status"] == "completed"
+    (entry,) = results(session, conversation)
+    message = model(entry)
+    assert message.content.value == "first:actual fixture output:last"
+    assert message.details == {"task": entry["byTaskId"]}
+    assert seen == [
+        ("keyed", {"x": 1, "prepared": True}, None, "actual fixture output")
+    ]
+    assert reports == [("audit refused", "b")]
+    # The next request sends the stored, transformed result.
+    assert sent_results(tmp_path)[0]["content"] == "first:actual fixture output:last"
+    assert counts(tmp_path)["calls"] == 1
+
+
+@pytest.mark.parametrize("how", ["block", "throw"])
+def test_before_tool_blocks_with_the_first_block(session, tmp_path, how):
+    seen, after = [], []
+
+    def blocks(call, api, context):
+        seen.append(("a", call.arguments))
+        if how == "throw":
+            raise RuntimeError("policy failed")
+        return {"block": "not allowed"}
+
+    def later(call, api, context):
+        seen.append(("b", call.arguments))
+        return {"block": "later"}
+
+    def observe(call, result, api, context):
+        after.append((call.code, call.arguments, result.is_error, result.details))
+
+    conversation, record, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", beforeTool=blocks),
+        tool_hooks("b", beforeTool=later, afterTool=observe),
+    )
+    reason = "policy failed" if how == "throw" else "not allowed"
+    assert record["state"]["outcome"]["status"] == "completed"
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == f"Tool call blocked: {reason}"
+    assert model(entry).is_error is True
+    assert seen == [("a", {"x": 1, "prepared": True})]
+    assert after == [("blocked", {"x": 1, "prepared": True}, True, {"code": "blocked"})]
+    assert counts(tmp_path)["calls"] == 0
+
+
+def test_before_tool_replaces_arguments_in_order(session, tmp_path):
+    seen = []
+
+    def widen(call, api, context):
+        return {"arguments": {**call.arguments, "x": 2}}
+
+    def check(call, api, context):
+        seen.append(call.arguments)
+        return None
+
+    run(
+        session,
+        tmp_path,
+        tool_hooks("a", beforeTool=widen),
+        tool_hooks("b", beforeTool=check),
+    )
+    assert seen == [{"x": 2, "prepared": True}]
+    with closing(sqlite3.connect(tmp_path / "effects.sqlite")) as db:
+        args = [json.loads(r[0]) for r in db.execute("SELECT args FROM calls")]
+    assert args == [{"x": 2, "prepared": True}]
+
+
+@pytest.mark.parametrize("bad", [{"x": "two"}, "not a dict", {"other": 1}])
+def test_invalid_replaced_arguments_settle_invalid_arguments(session, tmp_path, bad):
+    after = []
+
+    def replace_args(call, api, context):
+        if bad == {"other": 1}:
+            return bad  # an unknown decision key is a throw: it blocks
+        return {"arguments": bad}
+
+    def observe(call, result, api, context):
+        after.append((call.code, result.is_error))
+        return ProductContent("seen:" + result.content.value)
+
+    conversation, record, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", beforeTool=replace_args, afterTool=observe),
+    )
+    (entry,) = results(session, conversation)
+    assert counts(tmp_path)["calls"] == 0
+    assert model(entry).is_error is True
+    assert model(entry).content.value.startswith("seen:")
+    if bad == {"x": "two"}:
+        assert after == [("invalid_arguments", True)]
+    else:
+        assert after == [("blocked", True)]
+        assert "Tool call blocked:" in model(entry).content.value
+
+
+def test_interrupted_result_passes_after_tool(tmp_path, monkeypatch):
+    isolated(monkeypatch, tmp_path)
+    cut_store(tmp_path, "effect", "unsafe")
+    reports, seen = [], []
+
+    def clears_error(call, result, api, context):
+        seen.append(("a", call.code, call.arguments))
+        # An interrupted ending keeps an error result: refused and reported.
+        return AgentToolResultTransform(ProductContent("fine"), is_error=False)
+
+    def annotate(call, result, api, context):
+        seen.append(("b", call.code, result.is_error))
+        return ProductContent("audited: " + result.content.value)
+
+    generation, tool, _ = hooked(
+        tmp_path,
+        tool_hooks("a", afterTool=clears_error),
+        tool_hooks("b", afterTool=annotate),
+        replay="unsafe",
+        reports=reports,
+    )
+    session = Session(
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+    )
+    try:
+        before = counts(tmp_path)
+        scheduler = run_idle(session, [generation, tool])
+        conversation = next(
+            r.to_tree()["conversationId"]
+            for r in scheduler.inspect()
+            if r.to_tree()["kind"] == "pi.generation"
+        )
+        entries = results(session, conversation)
+    finally:
+        session.close(timeout=10)
+    assert counts(tmp_path)["calls"] == before["calls"]
+    assert seen == [
+        ("a", "interrupted", {"x": 1, "prepared": True}),
+        ("b", "interrupted", True),
+    ]
+    assert len(reports) == 1 and reports[0][1] == "a"
+    interrupted = next(e for e in entries if e["byTaskId"] is not None)
+    message = model(interrupted)
+    assert message.is_error is True
+    assert message.content.value.startswith("audited: ")
+    output = interrupted["data"]["nativeToolReceipt"]["nativeToolOutput"]
+    assert output["ending"] == "interrupted"
+
+
+CHILD = r"""
+import os, signal, sys, threading
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+root = Path(sys.argv[2])
+from generation_support import admit
+from test_tool_hooks import hooked, tool_hooks
+from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+async def crash(call, result, api, context):
+    winner = await api.memo("decision", "first")
+    with open(root / "hook-effects.txt", "a") as effects:
+        effects.write(f"child {winner}\n")
+    os.kill(os.getpid(), signal.SIGKILL)
+    # Stay inside the hook until the kernel delivers the signal.
+    threading.Event().wait(30)
+    raise AssertionError("SIGKILL was not delivered")
+
+generation, tool, snapshot = hooked(root, tool_hooks(afterTool=crash))
+session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode="create"))
+admit(session, generation, snapshot)
+scheduler = TaskScheduler(session, [generation, tool])
+scheduler.open()
+scheduler.resume()
+threading.Event().wait(30)
+raise AssertionError("the hook did not run")
+"""
+
+
+@pytest.mark.parametrize("replay", ["safe", "unsafe"])
+def test_sigkill_in_after_tool_replays_the_hook_with_its_memo(
+    tmp_path, monkeypatch, replay
+):
+    isolated(monkeypatch, tmp_path)
+    program = CHILD.replace(
+        "hooked(root, tool_hooks(afterTool=crash))",
+        f'hooked(root, tool_hooks(afterTool=crash), replay="{replay}")',
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", program, str(Path(__file__).parent), str(tmp_path)],
+        timeout=60,
+        env={**os.environ},
+        check=False,
+    )
+    assert result.returncode == -signal.SIGKILL
+    effects = tmp_path / "hook-effects.txt"
+    assert effects.read_text() == "child first\n"
+    # The hook ran; the commit that stores its result did not.
+    with closing(sqlite3.connect(tmp_path / "session.sqlite")) as db:
+        entries = [_decode(row[0]) for row in db.execute("SELECT record FROM entries")]
+    assert not [e for e in entries if e["kind"] == "pi.tool-result"]
+    assert counts(tmp_path)["calls"] == 1
+
+    async def replayed(call, result, api, context):
+        winner = await api.memo("decision", "second")
+        with open(effects, "a") as out:
+            out.write(f"parent {winner} {call.code}\n")
+        return ProductContent(f"{winner}: {result.content.value}")
+
+    generation, tool, _ = hooked(
+        tmp_path, tool_hooks(afterTool=replayed), replay=replay
+    )
+    session = Session(
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+    )
+    try:
+        scheduler = run_idle(session, [generation, tool])
+        conversation = next(
+            r.to_tree()["conversationId"]
+            for r in scheduler.inspect()
+            if r.to_tree()["kind"] == "pi.generation"
+        )
+        (entry,) = results(session, conversation)
+    finally:
+        session.close(timeout=10)
+    # The hook ran again with the first writer's decision; its outside
+    # effect happened twice: replay, not exactly-once.
+    code = "None" if replay == "safe" else "interrupted"
+    assert effects.read_text() == f"child first\nparent first {code}\n"
+    message = model(entry)
+    assert message.content.value.startswith("first: ")
+    # A replay-safe tool runs again under its stable key (one application);
+    # an unsafe one ends interrupted without running again.
+    expected = {"safe": (2, 1), "unsafe": (1, 1)}[replay]
+    assert (counts(tmp_path)["calls"], counts(tmp_path)["applications"]) == expected
+
+
+def test_an_unadapted_tool_hook_never_runs_in_recovery(tmp_path, monkeypatch):
+    isolated(monkeypatch, tmp_path)
+    cut_store(tmp_path, "intent-after", "safe")
+    ran = []
+    generation, tool, _ = hooked(
+        tmp_path,
+        tool_hooks(
+            "x", afterTool=lambda *a: ran.append(a), afterTools=lambda *a: ran.append(a)
+        ),
+    )
+    session = Session(
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+    )
+    try:
+        before = counts(tmp_path)
+        scheduler = run_idle(session, [generation, tool])
+        rows = [r.to_tree() for r in scheduler.inspect()]
+    finally:
+        session.close(timeout=10)
+    child = next(r for r in rows if r["kind"] == "pi.tool")
+    assert child["state"]["outcome"]["status"] == "faulted"
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "Hook afterTools of extension x for pi.tool is not a hook of this task"
+    )
+    assert ran == []
+    assert counts(tmp_path)["calls"] == before["calls"]
+
+
+def test_without_an_agent_source_no_tool_hook_runs(session, tmp_path):
+    # The generation reads the agent; the tool task has no agent source.
+    ran = []
+    generation, _, snapshot = hooked(
+        tmp_path, tool_hooks(afterTool=lambda *a: ran.append(a))
+    )
+    port = Keyed(tmp_path, "keyed")
+    tool = define_tool_task(
+        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
+        workspace_root=tmp_path,
+    )
+    conversation, _, _ = admit(session, generation, snapshot)
+    run_idle(session, [generation, tool])
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "actual fixture output"
+    assert ran == []

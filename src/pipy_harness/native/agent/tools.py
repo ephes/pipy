@@ -643,6 +643,21 @@ class ToolExecutor:
                 )
         return self._checked_arguments(call, tool, raw_arguments)
 
+    def checked_arguments(
+        self, call: AgentToolCall, arguments: object, /
+    ) -> dict[str, Any] | ToolExecutionOutcome:
+        """Validate ``arguments`` a hook gave the call against its tool's
+        schema (Pi validates again after ``beforeTool``); an unknown tool or
+        refused arguments give the malformed outcome."""
+
+        tool = self._registry.get(call.tool_name)
+        if tool is None:
+            return ToolExecutionOutcome(
+                self.error_result(call, f"Tool {call.tool_name} not found"),
+                malformed_arguments=True,
+            )
+        return self._checked_arguments(call, tool, arguments)
+
     def _checked_arguments(
         self, call: AgentToolCall, tool: ToolPort, arguments: object
     ) -> dict[str, Any] | ToolExecutionOutcome:

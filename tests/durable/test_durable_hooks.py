@@ -327,7 +327,6 @@ def noop(*args):
             {"onYield": noop},
             "Hook onYield of extension x for pi.tool is not a hook of this task",
         ),
-        ("pi.tool", {"afterTool": noop}, "is not adapted to durable execution"),
         ("pi.generation", {"beforeProviderRequest": noop}, "is not adapted"),
         (
             "pi.generation",
@@ -407,16 +406,19 @@ def test_runner_without_hooks_is_empty(rig):
 
 
 @pytest.mark.parametrize(
-    ("task", "name"),
+    ("task", "name", "why"),
     [
-        ("pi.tool", "afterTool"),
-        ("pi.tool", "beforeTool"),
-        ("pi.generation", "beforeProviderRequest"),
-        ("pi.generation", "afterRun"),
+        ("pi.tool", "afterTools", "is not a hook of this task"),
+        (
+            "pi.generation",
+            "beforeProviderRequest",
+            "is not adapted to durable execution",
+        ),
+        ("pi.generation", "afterRun", "is not adapted to durable execution"),
     ],
 )
 def test_a_generation_refuses_unadapted_hooks_before_any_request(
-    tmp_path, monkeypatch, task, name
+    tmp_path, monkeypatch, task, name, why
 ):
     from test_agent_generation import Rig
     from test_tool_boundaries import isolated
@@ -434,6 +436,6 @@ def test_a_generation_refuses_unadapted_hooks_before_any_request(
         session.close(timeout=10)
     assert record["state"]["outcome"]["status"] == "faulted"
     assert record["state"]["outcome"]["error"]["message"] == (
-        f"Hook {name} of extension audit for {task} is not adapted to durable execution"
+        f"Hook {name} of extension audit for {task} {why}"
     )
     assert rig.wire.calls == [] and ran == []
