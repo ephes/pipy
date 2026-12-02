@@ -140,7 +140,9 @@ class DurableTranscriptFeed:
             self.transcript.add_notice(UNSUPPORTED_NOTICE)
 
     def stop(self) -> None:
+        """Detach: stop the watch and clear a working row this feed drew."""
         self.watch.stop()
+        self.sink.set_live(False)
 
 
 def attach_transcript(

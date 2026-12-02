@@ -318,3 +318,28 @@ def test_a_paint_failure_is_not_reported_as_an_unsupported_shape(
         assert UNSUPPORTED_NOTICE not in str(terminal.rows())
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_stopping_the_feed_clears_its_working_row(tmp_path, stores):  # noqa: F811
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        terminal = Terminal(tmp_path)
+        renderer = terminal.sink._renderer
+        renderer._chrome.working_visible = True
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools={},
+        ) as product:
+            feed = attach_transcript(
+                await product.observe_completed(), terminal.sink, terminal.transcript
+            )
+            terminal.sink.set_live(True)
+            assert renderer._working_thread is not None
+            feed.stop()
+            assert renderer._working_thread is None
+            assert terminal.transcript.working_text == ""
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
