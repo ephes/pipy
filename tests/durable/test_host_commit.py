@@ -442,6 +442,13 @@ def test_host_transaction_is_bound_to_its_own_commit(tmp_path, stores):  # noqa:
                 return await other.commit(lambda _: tx.append_entry("app.outer"))
 
             outer = await product.commit(nested)
+
+            # The outer product stays reentrant inside the nested commit.
+            async def back(tx):
+                return await other.commit(lambda _: product.submit("inner"))
+
+            with pytest.raises(DurableProductError, match="reentrant"):
+                await product.commit(back)
             assert kinds((await contents(product))[0]) == ["pi.user", "app.outer"]
             assert outer in (await contents(product))[0]
             assert await contents(other) == ({}, [])

@@ -281,8 +281,10 @@ class _HostScope:
     active: bool = True
 
 
-_HOST_COMMIT: contextvars.ContextVar[_HostScope | None] = contextvars.ContextVar(
-    "pipy_durable_host_commit", default=None
+# Every host commit the current task runs in, outermost first: a commit
+# nested in another product's callback keeps the outer product reentrant.
+_HOST_COMMIT: contextvars.ContextVar[tuple[_HostScope, ...]] = contextvars.ContextVar(
+    "pipy_durable_host_commit", default=()
 )
 
 
@@ -481,8 +483,7 @@ class DurableProductSession:
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
             raise DurableProductError("wrong_loop")
-        scope = _HOST_COMMIT.get()
-        if scope is not None and scope.active and scope.product is self:
+        if any(scope.active and scope.product is self for scope in _HOST_COMMIT.get()):
             # The callback (or a task it started) would wait for its own commit.
             raise DurableProductError("reentrant")
         self._session._refuse_reentry(method)
@@ -664,7 +665,7 @@ class DurableProductSession:
     ) -> T:
         self._mutation_gate()
         scope = _HostScope(self)
-        token = _HOST_COMMIT.set(scope)
+        token = _HOST_COMMIT.set((*_HOST_COMMIT.get(), scope))
         raised: list[BaseException] = []
 
         async def change(tx: AsyncTx) -> T:
