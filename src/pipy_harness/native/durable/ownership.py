@@ -52,7 +52,11 @@ closed only in the registry lock hold that drops that claim, after the owner's
 connection is closed. ``flock`` belongs to one open file description, so
 closing another descriptor of the lock file never releases it (Linux emulates
 ``flock`` with POSIX locks only on NFS, which is refused). A second SQLite
-connection to an owned store from the owning process is outside the contract.
+connection to an owned store from the owning process is outside the contract;
+so is a store owner opened in a process that has the store open in the
+read-only viewer (``durable_viewer``), whose SQLite locks the owner's
+descriptor checks would drop. The viewer refuses a store owned here
+(``owned_in_process``) and is meant for another process than the writer.
 
 Contract boundary. The store directory is private to the owning user (owned by
 that user, mode ``0700``; missing directories are created that way, and keeping
@@ -237,6 +241,25 @@ def _owned_here(lock: tuple[int, int] | None, database: tuple[int, int] | None) 
     return database is not None and any(
         held.database == database for held in _REGISTRY.values()
     )
+
+
+def owned_in_process(path: StoragePath) -> bool:
+    """Whether an owner in this process holds the store at ``path``.
+
+    Identified by ``stat`` of the lock and database files only: no
+    descriptor of the database is opened, so no SQLite lock is dropped.
+    """
+
+    def key(name: str) -> tuple[int, int] | None:
+        try:
+            found = os.stat(name)
+        except OSError:
+            return None
+        return found.st_dev, found.st_ino
+
+    lock, database = key(path.lock), key(path.database)
+    with _REGISTRY_LOCK:
+        return _owned_here(lock, database)
 
 
 def admit_request(path: object, mode: object) -> StoreRequest:

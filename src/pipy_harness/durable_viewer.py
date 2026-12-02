@@ -27,6 +27,12 @@ Reads:
 
 The store must already exist and carry the current schema; the viewer never
 creates, migrates or checkpoints it. ``close()`` closes the connection.
+
+The viewer is for another process than the writer: a store owned in this
+process refuses ``busy`` (a second connection beside the owning one is
+outside the ownership contract), and a process that has a viewer open must
+not open the same store as its writer. Refusals are ``DurableProductError``
+(an inspection refusal keeps its code).
 """
 
 from __future__ import annotations
@@ -47,7 +53,7 @@ from pipy_harness.native.durable.inspection_values import (
     InspectionPage,
     TaskInspection,
 )
-from pipy_harness.native.durable.ownership import StoragePath
+from pipy_harness.native.durable.ownership import StoragePath, owned_in_process
 from pipy_harness.native.durable.product_binding import header
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.session_core import Session
@@ -105,6 +111,10 @@ def _connect(path: Path) -> tuple[StoragePath, sqlite3.Connection]:
     if not os.path.isfile(database):
         raise DurableProductError("not_found")
     storage_path = StoragePath(os.path.dirname(database), os.path.basename(database))
+    if owned_in_process(storage_path):
+        # A second connection beside this process's own writer is outside the
+        # ownership contract: view a store from another process than its writer.
+        raise DurableProductError("busy")
     try:
         connection = sqlite3.connect(
             _uri(database, "ro"),
@@ -170,13 +180,17 @@ class DurableViewer:
                 before = self._version()
                 try:
                     value = read()
-                except (DurableProductError, InspectionError):
-                    raise
-                except Exception:  # noqa: BLE001 - private store payloads stay private
-                    if self._version() == before:
-                        # Not torn by a commit: the committed state is refused.
-                        raise DurableProductError("incompatible") from None
-                    continue
+                except Exception as error:  # noqa: BLE001 - mapped to fixed codes below
+                    if self._version() != before:
+                        # Torn by a writer's commit (inspection wraps that as
+                        # ``unavailable``): read again.
+                        continue
+                    if isinstance(error, DurableProductError):
+                        raise
+                    if isinstance(error, InspectionError):
+                        raise DurableProductError(error.code) from None
+                    # Not torn by a commit: the committed state is refused.
+                    raise DurableProductError("incompatible") from None
                 if self._version() == before:
                     self._seen = before
                     return value

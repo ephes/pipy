@@ -174,17 +174,20 @@ Coordinator decision 2026-12-02: option A. Delivered as an SDK surface:
 `DurableViewer` ([user docs](../durable-viewer.md)). One `mode=ro`,
 `query_only` SQLite connection without the `PathOwner` lease, no raw file
 descriptor of the database (closing one would drop a same-process writer's
-POSIX locks); the product binding is checked as by the factories.
+POSIX locks); the product binding is checked as by the factories. A second
+connection beside the owner in one process is outside the ownership
+contract, so the viewer refuses `busy` on a store its process owns
+(`ownership.owned_in_process`) and is for another process than the writer.
 `completed()` and `inspect()` read through `SqliteStorage` and accept a
 capture only when `PRAGMA data_version` is unchanged across it (bounded
 retry, then `busy`); `changed()` / `wait_changed()` poll `data_version`.
 Every write or execution call refuses the new product code `read_only`
 before storage. Acceptance (`tests/durable/test_durable_viewer.py`): beside
-an in-process writer mid-run and beside a live writer process (sees its
-later commits by polling), table contents unchanged by every refused call,
-a writer opens while a viewer is open, a SIGKILLed writer's unfinished run
-is left untouched and then recovered by the next writer exactly as without
-the viewer. Open follow-ups: a read-only `pipy durable rpc` mode (events
+a live writer process (sees its later commits by polling), table contents
+unchanged by every refused call, a torn read is read again, a store owned in
+the process refuses, and after a SIGKILL the viewer is the first connection
+on the crash-left WAL, leaves it and the tables unchanged, stays open while
+the next writer process recovers the run and sees that recovery. Open follow-ups: a read-only `pipy durable rpc` mode (events
 from polled snapshots) and a TUI viewer mode on top of it.
 
 Work order as written:

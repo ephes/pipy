@@ -31,12 +31,21 @@ with open_durable_viewer(Path("run.sqlite"), workspace=Path(".")) as viewer:
 - **No execution.** Opening never resumes or wakes a task: a store a killed
   writer left unfinished stays exactly as it was until a writer opens it,
   and that writer recovers it as if the viewer had never looked.
-- **No lease.** A writer can open, run and close the store while a viewer
-  is open, and a viewer can open while a writer holds the store.
+- **No lease.** A writer in another process can open, run and close the
+  store while a viewer is open, and a viewer can open while a writer process
+  holds the store.
+- **Another process than the writer.** A second SQLite connection beside
+  the owning one in the same process is outside the store's ownership
+  contract: a viewer on a store this process owns refuses `busy`, and a
+  process with a viewer open must not open that store as its writer (the
+  writer's open would drop the viewer's SQLite locks).
 - **One committed state per read.** A `completed()` or `inspect()` read
   spans several tables. It is accepted only when SQLite's `data_version`
   did not change across it, so it shows one committed state; it is retried
   up to 16 times while the writer keeps committing, then refuses `busy`.
+  A read that fails while `data_version` moved is read again too; one that
+  fails on an unchanged state refuses with a fixed code (an inspection
+  refusal keeps its own).
 - **Change detection.** `changed()` says whether another connection
   committed since the viewer's last read; `wait_changed(timeout)` polls it
   (every 50 ms). Across processes there is no in-process publication to wait
