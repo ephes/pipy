@@ -1540,7 +1540,13 @@ async def open_durable_product_session(
             link_legacy_retries(tx, session._owner.storage, value)
 
         opened = session.commit(validate)
-        session.commit(relink)
+        try:
+            session.commit(relink)
+        except DurableProductError:
+            # Missing or conflicting retry evidence leaves the store unlinked:
+            # open and inspection stay available, while resume, retry and
+            # admission refuse it (S6).
+            pass
         return opened
 
     session, conversation_id = await _acquire(

@@ -231,7 +231,9 @@ that ended earlier falls back to its inputs and its generation's entries.
   `incompatible` on resume, retry and admission. Opening a store with retries
   from before DE19c links them to the initial run once, in a commit after the
   open validation (only that path accepts an unlinked edge); such a store must
-  still have the initial run as its latest run. Opening settles a stranded
+  still have the initial run as its latest run. When the evidence does not
+  validate, opening links nothing and still succeeds, so the store stays
+  inspectable while resume, retry and admission refuse. Opening settles a stranded
   latest run unless a retry of that run exists.
 - **Projection.** The completed snapshot lists every product generation's run
   (`CompletedSnapshot.runs`; a retry's authorization updates an open watch),

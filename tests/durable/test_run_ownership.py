@@ -410,6 +410,13 @@ def test_conflicting_run_link_refuses(tmp_path, stores, mode):  # noqa: F811
                 await p.authorize_retry(a.generation_task_id, nonce=NONCE)
             with pytest.raises(DurableProductError, match="incompatible"):
                 await p.submit("third")
+        # Open and inspection stay available; use still refuses (S6).
+        async with await open_with(path, Script(), {}) as p:
+            assert (await p.inspect(a.generation_task_id)) is not None
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await p.resume(DurableRunSelection(retry.new_task_id, NONCE))
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await p.submit("third")
         assert len(wire.bodies) == 2
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
