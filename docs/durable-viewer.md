@@ -39,7 +39,8 @@ with open_durable_viewer(Path("run.sqlite"), workspace=Path(".")) as viewer:
   contract: a viewer on a store this process owns refuses `busy`, and while
   a viewer of this process has the store open, opening it as a writer in the
   same process refuses too (the writer's open would drop the viewer's SQLite
-  locks); it opens once the viewer is closed.
+  locks); it opens once the viewer is closed (or, if it was never closed,
+  collected).
 - **One committed state per read.** A `completed()` or `inspect()` read
   spans several tables. It is accepted only when SQLite's `data_version`
   did not change across it, so it shows one committed state; it is retried

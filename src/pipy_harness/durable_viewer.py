@@ -41,6 +41,7 @@ import os
 import sqlite3
 import threading
 import time
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
@@ -96,9 +97,12 @@ class _ReadOnlyDatabase:
         self.path = path
         self.owner = _NotOwned()
         self._connection = connection
-        self._release = release
         self._lock = threading.Lock()
         self._closed = False
+        # Closes the connection, then gives the claim back: on ``close()``, or
+        # when a viewer that was never closed is collected, so an unclosed
+        # viewer cannot keep this process's owner opens refused for good.
+        self._finalizer = weakref.finalize(self, _let_go, connection, release)
 
     def connection(self) -> sqlite3.Connection:
         with self._lock:
@@ -111,13 +115,17 @@ class _ReadOnlyDatabase:
             if self._closed:
                 return
             self._closed = True
-            try:
-                # A read-only connection never checkpoints; it only lets go.
-                self._connection.close()
-            finally:
-                # Only after the connection (and its locks) is gone may an
-                # owner in this process open the store.
-                self._release()
+        self._finalizer()
+
+
+def _let_go(connection: sqlite3.Connection, release: Callable[[], None]) -> None:
+    try:
+        # A read-only connection never checkpoints; it only lets go.
+        connection.close()
+    finally:
+        # Only after the connection (and its locks) is gone may an owner in
+        # this process open the store.
+        release()
 
 
 def _connect(

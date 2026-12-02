@@ -125,6 +125,22 @@ def test_an_owner_open_beside_a_viewer_in_this_process_refuses(tmp_path):
         assert texts(writer.completed()) == ["first", "done"]
 
 
+def test_an_unclosed_viewer_gives_its_claim_back_when_collected(tmp_path):
+    import gc
+
+    wire = Wire()
+    path = tmp_path / "product.sqlite"
+    create_durable_sync_session(
+        path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+    ).close()
+    viewer = open_durable_viewer(path, workspace=tmp_path)
+    assert texts(viewer.completed()) == []
+    del viewer
+    gc.collect()
+    with open_durable_sync_session(path, workspace=tmp_path) as writer:
+        assert texts(writer.completed()) == []
+
+
 @pytest.mark.parametrize(
     "call",
     [
