@@ -127,6 +127,9 @@ opt-in TUI and DE43 the ordinary JSON/RPC and synchronous SDK. The TUI
 acceptance is to kill it during a tool call, reopen the session and see one
 result on the right run and a usable next prompt. The default switch and
 final parity audit remain DE44/DE45.
+DE42 has started: committed facts of a durable session paint the ordinary
+TUI transcript through the existing reducer and renderer, once per row across
+reopen.
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

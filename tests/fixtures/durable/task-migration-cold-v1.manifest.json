@@ -3,10 +3,10 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "139458ab000067de44286b6d49eaf932aaf1656ee659553f769dc3c756d88ad3"
+    "interrupted": "ff5b5eec1172648fa57f60c4d61cfa02b9bbebeabe464781ab98b1458ee0c4fa"
   },
   "closure": {
-    "CHANGELOG.md": "84fc77a1dfdf5f9e881f06744075558a73bafeafcee588a6d54249327ac9e75e",
+    "CHANGELOG.md": "5d05dda1c4e24c4c7fd89011e0faedb6abf338a4332c36d1a83e3516d0594680",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -748,7 +748,8 @@
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/durable/legacy_import.py": "7ddf3f821de10c906d3ae0f520981e8cf7f0c4a51e1bfc799a24ed897d126d69",
     "src/pipy_harness/native/session_migration.py": "529c932da59db841b9620494f231cd801b5b174c0890d2a2fec7780f5f2591e6",
-    "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219"
+    "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219",
+    "src/pipy_harness/native/ui/durable_transcript.py": "31a13f4bbc148a4f6a67d9e87350d2caa46ab223bdbef8714cd28e38a15458c5"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",

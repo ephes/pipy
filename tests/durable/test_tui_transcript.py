@@ -1,0 +1,191 @@
+"""DE42: the opt-in TUI's transcript is painted from committed facts only.
+
+A product session's ``observe_completed`` watch feeds the committed event
+projection, the ordinary reducer and the ordinary TUI renderer. The live
+run, a reopen of the same store and a second prompt after it must each show
+every committed row once, and painting must not commit anything.
+"""
+
+import asyncio
+import io
+import threading
+
+from test_initial_submission_identity import contents, stores  # noqa: F401
+from test_product_session import profile, tools
+from tool_support import CountedWire, counts
+
+from pipy_harness import durable_product_api as api
+from pipy_harness.native.extension_chrome_state import ExtensionChromeState
+from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
+from pipy_harness.native.ui.components.transcript import TranscriptComponent
+from pipy_harness.native.ui.durable_transcript import (
+    UNSUPPORTED_NOTICE,
+    DurableTranscriptSink,
+    attach_transcript,
+)
+from pipy_harness.native.ui.paint_lock import PaintLock
+from pipy_harness.native.ui.screen import ScreenRenderInputs
+
+
+class Terminal:
+    def __init__(self, tmp_path):
+        self.inputs = ScreenRenderInputs(lambda: 80, io.StringIO(), lambda: False)
+        self.transcript = TranscriptComponent(
+            PaintLock(threading.RLock()),
+            lambda: None,
+            reset_scrollback=lambda: None,
+            render_inputs=self.inputs,
+            replace_scrollback=lambda: None,
+        )
+        self.renderer = TuiToolLoopRenderer(
+            transcript=self.transcript,
+            chrome=ExtensionChromeState(),
+            render_inputs=self.inputs,
+            cwd=tmp_path,
+        )
+        self.sink = DurableTranscriptSink(self.renderer, self.transcript)
+
+    def rows(self):
+        """Committed history rows as (kind, first line)."""
+        return [
+            (kind, lines[0] if lines else "")
+            for kind, lines in self.transcript.history_blocks
+        ]
+
+    def tool_rows(self):
+        return [row for row in self.rows() if row[0] == "tool_box"]
+
+
+async def open_product(path, wire, registry):
+    return await api.open_durable_product_session(
+        path, workspace=path.parent, profile=profile(path.parent, wire), tools=registry
+    )
+
+
+async def settled(feed, task_id):
+    for _ in range(400):
+        snapshot = await feed.watch.drain()
+        if any(o.task_id == task_id for o in snapshot.outcomes):
+            return snapshot
+        await asyncio.sleep(0.01)
+    raise AssertionError("run outcome never published")
+
+
+def test_live_run_reopen_and_next_prompt_paint_each_row_once(tmp_path, stores):  # noqa: F811
+    path = tmp_path / "session.sqlite"
+    registry = tools(tmp_path)
+
+    async def exercise():
+        live = Terminal(tmp_path)
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            feed = attach_transcript(
+                await product.observe_completed(), live.sink, live.transcript
+            )
+            assert live.rows() == []
+            admitted = await product.submit("prompt A")
+            result = await product.resume()
+            assert result.inspection.outcome == "completed"
+            await settled(feed, admitted.generation_task_id)
+            feed.stop()
+        first = live.rows()
+        assert [r for r in first if r[0] == "user"] == [("user", "prompt A")]
+        assert len(live.tool_rows()) == 2
+        assert first[-1] == ("assistant", "done")
+        effects = counts(tmp_path)
+
+        reopened = Terminal(tmp_path)
+        async with await open_product(path, CountedWire(tmp_path), registry) as product:
+            before = await contents(product)
+            feed = attach_transcript(
+                await product.observe_completed(), reopened.sink, reopened.transcript
+            )
+            # The baseline paints the same committed rows once, and painting
+            # commits nothing.
+            assert reopened.rows() == first
+            assert await contents(product) == before
+            assert feed.projection.apply(await feed.watch.drain()) == ()
+            assert reopened.rows() == first
+            admitted = await product.submit("prompt B")
+            result = await product.resume()
+            assert result.inspection.outcome == "completed"
+            await settled(feed, admitted.generation_task_id)
+            feed.stop()
+        rows = reopened.rows()
+        assert rows[: len(first)] == first
+        added = rows[len(first) :]
+        assert added[0] == ("user", "prompt B") and added[-1] == ("assistant", "done")
+        assert [r for r in rows if r[0] == "user"] == [
+            ("user", "prompt A"),
+            ("user", "prompt B"),
+        ]
+        # The fixture wire answers B without tools: A's two rows stay the only
+        # tool rows and no tool acted again.
+        assert len(reopened.tool_rows()) == 2
+        assert counts(tmp_path)["applications"] == effects["applications"]
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_a_failed_run_shows_its_error_once(tmp_path, stores):  # noqa: F811
+    from test_submission_settlement import Failing
+
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        terminal = Terminal(tmp_path)
+        wire = Failing(fail_at=(0,))
+        async with await api.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+        ) as product:
+            feed = attach_transcript(
+                await product.observe_completed(), terminal.sink, terminal.transcript
+            )
+            admitted = await product.submit("prompt A")
+            assert (await product.resume()).inspection.outcome == "failed"
+            await settled(feed, admitted.generation_task_id)
+            assert feed.projection.apply(await feed.watch.drain()) == ()
+            feed.stop()
+        rows = terminal.rows()
+        assert rows[0] == ("user", "prompt A")
+        errors = [r for r in rows if r[0] == "error"]
+        assert len(errors) == 1 and errors[0][1].startswith("Error: ")
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_an_unsupported_shape_is_reported_once_and_paints_nothing_else(
+    tmp_path,
+    stores,  # noqa: F811
+    monkeypatch,
+):
+    from pipy_harness.native.durable import event_projection
+
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        terminal = Terminal(tmp_path)
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools={},
+        ) as product:
+            await product.submit("prompt A")
+
+            def refuse(snapshot):
+                raise ValueError("boundary-placed entries are not projected")
+
+            monkeypatch.setattr(event_projection, "_facts", refuse)
+            feed = attach_transcript(
+                await product.observe_completed(), terminal.sink, terminal.transcript
+            )
+            feed.apply(await feed.watch.drain())
+            feed.stop()
+        assert terminal.rows() == [("notice", UNSUPPORTED_NOTICE.splitlines()[0])]
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))

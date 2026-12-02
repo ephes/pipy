@@ -8,6 +8,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- DE42 transcript feed (private, no entry point yet): a durable product
+  session's committed baseline and later snapshots are drawn on the ordinary
+  TUI transcript through the committed event projection, the ordinary
+  reducer and the TUI renderer. Each committed row appears once, also after
+  reopen; painting commits nothing, and a shape the projection refuses shows
+  one notice instead of a guessed attribution.
+
 - DE41 staging (private Python API, no user entry point): a native JSONL
   session can be copied, strictly validated and byte for byte, into a new
   durable SQLite store bound to its final path. The legacy session stays the

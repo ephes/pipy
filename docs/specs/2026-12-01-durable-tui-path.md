@@ -132,6 +132,17 @@ decisions (2026-12-01): a close whose scheduler executor a host cancels with
 loop" change is a separate later slice; U58 Tracker cost that grows with the
 partial document is a separate later slice too.
 
+**Order 7, transcript feed landed.** `native/ui/durable_transcript.py`
+attaches a product session's `observe_completed` watch to the committed event
+projection and feeds its events to the ordinary `RenderingAgentEventAdapter`
+(reducer) and `TuiToolLoopRenderer`. The committed input entry draws the
+prompt row; a failed run without a stopped answer adds its durable cause once.
+A live run, a reopen of the same store and a following prompt each paint
+every committed row once, on Memory and SQLite, and painting commits nothing
+([tests](../../tests/durable/test_tui_transcript.py)). A refused projection
+shape shows one notice and stops drawing. Tool rows still appear only with
+their committed result (tool progress is DE25/DE26).
+
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
 
