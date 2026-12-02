@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "b9c3b75ca878f6b82f359f08668e0f06bec60d1317063cb31088c9e4b198c46e"
+    "orphan_failed_migration": "56c850901eda390c237af78e6f89be1bf0725634db414a3c38f09153ebde009e"
   },
   "closure": {
-    "CHANGELOG.md": "ab9f2ba836f81752c89d2d0b6b0cc8d2ebd635b397e34fb47f4bcf2a426d1f98",
+    "CHANGELOG.md": "494555645ad39a39c80e37508333ab21c2377e04e4474f6867d0ac92a7e1b3c3",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -621,7 +621,7 @@
     "tests/durable/test_definition_publication_comparison.py": "5cbcac3907a9a8d4b214949898a196712284a526c1b3a066bcee307e0e8a141f",
     "tests/durable/test_definition_publication_core.py": "4db738cc2231545f063213fdc996ad629157a76f2ceb1c7d41499646c61a236e",
     "tests/durable/test_definition_publication_live.py": "3d64d21e492daa5c99d2d06b48c9ccf691fc6519795cc8e6b2dcc9bf9dc6631c",
-    "tests/durable/test_details_comparison.py": "8b2aaf63e4b8d3679e2cf8580d3b567c7a23e0b53eb7c67fe339b8776b8c5af9",
+    "tests/durable/test_details_comparison.py": "00943affcc41689cadaeb8cce2b658ac899c8e561a904d19314ebb77fce9fd2c",
     "tests/durable/test_document_definitions.py": "04ef93da1f98bf952667aa34b35d6da4516b99f1e4281c6f8dd1029a8dedab02",
     "tests/durable/test_documents_comparison.py": "23b75db695f5d80a147934f7ea40596dc1e3fde26818ca7c00acac0efd860de2",
     "tests/durable/test_generation.py": "fdd7372efac8e2fa8888de73aa5f2fc9b22c053009341bc1a4ba20355f851f3a",
@@ -754,7 +754,7 @@
     "tests/fixtures/durable/task-orphan-missing-definition-v1.input.json": "caaac05e0f31c50ed8bfd498f8d4a3d60b3965164810234071688a425e0862c7",
     "tests/fixtures/durable/task-orphan-missing-migration-v1.input.json": "aad0c25438486fb7cbc6aba42a5eb95da5dfac55a9a9865d6dfa28e0119e29a7",
     "tests/fixtures/durable/task-orphan-task-too-old-v1.input.json": "7c6797d8f8cefb4f560c8d680a67d5202b3f6886f61ad36cbcf4d5d9aa34b4e3",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "bed3253d1bacaadb1ad112e14d7ae25c84aa237fd26166029cb8a7a87babfa69",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "a04d087ddd4ea6afac213fd1cce55065fe4a9d2ff426674581e13502566f4961",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",

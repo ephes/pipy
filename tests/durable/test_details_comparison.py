@@ -108,3 +108,33 @@ def test_unlisted_loaded_module_rejected(tmp_path):
     m.d.dump(tmp_path / "native-modules.json", {"src/unlisted.py": "0" * 64})
     with pytest.raises(m.o.EvidenceError, match="unlisted"):
         m.native_modules(tmp_path)
+
+
+def test_configuration_pins_closure_and_details_inventory():
+    """Every inventory row must carry the current digest of its file.
+
+    A source edit to a pinned producer/consumer without refreshing
+    tool-details-abi-inventory.json must fail here, not only in the
+    reference runner.
+    """
+    config = m.configuration()
+    assert set(config["closure"]) == m.CLOSURE
+    inventory = m.d.load(m.o.FIXTURES / "tool-details-abi-inventory.json")
+    for row in inventory["files"]:
+        assert m.o.sha(m.ROOT / row["path"]) == row["current_sha256"], row["path"]
+
+
+def test_configuration_rejects_stale_inventory_digest(monkeypatch):
+    target = m.o.FIXTURES / "tool-details-abi-inventory.json"
+    real = m.d.load
+
+    def load(path):
+        value = real(path)
+        if Path(path) == target:
+            value = copy.deepcopy(value)
+            value["files"][0]["current_sha256"] = "0" * 64
+        return value
+
+    monkeypatch.setattr(m.d, "load", load)
+    with pytest.raises(m.o.EvidenceError, match="disposition/source drift"):
+        m.configuration()

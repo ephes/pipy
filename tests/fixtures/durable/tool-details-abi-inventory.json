@@ -2157,7 +2157,7 @@
     },
     {
       "path": "src/pipy_harness/native/session_tree.py",
-      "current_sha256": "555e484d5beb8caa834e1f6467e5df38f8d75df8801a7fe96040732211cc84fe",
+      "current_sha256": "ab25a25abd6d0233f83f016d179466483ead25f88f28549d22dbf44ea093d6f2",
       "disposition": "Normal JSONL key-presence decoding/writing; optional typed field; old record interpretation does not invent null presence."
     },
     {

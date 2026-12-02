@@ -6,7 +6,7 @@
     "task-runtime": "5b54bdf1955dadb71ad04b54c65881d3bf3e0db92c89e215b1d9b639c9033c78"
   },
   "closure": {
-    "CHANGELOG.md": "ab9f2ba836f81752c89d2d0b6b0cc8d2ebd635b397e34fb47f4bcf2a426d1f98",
+    "CHANGELOG.md": "494555645ad39a39c80e37508333ab21c2377e04e4474f6867d0ac92a7e1b3c3",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",

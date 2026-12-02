@@ -1176,6 +1176,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- The tool-details ABI inventory pinned a stale `session_tree.py` digest, so
+  `scripts/durable_details_comparison.py` refused with "Details
+  disposition/source drift". The digest is refreshed, and
+  `tests/durable/test_details_comparison.py` now calls `configuration()`, so
+  an unrefreshed inventory fails the durable tests.
 - A native bash command whose output stream fails now has its process group
   killed and its direct child reaped before the durable session releases its
   store. A hard-killed host can still leave a running grandchild.

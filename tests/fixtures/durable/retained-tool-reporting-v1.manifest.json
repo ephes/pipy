@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "c7dc11dd895a551044c66e401c4944bb8d9c4614da07efcc812f7eed7a8831cf"
+    "normal_details": "d79f9a7fc8f11bd0c24dd7423f087828ed549540fc661eb055a087c79d9e3882"
   },
   "closure": {
-    "CHANGELOG.md": "ab9f2ba836f81752c89d2d0b6b0cc8d2ebd635b397e34fb47f4bcf2a426d1f98",
+    "CHANGELOG.md": "494555645ad39a39c80e37508333ab21c2377e04e4474f6867d0ac92a7e1b3c3",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -549,7 +549,7 @@
     "tests/durable/test_completed_projection_fences.py": "ce78ab19d5d577b1d5fa5d39a134ebca894a8517a1eef97fcd37c70686a75d1f",
     "tests/durable/test_completed_projection_lifecycle.py": "f557377d62f641fdf5c0c556e6e587bcf92610c863d8eff86d3d7e630d577dc8",
     "tests/durable/test_completed_projection_values.py": "5f7eef8cc71c68398a1f0b7b64bdc0744d41d362852cf95f986204cb9609fcc4",
-    "tests/durable/test_details_comparison.py": "8b2aaf63e4b8d3679e2cf8580d3b567c7a23e0b53eb7c67fe339b8776b8c5af9",
+    "tests/durable/test_details_comparison.py": "00943affcc41689cadaeb8cce2b658ac899c8e561a904d19314ebb77fce9fd2c",
     "tests/durable/test_document_definitions.py": "04ef93da1f98bf952667aa34b35d6da4516b99f1e4281c6f8dd1029a8dedab02",
     "tests/durable/test_documents_comparison.py": "23b75db695f5d80a147934f7ea40596dc1e3fde26818ca7c00acac0efd860de2",
     "tests/durable/test_generation.py": "fdd7372efac8e2fa8888de73aa5f2fc9b22c053009341bc1a4ba20355f851f3a",
@@ -651,7 +651,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.expected.json": "a3aca4ae346e6e5a6dc2fef61d872cc44fb80f214c40ca032d1cfda5cbe66eba",
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "bed3253d1bacaadb1ad112e14d7ae25c84aa237fd26166029cb8a7a87babfa69",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "a04d087ddd4ea6afac213fd1cce55065fe4a9d2ff426674581e13502566f4961",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
