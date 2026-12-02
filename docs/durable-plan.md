@@ -168,7 +168,10 @@ display-only entries in one commit. DE43f: `pipy durable rpc` answers
 `bash` as `--mode rpc` and records it as a display-only `bashExecution`
 entry (also before the first prompt, as Pi allows), which RPC, the TUI, both
 SDKs and the viewer show; a run's bounded tool output is the same committed
-result in every mode. Viewer modes for RPC and the TUI are next.
+result in every mode. DE43g: one store handed TUI → RPC → sync SDK → TUI
+and SDK → RPC → TUI → SDK, with a SIGKILL in a tool call in every killed
+mode, ends with every prompt, answer and record once and no repeated
+effect. Viewer modes for RPC and the TUI are next.
 [DE43 work orders](specs/2026-12-02-durable-de43-slices.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.

@@ -112,11 +112,25 @@ time, also before the first prompt:
 - `get_messages` lists it, the TUI draws it as a restored `!` command, and
   the SDKs and the viewer return it under `completed().displays`.
 
+A record written before the first `prompt` makes the store unreadable for
+an older pipy, whose product binding accepted no entry before the first
+input.
+
 A bash command is not durable work: a process killed while the command runs
 leaves no record and nothing runs it again; killed after the record
 committed, the record is there once. EOF and Ctrl+C wait for running
 commands to record and answer before the store closes (Ctrl+C cancels them
 first).
+
+## Handover to the other modes (DE43g)
+
+The same store also opens in `pipy durable tui` and the SDKs (async,
+synchronous, read-only viewer), one writer at a time. A mode killed during a
+tool call hands its run to whichever mode opens the store next: that mode
+settles the cut call once as an uncertain error result and finishes the run
+without repeating an effect, and every prompt, answer and recorded `bash`
+execution shows once in every mode (process acceptance in both directions:
+TUI → RPC → sync SDK → TUI and sync SDK → RPC → TUI → sync SDK).
 
 ## Reconnect, EOF and kills
 

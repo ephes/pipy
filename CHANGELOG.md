@@ -28,7 +28,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   TUI draws it as a restored `!` command, and the SDKs and the viewer return
   it under `completed().displays`. The model does not see it. A host's
   display-only entry may now precede the conversation's first input, as Pi
-  1.5 allows; before, it refused `no_input`.
+  1.5 allows; before, it refused `no_input`. An older pipy refuses to open
+  a store holding such an entry (for example a `bash` run before the first
+  `prompt`).
+- One durable store can be handed between `pipy durable tui`,
+  `pipy durable rpc` and the synchronous SDK in either order (DE43g): a
+  mode killed in a tool call leaves its run to the next one, which settles
+  the cut call once as an uncertain result and continues without repeating
+  a tool effect.
 - Durable host commit (DE43e, opt-in): `commit(callback)` on the async
   durable product session and on `DurableSyncSession` runs the callback in
   one commit, like Pi's `harness.commit`. Its `DurableHostTransaction`

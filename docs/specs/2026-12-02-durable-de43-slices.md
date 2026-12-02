@@ -52,7 +52,7 @@ Paths are relative to `src/pipy_harness/`.
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | SDK viewer implemented; RPC/TUI modes open |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | RPC `bash` record and committed tool output implemented; progress, nested and subagent output wait |
-| DE43g | Cross-mode process acceptance (below) and SDK/RPC docs closeout. | DE43a–c, DE42 step 5 | Open |
+| DE43g | Cross-mode process acceptance (below) and SDK/RPC docs closeout. | DE43a–c, DE42 step 5 | Implemented (both directions); busy controls during a tool round wait for DE25b–d |
 
 ### DE43a — synchronous SDK (implemented)
 
@@ -331,6 +331,45 @@ call DE31. Acceptance: kill an RPC process during a bash or nested call and
 reopen in the sync SDK and the TUI with one result each.
 
 ### DE43g — cross-mode process acceptance
+
+Delivered in `tests/durable/test_cross_mode_process.py` (POSIX, one
+process per mode, the DE42 private HOME/config/theme/sessions/store/effects
+setup). Every prompt runs one tool round (`keyed`, the unsafe tool, then
+`later`) and an answer naming its prompt; each killed mode is cut by SIGKILL
+while its run's `keyed` call is blocked after its effect and before its
+receipt (the barrier blocks after reporting, so the cut is deterministic).
+
+- **Forward:** the TUI admits A and is killed in A's tool call; `pipy
+  durable rpc` resumes A once on startup, answers and records a `bash`
+  command, admits B and is killed in B's tool call; the sync SDK finishes
+  B, admits C and is killed in C's tool call; the TUI reopens, finishes C,
+  answers prompt D and disconnects. Its screen shows each prompt, each
+  answer and the bash record once and three uncertain results.
+- **Reverse:** the sync SDK admits A and is killed; RPC resumes A, records
+  `bash`, is killed in B; the TUI reopens (A, the record and B on screen
+  once), admits C and is killed in C's tool call; the sync SDK finishes C
+  and answers D.
+- **Both:** four runs, eight results, the three cut `keyed` calls each one
+  uncertain error result under its original call; one invocation per
+  durable call key (no repeated effect), two provider requests per run (no
+  reissue: every cut follows the provider receipt), the bash record once,
+  the viewer and a later writer open read the same messages and run
+  nothing, and no JSONL session tree exists.
+
+Differences from the work order as written: every mode is cut in a tool
+call (the coordinator brief), so the RPC cut is B's tool call rather than
+B's provider call; the provider-in-flight cut of an RPC process stays
+covered by DE43b (`test_killed_rpc_process_hands_the_run_to_the_next_rpc_process`,
+one provider reissue at most). Each run ends with a usable next prompt
+(D). What uses DE25a: each call of a round is its own `pi.tool` task, so the
+cut call settles alone and `later` runs once after it. What waits for
+DE25b–d: aborting a run during its tool round from any mode (round abort,
+nested abort) and the tool-round controls (DE43c's `abort` keeps refusing
+`incompatible`), and tool progress rows (`tool_execution_update`, DE26).
+Defaults are unchanged: `pipy`, `pipy repl --mode rpc` and the ordinary
+SDK keep the JSONL tree.
+
+Work order as written:
 
 One POSIX process test per platform with a private HOME, config, theme,
 sessions root, store and effects database (the DE42 setup):

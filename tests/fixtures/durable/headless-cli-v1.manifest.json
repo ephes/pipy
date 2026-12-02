@@ -3,10 +3,10 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "63a3e5e59184e3aa07417f7480f9ab0509151e9b12904683d27e5a3b14807db4"
+    "product": "c84f5139add4e459fb22148f661d2dc955e6195f01d66e5550ff05091a0f0f01"
   },
   "closure": {
-    "CHANGELOG.md": "5cd2496c6e4bd37ad68976d1b04be549d010abb23b93e3b5079a70c5401828c7",
+    "CHANGELOG.md": "ed9be05c1d79d987423500a7a00d83820d7bfe8c41a695d442f98016ec7dc520",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -24,7 +24,7 @@
     "docs/durable-tools.md": "3d138d2f815f0e69cfa9f21513749388c40125d0c94015b3749f22d48d71323b",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/sdk.md": "c4043a240988b7e018def2180376cdcfa78b8231acdf83374da01ee22ad1cd57",
+    "docs/sdk.md": "87daf5b8e2fcc8e14cd27e3af8d5574a25dd6404c946bba50dc5ce61c3fa360d",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "c8736af3b3c7c388b2087abced576b60882e1b43168a660e580dce39c3ff7bab",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",

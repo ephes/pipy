@@ -3,10 +3,10 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "f49c29588b3a3882c4d286f62f55248c9b621dd659ccd41ce621c2a68ad452db"
+    "generation": "37ad5c63bf6cf904a563c9d0bcd28c2e726af5e50ebb0a1b55eac8d7a5de3e2c"
   },
   "closure": {
-    "CHANGELOG.md": "5cd2496c6e4bd37ad68976d1b04be549d010abb23b93e3b5079a70c5401828c7",
+    "CHANGELOG.md": "ed9be05c1d79d987423500a7a00d83820d7bfe8c41a695d442f98016ec7dc520",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
