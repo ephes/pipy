@@ -87,6 +87,8 @@ on a frozen Task) is the host's responsibility.
 Handover, refused versions, a failing handover migration across reopen and
 lazy document migration match Pi 1.5.0 on Memory and SQLite, and so do
 blocked tasks that run once reinstalled and orphaning versus abort handlers.
+[Reload comparison](specs/2026-10-19-durable-execution-evidence.md#reload-handover-and-document-migration) ·
+[Reinstall comparison](specs/2026-10-19-durable-execution-evidence.md#definitions-across-reinstall-and-reopen)
 
 ## Failed migrations are reported
 
@@ -115,8 +117,6 @@ remembers the failure but has no sink to report to. A built-in kind
 (`pi.generation`, `pi.tool`) of another version keeps its native refusal
 (`definition_version_mismatch` in inspection) and is not reported.
 [Comparison](specs/2026-10-19-durable-execution-evidence.md#migration-failure-report)
-[Reload comparison](specs/2026-10-19-durable-execution-evidence.md#reload-handover-and-document-migration) ·
-[Reinstall comparison](specs/2026-10-19-durable-execution-evidence.md#definitions-across-reinstall-and-reopen)
 
 ## Old code is released after joined use
 
