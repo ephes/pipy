@@ -39,7 +39,11 @@ a run that was executing stays resumable.
 
 If painting a committed row fails, the transcript watch ends: the TUI shows
 the error, takes no further prompt (nothing is drawn twice or guessed), and
-reopening the store paints its committed state again.
+reopening the store paints its committed state again. The prompt whose run
+was painting may already be committed and may have acted, so check the
+reopened state before retrying. A store whose committed history the
+projection refuses (for example a run started by a continue before any
+input) shows a notice and takes no input; the headless commands still work.
 
 ## Not yet
 

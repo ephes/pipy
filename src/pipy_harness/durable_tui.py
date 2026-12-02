@@ -73,6 +73,10 @@ HOTKEY_UNAVAILABLE = (
     "Model and thinking changes are not available in the durable TUI; the "
     "store keeps the profile it was started with."
 )
+VIEW_REFUSED = (
+    "This store's committed history has a shape the durable TUI cannot show "
+    "yet, so it takes no input here; use the headless `pipy durable` commands."
+)
 VIEW_STOPPED = (
     "The transcript view stopped; disconnect and reopen the store to continue."
 )
@@ -226,6 +230,8 @@ class DurableTerminalSession:
         self._worker.call(lambda: self._connect(created))
         # Resume only what the store left unfinished: an ended run needs no
         # dispatch, and the editor is ready at once.
+        if self._view_refused():
+            return
         if not created and self._worker.call(self._live_work):
             self._transcript.add_notice("Resuming the unfinished run.")
             self._run(self._resume, startup=True)
@@ -252,8 +258,9 @@ class DurableTerminalSession:
         except ProjectionClosed as closed:
             self.read_only = True
             self._transcript.add_error(
-                f"Error: the transcript view stopped ({closed.reason}); the "
-                "store is unchanged. Reopen to see its committed state."
+                f"Error: the transcript view stopped ({closed.reason}). The "
+                "prompt may already be committed and its run may have acted: "
+                "reopen the store and check its committed state before retrying."
             )
             return
         if result.status == "held":
@@ -272,7 +279,17 @@ class DurableTerminalSession:
             return
         self._transcript.add_error(f"Error: durable session refused ({error.code})")
 
+    def _view_refused(self) -> bool:
+        """A store whose committed history the view refuses takes no input:
+        rows it commits could not be shown."""
+        feed = self._feed
+        if feed is not None and feed.unsupported and not self.read_only:
+            self.read_only = True
+            self._read_only_reason = VIEW_REFUSED
+        return self.read_only
+
     def prompt(self, text: str) -> None:
+        self._view_refused()
         if self.read_only:
             self._transcript.add_notice(self._read_only_reason)
             return

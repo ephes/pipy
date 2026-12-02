@@ -505,3 +505,51 @@ def test_a_failed_transcript_paint_stops_input_and_draws_nothing_twice(tmp_path)
         if type(m) is AgentUserMessage
     ]
     assert users == ["prompt Y"]
+
+
+def test_a_store_the_view_refuses_takes_no_input(tmp_path):
+    """A continue on an empty conversation leaves a generation before any
+    input, which the projection refuses: the TUI says so, runs nothing and
+    commits no prompt it could not show."""
+    from generation_support import Wire
+    from test_product_session import profile
+
+    from pipy_harness.durable_tui import VIEW_REFUSED
+    from pipy_harness.native.ui.durable_transcript import UNSUPPORTED_NOTICE
+    from pipy_harness.sdk import create_durable_product_session
+
+    for name in ("home", "config", "state"):
+        (tmp_path / name).mkdir()
+    store = tmp_path / "refused.sqlite"
+
+    async def prepare():
+        product = await create_durable_product_session(
+            store, workspace=tmp_path, profile=profile(tmp_path, Wire()), tools={}
+        )
+        try:
+            await product.submit_continue()
+            # Nothing to answer: the run ends without a provider request.
+            assert (await product.resume()).status == "terminal"
+        finally:
+            await product.close()
+
+    asyncio.run(asyncio.wait_for(prepare(), 60))
+    with closing(sqlite3.connect(store)) as db:
+        before = db.execute("SELECT COUNT(*) FROM submissions").fetchone()
+    child = TuiChild(REOPENED, tmp_path, PIPY_TEST_STORE=str(store))
+    try:
+        assert child.event()["event"] == "launch"
+        ready = child.ready_after(b"cannot show yet")
+        child.type("prompt W\r")
+        child.ready_after(b"takes no input here", after=ready)
+        child.type("\x04")
+        assert child.process.wait(timeout=60) == 0
+        child._drainer.join(timeout=10)
+        lines = screen_rows(child)
+    finally:
+        child.close()
+    assert any(UNSUPPORTED_NOTICE[:30] in line for line in lines)
+    assert any(VIEW_REFUSED[:30] in line for line in lines)
+    with closing(sqlite3.connect(store)) as db:
+        assert db.execute("SELECT COUNT(*) FROM submissions").fetchone() == before
+    assert not (tmp_path / "effects.sqlite").exists()

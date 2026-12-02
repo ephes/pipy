@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "396dfa667d70e2677295228e674bf67cb5432b09bad364eca4e2ba3a170f2d57"
+    "restart_policy_live": "d90f778b213f00a0c51b6a60da52e270e6831173f1fba13dab3185885ab5d07b"
   },
   "closure": {
     "CHANGELOG.md": "a5797e4007f888116f7229d2f5de3706167995fbbbbf1fbafef3f19627668e16",
@@ -769,7 +769,7 @@
     "src/pipy_harness/native/session_migration.py": "529c932da59db841b9620494f231cd801b5b174c0890d2a2fec7780f5f2591e6",
     "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219",
     "src/pipy_harness/native/ui/durable_transcript.py": "177fc63d11ca718a28b0ec5cf50deb8fd9540c7009616efda04049ce1e1a7ad4",
-    "src/pipy_harness/durable_tui.py": "38cc041380765b215351dbfab5c4f99a01062ba94283a2a35bb142e03677b054"
+    "src/pipy_harness/durable_tui.py": "f3bee8562ad5da9622d3e03146006f3c3fd585d5ce562501fc1b508b28ee9448"
   },
   "reference_sources": {
     "packages/durable/src/harness/agent.ts": "0f725e7f1d6ea98edf7f7f2f891b46e46491d87f7cc98aa0e129c473830da014",
