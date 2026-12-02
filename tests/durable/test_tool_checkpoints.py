@@ -230,13 +230,50 @@ def test_a_harness_result_takes_a_hook_change_whose_structured_output_is_unstora
             is_error=False,
         )
 
+    seen = []
+
+    def observe(call, result, api, context):
+        # A value that cannot be handed on is not shown to later hooks.
+        seen.append((result.content.value, result.structured_content))
+
     conversation, _, _ = run(
         session,
         tmp_path,
         tool_hooks("a", beforeTool=lambda *_: {"block": "no"}, afterTool=converts),
+        tool_hooks("b", afterTool=observe),
     )
+    assert seen == [("converted", NO_STRUCTURED_CONTENT)]
     (entry,) = results(session, conversation)
     message = model(entry)
     assert message.content.value == "converted"
+    assert message.is_error is False
+    assert message.structured_content is NO_STRUCTURED_CONTENT
+
+
+def test_later_hooks_see_the_structured_output_of_earlier_ones(session, tmp_path):
+    def first(call, result, api, context):
+        return AgentToolResultTransform(
+            ProductContent("fallback"), structured_content={"v": "rendered"}
+        )
+
+    def second(call, result, api, context):
+        # Renders the value the first hook added (Pi keeps it through the
+        # chain and drops it only from the stored Harness result).
+        value = result.structured_content
+        if type(value) is dict and "v" in value:
+            return AgentToolResultTransform(
+                ProductContent(value["v"]), structured_content=value, is_error=False
+            )
+        return None
+
+    conversation, _, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", beforeTool=lambda *_: {"block": "no"}, afterTool=first),
+        tool_hooks("b", afterTool=second),
+    )
+    (entry,) = results(session, conversation)
+    message = model(entry)
+    assert message.content.value == "rendered"
     assert message.is_error is False
     assert message.structured_content is NO_STRUCTURED_CONTENT

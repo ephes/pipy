@@ -203,19 +203,36 @@ async def after_tool(
             return
         policy = cast(AgentToolPolicy, _Returned(value))
         result = transform_tool_result(policy, call, current[0].result, {}, None)
-        if code is not None:
-            # A result the Harness wrote itself keeps no structured output:
-            # the tool never produced one (Pi ``afterHarnessResult``, bridge
-            # U45). Dropped as each hook returns, before the build, so an
-            # unstorable value cannot undo the hook's other changes; a later
-            # hook therefore does not see it (Pi drops it after the chain).
-            result = replace(result, structured_content=NO_STRUCTURED_CONTENT)
         candidate = replace(current[0], result=result)
+        stored = _stored(candidate, code)
         # Built before it is kept: an output the ending cannot hold raises.
-        current = (candidate, build(candidate))
+        output = build(stored)
+        # Later hooks see what an earlier one returned, as in Pi, unless the
+        # value cannot be handed to them; the stored result never has it.
+        current = (candidate if _visible(candidate) else stored, output)
 
     await hooks.each("afterTool", apply)
-    return current
+    return _stored(current[0], code), current[1]
+
+
+def _stored(outcome: ToolExecutionOutcome, code: str | None) -> ToolExecutionOutcome:
+    """A result the Harness wrote itself keeps no structured output after the
+    hooks: the tool never produced one (Pi ``afterHarnessResult``, bridge
+    U45). The stored output is built without it, so an unstorable value
+    cannot undo the hook's other changes."""
+    if code is None or outcome.result.structured_content is NO_STRUCTURED_CONTENT:
+        return outcome
+    result = replace(outcome.result, structured_content=NO_STRUCTURED_CONTENT)
+    return replace(outcome, result=result)
+
+
+def _visible(outcome: ToolExecutionOutcome) -> bool:
+    """Whether the next hook can get a detached copy of the result."""
+    try:
+        _detached(outcome.result)
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        return False
+    return True
 
 
 def copy_json(value: object) -> object:

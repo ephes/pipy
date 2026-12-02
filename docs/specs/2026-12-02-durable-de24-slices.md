@@ -16,7 +16,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 
 | Slice | Scope | Status |
 | --- | --- | --- |
-| DE24a | Model-issued calls: the final-argument checkpoint (repair and `beforeTool` run once, in the `call` phase; `execute` recovery runs from the stored intent) and a Harness result keeps no structured output after `afterTool` (U45). | Implemented |
+| DE24a | Model-issued calls: the final-argument checkpoint (repair and `beforeTool` run in the `call` phase; recovery from a committed intent never runs them again and runs from the stored intent) and a Harness result keeps no structured output after `afterTool` (U45). | Implemented |
 | DE24b | Nested keyed calls: a running durable tool calls another tool through `ToolContext.nested_tools`; each call is a `pi.tool` task (input `kind: "nested"`) owned by the caller, admitted under its key in the caller's `pi.tool.nested-call` document family, run by the caller's phase host, and its result stored in that document. Key reuse with another tool or other arguments is refused before any effect; an unsafe nested call interrupted after its intent settles a stored `interrupted` error that the caller receives, without running again. | Open |
 | DE24c | Nested restart counting and abandonment (U06): a replay-unsafe caller's nested calls are flagged `abandonOnRestart`; a crash counts the caller and its nested calls; a replay-safe caller reattaches by key. | Open |
 | DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), nested usage recorded once. | Open |
@@ -63,6 +63,17 @@ lost its whole change; it is now dropped before the build (case fails
 without the fix). The docs overstated "runs once" (a crash before the
 intent replays the `call` phase) and named only `interrupted` for
 recovery; both are corrected.
+
+## DE24a review round 2
+
+Sol found that dropping the structured content as each hook returned (the
+round-1 fix) hid it from later hooks, which Pi does not: a second hook that
+renders the first hook's value stored the fallback text. Later hooks now see
+it again; only the stored output is built without it, and a value that
+cannot be detached for the next hook is not shown to it (both cases fail
+without the fix). The recovery description now lists the branches in
+order, including the restart limit before safe replay and `interrupted` for
+revision or schema drift, and the scope row no longer says "once".
 
 ## Not adapted in DE24a
 

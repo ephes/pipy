@@ -185,15 +185,27 @@ The `call` phase repairs the arguments (the tool's `prepare_arguments`),
 validates them, runs `beforeTool`, validates its replacement and commits
 the result as the intent's final arguments before the tool runs. A crash
 before that intent commit replays the `call` phase, which repairs and runs
-`beforeTool` again. Only recovery reaches the `execute` phase, and it never
-repairs again or runs `beforeTool` again. A receipt already stored is
-reused unchanged. Otherwise a replay-safe call (stored and current policy
-both `safe`) runs with the stored final arguments. Any other call settles
-`interrupted`, or `restart_limit` at the restart limit, and its `afterTool`
-hooks see those arguments. Incompatible state (drift, live owned work) is
-held instead. Nested keyed
-calls, their restart counting and the structured-output contract are the
-open DE24b–e slices. [Work orders](specs/2026-12-02-durable-de24-slices.md)
+`beforeTool` again. Recovery from a committed intent reaches the `execute`
+phase, which never repairs again or runs `beforeTool` again. It decides in
+this order:
+
+1. A receipt already stored is reused unchanged.
+2. Malformed receipt or progress state, and a model-issued call whose
+   offered declaration, workspace or request no longer match, are held
+   (`incompatible`), as is an interrupted call that owns live work.
+3. At the restart limit a call that would run again or end interrupted
+   ends with a `restart_limit` error result instead; its `afterTool` hooks
+   run only at exactly the limit and are skipped past it.
+4. A call whose stored and current policy are both `safe`, with an
+   unchanged registration (implementation, revision, schema), runs again
+   with the stored final arguments.
+5. Any other call, including one whose current revision or schema changed,
+   settles `interrupted` without running; its `afterTool` hooks see the
+   stored final arguments.
+
+Nested calls are DE24b; nested restart counting, the structured-output
+contract, pi-schema coercion and the extension/MCP adapters are open.
+[Work orders](specs/2026-12-02-durable-de24-slices.md)
 
 ## Explicit operator new-attempt authorization (DE10)
 
