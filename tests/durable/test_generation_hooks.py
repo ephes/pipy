@@ -371,3 +371,50 @@ def test_a_nested_read_only_compat_mapping_reaches_the_hook(tmp_path, monkeypatc
         session.close(timeout=10)
     assert reports == [] and seen == [{"order": ("a",)}]
     assert "hooked" in str(wire.calls[0][1]["body"]["messages"])
+
+
+@pytest.mark.parametrize("kind", [list, tuple])
+def test_a_compat_sequence_reaches_each_hook_detached(tmp_path, monkeypatch, kind):
+    from generation_support import SPEC, Wire, seed
+
+    from pipy_harness.native.durable.generation import define_generation
+    from pipy_harness.native.durable.generation_agent import AgentSource
+    from pipy_harness.native.durable.memory import MemoryStorage
+    from pipy_harness.native.durable.registry import Registry
+
+    isolated(monkeypatch, tmp_path)
+    seen, reports = [], []
+    registry = Registry()
+
+    def mutate(request, api, context):
+        compat = request["model"].compat
+        try:
+            compat[0]["leak"] = "x"
+        finally:
+            if type(compat) is list:
+                compat.append("leak")
+
+    def observe(request, api, context):
+        compat = request["model"].compat
+        seen.append((len(compat), "leak" in compat[0]))
+
+    registry.install(generation_hooks("a", beforeProviderRequest=mutate))
+    registry.install(generation_hooks("b", beforeProviderRequest=observe))
+    live = {"routing": "first"}
+    task = define_generation(
+        replace(SPEC, compat=kind([live])),
+        auth_path=tmp_path / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=Wire(),
+        agent=AgentSource(registry, report=lambda e, x: reports.append(str(e))),
+    )
+    session = Session(MemoryStorage())
+    try:
+        admit(session, task, seed(tmp_path))
+        run_idle(session, [task])
+    finally:
+        session.close(timeout=10)
+    assert seen == [(1, False)]
+    assert live == {"routing": "first"}
+    assert len(reports) == 1

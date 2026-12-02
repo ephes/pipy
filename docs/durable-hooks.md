@@ -62,16 +62,15 @@ A tool task reads the hooks of the agent source of the `pi.generation`
 definition the scheduler runs at the start of the `call` and `execute`
 phases, so
 `define_tool_task` needs no source of its own (as Pi has one agent per
-harness). The source is found through that definition's callbacks, so a
-host that wraps one phase keeps its hooks. It counts only when it is bound
-to more than half of them: a phase spliced in from another definition never
-lends its source to a definition whose own callbacks are wrapped. A
-generation built with an agent says so in its support descriptor
-(`"agent": true`). If its callbacks do not resolve the source (every one
-wrapped), or a source is bound to only a minority of them, the tool task
-faults before it runs anything instead of skipping the hooks. So does one whose
-running generation mixes callbacks bound to different sources, and a tool
-task given a source that differs from the running generation's.
+harness). The source is found only for the exact definition it was bound
+to: the same name, version, initial, phases (names, order and callables),
+abort, migration and support descriptor. A generation built with an agent
+says so in its support descriptor (`"agent": true`). If the running
+definition is not that exact definition (a host wrapped a phase, added or
+spliced one in, or reused a callback of another bound definition), the tool
+task faults before it runs anything instead of skipping or borrowing hooks.
+So does a tool task given a source that differs from the running
+generation's.
 Without an agent source on either side no hook runs.
 
 This lookup through the running `pi.generation` definition stays for now;
@@ -92,7 +91,9 @@ first block wins and later handlers do not run; otherwise each replacement
 is what the next handler sees. A handler that raises or returns anything
 else (`{}`, `{"block": None}`, two keys, arguments that contain themselves
 or an object key that is not a string) blocks with its error text (its type
-name when the error cannot be formatted). A value shared by two fields is
+name when the error cannot be formatted, also when formatting raises
+`CancelledError`; a real cancellation of the phase ends it before the tool
+runs). A value shared by two fields is
 copied into each. Replaced arguments the intent cannot store (an integer beyond
 2⁵³) settle `invalid_arguments` without running the tool. A block
 reason is cut to 16,384 characters so the blocked result stays storable. The
@@ -152,8 +153,8 @@ Pi carries the result's code in its diagnostics; native passes it as
 runs before every new provider request of the request phase: a fresh one,
 a retried one and one recovered after a crash or close. A poll of a deferred
 request sends no new request and runs no transform (its hooks are still
-checked). Each handler gets detached copies of the model (its mappings, nested ones
-included, as read-only copies) and of the request (through the canonical codec, keeping
+checked). Each handler gets detached copies of the model (its mappings and
+sequences such as a list or tuple `compat`, every mapping inside as a read-only copy) and of the request (through the canonical codec, keeping
 the live client identity and header callback). `payload` is
 the native provider seam's `ProviderRequest` (Pi passes the provider body
 pi-ai built; native providers build their body from this value). A handler

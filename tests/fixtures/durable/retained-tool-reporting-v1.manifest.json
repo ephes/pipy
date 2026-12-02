@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "1122ac600fef4f2643dec121b989522662cf012d0527d947c06dc957560aa79d"
+    "normal_details": "b1ab056aab7e3bbb48961b0a413b7d626a75b9656b3112c6e0da96a97ef83660"
   },
   "closure": {
-    "CHANGELOG.md": "c1916d4b401e80dca23496c899ccc31c2362988c81ed82e0f3dc743e7e513155",
+    "CHANGELOG.md": "81a22f34e6c3ba197b3778d7d5c2045e1a8b0f2bc2c7b7c44efb511e1c66c2e0",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -207,7 +207,7 @@
     "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "2c9ea609c83faf61f04050a6b575e01dd9b059b17322421ed1b247dbde5595df",
-    "src/pipy_harness/native/durable/generation.py": "d877b0f7194f1f0ea6615d23b95efe94baeb24d2fa254b8f0189fc560a2da697",
+    "src/pipy_harness/native/durable/generation.py": "98790cb45413eed4b1dcae84aaa93a35cc477051f4f52e5ac250abf24171ac79",
     "src/pipy_harness/native/durable/generation_tasks.py": "32c45659cd5c415a9845ba58303bca6d3b7d0aea7dc8a9480473316c2fb269dc",
     "src/pipy_harness/native/durable/generation_transport.py": "aadbe713ff20c3ab2ea4d54242e8df9484d1289e5431f6e35194f6a417079828",
     "src/pipy_harness/native/durable/inspection.py": "1f760061b5335edd9c379988fd449a381ae7f471d9c12f021c45a6afeb453610",
@@ -723,9 +723,9 @@
     "src/pipy_harness/native/durable/agent_settings.py": "4ac1313bece5f16548b011325a92a46ff9f815fed61512c2ddccb02981d3c659",
     "src/pipy_harness/native/durable/registry.py": "2e4b9f8fe3905e4258e8e5d63f52fbd19b7bb4bbe4176ba5448bdf2e4b183751",
     "src/pipy_harness/native/durable/generation_agent.py": "a574c9818f0b2ce2ae7a640a8f25c3bf3314610cdb6596f6ce0ddb6ac22c7761",
-    "src/pipy_harness/native/durable/hooks.py": "24b3d818f4890817b2e5ecfa9bdb2b5518767f2209528902142dfdbbd739ee4d",
-    "src/pipy_harness/native/durable/tool_hooks.py": "2b9cbe6659e16ac413599f1bd887a8a4dbbd5fb5e4faaa39d08623b69ae1066f",
-    "src/pipy_harness/native/durable/generation_hooks.py": "0749c5def409f30655d68ac6da1a3cd46cebc9c5b65ffccb1bb276d62c8243f1"
+    "src/pipy_harness/native/durable/hooks.py": "ae96ee81e38dffcf64900280d885a84e20154329f3013c563f594305cbdb0957",
+    "src/pipy_harness/native/durable/tool_hooks.py": "547ec40c963cfc8c271d10fdc2c443aa3f15248f6ef2c6bcd0e03e77b9b42a02",
+    "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

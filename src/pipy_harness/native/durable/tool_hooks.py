@@ -55,9 +55,16 @@ def _bounded(text: str) -> str:
 
 def _error_text(error: BaseException) -> str:
     """The block reason of a throw; its type name when formatting fails, so
-    a failing ``__str__`` still blocks the call."""
+    a failing ``__str__`` still blocks the call. A ``CancelledError`` the
+    formatter raises counts as a formatting failure; a real cancellation of
+    the phase task propagates (the phase ends and the tool never runs)."""
     try:
         text = str(error)
+    except asyncio.CancelledError:
+        task = asyncio.current_task()
+        if task is not None and task.cancelling():
+            raise
+        return type(error).__name__
     except Exception:  # noqa: BLE001 - the call is blocked either way
         return type(error).__name__
     return text if type(text) is str else type(error).__name__

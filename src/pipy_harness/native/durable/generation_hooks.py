@@ -43,11 +43,13 @@ def _read_only(value: object) -> object:
 
 
 def _detached_spec(spec: NativeModelSpec) -> NativeModelSpec:
-    """The spec with read-only copies of its mappings, nested ones included."""
+    """The spec with detached copies of its mappings and sequences (``compat``
+    may be a list or tuple), every mapping inside read-only."""
     changes: dict[str, Any] = {
         item.name: _read_only(value)
         for item in fields(spec)
         if isinstance(value := getattr(spec, item.name), Mapping)
+        or type(value) in (list, tuple)
     }
     return replace(spec, **changes)
 

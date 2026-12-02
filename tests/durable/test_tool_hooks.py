@@ -9,6 +9,7 @@ a hook before that commit replays the hook with the first writer's memo.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import signal
@@ -580,13 +581,16 @@ class Slotted:
 
 
 @pytest.mark.parametrize("change", ["wrapped prepare", "slotted extra phase"])
-def test_a_changed_generation_definition_keeps_its_tool_hooks(
+def test_a_changed_generation_definition_refuses_tool_execution(
     session, tmp_path, change
 ):
-    # The tool task has no source: it reads the running generation's.
+    """Only the exact bound definition resolves its source: a definition
+    with one phase wrapped or a phase added faults the tool task before the
+    tool runs."""
+    ran = []
     generation, tool, snapshot = hooked(
         tmp_path,
-        tool_hooks(beforeTool=lambda *a: {"block": "still hooked"}),
+        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
         tool_source=False,
     )
     phases = dict(generation.phases)
@@ -600,11 +604,16 @@ def test_a_changed_generation_definition_keeps_its_tool_hooks(
     else:
         phases = {"aaa": Slotted(), **phases}
     generation = replace(generation, phases=phases)
-    conversation, _, _ = admit(session, generation, snapshot)
-    run_idle(session, [generation, tool])
-    (entry,) = results(session, conversation)
-    assert model(entry).content.value == "Tool call blocked: still hooked"
-    assert counts(tmp_path)["calls"] == 0
+    admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    child = next(
+        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
+    )
+    assert child["state"]["outcome"]["status"] == "faulted"
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "The running pi.generation reads an agent whose source cannot be found"
+    )
+    assert ran == [] and counts(tmp_path)["calls"] == 0
 
 
 def test_an_unresolvable_agent_generation_refuses_tool_execution(session, tmp_path):
@@ -694,7 +703,7 @@ def test_a_generation_mixing_agent_sources_refuses_tool_execution(session, tmp_p
         r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
     )
     assert child["state"]["outcome"]["error"]["message"] == (
-        "The running pi.generation mixes callbacks of different agent sources"
+        "The running pi.generation reads an agent whose source cannot be found"
     )
     assert counts(tmp_path)["calls"] == 0
 
@@ -842,6 +851,76 @@ def test_a_before_tool_error_that_cannot_be_formatted_still_blocks(session, tmp_
     assert model(entry).content.value == "Tool call blocked: Unprintable"
     assert after == [("blocked", "Tool call blocked: Unprintable")]
     assert counts(tmp_path)["calls"] == 0
+
+
+class CancelledText(Exception):
+    def __str__(self):
+        raise asyncio.CancelledError
+
+
+def test_a_before_tool_error_whose_text_raises_cancelled_error_still_blocks(
+    session, tmp_path
+):
+    after = []
+
+    def raises(call, api, context):
+        raise CancelledText()
+
+    def observe(call, result, api, context):
+        after.append((call.code, result.content.value))
+
+    conversation, record, _ = run(
+        session, tmp_path, tool_hooks(beforeTool=raises, afterTool=observe)
+    )
+    assert record["state"]["outcome"]["status"] == "completed", record
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "Tool call blocked: CancelledText"
+    assert after == [("blocked", "Tool call blocked: CancelledText")]
+    assert counts(tmp_path)["calls"] == 0
+
+
+def test_a_foreign_callback_under_many_names_does_not_lend_its_source(
+    session, tmp_path
+):
+    """Outnumbering the wrapped definition's own callbacks with one foreign
+    callback gives the definition no agent source: it faults."""
+    ran = []
+    generation, _, snapshot = hooked(
+        tmp_path,
+        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
+        tool_source=False,
+    )
+    (tmp_path / "other").mkdir()
+    other, _, _ = hooked(tmp_path / "other", tool_source=False)
+    port = Keyed(tmp_path, "keyed")
+    tool = define_tool_task(
+        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
+        workspace_root=tmp_path,
+    )
+
+    def wrap(callback):
+        async def wrapped(record, runtime, context):
+            await callback(record, runtime, context)
+
+        return wrapped
+
+    own = {k: wrap(v) for k, v in generation.phases.items()}
+    foreign = dict.fromkeys(
+        (f"unused{n}" for n in range(len(own) + 2)), other.phases["request"]
+    )
+    generation = replace(
+        generation, phases={**foreign, **own}, abort=wrap(generation.abort)
+    )
+    admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    child = next(
+        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
+    )
+    assert child["state"]["outcome"]["status"] == "faulted"
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "The running pi.generation reads an agent whose source cannot be found"
+    )
+    assert ran == [] and counts(tmp_path)["calls"] == 0
 
 
 def test_replaced_arguments_with_a_non_string_key_block(session, tmp_path):

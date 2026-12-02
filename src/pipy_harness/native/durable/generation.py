@@ -122,7 +122,7 @@ from .generation_transport import (
     execute_provider,
     owned_call,
 )
-from .hooks import HookRunner, UnadaptedHook, bind_source, phase_hooks
+from .hooks import HookRunner, UnadaptedHook, bind_definition, phase_hooks
 from .provider_checkpoint import (
     PreparedProviderSettings,
     prepare_provider_settings,
@@ -1923,12 +1923,7 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
         "tools": _safe(driver.tools),
     }
     abort = _safe(driver.abort)
-    if driver.agent is not None:
-        # Every callback, so a definition with one phase wrapped still
-        # resolves its source (tool tasks read the running generation's).
-        for callback in (*phases.values(), abort):
-            bind_source(callback, driver.agent)
-    return define_task(
+    task = define_task(
         GENERATION_NAME,
         GENERATION_VERSION,
         _initial,
@@ -1954,6 +1949,11 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
             }
         ),
     )
+    if driver.agent is not None:
+        # Tool tasks read the running generation's source; only this exact
+        # definition resolves it (DE22b).
+        bind_definition(task, driver.agent)
+    return task
 
 
 def define_generation(

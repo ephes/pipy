@@ -41,8 +41,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   every new provider request, including a retried or recovered one; a poll
   of a deferred request runs no transform. A hook may replace the outgoing
   request for that attempt (validated; the saved request and its offered
-  tools stay as prepared). A tool task whose running generation reads an
-  agent it cannot resolve faults instead of skipping hooks.
+  tools stay as prepared). A tool task finds the agent source only for the
+  exact generation definition it was built with; a wrapped, spliced or
+  otherwise changed definition that reads an agent faults the tool task
+  instead of skipping or borrowing hooks.
 
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error

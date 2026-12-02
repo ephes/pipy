@@ -266,3 +266,24 @@ failing-first cases (Memory and SQLite where a session runs):
 - The docs said a tool task checks its hooks at each phase. `settle`
   neither runs nor checks hooks; the docs now name `call` and `execute`.
 
+## Confirmation review (2026-12-02)
+
+One confirmation review of the carry fixes. Three findings, fixed with
+failing-first cases (Memory and SQLite for the first two):
+
+- The callback majority still let a wrapped generation borrow another
+  definition's source: one foreign callback registered under several unused
+  phase names outnumbered the wrapped own callbacks, and the tool ran without
+  the running generation's blocking `beforeTool`. The majority rule is gone.
+  The source is now resolved only for the exact bound definition (name,
+  version, initial, phase map, abort, migration, support); any other
+  definition that claims an agent or reuses a bound callback faults the tool
+  task. A host that wraps one phase of an agent generation therefore faults
+  its tool tasks instead of keeping its hooks.
+- A `beforeTool` error whose `__str__` raised `CancelledError` escaped the
+  block decision and the tool ran. The formatter's `CancelledError` now
+  falls back to the type name; a real cancellation of the phase task still
+  propagates.
+- A list or tuple `compat` reached `beforeProviderRequest` handlers
+  undetached, so a dictionary edit inside it leaked to the next hook. Sequences
+  are now copied with read-only mappings inside.
