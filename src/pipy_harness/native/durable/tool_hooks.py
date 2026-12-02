@@ -203,19 +203,18 @@ async def after_tool(
             return
         policy = cast(AgentToolPolicy, _Returned(value))
         result = transform_tool_result(policy, call, current[0].result, {}, None)
+        if code is not None:
+            # A result the Harness wrote itself keeps no structured output:
+            # the tool never produced one (Pi ``afterHarnessResult``, bridge
+            # U45). Dropped as each hook returns, before the build, so an
+            # unstorable value cannot undo the hook's other changes; a later
+            # hook therefore does not see it (Pi drops it after the chain).
+            result = replace(result, structured_content=NO_STRUCTURED_CONTENT)
         candidate = replace(current[0], result=result)
         # Built before it is kept: an output the ending cannot hold raises.
         current = (candidate, build(candidate))
 
     await hooks.each("afterTool", apply)
-    if code is not None and current[0].result.structured_content is not (
-        NO_STRUCTURED_CONTENT
-    ):
-        # A result the Harness wrote itself keeps no structured output: the
-        # tool never produced one (Pi ``afterHarnessResult``, bridge U45).
-        result = replace(current[0].result, structured_content=NO_STRUCTURED_CONTENT)
-        candidate = replace(current[0], result=result)
-        current = (candidate, build(candidate))
     return current
 
 

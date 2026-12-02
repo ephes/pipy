@@ -36,10 +36,12 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
   and its `interrupted` result's `afterTool` sees `{"x": 7}`.
 - **Harness results keep no structured output** (Memory and SQLite). An
   `afterTool` that turns a `blocked` or `invalid_arguments` result into a
-  success with `structured_content` stores the success without it; the
-  same for the `interrupted` result of an unsafe call recovered after the
-  intent (SQLite). The structured content of an executed call's
-  transformed result is kept.
+  success with `structured_content` stores the success without it, also
+  when that content is outside the durable JSON domain (the text and status
+  change still apply). An `afterTool` that adds `structured_content` to the
+  `interrupted` result of an unsafe call recovered after the intent
+  (SQLite) leaves it an error result without the structured content. The
+  structured content of an executed call's transformed result is kept.
 
 The checkpoint cases pass on the code before DE24a: native already ran the
 repair and `beforeTool` only in the `call` phase and stored the final
@@ -51,6 +53,16 @@ Already covered elsewhere and not repeated: the stored/current replay
 intersection (`test_tool_sqlite.py`, stored × current safe/unsafe), the
 definition, schema and workspace drift refusals (`test_tool_faults.py`,
 `test_tool_interrupted_sdk.py`).
+
+## DE24a review round 1
+
+Sol found one Critical and two Warnings. The structured content was dropped
+after the stored output was built, so a hook that converted a blocked
+result and added an unstorable structured value (an integer beyond 2⁵³)
+lost its whole change; it is now dropped before the build (case fails
+without the fix). The docs overstated "runs once" (a crash before the
+intent replays the `call` phase) and named only `interrupted` for
+recovery; both are corrected.
 
 ## Not adapted in DE24a
 

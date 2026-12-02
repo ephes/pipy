@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "dd1a9753002f74d4e10a154cf9713bad29d953527af1bc11bd616ce476ec5dd1"
+    "normal_details": "48ec8c998a18ff85af800851296e0e3a6f6efef89ca7af8197ab028fb90b7845"
   },
   "closure": {
     "CHANGELOG.md": "6d0ff4fde414ceed0a1228e47f80f5dadcedc031f783d0140a1622e4c7dd5f83",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "e388221308362bdbaf3bf81512ed764c6cfa79abbe022a4d29c435003ffb8a38",
-    "docs/durable-tools.md": "ccb236e267409c64b2e7c771b64f3cac5130c0a87552775a4f9c0a69df1e6335",
+    "docs/durable-tools.md": "3cb4271b880d9ac7b04389c672586ce87506c9af8acfb2b409e69bd566aca95c",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "6085623a8b93aaba873517948d08b918e7b7ba390d7e0280822f625cc5adc36e",
@@ -724,7 +724,7 @@
     "src/pipy_harness/native/durable/registry.py": "c9d175c379acc40512346a87bb08ca424cc577f88c5c0001aad62236579af5de",
     "src/pipy_harness/native/durable/generation_agent.py": "2e57e3b798c33439e61256a245914e32eca04b2b045720dcbb4d82034e74b7f0",
     "src/pipy_harness/native/durable/hooks.py": "baa584469c78457c5e6efbda808d62e6e671bed9ce61314b89b1a5609d6cbb48",
-    "src/pipy_harness/native/durable/tool_hooks.py": "210587b259667e2deb7b83cd3ffc2f928609441dbf81b69ae355aa0001d12ed4",
+    "src/pipy_harness/native/durable/tool_hooks.py": "99c69c9825e699dc07f4ec78c389125d5cfd312338fb2d27009620644e8065d5",
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/durable/legacy_import.py": "7ddf3f821de10c906d3ae0f520981e8cf7f0c4a51e1bfc799a24ed897d126d69",
     "src/pipy_harness/native/session_migration.py": "529c932da59db841b9620494f231cd801b5b174c0890d2a2fec7780f5f2591e6",

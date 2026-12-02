@@ -216,3 +216,27 @@ def test_an_interrupted_result_keeps_no_structured_output(tmp_path, monkeypatch)
     stored = model(entry)
     assert stored.is_error is True
     assert stored.structured_content is NO_STRUCTURED_CONTENT
+
+
+def test_a_harness_result_takes_a_hook_change_whose_structured_output_is_unstorable(
+    session, tmp_path
+):
+    def converts(call, result, api, context):
+        # The structured content is outside the durable JSON domain; it is
+        # dropped anyway, so the text and status change still apply.
+        return AgentToolResultTransform(
+            ProductContent("converted"),
+            structured_content={"id": 2**53 + 1},
+            is_error=False,
+        )
+
+    conversation, _, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", beforeTool=lambda *_: {"block": "no"}, afterTool=converts),
+    )
+    (entry,) = results(session, conversation)
+    message = model(entry)
+    assert message.content.value == "converted"
+    assert message.is_error is False
+    assert message.structured_content is NO_STRUCTURED_CONTENT

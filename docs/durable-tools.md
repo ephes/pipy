@@ -183,11 +183,15 @@ checkpoint reason unsupported_control is not an admitted emitted state.
 
 The `call` phase repairs the arguments (the tool's `prepare_arguments`),
 validates them, runs `beforeTool`, validates its replacement and commits
-the result as the intent's final arguments before the tool runs. Only
-recovery reaches the `execute` phase: it never repairs again and never runs
-`beforeTool` again. A replay-safe call (stored and current policy both
-`safe`) runs with the stored final arguments; any other call settles
-`interrupted` and its `afterTool` hooks see those arguments. Nested keyed
+the result as the intent's final arguments before the tool runs. A crash
+before that intent commit replays the `call` phase, which repairs and runs
+`beforeTool` again. Only recovery reaches the `execute` phase, and it never
+repairs again or runs `beforeTool` again. A receipt already stored is
+reused unchanged. Otherwise a replay-safe call (stored and current policy
+both `safe`) runs with the stored final arguments. Any other call settles
+`interrupted`, or `restart_limit` at the restart limit, and its `afterTool`
+hooks see those arguments. Incompatible state (drift, live owned work) is
+held instead. Nested keyed
 calls, their restart counting and the structured-output contract are the
 open DE24b–e slices. [Work orders](specs/2026-12-02-durable-de24-slices.md)
 
