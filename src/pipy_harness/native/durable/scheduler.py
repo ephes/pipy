@@ -328,6 +328,27 @@ def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -
     )
 
 
+async def _indexed(tx: AsyncTx, current: Tree, parent: Tree) -> bool:
+    """The caller made this nested call: its call ID and its document for
+    the key name this task (checked before the call runs, DE24b)."""
+    from .tool_nested import NESTED_CALL_DOC
+
+    value = current["input"]
+    parent_input = parent["input"]
+    call_id = (
+        parent_input["call"]["id"]
+        if parent_input.get("kind") == "nested"
+        else parent_input.get("callId")
+    )
+    if value["parentCallId"] != call_id:
+        return False
+    document = await tx.doc(
+        NESTED_CALL_DOC, task_id=parent["id"], key=value["key"], seed=None
+    )
+    state = cast(Tree, document.snapshot().thaw())
+    return bool(state.get("taskId") == current["id"])
+
+
 async def _tool_authority(
     tx: AsyncTx,
     current: Tree,
@@ -716,12 +737,13 @@ class TaskTx:
         found = await self._tx.task(self._task_id)
         if found is None:
             raise UnsupportedTaskExecution("Nested tool no longer exists")
+        current = cast(Tree, found.to_tree())
         value = nested_call(
-            found.to_tree(),
+            current,
             overlay(await _tasks(self._tx), self._tx),
             await _conversations(self._tx),
         )
-        if value is None:
+        if value is None or not await _indexed(self._tx, current, value.parent):
             raise UnsupportedTaskExecution("Nested tool authority is incompatible")
         return value
 
@@ -1728,6 +1750,7 @@ class TaskScheduler:
         """A nested call the running tool waits for, run by its phase host
         while the tool holds the sequential slot (DE24b)."""
         from .tool_graph import nested_child
+        from .tool_values import blocked_record
 
         with self._guard:
             requested = owner.nested_requests.copy()
@@ -1741,6 +1764,7 @@ class TaskScheduler:
             if (
                 not nested_child(row, owner.task_id)
                 or row["state"]["status"] == "terminal"
+                or blocked_record(row)
             ):
                 settled.add(row["id"])
                 continue

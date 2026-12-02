@@ -233,8 +233,14 @@ names the same tool and arguments; anything else raises `NestedCallRefused`
 in the calling tool before any effect. An unsafe nested call interrupted
 after its intent settles a stored `interrupted` error, which its caller
 receives without the call running again. A nested result's `terminate`
-does not reach the caller. Abort, abandonment and restart counting of
-nested calls are open (DE24c, DE25).
+does not reach the caller. A nested call that is held (`incompatible`)
+gives its caller an error result instead of keeping it waiting.
+
+Abort, abandonment and restart counting of nested calls are open (DE24c,
+DE25). Until then a replay-safe caller whose rerun skips a key it used
+before leaves that nested task live and never run, and a replay-unsafe
+caller cut off during a nested call is held, which keeps its run waiting
+until the conversation is aborted.
 
 ## Explicit operator new-attempt authorization (DE10)
 

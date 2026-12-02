@@ -1129,7 +1129,9 @@ async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
 
 async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
     """Write a nested call's result into its caller's document (Pi
-    ``settle``); the caller is never terminal before its nested calls."""
+    ``settle``). Native does not yet abort the nested calls a caller left
+    unsettled (DE24c/DE25), so this refuses unless the caller still lists
+    this task under the key."""
     value = current["input"]
     document = await tx._tx.doc(
         NESTED_CALL_DOC, task_id=value["parent"], key=value["key"], seed=None

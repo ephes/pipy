@@ -73,6 +73,8 @@ PLANS = {
     "unavailable": lambda nested: [nested.execute("missing", {"x": 1})],
     "stopper": lambda nested: [nested.execute("stopper", {"x": 1})],
     "one": lambda nested: [nested.execute("keyed", {"x": 2})],
+    # A nested call of a tool that itself calls ``keyed``.
+    "outer": lambda nested: [nested.execute("inner", {"x": 1})],
     "keys": lambda nested: [
         refused(lambda: nested.execute("keyed", {"x": 2}, key=bad))
         for bad in ("", "a/b", "__proto__", "7")
@@ -119,12 +121,15 @@ def nested_definitions(
     later = Keyed(root, "later")
     stopper = Keyed(root, "stopper", terminate=True)
     port = Caller(root, plan)
+    inner = Caller(root, "one")
+    inner.definition = ToolDefinition("inner", "inner", port.definition.input_schema)
     tool = define_tool_task(
         {
             "caller": ToolRegistration(port, "fixture.caller", "1", caller),
             "keyed": ToolRegistration(keyed, "fixture.keyed", "1", nested),
             "later": ToolRegistration(later, "fixture.later", "1", nested),
             "stopper": ToolRegistration(stopper, "fixture.stopper", "1", nested),
+            "inner": ToolRegistration(inner, "fixture.inner", "1", nested),
         },
         workspace_root=root,
     )
@@ -282,7 +287,7 @@ CHILD = r"""
 import os, signal, sys, threading
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-root, cut, step = Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+root, cut, step, plan = Path(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
 from generation_support import admit, agent_of
 from test_tool_nested import nested_definitions
 from pipy_harness.native.durable import sqlite
@@ -302,17 +307,20 @@ def barrier(label):
 def at(connection):
     rows = [sqlite._decode(r[0]) for r in connection.execute("SELECT record FROM tasks")]
     nested = [r for r in rows if r["kind"] == "pi.tool" and r["input"]["kind"] == "nested"]
+    if cut == "deep-intent":
+        ids = {r["id"] for r in nested}
+        nested = [r for r in nested if r["input"]["parent"] in ids]
     if not nested:
         return
     state = nested[0]["state"]
-    if cut == "nested-intent" and state.get("checkpoint", {}).get("phase") == "execute":
+    if cut in ("nested-intent", "deep-intent") and state.get("checkpoint", {}).get("phase") == "execute":
         die()
     if cut == "nested-terminal" and state["status"] == "terminal":
         die()
 
 sqlite._after_commit = at
 generation, tool, snapshot = nested_definitions(
-    root, "one", barrier=barrier, cut="effect" if cut == "effect" else ""
+    root, plan, barrier=barrier, cut="effect" if cut == "effect" else ""
 )
 mode = "create" if step == "first" else "open"
 session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode=mode))
@@ -326,9 +334,18 @@ raise AssertionError("the cut was not reached")
 """
 
 
-def killed(root, cut, step):
+def killed(root, cut, step, plan="one"):
     result = subprocess.run(
-        [sys.executable, "-c", CHILD, str(Path(__file__).parent), str(root), cut, step],
+        [
+            sys.executable,
+            "-c",
+            CHILD,
+            str(Path(__file__).parent),
+            str(root),
+            cut,
+            step,
+            plan,
+        ],
         timeout=60,
         env={**os.environ},
         check=False,
@@ -336,8 +353,8 @@ def killed(root, cut, step):
     assert result.returncode == -signal.SIGKILL
 
 
-def resumed(root):
-    generation, tool, _ = nested_definitions(root, "one")
+def resumed(root, plan="one"):
+    generation, tool, _ = nested_definitions(root, plan)
     session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode="open"))
     try:
         scheduler = drain(session, [generation, tool])
@@ -426,3 +443,22 @@ def test_the_tool_hooks_run_on_nested_calls(session, tmp_path):
     (result,) = tool_results(session, conversation)
     assert result.content.value == f"{call_id}/1:True:Tool call blocked: no nesting"
     assert keyed_args(tmp_path) == []
+
+
+def test_a_held_nested_call_returns_an_error_instead_of_stalling(tmp_path, monkeypatch):
+    isolated(monkeypatch, tmp_path)
+    # caller (safe) -> inner (unsafe) -> keyed (unsafe), cut in keyed's intent.
+    killed(tmp_path, "deep-intent", "first", "outer")
+    rows, (result,) = resumed(tmp_path, "outer")
+    # inner is held (it owns live work and would end interrupted); its
+    # caller gets an error for it instead of waiting, and the run completes.
+    inner = next(
+        r
+        for r in rows
+        if r["kind"] == "pi.tool" and r["input"].get("call", {}).get("name") == "inner"
+    )
+    assert inner["state"]["checkpoint"]["phase"] == "blocked"
+    assert ":True:" in result.content.value and "held" in result.content.value
+    generation = next(r for r in rows if r["kind"] == "pi.generation")
+    assert generation["state"]["outcome"]["status"] == "completed"
+    assert counts(tmp_path)["calls"] == 0

@@ -102,6 +102,36 @@ def fallback_result(call_id: str, name: str, outcome: Tree) -> NestedToolResult:
     return NestedToolResult(text, is_error=True, tool_call_id=call_id)
 
 
+def held_result(call_id: str, name: str) -> NestedToolResult:
+    """A nested call that is held (blocked ``incompatible``) and cannot run."""
+    return NestedToolResult(
+        f"Tool {name} is held and cannot run until its hold is resolved",
+        is_error=True,
+        tool_call_id=call_id,
+    )
+
+
+async def _settled_or_held(scheduler: Any, task_id: int, owner: Any) -> Tree:
+    """Wait until the nested task is terminal or held (DE24b)."""
+    from .tool_values import blocked_record
+
+    def ready() -> Tree | None:
+        scheduler._check(owner)
+        with scheduler._guard:
+            record = scheduler._index.get(task_id)
+        if record is None:
+            raise ValueError(f"Task {task_id} does not exist")
+        row = cast(Tree, record.to_tree())
+        if row.get("owner") != owner.task_id:
+            raise ValueError(f"Task {task_id} is not owned by task {owner.task_id}")
+        if row["state"]["status"] == "terminal" or blocked_record(row):
+            return row
+        return None
+
+    result: Tree = await scheduler._session._wait_for_commit(ready)
+    return result
+
+
 @dataclass(eq=False)
 class DurableNestedCalls:
     """``NestedToolCalls`` of one durable tool invocation (Pi ``executeTool``).
@@ -206,8 +236,12 @@ class DurableNestedCalls:
         task_id, stored = found[0]
         if stored is None:
             scheduler._start_owned_drain(invocation, task_id, nested=True)
-            record = await scheduler._wait_terminal(task_id, invocation)
-            outcome = cast(Tree, record.to_tree())["state"]["outcome"]
+            row = await _settled_or_held(scheduler, task_id, invocation)
+            if row["state"]["status"] != "terminal":
+                # A held call cannot run until its hold is resolved; its
+                # caller gets an error instead of keeping the slot.
+                return held_result(call_id, name)
+            outcome = row["state"]["outcome"]
             read: list[Tree | None] = []
 
             async def result(tx: Any, _current: Tree) -> None:

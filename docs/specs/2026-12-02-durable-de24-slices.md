@@ -174,4 +174,30 @@ against its caller instead of a generation round.
   registrations, not the agent's `callable` tools (registry `callers`);
   DE24e. The hook call has no `parent` field.
 - **Presentation.** No `pi.live` nested slots (native has no `pi.live`).
-- **A held nested call** (blocked `incompatible`) keeps its caller waiting.
+- **Consequences until DE24c/DE25** (found in review, documented rather
+  than fixed, since they need nested abort):
+  - A replay-safe caller whose rerun does not call an earlier key again
+    settles while that nested task stays live with a terminal owner; it
+    never runs again (inspection shows it pending).
+  - A replay-unsafe caller cut off during a nested call is held
+    `incompatible` (it owns live work and would end interrupted); its run
+    stays waiting until the conversation is aborted.
+  - A thread the tool started can still admit a nested call after the
+    tool returned and before its caller settles; nothing waits for it.
+
+## DE24b review round 1
+
+Sol refused the slice twice with a provider policy error (`cyber_policy`);
+the Opus review harness produced no output on this host (the `claude` CLI
+hangs headless), so a fresh Opus reviewer read the diff instead. It found
+three Warnings and three Suggestions. Fixed: a held nested call (blocked
+`incompatible`, for example an unsafe nested caller that owns a live call
+after a crash) stalled the whole scheduler, because its caller kept the
+sequential slot while waiting; the caller now gets an error result
+("is held and cannot run") and the held call stays inspectable (the case
+fails without the fix). A nested call is now checked against its caller's
+index (its `parentCallId` and the caller's document for the key) before it
+runs, not only when it settles. The other two Warnings and the remaining
+Suggestion are the consequences listed above. The `_store_nested`
+docstring no longer claims a caller is never terminal before its nested
+calls.
