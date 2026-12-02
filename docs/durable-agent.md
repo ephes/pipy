@@ -150,6 +150,17 @@ each prepare phase read the conversation's agent
    is replaced in place by the current one in the request's system messages,
    so the replay keeps its order. An agent that yields no
    system messages sends an empty prompt, never the seed's.
+   The agent path reads, renders and appends on a linked operator retry's
+   run cut (DE19c), ready for when product stores (the only ones with runs)
+   pass an agent source, which they do not yet: the entries the agent sees
+   and the request is derived from are those up to the run's placement
+   boundary plus the retry chain's own, and the
+   appended entries carry the generation's task ID, which the cut admits.
+   Unlike Pi, the entries are committed one commit before the request
+   checkpoint: the request snapshot needs their stored records, and the
+   provider settings are prepared outside a transaction in between. A crash
+   in that gap re-renders on a context that already holds the entries, so
+   the plan appends only what changed.
 5. **Prepared requests are fixed.** The request checkpoint keeps the request
    snapshot with its tools and cutoff. A `configure` while the request is in
    flight changes only the next prepare; a call to a tool the request did not

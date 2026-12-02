@@ -125,8 +125,16 @@ in-place re-declaration keeps the tool order.
 Open after DE21c, for a later slice:
 
 - The planned `pi.system` entries are committed one commit before the request
-  checkpoint (the request needs their stored records); Pi appends them in the
-  checkpoint's commit.
+  checkpoint (the request needs their stored records, and the provider
+  settings are prepared outside a transaction in between); Pi appends them in
+  the checkpoint's commit. Aligning means predicting the entry records and
+  moving settings preparation before the writing commit; not a small change,
+  so it stays open.
+
+Carried onto main after DE19c: the agent path reads, renders and appends on
+a linked retry's run cut (`_context_rows` returns the cut, `_history` applies
+it to the fresh and the appended context). Product stores do not pass an
+agent source yet, so that combination has no test until they do.
 
 - Tool tasks do not re-resolve the agent at execute time (Pi resolves a
   model call among the agent's tools at its phase snapshot and settles

@@ -69,7 +69,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `pi.system` entries before the request, the request offers exactly those
   tools (never one the task's seed does not authorize), and a configuration
   change after prepare only affects the next request. Tool admission now
-  checks a round's children against the round's saved request.
+  checks a round's children against the round's saved request. The agent
+  path keeps a linked operator retry's run cut (DE19c).
 
 - Durable tasks can page their conversation's raw history with
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction
