@@ -232,8 +232,11 @@ that ended earlier falls back to its inputs and its generation's entries.
   from before DE19c links them to the initial run once, in a commit after the
   open validation (only that path accepts an unlinked edge); such a store must
   still have the initial run as its latest run. When the evidence does not
-  validate, opening links nothing and still succeeds, so the store stays
-  inspectable while resume, retry and admission refuse. Opening settles a stranded
+  validate, that link commit writes nothing and opening still succeeds, so the
+  store stays inspectable while resume, retry and admission refuse. A repair
+  that open validation makes first (adopting a DE18a initial tuple, settling
+  a stranded latest run) still needs valid evidence, as before DE19c, and
+  refuses the open otherwise. Opening settles a stranded
   latest run unless a retry of that run exists.
 - **Projection.** The completed snapshot lists every product generation's run
   (`CompletedSnapshot.runs`; a retry's authorization updates an open watch),
