@@ -17,6 +17,9 @@ pipy durable inspect --store ./run.sqlite --format json
 pipy durable inspect --store ./run.sqlite --task 5 --format json
 ```
 
+`pipy durable tui` drives the same kind of store from the terminal UI; see
+[the opt-in durable TUI](durable-tui.md).
+
 Store paths are explicit. Start creates a new store; resume and inspect open
 exact existing paths and never create/import/fall back to a JSONL file. The
 workspace is explicit for execution, and the SDK validates its captured binding.

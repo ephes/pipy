@@ -1,0 +1,68 @@
+# Opt-in durable terminal UI (DE42, first slices)
+
+`pipy durable tui` drives one durable SQLite store from the ordinary
+terminal UI. It is opt-in: plain `pipy` still runs the synchronous loop on a
+JSONL session tree, and the default switch is DE44.
+
+```bash
+pipy durable tui --store ./run.sqlite --workspace . \
+  --provider openai-codex --model gpt-6.1-sol
+```
+
+A missing store path creates a new store; an existing one is opened exactly,
+as `pipy durable resume` opens it. `--provider` and `--model` are required,
+`--thinking`, `--no-tools` and `--restart-limit` work as for `start`. The
+command needs a real terminal on stdin and stderr and refuses otherwise
+(`terminal_required`) before it touches the store.
+
+## What you see
+
+The transcript is drawn only from committed facts. The store's completed
+view and each later committed snapshot go through the committed event
+projection, the ordinary reducer and the ordinary TUI renderer, so rows look
+as in the normal TUI and each committed row appears once, also after a
+reopen. A prompt appears when its admission has committed, not when it is
+typed. Tool calls are drawn as stored (no edit preview from today's files),
+and a failed run shows its cause once.
+
+On reopen the TUI resumes what the store left unfinished, once: an
+interrupted unsafe tool call settles as one uncertain error result under its
+original call, and the run continues to its answer. A store whose runs have
+all ended opens without dispatching anything. A held run is reported; its
+operator decisions stay `pipy durable adjudicate-interrupted` and
+`pipy durable authorize-retry`.
+
+EOF (Ctrl+D on an empty editor), `/quit` or `/exit` disconnects: the
+transcript watch stops, the product session closes and releases the store,
+and the terminal mode is restored. Ctrl+C disconnects too (exit code 130);
+a run that was executing stays resumable.
+
+## Not yet
+
+- Abort while a run executes: the product session has no abort yet. Escape
+  shows a notice; Ctrl+C disconnects and reopening resumes.
+- Steering or follow-up input while a run executes (busy admission).
+- Compaction, tree, fork, the session picker, slash commands and `!` shell
+  lines. A line starting with `/` or `!` (other than `/quit` and `/exit`)
+  shows a notice and is never sent to the model.
+- Streamed partials and tool progress: rows appear when they commit.
+- Input on a migrated store (DE41 activation). It opens, but every prompt
+  is answered with a notice and nothing is committed: the imported history
+  is not a model context yet, and once a durable write exists the guarded
+  reverse migration can no longer reselect the frozen tree.
+
+## Evidence
+
+`tests/durable/test_tui_process.py` runs the DE42 process acceptance in a
+real PTY with a private HOME, config, theme, session root, store and effects
+database: SIGKILL during an unsafe tool call after its effect, reopen, one
+uncertain result under the original call, an unchanged effect count, a second
+prompt as a distinct run in the same conversation, a clean EOF with the
+terminal mode restored, and a further reopen that shows both runs once and
+runs nothing. A migrated store opens read-only and commits nothing.
+`tests/durable/test_tui_transcript.py` covers the transcript feed on Memory
+and SQLite.
+
+[Work order and acceptance](specs/2026-12-01-durable-tui-path.md) ·
+[Headless CLI](durable-headless.md) ·
+[Native session migration](durable-legacy-migration.md)

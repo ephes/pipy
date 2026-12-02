@@ -8,7 +8,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
-- DE42 transcript feed (private, no entry point yet): a durable product
+- `pipy durable tui` (DE42, opt-in): drives one durable SQLite store from
+  the ordinary terminal UI. The transcript comes from committed facts only;
+  reopen resumes an unfinished run once (an interrupted unsafe tool call
+  settles as one uncertain result under its call) and the next prompt starts
+  a new run in the same conversation. EOF, `/quit` or Ctrl+C disconnect and
+  release the store. Abort, queued input, commands, compaction and streamed
+  partials are not available yet, and a migrated store opens read-only. The
+  default `pipy` command is unchanged.
+- DE42 transcript feed: a durable product
   session's committed baseline and later snapshots are drawn on the ordinary
   TUI transcript through the committed event projection, the ordinary
   reducer and the TUI renderer. Each committed row appears once, also after

@@ -143,7 +143,21 @@ every committed row once, on Memory and SQLite, and painting commits nothing
 shape shows one notice and stops drawing. Tool rows still appear only with
 their committed result (tool progress is DE25/DE26).
 
-[Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
+**Order 7, opt-in entry point landed.** `pipy durable tui` (`durable_tui.py`)
+opens or creates one store, paints it through the transcript feed, resumes an
+unfinished run once on reopen and runs each typed prompt as `submit` plus
+`resume`; disconnect stops the watch and closes the product session. A
+migrated store opens but keeps refusing input (`imported_history`): its
+imported history is not a model context, and a first durable write would end
+the guarded reverse migration, so seeding that context needs its own slice
+and an owner decision. Steps 1–4 of the process acceptance below pass on
+macOS in `tests/durable/test_tui_process.py` (Linux not run yet); step 5
+(stored-stream boundary, subagent call, retry after B, abort, picker,
+tree/fork) stays open, as do abort, busy input, compaction and queue
+projection, which the durable side does not provide yet.
+[Opt-in durable TUI](../durable-tui.md)
+
+(../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
 
 ### Preparation delivered for orders 2 and 6
@@ -208,8 +222,8 @@ uv run pytest -q tests/test_native_resume_compact_pty.py
 ```
 
 For the combined DE42 case, run the following sequence in a POSIX pytest
-process test on Linux and macOS. Select the real future opt-in start/reopen
-entry point; a missing entry point keeps this acceptance open.
+process test on Linux and macOS. The entry point is `pipy durable tui`
+(`tests/durable/test_tui_process.py` runs steps 1–4).
 
 1. Give each test its own workspace, HOME, config, theme, sessions root,
    SQLite store and effects database. Set `PIPY_NATIVE_SESSIONS_ROOT` to a

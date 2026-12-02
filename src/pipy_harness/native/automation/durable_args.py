@@ -73,11 +73,13 @@ def build_parser() -> argparse.ArgumentParser:
         "inspect",
         "authorize-retry",
         "adjudicate-interrupted",
+        "tui",
     ):
         sub = subs.add_parser(action, allow_abbrev=False)
         sub.add_argument("--store", required=True)
         sub.add_argument("--restart-limit", default="5")
-        sub.add_argument("--format", choices=("text", "json"), default="text")
+        if action != "tui":
+            sub.add_argument("--format", choices=("text", "json"), default="text")
         if action == "inspect":
             select = sub.add_mutually_exclusive_group()
             select.add_argument("--task")
@@ -169,7 +171,7 @@ def parse_args(argv: list[str]) -> DurableCommand:
         model,
         values.get("thinking"),
         bool(values.get("no_tools")),
-        values["format"],
+        values.get("format", "text"),
         prompt,
         bool(values.get("stdin")),
         task,

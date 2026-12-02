@@ -4,8 +4,9 @@ DE41 moves one ordinary JSONL session tree into a durable SQLite store, so
 that one store owns the session's history and later execution. This page
 describes the parts that exist so far. They are an explicit, private Python
 API in `pipy_harness.native.session_migration`. No command, TUI path or SDK
-export reaches them; the ordinary TUI keeps writing JSONL trees. How a user
-reaches a migrated session is decided by DE42.
+export reaches them; the ordinary TUI keeps writing JSONL trees.
+`pipy durable tui` (DE42) opens a migrated store read-only: every prompt is
+refused with a notice and nothing is committed.
 [Work order](specs/2026-12-01-durable-tui-path.md#de41-decision-proposal) ·
 [Writer fence](specs/2026-12-01-durable-tui-path.md#preparation-delivered-for-orders-2-and-6)
 
@@ -248,8 +249,11 @@ and the same SIGKILL cuts as for activation run in
 ## Not yet available
 
 The imported history does not yet seed a model context, so a migrated store
-admits no input and the "first commit after activation" cut cannot be
-exercised; DE42 decides that path. A reverse migration that preserves new
+admits no input, also through `pipy durable tui`, and the "first commit after
+activation" cut cannot be exercised. Seeding it needs a lossless mapping of
+the imported branch (compactions, custom and branch-summary messages, images,
+tool signatures) into durable context entries, and the first durable write
+makes the migration one-way until a reverse export exists. A reverse migration that preserves new
 durable writes needs an export to the native format. Excluding older pipy
 binaries, which do not take the fence, is an operating procedure: stop
 them before staging, validating, activating or reversing.

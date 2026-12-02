@@ -325,3 +325,32 @@ def test_passive_inspect_and_terminal_reuse_poison_actual_auth_catalog_and_ports
     finally:
         for sig, prior in original.items():
             signal.signal(sig, prior)
+
+
+def test_tui_requires_a_profile_and_a_terminal_before_any_store(
+    tmp_path, monkeypatch, capsys
+):
+    """DE42: ``durable tui`` is opt-in, profiled and needs a real terminal."""
+    base = ["--store", str(tmp_path / "absent" / "run.sqlite")]
+    base += ["--workspace", str(tmp_path)]
+    family = ["--provider", "fake", "--model", "fake-native-bootstrap"]
+    command = parse_args(["tui", *base, *family])
+    assert command.action == "tui" and command.provider == "fake"
+    for argv in (
+        ["tui", *base],
+        ["tui", *base, *family, "--format", "json"],
+        ["tui", *base, *family, "--prompt", "input"],
+        ["tui", "--store", str(tmp_path / "run.sqlite"), *family],
+    ):
+        with pytest.raises(DurableCLIError):
+            parse_args(argv)
+
+    def poison(*args, **kwargs):
+        pytest.fail("legacy path executed")
+
+    monkeypatch.setattr(cli, "_main", poison)
+    # Pytest's captured streams are no terminal: refused before any store.
+    assert cli.main(["durable", "tui", *base, *family]) == 2
+    out = capsys.readouterr()
+    assert out.err == "Durable command unavailable: terminal_required\n"
+    assert not (tmp_path / "absent").exists()

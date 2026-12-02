@@ -266,6 +266,11 @@ def _drive(
 def durable_main(argv: list[str]) -> int:
     try:
         command = parse_args(argv)
+        if command.action == "tui":
+            # The terminal owns its keys and signals: no headless signal domain.
+            from pipy_harness.durable_tui import run_durable_tui
+
+            return run_durable_tui(command)
         prior = signal_domain()
         fd = stdin_fd() if command.stdin else None
     except DurableHelp:

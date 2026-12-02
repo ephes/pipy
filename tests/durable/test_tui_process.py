@@ -1,0 +1,463 @@
+"""DE42 process acceptance: SIGKILL the durable TUI during a tool call, reopen.
+
+``pipy durable tui`` runs in a real PTY with a private HOME, config, theme,
+session root, SQLite store and effects database. The fixture wire and the
+counted tools of ``tool_support`` are bound at the provider and tool
+boundaries; the tool's effect barrier talks over its own pipes, so terminal
+input can never release it.
+
+1. Start on a new store, type prompt A and wait until the unsafe tool has
+   committed its effect and is blocked before its receipt. SIGKILL only the
+   TUI child and read the stored run and tool task.
+2. Reopen the exact store in a fresh PTY and process. The reopen drives the
+   resume: the interrupted call settles as one uncertain error result under
+   A's call, the run answers, and the editor is ready again. Prompt B starts a
+   distinct run in the same conversation. EOF disconnects cleanly and restores
+   the terminal.
+3. Reopen once more: both runs are on screen once, nothing runs again and the
+   effect counts stay put. No native JSONL tree exists anywhere.
+
+Linux and macOS only (POSIX PTY).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import pty
+import select
+import signal
+import sqlite3
+import subprocess
+import sys
+import termios
+import threading
+import time
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from test_product_process import (
+    PROGRAM,
+    REOPEN,
+    assert_interrupted_recovery,
+    interrupted_authority,
+    interrupted_effects,
+)
+from tool_support import counts
+
+from pipy_harness.native.agent.messages import (
+    AgentAssistantMessage,
+    AgentToolResultMessage,
+    AgentUserMessage,
+)
+from pipy_harness.native.durable.tool_output_values import INTERRUPTED_TEXT
+from pipy_harness.native.terminal_screen import parse_ansi_screen
+from pipy_harness.sdk import open_durable_product_session
+
+pytestmark = pytest.mark.skipif(
+    sys.platform.startswith("win"), reason="POSIX PTY acceptance"
+)
+
+SUPPORT = Path(__file__).parent
+COLUMNS, ROWS = 110, 70
+READY = b"\x1b[?2004h"
+RELEASED = b"\x1b[?2004l"
+
+PRELUDE = f"""
+import json, os, sys
+sys.path[:0] = {[str(SUPPORT.parents[1] / "src"), str(SUPPORT.parent), str(SUPPORT)]!r}
+_events = int(os.environ["PIPY_TEST_EVENT_FD"])
+_commands = os.fdopen(int(os.environ["PIPY_TEST_COMMAND_FD"]), "r")
+def say(event, **fields):
+    line = json.dumps({{"event": event, "pid": os.getpid(), **fields}}) + "\\n"
+    os.write(_events, line.encode())
+def command():
+    return _commands.readline().strip()
+"""
+
+# Prompt answers carry distinct markers once a tool round is in the history.
+MARKED = r"""
+class Marked(CountedWire):
+    def post_json(self, url, **kwargs):
+        from generation_support import JsonResponse
+        import copy
+        response = super().post_json(url, **kwargs)
+        messages = kwargs["body"]["messages"]
+        users = [m for m in messages if m["role"] == "user"]
+        if self.tool_calls or not users:
+            return response
+        text = users[-1]["content"]
+        if isinstance(text, list):
+            text = "".join(part.get("text", "") for part in text)
+        body = copy.deepcopy(dict(response.body))
+        body["choices"][0]["message"]["content"] = "answer-for " + text.split()[-1]
+        return JsonResponse(200, body)
+"""
+
+LAUNCH = r"""
+from pipy_harness.cli import main as cli_main
+from pipy_harness import durable_cli, durable_product_api
+durable_cli.build_profile = lambda _: profile
+durable_product_api.builtin_registrations = lambda: registry
+say("launch")
+store = os.environ.get("PIPY_TEST_STORE") or str(root / "product.sqlite")
+workspace = os.environ.get("PIPY_TEST_WORKSPACE") or str(root)
+raise SystemExit(cli_main(["durable", "tui", "--store", store,
+    "--workspace", workspace, "--provider", "openai", "--model", "gpt-test"]))
+"""
+
+KILLED = PRELUDE + PROGRAM.split("async def main():", 1)[0] + LAUNCH
+REOPENED = (
+    PRELUDE
+    + REOPEN.split("async def main():", 1)[0].replace(
+        "wire=CountedWire(root)", MARKED + "\nwire=Marked(root)"
+    )
+    + LAUNCH
+)
+
+
+class TuiChild:
+    """One TUI child on a fresh PTY, with separate event and command pipes."""
+
+    def __init__(self, program: str, root: Path, cut: str = "", **extra: str) -> None:
+        self.root = root
+        self.master, slave = pty.openpty()
+        termios.tcsetwinsize(slave, (ROWS, COLUMNS))
+        self.initial_mode = termios.tcgetattr(slave)
+        # Kept open to read the terminal mode after the child is gone.
+        self.slave = slave
+        events_r, events_w = os.pipe()
+        commands_r, self.commands = os.pipe()
+        state = root / "state"
+        env = {
+            "PATH": os.defpath,
+            "HOME": str(root / "home"),
+            "TERM": "xterm-256color",
+            "NO_COLOR": "1",
+            "LC_ALL": "C.UTF-8",
+            "PIPY_CONFIG_HOME": str(root / "config"),
+            "PIPY_NATIVE_THEME_PATH": str(state / "native-theme.json"),
+            "PIPY_NATIVE_SESSIONS_ROOT": str(state),
+            "PIPY_SESSION_DIR": str(state / "archive"),
+            "PIPY_TEST_EVENT_FD": str(events_w),
+            "PIPY_TEST_COMMAND_FD": str(commands_r),
+            "PIPY_NATIVE_WRITER_LOCK_DIR": str(root / "locks"),
+            **extra,
+        }
+        self.process = subprocess.Popen(
+            [sys.executable, "-I", "-c", program, str(root), str(SUPPORT), cut],
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            env=env,
+            cwd=root,
+            pass_fds=(events_w, commands_r),
+            start_new_session=True,
+        )
+        os.close(events_w)
+        os.close(commands_r)
+        self.events = events_r
+        self._pending = b""
+        self.output = bytearray()
+        self._lock = threading.Lock()
+        self._drainer = threading.Thread(target=self._drain, daemon=True)
+        self._drainer.start()
+
+    def _drain(self) -> None:
+        while True:
+            try:
+                chunk = os.read(self.master, 65536)
+            except OSError:
+                return
+            if not chunk:
+                return
+            with self._lock:
+                self.output.extend(chunk)
+
+    def captured(self) -> bytes:
+        with self._lock:
+            return bytes(self.output)
+
+    def wait_for(self, needle: bytes, *, after: int = 0, timeout: float = 60) -> int:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            found = self.captured().find(needle, after)
+            if found >= 0:
+                return found + len(needle)
+            if self.process.poll() is not None and not self._drainer.is_alive():
+                break
+            time.sleep(0.02)
+        (self.root / f"pty-{self.process.pid}.bin").write_bytes(self.captured())
+        raise AssertionError(
+            f"{needle!r} not shown after {after}: {self.captured()[-3000:]!r}"
+        )
+
+    def ready_after(self, needle: bytes, *, after: int = 0) -> int:
+        """The shown ``needle``, then the editor's raw-input acknowledgement."""
+        return self.wait_for(READY, after=self.wait_for(needle, after=after))
+
+    def type(self, text: str) -> None:
+        os.write(self.master, text.encode())
+
+    def event(self, timeout: float = 60) -> dict:
+        deadline = time.monotonic() + timeout
+        while b"\n" not in self._pending:
+            remaining = deadline - time.monotonic()
+            readable = (
+                select.select([self.events], [], [], remaining)[0]
+                if remaining > 0
+                else []
+            )
+            chunk = os.read(self.events, 65536) if readable else b""
+            if not chunk:
+                raise AssertionError(f"no child event: {self.captured()[-3000:]!r}")
+            self._pending += chunk
+        line, self._pending = self._pending.split(b"\n", 1)
+        return json.loads(line)
+
+    def screen_text(self) -> str:
+        text = self.captured().decode("utf-8", errors="replace")
+        snapshot = parse_ansi_screen(text, columns=COLUMNS, rows=ROWS)
+        return "\n".join(snapshot.viewport)
+
+    def close(self) -> None:
+        if self.process.poll() is None:
+            os.kill(self.process.pid, signal.SIGKILL)
+        self.process.wait(timeout=30)
+        # Our slave copy keeps the PTY open: close it first so the drainer's
+        # read ends (EIO) before the master closes under it.
+        for fd in (self.commands, self.events, self.slave):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        self._drainer.join(timeout=10)
+        if not self._drainer.is_alive():
+            os.close(self.master)
+
+
+def restored(mode: list) -> list:
+    """The terminal mode, without the kernel's own PENDIN bookkeeping bit."""
+    mode = list(mode)
+    mode[3] &= ~getattr(termios, "PENDIN", 0)
+    return mode
+
+
+def stored(root: Path):
+    """The committed conversation, read passively from the stopped store."""
+
+    async def read():
+        product = await open_durable_product_session(
+            root / "product.sqlite", workspace=root
+        )
+        try:
+            watch = await product.observe_completed()
+            snapshot = watch.snapshot
+            watch.stop()
+            return snapshot
+        finally:
+            await product.close()
+
+    return asyncio.run(asyncio.wait_for(read(), 60))
+
+
+def rows(snapshot):
+    return [(m.entry_id, m.by_task_id, m.decode()) for m in snapshot.messages]
+
+
+def assert_one_result_on_a(snapshot, authority, entry_id):
+    """Locate A's result by the assistant entry and its ordered call slot."""
+
+    call = authority["intent"]["call"]
+    (assistant,) = [m for m in snapshot.messages if m.entry_id == call["assistant"]]
+    assert assistant.by_task_id == authority["generation_id"]
+    calls = assistant.decode().tool_calls
+    (slot,) = [
+        i for i, c in enumerate(calls) if c.provider_correlation_id == call["callId"]
+    ]
+    (tool_round,) = [r for r in snapshot.rounds if r.assistant_id == assistant.entry_id]
+    assert tool_round.result_ids[slot] == entry_id
+    assert sum(r.result_ids.count(entry_id) for r in snapshot.rounds) == 1
+    results = [
+        m
+        for _, _, m in rows(snapshot)
+        if type(m) is AgentToolResultMessage
+        and m.provider_correlation_id == call["callId"]
+    ]
+    assert len(results) == 1 and results[0].is_error
+    assert INTERRUPTED_TEXT in results[0].content.value
+
+
+def assert_two_runs(snapshot, authority):
+    users = [(eid, m) for eid, _, m in rows(snapshot) if type(m) is AgentUserMessage]
+    assert [m.content.value for _, m in users] == ["prompt A", "prompt B"]
+    assert snapshot.conversation_id == authority["conversation_id"]
+    runs = {link.run_id: link for link in snapshot.runs if link.task_id == link.run_id}
+    assert len(runs) == 2
+    inputs = sorted(link.input_entry_id for link in runs.values())
+    assert inputs == sorted(eid for eid, _ in users)
+    a_run = next(r for r in runs.values() if r.input_entry_id == users[0][0])
+    b_run = next(r for r in runs.values() if r.input_entry_id == users[1][0])
+    assert a_run.task_id == authority["generation_id"] != b_run.task_id
+    answers = {
+        by: m.content.value
+        for _, by, m in rows(snapshot)
+        if type(m) is AgentAssistantMessage and not m.tool_calls
+    }
+    assert answers == {a_run.task_id: "answer-for A", b_run.task_id: "answer-for B"}
+
+
+def screen_rows(child: TuiChild) -> list[str]:
+    return [line.rstrip() for line in child.screen_text().splitlines()]
+
+
+def assert_screen(lines: list[str], *, with_b: bool) -> None:
+    def index(text: str) -> int:
+        found = [i for i, line in enumerate(lines) if text in line]
+        assert len(found) == 1, (text, lines)
+        return found[0]
+
+    first = INTERRUPTED_TEXT.splitlines()[0][:40]
+    a, result, answer = index("prompt A"), index(first), index("answer-for A")
+    assert a < result < answer
+    if with_b:
+        b, b_answer = index("prompt B"), index("answer-for B")
+        assert answer < b < b_answer
+
+
+def test_kill_during_a_tool_call_reopen_shows_one_result_and_a_usable_prompt(
+    tmp_path,
+):
+    for name in ("home", "config", "state"):
+        (tmp_path / name).mkdir()
+    # 1. Kill the TUI after the unsafe tool's effect, before its receipt.
+    child = TuiChild(KILLED, tmp_path, "effect")
+    try:
+        assert child.event()["event"] == "launch"
+        child.ready_after(b"(new store)")
+        child.type("prompt A\r")
+        at_effect = child.event()
+        assert at_effect["event"] == "effect"
+        os.kill(child.process.pid, signal.SIGKILL)
+        assert child.process.wait(timeout=30) == -signal.SIGKILL
+    finally:
+        child.close()
+    authority = interrupted_authority(tmp_path, "effect")
+    assert authority is not None
+    assert len(authority["effects"]["calls"]) == 1
+    assert len(authority["effects"]["applications"]) == 1
+    with closing(sqlite3.connect(tmp_path / "product.sqlite")) as db:
+        (submissions,) = db.execute("SELECT COUNT(*) FROM submissions").fetchone()
+    assert submissions == 1
+    killed_counts = counts(tmp_path)
+
+    # 2. Reopen: resume settles A's call once, then prompt B is a new run.
+    child = TuiChild(REOPENED, tmp_path)
+    try:
+        assert child.event()["event"] == "launch"
+        answered = child.ready_after(b"answer-for A")
+        child.type("/tree\r")
+        refused = child.ready_after(b"not available in the durable TUI", after=answered)
+        child.type("prompt B\r")
+        child.ready_after(b"answer-for B", after=refused)
+        child.type("\x04")
+        assert child.process.wait(timeout=60) == 0
+        child._drainer.join(timeout=10)
+        tail = child.captured()
+        assert tail.rfind(RELEASED) > tail.rfind(READY)
+        assert restored(termios.tcgetattr(child.slave)) == restored(child.initial_mode)
+        assert_screen(screen_rows(child), with_b=True)
+    finally:
+        child.close()
+    interrupted = assert_interrupted_recovery(tmp_path, authority)
+    assert interrupted is not None
+    entry_id = interrupted["outcome"]["result"]["entryId"]
+    snapshot = stored(tmp_path)
+    assert_one_result_on_a(snapshot, authority, entry_id)
+    assert_two_runs(snapshot, authority)
+    reopened_counts = counts(tmp_path)
+    # Only the second tool ran after the kill; the interrupted one never again.
+    assert reopened_counts["calls"] == killed_counts["calls"] + 1
+    assert reopened_counts["applications"] == killed_counts["applications"] + 1
+    assert (
+        interrupted_effects(tmp_path, authority["intent"]["key"])
+        == (authority["effects"])
+    )
+
+    # 3. Reopen again: both runs show once and nothing runs.
+    child = TuiChild(REOPENED, tmp_path)
+    try:
+        assert child.event()["event"] == "launch"
+        child.ready_after(b"answer-for B")
+        child.type("\x04")
+        assert child.process.wait(timeout=60) == 0
+        child._drainer.join(timeout=10)
+        assert_screen(screen_rows(child), with_b=True)
+    finally:
+        child.close()
+    assert counts(tmp_path) == reopened_counts
+    again = stored(tmp_path)
+    assert rows(again) == rows(snapshot)
+    assert not list(tmp_path.rglob("*.jsonl"))
+    (tmp_path / "tui-kill-proof.json").write_text(
+        json.dumps(
+            {
+                "authority": authority,
+                "at_effect": at_effect,
+                "killed_counts": killed_counts,
+                "reopened_counts": reopened_counts,
+                "screen": screen_rows(child),
+            },
+            indent=2,
+            default=str,
+        )
+    )
+
+
+def test_a_migrated_store_opens_read_only_and_commits_nothing(tmp_path, monkeypatch):
+    """Input on a migrated store stays refused (its imported history is no
+    model context yet): the prompt is answered with a notice, nothing is
+    committed, so the guarded reverse migration still succeeds afterwards."""
+    from test_legacy_staging import legacy_source, stage
+
+    from pipy_harness.durable_tui import MIGRATED_READ_ONLY
+    from pipy_harness.native.session_migration import (
+        activate_staged_session,
+        reverse_migration,
+        validate_staged_session,
+    )
+
+    for name in ("home", "config", "state"):
+        (tmp_path / name).mkdir()
+    monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
+    source, workspace = legacy_source(tmp_path)
+    staged = stage(tmp_path, source, workspace)
+    validate_staged_session(source, staged.path, workspace=workspace)
+    activate_staged_session(source, staged.path, workspace=workspace)
+    child = TuiChild(
+        REOPENED,
+        tmp_path,
+        PIPY_TEST_STORE=str(staged.path),
+        PIPY_TEST_WORKSPACE=str(workspace),
+    )
+    try:
+        assert child.event()["event"] == "launch"
+        ready = child.ready_after(b"(reopened)")
+        child.type("prompt X\r")
+        child.ready_after(b"model context yet", after=ready)
+        child.type("\x04")
+        assert child.process.wait(timeout=60) == 0
+        child._drainer.join(timeout=10)
+        lines = screen_rows(child)
+    finally:
+        child.close()
+    assert any(MIGRATED_READ_ONLY.split(".")[0] in line for line in lines)
+    assert not any("prompt X" in line for line in lines)
+    # The fixture wire records every request in a table it never created
+    # here: no provider request was made.
+    assert not (tmp_path / "effects.sqlite").exists()
+    # Nothing committed since activation: the guarded reverse still applies.
+    route = reverse_migration(source, staged.path, workspace=workspace)
+    assert route.store == "jsonl"

@@ -19,9 +19,10 @@ consumer ledger).
 Order: new facts are emitted in the snapshot's committed order, which is
 commit order except within a tool round, where the projection follows the
 committed round order (the loop's call order) and holds results behind an
-unfinished earlier call. No product wiring yet: the run route is DE42/DE43,
-streaming partials DE26, and queued-input and provider-failure events wait
-for DE18/DE19's run records.
+unfinished earlier call. The opt-in durable TUI (DE42,
+``native/ui/durable_transcript.py``) is its first product consumer; JSON/RPC
+is DE43, streaming partials DE26, and queued-input and provider-failure
+events wait for DE18/DE19's run records.
 
 An operator retry (DE19c) is an attempt of the run it retries: the
 snapshot's run links name that run, so its generation's facts project as a

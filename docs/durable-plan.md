@@ -127,9 +127,11 @@ opt-in TUI and DE43 the ordinary JSON/RPC and synchronous SDK. The TUI
 acceptance is to kill it during a tool call, reopen the session and see one
 result on the right run and a usable next prompt. The default switch and
 final parity audit remain DE44/DE45.
-DE42 has started: committed facts of a durable session paint the ordinary
-TUI transcript through the existing reducer and renderer, once per row across
-reopen.
+DE42 has started: `pipy durable tui` drives one store from the ordinary
+terminal UI, painting committed facts through the existing reducer and
+renderer. Killing it during a tool call and reopening shows one result on
+the right run and a usable next prompt (PTY test, macOS).
+[Opt-in durable TUI](durable-tui.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.
