@@ -87,6 +87,10 @@ def _open_lock_root(root: Path) -> int:
             root.mkdir(mode=0o700)
         except FileExistsError:
             pass
+        else:
+            # The umask applies to mkdir; a restrictive one must not leave a
+            # directory that this and later processes cannot open.
+            os.chmod(root, 0o700)
         directory = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError as exc:
         raise _unavailable(root, exc.strerror or type(exc).__name__) from exc
@@ -138,8 +142,12 @@ def _lock_named_file(
         raise _unavailable(root, exc.strerror or type(exc).__name__) from exc
     handle = os.fdopen(fd, "rb")
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
             raise _unavailable(root, "lock entry is not a regular file")
+        if stat.S_IMODE(info.st_mode) != 0o600 and info.st_uid == os.getuid():
+            # A restrictive umask must not leave a lock later opens cannot read.
+            os.fchmod(fd, 0o600)
         fcntl.flock(fd, operation)
         # A lock on an unlinked or replaced inode would not meet the next
         # claimant, so the name must still denote the locked file.

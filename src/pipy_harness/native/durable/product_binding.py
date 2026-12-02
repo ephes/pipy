@@ -45,7 +45,7 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     value = found["value"]
     if (
         type(value) is not dict
-        or (set(value) - {"initial_request_id", "latest_generation"})
+        or (set(value) - {"initial_request_id", "latest_generation", "legacy_import"})
         != {
             "version",
             "path",
@@ -62,6 +62,10 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     ):
         raise DurableProductError("incompatible")
     if value["path"] != str(path) or value["workspace"] != str(workspace):
+        raise DurableProductError("incompatible")
+    # A store staged from a native tree (DE41) names the imported session.
+    # Product openers without this key refuse such a store as incompatible.
+    if "legacy_import" in value and type(value["legacy_import"]) is not str:
         raise DurableProductError("incompatible")
     safe_integer(value["conversation"])
     selected = value["selection"]

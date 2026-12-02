@@ -42,6 +42,7 @@ nav = [
     {"Architecture" = "architecture.md"},
     {"Durable execution plan" = "durable-plan.md"},
     {"Cold task migration" = "durable-task-migration.md"},
+    {"Native session migration" = "durable-legacy-migration.md"},
     {"Extension runtime" = "extension-runtime.md"},
     {"Provider capabilities and evidence" = "provider-capabilities.md"},
     {"Pi Parity" = "pi-parity.md"},

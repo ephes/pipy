@@ -1,0 +1,145 @@
+"""Imported native JSONL history inside a durable product store (DE41).
+
+A staged store holds the product header bound to its final path and the
+exact source records as session documents: one import record, one document
+per entry in append order and one index from each legacy string ID to its
+sequence number. The rows are history only: no task, receipt, usage charge
+or pending effect is derived from them. A store with an import record is
+never opened as a product session by this slice.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from .documents import Doc, DocFamily, define_doc, define_doc_family, resolve
+from .records import DocumentId
+from .session_core import SyncTx
+from .storage import Storage
+
+Tree = dict[str, Any]
+
+IMPORT_VERSION = 1
+
+IMPORT: Doc[Tree] = define_doc(
+    "pipy.legacy.import",
+    IMPORT_VERSION,
+    "session",
+    lambda: {},
+    checkpoint_when=lambda _value, _ops, _info: False,
+)
+ENTRY: DocFamily[Tree, Tree] = define_doc_family(
+    "pipy.legacy.entry",
+    IMPORT_VERSION,
+    "session",
+    lambda seed: seed,
+    checkpoint_when=lambda _value, _ops, _info: False,
+)
+LEGACY_ID: DocFamily[Tree, Tree] = define_doc_family(
+    "pipy.legacy.id",
+    IMPORT_VERSION,
+    "session",
+    lambda seed: seed,
+    checkpoint_when=lambda _value, _ops, _info: False,
+)
+
+
+class LegacyImportError(ValueError):
+    """The staged history is missing, damaged or does not match its source."""
+
+
+def write_import(tx: SyncTx, record: Tree, lines: list[tuple[str, str]]) -> None:
+    """Write the import record and every ``(legacy_id, raw_line)`` in order."""
+    tx.doc(IMPORT).update({**record, "count": len(lines)})
+    for seq, (legacy_id, raw) in enumerate(lines, 1):
+        tx.doc(ENTRY, key=str(seq), seed={"id": legacy_id, "raw": raw})
+        tx.doc(LEGACY_ID, key=legacy_id, seed={"seq": seq})
+
+
+def _value(storage: Storage, token: Any, key: str | None = None) -> Tree | None:
+    _, address = resolve(token) if key is None else resolve(token, key=key)
+    found = storage.find_document(address)
+    if found is None:
+        return None
+    stored = storage.document(DocumentId(found.id))
+    if stored is None:
+        raise LegacyImportError("staged history is damaged")
+    tree = stored.to_tree()
+    value = tree.get("value")
+    if type(value) is not dict:
+        raise LegacyImportError("staged history is damaged")
+    return value
+
+
+def _record_field(raw: str, name: str) -> object:
+    try:
+        body = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    return body.get(name) if type(body) is dict else None
+
+
+def import_record(storage: Storage) -> Tree | None:
+    """Return the import record of a staged store, or ``None`` for a native one."""
+    return _value(storage, IMPORT)
+
+
+def _checked_record(storage: Storage) -> Tree:
+    record = import_record(storage)
+    if record is None:
+        raise LegacyImportError("store has no staged history")
+    count = record.get("count")
+    if (
+        record.get("version") != IMPORT_VERSION
+        or type(count) is not int
+        or count < 0
+        or type(record.get("header")) is not str
+        or type(record.get("identity")) is not str
+        or _record_field(record["header"], "id") != record["identity"]
+    ):
+        raise LegacyImportError("staged history is damaged")
+    return record
+
+
+def _checked_row(storage: Storage, seq: int, legacy_id: str | None) -> tuple[str, str]:
+    """Return row ``seq`` if its ID, its index entry and its raw ``id`` agree."""
+    row = _value(storage, ENTRY, str(seq))
+    if row is None or set(row) != {"id", "raw"}:
+        raise LegacyImportError("staged history is damaged")
+    found, raw = row["id"], row["raw"]
+    if type(found) is not str or type(raw) is not str:
+        raise LegacyImportError("staged history is damaged")
+    index = _value(storage, LEGACY_ID, found)
+    if (
+        (legacy_id is not None and found != legacy_id)
+        or index is None
+        or set(index) != {"seq"}
+        or type(index["seq"]) is not int
+        or index["seq"] != seq
+        or _record_field(raw, "id") != found
+    ):
+        raise LegacyImportError("staged history is damaged")
+    return found, raw
+
+
+def read_import(storage: Storage) -> tuple[Tree, list[tuple[str, str]]]:
+    """Read the import record and every staged ``(legacy_id, raw_line)``."""
+    record = _checked_record(storage)
+    count = record["count"]
+    lines = [_checked_row(storage, seq, None) for seq in range(1, count + 1)]
+    if _value(storage, ENTRY, str(count + 1)) is not None:
+        raise LegacyImportError("staged history is damaged")
+    return record, lines
+
+
+def legacy_entry(storage: Storage, legacy_id: str) -> str | None:
+    """Return the raw staged record addressed by its legacy string ID."""
+    record = _checked_record(storage)
+    index = _value(storage, LEGACY_ID, legacy_id)
+    if index is None:
+        return None
+    seq = index.get("seq")
+    if set(index) != {"seq"} or type(seq) is not int or not 1 <= seq <= record["count"]:
+        raise LegacyImportError("staged history is damaged")
+    return _checked_row(storage, seq, legacy_id)[1]

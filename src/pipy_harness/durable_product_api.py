@@ -51,6 +51,7 @@ from .native.durable.inspection_values import (
     InspectionSupport,
     TaskInspection,
 )
+from .native.durable.legacy_import import import_record
 from .native.durable.ownership import StoreGuardHeld
 from .native.durable.product_acquisition import acquire
 from .native.durable.product_binding import (
@@ -1454,6 +1455,94 @@ async def _acquire(
         raise DurableProductError from None
 
 
+def _create_binding(
+    tx: SyncTx,
+    path: Path,
+    workspace: Path,
+    profile: DurableProviderProfile,
+    definition: Task[Any, Any, Any],
+    template: AgentProviderRequestSnapshot,
+    legacy_import: str | None = None,
+) -> int:
+    draft = tx.doc(HEADER)
+    conversation = tx.create_conversation({"kind": "ownerless"})
+    marker = {} if legacy_import is None else {"legacy_import": legacy_import}
+    draft.update(
+        {
+            **marker,
+            "version": 1,
+            "path": str(path),
+            "workspace": str(workspace),
+            "conversation": conversation.id,
+            "selection": list(profile._selection),
+            "tools": _tool_tree(definition),
+            "template": encode_canonical(template),
+            "initial_entry": None,
+            "initial_generation": None,
+        }
+    )
+    return conversation.id
+
+
+def _binding_inputs(
+    path: Path,
+    workspace: Path,
+    profile: DurableProviderProfile,
+    request_template: AgentProviderRequestSnapshot | None,
+    tools: Mapping[str, ToolRegistration] | None,
+) -> tuple[Path, Path, _Tool, Task[Any, Any, Any], AgentProviderRequestSnapshot]:
+    if type(profile) is not DurableProviderProfile:
+        raise UnsupportedDurableCapability
+    path, workspace = _paths(path, workspace)
+    tool = _tool_definition(tools, workspace)
+    definition = _captured_tool_definition(tool)
+    template = _template(profile, workspace, definition, request_template)
+    return path, workspace, tool, definition, template
+
+
+def create_bound_store(
+    storage_path: Path,
+    bound_path: Path,
+    *,
+    workspace: Path,
+    profile: DurableProviderProfile,
+    request_template: AgentProviderRequestSnapshot | None,
+    tools: Mapping[str, ToolRegistration] | None,
+    legacy_import: str,
+    extra: Callable[[SyncTx], None],
+) -> Path:
+    """Create a closed store at ``storage_path`` whose header binds ``bound_path``.
+
+    The header names the imported session in ``legacy_import``, which product
+    openers of every version refuse.
+
+    Synchronous and off the event loop. The header and ``extra`` commit
+    together; the canonical bound path is returned. ``storage_path`` must be
+    a private name that no product open uses.
+    """
+    bound, workspace, _tool, definition, template = _binding_inputs(
+        bound_path, workspace, profile, request_template, tools
+    )
+    raw = open_sqlite_storage(str(storage_path), mode="create", durability="full")
+    try:
+        session = Session(raw)
+    except BaseException:
+        raw.close()
+        raise
+    try:
+
+        def create(tx: SyncTx) -> None:
+            _create_binding(
+                tx, bound, workspace, profile, definition, template, legacy_import
+            )
+            extra(tx)
+
+        session.commit(create)
+    finally:
+        session.close()
+    return bound
+
+
 async def create_durable_product_session(
     path: Path,
     *,
@@ -1465,34 +1554,16 @@ async def create_durable_product_session(
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
-    if type(profile) is not DurableProviderProfile:
-        raise UnsupportedDurableCapability
-    path, workspace = _paths(path, workspace)
-    tool = _tool_definition(tools, workspace)
-    definition = _captured_tool_definition(tool)
-    template = _template(profile, workspace, definition, request_template)
+    path, workspace, tool, definition, template = _binding_inputs(
+        path, workspace, profile, request_template, tools
+    )
 
     def setup(session: Session) -> int:
-        def create(tx: SyncTx) -> int:
-            draft = tx.doc(HEADER)
-            conversation = tx.create_conversation({"kind": "ownerless"})
-            draft.update(
-                {
-                    "version": 1,
-                    "path": str(path),
-                    "workspace": str(workspace),
-                    "conversation": conversation.id,
-                    "selection": list(profile._selection),
-                    "tools": _tool_tree(definition),
-                    "template": encode_canonical(template),
-                    "initial_entry": None,
-                    "initial_generation": None,
-                }
+        return session.commit(
+            lambda tx: _create_binding(
+                tx, path, workspace, profile, definition, template
             )
-
-            return conversation.id
-
-        return session.commit(create)
+        )
 
     session, conversation_id = await _acquire(
         lambda: open_sqlite_storage(str(path), mode="create", durability="full"), setup
@@ -1533,6 +1604,12 @@ async def open_durable_product_session(
     def setup(session: Session) -> int:
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
+            if (
+                "legacy_import" in value
+                or import_record(session._owner.storage) is not None
+            ):
+                # Staged native history is not a product session (DE41).
+                raise DurableProductError("staged_import")
             if selection is not None:
                 select_run(session._owner.storage, value, selection, legacy=True)
             if profile is not None and list(profile._selection) != value["selection"]:

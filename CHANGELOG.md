@@ -8,6 +8,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- DE41 staging (private Python API, no user entry point): a native JSONL
+  session can be copied, strictly validated and byte for byte, into a new
+  durable SQLite store bound to its final path. The legacy session stays the
+  only writer; product open refuses a staged store (`staged_import`).
+- Native session writer lock files are owner-readable and -writable even
+  when they were created under a restrictive umask.
 - An operator retry of a durable run keeps that run (DE19c). It can be
   authorized after later inputs ran, its request stops at the retried run's
   committed boundary (later inputs never enter it), the retried inputs keep
