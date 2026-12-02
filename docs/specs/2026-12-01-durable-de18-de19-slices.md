@@ -194,6 +194,19 @@ retry's context. Open: the event projection still refuses multi-input runs
 stranded latest run beside a linked retry of an earlier run (tested with a
 directly stranded generation).
 
+**DE19c on DE18d and DE26 (carried 2026-12-02).** The lifted gate applies to
+DE18d's shared admission: a session with tools admits its next input after an
+answer or a failure, in the caller's commit too, and also behind kept items
+(DE19d's queued path no longer refuses tools). The run cut lives in DE20's
+context derivation, which still returns an empty history for an empty
+conversation so `nothing_to_answer` can end it; DE26's deferred partials are
+unchanged, a retry streams them like any generation. `retry_edges` no longer
+returns early before the first input: it scans every edge and refuses an
+unlinked one there. `test_run_ownership.py` adds B admitted in the caller's
+commit of a tool session and an idle continue after it, both absent from A's
+retry. Open: a retry of a run a continue leads stays refused (it has no
+input entry to seed from).
+
 ### DE18d — admit in the caller's commit and continue (implemented)
 
 Share admission between both entry points. Require the caller's own Session transaction

@@ -616,3 +616,49 @@ def test_open_settles_a_stranded_run_beside_an_earlier_runs_retry(tmp_path, stor
         assert settled(seen["submissions"][a.submission_id], "model_error", ERROR)
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_retry_after_an_in_commit_admission_and_a_continue(tmp_path, stores):  # noqa: F811
+    """DE19c on DE18d: B admitted in the caller's commit of a tool session and
+    an idle continue after it stay out of A's retry, which answers for A."""
+
+    async def exercise():
+        # 0: A fails; 1: B answers; 2: A's retry answers.
+        wire = Failing(fail_at=(0,))
+        registry = tools(tmp_path)
+        path = tmp_path / "session.sqlite"
+        async with await api.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools=registry
+        ) as p:
+            a = await p.submit("first")
+            assert (await p.resume()).inspection.outcome == "failed"
+            b = await p._session.acommit(lambda tx: p._submit_in_commit(tx, "second"))
+            assert b.entry_id is not None
+            assert (await p.resume()).task_id == b.generation_task_id
+            idle = await p.submit_continue()
+            await p.resume()
+            assert len(wire.bodies) == 2
+            before = await state(p)
+            retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            result = await p.resume(DurableRunSelection(retry.new_task_id, NONCE))
+            assert result.inspection.outcome == "completed"
+            seen = await state(p)
+        assert wire.texts(2) == [("user", "first")]
+        assert len(wire.bodies) == 3
+        assert settled(seen["submissions"][idle.submission_id], "nothing_to_answer")
+        assert seen["submissions"][b.submission_id]["status"] == "done"
+        assert settled(seen["submissions"][a.submission_id], "model_error", ERROR)
+        gen_a = a.generation_task_id
+        assert seen["runs"][gen_a] == {
+            **before["runs"][gen_a],
+            "attempts": [
+                {
+                    "taskId": retry.new_task_id,
+                    "status": "done",
+                    "answer": answer_of(seen),
+                }
+            ],
+        }
+        assert await reopened_twice(path, registry) == seen
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
