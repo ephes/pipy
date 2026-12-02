@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "a80593cc1b1585d5b11dc1e2669ba6534b9b5a979aa7050bafb2961ebbf31740"
+    "orphan_missing_migration": "42313239aabfd52e51cb722f5f1c9851d53287dd27eb232e366128e01f0ee31c"
   },
   "closure": {
     "CHANGELOG.md": "860bcb4042ffab522a3ae82797c946461c9d1eb45edb3501c205c88d72f3d463",
@@ -777,7 +777,7 @@
     "tests/test_native_openai_codex_provider.py": "5ad4bef978598c01a5419abc0d976c55e32130364a50c2447586927268b1ae4c",
     "tests/test_native_openai_responses_fixtures.py": "660882ae99ead4734390bb30be76314f65211b48b6b7d6ec686f8943f547b6d7",
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
-    "tests/test_native_session_extension_generation.py": "30750e3735e822f5639eb0f53216488f1482960f29755652df6f7c2d7d1d85eb",
+    "tests/test_native_session_extension_generation.py": "3ffa2925d6b9ebdb295635cf0f2759b787e8b689acd40820eb1670195f691e78",
     "tests/test_native_session_history_render.py": "a41c05eb557e521fd3493626be849094cdf245d8bb5f046c5278088809676b65",
     "tests/test_native_tool_details_admission.py": "a536ca237ad4eeb50774e5f5ce1fd279ebe881e51c9a0720a65b947939c7b13e",
     "tests/test_native_tool_details_domain.py": "7b9ae5888c22df4c92145f371e2297389180e13a99bb3eb47998a14d19dc1e06",
