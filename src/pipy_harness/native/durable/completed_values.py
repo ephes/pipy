@@ -342,6 +342,23 @@ def _closed_links(
     return linked
 
 
+def _builtin(tree: Tree, id: int, kinds: dict[str, type[Any]]) -> None:
+    """A built-in entry: one message of its kind, without a head; a
+    handoff's reset (DE25b2) heads itself with the user's message."""
+    model = tree.get("model")
+    reset = tree["kind"] == "pi.reset"
+    expected = AgentUserMessage if reset else kinds.get(tree["kind"])
+    if (
+        expected is None
+        or type(model) is not list
+        or len(model) != 1
+        or tree.get("head", None) != (id if reset else None)
+        or "edits" in tree
+        or type(decode_canonical(model[0])) is not expected
+    ):
+        refuse()
+
+
 def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage | None:
     tree = cast(Tree, entry.to_tree())
     kinds = {
@@ -365,15 +382,9 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
             AgentAssistantMessage,
         ):
             refuse()
-    elif (
-        tree["kind"] not in kinds
-        or type(model) is not list
-        or len(model) != 1
-        or "head" in tree
-        or "edits" in tree
-        or type(decode_canonical(model[0])) is not kinds[tree["kind"]]
-    ):
-        refuse()
+    else:
+        _builtin(tree, entry.id, kinds)
+    assert type(model) is list
     lookup = storage.entry(EntryId(entry.id), conversation_id=ConversationId(cid))
     if lookup is None or lookup.entry != entry:
         refuse()

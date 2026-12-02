@@ -53,6 +53,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   reaches it (`turn_limit`, under `afterFailedRun`). The generation no
   longer stops in the `blocked` phase on a terminate result.
 
+- Durable round controls (DE25b2): a tool result may set `add_tools` (load
+  tools for the conversation's agent) and `handoff` (start a new context
+  with that text as its user message and continue the run there), as Pi
+  1.5.0's `ToolControl` does. They apply in call order when the round
+  settles; the last handoff wins and is written as a `pi.reset` entry.
+  The ordinary loop ignores both.
+
 - `pipy durable rpc` (DE43b, opt-in): serves the ordinary `--mode rpc`
   framing over one durable SQLite store. `prompt` admits with a string
   request `id` as its request ID and answers once the admission committed; agent

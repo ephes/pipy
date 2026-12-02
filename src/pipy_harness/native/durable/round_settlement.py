@@ -148,12 +148,26 @@ async def prepare_settlement(
     return None
 
 
-async def settle_round(tx: TaskTx, current: Tree, settlement: Settlement) -> Tree:
+def settlement_boundaries(settlement: Settlement | None) -> tuple[Any, ...]:
+    """The boundaries an ending applies, which a handoff's reset heads."""
+    if settlement is None:
+        return ()
+    failure = settlement.failure
+    return (settlement.boundary, None if failure is None else failure.boundary)
+
+
+async def settle_round(
+    tx: TaskTx, current: Tree, settlement: Settlement, reset: int | None = None
+) -> Tree:
     """Write the round's ending; the generation completes with the round's
-    answer (Pi's ``finishToolRound`` result), or moves to ``finish``."""
+    answer (Pi's ``finishToolRound`` result), or moves to ``finish``. A
+    handoff's ``reset`` is the run's last entry."""
+    if reset is not None:
+        settlement.last = reset
     if settlement.held is not None:
         # Pi holdRun with reason terminate: the answer is the round's
-        # tool-calling answer and the last entry its newest result.
+        # tool-calling answer and the last entry its newest result (or its
+        # handoff's reset).
         first = settlement.held.first
         checkpoint = finish_checkpoint(
             "terminate",
@@ -199,3 +213,57 @@ async def end_answered(
     placed = await apply_boundary(tx._tx, boundary, "final")
     if placed.users:
         await start_successor(tx._tx, cid, placed.users, placed.first)
+
+
+@dataclass(frozen=True, slots=True)
+class RoundControls:
+    """The round's ``add_tools`` in call order and its last ``handoff``
+    (Pi ``finishToolRound``); a result the harness wrote has none."""
+
+    added: tuple[str, ...] = ()
+    handoff: str | None = None
+
+
+def round_controls(
+    results: tuple[tuple[int, AgentToolResultMessage], ...],
+) -> RoundControls:
+    added = tuple(name for _, message in results for name in message.add_tools)
+    handoff = next(
+        (m.handoff for _, m in reversed(results) if m.handoff is not None), None
+    )
+    return RoundControls(added, handoff)
+
+
+async def apply_controls(
+    driver: _Generation,
+    tx: TaskTx,
+    controls: RoundControls,
+    boundaries: tuple[Any, ...],
+) -> int | None:
+    """Write the round's controls before its ending (after every table
+    read): ``add_tools`` into the conversation's agent, then the handoff's
+    ``pi.reset`` entry, whose user message starts a new context. The reset
+    precedes every queued item the boundaries place, so stale writes settle
+    against it (Pi). Returns the reset's entry ID."""
+    if controls.added and driver.agent:
+        # Without an agent nothing reads the tool list (DE21c).
+        from .agent import AGENT_DOC, add_tool_names
+
+        add_tool_names(await tx.doc(AGENT_DOC), controls.added)
+    if controls.handoff is None:
+        return None
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.messages import AgentUserMessage
+
+    from .generation import message_entry
+
+    draft = message_entry(AgentUserMessage(ProductContent(controls.handoff)))
+    entry = await tx.append_entry({**draft, "kind": RESET_KIND, "head": "self"})
+    for boundary in boundaries:
+        if boundary is not None:
+            boundary.head = entry.id
+    return int(entry.id)
+
+
+# Pi ``ResetEntry``: a new context whose first message is the user's.
+RESET_KIND = "pi.reset"

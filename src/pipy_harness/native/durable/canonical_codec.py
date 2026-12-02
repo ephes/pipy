@@ -210,6 +210,9 @@ SCHEMAS_V2 = {
         **SCHEMAS[AgentToolResultMessage],
         "details": "tool_details",
         "nested_call_evidence": (NestedCallEvidence, N),
+        # DE25b2 durable controls: present only when set.
+        "add_tools": [S],
+        "handoff": (S, N),
     },
     NestedCallRecord: {
         "id": S,
@@ -340,6 +343,17 @@ def _constructor_schema(
         schema = {
             key: spec for key, spec in schema.items() if key != "nested_call_evidence"
         }
+    if cls is AgentToolResultMessage and codec_version >= 2:
+        # DE25b2 controls are stored only when set, in their canonical form.
+        if values.get("add_tools", None) in ((), []) or (
+            "handoff" in values and values["handoff"] is None
+        ):
+            _fail()
+        schema = {
+            key: spec
+            for key, spec in schema.items()
+            if key not in ("add_tools", "handoff") or key in values
+        }
     # Only these three V3 carriers have optional keys. Every other DTO stays
     # closed and exact; omission restores only its private singleton default.
     if cls is ClientIdentity:
@@ -435,7 +449,11 @@ def _versioned_values(
     value: Any, cls: type[Any], values: dict[str, object], codec_version: int
 ) -> dict[str, object]:
     if cls is AgentToolResultMessage and codec_version == 1:
-        if value.nested_call_evidence is not None:
+        if (
+            value.nested_call_evidence is not None
+            or value.add_tools
+            or value.handoff is not None
+        ):
             raise _NeedsV2
         details = values["details"]
         if details is LEGACY_TOOL_DETAILS_NONE:
@@ -448,6 +466,11 @@ def _versioned_values(
         and values["nested_call_evidence"] is None
     ):
         values.pop("nested_call_evidence")
+    if cls is AgentToolResultMessage and codec_version >= 2:
+        if not values["add_tools"]:
+            values.pop("add_tools")
+        if values["handoff"] is None:
+            values.pop("handoff")
     return values
 
 

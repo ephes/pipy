@@ -420,9 +420,44 @@ settles the round in call order (Pi 1.5 `finishToolRound`;
 The generation completes with `{"entryId": <answer>}` in each case, as
 Pi's generation does.
 
-Still open: the native tool controls `add_tools` and `handoff` and a
-handoff that continues the run (DE25b2), the product agent source for
-catalog runs (DE25c), and nested abandonment (DE25d).
+## Round controls (DE25b2)
+
+A tool's `ToolExecutionResult` may carry two more controls besides
+`terminate` (Pi `ToolControl`, bridge U42). They ride on the stored tool
+result (`AgentToolResultMessage.add_tools` / `.handoff`, never sent to a
+provider; the canonical codec stores each only when set, so results
+without controls encode as before) and apply when the round settles, in
+call order, before its ending:
+
+- **`add_tools=("name", ...)`** loads tools for the conversation's agent
+  (Pi `addTools`): a stored `tools` list gets each missing name appended,
+  a `modelTools` list or edit gets them added. The next request offers
+  them. A generation without an agent source writes nothing, since nothing
+  reads the list.
+- **`handoff="text"`** starts a new context: the round writes a `pi.reset`
+  entry that heads itself with the text as its user message. The last
+  handoff in call order wins. The run continues in that context (the next
+  request sends only the reset's message and what follows), or ends there
+  when the round terminates (its `afterRun` summary's `last` is the reset)
+  or reaches the turn limit. The reset precedes every queued item the
+  boundary places, so a queued write with an older head settles `stale`.
+
+Controls apply only to a model-issued call's completed result: a result
+the harness writes (unoffered, interrupted, aborted) has none, a nested
+call's result drops them (Pi `nestedResult`), and a failed ending that
+carries one is refused like `terminate`. A crash before the settling
+commit applies them once after the reopen, from the stored results. The
+ordinary (non-durable) loop does not apply `add_tools` or `handoff`.
+
+Not adapted yet: an `afterTool` hook cannot set controls (the native
+`AgentToolResultTransform` has no control fields, also not `terminate`),
+and extension tools (`extension_types.ToolExecutionResult`) cannot return
+`add_tools` or `handoff`. Pi stores the control in the tool task's result
+(`{kind, entryId, control}`); native reads it from the stored result
+entry, which the same commit writes.
+
+Still open: the product agent source for catalog runs (DE25c) and nested
+abandonment (DE25d).
 [Work orders](specs/2026-12-02-durable-de25-slices.md)
 
 ## Explicit operator new-attempt authorization (DE10)

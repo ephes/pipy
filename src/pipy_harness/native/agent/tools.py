@@ -870,6 +870,8 @@ class ToolExecutor:
                 structured_content=execution_result.structured_content,
                 blocks=execution_result.blocks,
                 terminate=execution_result.terminate,
+                add_tools=execution_result.add_tools,
+                handoff=execution_result.handoff,
             ),
             execution_seconds=ran,
         )

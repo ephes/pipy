@@ -145,7 +145,14 @@ from .provider_settings import (
 from .records import EntryRecord
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .restart_policy import cut_off_count
-from .round_settlement import prepare_settlement, round_agent, settle_round
+from .round_settlement import (
+    apply_controls,
+    prepare_settlement,
+    round_agent,
+    round_controls,
+    settle_round,
+    settlement_boundaries,
+)
 from .scheduler import InvocationEnded, TaskContext, TaskRuntime, TaskSignal, TaskTx
 from .session import SessionClosedError
 from .session_core import DEFERRED
@@ -1761,10 +1768,18 @@ class _Generation:
             if existing is not None and list(existing) != ids:
                 _fail()
             index["rounds"][key] = ids
+            # DE25b2: add_tools and the last handoff's reset, before the end.
+            reset = await apply_controls(
+                self,
+                tx,
+                round_controls(results),
+                (boundary, *settlement_boundaries(ending)),
+            )
             if ending is not None:
-                return await settle_round(tx, current, ending)
+                return await settle_round(tx, current, ending, reset)
             if boundary is not None:
-                ended = await _post_tools(tx, current, run, boundary, round_value, ids)
+                own = ids if reset is None else [*ids, reset]
+                ended = await _post_tools(tx, current, run, boundary, round_value, own)
                 if ended is not None:
                     return ended
             if self.catalog is not None:
@@ -1839,6 +1854,9 @@ async def _post_tools(
     results: list[int],
 ) -> Tree | None:
     """Pi finishToolRound's postTools boundary for the generation's run.
+
+    ``results`` are the run's entries of the round: its results and a
+    handoff's reset (DE25b2), so a queued reset's ending keeps them.
 
     Selected steers join this run; native tool rounds continue in the same
     generation, so the run keeps its ID. A queued reset ends the run instead.

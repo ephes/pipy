@@ -81,6 +81,8 @@ def check_ending(tree: dict[str, Any], outcome: ToolExecutionOutcome) -> None:
     if (
         not outcome.result.is_error
         or outcome.result.terminate
+        or outcome.result.add_tools
+        or outcome.result.handoff is not None
         or outcome.cancelled
         or outcome.malformed_arguments
         or outcome.interruption is not ToolExecutionInterruption.SETTLED

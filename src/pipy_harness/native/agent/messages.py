@@ -12,6 +12,7 @@ from pipy_harness.native.agent._validation import (
     require_bool,
     require_non_empty_string,
     require_non_negative_int,
+    validate_controls,
 )
 from pipy_harness.native.agent.content import (
     NO_STRUCTURED_CONTENT,
@@ -322,6 +323,10 @@ class AgentToolResultMessage:
     # never sent to a provider, never written to the session file.
     terminate: bool = field(default=False, compare=False)
     nested_call_evidence: NestedCallEvidence | None = field(default=None, compare=False)
+    # Pi durable ``ToolControl.addTools`` and ``handoff`` (DE25b2). Like
+    # ``terminate`` they stay on the tool result: never sent to a provider.
+    add_tools: tuple[str, ...] = field(default=(), compare=False)
+    handoff: str | None = field(default=None, compare=False)
     CONTENT_MAX_LENGTH: ClassVar[int] = 64 * 1024
 
     def __post_init__(self) -> None:
@@ -340,6 +345,7 @@ class AgentToolResultMessage:
             )
         require_bool(self.is_error, "AgentToolResultMessage.is_error")
         require_bool(self.terminate, "AgentToolResultMessage.terminate")
+        validate_controls(self.add_tools, self.handoff, "AgentToolResultMessage")
         require_non_empty_string(
             self.provider_correlation_id,
             "AgentToolResultMessage.provider_correlation_id",

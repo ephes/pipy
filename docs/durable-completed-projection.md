@@ -117,11 +117,12 @@ retained assistant/result entries and terminal records instead. An actual
 terminal outcome can be failed, aborted, orphaned or faulted; terminal does not
 mean completed success. A `ClosedRound` exists only when committed
 `pi.tool.round-order` says so. The same native generation parent can close a
-round and prepare a fresh request while remaining nonterminal. A nonfinal
-terminate receipt holds the waiting parent and later unstarted children; a
-final/only terminate leaves the generation pending blocked. Neither creates a
-closed round or terminal parent. DE10 must derive the hold reason from retained
-control data when inspecting it.
+round and prepare a fresh request while remaining nonterminal. Since DE25b1 a
+terminate result holds nothing: the round closes in call order, and a round
+whose every result terminates ends the run with a terminal parent. Only a
+blocked generation that a pipy before DE25b stored is still held. A handoff's
+`pi.reset` entry (DE25b2) projects as its user message; it heads itself, so
+the provider context restarts there.
 Terminate controls execution eligibility, not visibility of already committed
 facts: a following unavailable-call error remains visible until an actual
 unfinished earlier slot ends the completed prefix.

@@ -2032,7 +2032,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/messages.py",
-      "current_sha256": "90bf36a7c4c8529945aa4412e2c0273bf459bc96217f8a68fb228f5930788f5b",
+      "current_sha256": "e1653fa8fe794cc0fd6f44b1a2a613441bcd7477c3bd22811a8c50fff7ab67c0",
       "disposition": "AgentToolResultMessage owns generic details and one optional validated finite nested evidence field."
     },
     {
@@ -2047,7 +2047,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/tools.py",
-      "current_sha256": "047a2076d565fc930230fc0ab3a8fc182a4698c8690a2988bc83b005219b6450",
+      "current_sha256": "01bf54d1eafa3f0d7d856ee63fcff93432d9871552a7b7ce795ddbe7f88f69ad",
       "disposition": "Existing executor forwards actual final details/evidence only; no retained-gate or lifecycle policy change."
     },
     {
@@ -2072,12 +2072,12 @@
     },
     {
       "path": "src/pipy_harness/native/durable/canonical_codec.py",
-      "current_sha256": "4b019e9b2a2a436b58a8e272cb5564cfb2eba96f48ea6fd15aabc7e36f30c759",
+      "current_sha256": "aceb0b1a5734624d8928eefcaae5a848570d7233ace532458dd29f79e8e90597",
       "disposition": "Recorded v1 schema preserved; oldest-lossless v2 presence and finite typed evidence; no global codec flip."
     },
     {
       "path": "src/pipy_harness/native/durable/generation.py",
-      "current_sha256": "15f92c2347513df92f5796a662b4853afb90d46d9d2377b382006cfe218cd584",
+      "current_sha256": "93f23822bc590862cf269bb951fe2d3994a1d484b7cc05c1c09b73ef6d55a486",
       "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged"
     },
     {
@@ -2177,7 +2177,7 @@
     },
     {
       "path": "src/pipy_harness/native/tools/base.py",
-      "current_sha256": "54965d91e1b4c6a9b9612593354b7204a4afffd6956f654f37ff4b590132010f",
+      "current_sha256": "d36e44895872b96a5633ecba7e2cc8b6c2a3b5d77e9d7c95bd2b1198be25b1b9",
       "disposition": "Direct ToolExecutionResult owns normal values and applies a stdlib encoding predicate; extension forwarding retains its JSON text-copy policy. Nested/history DTOs copy values only; durable ingress retains exact binary64/plain JSON validation."
     },
     {

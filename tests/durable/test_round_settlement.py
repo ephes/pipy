@@ -225,10 +225,12 @@ def legacy_hold(monkeypatch) -> None:
 
     generation = importlib.import_module("pipy_harness.native.durable.generation")
 
-    async def prepare(*args):
-        return object()
+    from pipy_harness.native.durable.round_settlement import Settlement
 
-    async def settle(tx, current, settlement):
+    async def prepare(*args):
+        return Settlement("terminate", 0, 0, 1)
+
+    async def settle(tx, current, settlement, reset=None):
         blocked = dict(current["state"]["checkpoint"], phase="blocked")
         return {"status": "pending", "checkpoint": blocked}
 

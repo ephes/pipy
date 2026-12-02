@@ -44,6 +44,7 @@ def project(value):
             "fields": {
                 field.name: project(getattr(value, field.name))
                 for field in fields(value)
+                if not _unset_control(value, field.name)
             },
         }
     if type(value) is list:
@@ -51,6 +52,16 @@ def project(value):
     if value is None or type(value) in (str, int, float, bool):
         return value
     raise ValueError("Unprojectable fixture value")
+
+
+def _unset_control(value, name):
+    """DE25b2 tool result controls exist only when set (as the codec stores
+    them), so the frozen recipes keep their shape."""
+    return (
+        type(value).__name__ == "AgentToolResultMessage"
+        and name in ("add_tools", "handoff")
+        and getattr(value, name) in ((), None)
+    )
 
 
 def construct(value):

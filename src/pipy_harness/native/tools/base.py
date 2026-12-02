@@ -62,6 +62,7 @@ from typing import (
     runtime_checkable,
 )
 
+from pipy_harness.native.agent._validation import validate_controls
 from pipy_harness.native.agent.content import (
     NO_STRUCTURED_CONTENT,
     ToolOutput,
@@ -608,6 +609,13 @@ class ToolExecutionResult:
     terminate: bool = False
 
     nested_call_evidence: NestedCallEvidence | None = None
+    # Pi durable ``ToolControl.addTools`` and ``handoff``, applied when a
+    # durable tool round settles (DE25b2): ``add_tools`` names tools to load
+    # for the conversation's agent, ``handoff`` starts a new context with
+    # this text as its user message and continues the run there (the last
+    # handoff of a round wins). The ordinary loop does not apply them.
+    add_tools: tuple[str, ...] = ()
+    handoff: str | None = None
 
     OUTPUT_TEXT_MAX_LENGTH: ClassVar[int] = 64 * 1024
 
@@ -640,6 +648,7 @@ class ToolExecutionResult:
             raise ValueError("ToolExecutionResult.is_error must be a bool")
         if not isinstance(self.terminate, bool):
             raise ValueError("ToolExecutionResult.terminate must be a bool")
+        validate_controls(self.add_tools, self.handoff, "ToolExecutionResult")
         if self.provider_correlation_id is not None and (
             not isinstance(self.provider_correlation_id, str)
             or not self.provider_correlation_id

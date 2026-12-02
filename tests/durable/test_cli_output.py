@@ -67,6 +67,9 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         "blocks",
         "terminate",
         "nested_call_evidence",
+        # DE25b2 round controls; like terminate, CLI output does not print them.
+        "add_tools",
+        "handoff",
     }
     assert {f.name for f in fields(CompletedMessage)} == {
         "conversation_id",
