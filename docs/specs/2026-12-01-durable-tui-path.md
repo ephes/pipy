@@ -173,6 +173,12 @@ capability: abort (no product abort over DE16l/DE19d), a subagent tool call
 (DE31), the picker (stores open by exact path, no durable catalog) and
 tree/fork (DE28/DE30); Linux is not run yet.
 
+**Order 8, first slice landed.** The synchronous durable SDK (DE43a)
+serves the same store as the async SDK and the TUI; a SIGKILL during an
+unsafe tool call in one mode is finished in the other with one result.
+RPC, viewer, host commit and the cross-mode process acceptance:
+[DE43 work orders](2026-12-02-durable-de43-slices.md).
+
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
 

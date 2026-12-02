@@ -138,6 +138,10 @@ retry of A after B and a kill at a stored stream partial; abort, subagent,
 picker and tree/fork wait for durable capabilities. Migrated stores keep
 refusing input (coordinator decision 2026-12-02).
 [Opt-in durable TUI](durable-tui.md)
+DE43 has started: a synchronous durable SDK serves the same store, and a
+store killed in one mode during a tool call finishes in the other. JSON/RPC,
+the viewer and the host-commit API are the next slices.
+[DE43 work orders](specs/2026-12-02-durable-de43-slices.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

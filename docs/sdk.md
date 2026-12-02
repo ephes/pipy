@@ -123,6 +123,47 @@ caller and any coalesced waiters receive `DurableProductError("closed")`; privat
 exceptions do not cross that public boundary. Cancellation still leaves the
 admitted operation and physical cleanup owned until they finish.
 
+## Opt-in synchronous durable session
+
+`create_durable_sync_session` and `open_durable_sync_session` take the same
+arguments as the async factories and return a `DurableSyncSession` with
+blocking `submit`, `submit_continue`, `resume`, `authorize_retry`,
+`adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`,
+`completed` and `close`. It is the same async product session on the same
+SQLite store, run on one private loop thread, so a store started with the
+async SDK, `pipy durable` or `pipy durable tui` can be continued here and the
+other way round, after a clean close or a killed process. One process writes
+a store at a time: a second open of a store that is still open refuses.
+
+```python
+from pathlib import Path
+from pipy_harness.sdk import DurableProviderProfile, open_durable_sync_session
+
+def continue_run(profile: DurableProviderProfile) -> None:
+    with open_durable_sync_session(
+        Path("/private/state/example.sqlite"),
+        workspace=Path("/workspace/project"),
+        profile=profile,
+    ) as session:
+        session.resume()  # finishes what the last process left unfinished
+        session.submit("Summarize what changed", request_id="summary")
+        result = session.resume()
+        print(result.status, len(session.completed().messages))
+```
+
+Calls may come from any thread; they share the one session and its
+`busy`/`already_admitted` rules. `completed()` returns the committed view
+including every commit acknowledged before the call. `close()` (or leaving
+the `with` block) joins running work, releases the store and stops the loop
+thread; later calls refuse `closed`. An interrupted wait (`KeyboardInterrupt`)
+leaves the accepted work owned until close; an interrupt during `close()` is
+raised after the work is joined. Controls the async session refuses (`steer`,
+`follow_up`, `abort`, `compact`, `fork`, ...) refuse here the same way, with
+`UnsupportedDurableCapability`. RPC, the read-only viewer and the
+host-commit API follow in later DE43 slices
+([work orders](specs/2026-12-02-durable-de43-slices.md)). The synchronous
+`create_product_session` below is unchanged.
+
 ## Normal tool result values
 
 Both native normal result paths preserve [tool details](tool-details.md) as

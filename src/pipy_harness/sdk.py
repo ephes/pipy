@@ -6,7 +6,9 @@ reopens one exact durable native-session file under an explicit workspace. Their
 construction-thread APIs support repeated submissions, canonical observation,
 idle immutable snapshots, cross-thread cancellation and explicit disposal
 without a workflow archive. The new durable factories use one native SQLite
-Session/scheduler, admission-only submit and explicit asynchronous resume.
+Session/scheduler, admission-only submit and explicit asynchronous resume;
+``create_durable_sync_session``/``open_durable_sync_session`` expose that same
+session as blocking calls on a private loop thread.
 """
 
 from __future__ import annotations
@@ -24,6 +26,11 @@ from pipy_harness.durable_product_api import (
     DurableSubmission,
     create_durable_product_session,
     open_durable_product_session,
+)
+from pipy_harness.durable_sync_api import (
+    DurableSyncSession,
+    create_durable_sync_session,
+    open_durable_sync_session,
 )
 from pipy_harness.native.agent import AgentEvent, AgentEventSink
 from pipy_harness.native.agent.nested_record import NestedCallEvidence, NestedCallRecord
@@ -64,6 +71,7 @@ __all__ = [
     "NestedCallRecord",
     "DurableProductSession",
     "DurableSubmission",
+    "DurableSyncSession",
     "SubmissionRecord",
     "DurableAdmission",
     "DurableAdjudication",
@@ -74,6 +82,8 @@ __all__ = [
     "UnsupportedDurableCapability",
     "create_durable_product_session",
     "open_durable_product_session",
+    "create_durable_sync_session",
+    "open_durable_sync_session",
     "AgentEvent",
     "AgentEventSink",
     "CodemodeOptions",

@@ -8,6 +8,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Synchronous durable SDK (DE43a, opt-in): `create_durable_sync_session` and
+  `open_durable_sync_session` in `pipy_harness.sdk` drive a durable SQLite
+  store with blocking calls (submit, resume, status, inspection, the
+  committed view, close). They run the async durable product session on a
+  private loop thread, so one store passes between the async SDK, the
+  headless CLI, `pipy durable tui` and this facade, also after a killed
+  process. `create_product_session` is unchanged.
 - `pipy durable tui` (DE42, opt-in): drives one durable SQLite store from
   the ordinary terminal UI. The transcript comes from committed facts only;
   reopen resumes an unfinished run once (an interrupted unsafe tool call

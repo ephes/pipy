@@ -399,6 +399,14 @@ busy second input, abort/reconfiguration and extension/MCP/codemode injection
 are not admitted. An idle input is queued only behind items a failed run kept. Unknown options and unsupported control methods use fixed,
 payload-free refusals. The legacy synchronous SDK retains its existing behavior.
 
+`create_durable_sync_session` / `open_durable_sync_session` (DE43a) wrap
+these factories for synchronous callers: one private loop thread owns the
+product session and each `DurableSyncSession` method blocks on the matching
+coroutine there. They add no state, queue or second writer, so every rule
+above holds unchanged; a call on that loop thread refuses `reentrant`, and
+after `close()` every call refuses `closed`. See the
+[SDK guide](sdk.md#opt-in-synchronous-durable-session).
+
 ## Evidence and deferred ownership
 
 `test_product_session`, `test_product_faults`, `test_product_lifecycle`,

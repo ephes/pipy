@@ -1,0 +1,218 @@
+# DE43 — ordinary JSON/RPC and synchronous SDK on the durable store
+
+Target: Pi durable `v1.5.0` (`f9a26365568127461c47a07a37dcb42c140a3ac5`),
+`packages/durable/src/harness/*` (`harness.commit`, `Conversation.submit`,
+`HarnessOptions.readOnly`) and bridge row U56. Plan row
+[DE43 / DE42](2026-10-19-durable-execution-plan.md#milestone-d-native-adoption-migration-and-final-parity-gate),
+parity rows P41 and P42, which stay OPEN until DE45 closes them. Order 8 of
+the [TUI path](2026-12-01-durable-tui-path.md#separately-deliverable-work):
+DE43 passes the same store between JSON/RPC, the synchronous SDK, the viewer
+and the TUI.
+
+## Where the modes stand
+
+Paths are relative to `src/pipy_harness/`.
+
+| Mode | Today | Store |
+| --- | --- | --- |
+| Ordinary RPC (`pipy repl --mode rpc`) | `native/automation/rpc.py` over the coding session controller, volatile queue and settings owner | JSONL session tree |
+| Ordinary synchronous SDK | `product_api.py` (`create_product_session`, `open_product_session`) over the same coding lifetime | JSONL session tree |
+| Async durable SDK and headless CLI | `durable_product_api.py`, `durable_cli.py` | durable SQLite store |
+| Durable TUI (DE42) | `durable_tui.py`: a private loop thread owns the async product session | durable SQLite store |
+| Synchronous durable SDK (DE43a) | `durable_sync_api.py`: the async product session on a private loop thread | durable SQLite store |
+
+## Rules for every DE43 slice
+
+- **One authority.** Every mode opens the store through
+  `create_durable_product_session` / `open_durable_product_session`. They
+  check the DE41 routing record, take the SQLite `PathOwner` lease and own
+  the one Session line. No mode mirrors into a JSONL tree, keeps its own
+  queue or caches an answer it has not read from a commit.
+- **Handover is close and open.** One process writes a store at a time. A
+  mode hands over by closing (which releases the lease) or by dying; the
+  next mode opens the exact path and resumes what is unfinished once, as the
+  TUI does. A second concurrent writer is refused by the lease, never
+  merged. The read-only viewer (DE43d) is the only concurrent reader.
+- **Opt-in.** `pipy repl --mode rpc`, `create_product_session` and
+  `open_product_session` keep the JSONL tree and their behaviour until
+  DE44. The ordinary automation comparison gate stays green in every slice.
+- **Same refusal codes.** A mode reports `DurableProductError` codes
+  unchanged (RPC as the `error` string of a failed response); it never
+  invents a success for a capability the durable owner lacks.
+- **Product stores are SQLite.** The factories take a path; Memory is
+  exercised below the product layer only.
+
+## Work orders
+
+| Slice | Scope | Depends on | Status |
+| --- | --- | --- | --- |
+| DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
+| DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Open |
+| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Open |
+| DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below | Open |
+| DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Open |
+| DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Open |
+| DE43g | Cross-mode process acceptance (below) and SDK/RPC docs closeout. | DE43a–c, DE42 step 5 | Open |
+
+### DE43a — synchronous SDK (implemented)
+
+`durable_sync_api.py` starts one daemon thread
+(`pipy-durable-sync-loop`) with its own event loop and builds the async
+`DurableProductSession` there; every blocking call is a coroutine on that
+loop. Calls from several threads share the one product session, so its
+`busy` / `already_admitted` rules apply unchanged. A call on the loop
+thread refuses `reentrant`. Close marks the facade closed under a lock
+(calls scheduled earlier stay ordered before it), closes the product
+session, which joins real work and releases the lease, then cancels
+remaining waiters, stops and joins the loop. A waiter cancelled that way
+gets `closed`. `completed()` attaches one completed watch for the facade's
+lifetime and drains it, so the view includes every commit acknowledged
+before the call; a watch that ended is dropped and reported as `closed`
+(during close) or `unavailable`, and the next call attaches a new one. A
+`KeyboardInterrupt` in a waiting thread detaches that wait only; the
+accepted work stays owned until close. An interrupt during `close()` is
+raised after close has joined that work.
+
+Acceptance (`tests/durable/test_sync_product_session.py`, SQLite):
+
+- create, keyed submit and its replay, resume, submission status and wait,
+  inspection and the completed view; profile-free reopen dispatches nothing;
+- close is idempotent, later calls refuse `closed`, the store is released
+  to the async factory at once, no loop thread survives;
+- unsupported factory options refuse before the store exists, a missing
+  store refuses without a thread, a second writer on an open store refuses;
+- a submit from another thread while a run executes refuses
+  `already_admitted`; close from a third thread waits for the running
+  provider call, and both threads finish; a SIGINT during close is raised
+  only after that join;
+- a `completed()` waiting while close ends its watch refuses `closed`; a
+  watch that ended otherwise refuses `unavailable` once and is replaced;
+- **async start, SIGKILL after the unsafe tool's effect, sync continue,
+  async reopen:** the sync reopen settles one uncertain error receipt under
+  the original call with unchanged effect counts, admits a second input as a
+  second run, and the async reopen (the TUI's factory) shows both runs and
+  runs nothing;
+- **sync start, SIGKILL at the same cut, async reopen:** the async reopen
+  finishes the run with the same evidence.
+
+The loop owner duplicates the TUI's `_LoopThread`. Fold the TUI onto
+`durable_sync_api._LoopOwner` once DE42 step 5 has landed (no behaviour
+change).
+
+### DE43b — `pipy durable rpc`
+
+Serve the ordinary framing (LF-delimited JSON objects, `id` echo, the
+31-command vocabulary of `rpc.py::_KNOWN_COMMANDS`) from one store:
+
+- `prompt` admits (with the request `id` as `request_id`, so a client that
+  lost the response can resend it and get the same submission) and resumes
+  on the loop owner; the response carries `disposition: "started"` after
+  the admission commits. Agent events come from the committed event
+  projection (`event_projection.py`) and use the ordinary RPC event
+  serializer, as the TUI feeds the ordinary reducer. Nothing is emitted
+  before its commit.
+- `get_state`, `get_messages`, `get_last_assistant_text`,
+  `get_session_stats` (committed usage settlements) and `get_commands`
+  (empty: no extensions on the durable path yet) read the completed view.
+- Every other command returns the ordinary well-formed error response with
+  a fixed `unsupported` reason, as the TUI refuses commands.
+- Startup resumes an unfinished run once (reconnect after a killed RPC
+  process). EOF closes the product session and releases the store.
+
+Acceptance: the RPC disconnect/reconnect cut (kill the RPC process under
+active work, start a new one on the store, one result, no repeated effect);
+responses and events for `prompt`, `get_messages` and `get_state` compared
+with the ordinary RPC for the same fake wire; stable sequence keys (each
+event names the committed entry or task it projects, so a reconnecting
+client can skip what it already has; whether that is an additive field on
+the ordinary events or a separate `durable_seq` record is decided in this
+slice); the ordinary automation comparison gate stays green.
+
+### DE43c — busy controls
+
+Steering and follow-up need busy product admission (the private DE19 inbox
+made public); abort needs the public conversation abort that DE16l still
+refuses for a bare generation root; `abort_retry` maps to cancelling the
+selected run's retry attempt; model, thinking and queue-mode changes while
+running need a durable configuration document (DE18 submission policy) or
+stay refused. Acceptance: abort, retry and compaction or config while
+running, each with a SIGKILL on both sides of its commit, on the RPC and the
+sync SDK; Pi `harness-submissions`, `harness-ownership` and
+`harness-failed-run-inbox` as the reference. Compaction waits for DE27.
+
+### DE43d — read-only viewer (U56)
+
+Pi's `readOnly` harness recovers nothing, rejects every commit with writes
+before it reaches storage, rejects `resume()` and never wakes. The native
+store has one `PathOwner`; DE10 passive inspection already reads without
+writing logical records.
+
+**Owner decision needed.** (A) The viewer opens without the lease through
+the passive inspection path and polls committed changes beside a live
+writer (SQLite WAL read snapshots); writes and resume refuse before
+storage. (B) The viewer takes the lease and refuses while a writer holds
+it. **Recommendation: A**, because a viewer beside the running TUI or RPC
+process is the use case, and passive reads are already supported; it needs
+a watch that wakes on another process's commits (SQLite `data_version`
+polling) instead of in-process publications.
+
+### DE43e — host-commit API
+
+Pi lets a host write and submit in one transaction
+(`harness.commit(async tx => …)`, `conversation.submit(tx, draft)`). The
+coordinator moved the public form from DE18d to DE31/DE43 (2026-12-01).
+Design:
+
+- `DurableProductSession.commit(callback)` runs `callback(host_tx)` inside
+  one `acommit()` on the product's Session line and returns its value after
+  the commit is durable. `host_tx` exposes only `submit(content, *,
+  request_id, when_idle)` and `submit_continue(*, request_id)` (DE18d's
+  `_submit_in_commit`), a host document write in a `host.` namespace of the
+  product conversation, and a display-only custom entry append.
+- DE18d's rules stay: admission precedes the commit's first table write; a
+  foreign, wrapped or synchronous transaction refuses; the callback must
+  not await other product calls (reentry refuses); a raise or a refused
+  admission rolls back everything; a busy conversation refuses `busy`,
+  including while a `resume()` is active after its run settled. The commit
+  only admits: execution still needs `resume()`.
+- The sync facade passes the same async callback to the loop thread
+  (`DurableSyncSession.commit(callback)`); RPC has no callable and does not
+  expose it.
+- DE31's invocation-bound `runtime.conversation(id)` handle reuses the same
+  `host_tx` under the invocation's gated commit, so there is one admission
+  function and one set of rules.
+
+Acceptance: Pi `harness-submit-in-commit.test.ts` cases through the public
+surface on SQLite, a SIGKILL before and after the outer commit with a
+repeated key, and the same on the sync facade.
+
+### DE43f — tool output across modes
+
+RPC `bash` in durable mode writes its execution record through the host
+commit (DE43e) so a reopened mode shows it. Nested output and structured
+results need DE24, tool progress and partial rows DE25/DE26, a subagent
+call DE31. Acceptance: kill an RPC process during a bash or nested call and
+reopen in the sync SDK and the TUI with one result each.
+
+### DE43g — cross-mode process acceptance
+
+One POSIX process test per platform with a private HOME, config, theme,
+sessions root, store and effects database (the DE42 setup):
+
+1. Start `pipy durable tui`, type prompt A, SIGKILL at the unsafe tool's
+   effect barrier.
+2. Start `pipy durable rpc` on the store: it resumes A once (one uncertain
+   result, effect counts unchanged); send `prompt` B and kill the RPC process
+   while B's provider call is in flight.
+3. Open the store with the synchronous SDK: B finishes (one provider
+   reissue at most, documented), `submit` C and `resume`.
+4. Reopen the TUI: A, B and C each appear once, nothing runs again, no
+   JSONL tree exists for the identity.
+
+Every handover also runs the other way round (SDK first, TUI last).
+
+## Owner questions
+
+- DE43d viewer variant (recommend A, above).
+- DE43b sequence keys: additive field on ordinary events or a separate
+  record (decided in the slice unless the owner prefers one now).
