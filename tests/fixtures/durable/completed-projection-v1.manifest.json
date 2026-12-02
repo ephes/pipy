@@ -3,7 +3,7 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "b176078156226a4fad4df19a78e172d192c64971549e41574db96fcd8fd6d2f3"
+    "tools": "ce73ca4035cb6a7176164dd1e85f29e0fc1ba1a4e3dadf4668a3678900098f63"
   },
   "closure": {
     "CHANGELOG.md": "b98134a6fa623242a6b38208019971441dc63a80bc9031a30298f6b8c50f5b21",
@@ -566,7 +566,7 @@
     "tests/test_native_openai_codex_provider.py": "5ad4bef978598c01a5419abc0d976c55e32130364a50c2447586927268b1ae4c",
     "tests/test_native_openai_responses_fixtures.py": "660882ae99ead4734390bb30be76314f65211b48b6b7d6ec686f8943f547b6d7",
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
-    "tests/test_native_session_extension_generation.py": "b15738a4643c716da09c06de06dca4398a7af4eee992bacde102a8b8662707e1",
+    "tests/test_native_session_extension_generation.py": "30750e3735e822f5639eb0f53216488f1482960f29755652df6f7c2d7d1d85eb",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/specs/de14b3-definition-publication.md": "48e41f17f1851c1c93fad592af347a3758a8ddbdd9145b93e93cad69bb06a695",
     "src/pipy_harness/native/durable/definition_generation.py": "7b768b3d5e5392d4c3554a3676cb5d6c5d7903d18e1db3f52de2d4e0914280aa",

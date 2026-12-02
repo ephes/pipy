@@ -3181,6 +3181,12 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
         ("abort", "native/durable/ordinary_abort.py", ("function:run",)),
         # DE42 waits for the durable transcript watch to paint committed facts.
         ("drain", "durable_tui.py", ("function:_settle_view",)),
+        # DE43a reads the completed projection through the watch in the sync SDK.
+        (
+            "drain",
+            "durable_sync_api.py",
+            ("class:DurableSyncSession", "function:completed", "function:read"),
+        ),
         ("PreparedReloadEffects", sg, ("function:build_prepared_reload_effects",)),
         ("OrderedDeliveryToken", sg, reserve),
         (
