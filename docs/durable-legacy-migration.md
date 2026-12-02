@@ -334,7 +334,8 @@ product session refuses with "in use"):
 4. It refuses, naming the reason after "durable store has new writes that
    cannot be exported:", when the store has a task that is not terminal or
    input that is queued or placed ("live tasks or input"), a conversation
-   besides the session's, writes but no seed, a seed that the seed proof
+   besides the session's, a `host.<name>` document of a host commit
+   (application state the native format cannot hold), writes but no seed, a seed that the seed proof
    does not reproduce from the frozen tree, or an entry after the seed
    that is not one plain transcript message (`pi.user`, `pi.assistant`,
    `pi.tool-result`, `pi.system` with one model message of that type): a

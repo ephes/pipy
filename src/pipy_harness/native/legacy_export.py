@@ -7,7 +7,8 @@ one before it and the first to the frozen leaf. A record's ID is
 ``durable-<entry ID>``, so the durable entry stays addressable.
 
 Only what the native format represents is exported: a quiet store (no live
-task, no queued or placed input, no conversation besides the header's) whose
+task, no queued or placed input, no conversation besides the header's, no
+host document) whose
 entries after the proven seed are plain transcript messages. The result is
 proven before it is used: every exported record must decode back to its
 durable message unchanged (turn metadata included), and the ordinary loop's
@@ -28,6 +29,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from pipy_harness.durable_product_api import HOST_PREFIX
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentSystemMessage,
@@ -47,6 +49,7 @@ from pipy_harness.native.durable.records import EntryRecord
 from pipy_harness.native.durable.storage import (
     ConversationQuery,
     Cursor,
+    DocumentQuery,
     EntryQuery,
     Page,
     Storage,
@@ -79,6 +82,7 @@ NOT_SEEDED = "it has writes but no seeded history"
 SEED = "its seed does not match the frozen tree"
 LIVE = "it has live tasks or input that is not answered yet"
 NESTED = "it has a conversation besides the session's"
+HOST_STATE = "it has host documents, which a native session cannot hold"
 UNREPRESENTABLE = "an entry has no native session form"
 LOSSY = "a message has no lossless native session form"
 OPEN_CALL = "its history ends with a tool call that has no result"
@@ -162,6 +166,22 @@ def _require_quiet(storage: Storage, conversation: int) -> None:
     )
     if [record.id for record in conversations] != [conversation]:
         raise ExportRefused(NESTED)
+    # A host commit's documents (DE43e) are application state; the runtime's
+    # own conversation and task documents are bookkeeping of finished work.
+    scopes: list[Tree] = [
+        {"kind": "session"},
+        {"kind": "conversation", "conversationId": conversation},
+    ]
+    for scope in scopes:
+        query = DocumentQuery({"scope": scope, "at": "current"})
+
+        def fetch(cursor: Cursor | None, q: DocumentQuery = query) -> Page[Any]:
+            return storage.scan_documents(q, 128, cursor)
+
+        if any(
+            str(row.to_tree()["kind"]).startswith(HOST_PREFIX) for row in _all(fetch)
+        ):
+            raise ExportRefused(HOST_STATE)
 
 
 def _message(row: Tree) -> Any:
