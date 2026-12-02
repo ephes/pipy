@@ -119,6 +119,8 @@ def test_sdk_surface_is_product_only() -> None:
         "DurableSyncSession",
         "create_durable_sync_session",
         "open_durable_sync_session",
+        "DurableViewer",
+        "open_durable_viewer",
         "AgentEvent",
         "AgentEventSink",
         "CodemodeOptions",

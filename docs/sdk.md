@@ -159,10 +159,12 @@ thread; later calls refuse `closed`. An interrupted wait (`KeyboardInterrupt`)
 leaves the accepted work owned until close; an interrupt during `close()` is
 raised after the work is joined. Controls the async session refuses (`steer`,
 `follow_up`, `abort`, `compact`, `fork`, ...) refuse here the same way, with
-`UnsupportedDurableCapability`. RPC, the read-only viewer and the
-host-commit API follow in later DE43 slices
-([work orders](specs/2026-12-02-durable-de43-slices.md)). The synchronous
-`create_product_session` below is unchanged.
+`UnsupportedDurableCapability`. [`pipy durable rpc`](durable-rpc.md)
+serves the same store over the ordinary RPC framing, and
+`open_durable_viewer` reads it read-only beside a live writer without the
+lease ([read-only viewer](durable-viewer.md)). The host-commit API follows in
+a later DE43 slice ([work orders](specs/2026-12-02-durable-de43-slices.md)).
+The synchronous `create_product_session` below is unchanged.
 
 ## Normal tool result values
 

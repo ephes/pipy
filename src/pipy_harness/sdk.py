@@ -8,7 +8,8 @@ idle immutable snapshots, cross-thread cancellation and explicit disposal
 without a workflow archive. The new durable factories use one native SQLite
 Session/scheduler, admission-only submit and explicit asynchronous resume;
 ``create_durable_sync_session``/``open_durable_sync_session`` expose that same
-session as blocking calls on a private loop thread.
+session as blocking calls on a private loop thread, and
+``open_durable_viewer`` reads a store read-only beside its writer.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from pipy_harness.durable_sync_api import (
     create_durable_sync_session,
     open_durable_sync_session,
 )
+from pipy_harness.durable_viewer import DurableViewer, open_durable_viewer
 from pipy_harness.native.agent import AgentEvent, AgentEventSink
 from pipy_harness.native.agent.nested_record import NestedCallEvidence, NestedCallRecord
 from pipy_harness.native.agent.tool_details import (
@@ -84,6 +86,8 @@ __all__ = [
     "open_durable_product_session",
     "create_durable_sync_session",
     "open_durable_sync_session",
+    "DurableViewer",
+    "open_durable_viewer",
     "AgentEvent",
     "AgentEventSink",
     "CodemodeOptions",

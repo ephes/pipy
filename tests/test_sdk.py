@@ -37,6 +37,8 @@ def test_sdk_exports_expected_surface() -> None:
         "DurableSyncSession",
         "create_durable_sync_session",
         "open_durable_sync_session",
+        "DurableViewer",
+        "open_durable_viewer",
         "AgentEvent",
         "AgentEventSink",
         "CodemodeOptions",

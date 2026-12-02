@@ -35,6 +35,7 @@ nav = [
     {"Opt-in durable Python session" = "durable-product-session.md"},
     {"Opt-in durable headless CLI" = "durable-headless.md"},
     {"Opt-in durable JSON/RPC" = "durable-rpc.md"},
+    {"Read-only durable viewer" = "durable-viewer.md"},
     {"Historical tool adjudication" = "durable-adjudication.md"},
     {"Restart limits" = "durable-restart-parking.md"},
     {"Tool details and presence" = "tool-details.md"},

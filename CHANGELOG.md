@@ -17,6 +17,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   committed view; other commands answer `unsupported`. Startup resumes an
   unfinished run once, so a killed RPC process hands its run to the next
   one without a repeated tool effect. `pipy repl --mode rpc` is unchanged.
+- Read-only durable viewer (DE43d, opt-in): `open_durable_viewer` in
+  `pipy_harness.sdk` reads an existing durable store beside its live writer
+  without taking the store lease: the committed view and task metadata from
+  one committed state each, and change detection by polling. It never
+  writes, recovers or resumes; write and execution calls refuse `read_only`
+  before storage.
 - `pipy durable rpc` busy controls (DE43c): `steer`, `follow_up`, `abort`,
   `abort_retry`, `compact` and the model, thinking, queue-mode and auto
   settings report the durable product's `incompatible` refusal, as both

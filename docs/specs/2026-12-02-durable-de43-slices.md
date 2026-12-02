@@ -49,7 +49,7 @@ Paths are relative to `src/pipy_harness/`.
 | DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
 | DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
 | DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Routing done; capabilities wait |
-| DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below | Open |
+| DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | SDK viewer implemented; RPC/TUI modes open |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Open |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Open |
 | DE43g | Cross-mode process acceptance (below) and SDK/RPC docs closeout. | DE43a–c, DE42 step 5 | Open |
@@ -169,6 +169,26 @@ sync SDK; Pi `harness-submissions`, `harness-ownership` and
 
 ### DE43d — read-only viewer (U56)
 
+Coordinator decision 2026-12-02: option A. Delivered as an SDK surface:
+`durable_viewer.py`, `open_durable_viewer(path, workspace=...)` /
+`DurableViewer` ([user docs](../durable-viewer.md)). One `mode=ro`,
+`query_only` SQLite connection without the `PathOwner` lease, no raw file
+descriptor of the database (closing one would drop a same-process writer's
+POSIX locks); the product binding is checked as by the factories.
+`completed()` and `inspect()` read through `SqliteStorage` and accept a
+capture only when `PRAGMA data_version` is unchanged across it (bounded
+retry, then `busy`); `changed()` / `wait_changed()` poll `data_version`.
+Every write or execution call refuses the new product code `read_only`
+before storage. Acceptance (`tests/durable/test_durable_viewer.py`): beside
+an in-process writer mid-run and beside a live writer process (sees its
+later commits by polling), table contents unchanged by every refused call,
+a writer opens while a viewer is open, a SIGKILLed writer's unfinished run
+is left untouched and then recovered by the next writer exactly as without
+the viewer. Open follow-ups: a read-only `pipy durable rpc` mode (events
+from polled snapshots) and a TUI viewer mode on top of it.
+
+Work order as written:
+
 Pi's `readOnly` harness recovers nothing, rejects every commit with writes
 before it reaches storage, rejects `resume()` and never wakes. The native
 store has one `PathOwner`; DE10 passive inspection already reads without
@@ -240,6 +260,6 @@ Every handover also runs the other way round (SDK first, TUI last).
 
 ## Owner questions
 
-- DE43d viewer variant (recommend A, above).
+- DE43d viewer variant: decided A (coordinator, 2026-12-02).
 - DE43b sequence keys: decided in the slice — an additive `durableKey`
   field on the ordinary events.

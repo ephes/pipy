@@ -67,6 +67,7 @@ class DurableProductError(ValueError):
             "staged_import",
             "imported_history",
             "recovery_required",
+            "read_only",
         }
         self.code = code if type(code) is str and code in allowed else "unavailable"
         self.detail = _refusal_detail(self.code, guard)
