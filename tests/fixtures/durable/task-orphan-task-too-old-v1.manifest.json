@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "0ef4de7ae22ca9833067e773db983d562fd94836f1b37828940a6ce685767e2a"
+    "orphan_missing_definition": "228e0185c540db9051400ee168a3cb22fd0855e746851b9e88b424b5138d8e1d"
   },
   "closure": {
     "CHANGELOG.md": "ac1ab598b5fe60b512c22fea4f521205f60aeadd05d9445c5e0506a4fbec6740",
@@ -804,7 +804,8 @@
     "src/pipy_harness/native/durable/generation_run_end.py": "7c4540c872bae75b39e13e741d39ff06a1725726e260e9ab6663180ea082a519",
     "src/pipy_harness/native/durable/tool_nested.py": "76ce2254e8822d0f69279ae8dd68e3c1c7d4c757e3b71ff5b7a5321654215b5e",
     "src/pipy_harness/native/durable/tool_structured.py": "51d27e6553077312848152b8ad31b107e5087745102224cefa0a60654c680942",
-    "src/pipy_harness/native/durable/scheduler_nested.py": "5aaae524b9f84f3d8f50facfafd21226e8cb97fb5c11776303dd8a6c9d5e04fc"
+    "src/pipy_harness/native/durable/scheduler_nested.py": "5aaae524b9f84f3d8f50facfafd21226e8cb97fb5c11776303dd8a6c9d5e04fc",
+    "src/pipy_harness/durable_rpc.py": "746910ce9b4cd279207df6619ddfae423c3041890dfa80062d89bea1ddfcd6e4"
   },
   "reference_sources": {
     "packages/agent/src/types.ts": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1",
