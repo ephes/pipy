@@ -15,6 +15,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   private loop thread, so one store passes between the async SDK, the
   headless CLI, `pipy durable tui` and this facade, also after a killed
   process. `create_product_session` is unchanged.
+- Durable scheduler: a failed task migration is reported to the agent
+  source's report sink as `MigrationFailed`, once per task and definition,
+  before the commit that tried it, as Pi 1.5.0 reports `migration_failed`.
+  This covers a throwing `migrate` and a newer definition without one, in
+  reservation and abort. A paired Pi case compares the reports and their
+  order among commits on Memory and SQLite with reopen.
+
 - `pipy durable tui` (DE42, opt-in): drives one durable SQLite store from
   the ordinary terminal UI. The transcript comes from committed facts only;
   reopen resumes an unfinished run once (an interrupted unsafe tool call
@@ -191,8 +198,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   context at every cutoff, registry changes over stored agents, hook order
   and memo replay after host death, blocked definitions and reinstall,
   reload handover with document migration, and deferred progress across
-  crash and close. Native sends no `migration_failed` host report. All
-  durable parity criteria stay open.
+  crash and close. All durable parity criteria stay open.
 
 - Compare two more Pi 1.5.0 durable cases on Memory and SQLite. A parent
   waiting on, or holding its outcome over, a sleeping child keeps the host

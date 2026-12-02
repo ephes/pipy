@@ -3,7 +3,8 @@
 With an ``AgentSource`` the registry's extension tasks are the scheduler's
 generic definitions, synced from its current snapshot; a run hands over to a
 replacement after durable progress or keeps its definition, reported once
-(``TaskOutdated``).
+(``TaskOutdated``). A failed migration is remembered and reported once per
+task and definition (``MigrationFailed``).
 
 Based on Pi durable 1.5.0 scheduler.ts (f9a26365), MIT, Mario Zechner.
 """
@@ -34,6 +35,61 @@ class TaskOutdated(RuntimeError):
     def __init__(self, message: str, reason: str) -> None:
         super().__init__(message)
         self.reason = reason
+
+
+class MigrationFailed(RuntimeError):
+    """Reported when a task's stored state could not be migrated to its newer
+    definition, which blocks it until the registry changes (Pi
+    ``migration_failed``). ``cause`` is what ``migrate`` raised (its
+    traceback detached), or ``None`` for a definition without ``migrate``;
+    the message is that error's (Pi reports the error itself)."""
+
+    def __init__(
+        self, row: Tree, version: int | float, cause: Exception | None
+    ) -> None:
+        if cause is None:
+            from .restart_policy import number_text
+
+            message = (
+                f"Task {row['kind']} version {number_text(version)} has no "
+                f"migration from {number_text(row['version'])}"
+            )
+        else:
+            message = str(cause)
+        super().__init__(message)
+        self.task_id: int = row["id"]
+        self.kind: str = row["kind"]
+        self.conversation_id: int = row["conversationId"]
+        self.cause = cause
+        self.__cause__ = cause
+
+
+def migration_failed(
+    scheduler: TaskScheduler,
+    row: Tree,
+    binding: DefinitionBinding,
+    extension: str | None,
+    cause: Exception | None = None,
+) -> None:
+    """Remember that ``row`` cannot migrate to ``binding`` (Pi
+    ``#failedMigrations``) and report it to the agent source, once per task
+    and definition. Called on the Session line where the migration was
+    tried, so the report precedes the commit trying it, as in Pi; a sink
+    cannot call the Session from there (``ReentrantSessionCall``)."""
+    with scheduler._guard:
+        previous = scheduler._migration_failures.get(row["id"])
+        scheduler._migration_failures[row["id"]] = binding
+    if previous is binding or scheduler._agent is None:
+        return
+    del previous
+    if cause is not None:
+        # A kept report must not keep the scheduler's frames alive.
+        cause.__traceback__ = None
+    error = MigrationFailed(row, binding.captured.version, cause)
+    try:
+        scheduler._agent.report(error, extension)
+    except (Exception, asyncio.CancelledError):  # noqa: BLE001 - a failing report sink never fails the line
+        pass
 
 
 def check_agent(agent: AgentSource | None, generation: DefinitionGeneration) -> None:

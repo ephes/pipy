@@ -167,17 +167,20 @@ mutation as negative controls.
 
 | Criterion | New paired evidence | Declared difference | Still missing |
 | --- | --- | --- | --- |
-| P07 | Blocked to runnable on install, uninstall and reinstall, a newer stored version, failed-migration retry only for a new definition or process, orphan versus abort handler at mark and after reopen | No native `migration_failed` host report | DE14 changed definitions on interrupted or restart-marked work, that report, DE28 graph |
+| P07 | Blocked to runnable on install, uninstall and reinstall, a newer stored version, failed-migration retry only for a new definition or process, orphan versus abort handler at mark and after reopen; the `migration_failed` report (DE23d) | None (the `migration_failed` report is native since DE23d) | DE14 changed definitions on interrupted or restart-marked work, DE28 graph |
 | P14 | Current view per stage, the view at each of 15 entries and the raw history through edits, a reset, a second system entry, a summary and missing results | None | Baseline leading after a head, incremental task context reads (`readContextFrom`), DE30 |
 | P24 | Replacement in place, a dropped renaming wrapper, uninstall and reinstall over two stored agents, with resolved tools, sections, sources and hook order | None | Live getter boundaries inside a phase, execute-time tool resolution, model selection, product sessions with an agent source |
 | P25 | Hooks in extension order, per-hook failure reports, host death after a memo in `afterTool` with unsafe and safe replay | None (rig: failed Session as host death) | `afterRun` (DE22d), `afterTool` on `tool_unavailable` and abort results, unadapted hooks |
-| P26 | Handover after a progress commit (same and newer version), refused older and unmigratable versions, a failing handover migration across reopen, memos across handover, lazy document migration and refusal of the old token | No native `migration_failed` host report | DE32b watch readiness and overflow, that report |
+| P26 | Handover after a progress commit (same and newer version), refused older and unmigratable versions, a failing handover migration across reopen with its `migration_failed` report, memos across handover, lazy document migration and refusal of the old token | None (the `migration_failed` report is native since DE23d) | DE32b watch readiness and overflow |
 | P27 | Deferred storage by a reading commit, a deadline and a clean close, loss of held changes when the Session fails | Two-document commit stored at once natively, held per document in Pi (2026-12-01 decision) | Live generation partials and slots, U21, DE28 views, U58 cost, DE32b–33 spill cleanup |
 
 **Closure check.** No criterion meets the closure rule above. Each of the
-six has observable behaviour still missing (last column). P07 and P26 also
-carry an undecided declared difference: the missing `migration_failed` host
-report needs either a native report or an accepted divergence. None has
+six has observable behaviour still missing (last column). The declared
+difference P07 and P26 carried, the missing `migration_failed` host report,
+is resolved: DE23d reports it natively with Pi's shape and its place before
+the commit that tried the migration, compared in a seventh paired case
+([migration failure report](2026-10-19-durable-execution-evidence.md#migration-failure-report)).
+None has
 `just test-full` and the pinned reference chain on one delivered revision.
 
 All 43 criteria remain OPEN.

@@ -10084,18 +10084,20 @@ Branch evidence on top of `9082d604`. All 43 criteria remain OPEN.
 
 | Criterion | Round 5 evidence | Still open for this criterion |
 | --- | --- | --- |
-| P07 | [Definitions across reinstall](#definitions-across-reinstall-and-reopen): blocked to runnable, reinstall, failed-migration retry, orphan versus abort handler | DE14 changed definitions on interrupted or restart-marked work, `migration_failed` host report, DE28 graph |
+| P07 | [Definitions across reinstall](#definitions-across-reinstall-and-reopen): blocked to runnable, reinstall, failed-migration retry, orphan versus abort handler; [migration failure report](#migration-failure-report) (DE23d) | DE14 changed definitions on interrupted or restart-marked work, DE28 graph |
 | P14 | [Context at every cutoff](#context-at-every-cutoff): 18 views and the raw history through edits, a reset, a summary and missing results | Baseline leading after a head, incremental task context reads, DE30 fork/reset/handoff |
 | P24 | [Registry changes](#registry-changes-over-stored-agents): replacement, uninstall and reinstall over two stored agents | Live getter boundaries inside a phase, execute-time tool resolution, model selection, product agent source |
 | P25 | [Hook composition](#hook-composition-and-memo-replay): extension order, per-hook failures, memo replay after host death | `afterRun` (DE22d), `afterTool` on `tool_unavailable` and abort results, unadapted hooks |
-| P26 | [Reload handover](#reload-handover-and-document-migration): handover after progress, migration, refused versions, document migration | DE32b watch readiness and overflow, `migration_failed` host report |
+| P26 | [Reload handover](#reload-handover-and-document-migration): handover after progress, migration, refused versions, document migration; [migration failure report](#migration-failure-report) (DE23d) | DE32b watch readiness and overflow |
 | P27 | [Deferred progress](#deferred-progress-across-crash-and-close): storage by reader, deadline and close, loss on crash | Live generation partials and slots, deferred tool output (U21), DE28 views, U58 cost, DE32b–33 spill cleanup |
-| P43 | Six paired cases with negative controls | Integrated validation on a delivered revision |
+| P43 | Seven paired cases with negative controls | Integrated validation on a delivered revision |
 
-Two declared differences stand. Native sends no `migration_failed` host
-report; it shows the reason only in inspection (P07, P26). A deferred commit
-writing two documents is stored at once natively and held per document in Pi
-(the 2026-12-01 decision in [deferred progress](../durable-deferred-progress.md)).
+One declared difference stands. A deferred commit writing two documents is
+stored at once natively and held per document in Pi (the 2026-12-01 decision
+in [deferred progress](../durable-deferred-progress.md)). The second one,
+that native sent no `migration_failed` host report (P07, P26), is resolved
+by DE23d: native reports it as Pi does
+([migration failure report](#migration-failure-report)).
 The native host death in these tests is a failed Session, not a SIGKILL.
 
 #### Context at every cutoff
@@ -10177,8 +10179,8 @@ removed task is orphaned and the kept one aborts.
 
 The [native test](../../tests/durable/test_definition_reinstall.py) runs the
 same stages on Memory and SQLite with a registry-bound scheduler and maps the
-inspection reason onto Pi's graph `blocked`. Pi also reports
-`migration_failed` to the host; native does not (declared above). Five fixture
+inspection reason onto Pi's graph `blocked`, and compares the report kinds
+(native `MigrationFailed` since DE23d). Five fixture
 edits failed all five tests. Removing the orphan when an abort mark is
 admitted failed the two abort tests, and retrying a failed migration for the
 same definition failed the migration test, on both backends.
@@ -10198,12 +10200,46 @@ token is then refused.
 [Pi observations](../../tests/fixtures/durable/reload-handover.expected.json)
 
 The [native test](../../tests/durable/test_reload_handover.py) matches every
-log, record, report and document stage on Memory and SQLite, except the
-`migration_failed` report of the failing handover (declared above). Three
+log, record, report and document stage on Memory and SQLite, including the
+`migration_failed` report of the failing handover (DE23d). Three
 fixture edits failed their tests. Never handing over failed the five handover
 cases, and dropping the newer-version refusal failed the document case, on
 both backends. Release of old code after the run is joined has no Pi
 observation and stays a native-only test.
+
+#### Migration failure report
+
+DE23d, on top of round 5. The
+[Pi case](../../scripts/durable_reference/cases/migration-failed-report.mts)
+records the `migration_failed` reports of scheduler.ts `#resolve` on Node
+SQLite, in one log with the task changes a commit observer sees. In one
+reservation pass a throwing migration of task a is reported (task, kind,
+the installing extension, the thrown error itself) before the commit that
+reserves the runnable task b. A later pass, an unrelated install and a new
+task do not report again; a reopened process tries and reports again. A
+newer definition without `migrate` is reported once with
+`Task test.d version 2 has no migration from 1`, and again for a new Task
+object from another extension. An abort of a task whose migration throws,
+with scheduling paused, reports before the mark commit that orphans it. A
+failing document-token migration is not reported in Pi (`documents.ts`
+throws to the reader), so native adds no report there.
+[Pi observations](../../tests/fixtures/durable/migration-failed-report.expected.json)
+
+The [native test](../../tests/durable/test_migration_failed_report.py)
+repeats the three scenarios on Memory and SQLite with reopen through a
+registry-bound scheduler whose `AgentSource.report` receives
+`MigrationFailed`, and matches the whole log, every report's shape and
+message, the migration count and the stored task. A fourth, native-only case
+checks the detached cause and that a raising sink, or one that calls the
+Session from the line, changes nothing. Without the change the file does not
+import (`MigrationFailed`). A fixture edit failed two cases. Mutants:
+no report failed all eight cases; reporting on every pass, dropping the
+report for a definition without `migrate` and dropping it on abort failed
+two each; reporting after the reservation commit returns (as `TaskOutdated`
+does) failed the reservation and abort order. A report posted to the
+scheduler loop instead still passes, as that loop runs it before the
+observer sees the commit; the order is pinned against the after-commit
+design, not against every deferral.
 
 #### Deferred progress across crash and close
 
@@ -10232,7 +10268,8 @@ pipy root, set `reference` to the runner's output directory:
 set -e
 snapshot="$reference/snapshot"
 for case_name in context-cutoffs registry-agent-reopen hook-memo-replay \
-    definition-reinstall reload-handover deferred-progress-reopen; do
+    definition-reinstall reload-handover deferred-progress-reopen \
+    migration-failed-report; do
   cp "scripts/durable_reference/cases/$case_name.mts" "$snapshot/"
   (cd "$snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
     "$case_name.mts") > "$snapshot/$case_name.json"
@@ -10240,5 +10277,6 @@ for case_name in context-cutoffs registry-agent-reopen hook-memo-replay \
 done
 uv run pytest -q tests/durable/test_context_cutoffs.py tests/durable/test_registry_agent_reopen.py \
   tests/durable/test_hook_memo_replay.py tests/durable/test_definition_reinstall.py \
-  tests/durable/test_reload_handover.py tests/durable/test_deferred_progress_reopen.py
+  tests/durable/test_reload_handover.py tests/durable/test_deferred_progress_reopen.py \
+  tests/durable/test_migration_failed_report.py
 ```

@@ -11,9 +11,8 @@ Pi's task graph names why a task is blocked; native shows it as the
 inspection reason. ``BLOCKED`` maps native's vocabulary onto Pi's, and a
 reason that is not a blocked definition (an abort mark) is no block.
 
-Declared difference: Pi reports a failed migration to the host
-(``migration_failed``); native reports nothing and keeps the failure as the
-inspection reason.
+Pi's reports are compared by kind: native reports ``MigrationFailed`` to the
+scheduler's ``AgentSource.report``.
 """
 
 import asyncio
@@ -27,6 +26,10 @@ from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.scheduler_registry import (
+    MigrationFailed,
+    TaskOutdated,
+)
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tasks import define_task
@@ -143,7 +146,8 @@ class Host:
         return asyncio.run(self.scheduler.aabort_task(task_id))
 
     def report_kinds(self):
-        return [type(e).__name__ for e, _ in self.reports]
+        kinds = {MigrationFailed: "migration_failed", TaskOutdated: "task_outdated"}
+        return [kinds.get(type(e), type(e).__name__) for e, _ in self.reports]
 
     def close(self):
         self.session.close(timeout=5)
@@ -289,13 +293,9 @@ def test_a_failed_migration_is_tried_again_by_a_new_process_only(store):
     }
     host.close()
 
-    pi = expected("failedMigrationAcrossProcesses")
-    # Declared difference: only Pi reports the failed migration to the host.
-    for stage in ("failed", "nextProcess"):
-        assert pi[stage]["reports"] == ["migration_failed"]
-        assert {"failed": failed, "nextProcess": next_process}[stage]["reports"] == []
-        pi[stage]["reports"] = []
-    assert {"failed": failed, "nextProcess": next_process, "fixed": fixed} == pi
+    assert {"failed": failed, "nextProcess": next_process, "fixed": fixed} == expected(
+        "failedMigrationAcrossProcesses"
+    )
 
 
 def test_an_abort_mark_orphans_without_a_definition_and_aborts_with_one(store):

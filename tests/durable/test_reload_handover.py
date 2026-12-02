@@ -7,9 +7,9 @@ migration). Each scenario runs on Memory and SQLite. Where Pi closes and
 reopens, a fresh Session opens the same store: SQLite reopens its file,
 Memory keeps its last committed image.
 
-Declared difference: Pi reports a failed handover migration to the host
-(``migration_failed``); native reports nothing and shows the failure as the
-task's inspection reason.
+Pi reports to ``onReport``; native reports ``TaskOutdated`` and
+``MigrationFailed`` to the scheduler's ``AgentSource.report`` with the
+installing extension.
 """
 
 import asyncio
@@ -25,7 +25,10 @@ from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.scheduler_registry import TaskOutdated
+from pipy_harness.native.durable.scheduler_registry import (
+    MigrationFailed,
+    TaskOutdated,
+)
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tasks import define_task
@@ -116,11 +119,18 @@ class Host:
         asyncio.run(run())
 
     def report_rows(self):
-        assert all(type(e) is TaskOutdated for e, _ in self.reports)
-        return [
-            {"kind": "task_outdated", "reason": e.reason, "extension": ext}
-            for e, ext in self.reports
-        ]
+        rows = []
+        for e, ext in self.reports:
+            if type(e) is MigrationFailed:
+                rows.append(
+                    {"kind": "migration_failed", "reason": None, "extension": ext}
+                )
+            else:
+                assert type(e) is TaskOutdated
+                rows.append(
+                    {"kind": "task_outdated", "reason": e.reason, "extension": ext}
+                )
+        return rows
 
     def finish(self, task_id, log):
         self.wait(task_id)
@@ -399,11 +409,4 @@ def test_matches_pi(store, name, scenario):
 
 
 def test_a_failed_handover_migration_blocks_until_a_fixed_reinstall_after_reopen(store):
-    pi = expected("brokenThenReopened")
-    native = broken_then_reopened(store)
-    # Declared difference: Pi reports the failed migration, native only
-    # shows it in inspection (checked by ``broken_then_reopened``).
-    assert [r["kind"] for r in pi["blocked"]["reports"]] == ["migration_failed"]
-    assert native["blocked"]["reports"] == []
-    pi["blocked"]["reports"] = []
-    assert native == pi
+    assert broken_then_reopened(store) == expected("brokenThenReopened")

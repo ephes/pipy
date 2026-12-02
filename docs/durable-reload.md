@@ -6,7 +6,7 @@ and stored work does when that happens. It follows Pi 1.5.0
 `harness/scheduler.ts` and the example `30-reload-and-restart` (pin
 `f9a26365`). Code: `src/pipy_harness/native/durable/scheduler.py`, with
 the registry sync and the handover in `scheduler_registry.py` (also
-`TaskOutdated`).
+`TaskOutdated` and `MigrationFailed`).
 [Work orders](specs/2026-12-02-durable-de23-slices.md) ·
 [Cold migration](durable-task-migration.md)
 
@@ -87,8 +87,34 @@ on a frozen Task) is the host's responsibility.
 Handover, refused versions, a failing handover migration across reopen and
 lazy document migration match Pi 1.5.0 on Memory and SQLite, and so do
 blocked tasks that run once reinstalled and orphaning versus abort handlers.
-Pi also reports `migration_failed` to the host; native shows it only in
-inspection.
+
+## Failed migrations are reported
+
+When a pending task's stored state cannot be migrated to its newer
+definition, the scheduler remembers the failure for that task and
+definition (Task object) and reports it once to the agent source's report
+sink: a `MigrationFailed` error with the task's `task_id`, `kind` and
+`conversation_id`, and the extension that installed the definition. Its
+`cause` is the error `migrate` raised, with its traceback detached so a
+kept report does not keep the scheduler's frames alive. For a newer
+definition without `migrate` the cause is `None` and the message is Pi's
+(`Task <kind> version <n> has no migration from <m>`). The task stays
+blocked with inspection reason `migration_failed`.
+
+As in Pi 1.5.0 (`migration_failed` from the scheduler's `#resolve`), the
+report goes out where the migration was tried: in the reservation pass,
+before the commit that pass makes, or in an abort that then orphans the
+task in its mark commit. A commit observer therefore sees the report before
+that commit. The sink runs on the Session line, so it cannot call the
+Session (`ReentrantSessionCall`); an error it raises is ignored. Reinstalling
+the same Task, or another extension changing, does not report again; a new
+Task object or a new process tries the migration again and reports again.
+A failing document-token migration is not reported: as in Pi, it fails the
+read or commit that loads the document. A scheduler without an agent source
+remembers the failure but has no sink to report to. A built-in kind
+(`pi.generation`, `pi.tool`) of another version keeps its native refusal
+(`definition_version_mismatch` in inspection) and is not reported.
+[Comparison](specs/2026-10-19-durable-execution-evidence.md#migration-failure-report)
 [Reload comparison](specs/2026-10-19-durable-execution-evidence.md#reload-handover-and-document-migration) ·
 [Reinstall comparison](specs/2026-10-19-durable-execution-evidence.md#definitions-across-reinstall-and-reopen)
 

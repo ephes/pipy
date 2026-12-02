@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .ownership_query import require_unmarked_root_leaf
+from .scheduler_registry import migration_failed
 from .session import SessionClosedError, SessionFailed
 from .session_core import SyncTx
 from .task_values import identity
@@ -40,27 +41,31 @@ def _classify(
     scheduler: TaskScheduler,
     record: dict[str, Any],
     generation: DefinitionGeneration | None = None,
-) -> tuple[OrphanEligibility | None, DefinitionBinding | None]:
+) -> tuple[OrphanEligibility | None, DefinitionBinding | None, str | None]:
     """Classify the current registry binding (or ``generation``'s) on an
-    occupied Session line, returning the binding classified, so a registry
-    change in between cannot swap it."""
+    occupied Session line, returning the binding classified and its
+    installer, so a registry change in between cannot swap it. A definition
+    without ``migrate`` is ``missing_migration`` even once remembered as
+    failed."""
     if generation is None:
         scheduler._sync_registry()
     with scheduler._guard:
         if generation is None:
             generation = scheduler._definition_generation
-        binding = generation.bindings.get(identity(record["kind"]))
+        key = identity(record["kind"])
+        binding = generation.bindings.get(key)
         failed = scheduler._migration_failures.get(record["id"])
+    extension = generation.installers.get(key)
     if binding is None:
-        return "missing_task", None
+        return "missing_task", None, extension
     if binding.captured.version < record["version"]:
-        return "task_too_old", binding
+        return "task_too_old", binding, extension
     if binding.captured.version > record["version"]:
-        if failed is binding:
-            return "migration_failed", binding
         if binding.captured.migrate is None:
-            return "missing_migration", binding
-    return None, binding
+            return "missing_migration", binding, extension
+        if failed is binding:
+            return "migration_failed", binding, extension
+    return None, binding, extension
 
 
 def _blocked(
@@ -76,21 +81,22 @@ def resolve_abort(
 ) -> tuple[dict[str, Any], str | None]:
     """Resolve an ordinary explicit target before staging its mark or receipt,
     against the current definitions or ``generation``'s."""
-    reason, binding = _classify(scheduler, record, generation)
+    reason, binding, extension = _classify(scheduler, record, generation)
+    if reason == "missing_migration":
+        assert binding is not None
+        migration_failed(scheduler, record, binding, extension)
+        return record, "migration_failed"
     if reason is not None:
-        return record, "migration_failed" if reason == "missing_migration" else reason
+        return record, reason
     assert binding is not None
     if binding.captured.version == record["version"]:
         return record, None
     try:
         migrated = migrate(binding.captured, record)
-    except Exception:  # noqa: BLE001 - malformed or throwing migration is blocked
+    except Exception as error:  # noqa: BLE001 - malformed or throwing migration is blocked
         # Like Pi's failed-migration cache: a held restart mark does not call
         # migrate again for this binding, and inspection reports the failure.
-        with scheduler._guard:
-            previous = scheduler._migration_failures.get(record["id"])
-            scheduler._migration_failures[record["id"]] = binding
-        del previous
+        migration_failed(scheduler, record, binding, extension, error)
         return record, "migration_failed"
     return migrated, None
 

@@ -42,6 +42,7 @@ from .scheduler_registry import (
     Outdated,
     check_agent,
     keeps_definition,
+    migration_failed,
     pin_phase_snapshot,
     refuse_publication,
     report_outdated,
@@ -1977,7 +1978,7 @@ class TaskScheduler:
                 with self._guard:
                     self._refused_rounds.add(row["id"])
                 return None
-        return self._fit(row, binding)
+        return self._fit(row, binding, generation.installers.get(identity(row["kind"])))
 
     def _cut_off(
         self,
@@ -2054,11 +2055,14 @@ class TaskScheduler:
             row["kind"] in (GENERATION_NAME, TOOL_NAME) or definition.migrate is None
         ):
             # Preserve refusal before acquiring an irrelevant model graph.
+            # A generic definition without migrate fails to migrate (Pi).
+            if row["kind"] not in (GENERATION_NAME, TOOL_NAME):
+                migration_failed(self, row, binding, generation.installers.get(key))
             return None
         return binding
 
     def _fit(
-        self, row: Tree, binding: DefinitionBinding
+        self, row: Tree, binding: DefinitionBinding, extension: str | None
     ) -> tuple[Task[Any, Any, Any], Tree] | None:
         definition = binding.captured
         if definition.version == row["version"]:
@@ -2076,19 +2080,12 @@ class TaskScheduler:
             return None
         try:
             migrated = cast(Tree, TaskRecord(migrate(definition, row)).to_tree())
-        except Exception:  # noqa: BLE001 - trusted callback failure is finite metadata
-            # The exception (and its traceback/payload) is released outside the
-            # metadata condition. No failed candidate mutation has been staged.
-            pass
-        else:
-            return definition, migrated
-        with self._guard:
-            previous = self._migration_failures.get(row["id"])
-            self._migration_failures[row["id"]] = binding
-        del previous
-        # _reserve continues this same pass, preserving legitimate reconciliation
-        # writes and allowing later eligible work without an external wake.
-        return None
+        except Exception as error:  # noqa: BLE001 - trusted callback failure is finite metadata
+            # Remembered and reported on the line; nothing was staged. _reserve
+            # continues this pass, so later eligible work needs no extra wake.
+            migration_failed(self, row, binding, extension, error)
+            return None
+        return definition, migrated
 
     def _retire(
         self, invocation: _Invocation, failure: BaseException | None = None

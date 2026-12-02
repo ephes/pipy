@@ -1,0 +1,140 @@
+{
+  "reservation": {
+    "first": {
+      "log": [
+        "report migration_failed a",
+        "commit b running",
+        "commit b terminal:completed",
+        "commit c pending",
+        "commit c running",
+        "commit c terminal:completed"
+      ],
+      "reports": [
+        {
+          "kind": "migration_failed",
+          "task": {
+            "id": "a",
+            "kind": "test.a",
+            "conversation": "root"
+          },
+          "extension": "jobs",
+          "reason": null,
+          "message": "cannot migrate test.a",
+          "thrown": true
+        }
+      ],
+      "migrations": 1,
+      "a": {
+        "version": 1,
+        "status": "pending"
+      }
+    },
+    "reopened": {
+      "log": [
+        "report migration_failed a"
+      ],
+      "reports": [
+        {
+          "kind": "migration_failed",
+          "task": {
+            "id": "a",
+            "kind": "test.a",
+            "conversation": "root"
+          },
+          "extension": "jobs",
+          "reason": null,
+          "message": "cannot migrate test.a",
+          "thrown": true
+        }
+      ],
+      "migrations": 2,
+      "a": {
+        "version": 1,
+        "status": "pending"
+      }
+    }
+  },
+  "missingMigrate": {
+    "once": {
+      "log": [
+        "report migration_failed d"
+      ],
+      "reports": [
+        {
+          "kind": "migration_failed",
+          "task": {
+            "id": "d",
+            "kind": "test.d",
+            "conversation": "root"
+          },
+          "extension": "jobs",
+          "reason": null,
+          "message": "Task test.d version 2 has no migration from 1",
+          "thrown": false
+        }
+      ]
+    },
+    "replaced": {
+      "log": [
+        "report migration_failed d",
+        "report migration_failed d"
+      ],
+      "reports": [
+        {
+          "kind": "migration_failed",
+          "task": {
+            "id": "d",
+            "kind": "test.d",
+            "conversation": "root"
+          },
+          "extension": "jobs",
+          "reason": null,
+          "message": "Task test.d version 2 has no migration from 1",
+          "thrown": false
+        },
+        {
+          "kind": "migration_failed",
+          "task": {
+            "id": "d",
+            "kind": "test.d",
+            "conversation": "root"
+          },
+          "extension": "jobs2",
+          "reason": null,
+          "message": "Task test.d version 2 has no migration from 1",
+          "thrown": false
+        }
+      ],
+      "d": {
+        "version": 1,
+        "status": "pending"
+      }
+    }
+  },
+  "abortOrphans": {
+    "mark": "marked",
+    "log": [
+      "report migration_failed e",
+      "commit e terminal:orphaned"
+    ],
+    "reports": [
+      {
+        "kind": "migration_failed",
+        "task": {
+          "id": "e",
+          "kind": "test.e",
+          "conversation": "root"
+        },
+        "extension": "jobs",
+        "reason": null,
+        "message": "cannot migrate test.e",
+        "thrown": true
+      }
+    ],
+    "migrations": 1,
+    "e": {
+      "version": 1,
+      "status": "terminal:orphaned"
+    }
+  }
+}

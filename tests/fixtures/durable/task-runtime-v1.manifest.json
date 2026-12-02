@@ -177,7 +177,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "4ebd884550d72d5314f621d304b45c76ef7d0e2cda02011ce00ea25bc82076ce",
+    "src/pipy_harness/native/durable/scheduler.py": "dc07e2722477d6ee8c89d362823a4c7495a7fff50c0fd6ad0b4fcb64edb5b844",
     "src/pipy_harness/native/durable/session.py": "0ea78993c620fea9e677c06d175588c96de1b9ff1ef73d1c920b3317ddf15c9c",
     "src/pipy_harness/native/durable/session_core.py": "f68823781aefad41985dcf5d356a6d8f15c469ebec3acd653e9ad1e1804b4600",
     "src/pipy_harness/native/durable/sqlite.py": "e3afca76cf83627cc7a5210dbc1c8167cc212ca16e5d90c72228c4990436e9fa",
@@ -513,7 +513,7 @@
     "tests/durable/definition_publication_live_support.py": "1c79f5e7f9b13e7b0eba8303abe55da79529f844f35fc6854f1d2d891a0028c3",
     "tests/durable/test_definition_publication_core.py": "4db738cc2231545f063213fdc996ad629157a76f2ceb1c7d41499646c61a236e",
     "tests/durable/test_definition_publication_live.py": "3d64d21e492daa5c99d2d06b48c9ccf691fc6519795cc8e6b2dcc9bf9dc6631c",
-    "src/pipy_harness/native/durable/orphan_control.py": "c984b2c21bb3093d608a15cf24858ec28ec791c49c4131074cb671de12d261f2",
+    "src/pipy_harness/native/durable/orphan_control.py": "85c73364a718b908fa19babc2dccde05b2ea9ebbb7eb4cc10b594678dd6f13ba",
     "src/pipy_harness/native/durable/ownership_query.py": "2164c7dae2188f02434fbf8941a09602062c2f63c60fff58d36bd25c9f9cee5b",
     "src/pipy_harness/native/durable/ordinary_ownership.py": "7560b92b3de1a26930756e5c52bad5930e7d0a7a0002380352d851ba080d8846",
     "src/pipy_harness/native/durable/product_operation.py": "b724978c3a0501dfdf6c9b73574d50c2b0c4d08daad3fc2d16b6153cb014231d",
@@ -546,7 +546,7 @@
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/ui/durable_transcript.py": "177fc63d11ca718a28b0ec5cf50deb8fd9540c7009616efda04049ce1e1a7ad4",
     "src/pipy_harness/durable_tui.py": "aa7a00e87d0cd28d13989400ff10749483c4c8a1d03451305f0f559b18e58172",
-    "src/pipy_harness/native/durable/scheduler_registry.py": "8c3539d4073625016759d93dfaf66bc7f42bc676540ac2228f852f33cc843fd3",
+    "src/pipy_harness/native/durable/scheduler_registry.py": "287670d1932fa81265659797f18f86fb903f666c704939087317e9a05d831df4",
     "src/pipy_harness/durable_sync_api.py": "7869400cfea46e3142756622d26a9b2c30be90d96cabdd14d40e8bc00aac14d5"
   },
   "reference_sources": {
