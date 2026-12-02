@@ -62,7 +62,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `pi.agent` document with `configure` and `addTools`; host settings
   resolution; and agent resolution with selected extensions, wrappers,
   enabled and model-offered tools, callers and deferred tools.
-  Generation does not read the agent yet. [Agent](docs/durable-agent.md)
+  [Agent](docs/durable-agent.md)
+
+- A durable generation given an agent source reads the conversation's agent
+  at each prepare (DE21c): the agent's sections and offered tools become
+  `pi.system` entries before the request, the request offers exactly those
+  tools (never one the task's seed does not authorize), and a configuration
+  change after prepare only affects the next request. Tool admission now
+  checks a round's children against the round's saved request.
 
 - Durable tasks can page their conversation's raw history with
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction

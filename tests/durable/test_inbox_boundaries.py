@@ -702,7 +702,7 @@ def test_history_drops_a_result_whose_call_precedes_the_range(rounds):
     ]
     entries = tuple(Row(r) for r in rows)
     # The round index still names the result's assistant, which the head cut.
-    history, anchors, cutoff = _history(entries, entries[-1], rounds)
+    history, anchors, cutoff, _ = _history(entries, entries[-1], rounds)
     assert anchors == ()
     assert [type(m).__name__ for m in history] == ["AgentUserMessage"]
     assert cutoff == 4

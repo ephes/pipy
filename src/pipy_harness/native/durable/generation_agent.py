@@ -1,0 +1,267 @@
+"""Generation reads the conversation's agent (DE21c, Pi ``generation.ts`` prepare).
+
+With an :class:`AgentSource`, a generation's prepare phase takes one registry
+snapshot and the host settings at its start and resolves the conversation's
+``pi.agent`` against them. It renders the agent's sections, plans the
+``pi.system`` entries that make the transcript's replay equal those sections
+and the offered tools (DE20b), and appends them in a commit that re-reads the
+context, so a concurrent commit cannot leave the plan stale. The request then
+offers exactly those tools: the agent's model-offered tools that the task's
+seed authorizes with the same model declaration, in the agent's order. A tool
+the agent offers but the seed does not authorize is left out, so a
+configuration change can narrow a request but never widen it beyond the
+construction-time authority.
+
+Once prepared, the request is fixed: its checkpoint holds the request
+snapshot with its tools and cutoff, so a later ``configure`` changes only the
+next prepare. A call to a tool the request did not offer settles
+``tool_unavailable`` (DE08 round admission).
+
+Per-conversation model selection needs a host model getter that native
+construction does not have yet: a configured model must equal the
+generation's own, else the task faults before any provider call. The agent's
+thinking level, ``cwd`` and ``maxTurns`` are stored but not yet applied.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any
+
+from pipy_harness.native.agent.messages import AgentTranscriptMessage
+from pipy_harness.native.agent.request import (
+    AgentProviderRequestSnapshot,
+    snapshot_provider_request,
+)
+from pipy_harness.native.agent.system_messages import tool_declaration
+from pipy_harness.native.catalog import NativeModelSpec
+from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
+from pipy_harness.native.tools.base import ToolDefinition
+
+from .agent import AGENT_DOC, Agent, resolve_agent, section_extension
+from .agent_settings import Settings, SettingsSource, current_settings
+from .prompt import PromptSection, render_sections, replay_sections
+from .registry import Caller, Registry, RegistrySnapshot
+
+if TYPE_CHECKING:
+    from .scheduler import TaskTx
+
+
+def _ignore(_error: BaseException, _extension: str | None) -> None:
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class DurableTool:
+    """A registry tool for native generation: its model declaration and who
+    may call it. Execution stays with the construction-time tool task."""
+
+    definition: ToolDefinition
+    callers: tuple[Caller, ...] | None = None
+    deferred: bool = False
+
+    @property
+    def name(self) -> str:
+        return self.definition.name
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class AgentSource:
+    """Where a generation reads its agent: the host registry, the host
+    settings (a value or a getter, read at each prepare) and the report sink
+    for wrapper and section failures (with the extension's name)."""
+
+    registry: Registry[DurableTool]
+    settings: SettingsSource = None
+    report: Callable[[BaseException, str | None], None] = _ignore
+
+    def __post_init__(self) -> None:
+        if type(self.registry) is not Registry or not callable(self.report):
+            raise TypeError("AgentSource takes a Registry and a report callable")
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedAgent:
+    """What prepare writes and sends: rendered sections and the request
+    narrowed to the offered tools in the agent's order."""
+
+    sections: dict[str, str]
+    tools: tuple[ToolDefinition, ...]
+    request: ProviderRequest
+    # Section keys in agent order, and the ones whose render failed: those
+    # keep the text the writing commit's context shows (Pi renderSections).
+    order: tuple[str, ...] = ()
+    failed: frozenset[str] = frozenset()
+
+    def sections_on(self, messages: Sequence[AgentTranscriptMessage]) -> dict[str, str]:
+        """The desired sections against ``messages``: rendered values as
+        rendered, a failed section's shown text where ``messages`` show one."""
+        if not self.failed:
+            return self.sections
+        shown = replay_sections(messages)
+        desired = {}
+        for key in self.order:
+            if key in self.failed:
+                if key in shown:
+                    desired[key] = shown[key]
+            elif key in self.sections:
+                desired[key] = self.sections[key]
+        return desired
+
+
+@dataclass(frozen=True, slots=True)
+class PhaseInputs:
+    """The registry snapshot and resolved settings of one prepare phase."""
+
+    registry: RegistrySnapshot[DurableTool]
+    settings: Settings
+
+
+def phase_snapshot(source: AgentSource) -> PhaseInputs:
+    """Taken together at the start of a prepare phase (Pi's phase snapshot)."""
+    return PhaseInputs(source.registry.snapshot(), current_settings(source.settings)())
+
+
+def _offered(
+    agent: Agent[DurableTool], authority: ProviderRequest
+) -> tuple[ToolDefinition, ...]:
+    hidden = {*authority.hidden_tool_names, *authority.undeclared_tool_names}
+    authorized = {
+        tool.name: tool for tool in authority.available_tools if tool.name not in hidden
+    }
+    offered = []
+    for tool in agent.tools:
+        allowed = authorized.get(tool.name)
+        # Model-visible projections only; the request keeps the seed's own
+        # definition, whatever metadata the registry's copy carries.
+        if allowed is not None and tool_declaration(allowed) == tool_declaration(
+            tool.definition
+        ):
+            offered.append(allowed)
+    return tuple(offered)
+
+
+def narrowed(
+    request: ProviderRequest,
+    authority: ProviderRequest,
+    offered: Sequence[ToolDefinition],
+) -> ProviderRequest:
+    """``request`` offering exactly ``offered`` in order; every other tool of
+    the authority is hidden, as the seed's own hidden names stay."""
+
+    names = [tool.name for tool in offered]
+    rest = tuple(t for t in authority.available_tools if t.name not in names)
+    base = replace(
+        request,
+        available_tools=(*offered, *rest),
+        hidden_tool_names=authority.hidden_tool_names,
+        undeclared_tool_names=authority.undeclared_tool_names,
+    )
+    return snapshot_provider_request(base, available_tool_names=names).request
+
+
+def project_history(
+    request: ProviderRequest, anchors: Sequence[ProviderSystemMessage]
+) -> tuple[tuple[ProviderSystemMessage, ...], ProviderRequest]:
+    """The provider projection of earlier declarations for this request.
+
+    A tool that earlier system messages declared but this request does not
+    offer is hidden, as every provider projection filters hidden names. An
+    earlier declaration of an offered tool that differs from its current one
+    is dropped from the anchors. The planned removal and re-addition take
+    both out of the transcript's replay.
+    """
+
+    current = {tool.name: tool_declaration(tool) for tool in request.available_tools}
+    projected = []
+    for anchor in anchors:
+        # Substituted in place, so the replay keeps its order.
+        kept = tuple(
+            current.get(tool.name, tool) for tool in anchor.message.tools_added
+        )
+        message = anchor.message
+        if kept != message.tools_added:
+            message = replace(message, tools_added=kept)
+        projected.append(replace(anchor, message=message))
+    declared = (
+        name
+        for anchor in anchors
+        for name in (
+            *(tool.name for tool in anchor.message.tools_added),
+            *anchor.message.tools_removed,
+        )
+    )
+    extra = [name for name in declared if name not in current]
+    if extra:
+        hidden = tuple(dict.fromkeys((*request.hidden_tool_names, *extra)))
+        request = replace(request, hidden_tool_names=hidden)
+    return tuple(projected), request
+
+
+async def prepare_agent(
+    source: AgentSource,
+    inputs: PhaseInputs,
+    state: Any,
+    messages: Sequence[AgentTranscriptMessage],
+    seed: AgentProviderRequestSnapshot,
+    initial: AgentProviderRequestSnapshot,
+    spec: NativeModelSpec,
+    cancelled: Callable[[], bool],
+    fail: Callable[[], Any],
+) -> PreparedAgent:
+    """Resolve the agent at the phase snapshot and render its sections."""
+
+    def report(error: BaseException, extension: str | None) -> None:
+        try:
+            source.report(error, extension)
+        except Exception:  # noqa: BLE001 - a failing report sink never fails the task
+            return
+
+    agent = resolve_agent(state, inputs.registry, inputs.settings, report)
+    model = agent.model
+    if model is not None and (model.provider, model.model_id) != (
+        spec.provider_name,
+        spec.model_id,
+    ):
+        fail()
+    offered = _offered(agent, initial.request)
+
+    failures: set[str] = set()
+
+    def failed(error: BaseException, section: PromptSection) -> None:
+        failures.add(section.key)
+        report(error, section_extension(agent, section.key))
+
+    shown = replay_sections(messages)
+    desired = await render_sections(agent.sections, shown, failed, cancelled)
+    return PreparedAgent(
+        desired,
+        offered,
+        narrowed(seed.request, initial.request, offered),
+        tuple(section.key for section in agent.sections),
+        frozenset(failures),
+    )
+
+
+async def agent_state(tx: TaskTx, source: AgentSource | None) -> Any:
+    """The conversation's stored ``pi.agent`` (a live read in the prepare's
+    first commit), or ``None`` without an agent source."""
+    if source is None:
+        return None
+    return (await tx.doc(AGENT_DOC)).snapshot().thaw()
+
+
+def declarations(tools: Sequence[ToolDefinition]) -> list[Any]:
+    return [tool_declaration(tool) for tool in tools]
+
+
+async def append_system_entries(
+    tx: TaskTx, view: Any, prepared: PreparedAgent
+) -> list[Any]:
+    """Append the ``pi.system`` entries planned on ``view``; their records."""
+    from .prompt import plan_system_entries
+
+    sections = prepared.sections_on(view.messages)
+    drafts = plan_system_entries(view, sections, declarations(prepared.tools))
+    return [await tx.append_entry(draft) for draft in drafts]

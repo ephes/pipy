@@ -84,9 +84,25 @@ from pipy_harness.status import HarnessStatus
 from .canonical_codec import decode_canonical, encode_canonical
 from .checkpoint_codec import CanonicalCheckpoint, decode_checkpoint, encode_checkpoint
 from .codec import OwnedJson
-from .context import ContextBounds, ContextError, RunCut, derive_context, run_range
+from .context import (
+    EMPTY_VIEW,
+    ContextBounds,
+    ContextError,
+    ContextView,
+    RunCut,
+    derive_context,
+    run_range,
+)
 from .documents import Doc, define_doc
 from .execution_support import ExecutionSupport
+from .generation_agent import (
+    AgentSource,
+    agent_state,
+    append_system_entries,
+    phase_snapshot,
+    prepare_agent,
+    project_history,
+)
 from .generation_backoff import (
     DEFAULT_RETRY,
     GenerationAttempt,
@@ -245,7 +261,9 @@ def _history(
     head: EntryRecord | None,
     rounds: dict[int, list[int]] | None = None,
     cut: RunCut | None = None,
-) -> tuple[tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...], int]:
+) -> tuple[
+    tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...], int, ContextView
+]:
     """The request history derived from the committed context (DE20c).
 
     The newest entry is the cutoff; the newest head marker (DE19b boundary
@@ -266,7 +284,7 @@ def _history(
         else:
             ascending = sorted(entries, key=lambda entry: entry.id)
             if not ascending:
-                return (), (), 0
+                return (), (), 0, EMPTY_VIEW
             start = None if head is None else head.to_tree().get("head")
             bounds = ContextBounds(head, ascending[-1].id)
             scanned = tuple(
@@ -286,7 +304,7 @@ def _history(
         else:
             history.append(cast(AgentMessage, message))
     _correlations(history)
-    return tuple(history), tuple(anchors), cutoff
+    return tuple(history), tuple(anchors), cutoff, view
 
 
 async def _run_cut(
@@ -416,6 +434,20 @@ def check_seed_anchors(request: ProviderRequest) -> None:
         _authorized_tools(request, request.system_messages)
 
 
+RENDER_ATTEMPTS = 3
+
+
+def _moved(before: ContextView, after: ContextView) -> bool:
+    """Whether a commit changed the context a render was based on."""
+    return (before.head is None) != (after.head is None) or (
+        tuple(entry.id for entry in before.entries),
+        None if before.head is None else before.head.id,
+    ) != (
+        tuple(entry.id for entry in after.entries),
+        None if after.head is None else after.head.id,
+    )
+
+
 def _answerable(history: tuple[AgentMessage, ...]) -> bool:
     """Pi prepare: the model owes an answer only to a context ending in a user
     message or tool results. Stopped turns are not replayed, so a failed
@@ -453,24 +485,41 @@ async def _context(
     tuple[AgentMessage, ...],
     tuple[ProviderSystemMessage, ...],
     int,
+    ContextView,
 ]:
     """The request seed and the committed context it is sent with.
 
     Only ``product`` stores have runs, hence retry links and a run cut
     (DE19c).
     """
-    from .tool_history import ORDER_DOC, PREPARE_DOC, ordered_entries
+    from .tool_history import PREPARE_DOC
 
     next_value = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
     seed = initial_seed if not next_value else _seed(next_value["seed"])
+    entries, head, rounds, cut = await _context_rows(tx, current, product=product)
+    history, anchors, cutoff, view = _history(entries, head, rounds, cut)
+    return seed, history, anchors, cutoff, view
+
+
+async def _context_rows(
+    tx: TaskTx, current: Tree, *, product: bool
+) -> tuple[
+    tuple[EntryRecord, ...],
+    EntryRecord | None,
+    dict[int, list[int]],
+    RunCut | None,
+]:
+    """The entries, newest head marker, validated round index and the run
+    cut of a linked retry in a ``product`` store (reads only)."""
+    from .tool_history import ORDER_DOC, ordered_entries
+
     order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
     entries = await tx.entries()
     ordered_entries(entries, order)  # refuses a malformed round index
     rounds = {int(key): ids for key, ids in order["rounds"].items()}
     head = await tx._tx.latest_head_marker(tx._conversation_id)
-    cut = await _run_cut(tx, current, entries) if product else None
-    history, anchors, cutoff = _history(entries, head, rounds, cut)
-    return seed, history, anchors, cutoff
+    cut = await _run_cut(tx, current, tuple(entries)) if product else None
+    return tuple(entries), head, rounds, cut
 
 
 def _assistant(
@@ -859,6 +908,8 @@ class _Generation:
     # Pi HarnessSettings.afterFailedRun, read when a failed run ends.
     after_failed_run: str = "keep"
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS
+    # DE21c: the conversation's agent shapes the prompt and offered tools.
+    agent: AgentSource | None = None
 
     async def _run_of(self, tx: TaskTx, current: Tree) -> bool:
         """Whether this product generation controls the conversation's latest run."""
@@ -899,29 +950,42 @@ class _Generation:
             return
         initial_seed = _seed(record["input"])
         chosen: list[Any] = []
+        # The registry snapshot of this phase, taken once at its start (Pi).
+        registry = None if self.agent is None else phase_snapshot(self.agent)
 
         async def capture(tx: TaskTx, current: Tree) -> Tree | None:
             _current(current, frame)
-            seed, history, anchors, cutoff = await _context(
+            seed, history, anchors, cutoff, view = await _context(
                 tx, initial_seed, current, product=self.catalog is not None
             )
             if not _answerable(history):
                 # As for a continue after an answer or in an empty context.
                 return await self._nothing_to_answer(tx, current)
             session_id = await _provider_session(tx, seed)
-            chosen.extend((seed, history, anchors, cutoff, session_id))
+            state = await agent_state(tx, self.agent)
+            chosen.extend((seed, history, anchors, cutoff, session_id, view, state))
             return None
 
         await runtime.commit(capture)
         if not chosen:
             return
-        seed, history, anchors, cutoff, session_id = chosen
+        seed, history, anchors, cutoff, session_id, view, state = chosen
+        request, fallback = seed.request, initial_seed.request
+        if registry is not None:
+            agent_context = await self._agent_context(
+                runtime, frame, initial_seed, seed, view, state, registry, context
+            )
+            if agent_context is None:
+                return
+            history, anchors, cutoff, request = agent_context
+            # An agent without system messages sends no prompt of the seed's.
+            fallback = replace(fallback, system_prompt="", system_messages=())
         snapshot = snapshot_provider_request(
             _with_system(
-                replace(seed.request, session_id=session_id),
+                replace(request, session_id=session_id),
                 history,
                 anchors,
-                initial_seed.request,
+                fallback,
             ),
             messages=history,
         )
@@ -960,6 +1024,104 @@ class _Generation:
             return {"status": "running", "checkpoint": checkpoint}
 
         await runtime.commit(prepared)
+
+    async def _agent_context(
+        self,
+        runtime: TaskRuntime,
+        frame: CanonicalCheckpoint,
+        initial: AgentProviderRequestSnapshot,
+        seed: AgentProviderRequestSnapshot,
+        view: ContextView,
+        state: Any,
+        registry: Any,
+        context: TaskContext,
+    ) -> (
+        tuple[
+            tuple[AgentMessage, ...],
+            tuple[ProviderSystemMessage, ...],
+            int,
+            ProviderRequest,
+        ]
+        | None
+    ):
+        """DE21c: render the agent and append its ``pi.system`` entries;
+        ``None`` when the run ended with nothing to answer.
+
+        The plan is made again on the context read in the appending commit,
+        so a commit landing after the first read cannot leave it stale.
+        """
+
+        assert self.agent is not None
+        result: list[Any] = []
+        for attempt in range(RENDER_ATTEMPTS):
+            prepared = await prepare_agent(
+                self.agent,
+                registry,
+                state,
+                view.messages,
+                seed,
+                initial,
+                self.spec,
+                lambda: context.signal.cancelled,
+                _fail,
+            )
+            result.clear()
+            await runtime.commit(
+                partial(
+                    self._write_system,
+                    frame,
+                    view,
+                    prepared,
+                    attempt == RENDER_ATTEMPTS - 1,
+                    result,
+                )
+            )
+            if not result:
+                return None
+            if type(result[0]) is ContextView:
+                # The context moved while the sections rendered.
+                view = result[0]
+                continue
+            break
+        history, anchors, cutoff, prepared = result
+        anchors, request = project_history(prepared.request, anchors)
+        return history, anchors, cutoff, request
+
+    async def _write_system(
+        self,
+        frame: CanonicalCheckpoint,
+        view: ContextView,
+        prepared: Any,
+        last: bool,
+        result: list[Any],
+        tx: TaskTx,
+        current: Tree,
+    ) -> Tree | None:
+        """Append the plan in a commit that reads the context first.
+
+        A reset that leaves nothing to answer ends the run. Any other commit
+        since ``view`` was read hands the fresh view back for another render
+        (after the last attempt it plans on the fresh view anyway). The
+        planned entries join the history from their returned records, as no
+        table read may follow the first write.
+        """
+
+        _current(current, frame)
+        entries, head, rounds, cut = await _context_rows(
+            tx, current, product=self.catalog is not None
+        )
+        fresh_history, _, _, fresh = _history(entries, head, rounds, cut)
+        if not _answerable(fresh_history):
+            return await self._nothing_to_answer(tx, current)
+        if not last and _moved(view, fresh):
+            result.append(fresh)
+            return None
+        appended = await append_system_entries(tx, fresh, prepared)
+        # The appended entries carry this generation's task ID, which the
+        # retry chain (and so ``cut``) always admits.
+        history, anchors, cutoff, _ = _history((*entries, *appended), head, rounds, cut)
+        result.extend((history, anchors, cutoff, prepared))
+        return None
 
     async def _nothing_to_answer(self, tx: TaskTx, current: Tree) -> Tree:
         """Pi failNothingToAnswer: end the run before any provider request.
@@ -1658,6 +1820,7 @@ def _capture_generation(
     retry: GenerationRetry = DEFAULT_RETRY,
     deferred: DeferredProvider | None = None,
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
+    agent: AgentSource | None = None,
 ) -> _Generation:
     """Fixed native construction; input is an encoded request snapshot seed.
 
@@ -1675,6 +1838,8 @@ def _capture_generation(
         or type(partial_interval_ms) not in (int, float)
         or not math.isfinite(partial_interval_ms)
         or partial_interval_ms < 0
+        or agent is not None
+        and type(agent) is not AgentSource
     ):
         _fail()
     driver = _Generation(
@@ -1692,6 +1857,7 @@ def _capture_generation(
         deferred,
         binding,
         partial_interval_ms=float(partial_interval_ms),
+        agent=agent,
     )
     return driver
 
@@ -1745,10 +1911,13 @@ def define_generation(
     retry: GenerationRetry = DEFAULT_RETRY,
     deferred: DeferredProvider | None = None,
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
+    agent: AgentSource | None = None,
 ) -> Task[Any, Any, Any]:
     """Capture ordinary native construction without a product catalog binding.
 
     Streamed partials commit deferred at most every ``partial_interval_ms``.
+    With ``agent``, each prepare reads the conversation's ``pi.agent``
+    (DE21c, ``generation_agent.py``).
     """
     return _generation_definition(
         _capture_generation(
@@ -1765,5 +1934,6 @@ def define_generation(
             retry=retry,
             deferred=deferred,
             partial_interval_ms=partial_interval_ms,
+            agent=agent,
         )
     )

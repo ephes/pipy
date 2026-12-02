@@ -13,7 +13,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- |
 | DE21a | `generation.py`, product admission: seed anchors (a request's own `system_messages`) are checked against the authorized tools like transcript anchors; the product refuses a template that would fail that check, and the product fixtures declare the tool they offer. | Implemented |
 | DE21b | `registry.py`, `agent.py`: extension registry (ordered install, replace in place, uninstall, snapshots, listeners), duplicate and reserved definitions, the `pi.agent` conversation document with `configure` and `add_tools`, host settings resolution and agent resolution (selected extensions, ordered tools and sections, wrappers, `tools`/`modelTools`, deferred tools, callers). | Implemented |
-| DE21c | Generation and tool tasks read the agent: sections and tools resolved at the phase snapshot become `pi.system` entries in the prepare commit; the request offers exactly those tools; a model call resolves among the agent's offered tools at execute time and otherwise settles `tool_unavailable`. A prepared request keeps its model and cutoff. | Planned |
+| DE21c | Generation and tool tasks read the agent: sections and tools resolved at the phase snapshot become `pi.system` entries in the prepare commit; the request offers exactly those tools; a model call resolves among the agent's offered tools at execute time and otherwise settles `tool_unavailable`. A prepared request keeps its model and cutoff. | Implemented for generation; execute-time tool resolution, model selection and product wiring open |
 
 ## DE21a acceptance
 
@@ -80,3 +80,60 @@ of `pi.agent` is set but exercised only by the document layer's own tests.
 Hooking `copy_owner_agent` into conversation creation and feeding the
 registry's tasks to the scheduler are left to DE21c and DE23.
 
+## DE21c acceptance
+
+`tests/durable/test_agent_generation.py` runs real generations with an
+agent source over Memory and SQLite: the agent's sections (instructions last)
+and offered tools become one `pi.system` entry before the assistant, and the
+saved request, its system prompt and the wire body offer exactly those tools
+in the agent's order; a second round with an unchanged agent appends no
+further entry; a call to a tool the request did not offer settles
+`tool_unavailable` without running it; `tools` disables a tool that
+`modelTools` names; a tool the seed does not authorize is never offered; a
+configured model other than the generation's faults before the provider; a
+`configure` committed while the first request is in flight leaves that
+request's offer unchanged and widens the next one; a failing section is
+reported with its extension. Without the change all 18 cases fail; without
+the tool-admission change the four cases with an unoffered call fault,
+because the scheduler checked the round's children against the task input
+instead of the round's saved request.
+
+Review round 1 added failing-first cases: tool admission refuses a saved
+request that offers a tool beyond the task input or with another declaration;
+a reset committed while sections render ends the run with nothing to answer
+and no entry; an agent without system messages sends an empty prompt; an
+earlier wider offer no longer faults a narrower seed in the same
+conversation (the old declaration is hidden and removed). Two more cases pin
+that registry metadata beyond the model declaration is still offered and that
+settings are read once per prepare; they also pass on the pre-review
+generation code, because those fixes live in `generation_agent.py`.
+
+Review round 2 added failing-first cases: an updated declaration under an
+offered name replaces the old one without faulting (the old declaration is
+replaced in the request's system messages); a reset and a new input
+committed while sections render make them render again, so one complete
+baseline follows the reset; a failing section keeps text committed while it
+rendered; a registry copy with another schema mode is still offered. All
+eight fail on the round-1 code.
+
+Review round 3 (the last of the budget) found two more defects, fixed with
+failing-first cases but not reviewed again: on the last render a failing
+section now keeps the text the writing commit's context shows, and an earlier
+declaration of an offered tool is replaced in place instead of dropped, so an
+in-place re-declaration keeps the tool order.
+
+Open after DE21c, for a later slice:
+
+- The planned `pi.system` entries are committed one commit before the request
+  checkpoint (the request needs their stored records); Pi appends them in the
+  checkpoint's commit.
+
+- Tool tasks do not re-resolve the agent at execute time (Pi resolves a
+  model call among the agent's tools at its phase snapshot and settles
+  `tool_unavailable` when it is gone). They run the construction-time
+  registration whenever the request offered the tool.
+- Per-conversation model, thinking level, `cwd`/env and `maxTurns` need host
+  getters native construction does not have.
+- Product sessions and the CLI do not pass an agent source; the product
+  catalog path keeps its seed and recovery catalog.
+- Nested tool calls (`callers: tools`) have no native caller yet.

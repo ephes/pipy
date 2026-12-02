@@ -10,6 +10,24 @@ from .records import EntryRecord
 Tree = dict[str, Any]
 
 
+def _within(request: Any, seed: Any) -> bool:
+    """Every tool the saved request offers is one the task's seed grants,
+    with the same model-visible declaration."""
+    from pipy_harness.native.agent.system_messages import tool_declaration
+
+    granted = {
+        tool.name: (tool_declaration(tool), tool.schema_mode)
+        for tool in seed.request.available_tools
+        if seed.authorizes(tool.name)
+    }
+    return all(
+        request.authorizes(tool.name)
+        and granted.get(tool.name) == (tool_declaration(tool), tool.schema_mode)
+        for tool in request.request.available_tools
+        if request.authorizes(tool.name)
+    )
+
+
 def tool_inputs(
     parent: Tree, children: list[Tree], entries: tuple[EntryRecord, ...]
 ) -> None:
@@ -36,12 +54,21 @@ def tool_inputs(
             "Tool admission requires its canonical assistant"
         )
     assistant = decode_canonical(model[0])
-    snapshot = decode_canonical(parent["input"])
+    # The request this round answered, as round_context reads it: a request
+    # prepared from the agent (DE21c) offers fewer tools than the task input.
+    data = entry.get("data")
+    if type(data) is not dict or "request" not in data:
+        raise UnsupportedTaskExecution("Tool admission requires its saved request")
+    snapshot = decode_canonical(data["request"])
+    seed = decode_canonical(parent["input"])
     if (
         type(assistant) is not AgentAssistantMessage
         or type(snapshot) is not AgentProviderRequestSnapshot
+        or type(seed) is not AgentProviderRequestSnapshot
     ):
         raise UnsupportedTaskExecution("Tool admission requires its canonical request")
+    if not _within(snapshot, seed):
+        raise UnsupportedTaskExecution("Tool admission exceeds the task's grant")
     expected = [
         {
             "kind": "model",

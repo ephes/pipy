@@ -113,7 +113,59 @@ fields merge field by field, and a field given as `None` keeps its default.
 a getter is called again at every read, so a host can change settings between
 requests.
 
-## Not yet wired
+## Generation reads the agent (DE21c)
 
-Generation and tool tasks still take their model, tools and prompt from the
-task's request seed and the construction-time catalog (DE21c).
+`define_generation(..., agent=AgentSource(registry, settings, report))` makes
+each prepare phase read the conversation's agent
+(`generation_agent.py`):
+
+1. **Snapshot boundary.** The phase takes one registry snapshot and resolves
+   the host settings (a value or a getter, read once) at its start. A
+   registry or settings change during the phase affects the next prepare.
+2. **Live read.** The `pi.agent` document is read in the prepare's first
+   commit, together with the context; a `configure` committed later belongs
+   to the next prepare.
+3. **Sections and tools.** The agent's sections render against the sections
+   the transcript shows; a failing section keeps its shown text and is
+   reported with the extension that provides or wraps it. The offered tools
+   are the agent's model-offered tools that the task's seed authorizes with
+   the same model-visible declaration (registry metadata such as a prompt
+   snippet or schema mode does not matter; the request keeps the seed's
+   definition), in the
+   agent's order. The seed is the construction-time authority: a
+   configuration can narrow a request but never offer a tool the seed does
+   not authorize.
+4. **`pi.system` entries.** The planned entries (DE20b) are appended in a
+   commit that reads the context again. When another commit changed the
+   context since the sections rendered, they render again on the fresh
+   context (up to three renders; the last plans on the fresh context
+   whatever happened, and a failed section always keeps the text that the
+   writing commit's context shows), so a reset or an updated section is never
+   overwritten with text from before it; a reset that leaves nothing to answer ends the
+   run before any entry or provider call. The request is derived from the context including those
+   entries, so its system prompt is their replay and its tools are exactly
+   the offered ones. Tools that earlier system messages declared and this
+   request does not offer are hidden from the provider projection, and an
+   earlier declaration of an offered tool that differs from its current one
+   is replaced in place by the current one in the request's system messages,
+   so the replay keeps its order. An agent that yields no
+   system messages sends an empty prompt, never the seed's.
+5. **Prepared requests are fixed.** The request checkpoint keeps the request
+   snapshot with its tools and cutoff. A `configure` while the request is in
+   flight changes only the next prepare; a call to a tool the request did not
+   offer settles `tool_unavailable` ("Tool is not available"). The
+   scheduler's tool admission checks the round's children against that saved
+   request and checks that every tool it offers is one the task input grants
+   with the same model-visible declaration.
+
+A configured `model` must equal the generation's own provider and model:
+native construction has no host model getter yet, so another model faults
+the task before any provider call (Pi ends the run with "no model"). The
+agent's thinking level, `cwd` and `maxTurns` are stored but not applied.
+The planned entries are committed before the request checkpoint, because
+the request is derived from their stored records; a preparation that fails
+after that commit leaves them in the transcript, and the next prepare plans
+from them (Pi appends them in the checkpoint's commit). Tool tasks still
+execute the construction-time registrations and do not
+re-resolve the agent at execute time; product sessions do not pass an agent
+source yet. These are open in the [work orders](specs/2026-12-02-durable-de21-slices.md).

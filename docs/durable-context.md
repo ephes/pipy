@@ -59,8 +59,7 @@ and the ordered messages, system messages included.
 
 In Pi, generation keeps the model's system prompt and tool set in
 `pi.system` entries. DE20b provides the standalone planner; native generation
-does not call it yet. Rendering agent sections and writing these entries
-belong with the agent configuration (DE21). Replaying their system messages in order gives the sections and
+calls it when it has an agent source (DE21c). Replaying their system messages in order gives the sections and
 tools in effect: a section value is set in place, `None` deletes it and a
 re-addition appends it; tool removals and additions follow
 `getCurrentTools`. `prompt.py` follows Pi 1.5.0 `harness/prompt.ts`.
@@ -115,7 +114,8 @@ anchors before the message they precede. Their replayed text becomes the
 request's system prompt, so the ordinary cross-provider projection keeps
 later messages in place where a model accepts them and collapses them
 elsewhere. Without system messages in context, the task's original seed
-prompt and anchors stand on every round. A later round's seed is the
+prompt and anchors stand on every round, except for a generation with an
+agent source, which then sends an empty prompt (DE21c). A later round's seed is the
 previous request, whose anchors may be stale after a reset. Since DE21a seed
 anchors are checked against the request's authorized tools like transcript
 anchors (below), and product admission refuses a request template whose
@@ -145,8 +145,9 @@ Before any provider call, preparation refuses (the task faults with
   unauthorized tool or misses an authorized one;
 - an empty history.
 
-Writing `pi.system` entries from agent sections and tools belongs with the
-agent configuration (DE21).
+With an agent source, prepare first appends the `pi.system` entries that
+carry the agent's sections and offered tools (DE21c,
+[Agent](durable-agent.md#generation-reads-the-agent-de21c)).
 
 ## Retry runs (DE19c)
 
