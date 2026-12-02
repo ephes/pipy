@@ -67,6 +67,10 @@ running generation mixes callbacks bound to different sources, and a tool
 task given a source that differs from the running generation's.
 Without an agent source on either side no hook runs.
 
+This lookup through the running `pi.generation` definition stays for now;
+a lookup bound to the registry comes with DE23 (registry reload and
+versioned task handover).
+
 A handler mapping that is empty selects nothing.
 
 An extension task's hooks are its own contract: any name is accepted and the
@@ -87,8 +91,8 @@ remaining arguments are validated again; refused ones settle
 `invalid_arguments` without running the tool. A blocked call settles the
 error result `Tool call blocked: <reason>` with details `{"code": "blocked"}`.
 
-`afterTool(call, result, api, context)` runs on every result the tool task
-writes, before the commit that stores its receipt: the result of an executed
+`afterTool(call, result, api, context)` runs on every result the native tool
+task writes (see the open parity gap below), before the commit that stores its receipt: the result of an executed
 call (failures included) and the error results for `invalid_arguments`,
 `blocked`, `interrupted` and `restart_limit`. `call` is a `ToolHookCall` with
 `id`, `name`, `arguments` (a fresh copy for each handler, which may hold
@@ -109,11 +113,28 @@ At the restart limit the hooks run on the `restart_limit` result; once the
 task was cut off more often than that they do not run, since they may be
 what cuts it off (Pi `salvageable`).
 
-Native deviations: Pi writes the `tool_unavailable` result in the tool task;
-native writes it in the generation's round admission, so `afterTool` does not
-see it. An aborted tool task stores no new result (only one already stored
-is appended), so no `afterTool` runs at an abort. Pi carries the result's
-code in its diagnostics; native passes it as `call.code`.
+**Open parity gap.** Pi runs `afterTool` on every result a tool task writes,
+including `tool_unavailable` and the results of an abort. Native does not
+run it on those two, because it does not write them in a tool task:
+
+- Pi creates a tool task for a call its request did not offer (`pi.tool`
+  version 3, input `unoffered`), which settles `tool_unavailable` through
+  `afterTool`. Native writes that result in the generation's round
+  admission (`_tool_round`) and creates no task.
+- Pi's tool abort handler writes an `aborted`, `interrupted` or `abandoned`
+  result (`tool_unavailable` for an unoffered call) through `afterTool`,
+  unless the attempt is at the restart limit. An aborted native tool task
+  writes no new result. It appends a receipt already stored; otherwise its
+  aborted outcome records at most the reason `interrupted`.
+
+Closing the gap is not a small fix. It needs the `pi.tool` version 3 input
+and abort results in the tool task, which change the tool round ABI, round
+validation (`tool_graph.py`) and the pinned durable fixtures. It is left
+open for a later slice. Until then, an extension that must see every result
+cannot rely on `afterTool` for unoffered calls and aborts.
+
+Pi carries the result's code in its diagnostics; native passes it as
+`call.code`.
 
 ## Generation hooks (DE22c)
 
@@ -137,8 +158,25 @@ next handler and the provider get is the validated request (for example
 with duplicate tools removed). The client identity and header callback stay
 the Harness's.
 
-`afterRun` run-end tasks (bridge U43) and the other generation hooks are not
-adapted: a selected one makes the generation fault before any request.
+`afterRun` run-end tasks (bridge U43) become their own slice, DE22d:
+generation version 2 with `finish` and `drain` phases and owned run-end
+child tasks that keep the run busy. Until DE22d lands, a selected `afterRun`
+is refused like the other generation hooks that are not adapted: the
+generation faults before any request.
+
+## Trust
+
+Hooks are trusted extension code that runs in the harness process. Native
+hands each handler detached copies so that an ordinary edit cannot leak
+(see above). It does not defend against a handler that deliberately
+mutates live objects: `object.__setattr__` on a frozen value such as the
+payload's live `ClientIdentity` is out of scope, and what it changes is the
+extension's responsibility.
+
+A `beforeProviderRequest` replacement is detached through the canonical
+codec. A replacement holding numbers outside the durable JSON domain (for
+example a hook-added tool schema `minimum` beyond 2⁵³) is therefore
+reported like a throw and dropped. The previous request is sent.
 
 ## HookApi
 

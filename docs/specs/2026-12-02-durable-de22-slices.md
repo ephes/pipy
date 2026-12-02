@@ -13,9 +13,36 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE22a | `hooks.py`: composition in extension order (a throw is reported with its extension, cancel propagates), `HookApi` with first-writer memos and raw `entry`/`entries` reads (U48), per-phase agent resolution, refusal of unadapted hooks. | Implemented |
-| DE22b | `tool_hooks.py`, `tool_execution.py`: `beforeTool` (first block wins, a throw blocks, arguments replace) and `afterTool` on every result the tool task writes (U45), run before the receipt commit. | Implemented |
+| DE22b | `tool_hooks.py`, `tool_execution.py`: `beforeTool` (first block wins, a throw blocks, arguments replace) and `afterTool` on every result the tool task writes (U45), run before the receipt commit. | Implemented; `afterTool` on `tool_unavailable` and abort results open (see decisions) |
 | DE22c | `generation_hooks.py`: `beforeProviderRequest` on every request attempt (U47). | Implemented |
-| DE22d | `afterRun` run-end tasks (U43): generation version 2 with `finish`/`drain`, owned run-end children keeping the run busy, final boundary after them. | Open (refused as unadapted) |
+| DE22d | `afterRun` run-end tasks (U43): generation version 2 with `finish`/`drain`, owned run-end children keeping the run busy, final boundary after them. | Open, own slice (coordinator decision 2026-12-02); refused as unadapted until then |
+
+## Coordinator decisions (2026-12-02)
+
+Recorded when DE22a–c were carried onto main (after DE19c and DE21).
+
+- **`afterRun` (U43)** is its own slice, DE22d: generation version 2 with
+  `finish`/`drain` and owned run-end child tasks. Until it lands a selected
+  `afterRun` is refused as unadapted (the generation faults in prepare).
+- **Hook source of tool tasks.** A tool task keeps reading its hooks from
+  the agent source of the running `pi.generation` definition. A lookup
+  bound to the registry comes with DE23.
+- **Trust.** Hooks are trusted extension code. A handler that mutates live
+  objects with `object.__setattr__` (for example the payload's
+  `ClientIdentity`) is out of scope. A `beforeProviderRequest` replacement
+  with numbers outside the durable JSON domain is reported and dropped.
+  Both round-5 parked findings are thereby closed as documented behaviour
+  ([Trust](../durable-hooks.md#trust)).
+- **`afterTool` parity gap (open).** Pi runs `afterTool` on every result a
+  tool task writes; native skips `tool_unavailable` and abort results. The
+  fix is not small: Pi settles an unoffered call in a `pi.tool` version 3
+  task (input `unoffered`) and writes `aborted`/`interrupted`/`abandoned`
+  results from the tool abort handler through `afterTool`. Native writes
+  `tool_unavailable` in the generation's round admission and stores no new
+  result on abort. Aligning needs a tool task version bump, abort results,
+  a new round shape and changes to the pinned fixtures. It stays open for a
+  later slice; P25 stays OPEN. Details:
+  [open parity gap](../durable-hooks.md#tool-hooks-de22b).
 
 ## DE22a acceptance
 

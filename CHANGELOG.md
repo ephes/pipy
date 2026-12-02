@@ -33,6 +33,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `afterTool` sees and may replace every result the task writes, including
   invalid-argument, blocked, interrupted and restart-limit results, before
   the receipt is stored; a crash before that commit runs the hooks again.
+  Unlike Pi, `afterTool` does not yet run on `tool_unavailable` and abort
+  results (open). Hooks are trusted code: a replacement request with
+  numbers outside the durable domain is reported and dropped.
 
 - Durable generations run `beforeProviderRequest` hooks (DE22c) before
   every new provider request, including a retried or recovered one; a poll
