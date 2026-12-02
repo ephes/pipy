@@ -250,27 +250,22 @@ def test_an_unoffered_sequential_tool_does_not_serialize(session, tmp_path):
     assert rows[1]["id"] < first["id"]
 
 
-class Terminating(KeyedTool):
-    def invoke(self, request, context):
-        return replace(super().invoke(request, context), terminate=True)
-
-
-def test_an_abort_keeps_a_call_not_started_from_running(session, tmp_path):
+def test_an_abort_keeps_a_call_not_started_from_running(session, tmp_path, monkeypatch):
     """Native has no public abort of a waiting generation (DE22d2), so the
-    generation's abort closure runs on a real round that a terminate
-    result holds after its first call (DE25b ends such rounds)."""
+    generation's abort closure runs on a real round whose generation is
+    stopped before it starts its second call (the hold a pipy before DE25b
+    wrote for a terminate result)."""
+    from pipy_harness.native.durable import generation
     from pipy_harness.native.durable.generation import _close_aborted_round
     from pipy_harness.native.durable.scheduler import TaskTx
 
+    async def stopped(tx, frame):
+        held = frame.to_tree()
+        held["phase"] = "blocked"
+        return {"status": "pending", "checkpoint": held}
+
+    monkeypatch.setattr(generation, "start_next", stopped)
     rig = Rig(tmp_path, (("read", "bash", "edit"), ()), sequential=("read",))
-    rig.ports["read"] = Terminating("read", rig.calls)
-    rig.tool = define_tool_task(
-        {
-            name: ToolRegistration(port, "fixture", "1", "safe")
-            for name, port in rig.ports.items()
-        },
-        workspace_root=tmp_path,
-    )
     conversation, task = rig.admit(session, AgentChange(model_tools=["read", "bash"]))
     scheduler = run_idle(session, [rig.generation, rig.tool])
     parent = record(scheduler, task)

@@ -434,8 +434,9 @@ def test_settings_are_read_once_per_agent_phase(session, tmp_path):
     # Two rounds: prepare and request each resolve the agent once, the
     # tool task's call phase once for its hooks (DE22), and the final
     # answer's settle once to ask whether afterRun is selected (DE22d2);
-    # the tool-calling answer's settle once for its round mode (DE25a).
-    assert len(reads) == 7, len(reads)
+    # the tool-calling answer's settle once for its round mode (DE25a), and
+    # the tools phase once for maxTurns and afterRun (DE25b1).
+    assert len(reads) == 8, len(reads)
 
 
 # ── review round 2 ──────────────────────────────────────────────────────

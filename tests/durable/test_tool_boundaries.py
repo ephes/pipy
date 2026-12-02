@@ -28,7 +28,6 @@ from pipy_harness.native.durable.tool_execution import (
 from pipy_harness.native.durable.tool_history import ORDER_DOC
 from pipy_harness.native.durable.tool_values import (
     blocked_record,
-    blocked_transition,
     read_native_tool_output,
 )
 from pipy_harness.native.tools.base import ToolExecutionResult
@@ -264,13 +263,15 @@ def test_actual_rich_receipt_preserves_missing_null_and_equality_excluded_fields
 
 
 @pytest.mark.parametrize("names", [("rich", "later"), ("rich",), ("later", "rich")])
-def test_terminate_preserved_and_holds_later_call_and_next_provider(
+def test_terminate_preserved_and_settles_the_round_in_call_order(
     tmp_path, monkeypatch, names
 ):
+    """DE25b1: a terminate result holds no later call; only a round whose
+    every result terminates ends without another request."""
     isolated(monkeypatch, tmp_path)
     session = Session(MemoryStorage())
     port, later = RichTool(None, terminate=True), KeyedTool("later", [])
-    wire = Wire(names)
+    wire = MultiRound((names, ()))
     generation = definition(tmp_path, wire)
     tool = define_tool_task(
         {
@@ -289,8 +290,8 @@ def test_terminate_preserved_and_holds_later_call_and_next_provider(
         scheduler = run_idle(session, [generation, tool])
         rows = [r.to_tree() for r in scheduler.inspect()]
         owner = next(r for r in rows if r["id"] == parent)
-        assert len(port.calls) == 1 and len(wire.calls) == 1
-        assert len(later.calls) == later.prepared == int(names[0] == "later")
+        assert len(port.calls) == 1
+        assert len(later.calls) == later.prepared == int("later" in names)
         entries = session.commit(
             lambda tx: tx.scan_entries(EntryQuery({"conversationId": cid}), 100)
         ).items
@@ -303,22 +304,13 @@ def test_terminate_preserved_and_holds_later_call_and_next_provider(
         assert read_native_tool_output(rich["data"]["nativeToolOutput"])[
             1
         ].result.terminate
-        if names[-1] == "rich":
-            assert owner["state"]["status"] == "pending"
-            assert owner["state"]["checkpoint"]["phase"] == "blocked"
-            assert blocked_record(owner) and blocked_transition(owner, owner["state"])
-            unblocked = {
-                **owner["state"],
-                "checkpoint": {**owner["state"]["checkpoint"], "phase": "tools"},
-            }
-            assert not blocked_transition(owner, unblocked)
-        else:
-            assert owner["state"]["status"] == "waiting" and not blocked_record(owner)
-            assert next(
-                r
-                for r in rows
-                if r["kind"] == "pi.tool" and r["input"]["callId"] == "call:1"
-            )["state"] == {"status": "pending", "checkpoint": {"phase": "call"}}
+        assert owner["state"]["status"] == "terminal"
+        assert owner["state"]["outcome"]["status"] == "completed"
+        assert not blocked_record(owner)
+        answers = sorted(e.id for e in entries if e.to_tree()["kind"] == "pi.assistant")
+        assert owner["state"]["outcome"]["result"] == {"entryId": answers[-1]}
+        # Only the all-terminate round ends without another request.
+        assert len(wire.calls) == (1 if names == ("rich",) else 2)
     finally:
         session.close(timeout=10)
 

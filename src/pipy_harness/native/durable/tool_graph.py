@@ -390,11 +390,9 @@ async def _ordered_call(
             ):
                 return None
             return call
-        _, previous = await result(
-            tx, parent, round_value["assistant"], call, slot, rows, entries
-        )
-        if previous.terminate:
-            return None
+        # An earlier call must have its result (call order); a terminate
+        # result holds nothing after it (DE25b).
+        await result(tx, parent, round_value["assistant"], call, slot, rows, entries)
     return None
 
 

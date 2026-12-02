@@ -14,13 +14,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/durable"))
 from dataclasses import replace
 
-from generation_support import Wire, admit, definition, seed
+from generation_support import admit, definition, seed
 from test_resolution import (  # noqa: E402
     InfrastructureFailureFirst,
     make_definitions,
     setup,
 )
-from test_tool_boundaries import RichTool, run_idle
+from test_tool_boundaries import MultiRound, RichTool, run_idle
 from test_tool_execution import KeyedTool
 from tool_support import counts  # noqa: E402
 
@@ -337,9 +337,11 @@ def valid(raw, tools, d):
 
 
 def _hold(root):
+    """DE25b1: a terminate result before another call holds nothing; the
+    round settles in call order and the run goes on."""
     root.mkdir(mode=0o700)
     port, later = RichTool(None, terminate=True), KeyedTool("later", [])
-    wire = Wire(("rich", "later"))
+    wire = MultiRound((("rich", "later"), ()))
     generation = definition(root, wire)
     tool = define_tool_task(
         {
@@ -373,6 +375,7 @@ def _hold(root):
             e.to_tree()["data"]["nativeToolOutput"]
             for e in entries
             if e.to_tree()["kind"] == "pi.tool-result"
+            and decode_canonical(e.to_tree()["model"][0]).tool_name == "rich"
         )
         return {
             "parent": inspect_task(session, parent).to_tree(),
@@ -388,12 +391,12 @@ def _hold(root):
 
 def _hold_valid(value):
     return (
-        value["parent"]["reason"] == value["later"]["reason"] == "retained_terminate"
-        and value["parent"]["status"] == "waiting"
-        and value["later"]["status"] == "pending"
+        value["parent"]["reason"] is None
+        and value["later"]["reason"] is None
+        and value["parent"]["status"] == value["later"]["status"] == "terminal"
         and read_native_tool_output(value["native_output"])[1].result.terminate
-        and value["calls"] == value["provider_calls"] == 1
-        and value["later_calls"] == 0
+        and value["calls"] == value["later_calls"] == 1
+        and value["provider_calls"] == 2
     )
 
 
@@ -499,7 +502,7 @@ def mutate(raw, name):
             "cutoff",
             value["parent_replaced"]["state"]["checkpoint"]["identity"]["cutoff"] + 1,
         ),
-        "hold": (value["hold"]["parent"], "reason", None),
+        "hold": (value["hold"]["parent"], "reason", "retained_terminate"),
     }
     if name in simple:
         target, key, replacement = simple[name]

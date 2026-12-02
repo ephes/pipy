@@ -209,9 +209,11 @@ generation waiting.
 first entry). Open, compared with Pi: product sessions pass no agent source,
 so a product run never holds (Pi settles the run's inputs `done` at the
 answer and places queued items after the tasks); a product generation that
-would hold faults instead of ending its run early. Runs that end by a
-terminate round (`reason` `"terminate"`) come with the native terminate
-control (DE25). [Comparison](specs/2026-12-02-durable-de22-slices.md#de22d2-acceptance-and-pi-comparison)
+would hold faults instead of ending its run early. A run that a round
+of terminate results ends holds the same way, with `reason`
+`"terminate"`, the round's tool-calling answer as `answer` and its newest
+result as `last` (DE25b1, [round settlement](durable-tools.md#round-settlement-de25b1));
+a run the turn limit ends does not run `afterRun`. [Comparison](specs/2026-12-02-durable-de22-slices.md#de22d2-acceptance-and-pi-comparison)
 
 ## Trust
 

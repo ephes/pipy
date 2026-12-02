@@ -167,11 +167,14 @@ def test_two_actual_owned_tools_then_next_answer(tmp_path):
     asyncio.run(asyncio.wait_for(scenario(), 15))
 
 
-def test_retained_terminate_is_held_not_completed(tmp_path):
+@pytest.mark.parametrize("names", [("keyed",), ("keyed", "later")])
+def test_a_terminate_round_settles_the_product_run(tmp_path, names):
+    """DE25b1: a round whose every result terminates ends the run done
+    with its answer, without another request; otherwise the run goes on."""
     from tool_support import CountedWire, counts
 
     registry = tools(tmp_path, terminate=True)
-    wire = CountedWire(tmp_path)
+    wire = CountedWire(tmp_path, names)
 
     async def scenario():
         async with await create_durable_product_session(
@@ -180,20 +183,22 @@ def test_retained_terminate_is_held_not_completed(tmp_path):
             profile=profile(tmp_path, wire),
             tools=registry,
         ) as product:
-            await product.submit("input")
+            admission = await product.submit("input")
             result = await product.resume()
-            assert result.status == "held"
-            assert result.inspection.status == "waiting"
-            assert result.inspection.reason == "retained_terminate"
-            assert not result.completed.rounds
+            assert result.status == "terminal"
+            assert result.inspection.outcome == "completed"
+            assert len(result.completed.rounds) == 1
+            terminated = names == ("keyed",)
             assert counts(tmp_path) == {
-                "calls": 1,
-                "applications": 1,
-                "prepares": 1,
-                "providers": 1,
+                "calls": len(names),
+                "applications": len(names),
+                "prepares": len(names),
+                "providers": 1 if terminated else 2,
             }
+            settled = await product.submission_status(admission.submission_id)
+            assert settled.to_tree()["status"] == "done"
             await product.resume()
-            assert counts(tmp_path)["providers"] == 1
+            assert counts(tmp_path)["providers"] == (1 if terminated else 2)
 
     asyncio.run(asyncio.wait_for(scenario(), 15))
 

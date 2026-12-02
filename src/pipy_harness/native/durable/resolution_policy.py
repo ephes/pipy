@@ -16,7 +16,7 @@ from .generation_tasks import (
     generation_row,
     tool_row,
 )
-from .inspection_read import round_facts, terminate_index
+from .inspection_read import round_facts
 from .inspection_values import InspectionSupport
 from .resolution_values import ResolutionError
 from .storage import Storage
@@ -85,8 +85,6 @@ def tool_retry(
     value = doc["value"]
     if not _parent_leaf_round(parent, value, facts["tasks"], facts["conversations"]):
         _refuse()
-    if terminate_index(parent, value, assistant, facts["tasks"], entries) is not None:
-        _refuse("retained_control")
     selected = _prefix(parent, value, assistant, facts["tasks"], entries, task["id"])
     _registration(task, selected, snapshot, support)
     return parent, value

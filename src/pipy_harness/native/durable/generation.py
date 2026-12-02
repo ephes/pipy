@@ -145,6 +145,7 @@ from .provider_settings import (
 from .records import EntryRecord
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .restart_policy import cut_off_count
+from .round_settlement import prepare_settlement, round_agent, settle_round
 from .scheduler import InvocationEnded, TaskContext, TaskRuntime, TaskSignal, TaskTx
 from .session import SessionClosedError
 from .session_core import DEFERRED
@@ -1724,20 +1725,27 @@ class _Generation:
         if runtime.cut_off_too_often(record):
             await _end_cut_off(self, record, runtime, frame)
             return
+        # DE25b: the phase's agent, read before the settling commit (Pi).
+        agent = await round_agent(self._source(runtime), runtime)
+        initial = _seed(record["input"])
 
         async def closed(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
             round_value, assistant, snapshot, results = await tx.tool_round()
-            if any(message.terminate for _, message in results):
-                blocked = frame.to_tree()
-                blocked["phase"] = "blocked"
-                return {"status": "pending", "checkpoint": blocked}
             # DE25: a sequential round starts its next call first.
             started = await start_next(tx, frame)
             if started is not None:
                 return started
+            # DE25b: terminate and the turn limit end the run (reads only).
+            ending = await prepare_settlement(
+                self, tx, current, agent, round_value, snapshot, initial, results
+            )
             boundary = None
-            if self._consumes_inbox() and await self._run_of(tx, current):
+            if (
+                ending is None
+                and self._consumes_inbox()
+                and await self._run_of(tx, current)
+            ):
                 from .inbox import prepare_boundary, queue_modes
                 from .submissions import active_run
 
@@ -1753,6 +1761,8 @@ class _Generation:
             if existing is not None and list(existing) != ids:
                 _fail()
             index["rounds"][key] = ids
+            if ending is not None:
+                return await settle_round(tx, current, ending)
             if boundary is not None:
                 ended = await _post_tools(tx, current, run, boundary, round_value, ids)
                 if ended is not None:

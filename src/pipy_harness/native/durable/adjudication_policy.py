@@ -14,7 +14,7 @@ from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 
 from .codec import OwnedJson
 from .generation_tasks import tool_row
-from .inspection_read import peek_document, round_facts, tasks, terminate_index
+from .inspection_read import peek_document, round_facts, tasks
 from .product_binding import owns_round
 from .recovery_catalog import RecoveryCatalog
 from .resolution_policy import _prefix, leaf
@@ -62,8 +62,6 @@ def _graph(storage: Storage, facts: Tree) -> tuple[Any, Any]:
     value = doc["value"]
     if not _parent_leaf_round(parent, value, facts["tasks"], facts["conversations"]):
         raise ResolutionError("incompatible")
-    if terminate_index(parent, value, assistant, facts["tasks"], entries) is not None:
-        raise ResolutionError("retained_control")
     call = _prefix(parent, value, assistant, facts["tasks"], entries, row["id"])
     if row["input"] != {
         "kind": "model",

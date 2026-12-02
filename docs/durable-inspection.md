@@ -57,10 +57,10 @@ an explicit new seed and an eligible ownerless terminal task. It never resumes
 a blocked terminate hold or changes an old success. Effects belong only to the
 subsequent acknowledged scheduler reservation of the new task.
 
-Nonfinal terminate controls are derived from actual round slots and committed
-result controls: a waiting parent and later pending child can be held. Final/only
-terminate leaves a pending blocked generation. Neither is terminal success or
-progress. Full graph/control/repair/migration/unsafe continuation remain
+Since DE25b1 a terminate result holds nothing: the round settles in call
+order ([round settlement](durable-tools.md#round-settlement-de25b1)). Only a
+pending `blocked` generation that a pipy before DE25b stored is still reported
+`retained_terminate`; it is neither terminal success nor progress. Full graph/control/repair/migration/unsafe continuation remain
 DE13/14/15/24/25/30; graph parity and request-history/publication budgets remain
 DE15/27/28/41. All43 whole parity rows remain OPEN.
 

@@ -1,0 +1,201 @@
+"""Settling a closed tool round in call order (DE25b, Pi 1.5 ``finishToolRound``).
+
+Adapted from Pi durable harness/generation.ts at
+f9a26365568127461c47a07a37dcb42c140a3ac5, MIT Copyright (c) 2025
+Mario Zechner; see UPSTREAM-LICENSE.txt.
+
+When every call of a round has a result, the generation settles the
+round, in this order (Pi ``finishToolRound``):
+
+- **terminate**: every result of the round asks to terminate (a result
+  the harness wrote, such as an unoffered call's ``tool_unavailable``,
+  never does). The run ends with the round's tool-calling answer, at the
+  final boundary, without another request. When the agent selects
+  ``afterRun`` the run is held for its run-end tasks instead (``finish``
+  with reason ``terminate``; the last entry is the round's newest result).
+- **turn limit**: the agent's ``maxTurns`` counts the run's tool rounds;
+  the round that reaches it ends the run like a failure
+  (``turn_limit``, detail ``"<n> turn(s)"``), under ``afterFailedRun``,
+  without another request and without ``afterRun``.
+- otherwise the run goes on to its ``postTools`` boundary and the next
+  request (``generation._post_tools``).
+
+A terminate result no longer holds the calls after it: every call of a
+round runs (or settles ``tool_unavailable``), as in Pi.
+
+Native continues a run in the same generation, so the run's turns are the
+rounds this generation closed: the round's request turn index less the
+generation's first one, plus one. A run continued by a linked retry
+generation counts from the retry, as Pi's ``startRun`` does.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from .generation_run_end import finish_checkpoint, hold_run
+
+if TYPE_CHECKING:
+    from pipy_harness.native.agent.messages import AgentToolResultMessage
+    from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+
+    from .generation import _Generation
+    from .generation_agent import AgentSource
+    from .scheduler import TaskRuntime, TaskTx
+
+Tree = dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class RoundAgent:
+    """What settling a round reads from the phase's agent before its commit
+    (Pi reads ``maxTurns`` and ``asksAfterRun`` from the phase's agent, so a
+    ``configure()`` during the round applies at its end)."""
+
+    max_turns: int | None = None
+    after_run: bool = False
+
+
+async def round_agent(source: AgentSource | None, runtime: TaskRuntime) -> RoundAgent:
+    """The phase agent's ``maxTurns`` and whether it selects ``afterRun``;
+    without an agent source neither applies."""
+    if source is None:
+        return RoundAgent()
+    from .generation_tasks import GENERATION_NAME
+    from .hooks import _resolve, agent_selects
+
+    agent, _, _ = await _resolve(source, runtime)
+    return RoundAgent(
+        agent.max_turns, agent_selects(agent, GENERATION_NAME, "afterRun")
+    )
+
+
+def run_turns(
+    snapshot: AgentProviderRequestSnapshot, initial: AgentProviderRequestSnapshot
+) -> int:
+    """The run's tool rounds, this one included (Pi ``LiveRun.turns``)."""
+    turns = snapshot.request.provider_turn_index - initial.request.provider_turn_index
+    if turns < 0:
+        raise ValueError("A round precedes its generation's first request")
+    return turns + 1
+
+
+def terminates(results: tuple[tuple[int, AgentToolResultMessage], ...]) -> bool:
+    """Every call of the round asks to terminate (Pi: ``false`` is a no-op)."""
+    return bool(results) and all(message.terminate for _, message in results)
+
+
+def turn_detail(turns: int) -> str:
+    return "1 turn" if turns == 1 else f"{turns} turns"
+
+
+@dataclass(slots=True)
+class Settlement:
+    """A round end read before the settling commit's first table write."""
+
+    kind: str  # "terminate" | "turn_limit"
+    assistant: int
+    last: int
+    turns: int
+    run: Any = None
+    boundary: Any = None
+    retried: Any = None
+    failure: Any = None
+    held: Any = None
+
+
+async def prepare_settlement(
+    driver: _Generation,
+    tx: TaskTx,
+    current: Tree,
+    agent: RoundAgent,
+    round_value: Tree,
+    snapshot: AgentProviderRequestSnapshot,
+    initial: AgentProviderRequestSnapshot,
+    results: tuple[tuple[int, AgentToolResultMessage], ...],
+) -> Settlement | None:
+    """The round's ending, or ``None`` when the run goes on (reads only)."""
+    assistant = round_value["assistant"]
+    last = max([assistant, *(id for id, _ in results)])
+    turns = run_turns(snapshot, initial)
+    if terminates(results):
+        settlement = Settlement("terminate", assistant, last, turns)
+        settlement.held = await hold_run(tx, current, driver, agent.after_run)
+        if settlement.held is not None:
+            return settlement
+        if await driver._run_of(tx, current):
+            from .inbox import prepare_boundary, queue_modes
+            from .submissions import active_run
+
+            cid = current["conversationId"]
+            settlement.run = await active_run(tx._tx, cid, current["id"])
+            if driver._consumes_inbox():
+                settlement.boundary = await prepare_boundary(
+                    tx._tx, cid, queue_modes(driver.queue_modes)
+                )
+        if driver.catalog is not None:
+            from .submissions import prepare_attempt
+
+            settlement.retried = await prepare_attempt(
+                tx._tx, current["conversationId"], current["id"]
+            )
+        return settlement
+    if agent.max_turns is not None and turns >= agent.max_turns:
+        settlement = Settlement("turn_limit", assistant, last, turns)
+        settlement.failure = await driver._failure(tx, current)
+        return settlement
+    return None
+
+
+async def settle_round(tx: TaskTx, current: Tree, settlement: Settlement) -> Tree:
+    """Write the round's ending; the generation completes with the round's
+    answer (Pi's ``finishToolRound`` result), or moves to ``finish``."""
+    if settlement.held is not None:
+        # Pi holdRun with reason terminate: the answer is the round's
+        # tool-calling answer and the last entry its newest result.
+        first = settlement.held.first
+        checkpoint = finish_checkpoint(
+            "terminate",
+            settlement.assistant if first is None else first,
+            settlement.assistant,
+            settlement.last,
+        )
+        return {"status": "running", "checkpoint": checkpoint}
+    cid = current["conversationId"]
+    if settlement.kind == "terminate":
+        if settlement.run is not None:
+            await end_answered(tx, cid, settlement.run, settlement.boundary, settlement)
+        if settlement.retried is not None:
+            from .submissions import record_attempt
+
+            await record_attempt(
+                tx._tx, cid, settlement.retried, answer=settlement.assistant
+            )
+    elif settlement.failure is not None:
+        from .submissions import end_failed_run
+
+        await end_failed_run(
+            tx._tx,
+            settlement.failure,
+            "turn_limit",
+            detail=turn_detail(settlement.turns),
+        )
+    result = {"entryId": settlement.assistant}
+    return {"status": "terminal", "outcome": {"status": "completed", "result": result}}
+
+
+async def end_answered(
+    tx: TaskTx, cid: int, run: Any, boundary: Any, settlement: Settlement
+) -> None:
+    """Pi: the terminated run settles ``done`` with the round's answer, then
+    the final boundary; its selected users start the next run."""
+    from .inbox import apply_boundary
+    from .submissions import end_run, start_successor
+
+    await end_run(tx._tx, cid, run, answer=settlement.assistant, end=settlement.last)
+    if boundary is None:
+        return
+    placed = await apply_boundary(tx._tx, boundary, "final")
+    if placed.users:
+        await start_successor(tx._tx, cid, placed.users, placed.first)

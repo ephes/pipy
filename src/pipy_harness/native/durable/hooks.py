@@ -299,6 +299,11 @@ async def selects_hook(
     if source is None:
         return False
     agent, _, _ = await _resolve(source, runtime)
+    return agent_selects(agent, task_name, name)
+
+
+def agent_selects(agent: Any, task_name: str, name: str) -> bool:
+    """Whether a resolved agent selects hook ``name`` of ``task_name``."""
     return any(
         type(handlers) in (dict, MappingProxyType) and callable(handlers.get(name))  # type: ignore[attr-defined]
         for _, handlers in agent_hooks(agent, task_name)

@@ -128,7 +128,6 @@ def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
         peek_document,
         round_facts,
         tasks,
-        terminate_index,
     )
     from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
     from .tool_graph import _parent_leaf_round, child_result_id, result_value
@@ -142,7 +141,6 @@ def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
     owners = conversations(storage)
     if (
         not _parent_leaf_round(parent, value, rows, owners)
-        or terminate_index(parent, value, assistant, rows, entries) is not None
         or any(r.get("owner") == row["id"] for r in rows)
         or any(c.get("owner", {}).get("taskId") == row["id"] for c in owners)
     ):

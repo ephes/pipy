@@ -10,7 +10,7 @@ from generation_support import SPEC, Wire, admit, completion, definition, seed
 from sqlite_child_support import Child
 from test_generation_sqlite import CHILD as GENERATION_CHILD
 from test_resolution import setup
-from test_tool_boundaries import RichTool, run_idle
+from test_tool_boundaries import MultiRound, RichTool, run_idle
 from test_tool_execution import KeyedTool
 from tool_support import counts
 
@@ -36,11 +36,9 @@ def isolated(tmp_path, monkeypatch):
         monkeypatch.setenv(name, str(tmp_path / name.lower()))
 
 
-@pytest.mark.parametrize("names", [("rich", "later"), ("rich",), ("later", "rich")])
-def test_inspect_derives_terminate_hold_never_resolves_it(tmp_path, names):
-    session = Session(MemoryStorage())
+def _terminate_rig(tmp_path, names):
     port, later = RichTool(None, terminate=True), KeyedTool("later", [])
-    wire = Wire(names)
+    wire = MultiRound((names, ()))
     generation = definition(tmp_path, wire)
     tool = define_tool_task(
         {
@@ -54,24 +52,45 @@ def test_inspect_derives_terminate_hold_never_resolves_it(tmp_path, names):
             seed(tmp_path).request, available_tools=(port.definition, later.definition)
         )
     )
+    return port, later, wire, generation, tool, snapshot
+
+
+@pytest.mark.parametrize("names", [("rich", "later"), ("rich",), ("later", "rich")])
+def test_a_settled_terminate_round_reports_no_hold(tmp_path, names):
+    """DE25b1: a terminate result holds nothing; the round settles."""
+    session = Session(MemoryStorage())
+    port, later, wire, generation, tool, snapshot = _terminate_rig(tmp_path, names)
     cid, _, parent = admit(session, generation, snapshot)
     try:
         scheduler = run_idle(session, [generation, tool])
         support = InspectionSupport((generation, tool))
         report = inspect_task(session, parent, support=support)
-        assert report.reason == "retained_terminate"
-        assert report.status == ("pending" if names[-1] == "rich" else "waiting")
-        if names[-1] != "rich":
-            later_row = next(
-                r
-                for r in scheduler.inspect()
-                if r.to_tree()["kind"] == "pi.tool"
-                and r.to_tree()["input"]["callId"] == "call:1"
-            )
-            assert (
-                inspect_task(session, later_row.id, support=support).reason
-                == "retained_terminate"
-            )
+        assert (report.status, report.reason) == ("terminal", None)
+        for row in scheduler.inspect():
+            if row.to_tree()["kind"] == "pi.tool":
+                found = inspect_task(session, row.id, support=support)
+                assert (found.status, found.reason) == ("terminal", None)
+        assert len(later.calls) == int("later" in names)
+    finally:
+        session.close(timeout=10)
+
+
+def test_inspect_derives_a_stored_terminate_hold_never_resolves_it(
+    tmp_path, monkeypatch
+):
+    """A generation that a pipy before DE25b left pending in ``blocked``
+    stays held and is reported ``retained_terminate``."""
+    from test_round_settlement import legacy_hold
+
+    legacy_hold(monkeypatch)
+    session = Session(MemoryStorage())
+    port, later, wire, generation, tool, snapshot = _terminate_rig(tmp_path, ("rich",))
+    cid, _, parent = admit(session, generation, snapshot)
+    try:
+        scheduler = run_idle(session, [generation, tool])
+        support = InspectionSupport((generation, tool))
+        report = inspect_task(session, parent, support=support)
+        assert (report.status, report.reason) == ("pending", "retained_terminate")
         with pytest.raises(ResolutionError) as refusal:
             scheduler.resolve(
                 scheduler.resolution_target(parent),
@@ -80,7 +99,6 @@ def test_inspect_derives_terminate_hold_never_resolves_it(tmp_path, names):
             )
         assert refusal.value.code == "not_supported"
         assert len(port.calls) == 1 and len(wire.calls) == 1
-        assert len(later.calls) == int(names[0] == "later")
     finally:
         session.close(timeout=10)
 

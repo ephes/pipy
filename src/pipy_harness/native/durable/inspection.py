@@ -113,25 +113,18 @@ def _compatibility(
 
 
 def _hold(storage: Storage, row: Tree) -> str | None:
+    """A terminate hold a pipy before DE25b stored: its generation pending in
+    ``blocked``. Since DE25b a terminate result holds nothing."""
+    if row["kind"] == TOOL_NAME or row["state"]["status"] != "pending":
+        return None
+    frame = row["state"].get("checkpoint")
+    if type(frame) is not dict or frame.get("phase") != "blocked":
+        return None
     rows = tasks(storage, row["conversationId"])
-    parent = row
-    if row["kind"] == TOOL_NAME:
-        parent = next((r for r in rows if r["id"] == row.get("owner")), {})
-    if not parent or parent["state"]["status"] not in ("pending", "running", "waiting"):
+    doc, assistant, _, entries = round_facts(storage, row, rows)
+    if terminate_index(row, doc["value"], assistant, rows, entries) is None:
         return None
-    frame = parent["state"].get("checkpoint")
-    if type(frame) is not dict or frame.get("phase") not in ("tools", "blocked"):
-        return None
-    doc, assistant, _, entries = round_facts(storage, parent, rows)
-    index = terminate_index(parent, doc["value"], assistant, rows, entries)
-    if index is None:
-        return None
-    if row["id"] == parent["id"]:
-        return "retained_terminate"
-    for slot_index, slot in enumerate(doc["value"]["slots"]):
-        if slot.get("taskId") == row["id"] and slot_index > index:
-            return "retained_terminate"
-    return None
+    return "retained_terminate"
 
 
 def _capture(

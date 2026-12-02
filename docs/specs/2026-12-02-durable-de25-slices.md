@@ -15,10 +15,11 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE25a | `tool_rounds.py`: every call of a round gets a `pi.tool` task in call order; unoffered calls are flagged and settle `tool_unavailable` in their own task through `afterTool` (U46); sequential rounds (host `tool_execution`, or an offered call whose agent tool declares `execution_mode="sequential"`) start one call at a time; an abort writes results for calls never started. `pi.tool` version 3, migrating stored version 2 records; sequential tools no longer held. | Implemented |
-| DE25b | Round settlement in call order (`finishToolRound`): all-terminate ends the run through `generation_run_end.finish_checkpoint` (`afterRun`), `addTools`, the last handoff's reset continuing the run, `maxTurns`/`turn_limit` under `afterFailedRun` (U42, U44). Needs a native tool control surface (`addTools`, `handoff`) and replaces the retained-terminate hold. | Open |
+| DE25b1 | `round_settlement.py`: round settlement in call order (`finishToolRound`) without new tool controls: only an all-terminate round ends the run (product run `done` at the round's answer and its final boundary; `afterRun` held with reason `terminate`); the retained-terminate hold is gone (later and unoffered calls run, no `blocked` generation phase); `maxTurns`/`turn_limit` under `afterFailedRun` (U44). | Implemented |
+| DE25b2 | Native tool control surface (`add_tools`, `handoff` on a tool result, stored as the task result's `control`), `addTools` applied in call order, the last handoff's reset continuing the run (U42). | Open |
 | DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). | Open |
 | DE25d | Nested abandonment left by DE24: the `abandonOnRestart` flag on nested tasks, nested results of ended calls into the caller document, a caller aborted during a nested call, the per-call signal, read-only recovery and adjudication of a caller owning ended nested calls. | Open |
-| DE25e | Concurrent execution of a parallel round's tasks (out-of-order completions). | Owner decision (below) |
+| DE25e | Concurrent execution of a parallel round's tasks (out-of-order completions). | Deferred: option A, revisit after DE26 |
 
 ## DE25a acceptance
 
@@ -76,6 +77,50 @@ the wait is the same), because round validation pins the wait to the
 round's task list. Pi's generation hands its run to a new generation at
 each round end; native continues the same generation (see
 [Logical round](../durable-tools.md#logical-round-and-graph-boundary)).
+
+## Coordinator decisions (2026-12-02)
+
+1. **No downgrade path** for `pi.tool` version 3: an older pipy refuses a
+   migrated store, as Pi does after its version bump. Stated in
+   CHANGELOG ("Changed") and [Tools](../durable-tools.md#tool-rounds-de25a).
+2. **Tool tasks stay sequential natively** (option A below); parallel
+   execution is revisited after DE26.
+
+## DE25b1 acceptance
+
+`tests/durable/test_round_settlement.py`, real generations, tool tasks and
+an agent source over Memory and SQLite (Pi `harness-tools` "terminates
+only when every result of the round asks to", "does not terminate on
+terminate: false", and `harness-turn-limit`):
+
+- **All terminate**, parallel and sequential: one request, the generation
+  completes with the round's answer, both calls ran.
+- **No hold**: a terminate result followed by an ordinary call, and by an
+  unoffered call (`tool_unavailable` from its task): every call settles and
+  the run goes on to the next request.
+- **terminate=False** is a no-op.
+- **afterRun**: an all-terminate round runs the hooks with `{reason:
+  "terminate", first, answer: <round answer>, last: <newest result>}` and
+  the run-end tasks, then completes.
+- **Stored hold** (SQLite, reopen): a round a pipy before DE25b held
+  after its terminate result (generation waiting, later task pending in
+  `call`) runs the later call once on resume, settles in call order and
+  sends the next request.
+- **maxTurns** 1 and 2: the round reaching the limit ends the run without
+  another request; an answer below the limit answers; terminate at the
+  limit runs `afterRun` as a terminate; a turn-limit end runs no
+  `afterRun`.
+
+Without the change every case fails except `terminate=False` and the
+answer below the limit, which pin behaviour the change keeps.
+
+Updated: the hold tests (`test_tool_boundaries`, `test_inspection_compatibility`,
+`test_completed_projection_values`, `test_product_session`,
+`test_product_lifecycle`, `test_tool_rounds` abort case) now pin the
+settled round. Native differences: native counts a run's turns as the
+rounds its generation closed (no `LiveRun.turns`); a product run reads no
+agent until DE25c, so its `maxTurns` and `afterRun` wait for DE25c; a
+`blocked` generation stored before DE25b stays held.
 
 ## Owner decision: concurrent parallel rounds (DE25e)
 

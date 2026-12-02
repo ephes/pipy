@@ -2,10 +2,9 @@
 
 [DE09 completed observation](durable-completed-projection.md) reads the actual
 saved slot prefix and committed closed-round order, retaining native tool output
-payloads without live registrations or effects. A nonfinal terminate result can
-be a completed child fact while its waiting parent and later unstarted children
-remain live; no closed round or terminal parent is invented. DE10 must explain
-the retained-control hold. Full termination/graph policy stays with DE25/30 and
+payloads without live registrations or effects. Since [DE25b1](#round-settlement-de25b1)
+a terminate result no longer holds anything: the round settles in call order
+when every call has a result. Graph policy beyond that stays with DE30 and
 DE15/28; public product activation stays DE11/12.
 
 ## Original DE08 pre-code contract
@@ -172,7 +171,8 @@ contamination and DE08's rejected missing lazy-history root were distinct proof
 failures; both diagnostics remain retained. Neither permits narrowing the
 recorded module map or importing multiple attesters into one shared interpreter.
 
-Terminate is retained without implementing the full termination policy. A
+*Superseded by [DE25b1](#round-settlement-de25b1); kept as the record of
+the stores written before it.* Terminate is retained without implementing the full termination policy. A
 non-final terminated receipt holds the parent in waiting and later children in
 unstarted call checkpoints; the committed receipt is the durable hold reason.
 A terminated final/only call closes that round's children and leaves the
@@ -372,11 +372,57 @@ task.
 A tool whose registration declares `execution_mode="sequential"` is no
 longer held `incompatible`; it runs (and recovers) like any other tool.
 
-Still open (DE25b and later): a terminate result still holds the rest of
-its round (Pi applies `terminate`, `addTools` and `handoff` in call order
-when the round closes), `maxTurns`/`turn_limit`, a handoff that continues
-the run, the product agent source for catalog runs, and concurrent
-execution of a parallel round's tasks.
+**Upgrade: no downgrade path.** Once a pipy with DE25a has opened a store,
+its tool tasks are `pi.tool` version 3 and an older pipy refuses the store
+(`unavailable`, without writes), as Pi refuses a store after its version
+bump. Copy the store first if an older pipy must still read it.
+
+Tool tasks still run one at a time, also in a parallel round; concurrent
+execution is revisited after DE26 (owner decision, DE25e).
+
+## Round settlement (DE25b1)
+
+When every call of a round has a result, the generation's `tools` phase
+settles the round in call order (Pi 1.5 `finishToolRound`;
+`round_settlement.py`):
+
+- **Terminate.** Only a round whose *every* result sets `terminate=True`
+  ends the run, with the round's tool-calling answer and without another
+  request; `terminate=False` is a no-op, and a result the harness wrote
+  (an unoffered call's `tool_unavailable`, an interrupted or aborted
+  result) never terminates. A product run settles its inputs `done` with
+  that answer and applies its final boundary; a linked retry records the
+  answer as its attempt. When the agent selects `afterRun`, the run is
+  held for its run-end tasks with reason `terminate` and the round's
+  newest result as `last`.
+- **No hold.** A terminate result no longer holds the calls after it:
+  every call of the round runs, an unoffered one settles
+  `tool_unavailable` in its task, and a round that does not terminate
+  goes on to its `postTools` boundary and the next request. The
+  generation no longer writes the `blocked` phase. A generation that a
+  pipy before DE25b left `pending` in `blocked` stays held, and
+  inspection still reports it `retained_terminate`; a store whose later
+  calls waited behind a terminate result runs them on resume. Adjudication
+  and resolution no longer refuse `retained_control` for a terminate
+  result earlier in the round.
+- **Turn limit.** The agent's `maxTurns` counts the run's tool rounds
+  (`AgentChange(max_turns=...)`, read from the phase's agent when the
+  round closes, so a change during the round applies at its end). The
+  round that reaches it ends the run like a failure: a product run's
+  inputs settle `unanswered` with reason `turn_limit` and detail
+  `"1 turn"` / `"<n> turns"`, under `afterFailedRun`, without another
+  request and without `afterRun`. Terminate takes precedence at the limit.
+  Native continues a run in one generation, so its turns are the rounds
+  that generation closed (a linked retry counts from the retry).
+  Product runs read no agent until DE25c, so their `maxTurns` does not
+  apply yet.
+
+The generation completes with `{"entryId": <answer>}` in each case, as
+Pi's generation does.
+
+Still open: the native tool controls `add_tools` and `handoff` and a
+handoff that continues the run (DE25b2), the product agent source for
+catalog runs (DE25c), and nested abandonment (DE25d).
 [Work orders](specs/2026-12-02-durable-de25-slices.md)
 
 ## Explicit operator new-attempt authorization (DE10)
@@ -397,8 +443,8 @@ execution. Prior outputs/receipts/usage remain unchanged; durable nonce winners
 deduplicate lost ACK/reopen, and real invocation/finalizer/abort/close guards stay
 in force. Original offered/current callable declaration and stored/current
 implementation/schema/workspace/replay must fit before admission; no policy-name
-heuristic or mutable reload registry is added. Nonfinal/final terminate holds are
-reported from actual committed controls and cannot be resolved away. DE13/14/15/
+heuristic or mutable reload registry is added. A final terminate hold that a
+pipy before DE25b stored is reported and cannot be resolved away. DE13/14/15/
 24/25/30 and DE15/28 full exposed graph obligations remain.
 
 

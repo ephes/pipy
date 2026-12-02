@@ -506,10 +506,11 @@ def test_cancelled_first_admission_does_not_queue_second_input_before_ack(
     asyncio.run(asyncio.wait_for(scenario(), 12))
 
 
-@pytest.mark.parametrize("control", ["terminate", "invalid_result"])
 def test_positive_hold_refreshes_parent_after_precommit_metadata_capture(
-    tmp_path, monkeypatch, control
+    tmp_path, monkeypatch
 ):
+    # The terminate variant held a round before DE25b1; a terminate result
+    # now settles the round (test_product_session).
     from test_product_session import tools
     from tool_support import (
         CountedWire,
@@ -527,13 +528,9 @@ def test_positive_hold_refreshes_parent_after_precommit_metadata_capture(
             entered.set()
             assert release.wait(10)
             result = super().invoke(request, context)
-            return (
-                reporting_infrastructure_failure(self.root, request, context, result)
-                if control == "invalid_result"
-                else result
-            )
+            return reporting_infrastructure_failure(self.root, request, context, result)
 
-    registry = tools(tmp_path, port_type=Held, terminate=control == "terminate")
+    registry = tools(tmp_path, port_type=Held)
     actual = product_api.ainspect_task
 
     async def scenario():
@@ -572,15 +569,7 @@ def test_positive_hold_refreshes_parent_after_precommit_metadata_capture(
                     if row["type"] != "task" or row["value"]["kind"] != "pi.tool":
                         continue
                     state = row["value"]["state"]
-                    positive = (
-                        control == "terminate"
-                        and state["status"] == "terminal"
-                        and state["outcome"]["status"] == "completed"
-                        or control == "invalid_result"
-                        and state.get("checkpoint", {}).get("reason")
-                        == "invalid_result"
-                    )
-                    if positive:
+                    if state.get("checkpoint", {}).get("reason") == "invalid_result":
                         loop.call_soon_threadsafe(committed.set)
 
             unsubscribe = product._session.observe_commits(
@@ -595,9 +584,8 @@ def test_positive_hold_refreshes_parent_after_precommit_metadata_capture(
                     and captured[0].reason is None
                 )
                 assert result.status == "held" and result.inspection.status == "waiting"
-                expected = "retained_terminate" if control == "terminate" else None
                 current = await product.inspect(admission.generation_task_id)
-                assert current.reason == expected
+                assert current.reason is None
                 assert counts(tmp_path) == {
                     "providers": 1,
                     "calls": 1,
@@ -608,7 +596,7 @@ def test_positive_hold_refreshes_parent_after_precommit_metadata_capture(
                 assert any(
                     t.reason == "invalid_result"
                     for t in (await product.inspect()).tasks
-                ) == (control == "invalid_result")
+                )
                 assert not result.completed.rounds
                 assert counts(tmp_path) == {
                     "providers": 1,

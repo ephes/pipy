@@ -576,6 +576,10 @@ def test_abort_orders_existing_results_of_a_blocked_tool_round(
         return replace(actual, terminate=request.tool_name == "later")
 
     monkeypatch.setattr(Keyed, "invoke", terminate_last)
+    # The round a pipy before DE25b held behind its terminate result.
+    from test_round_settlement import legacy_hold
+
+    legacy_hold(monkeypatch)
     _generation, tool, snapshot = definitions(tmp_path)
     scope = definition("blocked.owner")
     parent = rig.create(scope)

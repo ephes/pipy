@@ -1,4 +1,4 @@
-"""Completed value fidelity, actual terminate holds and conversation fences."""
+"""Completed value fidelity, settled terminate rounds and conversation fences."""
 
 import asyncio
 import math
@@ -98,23 +98,21 @@ def test_actual_rich_receipt_snapshot_retains_owned_exact_values(
 
 
 @pytest.mark.parametrize(
-    "names,completed",
+    "names",
     [
-        (("rich", "later"), ("rich",)),
-        (("rich",), ("rich",)),
-        (("later", "rich"), ("later", "rich")),
-        # An unoffered call has its own task (DE25a); like any later call it
-        # is held behind the terminating result until DE25b settles rounds.
-        (("rich", "unavailable", "later"), ("rich",)),
-        (("rich", "unavailable"), ("rich",)),
+        ("rich", "later"),
+        ("rich",),
+        ("later", "rich"),
+        # An unoffered call has its own task (DE25a); a terminate result
+        # before it no longer holds it (DE25b1).
+        ("rich", "unavailable", "later"),
+        ("rich", "unavailable"),
     ],
 )
-def test_terminate_hold_is_completed_prefix_not_closed_round_or_terminal_parent(
-    tmp_path, names, completed
-):
+def test_a_terminate_round_is_a_closed_round_in_call_order(tmp_path, names):
     session = Session(MemoryStorage())
     rich, later = RichTool(None, terminate=True), KeyedTool("later", [])
-    wire = Wire(names)
+    wire = MultiRound((names, ()))
     generation = definition(tmp_path, wire)
     tool = define_tool_task(
         {
@@ -135,27 +133,25 @@ def test_terminate_hold_is_completed_prefix_not_closed_round_or_terminal_parent(
     )
     scheduler = run_idle(session, [generation, tool])
     owner = next(row.to_tree() for row in scheduler.inspect() if row.id == parent)
-    if names.index("rich") < len(names) - 1:
-        assert owner["state"]["status"] == "waiting"
-    else:
-        assert owner["state"]["status"] == "pending"
-        assert owner["state"]["checkpoint"]["phase"] == "blocked"
+    assert owner["state"]["status"] == "terminal"
+    assert owner["state"]["outcome"]["status"] == "completed"
     index = session.snapshot(ORDER_DOC, conversation_id=cid)
-    assert index is None or index.value.thaw() == {"rounds": {}}
+    assert index is not None and len(index.value.thaw()["rounds"]) == 1
 
     async def run():
         watch = await observe_completed(session, cid)
         snapshot = watch.snapshot
-        assert not snapshot.rounds
-        assert all(outcome.task_id != parent for outcome in snapshot.outcomes)
+        assert snapshot.rounds
         results = [
             m.decode()
             for m in snapshot.messages
             if type(m.decode()) is AgentToolResultMessage
         ]
-        assert [m.tool_name for m in results] == list(completed)
+        assert [m.tool_name for m in results] == list(names)
         assert next(m for m in results if m.tool_name == "rich").terminate
-        assert len(wire.calls) == 1 and len(later.calls) == int(names[0] == "later")
+        # Only the all-terminate round ends without another request.
+        assert len(wire.calls) == (1 if names == ("rich",) else 2)
+        assert len(later.calls) == int("later" in names)
         watch.stop()
         await watch.wait_closed()
 

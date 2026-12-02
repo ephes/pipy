@@ -44,6 +44,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   display-only entries; all of it is stored together or not at all, also
   across a crash on either side of the commit. The run still needs
   `resume()`. `pipy durable rpc` does not expose it.
+- Durable round settlement (DE25b1): a tool round now settles in call
+  order as Pi 1.5.0 does. Only a round whose every result sets
+  `terminate=True` ends the run, with the round's answer and without
+  another request (an agent selecting `afterRun` holds it with reason
+  `terminate`); a terminate result no longer holds the calls after it.
+  The agent's `maxTurns` now ends the run after the tool round that
+  reaches it (`turn_limit`, under `afterFailedRun`). The generation no
+  longer stops in the `blocked` phase on a terminate result.
+
 - `pipy durable rpc` (DE43b, opt-in): serves the ordinary `--mode rpc`
   framing over one durable SQLite store. `prompt` admits with a string
   request `id` as its request ID and answers once the admission committed; agent
@@ -1131,6 +1140,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   Contributor instructions cover setup and local reproduction of the build.
 
 ### Changed
+
+- Durable stores with tool tasks upgrade one way (DE25a): pipy migrates
+  stored `pi.tool` version 2 tasks to version 3 when it opens them, and an
+  older pipy then refuses the store (`unavailable`, without writes). There
+  is no downgrade path, as with Pi's version bump; copy a store first if an
+  older version must still read it. See
+  [durable tools](docs/durable-tools.md#tool-rounds-de25a).
 
 - Test speed, round 3: the durable TUI process tests wait for the PTY
   output to end instead of a fixed 10 s join after each exit. The
