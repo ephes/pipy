@@ -48,7 +48,7 @@ Paths are relative to `src/pipy_harness/`.
 | --- | --- | --- | --- |
 | DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
 | DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
-| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Open |
+| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Routing done; capabilities wait |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below | Open |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Open |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Open |
@@ -141,6 +141,21 @@ the ordinary events or a separate `durable_seq` record is decided in this
 slice); the ordinary automation comparison gate stays green.
 
 ### DE43c — busy controls
+
+Delivered as far as the durable side supports them: RPC routes `steer`,
+`follow_up`, `abort`, `abort_retry` (to the product's `abort`), `compact`
+and the model, thinking, queue-mode and auto settings to the product
+counterparts both SDKs share, so all three modes report the same
+`incompatible` refusal before any write, while a run executes and while
+idle, and the run continues unchanged (`test_durable_rpc.py`,
+`test_sync_product_session.py`). No control commits anything yet, so the
+SIGKILL-around-commit acceptance below starts with the first capability.
+Still waiting: busy admission over the DE19 inbox (steer, follow-up, prompt
+while busy), the public conversation abort (DE16l) and DE25's round abort,
+a retry-attempt cancellation for `abort_retry`, a durable configuration
+document (DE18 submission policy) and compaction (DE27).
+
+Work order as written:
 
 Steering and follow-up need busy product admission (the private DE19 inbox
 made public); abort needs the public conversation abort that DE16l still

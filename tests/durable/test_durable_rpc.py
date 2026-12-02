@@ -389,6 +389,58 @@ def test_prompt_while_a_run_executes_refuses_with_the_product_code(client):
     assert len(wire.calls) == 1
 
 
+# DE43c: the busy controls and settings that have a durable product
+# counterpart report its refusal; none of them is a public product capability
+# yet (busy admission over the DE19 inbox, public conversation abort DE16l,
+# DE25 round abort, a durable configuration document, compaction DE27).
+BUSY_CONTROLS = (
+    "steer",
+    "follow_up",
+    "abort",
+    "abort_retry",
+    "compact",
+    "set_model",
+    "cycle_model",
+    "set_thinking_level",
+    "cycle_thinking_level",
+    "set_steering_mode",
+    "set_follow_up_mode",
+    "set_auto_compaction",
+    "set_auto_retry",
+)
+
+
+def test_busy_controls_report_the_product_refusal_while_running_and_idle(client):
+    wire = TextWire()
+    wire.release.clear()
+    rpc = client(wire)
+    rpc.send({"id": "a", "type": "prompt", "message": "ROOT"})
+    assert rpc.response("a")["success"] is True
+    assert wire.entered.wait(10)
+
+    def refused(phase):
+        for command in BUSY_CONTROLS:
+            rid = f"{phase}-{command}"
+            rpc.send({"id": rid, "type": command, "message": "more"})
+            assert rpc.response(rid) == {
+                "id": rid,
+                "type": "response",
+                "command": command,
+                "success": False,
+                "error": "incompatible",
+            }
+
+    refused("running")
+    wire.release.set()
+    rpc.until(lambda r: r.get("type") == "agent_end")
+    refused("idle")
+    # The refused controls changed nothing: one run, one answer.
+    rpc.send({"id": "m", "type": "get_messages"})
+    assert len(rpc.response("m")["data"]["messages"]) == 2
+    assert rpc.close() == 0
+    assert len(wire.calls) == 1
+
+
 @pytest.mark.parametrize(
     "command",
     [

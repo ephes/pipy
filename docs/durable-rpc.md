@@ -33,13 +33,31 @@ dying); the next mode opens the same path.
 | `get_last_assistant_text` | The last committed assistant text, or `null`. |
 | `get_session_stats` | Message counts from the committed entries; tokens and cost from the committed usage settlements. |
 | `get_commands` | Empty: the durable path has no extensions or prompt templates yet. |
+| `steer`, `follow_up`, `abort`, `abort_retry`, `compact`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
 | everything else | The ordinary well-formed error response with `"error": "unsupported"`. |
 
 Parse errors and unknown commands answer exactly as `--mode rpc` does. A
 product refusal is the response's `error` string, using the same
 `DurableProductError` code the SDKs raise: for example a `prompt` while a run
-executes answers `already_admitted` (the ordinary mode would queue it; busy
-controls are DE43c). Private backend failures answer `unavailable`.
+executes answers `already_admitted` (the ordinary mode would queue it; see busy
+controls below). Private backend failures answer `unavailable`.
+
+## Busy controls (DE43c)
+
+Each busy control or setting goes to its durable product counterpart
+(`steer`, `follow_up`, `abort`, `compact`, `configure`; `abort_retry` to
+`abort`), which the async SDK, the synchronous SDK and RPC share. None of
+them is a public durable capability yet, so each refuses with the product's
+payload-free `incompatible` before any write, while a run executes and while
+idle; the run continues unchanged. What each waits for:
+
+| Control | Waits for |
+| --- | --- |
+| `steer`, `follow_up`, a `prompt` while busy | Busy product admission over the DE19 inbox (queued input is private today). |
+| `abort` | The public conversation abort DE16l still refuses for a bare generation root, and DE25's round abort. |
+| `abort_retry` | Cancelling the selected run's retry attempt (operator retries are DE19c; there is no automatic retry backoff to cancel yet). |
+| model, thinking, steering/follow-up mode, auto-retry | A durable configuration document (DE18 submission policy); the store keeps the profile it was opened with. |
+| `compact`, `set_auto_compaction` | Durable compaction (DE27). |
 
 ## Events and sequence keys
 

@@ -17,6 +17,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   committed view; other commands answer `unsupported`. Startup resumes an
   unfinished run once, so a killed RPC process hands its run to the next
   one without a repeated tool effect. `pipy repl --mode rpc` is unchanged.
+- `pipy durable rpc` busy controls (DE43c): `steer`, `follow_up`, `abort`,
+  `abort_retry`, `compact` and the model, thinking, queue-mode and auto
+  settings report the durable product's `incompatible` refusal, as both
+  durable SDKs do, while a run executes and while idle; they wait for busy
+  inbox admission, the public abort, a configuration document and durable
+  compaction.
 - Synchronous durable SDK (DE43a, opt-in): `create_durable_sync_session` and
   `open_durable_sync_session` in `pipy_harness.sdk` drive a durable SQLite
   store with blocking calls (submit, resume, status, inspection, the

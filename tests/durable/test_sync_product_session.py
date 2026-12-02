@@ -177,6 +177,33 @@ def test_sync_calls_from_other_threads_share_one_owner(tmp_path):
         assert results[0].status == "terminal"
 
 
+@pytest.mark.parametrize(
+    "control", ["steer", "follow_up", "abort", "compact", "configure"]
+)
+def test_busy_controls_refuse_while_a_run_executes_and_leave_it(tmp_path, control):
+    """DE43c: a busy control while another thread's run executes refuses like
+    the async session and does not touch the run."""
+    wire = Wire()
+    wire.release.clear()
+    path = tmp_path / "product.sqlite"
+    with create_durable_sync_session(
+        path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+    ) as session:
+        session.submit("first")
+        results = []
+        runner = threading.Thread(target=lambda: results.append(session.resume()))
+        runner.start()
+        assert wire.entered.wait(10)
+        with pytest.raises(UnsupportedDurableCapability) as refused:
+            getattr(session, control)("more")
+        assert refused.value.code == "incompatible"
+        wire.release.set()
+        runner.join(15)
+        assert not runner.is_alive()
+        assert texts(results[0].completed) == ["first", "done"]
+    assert len(wire.calls) == 1
+
+
 SYNC_MAIN = r"""
 def main():
     from pipy_harness.sdk import create_durable_sync_session

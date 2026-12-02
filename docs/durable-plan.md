@@ -147,7 +147,9 @@ store killed in one mode during a tool call finishes in the other.
 `pipy durable rpc` (DE43b) serves the ordinary RPC framing from the store,
 with events from committed facts keyed by `durableKey`; a killed RPC process
 hands its run to the next one without a repeated effect.
-[Durable JSON/RPC](durable-rpc.md) Busy controls, the viewer and the
+[Durable JSON/RPC](durable-rpc.md) Busy controls (DE43c) route to the
+shared product counterparts and refuse until DE19 inbox admission, DE16l/DE25
+abort, a configuration document and DE27 land. The viewer and the
 host-commit API are the next slices.
 [DE43 work orders](specs/2026-12-02-durable-de43-slices.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.

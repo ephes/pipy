@@ -3,10 +3,10 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "741359c1622123bc77dd951eee01323941b7d9e57e7250abe09ab8724b2a0c11"
+    "task-runtime": "8e9c318f4bcbc168e26860c634d19a7420151f02f9e237354b5f9ad0b43df79f"
   },
   "closure": {
-    "CHANGELOG.md": "ac1ab598b5fe60b512c22fea4f521205f60aeadd05d9445c5e0506a4fbec6740",
+    "CHANGELOG.md": "cfc291e650494a658ccbe9973c763e59a2f5d0613f6da162bc8f91fca135a354",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -586,7 +586,7 @@
     "src/pipy_harness/native/durable/tool_nested.py": "76ce2254e8822d0f69279ae8dd68e3c1c7d4c757e3b71ff5b7a5321654215b5e",
     "src/pipy_harness/native/durable/tool_structured.py": "51d27e6553077312848152b8ad31b107e5087745102224cefa0a60654c680942",
     "src/pipy_harness/native/durable/scheduler_nested.py": "5aaae524b9f84f3d8f50facfafd21226e8cb97fb5c11776303dd8a6c9d5e04fc",
-    "src/pipy_harness/durable_rpc.py": "746910ce9b4cd279207df6619ddfae423c3041890dfa80062d89bea1ddfcd6e4"
+    "src/pipy_harness/durable_rpc.py": "037d8a48af99055c95a47ce4110dcd41959414f53eaaee031310585ea3f7b396"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

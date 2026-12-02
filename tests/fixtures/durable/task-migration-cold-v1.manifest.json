@@ -3,10 +3,10 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "7b10c72826859bddd091c46b72d83aac8dc28df9629a03a52fca966f3628cba0"
+    "interrupted": "6a606de65259ed23c53439a1ca6a88cfaf93839b9cacd5639af2973d35f2e051"
   },
   "closure": {
-    "CHANGELOG.md": "ac1ab598b5fe60b512c22fea4f521205f60aeadd05d9445c5e0506a4fbec6740",
+    "CHANGELOG.md": "cfc291e650494a658ccbe9973c763e59a2f5d0613f6da162bc8f91fca135a354",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -757,7 +757,7 @@
     "src/pipy_harness/native/durable/tool_nested.py": "76ce2254e8822d0f69279ae8dd68e3c1c7d4c757e3b71ff5b7a5321654215b5e",
     "src/pipy_harness/native/durable/tool_structured.py": "51d27e6553077312848152b8ad31b107e5087745102224cefa0a60654c680942",
     "src/pipy_harness/native/durable/scheduler_nested.py": "5aaae524b9f84f3d8f50facfafd21226e8cb97fb5c11776303dd8a6c9d5e04fc",
-    "src/pipy_harness/durable_rpc.py": "746910ce9b4cd279207df6619ddfae423c3041890dfa80062d89bea1ddfcd6e4"
+    "src/pipy_harness/durable_rpc.py": "037d8a48af99055c95a47ce4110dcd41959414f53eaaee031310585ea3f7b396"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",

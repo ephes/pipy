@@ -26,7 +26,10 @@ call. The main thread reads stdin and dispatches one command at a time.
 - ``get_state``, ``get_messages``, ``get_last_assistant_text``,
   ``get_session_stats`` (committed usage settlements) and ``get_commands``
   (empty) read the completed view.
-- Every other command answers the error ``unsupported``. Product refusals
+- Busy controls with a durable product counterpart (``steer``,
+  ``follow_up``, ``abort``, ``abort_retry``, ``compact`` and the
+  model/thinking/queue/auto settings) report that counterpart's refusal
+  (DE43c). Every other command answers the error ``unsupported``. Product refusals
   are reported with their ``DurableProductError`` code as the response's
   ``error``.
 - Startup resumes an unfinished run once. EOF waits for the active run (at
@@ -83,6 +86,30 @@ LOOP_THREAD_NAME = "pipy-durable-rpc-loop"
 UNSUPPORTED = "unsupported"
 # The ordinary EOF drain bound (``NativeRpcServer._await_drain``).
 DRAIN_TIMEOUT = 120.0
+
+
+# Busy controls and settings with a durable product counterpart (DE43c): the
+# command reports what that counterpart says. None is public yet: steering
+# and follow-up need busy admission over the DE19 inbox, abort the public
+# conversation abort (DE16l) and DE25's round abort, ``abort_retry`` the
+# selected run's retry cancellation, the settings a durable configuration
+# document (DE18 submission policy) and compaction DE27. Each refuses with
+# the product's payload-free ``incompatible`` before any write.
+_PRODUCT_CONTROLS = {
+    "steer": "steer",
+    "follow_up": "follow_up",
+    "abort": "abort",
+    "abort_retry": "abort",
+    "compact": "compact",
+    "set_model": "configure",
+    "cycle_model": "configure",
+    "set_thinking_level": "configure",
+    "cycle_thinking_level": "configure",
+    "set_steering_mode": "configure",
+    "set_follow_up_mode": "configure",
+    "set_auto_compaction": "configure",
+    "set_auto_retry": "configure",
+}
 
 
 class _Collect:
@@ -253,6 +280,11 @@ class DurableRpcServer:
             data = self._call(lambda: reader(self))
             self._respond(cid, ctype, data)
             return
+        control = _PRODUCT_CONTROLS.get(ctype)
+        if control is not None:
+            # Raises the product's refusal (``_handle_line`` answers it).
+            self._call(lambda: self._control(control))
+            raise DurableProductError("incompatible")
         self._respond_error(cid, ctype, UNSUPPORTED)
 
     # -- responses ------------------------------------------------------------
@@ -409,6 +441,11 @@ class DurableRpcServer:
             await watch.drain()
         except ProjectionClosed:
             return
+
+    async def _control(self, method: str) -> None:
+        product = self._product
+        assert product is not None
+        await getattr(product, method)()
 
     async def _view(self) -> CompletedSnapshot:
         watch = self._watch
