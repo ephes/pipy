@@ -355,15 +355,17 @@ class DurableRpcServer:
         # returning, its last drain): a prompt sent on that ``agent_end`` waits
         # for it instead of being refused, or admitted with no run to take it.
         await self._view()
-        if self._view_refused:
-            # As the TUI: the events of a run admitted now could not be
-            # written, so this store takes no prompt here; reads still work.
-            self._respond_error(cid, "prompt", UNSUPPORTED)
-            return
         active = self._active
-        if active is not None and not active.done() and not self._run_open:
+        ended = not (self._run_open or self._view_refused)
+        if active is not None and not active.done() and ended:
             await asyncio.gather(active, return_exceptions=True)
         async with gate:
+            if self._view_refused:
+                # As the TUI: the events of a run admitted now could not be
+                # written, so this store takes no prompt here; reads still
+                # work. Checked after the finishing run's last projection.
+                self._respond_error(cid, "prompt", UNSUPPORTED)
+                return
             try:
                 await product.submit(
                     message, request_id=cid if isinstance(cid, str) else None
