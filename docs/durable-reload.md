@@ -71,10 +71,11 @@ name or version) therefore changes nothing the scheduler runs; construct a
 new Task and install it to change a definition. The declarations a
 snapshot lists (`extension_tasks()`) are copies. A registry change builds
 its next snapshot outside the registry lock (capturing only Tasks not yet
-published, and reading tool routing) and publishes it only if no other
-change landed meanwhile, else builds again on the newer state; so host code
-that runs while a snapshot is built, even code that changes the registry,
-is never overwritten.
+published, each at most once per change, and reading tool routing) and
+publishes it only if no other change landed meanwhile, else builds and
+validates again on the newer state; so host code that runs while a snapshot
+is built, even code that changes the registry, is never overwritten, and a
+change refused against a state that changed meanwhile is judged again.
 
 Task objects are trusted host values, as hooks are
 ([trust](durable-hooks.md#trust)): a Task uninstalled and later reinstalled

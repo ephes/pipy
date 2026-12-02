@@ -402,18 +402,25 @@ class Registry(Generic[ToolT]):
         registry did not change meanwhile, else build again on the newer
         state, so a nested change is never overwritten. An invalid change
         raises before anything is published."""
+        # Captured at most once per change, across attempts; a declaration
+        # a newer snapshot published meanwhile is taken from it instead.
+        fresh: dict[int, Task[Any, Any, Any]] = {}
         for _attempt in range(_PUBLISH_ATTEMPTS):
             base = self._current
             extensions = following(base.installed())
             if extensions is None:
                 return ()
-            # Only declarations not published yet are captured.
-            fresh = {
-                id(task): capture(task)
-                for task in tasks
-                if id(task) not in base._captured
-            }
-            snapshot = RegistrySnapshot(extensions, base, fresh)
+            for task in tasks:
+                if id(task) not in base._captured and id(task) not in fresh:
+                    fresh[id(task)] = capture(task)
+            try:
+                snapshot = RegistrySnapshot(extensions, base, fresh)
+            except Exception:
+                # Refused against a base that changed while it was built:
+                # judge the change again on the current state.
+                if self._current is not base:
+                    continue
+                raise
             with self._lock:
                 if self._current is base:
                     self._current = snapshot

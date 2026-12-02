@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "22f70f0561584f8738e612f607769e1c5358d754cdb29f878bd3015d5949f045"
+    "completed": "e16d75c03746923076d3452a4cdc7baf3533a81535f3fdfd59e5bab2cf7d5d5c"
   },
   "closure": {
     "CHANGELOG.md": "9eb09fe051cfe85da2878eca64e9a7abc82f0866aa411fbbed8966538a59a489",
@@ -617,7 +617,7 @@
     "src/pipy_harness/native/durable/scheduler_tool_admission.py": "41fa399fdf481d008f75b979f8c57677852900c2cd1e0fe589a66ecc02d3cdb2",
     "src/pipy_harness/native/durable/agent.py": "9026c4b04c2a0e3d12baf4c05f6b141356a88b590329ebed4cb591eff20c3d99",
     "src/pipy_harness/native/durable/agent_settings.py": "4ac1313bece5f16548b011325a92a46ff9f815fed61512c2ddccb02981d3c659",
-    "src/pipy_harness/native/durable/registry.py": "b46bba3a6d7bd6f8d78f0709947f030e9a847addd517295df3a0adeb4e6d4247",
+    "src/pipy_harness/native/durable/registry.py": "c9d175c379acc40512346a87bb08ca424cc577f88c5c0001aad62236579af5de",
     "src/pipy_harness/native/durable/generation_agent.py": "2e57e3b798c33439e61256a245914e32eca04b2b045720dcbb4d82034e74b7f0",
     "src/pipy_harness/native/durable/hooks.py": "0b1ca87bf97575c764fbb0b1ea8fcca6fa370554aa8ddfaa75a8ddab1ea63e84",
     "src/pipy_harness/native/durable/tool_hooks.py": "547ec40c963cfc8c271d10fdc2c443aa3f15248f6ef2c6bcd0e03e77b9b42a02",

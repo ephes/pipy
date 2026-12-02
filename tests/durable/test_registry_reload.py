@@ -752,3 +752,52 @@ def test_an_unrelated_long_phase_keeps_no_removed_extension_alive(rig):
     finally:
         gate.release.set()
     assert rig.finished(task_id)["state"]["outcome"]["result"] == "v1"
+
+
+# DE23b review round 3.
+
+
+def copied_with(task, effect):
+    """``task`` whose phases mapping runs ``effect`` each time it is copied."""
+
+    class Phases(Mapping):
+        def __init__(self, inner):
+            self.inner = inner
+
+        def __getitem__(self, key):
+            return self.inner[key]
+
+        def __len__(self):
+            return len(self.inner)
+
+        def __iter__(self):
+            effect()
+            return iter(self.inner)
+
+    object.__setattr__(task, "phases", MappingProxyType(Phases(dict(task.phases))))
+    return task
+
+
+def test_a_change_refused_on_a_stale_base_is_judged_again():
+    """Copying the replacement uninstalls the extension that held its kind:
+    the install is judged on the current state and succeeds."""
+    registry = Registry()
+    registry.install(Extension("old", tasks=(job(),)))
+    replacement = copied_with(job(tag="new"), lambda: registry.uninstall("old"))
+    registry.install(Extension("new", tasks=(replacement,)))
+    assert [e.name for e in registry.snapshot().installed()] == ["new"]
+    assert registry.snapshot().task("app.job") is replacement
+
+
+def test_a_declaration_is_copied_once_per_change():
+    registry = Registry()
+    copies = []
+
+    def companion():
+        copies.append(1)
+        registry.install(Extension("companion"))
+
+    task = copied_with(job(), companion)
+    registry.install(Extension("jobs", tasks=(task,)))
+    assert copies == [1]
+    assert [e.name for e in registry.snapshot().installed()] == ["companion", "jobs"]

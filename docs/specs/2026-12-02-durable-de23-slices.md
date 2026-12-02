@@ -16,7 +16,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- |
 | DE23a | `scheduler.py`: a scheduler built with an `AgentSource` subscribes to its registry and runs the registry's extension tasks; a publication wakes it. Missing tasks block and run once installed; a run keeps its definition for the running phase and hands over after durable progress to a replacement that can take it (same version, or newer with a migration, which runs at the next reservation); otherwise it keeps running, reported once (`TaskOutdated`). Migration failures are remembered per definition (Task object), so a reinstall does not retry and a new definition does. A displaced definition is released once the runs that use it are joined. | Implemented |
 | DE23b | `hooks.py`, `tool_execution.py`, `generation.py`: the tool task's hook source is the scheduler's agent source (registry-bound) instead of the exact running generation definition; a generation's agent must be the scheduler's. Host wrapping of generation phases is allowed again. | Implemented |
-| DE23c | `documents.py`, `tx.py`: document tokens with `migrate` read older stored versions (Pi `checkRecordVersion`/`materializeDocumentValue`), so an extension reinstalled with a newer document version keeps its documents. | Open |
+| DE23c | `documents.py`, `tx.py`: document tokens with `migrate` read older stored versions (Pi `checkRecordVersion`/`materializeDocumentValue`), so an extension reinstalled with a newer document version keeps its documents. | Open (own slice, see below) |
 
 ## DE23a acceptance
 
@@ -178,4 +178,31 @@ Task keeps its published declaration); and every phase of an agent-bound
 scheduler pinned the registry snapshot, keeping removed extensions alive
 during unrelated long phases (only `pi.generation` and `pi.tool` phases pin
 it now).
+
+## DE23b review round 3 (last)
+
+Two findings, both from the round-2 retry: a change refused against a base
+that host code changed while the snapshot was built (copying a replacement
+uninstalled the extension that held its kind) raised instead of being judged
+again; and every retry copied the declarations again, so a declaration whose
+copy installs a companion extension retried until the limit. Refusals on a
+stale base now retry, and declarations are captured once per change. Both
+cases fail without the fix. Per the brief this was the last review round for
+the slice; these two fixes are not re-reviewed.
+
+## DE23c scope (open)
+
+Not started in this campaign step. Pi 1.5's document migration
+(`session-checkpoints-migrations.test.ts`, `documents.ts`,
+`session/transaction.ts` `LoadedDocument.storedVersion`/`valueVersion`) is
+more than a version check: a cold load of an older stored version migrates
+the value in memory only (read-only access writes nothing); the first write
+persists a migration base at the new version (also before a retirement,
+without consulting the checkpoint predicate); a rollback discards the
+migration with the edits; a watch of the older shape receives the migrated
+value as a root replacement; the migration result is strictly checked before
+the tracker owns it; and the cache tracks the stored and value versions so
+access with another token version reloads. Native today refuses any older
+stored version (`tx.py` `_check_version`). This needs its own work order,
+tests over Memory, SQLite and reopen, and a pinned comparison case.
 
