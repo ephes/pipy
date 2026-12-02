@@ -11,9 +11,9 @@ Ownership: one private event loop on its own thread (the sync SDK's loop
 owner) owns the product session, its completed watch and every product
 call. The main thread reads stdin and dispatches one command at a time.
 
-- ``prompt`` admits the message with the request ``id`` as ``request_id``
-  (a client that lost the response resends it and gets the same
-  submission), answers ``{"disposition": "started"}`` once the admission
+- ``prompt`` admits the message with a string request ``id`` as
+  ``request_id`` (a client that lost the response resends it and gets the
+  same submission; a prompt without a string ``id`` is not deduplicated), answers ``{"disposition": "started"}`` once the admission
   has committed, then resumes the run on the loop.
 - Agent events come only from committed facts: the completed watch's
   snapshots go through ``CommittedEventProjection`` and the ordinary
@@ -55,7 +55,10 @@ from pipy_harness.native.agent.messages import (
     AgentUserMessage,
 )
 from pipy_harness.native.automation.agent_events import AutomationAgentEventAdapter
-from pipy_harness.native.automation.durable_args import DurableCommand
+from pipy_harness.native.automation.durable_args import (
+    DurableCLIError,
+    DurableCommand,
+)
 from pipy_harness.native.automation.jsonl import (
     JsonlLineBuffer,
     JsonlWriter,
@@ -152,6 +155,10 @@ class DurableRpcServer:
             except DurableProductError as error:
                 self._diagnostic(error.code)
                 return 1
+            except DurableCLIError as error:
+                # The profile refused (``build_profile``), as `start` reports.
+                self._diagnostic(error.code)
+                return error.exit_code
             except Exception:  # noqa: BLE001 - private backend payloads stay private
                 self._diagnostic("unavailable")
                 return 1
@@ -342,6 +349,15 @@ class DurableRpcServer:
     async def _prompt(self, cid: Any, message: str) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
+        # The written stream is current (a drain), so ``_run_open`` says
+        # whether the client has seen the last run end. A run whose
+        # ``agent_end`` is written may still be finishing here (its resume
+        # returning, its last drain): a prompt sent on that ``agent_end`` waits
+        # for it instead of being refused, or admitted with no run to take it.
+        await self._view()
+        active = self._active
+        if active is not None and not active.done() and not self._run_open:
+            await asyncio.gather(active, return_exceptions=True)
         async with gate:
             try:
                 await product.submit(

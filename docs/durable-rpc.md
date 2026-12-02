@@ -27,7 +27,7 @@ dying); the next mode opens the same path.
 
 | Command | Durable behaviour |
 | --- | --- |
-| `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` once the admission has committed, then runs it. Resending a prompt with the same `id` returns the same submission and runs nothing twice. `images` are refused (`unsupported`). |
+| `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` once the admission has committed, then runs it. Resending a prompt with the same string `id` returns the same submission and runs nothing twice; a prompt without a string `id` is not deduplicated. `images` are refused (`unsupported`). |
 | `get_state` | From the completed view: `messageCount` counts committed entries, `isStreaming` is true while a run executes here and its written events have not ended it. `steeringMode` / `followUpMode` are the durable queue defaults (`one-at-a-time`), `isCompacting` and `autoCompactionEnabled` are false, `sessionId` is the store's conversation ID. |
 | `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape. |
 | `get_last_assistant_text` | The last committed assistant text, or `null`. |

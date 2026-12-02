@@ -9,8 +9,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
 ### Added
 
 - `pipy durable rpc` (DE43b, opt-in): serves the ordinary `--mode rpc`
-  framing over one durable SQLite store. `prompt` admits with the request
-  `id` as its request ID and answers once the admission committed; agent
+  framing over one durable SQLite store. `prompt` admits with a string
+  request `id` as its request ID and answers once the admission committed; agent
   events come only from committed facts and carry a stable `durableKey`, so
   a reconnecting client skips what it has; `get_state`, `get_messages`,
   `get_last_assistant_text`, `get_session_stats` and `get_commands` read the

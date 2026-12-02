@@ -287,6 +287,54 @@ def test_repeated_request_id_returns_the_same_submission(client):
     assert len(wire.calls) == 1
 
 
+def test_a_prompt_sent_on_agent_end_runs(client):
+    """The client may prompt as soon as it reads ``agent_end``: the finishing
+    run is waited for, never a reason to refuse or to drop the new run."""
+    wire = TextWire()
+    rpc = client(wire)
+    for index in range(4):
+        rpc.send({"id": f"p{index}", "type": "prompt", "message": f"ROOT{index}"})
+        records = rpc.until(lambda r: r.get("type") == "agent_end")
+        assert records[0]["id"] == f"p{index}" and records[0]["success"] is True
+    rpc.send({"id": "m", "type": "get_messages"})
+    assert len(rpc.response("m")["data"]["messages"]) == 8
+    assert rpc.close() == 0
+    assert len(wire.calls) == 4
+
+
+def test_a_refused_profile_reports_its_code(tmp_path):
+    from pipy_harness.durable_rpc import run_durable_rpc
+
+    command = parse_args(
+        [
+            "rpc",
+            "--store",
+            str(tmp_path / "product.sqlite"),
+            "--workspace",
+            str(tmp_path),
+            "--provider",
+            "no-such-provider",
+            "--model",
+            "no-such-model",
+        ]
+    )
+    stdin_r, stdin_w = os.pipe()
+    out, err = tmp_path / "out.jsonl", tmp_path / "err.txt"
+    with (
+        os.fdopen(stdin_r, "r") as stdin,
+        out.open("wb") as stdout,
+        err.open("w") as error,
+    ):
+        code = run_durable_rpc(
+            command, stdin=stdin, stdout_buffer=stdout, error_stream=error
+        )
+    os.close(stdin_w)
+    assert code == 1
+    assert err.read_text() == "Durable command unavailable: incompatible\n"
+    assert out.read_bytes() == b"" and not (tmp_path / "product.sqlite").exists()
+    assert loop_threads() == []
+
+
 def test_prompt_while_a_run_executes_refuses_with_the_product_code(client):
     wire = TextWire()
     wire.release.clear()
