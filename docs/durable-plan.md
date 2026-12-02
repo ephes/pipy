@@ -162,8 +162,10 @@ hands its run to the next one without a repeated effect.
 shared product counterparts and refuse until DE19 inbox admission, DE16l/DE25
 abort, a configuration document and DE27 land. A read-only viewer (DE43d,
 option A) reads a store beside its live writer without the lease.
-[Read-only viewer](durable-viewer.md) The host-commit API and viewer modes
-for RPC and the TUI are next.
+[Read-only viewer](durable-viewer.md) The host commit (DE43e,
+`commit(callback)` on both SDKs) admits with `host.` document writes and
+display-only entries in one commit. Viewer modes for RPC and the TUI are
+next.
 [DE43 work orders](specs/2026-12-02-durable-de43-slices.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.

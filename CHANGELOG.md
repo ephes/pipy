@@ -21,6 +21,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   migrate unchanged, and an older pipy refuses a store after that
   migration.
 
+- Durable host commit (DE43e, opt-in): `commit(callback)` on the async
+  durable product session and on `DurableSyncSession` runs the callback in
+  one commit, like Pi's `harness.commit`. Its `DurableHostTransaction`
+  admits an input or a continue (the same busy, idle and request-ID rules
+  as `submit`), writes `host.<name>` conversation documents and appends
+  display-only entries; all of it is stored together or not at all, also
+  across a crash on either side of the commit. The run still needs
+  `resume()`. `pipy durable rpc` does not expose it.
 - `pipy durable rpc` (DE43b, opt-in): serves the ordinary `--mode rpc`
   framing over one durable SQLite store. `prompt` admits with a string
   request `id` as its request ID and answers once the admission committed; agent

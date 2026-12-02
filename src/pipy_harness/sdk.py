@@ -6,7 +6,8 @@ reopens one exact durable native-session file under an explicit workspace. Their
 construction-thread APIs support repeated submissions, canonical observation,
 idle immutable snapshots, cross-thread cancellation and explicit disposal
 without a workflow archive. The new durable factories use one native SQLite
-Session/scheduler, admission-only submit and explicit asynchronous resume;
+Session/scheduler, admission-only submit, a host commit (``commit``) and
+explicit asynchronous resume;
 ``create_durable_sync_session``/``open_durable_sync_session`` expose that same
 session as blocking calls on a private loop thread, and
 ``open_durable_viewer`` reads a store read-only beside its writer.
@@ -23,6 +24,7 @@ __lazy_modules__ = (
 )
 
 from pipy_harness.durable_product_api import (
+    DurableHostTransaction,
     DurableProductSession,
     DurableSubmission,
     create_durable_product_session,
@@ -71,6 +73,7 @@ __all__ = [
     "UNCHANGED_TOOL_DETAILS",
     "NestedCallEvidence",
     "NestedCallRecord",
+    "DurableHostTransaction",
     "DurableProductSession",
     "DurableSubmission",
     "DurableSyncSession",

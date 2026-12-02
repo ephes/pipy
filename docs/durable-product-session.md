@@ -304,11 +304,54 @@ continue that ran before any input set the initial binding. Since DE19c a
 session with tools admits there too, and its next input after an answer:
 each run keeps its own request and retries. A keyed
 `submit()` queues for the product control before it replays its key, so a
-`resume()` called after it runs the admitted input. The in-commit form is not public yet:
-the public host-commit API (like Pi `harness.commit`) comes with the DE31
-conversation handle or the DE43 SDK, not with DE18d. A different request ID
+`resume()` called after it runs the admitted input. Hosts reach the in-commit
+form through the public host commit (DE43e, below); DE31's conversation
+handle will reuse it. A different request ID
 answers `busy` while another admission is running (pinned by the DE18a test);
 that stays as it is for now.
+
+### Host commit (DE43e)
+
+`await product.commit(callback)` is Pi's `harness.commit` for a host: it runs
+`callback(host_tx)` inside one `acommit()` on the product's Session line and
+returns the callback's value once that commit is durable. A synchronous
+callback's value is returned as is; an awaitable is awaited. `host_tx`
+(`DurableHostTransaction`) is narrow:
+
+| Method | Meaning |
+| --- | --- |
+| `await host_tx.submit(content, request_id=None, when_idle=None)` | The DE18d in-commit admission of an input, with every rule above. |
+| `await host_tx.submit_continue(request_id=None)` | The in-commit admission of a continue. |
+| `await host_tx.document(name)` | The mutable `host.<name>` document of the product conversation, a JSON object (empty until written). The first acquisition creates it. `name` is 1-128 ASCII letters, digits, `_`, `.` or `-`, not starting with `.` or `-`. |
+| `await host_tx.append_entry(kind, data=...)` | A display-only entry (no model message) of the host's own `kind` (not `pi.` or `pipy.`), returning its entry ID. Neither the model's context nor the completed view includes it. |
+
+The rules are DE18d's: an admission precedes the commit's first table write
+(an entry appended earlier, or an earlier admission, refuses
+`invalid_request`, Pi `ReadAfterWrite`); a refusal before any write may be
+caught by the callback; busy input refuses `already_admitted` and a busy
+continue `busy`, also while a `resume()` is active after its run settled;
+request-ID deduplication runs first. A document write may precede the
+admission. A display-only entry refuses `no_input` before the conversation's
+first admission (an admission earlier in the same commit counts): the
+product binding has no run to place it after. A callback that raises stores
+nothing, and its own exception reaches the caller unchanged; a commit refused
+for another reason raises a `DurableProductError` (a callback that returns
+while its admission still runs: `invalid_request`; an admission that failed
+after its first write, or a storage failure: `unavailable`). `host_tx` is
+valid only while its callback runs; later calls refuse `invalid_request`.
+The callback, and any task it starts while it runs, must not call the same
+product session: such a call refuses `reentrant` (it would wait for its own
+commit). Host writes alone commit also while a run executes. The commit only
+admits: the run still needs `resume()`. A cut on either side of the outer
+COMMIT, also a SIGKILL on SQLite, leaves either nothing or the whole commit,
+and a repeated key then returns the one stored submission.
+`DurableSyncSession.commit(callback)` runs the same async callback on the
+facade's loop thread; a blocking call of the facade from it refuses
+`reentrant`. `pipy durable rpc` has no callable and does not expose it.
+Native differences from Pi: busy input is refused rather than steered, Pi's
+write submissions, a task's conversation handle (DE31) and telemetry spans
+have no counterpart, and the transaction offers no other table or document
+access.
 
 A continue (`submit_continue()`) starts a run on the context as it is. It is
 admitted only while the conversation is idle (`busy` otherwise). A final
@@ -344,8 +387,8 @@ still owed an answer and the provider is called.
 
 ## Public API and boundaries
 
-The factories and `DurableProductSession`, `DurableProviderProfile`,
-`DurableAdmission`, `DurableSubmission`, `SubmissionRecord`, `DurableAdjudication`, `DurableRunSelection`, `DurableRunResult`,
+The factories and `DurableProductSession`, `DurableHostTransaction`,
+`DurableProviderProfile`, `DurableAdmission`, `DurableSubmission`, `SubmissionRecord`, `DurableAdjudication`, `DurableRunSelection`, `DurableRunResult`,
 `DurableProductError` and `UnsupportedDurableCapability` are exported from
 `pipy_harness.sdk`. All methods belong to the acquiring asyncio loop.
 
@@ -355,6 +398,7 @@ The factories and `DurableProductSession`, `DurableProviderProfile`,
 | `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. |
 | `await product.submit(text_or_user_message, request_id=None, when_idle=None)` | Commit the input, submission ID and run membership together. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. `when_idle="reject"` refuses an idle conversation with `idle` before any write. |
 | `await product.submit_continue(request_id=None)` | In an idle conversation, place kept queued items and start a run with them and the continue, adding no entry. Return its receipt (`entry_id` is `None`). `busy` while a run is active. |
+| `await product.commit(callback)` | Run `callback(host_tx)` in one commit: in-commit admission, `host.` documents and display-only entries together ([host commit](#host-commit-de43e)). |
 | `await product.get_submission(id)` | Return the conversation's handle, or `None` if absent. |
 | `await handle.status()` / `await product.submission_status(id)` | Read the current immutable `SubmissionRecord`. Use `.to_tree()` for an owned copy. |
 | `await handle.wait()` / `await product.wait_submission(id)` | Return the first stored `done` or `unanswered` record. Pending waits reject on Session close. Cancellation detaches one waiter. |

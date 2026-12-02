@@ -80,6 +80,29 @@ consumer callbacks. `inspect()` returns metadata only. Do not put completed
 payloads, private frames/profile/audit or errors from external services in the
 metadata-only workflow archive.
 
+`commit(callback)` is the host commit (Pi `harness.commit`): the callback
+gets a `DurableHostTransaction` and its admission, `host.` document writes and
+display-only entries are stored together or not at all. The run still needs
+`resume()`:
+
+```python
+async def send(product, text: str, request_id: str):
+    async def host(tx):
+        outbox = await tx.document("outbox")
+        admitted = await tx.submit(text, request_id=request_id)
+        outbox[request_id] = admitted.submission_id
+        await tx.append_entry("app.sent", {"request": request_id})
+        return admitted
+
+    admitted = await product.commit(host)
+    await product.resume()
+    return admitted
+```
+
+An admission must precede the commit's first table write (the entry above
+comes after it); the callback must not call the same product session
+(`reentrant`). See the [host commit rules](durable-product-session.md#host-commit-de43e).
+
 `authorize_retry(task_id, nonce=...)` returns numeric source/new IDs and stays
 paused. Tool retry preserves the original root. A retried generation requires
 `DurableRunSelection(new_task_id, nonce)` on resume/open; the initial binding is
@@ -127,7 +150,7 @@ admitted operation and physical cleanup owned until they finish.
 
 `create_durable_sync_session` and `open_durable_sync_session` take the same
 arguments as the async factories and return a `DurableSyncSession` with
-blocking `submit`, `submit_continue`, `resume`, `authorize_retry`,
+blocking `submit`, `submit_continue`, `commit`, `resume`, `authorize_retry`,
 `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`,
 `completed` and `close`. It is the same async product session on the same
 SQLite store, run on one private loop thread, so a store started with the
@@ -162,8 +185,9 @@ raised after the work is joined. Controls the async session refuses (`steer`,
 `UnsupportedDurableCapability`. [`pipy durable rpc`](durable-rpc.md)
 serves the same store over the ordinary RPC framing, and
 `open_durable_viewer` reads it read-only beside a live writer without the
-lease ([read-only viewer](durable-viewer.md)). The host-commit API follows in
-a later DE43 slice ([work orders](specs/2026-12-02-durable-de43-slices.md)).
+lease ([read-only viewer](durable-viewer.md)). `commit(callback)` runs the
+same async host-commit callback as the async session (below) on the loop
+thread.
 The synchronous `create_product_session` below is unchanged.
 
 ## Normal tool result values

@@ -7,7 +7,11 @@ Submit admits one literal input. Only explicit resume enables execution.
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import functools
+import inspect
 import os
+import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -29,6 +33,7 @@ from .native.durable.completed_projection import (
     observe_completed,
 )
 from .native.durable.completed_values import capture
+from .native.durable.documents import Doc, define_doc
 from .native.durable.generation import check_seed_anchors, message_entry
 from .native.durable.generation_tasks import GENERATION_NAME
 from .native.durable.generation_transport import owned_call
@@ -52,7 +57,7 @@ from .native.durable.inspection_values import (
     InspectionSupport,
     TaskInspection,
 )
-from .native.durable.legacy_import import import_record
+from .native.durable.legacy_import import SEED_KIND, import_record
 from .native.durable.ownership import StoreGuardHeld
 from .native.durable.product_acquisition import acquire
 from .native.durable.product_binding import (
@@ -85,6 +90,7 @@ from .native.durable.product_wake import ProductWake
 from .native.durable.records import (
     OMITTED,
     ConversationId,
+    EntryRecord,
     SubmissionRecord,
     TaskId,
     safe_integer,
@@ -101,6 +107,7 @@ from .native.durable.storage import Cursor, Storage
 from .native.durable.submissions import (
     DEFAULT_AFTER_FAILED_RUN,
     LIVE,
+    ForeignTransaction,
     admit_in,
     after_failed_run,
     doc_stored,
@@ -127,6 +134,7 @@ from .native.durable.tool_execution import (
 )
 from .native.durable.tool_recovery import committed, counter
 from .native.durable.tool_values import _model_declaration
+from .native.durable.tx import AdmissionPending, Draft, ReadAfterWrite
 
 T = TypeVar("T")
 Tree = dict[str, Any]
@@ -237,6 +245,175 @@ def _input_receipt(record: SubmissionRecord) -> DurableAdmission:
     )
 
 
+HOST_PREFIX = "host."
+_HOST_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+
+
+def _never_checkpoint(_value: object, _ops: object, _info: object) -> bool:
+    return False
+
+
+@functools.lru_cache(maxsize=128)
+def _host_document_cached(name: str) -> Doc[Tree]:
+    return define_doc(
+        HOST_PREFIX + name,
+        1,
+        "conversation",
+        dict,
+        "latest",
+        "initial",
+        checkpoint_when=_never_checkpoint,
+    )
+
+
+def _host_document(name: object) -> Doc[Tree]:
+    """The ``host.<name>`` conversation document of a host commit."""
+    if type(name) is not str or _HOST_NAME.fullmatch(name) is None:
+        raise DurableProductError("invalid_request")
+    return _host_document_cached(name)
+
+
+@dataclass(slots=True)
+class _HostScope:
+    """The host commit a task runs in; product calls from it are reentrant."""
+
+    product: DurableProductSession
+    active: bool = True
+
+
+_HOST_COMMIT: contextvars.ContextVar[_HostScope | None] = contextvars.ContextVar(
+    "pipy_durable_host_commit", default=None
+)
+
+
+class DurableHostTransaction:
+    """The transaction a ``commit(callback)`` callback receives (Pi ``Tx``, narrowed).
+
+    It admits through the product's shared admission and writes only the
+    host's own data: ``host.<name>`` documents of the product conversation
+    and display-only entries. It is valid only while its callback runs; a
+    later call refuses ``invalid_request``.
+    """
+
+    __slots__ = ("_open", "_product", "_tx")
+
+    def __init__(self, product: DurableProductSession, tx: AsyncTx) -> None:
+        self._product = product
+        self._tx = tx
+        self._open = True
+
+    def _live(self) -> None:
+        if not self._open:
+            raise DurableProductError("invalid_request")
+        if asyncio.get_running_loop() is not self._product._loop:
+            raise DurableProductError("wrong_loop")
+
+    async def _guarded(self, work: Callable[[], Awaitable[T]]) -> T:
+        self._live()
+        try:
+            return await work()
+        except DurableProductError:
+            raise
+        except (ForeignTransaction, ReadAfterWrite):
+            # An admission after the commit's first table write (Pi
+            # ReadAfterWrite) or outside its own commit.
+            raise DurableProductError("invalid_request") from None
+        except SessionClosedError:
+            raise DurableProductError("closed") from None
+        except Exception:  # noqa: BLE001 - private backend payloads stay private
+            raise DurableProductError from None
+
+    async def submit(
+        self,
+        content: str | AgentUserMessage,
+        *,
+        request_id: str | None = None,
+        when_idle: str | None = None,
+        **unsupported: object,
+    ) -> DurableAdmission:
+        """Admit one input in this commit (Pi ``submit(tx, draft)``).
+
+        The same rules as ``DurableProductSession.submit``; it must precede
+        the commit's first table write, also another admission's.
+        """
+        _options(unsupported)
+        if content is None:
+            raise DurableProductError("invalid_request")
+        return await self._guarded(
+            lambda: self._product._submit_in_commit(
+                self._tx, content, request_id=request_id, when_idle=when_idle
+            )
+        )
+
+    async def submit_continue(
+        self, *, request_id: str | None = None, **unsupported: object
+    ) -> DurableAdmission:
+        """Admit a continue in this commit (``submit_continue``'s rules)."""
+        _options(unsupported)
+        return await self._guarded(
+            lambda: self._product._submit_in_commit(
+                self._tx, kind="continue", request_id=request_id
+            )
+        )
+
+    async def document(self, name: str) -> Draft:
+        """The mutable ``host.<name>`` document of the product conversation.
+
+        A JSON object, empty until first written; changes commit with this
+        transaction. ``name`` is 1-128 ASCII letters, digits, ``_``, ``.``
+        or ``-`` and does not start with ``.`` or ``-``.
+        """
+        token = _host_document(name)
+
+        async def acquire() -> Draft:
+            draft: Draft = await self._tx.doc(
+                token, conversation_id=self._product._conversation_id
+            )
+            return draft
+
+        return await self._guarded(acquire)
+
+    async def append_entry(self, kind: str, data: object = OMITTED) -> int:
+        """Append a display-only entry; returns its entry ID.
+
+        ``kind`` is the host's own (not ``pi.`` or ``pipy.``); ``data`` is
+        JSON. The entry carries no model message: the model's context and
+        the completed view do not include it. Before the conversation's
+        first admission (one earlier in this commit counts) it refuses
+        ``no_input``.
+        """
+        cid = self._product._conversation_id
+        if (
+            type(kind) is not str
+            or not kind
+            or kind.startswith(("pi.", "pipy."))
+            or kind == SEED_KIND
+        ):
+            raise DurableProductError("invalid_request")
+        draft: Tree = {"kind": kind}
+        if data is not OMITTED:
+            draft["data"] = data
+        try:
+            # Validate before the table write, so a refusal writes nothing.
+            EntryRecord({**draft, "id": 1, "conversationId": cid})
+        except Exception:  # noqa: BLE001 - no host data in errors
+            raise DurableProductError("invalid_request") from None
+
+        async def append() -> int:
+            # The product binding admits no entry before the conversation's
+            # first admission (also one earlier in this commit).
+            value = await self._tx.doc(HEADER)
+            if (
+                value["initial_generation"] is None
+                and value.get("latest_generation") is None
+            ):
+                raise DurableProductError("no_input")
+            record: EntryRecord = await self._tx.append_entry(cid, draft)
+            return record.id
+
+        return await self._guarded(append)
+
+
 @dataclass(frozen=True, slots=True)
 class DurableSubmission:
     """One conversation's submission, reacquired by ID on each open Session."""
@@ -304,6 +481,10 @@ class DurableProductSession:
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
             raise DurableProductError("wrong_loop")
+        scope = _HOST_COMMIT.get()
+        if scope is not None and scope.active and scope.product is self:
+            # The callback (or a task it started) would wait for its own commit.
+            raise DurableProductError("reentrant")
         self._session._refuse_reentry(method)
         if any(
             asyncio.current_task() is watch._consumer_task for watch in self._watches
@@ -454,6 +635,67 @@ class DurableProductSession:
         self._mutation_gate()
         return await self._submit("continue", None, request_id, None)
 
+    async def commit(
+        self,
+        callback: Callable[[DurableHostTransaction], T | Awaitable[T]],
+        **unsupported: object,
+    ) -> T:
+        """Run ``callback(host_tx)`` in one commit (Pi ``harness.commit``).
+
+        Returns the callback's value once the commit is durable. ``host_tx``
+        admits with ``submit``/``submit_continue`` (before the commit's first
+        table write; busy refuses as for ``submit``), writes ``host.``
+        documents and appends display-only entries. A raise, also a caught
+        admission failure after its first write, stores nothing: the
+        callback's own exception reaches the caller unchanged, a refused
+        commit raises ``DurableProductError``. The callback must not call
+        this product session (``reentrant``). The commit only admits: the
+        run still needs ``resume()``.
+        """
+        _options(unsupported)
+        self._check("durable_commit")
+        self._mutation_gate()
+        if not callable(callback):
+            raise DurableProductError("invalid_request")
+        return await asyncio.shield(self._spawn(lambda: self._host_commit(callback)))
+
+    async def _host_commit(
+        self, callback: Callable[[DurableHostTransaction], T | Awaitable[T]]
+    ) -> T:
+        self._mutation_gate()
+        scope = _HostScope(self)
+        token = _HOST_COMMIT.set(scope)
+        raised: list[BaseException] = []
+
+        async def change(tx: AsyncTx) -> T:
+            host = DurableHostTransaction(self, tx)
+            try:
+                value = callback(host)
+                if inspect.isawaitable(value):
+                    return cast(T, await value)
+                return value
+            except BaseException as error:
+                raised.append(error)
+                raise
+            finally:
+                host._open = False
+
+        try:
+            result: T = await self._session.acommit(change)
+            return result
+        except BaseException as error:
+            if isinstance(error, asyncio.CancelledError) or any(
+                error is own for own in raised
+            ):
+                raise
+            if isinstance(error, AdmissionPending):
+                # The callback returned while its admission still ran.
+                raise DurableProductError("invalid_request") from None
+            raise self._product_error(error) from None
+        finally:
+            scope.active = False
+            _HOST_COMMIT.reset(token)
+
     async def _submit(
         self,
         kind: str,
@@ -559,8 +801,8 @@ class DurableProductSession:
 
         The admission is stored or lost with that commit and must precede its
         first table write, another admission's included. It writes only: the
-        run still needs an explicit ``resume()``. Internal until a host commit
-        surface (DE31/DE43) hands callers a product transaction.
+        run still needs an explicit ``resume()``. Hosts reach it through
+        ``commit()`` (DE43e); DE31's invocation handle reuses it.
         """
 
         async def admit(owned: AsyncTx) -> DurableAdmission:

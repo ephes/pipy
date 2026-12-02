@@ -32,6 +32,7 @@ from types import TracebackType
 from typing import TypeVar
 
 from pipy_harness.durable_product_api import (
+    DurableHostTransaction,
     DurableProductSession,
     create_durable_product_session,
     open_durable_product_session,
@@ -191,6 +192,19 @@ class DurableSyncSession:
         return self._call(
             lambda: self._product.submit_continue(request_id=request_id, **unsupported)
         )
+
+    def commit(
+        self,
+        callback: Callable[[DurableHostTransaction], T | Awaitable[T]],
+        **unsupported: object,
+    ) -> T:
+        """Run ``callback(host_tx)`` in one commit (async ``commit``).
+
+        The callback runs on the loop thread, so it is the same async
+        callback the async SDK takes; a blocking call of this session from
+        it refuses ``reentrant``. Its own exception is raised here unchanged.
+        """
+        return self._call(lambda: self._product.commit(callback, **unsupported))
 
     def resume(
         self, selection: DurableRunSelection | None = None, **unsupported: object

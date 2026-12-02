@@ -50,7 +50,7 @@ Paths are relative to `src/pipy_harness/`.
 | DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
 | DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Routing done; capabilities wait |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | SDK viewer implemented; RPC/TUI modes open |
-| DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Open |
+| DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Open |
 | DE43g | Cross-mode process acceptance (below) and SDK/RPC docs closeout. | DE43a–c, DE42 step 5 | Open |
 
@@ -209,7 +209,50 @@ process is the use case, and passive reads are already supported; it needs
 a watch that wakes on another process's commits (SQLite `data_version`
 polling) instead of in-process publications.
 
-### DE43e — host-commit API
+### DE43e — host-commit API (implemented)
+
+Delivered in `durable_product_api.py` (`DurableProductSession.commit`,
+`DurableHostTransaction`, exported from `pipy_harness.sdk`) and
+`durable_sync_api.py` (`DurableSyncSession.commit`); acceptance in
+`tests/durable/test_host_commit.py` (Memory and SQLite through the
+`stores` fixture, SIGKILL on SQLite), user docs in
+[durable-product-session.md](../durable-product-session.md#host-commit-de43e)
+and [sdk.md](../sdk.md). Decided in the slice:
+
+- `host_tx.document(name)` is the conversation document `host.<name>`
+  (version 1, `latest`/`initial`, a JSON object, created by its first
+  acquisition); `host_tx.append_entry(kind, data)` takes the host's own
+  kind (not `pi.`/`pipy.`) and stores no model message.
+- A display-only entry refuses `no_input` before the conversation's first
+  admission (one earlier in the same commit counts): the product binding
+  (`product_binding._structure`) accepts no entry before the first run, and
+  such an entry would leave the store `incompatible` at the next open.
+  Allowing it there, for example for an RPC `bash` record before the first
+  prompt (DE43f), means relaxing that check in the slice that needs it.
+- Errors: the callback's own exception passes unchanged; a refused commit
+  is a `DurableProductError` (`invalid_request` for an admission after a
+  table write, a second admission, a stale `host_tx` or a callback that
+  returns before its admission; `unavailable` for an admission failing after
+  its first write or a storage failure). Product calls from the callback,
+  or from a task it starts while it runs, refuse `reentrant` (a context
+  variable, so a task left behind may call once the commit ended).
+- The commit does not take the product control: host writes alone commit
+  while a run executes; an admission refuses there as in DE18d.
+
+Pi comparison (`harness-submit-in-commit.test.ts` at the pin, whose 36
+cases with `harness-continue.test.ts` DE18d ran): the host's own check and
+writes in one commit with one admission; a later throw rolls everything
+back; a Storage failure on either side of COMMIT leaves nothing or all,
+also after reopening with the repeated key; request-ID deduplication, also
+before `whenIdle` reject and busy; rejections before any write may be
+caught; `ReadAfterWrite` after a table write and for a second admission; a
+continue through the commit and a busy continue; the commit only admits.
+Not mapped: steering a busy run and queued write submissions (native busy
+input stays refused), the tool and task conversation handles (DE31),
+telemetry spans, and a foreign or wrapped transaction (`host_tx` is bound to
+its product; DE18d pins the internal refusals).
+
+Work order as written:
 
 Pi lets a host write and submit in one transaction
 (`harness.commit(async tx => …)`, `conversation.submit(tx, draft)`). The
