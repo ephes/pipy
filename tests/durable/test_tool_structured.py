@@ -44,6 +44,18 @@ SCHEMA = {
     "required": ["n"],
 }
 INPUT = {"type": "object", "properties": {"x": {"type": "integer"}}}
+# A recursive schema and a value nested deeper than the validator can follow.
+RECURSIVE = {"type": "object", "properties": {"next": {"$ref": "#"}}}
+
+
+def _deep(depth):
+    value: dict = {}
+    for _ in range(depth):
+        value = {"next": value}
+    return value
+
+
+DEEP = _deep(5000)
 
 # name: (output schema, structured content, is_error, text)
 SHAPES = {
@@ -53,6 +65,7 @@ SHAPES = {
     "typed_wrong": (SCHEMA, {"n": "one"}, False, "typed wrong"),
     "typed_missing": (SCHEMA, NO_STRUCTURED_CONTENT, False, "typed missing"),
     "typed_error": (SCHEMA, NO_STRUCTURED_CONTENT, True, "it broke"),
+    "typed_deep": (RECURSIVE, DEEP, False, "typed deep"),
 }
 
 
@@ -155,6 +168,7 @@ def stored(session, conversation):
         ("typed_wrong", False, "does not match its schema: n: "),
         ("typed_missing", False, "returned no structuredOutput"),
         ("typed_error", False, None),
+        ("typed_deep", False, "does not match its schema: root: nested too deeply"),
     ],
 )
 def test_a_model_issued_call_only_loses_a_value_that_breaks_the_contract(
@@ -194,10 +208,11 @@ def test_a_nested_call_maps_its_structured_output(session, tmp_path, monkeypatch
     assert seen["free_value"]["value"] == "free value"
     assert "(invalid_structured_output)" in seen["free_value"]["text"]
     assert seen["typed"] == {"error": False, "value": {"n": 1}, "text": "typed"}
-    for name in ("typed_wrong", "typed_missing"):
+    for name in ("typed_wrong", "typed_missing", "typed_deep"):
         assert seen[name]["error"] is True and seen[name]["value"] == "absent"
         assert "(invalid_structured_output)" in seen[name]["text"]
     assert "does not match its schema: n: " in seen["typed_wrong"]["text"]
+    assert "nested too deeply" in seen["typed_deep"]["text"]
     # A schema tool's error without a value carries its text as a diagnostic.
     assert seen["typed_error"]["error"] is True
     assert seen["typed_error"]["value"] == "absent"

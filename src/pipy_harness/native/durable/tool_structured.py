@@ -66,6 +66,13 @@ def contract_error(name: str, schema: Tree | None, result: Any) -> str | None:
         return None if result.is_error else f"Tool {name} returned no structuredOutput"
     try:
         _Validator(name, schema).check(schema, value, ())
+    except RecursionError:
+        # A recursive schema follows the value down; one nested deeper than
+        # the validator can go breaks the contract like any other mismatch.
+        return (
+            f"Tool {name} returned structuredOutput that does not match its "
+            "schema: root: nested too deeply"
+        )
     except ToolArgumentError as error:
         path = ".".join(error.field_path)
         prefix = name + ("." + path if path else "") + ": "

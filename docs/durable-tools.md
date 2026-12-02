@@ -286,6 +286,10 @@ that matches its schema. When a result breaks this:
 - a nested call gets an error result without the value and an
   `invalid_structured_output` diagnostic, which its caller sees.
 
+A value nested deeper than the validator can follow under a recursive
+schema (Python's recursion limit) breaks the contract the same way, with
+`root: nested too deeply`, instead of failing the tool task.
+
 A nested call of a tool without a schema gets its bounded output text as
 the value (Pi `outputValue`: the text, the one image, or the list of its
 items), and a schema tool's error result without a value or an error

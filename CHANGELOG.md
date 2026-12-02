@@ -1283,6 +1283,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- A durable tool whose structured output is nested deeper than the schema
+  check can follow under a recursive `output_schema` no longer fails its
+  task: the value breaks the contract like any other mismatch (a
+  model-issued call loses it and the host is told; a nested call gets an
+  `invalid_structured_output` error with `root: nested too deeply`).
 - Durable generation sends images as the ordinary loop does: a model without
   image input gets the `(tool image omitted: model does not support images)`
   placeholder for tool result images, and with `block_images=True` (Pi

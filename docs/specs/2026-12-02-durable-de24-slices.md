@@ -353,3 +353,11 @@ nested value are not bounded) is documented instead.
 ## DE24d review round 2
 
 The Opus review harness re-read the delta: CLEAN.
+
+## DE24d follow-up: deep structured output
+
+A value nested deeper than the recursion limit under a recursive
+`output_schema` raised `RecursionError` out of `contract_error` and failed
+the tool task. It is now a contract error (`root: nested too deeply`), as
+for the ordinary loop's argument validator; model-issued and nested cases
+on Memory and SQLite fail without the fix.
