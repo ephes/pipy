@@ -72,6 +72,11 @@ reads a command; a reconnecting client skips the keys it already has. A
 fact whose delivery a crash cut is written again on reconnect (at least
 once).
 
+A store whose committed history the event projection refuses (for example
+a run started by a continue before any input) writes a notice on stderr,
+writes no further events and, as the TUI, takes no `prompt`
+(`unsupported`); the reads still answer.
+
 ## Reconnect, EOF and kills
 
 Startup resumes an unfinished run once, as the TUI does: an unsafe tool call

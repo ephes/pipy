@@ -335,6 +335,36 @@ def test_a_refused_profile_reports_its_code(tmp_path):
     assert loop_threads() == []
 
 
+def test_a_store_the_projection_refuses_takes_no_prompt(client, tmp_path):
+    """A run started by a continue before any input is a committed shape the
+    event projection refuses: no event is guessed and, as in the TUI, no
+    prompt is admitted whose events could not be written."""
+    path = tmp_path / "product.sqlite"
+
+    async def prepare():
+        product = await create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, Wire()), tools={}
+        )
+        try:
+            await product.submit_continue()
+            assert (await product.resume()).status == "terminal"
+        finally:
+            await product.close()
+
+    asyncio.run(asyncio.wait_for(prepare(), 30))
+    wire = TextWire()
+    rpc = client(wire)
+    rpc.send({"id": "p", "type": "prompt", "message": "ROOT"})
+    assert rpc.response("p")["error"] == "unsupported"
+    rpc.send({"id": "s", "type": "get_state"})
+    state = rpc.response("s")["data"]
+    assert state["isStreaming"] is False and state["messageCount"] == 0
+    assert rpc.close() == 0
+    assert [r["type"] for r in rpc.seen] == ["response", "response"]
+    assert "cannot show yet" in rpc.errors.read_text()
+    assert wire.calls == []
+
+
 def test_prompt_while_a_run_executes_refuses_with_the_product_code(client):
     wire = TextWire()
     wire.release.clear()
