@@ -306,6 +306,8 @@ closures, and the manifests are rehashed.
 - A Harness result that a hook turns into a nested success gets no output
   value (Pi `afterHarnessResult`), and the report names no extension.
 - Schema error wording is the stdlib validator's, not pi-schema's (DE24e).
+- A schema-less nested result with blocks gets its block texts unbounded as
+  the value (Pi bounds the whole content).
 - Native tool results carry no usage, so nested usage has nothing to
   record (DE25).
 
@@ -333,3 +335,14 @@ Not reached in this worker run; what it needs, from the pin:
   extensions and MCP servers, their `callable` set, `parent` on hook
   calls), and a Pi 1.5 comparison case over `tool-args-typebox` and
   `harness-structured-output`.
+
+## DE24d review round 1
+
+The Opus review harness found one Warning and one Suggestion. Fixed: the
+Harness's `invalid_structured_output` or `tool_error` diagnostic was sized
+against the whole 256-character reserve, although a retained-output
+truncation diagnostic may already use part of it, so a tool whose own
+diagnostics filled their budget made the stored output refuse
+(`progress_capacity`); it is now shortened to the room left (the case
+fails without the fix). The Suggestion (block texts of a schema-less
+nested value are not bounded) is documented instead.

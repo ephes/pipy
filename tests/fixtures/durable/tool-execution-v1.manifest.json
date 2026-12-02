@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "06dd2940c2fd0a3e156f28cb9c02dd650c1fde7ff5af0a3a150be20eda23967c"
+    "generation": "8887a9cab0330518a395467d0fd2694ce3121d0a64191396cb433f518006744f"
   },
   "closure": {
     "CHANGELOG.md": "db90383b4d42ec376cdc22bbc77f050a1cf93c049742a17a3066e6211f236c29",
@@ -16,7 +16,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "e388221308362bdbaf3bf81512ed764c6cfa79abbe022a4d29c435003ffb8a38",
-    "docs/durable-tools.md": "b601d5af2f07804318955ea1fa47425fed2dbf83732addf51ffc84033d93a69c",
+    "docs/durable-tools.md": "654eb753b58d7983975742ee8a55389829e96fef5d846d0f1678db0d62147380",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "c8736af3b3c7c388b2087abced576b60882e1b43168a660e580dce39c3ff7bab",
@@ -605,7 +605,7 @@
     "src/pipy_harness/durable_sync_api.py": "7869400cfea46e3142756622d26a9b2c30be90d96cabdd14d40e8bc00aac14d5",
     "src/pipy_harness/native/durable/generation_run_end.py": "7c4540c872bae75b39e13e741d39ff06a1725726e260e9ab6663180ea082a519",
     "src/pipy_harness/native/durable/tool_nested.py": "76ce2254e8822d0f69279ae8dd68e3c1c7d4c757e3b71ff5b7a5321654215b5e",
-    "src/pipy_harness/native/durable/tool_structured.py": "c191086647cb84df27882da23f15d475ee3ee5b4905450474d8d706d5c087029"
+    "src/pipy_harness/native/durable/tool_structured.py": "51d27e6553077312848152b8ad31b107e5087745102224cefa0a60654c680942"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

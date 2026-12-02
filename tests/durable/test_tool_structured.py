@@ -222,3 +222,36 @@ def test_text_an_after_tool_hook_returns_is_bounded(session, tmp_path, monkeypat
     assert "line 0\n" not in message.content.value
     assert "line 2999" in message.content.value
     assert "[tool output truncated]" in message.content.value
+
+
+def test_a_harness_diagnostic_fits_the_reserve_left_after_earlier_ones():
+    from pipy_harness.native.agent.messages import AgentToolCall
+    from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
+    from pipy_harness.native.durable.tool_progress_values import (
+        DIAGNOSTIC_CHARACTERS,
+        Diagnostic,
+        diagnostics,
+    )
+    from pipy_harness.native.durable.tool_structured import final
+
+    # The tool's own diagnostics fill their budget, and the Harness already
+    # used part of its reserve (a retained-output truncation notice).
+    own = Diagnostic("info", "x" * (DIAGNOSTIC_CHARACTERS - 20), None).tree()
+    notice = "Output truncated to its end: 9 lines, 99999 bytes dropped"
+    reported = [own, Diagnostic("warning", notice, "truncated").tree()]
+    diagnostics(reported, harness=True)
+    # A long property path makes the diagnostic use all the room it gets.
+    name = "n" * 300
+    schema = {"type": "object", "properties": {name: {"type": "integer"}}}
+    call = AgentToolCall("c1/1", "typed_wrong", ProductContent("{}"))
+    result = replace(
+        ToolExecutor({}).error_result(call, "typed wrong"),
+        is_error=False,
+        structured_content={name: "one"},
+    )
+    outcome = ToolExecutionOutcome(result, execution_seconds=0.0)
+    checked, harness, _ = final("typed_wrong", schema, outcome, reported, nested=True)
+    assert checked.result.is_error
+    assert [row["code"] for row in harness] == ["invalid_structured_output"]
+    # The whole list still fits the Harness's reserve.
+    diagnostics([*reported, *harness], harness=True)

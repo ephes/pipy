@@ -290,7 +290,10 @@ A nested call of a tool without a schema gets its bounded output text as
 the value (Pi `outputValue`: the text, the one image, or the list of its
 items), and a schema tool's error result without a value or an error
 diagnostic carries its text as a `tool_error` diagnostic. The Harness's
-diagnostics are kept within their 256-character reserve.
+diagnostic is shortened to what is left of the diagnostics budget after the
+tool's own and any earlier Harness diagnostic (at most its 256-character
+reserve). A result with image or signed text blocks gets them unbounded as
+the value.
 
 The schema check uses the stdlib keyword set of the foreign argument
 validator (`tools/foreign_schema.py`), so its error wording is pipy's, not

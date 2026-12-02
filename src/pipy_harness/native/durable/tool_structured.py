@@ -37,6 +37,7 @@ from pipy_harness.native.tools.foreign_schema import _Validator
 from pipy_harness.native.tools.truncate import truncate_tail
 
 from .tool_progress_values import (
+    DIAGNOSTIC_CHARACTERS,
     HARNESS_DIAGNOSTIC_CHARACTERS,
     OUTPUT_BYTES,
     OUTPUT_LINES,
@@ -77,17 +78,26 @@ def contract_error(name: str, schema: Tree | None, result: Any) -> str | None:
     return None
 
 
-def _diagnostic(code: str, message: str) -> Tree:
-    """An error diagnostic of the Harness, within its reserve."""
-    room = HARNESS_DIAGNOSTIC_CHARACTERS - len(f"[error ({code})] ") - 1
+def _diagnostic(code: str, message: str, earlier: list[Tree]) -> Tree | None:
+    """An error diagnostic of the Harness, shortened to the room the
+    diagnostics budget has left after ``earlier`` (the tool's own and any
+    Harness diagnostic already there, such as a retained-output
+    truncation); ``None`` when not even its code fits."""
+    used = sum(len(Diagnostic(**row).render()) + 1 for row in earlier)
+    left = DIAGNOSTIC_CHARACTERS + HARNESS_DIAGNOSTIC_CHARACTERS - used
+    prefix = len(f"[error ({code})] ") + 1
+    room = min(HARNESS_DIAGNOSTIC_CHARACTERS, left) - prefix
+    if room < 1:
+        return None
     if len(message) > room:
         message = message[: room - 1] + "…"
     return Diagnostic("error", message, code).tree()
 
 
 def output_value(result: Any) -> object:
-    """Pi ``outputValue`` of the bounded output: its text, the one image, or
-    the list of its items."""
+    """Pi ``outputValue``: the bounded text, or for a result with blocks the
+    one image or text, or the list of its items. Block texts are not bounded
+    (Pi bounds the whole content; DE25)."""
     if not result.blocks:
         return truncate_tail(
             result.content.value, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES
@@ -125,7 +135,9 @@ def final(
         result = replace(result, structured_content=NO_STRUCTURED_CONTENT)
         if nested:
             result = replace(result, is_error=True)
-            harness.append(_diagnostic("invalid_structured_output", broken))
+            added = _diagnostic("invalid_structured_output", broken, reported)
+            if added is not None:
+                harness.append(added)
     if nested and schema is None:
         result = replace(result, structured_content=output_value(result))
     if (
@@ -141,8 +153,9 @@ def final(
         text = truncate_tail(
             result.content.value, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES
         ).content
-        if text:
-            harness.append(_diagnostic("tool_error", text))
+        added = _diagnostic("tool_error", text, [*reported, *harness]) if text else None
+        if added is not None:
+            harness.append(added)
     if result is not outcome.result:
         outcome = replace(outcome, result=result)
     return outcome, harness, None if nested else broken
