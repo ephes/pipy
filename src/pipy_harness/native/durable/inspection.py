@@ -51,7 +51,7 @@ def _known_frame(row: Tree, phase: object) -> None:
     if (row["kind"], row["version"]) == (TOOL_NAME, TOOL_VERSION):
         checkpoint(row["state"]["checkpoint"])
     elif generation_row(row) and phase in RUN_END_PHASES:
-        read_run_end(row["state"]["checkpoint"])
+        read_run_end(row["state"]["checkpoint"], row["version"])
     elif generation_row(row):
         role = {
             "prepare": "prepare",
@@ -187,7 +187,8 @@ _RESTART_HOLDS = frozenset(
 
 def _supported_format(row: Tree, raw: object, phase: object) -> bool:
     if row["kind"] == GENERATION_NAME and phase in RUN_END_PHASES:
-        return type(raw) is dict  # plain run-end checkpoints (DE22d2)
+        # Plain run-end checkpoints (DE22d2), only in version 2.
+        return type(raw) is dict and row["version"] == GENERATION_VERSION
     if row["kind"] == GENERATION_NAME:
         field = "envelope_version"
     elif row["kind"] == TOOL_NAME and phase != "call":

@@ -633,3 +633,32 @@ def test_sigkill_in_after_run_at_the_limit_ends_answered(tmp_path, monkeypatch):
     )
     assert_limit_ends_answered(rig, probe, task, session, generation, conversation)
     assert probe.asked == []
+
+
+def test_a_version_1_record_in_a_run_end_phase_is_refused(backend, tmp_path):
+    """Version 1 has no ``finish``: such a record is never migrated or run."""
+    from pipy_harness.native.durable.generation_run_end import finish_checkpoint
+    from pipy_harness.native.durable.generation_tasks import GENERATION_NAME
+
+    rig = Rig(tmp_path, ((),))
+    probe = Probe()
+    task = install(rig, probe)
+    forged = define_task(
+        GENERATION_NAME,
+        1,
+        lambda _input: finish_checkpoint("answer", 1, 1, 1),
+        dict(rig.generation.phases),
+        rig.generation.abort,
+    )
+    session = Session(store(backend, tmp_path))
+    try:
+        _, _, generation = admit(session, forged, rig.seed)
+        support = InspectionSupport((rig.generation, rig.tool, task))
+        report = inspect_task(session, generation, support=support)
+        assert report.compatibility == "unsupported", report
+        run_idle(session, [rig.generation, rig.tool, task])
+        record = row(session, generation)
+        assert (record["version"], record["state"]["status"]) == (1, "pending")
+        assert probe.asked == [] and probe.runs == []
+    finally:
+        session.close(timeout=10)

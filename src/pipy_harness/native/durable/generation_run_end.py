@@ -95,8 +95,11 @@ def read_drain(checkpoint: object) -> tuple[int, list[int]]:
     return answer, tasks
 
 
-def read_run_end(checkpoint: object) -> None:
-    """Validate a stored ``finish`` or ``drain`` checkpoint."""
+def read_run_end(checkpoint: object, version: object = GENERATION_VERSION) -> None:
+    """Validate a stored ``finish`` or ``drain`` checkpoint of a record of
+    ``version``; only version 2 has these phases."""
+    if version != GENERATION_VERSION:
+        raise _invalid()
     phase = checkpoint.get("phase") if type(checkpoint) is dict else None
     if phase == FINISH:
         read_finish(checkpoint)
@@ -121,7 +124,13 @@ async def asks_after_run(
     from .generation_tasks import GENERATION_NAME
     from .hooks import selects_hook
 
-    if outcome.result is None or outcome.result.status is not HarnessStatus.SUCCEEDED:
+    result = outcome.result
+    # Only a final answer ends the run; a tool-calling one continues it.
+    if (
+        result is None
+        or result.status is not HarnessStatus.SUCCEEDED
+        or result.tool_calls
+    ):
         return False
     return await selects_hook(driver.agent, runtime, GENERATION_NAME, "afterRun")
 
@@ -411,6 +420,7 @@ def reconcile_run_end(tx: Any, rows: list[Tree]) -> list[Tree]:
         checkpoint = state.get("checkpoint")
         if (
             not generation_row(row)
+            or row["version"] != GENERATION_VERSION
             or row["abortRequested"]
             or state["status"] != "waiting"
             or type(checkpoint) is not dict

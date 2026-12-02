@@ -83,7 +83,11 @@ def generation_migrates(row: dict[str, Any], definition: Task[Any, Any, Any]) ->
     checkpoint = row["state"].get("checkpoint")
     # A version 1 record holds only version 1 frames; one that claims a newer
     # frame is not migrated, so it never runs as version 2.
-    newer = type(checkpoint) is dict and checkpoint.get("definition_version", 1) != 1
+    # Plain ``finish``/``drain`` checkpoints exist only in version 2.
+    newer = type(checkpoint) is dict and (
+        checkpoint.get("definition_version", 1) != 1
+        or checkpoint.get("phase") in ("finish", "drain")
+    )
     return bool(
         row["kind"] == GENERATION_NAME
         and row["version"] == 1

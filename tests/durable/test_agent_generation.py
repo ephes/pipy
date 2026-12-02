@@ -426,9 +426,10 @@ def test_settings_are_read_once_per_agent_phase(session, tmp_path):
     )
     _, record = rig.run(session)
     assert record["state"]["outcome"]["status"] == "completed", record
-    # Two rounds: prepare and request each resolve the agent once, and the
-    # tool task's call phase once for its hooks (DE22).
-    assert len(reads) == 5, len(reads)
+    # Two rounds: prepare and request each resolve the agent once, the
+    # tool task's call phase once for its hooks (DE22), and the final
+    # answer's settle once to ask whether afterRun is selected (DE22d2).
+    assert len(reads) == 6, len(reads)
 
 
 # ── review round 2 ──────────────────────────────────────────────────────

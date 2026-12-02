@@ -97,6 +97,15 @@ All 19 cases fail without the change (the module present but not wired:
 `afterRun` refused as unadapted). The DE22a refusal case now uses
 `onYield`.
 
+Review round 1 (one Critical, one Warning): the pinned manifests missed
+the new module and the final doc digests (regenerated after the last
+edit); a version 1 record holding a plain `finish` or `drain` checkpoint
+was migrated and run, since those checkpoints carry no frame version. Run-end
+phases are now read only in version 2 records: such a record is not
+migrated, not woken and reads as unsupported (two failing-first cases).
+The full durable run also showed settle reading the agent on every
+successful response; it now asks only for a final answer, as Pi does.
+
 ### What DE25 adds on top
 
 DE25 needs `pi.generation` version 2 as DE22d1 left it, plus:

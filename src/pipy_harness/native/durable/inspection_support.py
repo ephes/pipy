@@ -61,7 +61,7 @@ def _generation(row: Tree, current: Tree) -> bool:
     phase = row["state"]["checkpoint"]["phase"]
     if phase in RUN_END_PHASES:
         # An answered run holds no provider material (DE22d2).
-        read_run_end(row["state"]["checkpoint"])
+        read_run_end(row["state"]["checkpoint"], row["version"])
         seed = decode_canonical(row["input"])
         return type(seed) is AgentProviderRequestSnapshot and (
             seed.request.provider_name,
