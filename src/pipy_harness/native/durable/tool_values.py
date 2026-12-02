@@ -11,7 +11,11 @@ from pipy_harness.native.tools.base import ToolDefinition
 
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
-from .generation_tasks import tool_input
+from .generation_tasks import (
+    frame_version,
+    generation_row,
+    tool_input,
+)
 from .records import shape
 from .tool_output_values import check_ending, project_tool_output
 
@@ -256,7 +260,6 @@ def entry_tool_output(value: object) -> tuple[Tree, ToolExecutionOutcome, Tree, 
 def blocked_record(record: Tree) -> bool:
     from .generation_tasks import (
         GENERATION_NAME,
-        GENERATION_VERSION,
         TOOL_NAME,
         TOOL_VERSION,
     )
@@ -273,14 +276,14 @@ def blocked_record(record: Tree) -> bool:
             return bool(call == record["input"])
         except DurableToolError:
             return False
-    if (record["kind"], record["version"]) == (GENERATION_NAME, GENERATION_VERSION):
+    if generation_row(record):
         from .checkpoint_codec import decode_checkpoint
 
         try:
             decode_checkpoint(
                 raw,
                 name=GENERATION_NAME,
-                version=GENERATION_VERSION,
+                version=frame_version(raw, record["version"]),
                 phase="blocked",
                 role="provider_outcome",
             )

@@ -9,7 +9,7 @@ from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from .canonical_codec import decode_canonical
 from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
-from .generation_tasks import GENERATION_NAME, TOOL_NAME
+from .generation_tasks import GENERATION_NAME, TOOL_NAME, frame_version
 from .inspection_read import round_facts, tasks
 from .inspection_values import InspectionSupport
 from .resolution_policy import _registration
@@ -67,7 +67,7 @@ def _generation(row: Tree, current: Tree) -> bool:
     frame = decode_checkpoint(
         row["state"]["checkpoint"],
         name=row["kind"],
-        version=row["version"],
+        version=frame_version(row["state"]["checkpoint"], row["version"]),
         phase=phase,
         role=role,
     )

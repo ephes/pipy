@@ -127,6 +127,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   request for that attempt (validated; the saved request and its offered
   tools stay as prepared).
 
+- Durable generations are `pi.generation` version 2, as in Pi 1.5 (DE22d1).
+  A stored version 1 generation migrates unchanged when it is next
+  scheduled, its stored frames stay valid, and inspection, tool rounds and
+  the completed projection read both versions.
+
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error
   text), an interrupted request, the restart limit, an abort and a fault. A

@@ -119,11 +119,11 @@ def tool_wait(
         return False
     from .checkpoint_codec import decode_checkpoint
     from .codec import OwnedJson
-    from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
+    from .generation_tasks import GENERATION_NAME, frame_version, generation_row
     from .scheduler import UnsupportedTaskExecution, _owned
 
     if (
-        (current["kind"], current["version"]) != (GENERATION_NAME, GENERATION_VERSION)
+        not generation_row(current)
         or _owned(current, tasks, conversations)
         or staged_conversations
         or state.get("policy") != "allSettled"
@@ -132,14 +132,14 @@ def tool_wait(
     previous = decode_checkpoint(
         current["state"]["checkpoint"],
         name=GENERATION_NAME,
-        version=GENERATION_VERSION,
+        version=frame_version(current["state"]["checkpoint"], current["version"]),
         phase="settle",
         role="provider_outcome",
     ).to_tree()
     candidate = decode_checkpoint(
         state.get("checkpoint"),
         name=GENERATION_NAME,
-        version=GENERATION_VERSION,
+        version=frame_version(current["state"]["checkpoint"], current["version"]),
         phase="tools",
         role="provider_outcome",
     ).to_tree()

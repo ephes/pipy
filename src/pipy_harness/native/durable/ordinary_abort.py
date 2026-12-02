@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .codec import OwnedJson
 from .definition_generation import DefinitionGeneration
+from .generation_tasks import generation_migrates, migrated_generation
 from .ordinary_ownership import _AsyncOwnedLive, _capture_async
 from .records import TaskRecord
 from .restart_policy import RestartPolicy
@@ -114,10 +115,14 @@ def _admission(
         raise RuntimeError("Pause and retire the scheduler before marking an abort")
     restart = _restart_marked(row)
     if row["state"]["status"] != "terminal" and not restart:
+        from .generation_tasks import generation_migrates
         from .scheduler import UnsupportedTaskExecution
 
         definition = generation.definitions.get(identity(row["kind"]))
-        if definition is None or definition.version != row["version"]:
+        if definition is None or (
+            definition.version != row["version"]
+            and not generation_migrates(row, definition)
+        ):
             raise UnsupportedTaskExecution(
                 "Abort requires the current exact definition"
             )
@@ -273,7 +278,11 @@ async def mark_conversation(
                 reserved.append(id)
             if row["state"]["status"] != "completing":
                 definition = generation.definitions.get(identity(row["kind"]))
-                if definition is not None and definition.version != row["version"]:
+                if (
+                    definition is not None
+                    and definition.version != row["version"]
+                    and not generation_migrates(row, definition)
+                ):
                     raise UnsupportedTaskExecution(
                         "Conversation abort requires matching task versions"
                     )
@@ -501,6 +510,8 @@ def _abort_definition(
         return None
     if definition.version == row["version"]:
         return definition, row
+    if generation_migrates(row, definition):
+        return definition, migrated_generation(row, definition)
     if not _ordinary(row) or (
         ownership.root_leaf(row["id"]) and scheduler._agent is None
     ):

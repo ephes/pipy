@@ -9,6 +9,7 @@ from generation_support import Wire, admit, completion, definition, seed
 from pipy_harness.native.agent.usage import AgentTokenPricing
 from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.generation import PROVIDER_DOC, ROUND_DOC, USAGE_DOC
+from pipy_harness.native.durable.generation_tasks import GENERATION_VERSION
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import CommitCallback, Session
@@ -335,7 +336,7 @@ def test_rich_original_receipt_and_saved_tier_usage_are_committed_once(
     receipt = decode_checkpoint(
         answer["data"]["receipt"],
         name="pi.generation",
-        version=1,
+        version=GENERATION_VERSION,
         phase="settle",
         role="provider_outcome",
     )

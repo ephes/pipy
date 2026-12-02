@@ -2042,7 +2042,7 @@ class TaskScheduler:
     def _fitting_definition(
         self, row: Tree, generation: DefinitionGeneration
     ) -> DefinitionBinding | None:
-        from .generation_tasks import GENERATION_NAME, TOOL_NAME
+        from .generation_tasks import GENERATION_NAME, TOOL_NAME, generation_migrates
 
         key = identity(row["kind"])
         binding = generation.bindings.get(key)
@@ -2051,8 +2051,13 @@ class TaskScheduler:
         definition = binding.captured
         if definition.version < row["version"]:
             return None
-        if definition.version != row["version"] and (
-            row["kind"] in (GENERATION_NAME, TOOL_NAME) or definition.migrate is None
+        if (
+            definition.version != row["version"]
+            and (
+                row["kind"] in (GENERATION_NAME, TOOL_NAME)
+                or definition.migrate is None
+            )
+            and not generation_migrates(row, definition)
         ):
             # Preserve refusal before acquiring an irrelevant model graph.
             # A generic definition without migrate fails to migrate (Pi).
@@ -2067,8 +2072,15 @@ class TaskScheduler:
         definition = binding.captured
         if definition.version == row["version"]:
             return definition, row
-        from .generation_tasks import GENERATION_NAME, TOOL_NAME
+        from .generation_tasks import (
+            GENERATION_NAME,
+            TOOL_NAME,
+            generation_migrates,
+            migrated_generation,
+        )
 
+        if generation_migrates(row, definition):
+            return definition, migrated_generation(row, definition)
         # Generic migration must never reinterpret a built-in authority frame.
         if row["kind"] in (GENERATION_NAME, TOOL_NAME) or definition.migrate is None:
             return None

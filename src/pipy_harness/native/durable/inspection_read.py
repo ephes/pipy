@@ -15,7 +15,11 @@ from .canonical_codec import decode_canonical
 from .checkpoint_codec import decode_checkpoint
 from .documents import Token, check_scope, resolve
 from .generation import ROUND_DOC
-from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
+from .generation_tasks import (
+    GENERATION_NAME,
+    frame_version,
+    generation_row,
+)
 from .records import DocumentId, EntryRecord
 from .storage import ConversationQuery, EntryQuery, Storage, TaskQuery
 from .tool_graph import _round_calls, child_result_id, owned_child, result_value
@@ -115,7 +119,7 @@ def round_facts(
 ) -> tuple[
     Tree, AgentAssistantMessage, AgentProviderRequestSnapshot, dict[int, EntryRecord]
 ]:
-    if (parent["kind"], parent["version"]) != (GENERATION_NAME, GENERATION_VERSION):
+    if not generation_row(parent):
         refuse()
     state = parent["state"]
     if state["status"] not in ("waiting", "pending", "running"):
@@ -126,7 +130,7 @@ def round_facts(
     frame = decode_checkpoint(
         state["checkpoint"],
         name=GENERATION_NAME,
-        version=GENERATION_VERSION,
+        version=frame_version(state["checkpoint"], parent["version"]),
         phase=phase,
         role="provider_outcome",
     ).to_tree()

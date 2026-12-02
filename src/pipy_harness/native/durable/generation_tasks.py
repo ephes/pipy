@@ -18,13 +18,96 @@ if TYPE_CHECKING:
     from .session_core import AsyncTx
 
 GENERATION_NAME = "pi.generation"
-GENERATION_VERSION = 1
+# Version 2 adds the run-end phases ``finish`` and ``drain`` (DE22d, Pi 1.5
+# ``afterRun``). A stored version 1 record migrates unchanged (Pi's
+# migration is the identity): its frames keep ``definition_version`` 1.
+GENERATION_VERSION = 2
+# Generation versions whose stored records and frames native reads.
+GENERATION_VERSIONS = (1, 2)
 TOOL_NAME = "pi.tool"
 TOOL_VERSION = 2
 # Built-in kinds whose phases end the task themselves once it was cut off the
 # restart limit times in a row (Pi durable 1.5 LIMITS_RESTARTS); native durable
 # compaction does not exist yet.
 LIMITS_RESTARTS = frozenset({GENERATION_NAME, TOOL_NAME})
+
+
+def generation_row(row: dict[str, Any]) -> bool:
+    """Whether ``row`` is a ``pi.generation`` record of a version native reads."""
+    version = row["version"]
+    return bool(
+        row["kind"] == GENERATION_NAME
+        and type(version) is int
+        and version in GENERATION_VERSIONS
+    )
+
+
+def frame_version(value: object, row_version: object = GENERATION_VERSION) -> int:
+    """The ``definition_version`` a stored generation frame is decoded with.
+
+    A frame keeps the version that wrote it: a version 1 frame stays valid in
+    a record migrated to version 2, never a newer frame in an older record.
+    Anything else decodes with the current version and fails there.
+    """
+    version = value.get("definition_version") if type(value) is dict else None
+    if (
+        type(version) is int
+        and version in GENERATION_VERSIONS
+        and type(row_version) is int
+        and version <= row_version
+    ):
+        return version
+    return GENERATION_VERSION
+
+
+def decode_generation(
+    value: object, *, phase: str, role: str, row_version: object = GENERATION_VERSION
+) -> Any:
+    """Decode a stored generation frame of any version native reads."""
+    from .checkpoint_codec import decode_checkpoint
+
+    return decode_checkpoint(
+        value,
+        name=GENERATION_NAME,
+        version=frame_version(value, row_version),
+        phase=phase,
+        role=role,
+    )
+
+
+def migrate_generation(input: object, checkpoint: object, version: object) -> Any:
+    """Pi 1.5 ``GenerationTask.migrate``: a version 1 record is kept as it is.
+
+    Version 1 has no ``finish`` or ``drain`` phase and no other shape
+    version 2 reads differently, so its input and checkpoint carry over.
+    """
+    if version != 1:
+        raise ValueError("pi.generation migrates only from version 1")
+    return {"input": input, "checkpoint": checkpoint}
+
+
+def generation_migrates(row: dict[str, Any], definition: Task[Any, Any, Any]) -> bool:
+    """Whether ``definition`` migrates the stored generation ``row`` (1 to 2).
+
+    Built-in kinds never take a host's migration: only the native
+    generation's own handler moves a version 1 record to version 2.
+    """
+    return bool(
+        row["kind"] == GENERATION_NAME
+        and row["version"] == 1
+        and type(row["version"]) is int
+        and definition.version == GENERATION_VERSION
+        and definition.migrate is migrate_generation
+    )
+
+
+def migrated_generation(
+    row: dict[str, Any], definition: Task[Any, Any, Any]
+) -> dict[str, Any]:
+    """``row`` moved to ``definition``'s version by its migration."""
+    from .tasks import migrate
+
+    return migrate(definition, row)
 
 
 def tool_input(value: object) -> dict[str, object]:
@@ -60,8 +143,7 @@ TOOL_TASK: Task[Any, Any, Any] = define_task(
 def provider_phase(row: dict[str, Any]) -> bool:
     checkpoint = row["state"].get("checkpoint")
     return (
-        row["kind"] == GENERATION_NAME
-        and row["version"] == GENERATION_VERSION
+        generation_row(row)
         and isinstance(checkpoint, dict)
         and checkpoint.get("phase") in ("request", "retry", "poll")
     )

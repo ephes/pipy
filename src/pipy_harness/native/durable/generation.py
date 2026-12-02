@@ -115,6 +115,8 @@ from .generation_tasks import (
     GENERATION_NAME,
     GENERATION_VERSION,
     TOOL_TASK,
+    frame_version,
+    migrate_generation,
 )
 from .generation_transport import (
     DeferredProvider,
@@ -227,10 +229,12 @@ def _frame(
 
 
 def _read(record: Tree, phase: str, role: str) -> CanonicalCheckpoint:
+    checkpoint = record["state"]["checkpoint"]
     return decode_checkpoint(
-        record["state"]["checkpoint"],
+        checkpoint,
         name=GENERATION_NAME,
-        version=GENERATION_VERSION,
+        # A version 1 frame stays valid after the identity migration (DE22d).
+        version=frame_version(checkpoint, record["version"]),
         phase=phase,
         role=role,
     )
@@ -1952,6 +1956,7 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
         _initial,
         phases,
         abort,
+        migrate=migrate_generation,
         support=ExecutionSupport(
             {
                 "family": "generation",

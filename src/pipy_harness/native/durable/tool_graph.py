@@ -17,9 +17,10 @@ from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
 from .generation_tasks import (
     GENERATION_NAME,
-    GENERATION_VERSION,
     TOOL_NAME,
     TOOL_VERSION,
+    frame_version,
+    generation_row,
     tool_input,
 )
 from .records import EntryRecord, safe_integer
@@ -69,10 +70,7 @@ async def round_context(
 ) -> tuple[Tree, AgentAssistantMessage, AgentProviderRequestSnapshot]:
     from .generation import ROUND_DOC
 
-    if (parent["kind"], parent["version"]) != (
-        GENERATION_NAME,
-        GENERATION_VERSION,
-    ) or parent["abortRequested"] is not aborting:
+    if not generation_row(parent) or parent["abortRequested"] is not aborting:
         refuse()
     state = parent["state"]
     if state["status"] not in ("waiting", "running", "pending"):
@@ -83,7 +81,7 @@ async def round_context(
     frame = decode_checkpoint(
         saved,
         name=GENERATION_NAME,
-        version=GENERATION_VERSION,
+        version=frame_version(saved, parent["version"]),
         phase="tools",
         role="provider_outcome",
     )
@@ -359,7 +357,7 @@ def model_parent(current: Tree, parent: Tree | None) -> bool:
         and (current["kind"], current["version"]) == (TOOL_NAME, TOOL_VERSION)
         and current.get("owner") == parent["id"]
         and parent["conversationId"] == current["conversationId"]
-        and (parent["kind"], parent["version"]) == (GENERATION_NAME, GENERATION_VERSION)
+        and generation_row(parent)
         and not parent["abortRequested"]
         and "owner" not in parent
         and parent["state"]["status"] == "waiting"
@@ -431,7 +429,7 @@ async def reconcile(
     rows = overlay(rows, tx)
     for parent in tuple(rows):
         if (
-            (parent["kind"], parent["version"]) != (GENERATION_NAME, GENERATION_VERSION)
+            not generation_row(parent)
             or parent["abortRequested"]
             or parent["state"]["status"] != "waiting"
         ):
@@ -500,7 +498,7 @@ async def capture_entries(tx: AsyncTx, rows: list[Tree]) -> dict[int, EntryRecor
 def _needs_entries(parent: Tree) -> bool:
     state = parent["state"]
     return (
-        (parent["kind"], parent["version"]) == (GENERATION_NAME, GENERATION_VERSION)
+        generation_row(parent)
         and state["status"] in ("pending", "running", "waiting")
         and type(state["checkpoint"]) is dict
         and state["checkpoint"].get("phase") == "tools"

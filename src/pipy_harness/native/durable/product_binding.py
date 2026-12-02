@@ -14,7 +14,10 @@ from .codec import OwnedJson
 from .documents import resolve
 from .execution_support import ExecutionSupport
 from .generation import message_entry
-from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
+from .generation_tasks import (
+    GENERATION_NAME,
+    generation_row,
+)
 from .inspection_read import conversations, entries, peek_document, tasks
 from .product_values import DurableProductError, DurableRunSelection
 from .provider_checkpoint import FAMILIES
@@ -650,7 +653,7 @@ def bound_seed(
 
 def validate_generation(row: Tree, value: Tree, expected: object) -> None:
     if (
-        (row["kind"], row["version"]) != (GENERATION_NAME, GENERATION_VERSION)
+        not generation_row(row)
         or row["conversationId"] != value["conversation"]
         or "owner" in row
         or OwnedJson(row["input"]) != OwnedJson(expected)

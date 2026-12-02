@@ -15,7 +15,8 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE22a | `hooks.py`: composition in extension order (a throw is reported with its extension, cancel propagates), `HookApi` with first-writer memos and raw `entry`/`entries` reads (U48), per-phase agent resolution, refusal of unadapted hooks. | Implemented |
 | DE22b | `tool_hooks.py`, `tool_execution.py`: `beforeTool` (first block wins, a throw blocks, arguments replace) and `afterTool` on every result the tool task writes (U45), run before the receipt commit. | Implemented; `afterTool` on `tool_unavailable` and abort results open (see decisions) |
 | DE22c | `generation_hooks.py`: `beforeProviderRequest` on every request attempt (U47). | Implemented |
-| DE22d | `afterRun` run-end tasks (U43): generation version 2 with `finish`/`drain`, owned run-end children keeping the run busy, final boundary after them. | Open, own slice (coordinator decision 2026-12-02); refused as unadapted until then |
+| DE22d1 | `pi.generation` version 2 and the identity migration of stored version 1 records (`generation_tasks.py`); every reader of stored generations accepts both versions. | Implemented |
+| DE22d2 | `afterRun` run-end tasks (U43): `finish`/`drain`, owned run-end children keeping the run busy, the run's end after them. | Open; refused as unadapted until it lands |
 
 ## Coordinator decisions (2026-12-02)
 
@@ -43,6 +44,26 @@ Recorded when DE22a–c were carried onto main (after DE19c and DE21).
   a new round shape and changes to the pinned fixtures. It stays open for a
   later slice; P25 stays OPEN. Details:
   [open parity gap](../durable-hooks.md#tool-hooks-de22b).
+
+## DE22d1 acceptance
+
+`tests/durable/test_generation_migration.py`: the current generation is
+version 2; a pending version 1 record (written as a version 1 Harness
+writes it) migrates and completes under version 2 on Memory and SQLite,
+its answer receipt a version 2 frame; on SQLite a version 1 generation
+whose tool round a close cut continues under version 2: the tool child
+settles while the parent is still version 1, the parent migrates when it
+is reserved, reads its version 1 `tools` frame, and history keeps receipts
+of both versions, which the completed projection and inspection read;
+inspection reports a version 1 generation as `supported`. The historical C2
+joins (stores an old SDK wrote with version 1) complete under version 2.
+Four of the five cases fail without the change (the fifth, a version 2
+store's own reads, is the control).
+
+Native differences: Pi migrates when a record is loaded; native migrates
+when the scheduler reserves the record or an abort resolves it, so a
+waiting version 1 parent stays version 1 until its round wakes it, and
+readers accept both versions meanwhile.
 
 ## DE22a acceptance
 

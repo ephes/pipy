@@ -13,6 +13,8 @@ from .generation_tasks import (
     GENERATION_VERSION,
     TOOL_NAME,
     TOOL_VERSION,
+    frame_version,
+    generation_row,
 )
 from .generation_transport import owned_call
 from .inspection_read import document_exists, round_facts, tasks, terminate_index
@@ -47,7 +49,7 @@ def _family(row: Tree) -> str:
 def _known_frame(row: Tree, phase: object) -> None:
     if (row["kind"], row["version"]) == (TOOL_NAME, TOOL_VERSION):
         checkpoint(row["state"]["checkpoint"])
-    elif (row["kind"], row["version"]) == (GENERATION_NAME, GENERATION_VERSION):
+    elif generation_row(row):
         role = {
             "prepare": "prepare",
             "request": "request",
@@ -62,7 +64,7 @@ def _known_frame(row: Tree, phase: object) -> None:
         decode_checkpoint(
             row["state"]["checkpoint"],
             name=GENERATION_NAME,
-            version=GENERATION_VERSION,
+            version=frame_version(row["state"]["checkpoint"], row["version"]),
             phase=cast(str, phase),
             role=role,
         )
@@ -79,7 +81,15 @@ def _compatibility(
     definition = support.definition(row["kind"])
     if definition is None:
         return "unsupported", "definition_missing"
-    if definition["version"] != row["version"]:
+    # A built-in kind migrates only through its own handler: generation
+    # version 1 runs as version 2 unchanged (DE22d), so it reads as supported.
+    identity_migration = (
+        row["kind"] == GENERATION_NAME
+        and generation_row(row)
+        and definition["version"] == GENERATION_VERSION
+        and definition["migrate"]
+    )
+    if definition["version"] != row["version"] and not identity_migration:
         if definition["version"] < row["version"]:
             return "unsupported", "stored_version_newer"
         if row["kind"] in (GENERATION_NAME, TOOL_NAME):
@@ -213,9 +223,11 @@ def _native_details(
         return replace(result, reason="abort_requested")
     if row["kind"] not in versions:
         return result
-    if row["version"] != versions[row["kind"]] or not _supported_format(
-        row, raw, phase
-    ):
+    if (
+        not generation_row(row)
+        if row["kind"] == GENERATION_NAME
+        else row["version"] != versions[row["kind"]]
+    ) or not _supported_format(row, raw, phase):
         return replace(
             result,
             reason=result.reason or "unsupported_format",

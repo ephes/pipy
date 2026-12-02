@@ -203,7 +203,9 @@ failure snapshot. Ordinary callback-free support carries only presence and canno
 fabricate observed history. No inspection calls a migrator.
 
 `definition_version_mismatch` remains for incompatible built-in newer definitions;
-model/tool frames are never admitted to generic migration. Missing/stored-newer,
+model/tool frames are never admitted to generic migration. A version 1
+`pi.generation` under the version 2 definition reads as `supported`: its own
+identity migration always applies ([DE22d](durable-task-migration.md#generation-version-2-de22d)). Missing/stored-newer,
 terminal/completing and native authority precedence remain unchanged. The
 inspection-v1 generic older-row comparison changes deliberately to
 `migration_failed`, preserving its separate nine-field common projection and all

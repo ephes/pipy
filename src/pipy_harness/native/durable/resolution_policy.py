@@ -13,6 +13,7 @@ from .generation_tasks import (
     GENERATION_VERSION,
     TOOL_NAME,
     TOOL_VERSION,
+    generation_row,
 )
 from .inspection_read import round_facts, terminate_index
 from .inspection_values import InspectionSupport
@@ -178,7 +179,7 @@ def generation_retry(
 ) -> None:
     task = facts["task"]
     if (
-        (task["kind"], task["version"]) != (GENERATION_NAME, GENERATION_VERSION)
+        not generation_row(task)
         or "owner" in task
         or task["state"]["status"] != "terminal"
         or task["state"]["outcome"]["status"] not in ("failed", "faulted", "aborted")

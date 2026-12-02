@@ -20,10 +20,9 @@ from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family, resolve
 from .generation_tasks import (
-    GENERATION_NAME,
-    GENERATION_VERSION,
     TOOL_NAME,
     TOOL_VERSION,
+    generation_row,
 )
 from .inspection_read import entries, peek_document, tasks
 from .product_binding import header, owns_round
@@ -155,8 +154,7 @@ def _source(
     parent_row = cast(Tree, parent.to_tree())
     if (
         parent_row["conversationId"] != source["conversationId"]
-        or (parent_row["kind"], parent_row["version"])
-        != (GENERATION_NAME, GENERATION_VERSION)
+        or not generation_row(parent_row)
         or not owns_round(storage, actual, source["owner"])
         or source["abortRequested"]
         or source["background"]

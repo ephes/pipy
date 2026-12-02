@@ -55,7 +55,8 @@ The full output has exactly 16 fields since R15-2c removed `restart_parked`. For
 present migrator yields `unknown/migration_required`; no migrator or an observed
 owner failure yields `unsupported/migration_failed`. Missing and stored-newer
 reasons remain unchanged. Built-in newer-definition refusals retain
-`definition_version_mismatch`, regardless of callback attachment. Terminal and
+`definition_version_mismatch`, regardless of callback attachment, except the
+`pi.generation` version 1 to 2 migration below. Terminal and
 completing metadata stays code-independent. Existing abort/receipt/graph/hold
 reason precedence remains. No callback, exception text, input or checkpoint is exported.
 
@@ -63,6 +64,33 @@ The existing `inspection-v1` generic older-version observation deliberately now
 uses `migration_failed`; its pinned Pi reason mapping and exact native expectation
 change together. The nine-field common comparison remains separate from the
 16-field native report. Historical raw acceptance retains its original meaning.
+
+## Generation version 2 (DE22d)
+
+`pi.generation` is version 2, as in Pi 1.5.0: version 2 adds the run-end
+phases `finish` and `drain` (for `afterRun`, see [hooks](durable-hooks.md)).
+A stored version 1 generation migrates unchanged, as Pi's `migrate` keeps
+input and checkpoint. Only the native generation's own handler
+(`migrate_generation`) may move a version 1 record to version 2; a host
+definition's migration never applies to a built-in kind, and `pi.tool`
+records still refuse any version difference.
+
+- The record migrates when the scheduler reserves it, or when an abort
+  resolves it; a waiting version 1 parent keeps its tool round, and its
+  tool children settle while it is still version 1.
+- Frames keep the `definition_version` that wrote them. A version 1 frame
+  stays valid in a record migrated to version 2 (never a newer frame in an
+  older record); new frames are version 2. Answer receipts in history keep
+  version 1.
+- Every reader of stored generations (tool rounds, completed projection,
+  inspection, adjudication and retry) accepts versions 1 and 2. Inspection
+  reports a version 1 generation as `supported` under the version 2
+  definition, since its migration always applies.
+
+Evidence: `tests/durable/test_generation_migration.py` (a pending version 1
+record completes under version 2 on Memory and SQLite; a version 1 round cut
+by a SQLite close continues under version 2 with receipts of both versions)
+and the historical C2 joins, whose stores an old SDK wrote with version 1.
 
 ## Scope and evidence
 

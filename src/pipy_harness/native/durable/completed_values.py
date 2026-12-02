@@ -21,7 +21,11 @@ from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
 from .documents import Token, check_scope, resolve
 from .generation import ROUND_DOC, USAGE_DOC
-from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
+from .generation_tasks import (
+    GENERATION_NAME,
+    frame_version,
+    generation_row,
+)
 from .records import (
     ConversationId,
     DocumentId,
@@ -226,7 +230,7 @@ def _ordered(
     hidden: set[int] = set()
     linked_closed = _closed_links(by_id, rows, index)
     for parent in rows:
-        if (parent["kind"], parent["version"]) != (GENERATION_NAME, GENERATION_VERSION):
+        if not generation_row(parent):
             continue
         found = _open_round(storage, cid, parent, by_id)
         if found is None or str(found[0]) in index["rounds"]:
@@ -261,7 +265,7 @@ def _entry_owners(entries: tuple[EntryRecord, ...], rows: list[Tree]) -> None:
         if owner is None:
             refuse()
         if tree["kind"] == "pi.assistant" and (
-            (owner["kind"], owner["version"]) != (GENERATION_NAME, GENERATION_VERSION)
+            not generation_row(owner)
             or type(tree.get("data")) is not dict
             or set(tree["data"])
             != {"receipt", "request"}
@@ -278,10 +282,7 @@ def _closed_links(
         assistant_id = int(key)
         tree = cast(Tree, by_id[assistant_id].to_tree())
         parent = next((r for r in rows if r["id"] == tree.get("byTaskId")), None)
-        if parent is None or (parent["kind"], parent["version"]) != (
-            GENERATION_NAME,
-            GENERATION_VERSION,
-        ):
+        if parent is None or not generation_row(parent):
             refuse()
         assistant = decode_canonical(tree["model"][0])
         assert type(assistant) is AgentAssistantMessage
@@ -359,7 +360,7 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
         frame = decode_checkpoint(
             data["receipt"],
             name=GENERATION_NAME,
-            version=GENERATION_VERSION,
+            version=frame_version(data["receipt"]),
             phase="settle",
             role="provider_outcome",
         )
