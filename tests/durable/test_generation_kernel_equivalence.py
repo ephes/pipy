@@ -2,7 +2,7 @@
 
 ``AgentLoop`` settles provider results and admits tool calls through
 ``native/agent/turn.py``; the durable ``pi.generation`` task still has its own
-copy (``_Generation.settle`` and ``_tool_round``) until DE22/DE25 adopt the
+copy (``_Generation.settle`` and ``tool_rounds.admit_round``) until DE22/DE25 adopt the
 kernel. Each case runs one real durable generation, reads the committed
 assistant entry and the provider outcome its receipt holds, and runs the
 same outcome through the kernel.
@@ -118,6 +118,11 @@ def _durable_round(tmp_path, session, wire, offered):
         "snapshot": decode_canonical(receipt["request"]),
         "result": outcome.result,
         "runs": [row["input"]["callId"] for row in rows if row["kind"] == "pi.tool"],
+        "unoffered": [
+            row["input"]["callId"]
+            for row in rows
+            if row["kind"] == "pi.tool" and row["input"].get("unoffered")
+        ],
         "refused": [
             decode_canonical(e["model"][0])
             for e in entries
@@ -220,13 +225,12 @@ def test_expected_delta_unauthorized_tool(tmp_path, session):
     assert admissions[1][1].refusal == "Tool unavailable not found"
     # The unauthorized call spends its place in the loop's budget.
     assert admissions[1][1].transition.state.invocations_this_turn == 2
-    assert durable["runs"] == ["call:0"]
-    # Today's delta: the durable round writes its own result for the call.
-    (refused,) = durable["refused"]
-    assert type(refused) is AgentToolResultMessage
-    assert refused.provider_correlation_id == "call:1"
-    assert refused.content == ProductContent("Tool is not available")
-    assert refused.details == {"code": "tool_unavailable"}
+    # Today's delta: the durable round gives the call its own flagged task
+    # (DE25a, Pi 1.5 U46); its task, not the generation, settles Pi's text
+    # instead of the loop's, so admission writes no result.
+    assert durable["runs"] == ["call:0", "call:1"]
+    assert durable["unoffered"] == ["call:1"]
+    assert durable["refused"] == []
 
 
 class _RewritingPolicy:

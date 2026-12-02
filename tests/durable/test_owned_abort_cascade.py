@@ -612,5 +612,6 @@ def test_abort_orders_existing_results_of_a_blocked_tool_round(
             if row.to_tree()["kind"] == "pi.tool-result"
         ]
 
-    assert names(entries) == ["unoffered", "keyed", "later"]
+    # The unoffered call settles in its own task in call order (DE25a).
+    assert names(entries) == ["keyed", "unoffered", "later"]
     assert names(ordered_entries(entries, index)) == ["keyed", "unoffered", "later"]

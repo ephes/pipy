@@ -339,7 +339,7 @@ def test_progress_commit_before_callback_ack_retains_last_committed_details(tmp_
     assert decoded.result.details == {"retained": [None, False, 0]}
 
 
-def test_archived_b_receipt_parser_blocks_and_c1_respects_historical_hold(tmp_path):
+def test_archived_b_refuses_migrated_round_and_c1_settles_receipt(tmp_path):
     older = archived_b_source(tmp_path)
 
     validate_archived_b_actor(older, start_cut(tmp_path, "effect", older=older))
@@ -348,19 +348,20 @@ def test_archived_b_receipt_parser_blocks_and_c1_respects_historical_hold(tmp_pa
     assert event["event"] == "cut", event
     saved = raw(tmp_path)["documents"]["pi.tool.receipt"][-1]
     assert saved["nativeToolOutput"]["ending"] == "interrupted"
-    # Matching original catalog/profile reaches actual old receipt parser.
+    # Current recovery migrated the tool task to pi.tool version 3 (DE25a);
+    # the archived parser refuses the store as a downgrade, without writes.
+    graph = logical(tmp_path)
     result, closed = cold(tmp_path, older=older)
     validate_archived_b_actor(older, closed)
-    assert result["event"] == "result" and result["status"] == "held", result
-    child = next(row for row in raw(tmp_path)["tasks"] if row["kind"] == "pi.tool")
-    assert child["state"]["checkpoint"]["intent"] is None
-    assert child["state"]["checkpoint"]["phase"] == "blocked"
-    graph = logical(tmp_path)
-    result, _ = cold(tmp_path)
-    assert result["event"] == "result" and result["status"] == "held", result
+    assert result["event"] == "refused" and result["code"] == "unavailable", result
     assert logical(tmp_path) == graph
     assert counts(tmp_path) == before
     assert raw(tmp_path)["documents"]["pi.tool.receipt"][-1] == saved
+    # The current harness settles the saved interrupted receipt; the
+    # interrupted effect is not applied again.
+    result, _ = cold(tmp_path)
+    assert result["status"] == "terminal" and result["outcome"] == "completed"
+    assert result["counts"]["applications"] == before["applications"] == 1
 
 
 @pytest.mark.parametrize("cut", ["execute", "effect"])

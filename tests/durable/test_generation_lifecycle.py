@@ -10,7 +10,7 @@ from test_generation import (
     rig as rig_fixture,  # noqa:F401 - named isolated backend fixture
 )
 
-from pipy_harness.native.durable import generation, generation_transport
+from pipy_harness.native.durable import generation, generation_transport, tool_rounds
 from pipy_harness.native.durable.generation import USAGE_DOC
 from pipy_harness.native.durable.generation_tasks import TOOL_TASK
 from pipy_harness.native.durable.ownership import StorageOwnershipError
@@ -205,7 +205,7 @@ def test_actual_second_child_initializer_failure_rolls_back_every_admission(
         return TOOL_TASK.initial(value)
 
     bad = define_task(TOOL_TASK.name, TOOL_TASK.version, initial, {}, TOOL_TASK.abort)
-    monkeypatch.setattr(generation, "TOOL_TASK", bad)
+    monkeypatch.setattr(tool_rounds, "TOOL_TASK", bad)
     wire = Wire(("read", "read"))
     task = definition(tmp_path, wire)
     conversation, _, task_id = admit(session, task, seed(tmp_path, ("read",)))

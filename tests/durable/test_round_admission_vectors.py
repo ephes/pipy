@@ -16,7 +16,7 @@ from pipy_harness.native.durable.storage import TaskQuery
 from pipy_harness.native.durable.tasks import define_task
 
 
-# Fixture definitions only. The product still stores generation v1 / tool v2.
+# Fixture definitions only; the product's round admission is tool_rounds.py.
 def task(kind, version, phase):
     return define_task(kind, version, lambda _: {"phase": phase}, {phase: abort}, abort)
 

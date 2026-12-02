@@ -20,12 +20,13 @@ from .codec import OwnedJson
 from .generation_tasks import (
     GENERATION_NAME,
     TOOL_NAME,
-    TOOL_VERSION,
     frame_version,
     generation_row,
     is_nested,
+    model_input,
     nested_tool_input,
     tool_input,
+    tool_row,
 )
 from .records import EntryRecord, safe_integer
 from .session_core import AsyncTx
@@ -140,21 +141,49 @@ def _round_calls(
     for id in round_value["tools"]:
         safe_integer(id)
     tools = []
+    waiting = False
     for call, slot in zip(calls, round_value["slots"], strict=True):
-        if type(slot) is not dict or slot.get("callId") != call.provider_correlation_id:
+        task = _slot_task(call, slot, snapshot)
+        if task is None:
+            waiting = True
+        elif waiting:
+            # A sequential round starts its calls in call order.
             refuse()
-        expected = (
-            {"callId", "taskId"}
-            if snapshot.authorizes(call.tool_name)
-            else {"callId", "entryId"}
-        )
-        if set(slot) != expected:
-            refuse()
-        safe_integer(slot["taskId"] if "taskId" in slot else slot["entryId"])
-        if "taskId" in slot:
-            tools.append(slot["taskId"])
+        elif task >= 0:
+            tools.append(task)
     if tools != round_value["tools"] or len(set(tools)) != len(tools):
         refuse()
+
+
+def _slot_task(
+    call: AgentToolCall, slot: Tree, snapshot: AgentProviderRequestSnapshot
+) -> int | None:
+    """A slot's task ID, ``-1`` for a result the generation wrote itself
+    (before DE25), ``None`` for a call not started yet."""
+    if type(slot) is not dict or slot.get("callId") != call.provider_correlation_id:
+        refuse()
+    offered = snapshot.authorizes(call.tool_name)
+    if set(slot) == {"callId", "entryId"} and not offered:
+        safe_integer(slot["entryId"])
+        return -1
+    # DE25: every call has a task, flagged when its request did not offer
+    # the tool; a sequential round starts them one at a time.
+    flagged = slot.get("unoffered") is True
+    if (
+        ("unoffered" in slot and not flagged)
+        or flagged is offered
+        or not set(slot) <= {"callId", "taskId", "unoffered"}
+    ):
+        refuse()
+    if "taskId" not in slot:
+        return None
+    return safe_integer(slot["taskId"])
+
+
+def started(slot: Tree) -> bool:
+    """A slot whose call has a task or a result; the rest of a sequential
+    round waits in call order (Pi ``pending``)."""
+    return "taskId" in slot or "entryId" in slot
 
 
 def owned_child(
@@ -166,13 +195,11 @@ def owned_child(
         child is None
         or child.get("owner") != parent["id"]
         or child["conversationId"] != parent["conversationId"]
-        or (child["kind"], child["version"]) != (TOOL_NAME, TOOL_VERSION)
+        or not tool_row(child)
         or child["input"]
-        != {
-            "kind": "model",
-            "assistant": assistant_id,
-            "callId": call.provider_correlation_id,
-        }
+        != model_input(
+            assistant_id, call.provider_correlation_id, slot.get("unoffered") is True
+        )
     ):
         refuse()
     assert child is not None
@@ -278,6 +305,19 @@ async def result(
     return id, result_value(found, parent, assistant_id, call, slot)
 
 
+async def round_results(tx: AsyncTx, parent: Tree, rows: list[Tree]) -> Any:
+    """The round of the generation ``parent`` and the results of its started
+    calls in call order; a sequential round's later calls have none yet."""
+    value, assistant, snapshot = await round_context(tx, parent)
+    rows = overlay(rows, tx)
+    outputs = []
+    for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
+        if not started(slot):
+            break
+        outputs.append(await result(tx, parent, value["assistant"], call, slot, rows))
+    return value, assistant, snapshot, tuple(outputs)
+
+
 def result_value(
     found: EntryRecord,
     parent: Tree,
@@ -303,11 +343,11 @@ def result_value(
         full, actual, recorded_call, key = entry_tool_output(tree["data"])
         if (
             recorded_call
-            != {
-                "kind": "model",
-                "assistant": assistant_id,
-                "callId": call.provider_correlation_id,
-            }
+            != model_input(
+                assistant_id,
+                call.provider_correlation_id,
+                slot.get("unoffered") is True,
+            )
             or type(key) is not str
             or not key
         ):
@@ -340,11 +380,14 @@ async def _ordered_call(
 ) -> AgentToolCall | None:
     for call, slot in zip(assistant.tool_calls, round_value["slots"], strict=True):
         if slot.get("taskId") == current["id"]:
-            if current["input"] != {
-                "kind": "model",
-                "assistant": round_value["assistant"],
-                "callId": call.provider_correlation_id,
-            } or not snapshot.authorizes(call.tool_name):
+            flagged = slot.get("unoffered") is True
+            if (
+                current["input"]
+                != model_input(
+                    round_value["assistant"], call.provider_correlation_id, flagged
+                )
+                or snapshot.authorizes(call.tool_name) is flagged
+            ):
                 return None
             return call
         _, previous = await result(
@@ -370,7 +413,7 @@ def nested_child(row: Tree, owner: int) -> bool:
         is_nested(row)
         and row.get("owner") == owner
         and row["input"].get("parent") == owner
-        and (row["kind"], row["version"]) == (TOOL_NAME, TOOL_VERSION)
+        and tool_row(row)
     )
 
 
@@ -416,7 +459,7 @@ def nested_call(
 ) -> NestedCall | None:
     """A runnable nested call: owned by the live tool task that made it, in
     its conversation, with no owned work but its own nested calls."""
-    if (current["kind"], current["version"]) != (TOOL_NAME, TOOL_VERSION):
+    if not tool_row(current):
         return None
     try:
         value = nested_tool_input(current["input"])
@@ -449,7 +492,7 @@ def model_parent(current: Tree, parent: Tree | None) -> bool:
     """Indexed preconditions shared by host wake and the full round check."""
     return (
         parent is not None
-        and (current["kind"], current["version"]) == (TOOL_NAME, TOOL_VERSION)
+        and tool_row(current)
         and current.get("owner") == parent["id"]
         and parent["conversationId"] == current["conversationId"]
         and generation_row(parent)
@@ -468,10 +511,7 @@ async def model_call(
     conversations: list[Tree],
     entries: dict[int, EntryRecord] | None = None,
 ) -> ModelCall | None:
-    if (current["kind"], current["version"]) != (
-        TOOL_NAME,
-        TOOL_VERSION,
-    ) or "owner" not in current:
+    if not tool_row(current) or "owner" not in current:
         return None
     try:
         tool_input(current["input"])
@@ -527,6 +567,8 @@ async def reconcile(
             if not _parent_leaf_round(parent, value, rows, conversations):
                 continue
             for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
+                if not started(slot):
+                    break
                 await result(tx, parent, value["assistant"], call, slot, rows, entries)
         except (ValueError, TypeError, KeyError, IndexError):
             continue

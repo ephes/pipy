@@ -25,7 +25,12 @@ GENERATION_VERSION = 2
 # Generation versions whose stored records and frames native reads.
 GENERATION_VERSIONS = (1, 2)
 TOOL_NAME = "pi.tool"
-TOOL_VERSION = 2
+# Version 3 adds the ``unoffered`` flag of a model-issued call to a tool its
+# request did not offer (DE25, Pi 1.5 U46). A stored version 2 record
+# migrates unchanged: version 2 inputs never carry the flag.
+TOOL_VERSION = 3
+# Tool versions whose stored records native reads.
+TOOL_VERSIONS = (2, 3)
 # Built-in kinds whose phases end the task themselves once it was cut off the
 # restart limit times in a row (Pi durable 1.5 LIMITS_RESTARTS); native durable
 # compaction does not exist yet.
@@ -74,12 +79,50 @@ def migrate_generation(input: object, checkpoint: object, version: object) -> An
     return {"input": input, "checkpoint": checkpoint}
 
 
-def generation_migrates(row: dict[str, Any], definition: Task[Any, Any, Any]) -> bool:
-    """Whether ``definition`` migrates the stored generation ``row`` (1 to 2).
+def tool_row(row: dict[str, Any]) -> bool:
+    """Whether ``row`` is a ``pi.tool`` record of a version native reads; only
+    a version 3 record may carry the ``unoffered`` flag."""
+    version = row["version"]
+    return bool(
+        row["kind"] == TOOL_NAME
+        and type(version) is int
+        and version in TOOL_VERSIONS
+        and (
+            version == TOOL_VERSION
+            or type(row.get("input")) is not dict
+            or "unoffered" not in row["input"]
+        )
+    )
 
-    Built-in kinds never take a host's migration: only the native
-    generation's own handler moves a version 1 record to version 2.
+
+def migrate_tool(input: object, checkpoint: object, version: object) -> Any:
+    """Pi 1.5 ``ToolTask.migrate`` from version 2: input and checkpoint carry
+    over (version 2 inputs have no ``unoffered`` flag)."""
+    if version != 2:
+        raise ValueError("pi.tool migrates only from version 2")
+    return {"input": input, "checkpoint": checkpoint}
+
+
+def _tool_migrates(row: dict[str, Any], definition: Task[Any, Any, Any]) -> bool:
+    return bool(
+        row["kind"] == TOOL_NAME
+        and type(row["version"]) is int
+        and row["version"] == 2
+        and tool_row(row)
+        and definition.version == TOOL_VERSION
+        and definition.migrate is migrate_tool
+    )
+
+
+def generation_migrates(row: dict[str, Any], definition: Task[Any, Any, Any]) -> bool:
+    """Whether ``definition`` migrates the stored built-in ``row``: a
+    generation from version 1 to 2, or a tool task from version 2 to 3.
+
+    Built-in kinds never take a host's migration: only native's own
+    handlers move a stored record to the current version.
     """
+    if row["kind"] == TOOL_NAME:
+        return _tool_migrates(row, definition)
     checkpoint = row["state"].get("checkpoint")
     # A version 1 record holds only version 1 frames; one that claims a newer
     # frame is not migrated, so it never runs as version 2.
@@ -108,11 +151,14 @@ def migrated_generation(
 
 
 def tool_input(value: object) -> dict[str, object]:
-    result = shape(value, {"kind", "assistant", "callId"})
+    """A model-issued call; ``unoffered`` (only ``True``) marks a call to a
+    tool its request did not offer, which settles ``tool_unavailable``."""
+    result = shape(value, {"kind", "assistant", "callId"}, {"unoffered"})
     if (
         result["kind"] != "model"
         or type(result["callId"]) is not str
         or not result["callId"]
+        or result.get("unoffered", True) is not True
     ):
         raise ValueError("Durable model tool admission is incompatible")
     safe_integer(result["assistant"])
@@ -153,6 +199,23 @@ def any_tool_input(value: object) -> dict[str, Any]:
     if type(value) is dict and value.get("kind") == "nested":
         return nested_tool_input(value)
     return tool_input(value)
+
+
+def unoffered(value: object) -> bool:
+    """A model-issued call input flagged ``unoffered`` (Pi ``isUnoffered``)."""
+    return type(value) is dict and value.get("unoffered") is True
+
+
+def model_input(assistant: int, call_id: str, flagged: bool) -> dict[str, object]:
+    """The input of a model-issued call's tool task (Pi ``createToolTask``)."""
+    value: dict[str, object] = {
+        "kind": "model",
+        "assistant": assistant,
+        "callId": call_id,
+    }
+    if flagged:
+        value["unoffered"] = True
+    return value
 
 
 def is_nested(row: dict[str, Any]) -> bool:

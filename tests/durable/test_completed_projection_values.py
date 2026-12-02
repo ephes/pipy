@@ -103,8 +103,10 @@ def test_actual_rich_receipt_snapshot_retains_owned_exact_values(
         (("rich", "later"), ("rich",)),
         (("rich",), ("rich",)),
         (("later", "rich"), ("later", "rich")),
-        (("rich", "unavailable", "later"), ("rich", "unavailable")),
-        (("rich", "unavailable"), ("rich", "unavailable")),
+        # An unoffered call has its own task (DE25a); like any later call it
+        # is held behind the terminating result until DE25b settles rounds.
+        (("rich", "unavailable", "later"), ("rich",)),
+        (("rich", "unavailable"), ("rich",)),
     ],
 )
 def test_terminate_hold_is_completed_prefix_not_closed_round_or_terminal_parent(
@@ -133,7 +135,7 @@ def test_terminate_hold_is_completed_prefix_not_closed_round_or_terminal_parent(
     )
     scheduler = run_idle(session, [generation, tool])
     owner = next(row.to_tree() for row in scheduler.inspect() if row.id == parent)
-    if "later" in names and names.index("later") > names.index("rich"):
+    if names.index("rich") < len(names) - 1:
         assert owner["state"]["status"] == "waiting"
     else:
         assert owner["state"]["status"] == "pending"

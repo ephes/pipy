@@ -19,11 +19,7 @@ from .adjudication_policy import Decision, capture, decide
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family, resolve
-from .generation_tasks import (
-    TOOL_NAME,
-    TOOL_VERSION,
-    generation_row,
-)
+from .generation_tasks import generation_row, tool_row
 from .inspection_read import entries, peek_document, tasks
 from .product_binding import header, owns_round
 from .product_values import DurableAdjudication
@@ -139,13 +135,16 @@ def _source(
     if (
         source["id"] != task_id
         or source["conversationId"] != actual["conversation"]
-        or (source["kind"], source["version"]) != (TOOL_NAME, TOOL_VERSION)
+        or not tool_row(source)
         or source["state"]["status"] != "pending"
         or checkpoint(source["state"]["checkpoint"])["phase"] != "blocked"
         or any(
             OwnedJson(row.get(k)) != OwnedJson(source.get(k))
-            for k in ("id", "conversationId", "kind", "version", "owner", "input")
+            for k in ("id", "conversationId", "kind", "owner", "input")
         )
+        # A version 2 source the scheduler later migrated (identity) to 3.
+        or row["version"] != source["version"]
+        and (source["version"], row["version"]) != (2, 3)
     ):
         raise ResolutionError("incompatible")
     parent = storage.task(TaskId(source["owner"]))

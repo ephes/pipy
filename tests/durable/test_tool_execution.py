@@ -138,7 +138,7 @@ def test_actual_parent_owned_children_parent_order_and_new_request(
         assert final["state"]["outcome"]["status"] == "completed", final
         assert (
             len(admissions) == 1
-            and len(admissions[0][1]) == 2
+            and len(admissions[0][1]) == 3
             and admissions[0][2] == 0
         )
         assert [name for name, _, _ in calls] == ["two", "one"]
@@ -172,9 +172,10 @@ def test_actual_parent_owned_children_parent_order_and_new_request(
             for entry in sorted(entries, key=lambda item: item.id)
             if entry.to_tree()["kind"] == "pi.tool-result"
         ]
-        assert (
-            decode_canonical(results[0]["model"][0]).provider_correlation_id == "call:1"
-        )  # physical order differs
+        # Every call, the unoffered one too, settles in its task (DE25a).
+        assert [
+            decode_canonical(r["model"][0]).provider_correlation_id for r in results
+        ] == ["call:0", "call:1", "call:2"]
         assert all(
             row["owner"] == parent and row["state"]["status"] == "terminal"
             for row in rows

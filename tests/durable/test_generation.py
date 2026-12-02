@@ -103,16 +103,24 @@ def test_saved_request_atomic_all_child_admission_and_usage(tmp_path, rig, calls
     assert saved_request.request.session_id == provider_id
     assert saved_request.request.cache_retention is None
     children = [r for r in rows if r["kind"] == "pi.tool"]
-    assert len(children) == (2 if calls else 0)
+    # DE25a: the unoffered call gets its own flagged task (Pi 1.5 U46).
+    assert len(children) == (3 if calls else 0)
     if calls:
         assert [r["input"] for r in children] == [
             {"kind": "model", "assistant": assistant_entry.id, "callId": f"call:{i}"}
             for i in range(2)
+        ] + [
+            {
+                "kind": "model",
+                "assistant": assistant_entry.id,
+                "callId": "call:2",
+                "unoffered": True,
+            }
         ]
         assert all(
             r["owner"] == task_id
             and r["conversationId"] == conversation
-            and r["version"] == 2
+            and r["version"] == 3
             for r in children
         )
         assert parent["state"]["on"] == [r["id"] for r in children]
@@ -123,7 +131,7 @@ def test_saved_request_atomic_all_child_admission_and_usage(tmp_path, rig, calls
         ] * 3
     if path is not None:
         assert independent == [
-            (3 if calls else 2, 2 if calls else 0, "waiting" if calls else "terminal")
+            (2, 3 if calls else 0, "waiting" if calls else "terminal")
         ]
     scheduler.resume()
     assert len(wire.calls) == 1
@@ -220,7 +228,11 @@ def test_provider_identity_is_per_conversation_and_reused_by_later_generation(
     assert ledger["models"]["openai/gpt-test"]["input"] == 32
 
 
-def test_all_unavailable_round_is_an_empty_durable_wait_without_dispatch(tmp_path, rig):
+def test_an_all_unoffered_round_waits_on_its_flagged_task_without_dispatch(
+    tmp_path, rig
+):
+    """DE25a: an unoffered call has its own task (Pi 1.5 U46); without a
+    tool definition nothing settles it, and no further request goes out."""
     from dataclasses import replace
 
     from pipy_harness.native.agent.request import snapshot_provider_request
@@ -238,10 +250,12 @@ def test_all_unavailable_round_is_an_empty_durable_wait_without_dispatch(tmp_pat
     scheduler.resume()
     assert done.wait(10)
     parent = next(row.to_tree() for row in scheduler.inspect() if row.id == task_id)
-    assert parent["state"]["status"] == "waiting" and parent["state"]["on"] == []
-    assert len(scheduler.inspect()) == 1
+    (child,) = [r.to_tree() for r in scheduler.inspect() if r.id != task_id]
+    assert child["input"]["unoffered"] is True
+    assert parent["state"]["status"] == "waiting"
+    assert parent["state"]["on"] == [child["id"]]
     source = [entry.to_tree() for entry in entries(session, conversation)]
-    assert [entry["kind"] for entry in source].count("pi.tool-result") == 1
+    assert [entry["kind"] for entry in source].count("pi.tool-result") == 0
     answer = next(entry for entry in source if entry["kind"] == "pi.assistant")
     assert decode_canonical(answer["data"]["request"]).request.cache_retention == "long"
     scheduler.resume()

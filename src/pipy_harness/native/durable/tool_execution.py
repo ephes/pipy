@@ -33,6 +33,8 @@ from .generation_tasks import (
     _initial,
     abort_tool,
     is_nested,
+    migrate_tool,
+    unoffered,
 )
 from .generation_transport import owned_call
 from .hooks import HookRunner, UnadaptedHook, phase_hooks, scheduler_source
@@ -214,8 +216,7 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
         OwnedJson(descriptor),
         source.exposure not in ("hidden", "codemode")
         and source.reaches_tools is None
-        and source.prepare_loadout is None
-        and source.execution_mode != "sequential",
+        and source.prepare_loadout is None,
     )
 
 
@@ -398,6 +399,11 @@ class _Tool:
                 record, runtime, previous, model.call, hooks, ending == "salvage"
             )
             return
+        if not nested and unoffered(record["input"]):
+            # Pi 1.5 U46: a call its request did not offer never resolves
+            # its name and settles ``tool_unavailable`` through afterTool.
+            await self._unavailable(runtime, previous, record, hooks, model.call)
+            return
         registration = self.registrations.get(model.call.tool_name)
         if nested:
             if registration is None or not registration.supported:
@@ -411,9 +417,6 @@ class _Tool:
             await self.block(runtime, previous, None, "incompatible", record["input"])
             return
         if not nested and not self._offered(model, registration):
-            await self.block(runtime, previous, None, "incompatible", record["input"])
-            return
-        if cast(Tree, registration.descriptor.thaw())["execution_mode"] == "sequential":
             await self.block(runtime, previous, None, "incompatible", record["input"])
             return
         await self._prepared(
@@ -444,8 +447,9 @@ class _Tool:
         hooks: HookRunner,
         call: Any,
     ) -> None:
-        """A nested call to a tool that cannot be called settles
-        ``tool_unavailable`` without running (Pi ``resolveTool``)."""
+        """A nested call to a tool that cannot be called, or a model-issued
+        call flagged ``unoffered``, settles ``tool_unavailable`` without
+        running (Pi ``resolveTool``, ``isUnoffered``)."""
         key = await runtime.memo("pi.tool.call-key", "pipy-tool-" + uuid4().hex)
         if type(key) is not str:
             refuse()
@@ -1258,6 +1262,7 @@ def _tool_definition(driver: _Tool) -> Task[Any, Any, Any]:
         },
         abort_tool,
         support=driver.support(),
+        migrate=migrate_tool,
     )
 
 

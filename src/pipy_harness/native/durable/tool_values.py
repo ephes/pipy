@@ -274,18 +274,14 @@ def entry_tool_output(value: object) -> tuple[Tree, ToolExecutionOutcome, Tree, 
 
 
 def blocked_record(record: Tree) -> bool:
-    from .generation_tasks import (
-        GENERATION_NAME,
-        TOOL_NAME,
-        TOOL_VERSION,
-    )
+    from .generation_tasks import GENERATION_NAME, tool_row
 
     if record["state"]["status"] not in ("pending", "running"):
         return False
     raw = record["state"]["checkpoint"]
     if type(raw) is not dict or raw.get("phase") != "blocked":
         return False
-    if (record["kind"], record["version"]) == (TOOL_NAME, TOOL_VERSION):
+    if tool_row(record):
         try:
             value = checkpoint(raw)
             call = value["call"] if value["intent"] is None else value["intent"]["call"]

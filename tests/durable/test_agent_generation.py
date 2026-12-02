@@ -181,7 +181,12 @@ def test_a_call_to_a_tool_the_request_did_not_offer_is_unavailable(session, tmp_
         for row in entries(session, conversation)
         if row["kind"] == "pi.tool-result"
     )
-    assert result.is_error and result.details == {"code": "tool_unavailable"}
+    # DE25a: its own flagged task settles it (Pi 1.5 U46).
+    assert result.is_error and result.content.value == "Tool bash is not available"
+    (task,) = [
+        r.to_tree() for r in rig.scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
+    ]
+    assert task["input"]["unoffered"] is True
     assert wire_tools(rig.wire, 0) == wire_tools(rig.wire, 1) == ["read"]
 
 
@@ -428,8 +433,9 @@ def test_settings_are_read_once_per_agent_phase(session, tmp_path):
     assert record["state"]["outcome"]["status"] == "completed", record
     # Two rounds: prepare and request each resolve the agent once, the
     # tool task's call phase once for its hooks (DE22), and the final
-    # answer's settle once to ask whether afterRun is selected (DE22d2).
-    assert len(reads) == 6, len(reads)
+    # answer's settle once to ask whether afterRun is selected (DE22d2);
+    # the tool-calling answer's settle once for its round mode (DE25a).
+    assert len(reads) == 7, len(reads)
 
 
 # ── review round 2 ──────────────────────────────────────────────────────

@@ -8,6 +8,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable tool rounds (DE25a): every call of a model's tool round gets a
+  `pi.tool` task in call order. A call to a tool the request did not offer
+  settles `Tool <name> is not available` in its own task, through
+  `afterTool`, as Pi 1.5.0 does; before, the generation wrote that result
+  itself and no hook saw it. A round is sequential when the host setting
+  `tool_execution` is `"sequential"` or an offered call's agent tool
+  declares `execution_mode="sequential"`: its calls start one at a time,
+  and an abort writes `aborted` (or `tool_unavailable`) results for calls
+  that never started. Tools declaring sequential mode are no longer held
+  `incompatible`. `pi.tool` is now version 3; stored version 2 tasks
+  migrate unchanged, and an older pipy refuses a store after that
+  migration.
+
 - `pipy durable rpc` (DE43b, opt-in): serves the ordinary `--mode rpc`
   framing over one durable SQLite store. `prompt` admits with a string
   request `id` as its request ID and answers once the admission committed; agent

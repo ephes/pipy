@@ -699,20 +699,13 @@ class TaskTx:
         return await nested_tool_call(self._tx, self._task_id)
 
     async def tool_round(self) -> Any:
-        from .tool_graph import overlay, result, round_context
+        from .tool_graph import round_results
 
         found = await self._tx.task(self._task_id)
         if found is None:
             raise UnsupportedTaskExecution("Tool round no longer exists")
-        parent = found.to_tree()
-        value, assistant, snapshot = await round_context(self._tx, parent)
-        rows = overlay(await _tasks(self._tx), self._tx)
-        outputs = []
-        for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
-            outputs.append(
-                await result(self._tx, parent, value["assistant"], call, slot, rows)
-            )
-        return value, assistant, snapshot, tuple(outputs)
+        rows = await _tasks(self._tx)
+        return await round_results(self._tx, found.to_tree(), rows)
 
     def create_task(self, task: Task[Any, Any, Any], input: object) -> Any:
         """Own before suspension; callers cannot select another owner or scope."""

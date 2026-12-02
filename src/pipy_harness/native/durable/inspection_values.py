@@ -199,12 +199,19 @@ class InspectionPage:
 
 def _migrates(definition: Task[Any, Any, Any]) -> bool:
     """Whether the definition migrates older records: a built-in
-    ``pi.generation`` only through native's own handler, which is what the
-    scheduler admits (DE22d1)."""
-    from .generation_tasks import GENERATION_NAME, migrate_generation
+    ``pi.generation`` or ``pi.tool`` only through native's own handler,
+    which is what the scheduler admits (DE22d1, DE25)."""
+    from .generation_tasks import (
+        GENERATION_NAME,
+        TOOL_NAME,
+        migrate_generation,
+        migrate_tool,
+    )
 
     if identity(definition.name) == identity(GENERATION_NAME):
         return definition.migrate is migrate_generation
+    if identity(definition.name) == identity(TOOL_NAME):
+        return definition.migrate is migrate_tool
     return definition.migrate is not None
 
 

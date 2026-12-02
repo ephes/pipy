@@ -22,7 +22,13 @@ from .generation_tasks import (
 )
 from .records import DocumentId, EntryRecord
 from .storage import ConversationQuery, EntryQuery, Storage, TaskQuery
-from .tool_graph import _round_calls, child_result_id, owned_child, result_value
+from .tool_graph import (
+    _round_calls,
+    child_result_id,
+    owned_child,
+    result_value,
+    started,
+)
 from .tool_values import refuse
 
 Tree = dict[str, Any]
@@ -190,6 +196,8 @@ def terminate_index(
     for index, (call, slot) in enumerate(
         zip(assistant.tool_calls, value["slots"], strict=True)
     ):
+        if not started(slot):
+            break
         if "taskId" in slot:
             result_id = child_result_id(
                 parent, value["assistant"], call, slot, rows, by_id

@@ -738,9 +738,8 @@ def test_malformed_persisted_foreign_conversation_is_not_executable(
         reopened.close(timeout=10)
 
 
-@pytest.mark.parametrize(
-    "profile", ["hidden", "prepare_loadout", "reaches_tools", "sequential"]
-)
+# A sequential registration runs since DE25a (test_tool_rounds.py).
+@pytest.mark.parametrize("profile", ["hidden", "prepare_loadout", "reaches_tools"])
 def test_unsupported_current_registration_blocks_before_prepare_and_effect(
     tmp_path, monkeypatch, profile
 ):
@@ -751,13 +750,7 @@ def test_unsupported_current_registration_blocks_before_prepare_and_effect(
     def forbidden(*args):
         raise AssertionError("unsupported callback ran")
 
-    field = (
-        {"exposure": "hidden"}
-        if profile == "hidden"
-        else {"execution_mode": "sequential"}
-        if profile == "sequential"
-        else {profile: forbidden}
-    )
+    field = {"exposure": "hidden"} if profile == "hidden" else {profile: forbidden}
     port.definition = replace(port.definition, **field)
     tool = define_tool_task(
         {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},

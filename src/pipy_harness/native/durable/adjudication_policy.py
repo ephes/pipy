@@ -13,7 +13,7 @@ from typing import Any, cast
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 
 from .codec import OwnedJson
-from .generation_tasks import TOOL_NAME, TOOL_VERSION
+from .generation_tasks import tool_row
 from .inspection_read import peek_document, round_facts, tasks, terminate_index
 from .product_binding import owns_round
 from .recovery_catalog import RecoveryCatalog
@@ -39,7 +39,7 @@ class Decision:
 
 def _graph(storage: Storage, facts: Tree) -> tuple[Any, Any]:
     row = facts["task"]
-    if (row["kind"], row["version"]) != (TOOL_NAME, TOOL_VERSION):
+    if not tool_row(row):
         raise ResolutionError("not_supported")
     if row["state"]["status"] != "pending":
         raise ResolutionError("not_supported")

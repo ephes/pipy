@@ -119,7 +119,6 @@ from .generation_run_end import RUN_END_PHASES, asks_after_run, hold_run
 from .generation_tasks import (
     GENERATION_NAME,
     GENERATION_VERSION,
-    TOOL_TASK,
     frame_version,
     migrate_generation,
 )
@@ -150,6 +149,13 @@ from .scheduler import InvocationEnded, TaskContext, TaskRuntime, TaskSignal, Ta
 from .session import SessionClosedError
 from .session_core import DEFERRED
 from .tasks import Task, define_task
+from .tool_rounds import (
+    RoundMode,
+    admit_round,
+    round_mode,
+    start_next,
+    unstarted_result,
+)
 
 Tree = dict[str, Any]
 PROVIDER_DOC: Doc[Tree] = define_doc(
@@ -1637,6 +1643,7 @@ class _Generation:
         outcome = cast(ProviderTurnOutcome, frame.payload)
         # DE22d2: an answer whose agent selects afterRun moves to finish.
         after_run = await asks_after_run(self, runtime, outcome)
+        mode = await _round_mode(self, runtime, outcome)
 
         async def settlement(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
@@ -1695,7 +1702,10 @@ class _Generation:
             if held is not None:
                 return held.finish(entry.id)
             if succeeded and assistant.tool_calls:
-                return await _tool_round(tx, entry.id, assistant, snapshot, frame)
+                sequential = mode.sequential_round(assistant, snapshot)
+                return await admit_round(
+                    tx, entry.id, assistant, snapshot, frame, sequential
+                )
             terminal: Tree = {"status": "completed", "result": {"entryId": entry.id}}
             if not succeeded:
                 terminal["status"] = "failed"
@@ -1722,6 +1732,10 @@ class _Generation:
                 blocked = frame.to_tree()
                 blocked["phase"] = "blocked"
                 return {"status": "pending", "checkpoint": blocked}
+            # DE25: a sequential round starts its next call first.
+            started = await start_next(tx, frame)
+            if started is not None:
+                return started
             boundary = None
             if self._consumes_inbox() and await self._run_of(tx, current):
                 from .inbox import prepare_boundary, queue_modes
@@ -1785,6 +1799,18 @@ async def _end_model_error(
 
     text = assistant.error_message or INCOMPLETE_RESPONSE
     await end_failed_run(tx._tx, ending, "model_error", detail=text)
+
+
+async def _round_mode(
+    driver: _Generation, runtime: TaskRuntime, outcome: ProviderTurnOutcome
+) -> Any:
+    """What makes a tool-calling answer's round sequential (DE25)."""
+    result = outcome.result
+    if result is None or result.status is not HarnessStatus.SUCCEEDED:
+        return RoundMode()
+    if not result.tool_calls:
+        return RoundMode()
+    return await round_mode(driver._source(runtime), runtime)
 
 
 async def _retry_attempt(tx: TaskTx, current: Tree) -> Any:
@@ -1879,50 +1905,6 @@ async def _end_cut_off(
     await runtime.commit(ended)
 
 
-async def _tool_round(
-    tx: TaskTx,
-    assistant_id: int,
-    assistant: AgentAssistantMessage,
-    snapshot: AgentProviderRequestSnapshot,
-    frame: CanonicalCheckpoint,
-) -> Tree:
-    children: list[int] = []
-    slots: list[Tree] = []
-    for call in assistant.tool_calls:
-        if snapshot.authorizes(call.tool_name):
-            child = await tx.create_task(
-                TOOL_TASK,
-                {
-                    "kind": "model",
-                    "assistant": assistant_id,
-                    "callId": call.provider_correlation_id,
-                },
-            )
-            children.append(child)
-            slots.append({"callId": call.provider_correlation_id, "taskId": child})
-        else:
-            unavailable = AgentToolResultMessage(
-                AGENT_TOOL_REQUEST_ID_PREFIX + uuid4().hex,
-                call.tool_name,
-                ProductContent("Tool is not available"),
-                call.provider_correlation_id,
-                True,
-                details={"code": "tool_unavailable"},
-            )
-            result = await tx.append_entry(message_entry(unavailable))
-            slots.append({"callId": call.provider_correlation_id, "entryId": result.id})
-    round_state = await tx.doc(ROUND_DOC)
-    round_state.update({"assistant": assistant_id, "tools": children, "slots": slots})
-    waiting = frame.to_tree()
-    waiting["phase"] = "tools"
-    return {
-        "status": "waiting",
-        "checkpoint": waiting,
-        "on": children,
-        "policy": "allSettled",
-    }
-
-
 def _safe(
     handler: Callable[[Tree, TaskRuntime, TaskContext], Awaitable[None]],
 ) -> Callable[[Tree, TaskRuntime, TaskContext], Awaitable[None]]:
@@ -1941,7 +1923,7 @@ def _safe(
 async def _close_aborted_round(tx: TaskTx, parent: Tree) -> None:
     """Close each stored model call before the generation retires its round doc."""
     from .scheduler import _tasks
-    from .tool_graph import owned_child, result, result_value, round_context
+    from .tool_graph import owned_child, result, result_value, round_context, started
     from .tool_history import ORDER_DOC
     from .tool_output_values import INTERRUPTED_TEXT
 
@@ -1949,6 +1931,10 @@ async def _close_aborted_round(tx: TaskTx, parent: Tree) -> None:
     rows = await _tasks(tx._tx)
     outputs: list[int | AgentToolResultMessage] = []
     for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
+        if not started(slot):
+            # Never started: the abort keeps it from running (DE25).
+            outputs.append(unstarted_result(call, slot))
+            continue
         if "taskId" in slot:
             child = owned_child(parent, value["assistant"], call, slot, rows)
             state = child["state"]
@@ -1961,6 +1947,9 @@ async def _close_aborted_round(tx: TaskTx, parent: Tree) -> None:
                     _fail()
                 result_value(found, parent, value["assistant"], call, slot)
                 outputs.append(found.id)
+                continue
+            if "result" not in ending and slot.get("unoffered") is True:
+                outputs.append(unstarted_result(call, slot))
                 continue
             if "result" not in ending:
                 uncertain = ending.get("reason") == "interrupted"

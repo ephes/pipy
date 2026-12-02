@@ -41,6 +41,7 @@ from .tool_graph import (
     _round_calls,
     child_result_id,
     result_value,
+    started,
 )
 from .tool_history import ORDER_DOC, ordered_entries
 
@@ -199,6 +200,9 @@ def _prefix(
     linked: set[int] = set()
     held = False
     for call, slot in zip(assistant.tool_calls, slots, strict=True):
+        if not started(slot):
+            # A sequential round's later calls have not started (DE25).
+            break
         if "taskId" in slot:
             id = child_result_id(parent, assistant_id, call, slot, rows, by_id)
             if id is None:
@@ -294,8 +298,12 @@ def _closed_links(
         for call, id in zip(assistant.tool_calls, ids, strict=True):
             child_tree = cast(Tree, by_id[id].to_tree())
             slot: Tree = {"callId": call.provider_correlation_id}
-            if seed.authorizes(call.tool_name):
+            offered = seed.authorizes(call.tool_name)
+            if offered or child_tree.get("byTaskId") != parent["id"]:
+                # DE25: an unoffered call's result is its flagged task's.
                 slot["taskId"] = child_tree.get("byTaskId")
+                if not offered:
+                    slot["unoffered"] = True
                 if child_result_id(parent, assistant_id, call, slot, rows, by_id) != id:
                     refuse()
             else:

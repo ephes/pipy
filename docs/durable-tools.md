@@ -10,7 +10,10 @@ DE15/28; public product activation stays DE11/12.
 
 ## Original DE08 pre-code contract
 
-The following records the original DE08 boundary. The [C1 recovered-execute
+The following records the original DE08 boundary. [DE25a tool
+rounds](#tool-rounds-de25a) supersede its round admission: every call now
+has a `pi.tool` version 3 task, an unoffered one included, and a sequential
+round starts one call at a time. The [C1 recovered-execute
 continuation](#interrupted-recovered-execute-continuation-de13c1) below supersedes
 its unsafe-execute hold policy for intact nonblocked intents only.
 
@@ -317,6 +320,64 @@ Not adapted: a Harness result (`blocked`, `invalid_arguments`,
 `interrupted`, `restart_limit`) that a hook turns into a nested success
 gets no output value (Pi `afterHarnessResult`), and native results carry no
 usage to record (DE25).
+
+## Tool rounds (DE25a)
+
+A tool-calling answer starts its round in the commit that appends it (Pi
+1.5 `startToolRound`). Every call gets a `pi.tool` task owned by the
+generation, in call order; the round document's slots name each call's
+task.
+
+- **Unoffered calls (U46).** A call to a tool the request did not offer is
+  flagged `unoffered` in its slot and in its task input. Its task never
+  resolves the tool's name: it settles `Tool <name> is not available`
+  (diagnostic `tool_unavailable`) in the `call` phase, through `afterTool`,
+  like any other Harness result. Before DE25 the generation wrote that
+  result itself without a task and without `afterTool`; rounds stored that
+  way still read.
+- **Sequential rounds.** A round is sequential when the host setting
+  `tool_execution` is `"sequential"` or an offered call names an agent tool
+  that declares `execution_mode="sequential"`; an unoffered call does not
+  count, as it never resolves its tool. A sequential round creates only its
+  first call's task. Each time the round's tasks have settled, the
+  generation's `tools` phase starts the next call, in call order, and
+  waits again; only when every call has started does it close the round.
+  Without an agent source a round is parallel.
+- **Parallel rounds** create every task at admission. Native still runs one
+  task at a time in call order (the scheduler has one slot), so
+  completions never come back out of order; the closed round's result
+  order is the call order either way.
+- **Abort.** A call that has not started has no task, so an abort cannot
+  launch it: the generation's abort closure writes `Tool <name> was
+  aborted` (`aborted`) for it, or `Tool <name> is not available`
+  (`tool_unavailable`) when it was unoffered. A started unoffered task that
+  ended without a result gets the same `tool_unavailable` text. Native has
+  no public abort of a generation waiting on its tools yet (DE22d2); the
+  acceptance case drives the closure on a real stored round.
+- **Crash.** A committed result is never run again: after a kill in a
+  sequential round's second call, the first call's effect stays single and
+  the second runs again only under its stored replay rule.
+- **Version 3.** `pi.tool` is version 3 (Pi 1.5). A stored version 2
+  record (a round admitted before DE25, or a task created by an older
+  native) migrates unchanged when the scheduler reserves it; every reader
+  of stored tool tasks, inspection included, accepts both versions, and
+  only a version 3 record may carry the flag. An interrupted-call
+  decision audited against a version 2 task stays valid after the
+  migration. A native from before DE25 refuses a store whose tasks were
+  migrated (`unavailable`, without writes): the version bump has no
+  downgrade path. An adjudication over a store whose header recorded a
+  sequential tool as unsupported now sees a changed catalog and refuses
+  `incompatible` (was `not_supported`), still without writes.
+
+A tool whose registration declares `execution_mode="sequential"` is no
+longer held `incompatible`; it runs (and recovers) like any other tool.
+
+Still open (DE25b and later): a terminate result still holds the rest of
+its round (Pi applies `terminate`, `addTools` and `handoff` in call order
+when the round closes), `maxTurns`/`turn_limit`, a handoff that continues
+the run, the product agent source for catalog runs, and concurrent
+execution of a parallel round's tasks.
+[Work orders](specs/2026-12-02-durable-de25-slices.md)
 
 ## Explicit operator new-attempt authorization (DE10)
 

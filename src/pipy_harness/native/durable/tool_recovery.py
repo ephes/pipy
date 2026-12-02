@@ -10,7 +10,7 @@ from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
 from .canonical_codec import _schema_lists, decode_canonical, encode_canonical
 from .codec import OwnedJson
-from .generation_tasks import TOOL_NAME, TOOL_VERSION
+from .generation_tasks import tool_row
 from .records import safe_integer
 from .tool_progress_values import initial_progress, progress
 from .tool_values import _model_declaration, checkpoint, match_result, receipt, refuse
@@ -50,7 +50,7 @@ def classify(
     """
     frame = checkpoint(row["state"]["checkpoint"])
     if (
-        (row["kind"], row["version"]) != (TOOL_NAME, TOOL_VERSION)
+        not tool_row(row)
         or row["state"]["status"] not in ("pending", "running")
         or frame["phase"] not in ("execute", "settle")
         or row["abortRequested"]
@@ -91,7 +91,6 @@ def classify(
         or final["workspace"] != str(snapshot.request.cwd)
         or current["family"] != "model_tool"
         or current["workspace"] != final["workspace"]
-        or final["definition"]["execution_mode"] == "sequential"
         or final["definition"]["schema_mode"] != offered.schema_mode
         or OwnedJson(final["definition"]["schema"])
         != OwnedJson(
@@ -191,7 +190,6 @@ def _nested(
         final["call"] != row["input"]
         or current["family"] != "model_tool"
         or current["workspace"] != final["workspace"]
-        or final["definition"]["execution_mode"] == "sequential"
     ):
         refuse()
     retained = (

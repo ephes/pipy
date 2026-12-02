@@ -135,25 +135,19 @@ At the restart limit the hooks run on the `restart_limit` result; once the
 task was cut off more often than that they do not run, since they may be
 what cuts it off (Pi `salvageable`).
 
-**Open parity gap.** Pi runs `afterTool` on every result a tool task writes,
-including `tool_unavailable` and the results of an abort. Native does not
-run it on those two, because it does not write them in a tool task:
-
-- Pi creates a tool task for a call its request did not offer (`pi.tool`
-  version 3, input `unoffered`), which settles `tool_unavailable` through
-  `afterTool`. Native writes that result in the generation's round
-  admission (`_tool_round`) and creates no task.
-- Pi's tool abort handler writes an `aborted`, `interrupted` or `abandoned`
-  result (`tool_unavailable` for an unoffered call) through `afterTool`,
-  unless the attempt is at the restart limit. An aborted native tool task
-  writes no new result. It appends a receipt already stored; otherwise its
-  aborted outcome records at most the reason `interrupted`.
-
-Closing the gap is not a small fix. It needs the `pi.tool` version 3 input
-and abort results in the tool task, which change the tool round ABI, round
-validation (`tool_graph.py`) and the pinned durable fixtures. It is left
-open for a later slice. Until then, an extension that must see every result
-cannot rely on `afterTool` for unoffered calls and aborts.
+**Open parity gap (abort results).** Pi runs `afterTool` on every result a
+tool task writes, including `tool_unavailable` and the results of an abort.
+Since DE25a native settles an unoffered call in its own `pi.tool` version 3
+task (input `unoffered`), through `afterTool`, as Pi does
+([tool rounds](durable-tools.md#tool-rounds-de25a)). Abort results are
+still open: Pi's tool abort handler writes an `aborted`, `interrupted` or
+`abandoned` result (`tool_unavailable` for an unoffered call) through
+`afterTool`, unless the attempt is at the restart limit. An aborted native
+tool task writes no new result. It appends a receipt already stored;
+otherwise its aborted outcome records at most the reason `interrupted`, and
+the generation's abort closure writes the round's missing results without
+hooks. Until that lands, an extension that must see every result cannot
+rely on `afterTool` for aborts.
 
 Pi carries the result's code in its diagnostics; native passes it as
 `call.code`.

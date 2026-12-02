@@ -236,7 +236,10 @@ def test_actual_old_preintent_no_saved_authority_refuses_without_writes(
             prior = counts(tmp_path)
             with pytest.raises(DurableProductError) as error:
                 await product.adjudicate_interrupted(task["id"], nonce="d" * 32)
-            assert error.value.code == "not_supported"
+            # The header recorded the sequential tool as unsupported; the
+            # current catalog supports it (DE25a), so admission refuses the
+            # changed catalog before any decision.
+            assert error.value.code == "incompatible"
             assert graph(tmp_path) == original and counts(tmp_path) == prior
             dump(
                 tmp_path / "C2-PREINTENT-REFUSAL.json",
@@ -375,16 +378,17 @@ def test_actual_c1_receipt_old_b_parser_intentless_first_winner_is_preserved(tmp
 
     child, original = saved_receipt()
     assert original["value"]["nativeToolOutput"]["ending"] == "interrupted"
-    actor(tmp_path, "B", "recover", "parser")
-    before = json.loads((tmp_path / "HISTORICAL-FRONTIER.json").read_text())
-    task = before["child"]
-    assert (
-        task["state"]["checkpoint"]["phase"] == "blocked"
-        and task["state"]["checkpoint"]["intent"] is None
-    )
+    # Current recovery migrated the tool task to pi.tool version 3 (DE25a);
+    # the older parser refuses the store as a downgrade, without writes.
+    assert child["version"] == 3
+    frozen = graph(tmp_path)
     key = original["value"]["key"]
     prior = counts(tmp_path)
     old = keyed_counts(tmp_path, key)
+    with pytest.raises(AssertionError) as refused:
+        actor(tmp_path, "B", "recover", "parser")
+    assert "Durable product unavailable: unavailable" in str(refused.value)
+    assert graph(tmp_path) == frozen and counts(tmp_path) == prior
 
     async def scenario():
         async with await open_durable_product_session(
@@ -402,39 +406,19 @@ def test_actual_c1_receipt_old_b_parser_intentless_first_winner_is_preserved(tmp
                 )
             )
             assert actual == original
-            decision = await product.adjudicate_interrupted(task["id"], nonce="b" * 32)
-            assert decision.decision == "receipt"
-            actual = await product._read(
-                lambda: peek_document(
-                    product._session._owner.storage,
-                    RECEIPT_DOC,
-                    child["conversationId"],
-                    child["id"],
-                )
-            )
-            assert actual == original and counts(tmp_path) == prior
             result = await product.resume()
             assert (
                 result.status == "terminal" and result.inspection.outcome == "completed"
             )
             assert keyed_counts(tmp_path, key) == old
-            assert counts(tmp_path) == {k: v + 1 for k, v in prior.items()}
             dump(
                 tmp_path / "C2-FIRST-WINNER.json",
                 {
-                    "origin": "current actual interrupted receipt→actual oldB parser hold",
-                    "decision": decision.to_tree(),
+                    "origin": "current actual interrupted receipt; oldB refuses v3",
                     "receipt_exactly_preserved": True,
                     "oldkey_counts_unchanged": True,
                     "result": result.status,
                 },
-            )
-        async with await open_durable_product_session(
-            tmp_path / "product.sqlite", workspace=tmp_path, tools={}
-        ) as product:
-            assert (
-                await product.adjudicate_interrupted(task["id"], nonce="b" * 32)
-                == decision
             )
 
     asyncio.run(asyncio.wait_for(scenario(), 30))

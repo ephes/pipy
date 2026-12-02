@@ -223,12 +223,13 @@ def test_actual_two_owned_tools_next_answer_and_reconnect(
         ] == ["call:0", "call:1", "call:2"]
         assert len(final.messages) == 6
         assert len(final.rounds) == 1
-        assert len(final.outcomes) == 3
+        # DE25a: the unoffered call settles in its own task.
+        assert len(final.outcomes) == 4
         assert all(o.outcome.thaw()["status"] == "completed" for o in final.outcomes)
         assert len(final.usage.thaw()["settlements"]) == 2
         assert final.usage.thaw()["models"]["openai/gpt-test"]["total_tokens"] == 60
         assert len(wire.calls) == 2 and len(calls) == 2
-        assert sum(m.tool_output is not None for m in final.messages) == 2
+        assert sum(m.tool_output is not None for m in final.messages) == 3
         assert sum(m.provider_outcome is not None for m in final.messages) == 2
 
         stored = await asyncio.to_thread(
@@ -343,7 +344,7 @@ def test_drain_self_reentry_cancel_and_stop_do_not_join_consumer(tmp_path):
 
 
 @pytest.mark.parametrize("backend", ["memory", "sqlite"])
-def test_actual_early_unavailable_entry_is_hidden_behind_held_owned_slot(
+def test_actual_unoffered_result_waits_behind_a_held_owned_slot(
     tmp_path, monkeypatch, backend
 ):
     isolate(tmp_path, monkeypatch)
@@ -400,14 +401,14 @@ def test_actual_early_unavailable_entry_is_hidden_behind_held_owned_slot(
         await asyncio.wait_for(assistant_visible.wait(), 5)
         held = await watch.drain()
         assert len(held.messages) == 2 and not held.rounds
-        # The unavailable result has physically committed, before the real
-        # first tool result, but cannot jump its unresolved saved slot.
+        # DE25a: the unoffered call settles in its own task, in call order,
+        # so no result commits before the held first call's.
         from pipy_harness.native.durable.storage import EntryQuery
 
         physical = await session.acommit(
             lambda tx: tx.scan_entries(EntryQuery({"conversationId": cid}), 100)
         )
-        assert sum(e.to_tree()["kind"] == "pi.tool-result" for e in physical.items) == 1
+        assert sum(e.to_tree()["kind"] == "pi.tool-result" for e in physical.items) == 0
         release.set()
         await asyncio.wait_for(terminal.wait(), 5)
         final = await watch.drain()

@@ -14,6 +14,7 @@ from .generation_tasks import (
     TOOL_NAME,
     TOOL_VERSION,
     generation_row,
+    tool_row,
 )
 from .inspection_read import round_facts, terminate_index
 from .inspection_values import InspectionSupport
@@ -58,7 +59,7 @@ def tool_retry(
     storage: Storage, facts: Tree, support: InspectionSupport
 ) -> tuple[Tree, Tree]:
     task = facts["task"]
-    if (task["kind"], task["version"]) != (TOOL_NAME, TOOL_VERSION):
+    if not tool_row(task):
         _refuse("not_supported")
     raw = task["state"].get("checkpoint")
     if (

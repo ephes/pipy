@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .generation_tasks import TOOL_NAME, TOOL_VERSION, tool_input
-from .records import EntryRecord
+from .generation_tasks import TOOL_NAME, TOOL_VERSION, model_input, tool_input
+from .records import EntryRecord, safe_integer
 
 Tree = dict[str, Any]
 
@@ -69,21 +69,25 @@ def tool_inputs(
         raise UnsupportedTaskExecution("Tool admission requires its canonical request")
     if not _within(snapshot, seed):
         raise UnsupportedTaskExecution("Tool admission exceeds the task's grant")
+    # DE25: every call in call order, flagged when its request did not offer
+    # the tool; a sequential round admits only its first call.
     expected = [
-        {
-            "kind": "model",
-            "assistant": entry["id"],
-            "callId": call.provider_correlation_id,
-        }
+        model_input(
+            safe_integer(entry["id"]),
+            call.provider_correlation_id,
+            not snapshot.authorizes(call.tool_name),
+        )
         for call in assistant.tool_calls
-        if snapshot.authorizes(call.tool_name)
     ]
-    if [child["input"] for child in children] != expected:
-        raise UnsupportedTaskExecution("Tool admission must include every offered call")
+    if [child["input"] for child in children] not in (expected, expected[:1]):
+        raise UnsupportedTaskExecution("Tool admission must include every call")
 
 
 def new_tool_children(
-    parent: Tree, staged: list[Tree], on: object, tasks: list[Tree]
+    parent: Tree,
+    staged: list[Tree],
+    on: object,
+    tasks: list[Tree],
 ) -> None:
     """Each staged child is a new owned pending tool task the wait names."""
     from .scheduler import UnsupportedTaskExecution
@@ -101,8 +105,52 @@ def new_tool_children(
         ):
             raise UnsupportedTaskExecution("Tool wait requires new owned tool tasks")
         tool_input(child["input"])
-    if type(on) is not list or on != [child["id"] for child in staged]:
+    if type(on) is not list or on != [c["id"] for c in staged]:
         raise UnsupportedTaskExecution("Tool wait must name every admitted child")
+
+
+def next_tool_child(
+    current: Tree, state: Tree, tasks: list[Tree], staged: list[Tree]
+) -> None:
+    """A sequential round's next call (DE25): one new task for a call of
+    the same answer that has none, the wait naming the round's tasks so far
+    (all terminal) and then the new one. The round document is checked
+    against the answer when the generation reads it."""
+    from .scheduler import UnsupportedTaskExecution
+
+    if len(staged) != 1 or current["state"]["status"] != "running":
+        raise UnsupportedTaskExecution("A sequential round starts one call at a time")
+    child = tool_input(staged[0]["input"])
+    # The generation keeps its earlier rounds' tasks; this round's are the
+    # ones that answer the same assistant entry.
+    earlier = sorted(
+        (
+            t
+            for t in tasks
+            if t.get("owner") == current["id"]
+            and t["kind"] == TOOL_NAME
+            and type(t["input"]) is dict
+            and t["input"].get("kind") == "model"
+            and t["input"].get("assistant") == child["assistant"]
+        ),
+        key=lambda t: t["id"],
+    )
+    if (
+        not earlier
+        or any(t["state"]["status"] != "terminal" for t in earlier)
+        or any(t["input"].get("callId") == child["callId"] for t in earlier)
+    ):
+        raise UnsupportedTaskExecution("A sequential round starts one call at a time")
+    on = state.get("on")
+    ids = {t["id"] for t in earlier}
+    if (
+        type(on) is not list
+        or not on
+        or len(set(on)) != len(on)
+        or not set(on[:-1]) <= ids
+    ):
+        raise UnsupportedTaskExecution("Tool wait must name every admitted child")
+    new_tool_children(current, staged, on[-1:], tasks)
 
 
 def tool_wait(
@@ -129,11 +177,13 @@ def tool_wait(
         or state.get("policy") != "allSettled"
     ):
         raise UnsupportedTaskExecution("Task ownership joins require DE15")
+    saved = current["state"]["checkpoint"]
+    phase = saved.get("phase") if type(saved) is dict else None
     previous = decode_checkpoint(
-        current["state"]["checkpoint"],
+        saved,
         name=GENERATION_NAME,
-        version=frame_version(current["state"]["checkpoint"], current["version"]),
-        phase="settle",
+        version=frame_version(saved, current["version"]),
+        phase="tools" if phase == "tools" else "settle",
         role="provider_outcome",
     ).to_tree()
     candidate = decode_checkpoint(
@@ -146,6 +196,9 @@ def tool_wait(
     previous["phase"] = "tools"
     if OwnedJson(previous) != OwnedJson(candidate):
         raise UnsupportedTaskExecution("Tool wait must retain its response receipt")
+    if phase == "tools":
+        next_tool_child(current, state, tasks, staged)
+        return True
     new_tool_children(current, staged, state.get("on"), tasks)
     tool_inputs(current, staged, entries)
     return True

@@ -16,6 +16,7 @@ from .generation_tasks import (
     TOOL_VERSION,
     frame_version,
     generation_row,
+    tool_row,
 )
 from .generation_transport import owned_call
 from .inspection_read import document_exists, round_facts, tasks, terminate_index
@@ -48,7 +49,7 @@ def _family(row: Tree) -> str:
 
 
 def _known_frame(row: Tree, phase: object) -> None:
-    if (row["kind"], row["version"]) == (TOOL_NAME, TOOL_VERSION):
+    if tool_row(row):
         checkpoint(row["state"]["checkpoint"])
     elif generation_row(row) and phase in RUN_END_PHASES:
         read_run_end(row["state"]["checkpoint"], row["version"])
@@ -86,11 +87,14 @@ def _compatibility(
         return "unsupported", "definition_missing"
     # A built-in kind migrates only through its own handler: generation
     # version 1 runs as version 2 unchanged (DE22d), so it reads as supported.
-    identity_migration = (
+    identity_migration = definition["migrate"] and (
         row["kind"] == GENERATION_NAME
         and generation_row(row)
         and definition["version"] == GENERATION_VERSION
-        and definition["migrate"]
+        # pi.tool version 2 runs as version 3 unchanged (DE25).
+        or row["kind"] == TOOL_NAME
+        and tool_row(row)
+        and definition["version"] == TOOL_VERSION
     )
     if definition["version"] != row["version"] and not identity_migration:
         if definition["version"] < row["version"]:
@@ -209,7 +213,7 @@ def _native_details(
     # Unknown/newer frames remain outer metadata, before payload decoding.
     versions = {TOOL_NAME: TOOL_VERSION, GENERATION_NAME: GENERATION_VERSION}
     if (
-        (row["kind"], row["version"]) == (TOOL_NAME, TOOL_VERSION)
+        tool_row(row)
         and row["state"]["status"] == "pending"
         and phase == "blocked"
         and document_exists(storage, RECEIPT_DOC, row["conversationId"], row["id"])
@@ -230,9 +234,7 @@ def _native_details(
     if row["kind"] not in versions:
         return result
     if (
-        not generation_row(row)
-        if row["kind"] == GENERATION_NAME
-        else row["version"] != versions[row["kind"]]
+        not generation_row(row) if row["kind"] == GENERATION_NAME else not tool_row(row)
     ) or not _supported_format(row, raw, phase):
         return replace(
             result,

@@ -175,7 +175,8 @@ def test_real_sigkill_generation_reuses_receipt_and_atomic_settlement(
         assert list(ledger["settlements"].values()) == [entry["id"]]
         assistant = decode_canonical(entry["model"][0])
         assert assistant.usage.cost.total == pytest.approx((16 + 20 + 12) / 1e6)
-        assert len([r for r in final if r["kind"] == "pi.tool"]) == (2 if tools else 0)
+        # DE25a: the unoffered call has its own task too.
+        assert len([r for r in final if r["kind"] == "pi.tool"]) == (3 if tools else 0)
     finally:
         session.close(timeout=10)
     attempts = effects.read_text().splitlines()
