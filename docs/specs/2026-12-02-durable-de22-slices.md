@@ -102,7 +102,9 @@ the new module and the final doc digests (regenerated after the last
 edit); a version 1 record holding a plain `finish` or `drain` checkpoint
 was migrated and run, since those checkpoints carry no frame version. Run-end
 phases are now read only in version 2 records: such a record is not
-migrated, not woken and reads as unsupported (two failing-first cases).
+migrated and reads as unsupported (one failing-first case, Memory and
+SQLite); the run-end wake also skips it, a guard no test drives. Review
+round 2: SUGGESTIONS_ONLY, this wording.
 The full durable run also showed settle reading the agent on every
 successful response; it now asks only for a final answer, as Pi does.
 
