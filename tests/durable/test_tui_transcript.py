@@ -314,7 +314,8 @@ def test_a_paint_failure_is_not_reported_as_an_unsupported_shape(
             watch = await product.observe_completed()
             with pytest.raises(ValueError, match="paint failed"):
                 attach_transcript(watch, terminal.sink, terminal.transcript)
-            watch.stop()
+            # attach released the watch it could not hand back.
+            await asyncio.wait_for(watch.wait_closed(), 5)
         assert UNSUPPORTED_NOTICE not in str(terminal.rows())
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
@@ -341,5 +342,61 @@ def test_stopping_the_feed_clears_its_working_row(tmp_path, stores):  # noqa: F8
             feed.stop()
             assert renderer._working_thread is None
             assert terminal.transcript.working_text == ""
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_a_stored_assistant_start_shows_no_working_row_when_idle(tmp_path):
+    from pipy_harness.native.agent.content import ProductContent
+    from pipy_harness.native.agent.events import MessageCompleted, MessageStarted
+    from pipy_harness.native.agent.messages import AgentAssistantMessage
+
+    terminal = Terminal(tmp_path)
+    renderer = terminal.sink._renderer
+    renderer._chrome.working_visible = True
+    started = []
+    original = type(renderer).show_working
+    renderer.show_working = lambda: (started.append(1), original(renderer))
+    answer = AgentAssistantMessage(ProductContent("stored answer"))
+    terminal.sink.emit(MessageStarted(0, AgentAssistantMessage(ProductContent(""))))
+    terminal.sink.emit(MessageCompleted(0, answer))
+    assert started == [] and renderer._working_thread is None
+    assert terminal.rows()[-1] == ("assistant", "stored answer")
+
+
+def test_an_unsupported_live_snapshot_clears_the_working_row(
+    tmp_path,
+    stores,  # noqa: F811
+    monkeypatch,
+):
+    from pipy_harness.native.durable import event_projection
+
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        terminal = Terminal(tmp_path)
+        renderer = terminal.sink._renderer
+        renderer._chrome.working_visible = True
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools={},
+        ) as product:
+            await product.submit("prompt A")
+            feed = attach_transcript(
+                await product.observe_completed(), terminal.sink, terminal.transcript
+            )
+            terminal.sink.set_live(True)
+            assert renderer._working_thread is not None
+
+            def refuse(snapshot):
+                raise ValueError("boundary-placed entries are not projected")
+
+            monkeypatch.setattr(event_projection, "_facts", refuse)
+            feed.apply(await feed.watch.drain())
+            assert renderer._working_thread is None
+            assert terminal.rows()[-1][0] == "notice"
+            feed.stop()
 
     asyncio.run(asyncio.wait_for(exercise(), 60))

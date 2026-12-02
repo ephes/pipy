@@ -29,6 +29,7 @@ from pipy_harness.native.agent.results import AgentRunOutcome
 from pipy_harness.native.durable.completed_projection import CompletedWatch
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
+from pipy_harness.native.provider import StreamChunkSink
 from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.components.transcript import TranscriptComponent
 from pipy_harness.native.ui.rendering import RenderingAgentEventAdapter
@@ -38,6 +39,41 @@ UNSUPPORTED_NOTICE = (
     "Durable transcript: later committed history has a shape this view cannot "
     "show yet; the store is unchanged."
 )
+
+
+class _CommittedReplay:
+    """The detached renderer, with the working row left to the sink.
+
+    A stored assistant start is history: it settles the previous turn's
+    text but starts no spinner, so a passive reopen never shows "Working".
+    Every other verb is the renderer's own.
+    """
+
+    def __init__(self, renderer: TuiToolLoopRenderer) -> None:
+        self._renderer = renderer
+        self.render_buffered_assistant_text = renderer.render_buffered_assistant_text
+        self.render_buffered_thinking = renderer.render_buffered_thinking
+        self.complete_assistant_message = renderer.complete_assistant_message
+        self.render_stopped_assistant = renderer.render_stopped_assistant
+        self.fail_assistant_message = renderer.fail_assistant_message
+        self.cancel_assistant_message = renderer.cancel_assistant_message
+        self.render_tool_call = renderer.render_tool_call
+        self.tool_output_sink = renderer.tool_output_sink
+        self.render_tool_result = renderer.render_tool_result
+        self.schedule_retry = renderer.schedule_retry
+        self.finish_retry = renderer.finish_retry
+        self.render_nested_tool_call = renderer.render_nested_tool_call
+
+    @property
+    def stream_sink(self) -> StreamChunkSink:
+        return self._renderer.stream_sink
+
+    @property
+    def reasoning_sink(self) -> StreamChunkSink:
+        return self._renderer.reasoning_sink
+
+    def start_assistant_message(self) -> None:
+        self._renderer.begin_provider_turn()
 
 
 class DurableTranscriptSink:
@@ -58,7 +94,7 @@ class DurableTranscriptSink:
         self, renderer: TuiToolLoopRenderer, transcript: TranscriptComponent
     ) -> None:
         self._renderer = renderer.detached(transcript)
-        self._adapter = RenderingAgentEventAdapter(self._renderer)
+        self._adapter = RenderingAgentEventAdapter(_CommittedReplay(self._renderer))
         self._transcript = transcript
         self._live = False
         # Set when the renderer raised, so the feed does not mistake a paint
@@ -129,8 +165,11 @@ class DurableTranscriptFeed:
             return
         try:
             self.projection.apply(snapshot)
-        except ValueError:
-            if self.sink.render_failed:
+        except BaseException as error:
+            # No later snapshot is drawn after either failure, so nothing
+            # else would clear the working row.
+            self.sink.set_live(False)
+            if self.sink.render_failed or not isinstance(error, ValueError):
                 # A paint failure is the listener's error, not a store shape.
                 raise
             # A committed shape the projection refuses (for example entries a
@@ -160,7 +199,12 @@ def attach_transcript(
         sink,
         transcript,
     )
-    feed.apply(snapshot)
+    try:
+        feed.apply(snapshot)
+    except BaseException:
+        # The caller gets no feed to stop: release the watch here.
+        watch.stop()
+        raise
 
     async def listen(later: CompletedSnapshot) -> None:
         feed.apply(later)
