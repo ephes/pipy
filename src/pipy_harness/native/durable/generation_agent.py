@@ -41,6 +41,8 @@ from pipy_harness.native.tools.base import ToolDefinition
 
 from .agent import AGENT_DOC, Agent, resolve_agent, section_extension
 from .agent_settings import Settings, SettingsSource, current_settings
+from .generation_tasks import GENERATION_NAME, TOOL_NAME
+from .hooks import select_hooks
 from .prompt import PromptSection, render_sections, replay_sections
 from .registry import Caller, Registry, RegistrySnapshot
 
@@ -219,6 +221,10 @@ async def prepare_agent(
             return
 
     agent = resolve_agent(state, inputs.registry, inputs.settings, report)
+    # DE22: a selected hook of the generation or of the tool tasks it
+    # creates that native does not run refuses the run before any request.
+    for task_name in (GENERATION_NAME, TOOL_NAME):
+        select_hooks(agent, task_name)
     model = agent.model
     if model is not None and (model.provider, model.model_id) != (
         spec.provider_name,

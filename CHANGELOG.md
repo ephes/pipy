@@ -17,6 +17,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   completed snapshot lists each generation's run, and the event projection
   attributes a retry's events to its run. Opening a store with older retries
   links them to the initial run.
+- Durable extension hooks compose as in Pi 1.5 (DE22a): the selected
+  extensions' handlers run in extension order, a throwing one is reported
+  with its extension and the next runs, and cancellation propagates. Hooks
+  get first-writer memos shared with their task and raw history reads
+  (`entry`, `entries`). A hook native has not adapted yet makes the phase
+  fault with its name; a generation checks in prepare, before any provider
+  request. [Hooks and replay](docs/durable-hooks.md)
+
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error
   text), an interrupted request, the restart limit, an abort and a fault. A

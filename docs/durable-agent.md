@@ -104,7 +104,7 @@ a draft of it:
    wrapped.
 
 `agent_hooks(agent, task_name)` lists the selected extensions' handlers for a
-task in extension order (composition is DE22). `section_extension` and
+task in extension order; [hooks](durable-hooks.md) compose them (DE22). `section_extension` and
 `tool_extension` name the last selected extension that provides or wraps a
 section or tool, which is the one a failure is reported for.
 

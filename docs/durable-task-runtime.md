@@ -838,5 +838,5 @@ These reads return history, not context. Head markers and edits apply only
 to the derived context ([Context](durable-context.md)). A compaction
 summary or a reset appends its own entry, which later pages include. Every
 existing entry stays visible and unchanged. `HookApi.entry()` and `entries()`,
-the hook side of U48, wait for durable hooks (DE22).
+the hook side of U48, read the same history ([hooks](durable-hooks.md#hookapi), DE22a).
 

@@ -121,6 +121,7 @@ from .generation_transport import (
     execute_provider,
     owned_call,
 )
+from .hooks import UnadaptedHook
 from .provider_checkpoint import (
     PreparedProviderSettings,
     prepare_provider_settings,
@@ -1765,6 +1766,9 @@ def _safe(
     async def invoke(record: Tree, runtime: TaskRuntime, context: TaskContext) -> None:
         try:
             await handler(record, runtime, context)
+        except UnadaptedHook:
+            # Names only host extensions and hooks: safe to persist.
+            raise
         except Exception:  # noqa: BLE001 - transport/private construction diagnostics cannot enter task faults
             _fail()
 
