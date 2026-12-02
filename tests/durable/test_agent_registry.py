@@ -949,3 +949,15 @@ def test_a_shared_registration_keeps_its_retained_routing():
     snapshot = registry.snapshot()
     assert snapshot.routing(shared).callers == ("tools",)
     assert names(resolve({"extensions": ["b"]}, snapshot).tools) == []
+
+
+def test_install_checks_a_shared_registration_by_its_retained_name():
+    registry: Registry[Any] = Registry()
+    # Validation and capture read "read"; every later read "write".
+    shifting = ShiftingName(["read", "read", "write"])
+    registry.install(Extension("a", tools=(shifting,)))
+    # Published as "read" and "write": not two tools of one name.
+    registry.install(Extension("b", tools=(shifting, tool("write"))))
+    snapshot = registry.snapshot()
+    assert snapshot.routing(shifting).name == "read"
+    assert [e.name for e in snapshot.installed()] == ["a", "b"]

@@ -173,7 +173,11 @@ previous snapshot captured
 change). Round 2 found that a new extension sharing a registration with a
 retained one recaptured it first; retained routes are now taken before any
 new capture (`test_a_shared_registration_keeps_its_retained_routing`, fails
-on the round-1 fix).
+on the round-1 fix). Round 3 found that install validation still read a shared
+registration's live name; tool names are now checked only on the published
+routing (`test_install_checks_a_shared_registration_by_its_retained_name`,
+fails on the round-2 fix). This last fix was not reviewed again: rounds 2
+and 3 each reported a defect introduced by the previous fix.
 
 Open, for a later slice:
 

@@ -157,18 +157,16 @@ def _parts(extension: Extension[Any]) -> None:
 
 
 def validate_extension(extension: Extension[Any]) -> None:
-    """Immutable tools with unique names and unique, valid, unreserved section
-    keys (names compare by UTF-16 identity)."""
+    """Immutable tool registrations and unique, valid, unreserved section
+    keys; tool names are unique on the published routing (UTF-16 identity)."""
 
     if type(extension) is not Extension or type(extension.name) is not str:
         raise TypeError("Install an Extension with an exact string name")
     _parts(extension)
-    tools: set[bytes] = set()
     for tool in extension.tools:
-        name = check_tool(tool).name
-        if identity(name) in tools:
-            raise ValueError(f"Extension {extension.name} has two tools named {name}")
-        tools.add(identity(name))
+        check_tool(tool)
+    # Tool names are checked once, on the routing the snapshot publishes
+    # (``_capture_routes``), where a retained registration keeps its name.
     sections: set[str] = set()
     for section in extension.sections:
         key = section.key
