@@ -53,10 +53,10 @@ connection is closed. ``flock`` belongs to one open file description, so
 closing another descriptor of the lock file never releases it (Linux emulates
 ``flock`` with POSIX locks only on NFS, which is refused). A second SQLite
 connection to an owned store from the owning process is outside the contract;
-so is a store owner opened in a process that has the store open in the
-read-only viewer (``durable_viewer``), whose SQLite locks the owner's
-descriptor checks would drop. The viewer refuses a store owned here
-(``owned_in_process``) and is meant for another process than the writer.
+the read-only viewer (``durable_viewer``) is meant for another process than
+the writer. ``claim_viewer`` registers a viewer's database inode: the viewer
+refuses a store owned here, and an owner open of a store a viewer here has
+open is refused, since its descriptor checks would drop the viewer's locks.
 
 Contract boundary. The store directory is private to the owning user (owned by
 that user, mode ``0700``; missing directories are created that way, and keeping
@@ -227,6 +227,10 @@ class _Held:
 
 _REGISTRY_LOCK = threading.Lock()
 _REGISTRY: dict[tuple[int, int], _Held] = {}
+# Database inodes the read-only viewer has open in this process, by count.
+# They carry that viewer's SQLite locks: an owner open of the same store here
+# would close a descriptor of the inode and drop them, so it is refused.
+_VIEWED: dict[tuple[int, int], int] = {}
 
 
 def _owned_here(lock: tuple[int, int] | None, database: tuple[int, int] | None) -> bool:
@@ -238,16 +242,21 @@ def _owned_here(lock: tuple[int, int] | None, database: tuple[int, int] | None) 
 
     if lock is not None and lock in _REGISTRY:
         return True
+    if database is not None and database in _VIEWED:
+        return True
     return database is not None and any(
         held.database == database for held in _REGISTRY.values()
     )
 
 
-def owned_in_process(path: StoragePath) -> bool:
-    """Whether an owner in this process holds the store at ``path``.
+def claim_viewer(path: StoragePath) -> Callable[[], None]:
+    """Register a read-only viewer of the store at ``path``; return its release.
 
-    Identified by ``stat`` of the lock and database files only: no
-    descriptor of the database is opened, so no SQLite lock is dropped.
+    Refuses (``StorageOwnershipError``) when an owner in this process holds
+    the store. While registered, an owner open of the same store in this
+    process is refused, since its descriptor checks would drop the viewer's
+    SQLite locks. Identified by ``stat`` only: no descriptor of the database
+    is opened here.
     """
 
     def key(name: str) -> tuple[int, int] | None:
@@ -258,8 +267,33 @@ def owned_in_process(path: StoragePath) -> bool:
         return found.st_dev, found.st_ino
 
     lock, database = key(path.lock), key(path.database)
+    if database is None:
+        raise StorageNotFoundError(f"No durable store at {path.database!r}")
     with _REGISTRY_LOCK:
-        return _owned_here(lock, database)
+        if (
+            lock is not None
+            and lock in _REGISTRY
+            or any(held.database == database for held in _REGISTRY.values())
+        ):
+            raise StorageOwnershipError(
+                f"The durable store {path.database!r} is open in this process"
+            )
+        _VIEWED[database] = _VIEWED.get(database, 0) + 1
+    released = False
+
+    def release() -> None:
+        nonlocal released
+        with _REGISTRY_LOCK:
+            if released:
+                return
+            released = True
+            count = _VIEWED.get(database, 0) - 1
+            if count > 0:
+                _VIEWED[database] = count
+            else:
+                _VIEWED.pop(database, None)
+
+    return release
 
 
 def admit_request(path: object, mode: object) -> StoreRequest:

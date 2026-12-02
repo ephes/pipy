@@ -176,8 +176,11 @@ Coordinator decision 2026-12-02: option A. Delivered as an SDK surface:
 descriptor of the database (closing one would drop a same-process writer's
 POSIX locks); the product binding is checked as by the factories. A second
 connection beside the owner in one process is outside the ownership
-contract, so the viewer refuses `busy` on a store its process owns
-(`ownership.owned_in_process`) and is for another process than the writer.
+contract, so the viewer registers its database inode
+(`ownership.claim_viewer`): it refuses `busy` on a store its process owns,
+and an owner open of a store a viewer of the same process has open refuses
+before touching the database. The viewer is for another process than the
+writer.
 `completed()` and `inspect()` read through `SqliteStorage` and accept a
 capture only when `PRAGMA data_version` is unchanged across it (bounded
 retry, then `busy`); `changed()` / `wait_changed()` poll `data_version`.

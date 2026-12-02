@@ -38,6 +38,7 @@ from pipy_harness.sdk import (
     DurableProviderProfile,
     DurableViewer,
     create_durable_sync_session,
+    open_durable_sync_session,
     open_durable_viewer,
 )
 
@@ -94,6 +95,34 @@ def test_viewer_refuses_a_store_this_process_owns(tmp_path):
     with open_durable_viewer(path, workspace=tmp_path) as viewer:
         assert isinstance(viewer, DurableViewer)
         assert texts(viewer.completed()) == ["first", "done"]
+
+
+def test_an_owner_open_beside_a_viewer_in_this_process_refuses(tmp_path):
+    """The reverse rule: while a viewer of this process has the store open,
+    an owner open here would drop the viewer's SQLite locks, so it refuses
+    before touching the database; after the viewer closes it opens."""
+    wire = Wire()
+    path = tmp_path / "product.sqlite"
+    with create_durable_sync_session(
+        path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+    ) as writer:
+        writer.submit("first")
+        writer.resume()
+    viewer = open_durable_viewer(path, workspace=tmp_path)
+    second = open_durable_viewer(path, workspace=tmp_path)
+    try:
+        with pytest.raises(DurableProductError):
+            open_durable_sync_session(path, workspace=tmp_path)
+        viewer.close()
+        # The other viewer of this process still holds its claim.
+        with pytest.raises(DurableProductError):
+            open_durable_sync_session(path, workspace=tmp_path)
+        assert texts(second.completed()) == ["first", "done"]
+    finally:
+        viewer.close()
+        second.close()
+    with open_durable_sync_session(path, workspace=tmp_path) as writer:
+        assert texts(writer.completed()) == ["first", "done"]
 
 
 @pytest.mark.parametrize(

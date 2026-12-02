@@ -30,8 +30,8 @@ creates, migrates or checkpoints it. ``close()`` closes the connection.
 
 The viewer is for another process than the writer: a store owned in this
 process refuses ``busy`` (a second connection beside the owning one is
-outside the ownership contract), and a process that has a viewer open must
-not open the same store as its writer. Refusals are ``DurableProductError``
+outside the ownership contract), and while a viewer is open an owner open of
+the same store in this process refuses (``ownership.claim_viewer``). Refusals are ``DurableProductError``
 (an inspection refusal keeps its code).
 """
 
@@ -41,6 +41,7 @@ import os
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
 from typing import Any, TypeVar
@@ -53,7 +54,12 @@ from pipy_harness.native.durable.inspection_values import (
     InspectionPage,
     TaskInspection,
 )
-from pipy_harness.native.durable.ownership import StoragePath, owned_in_process
+from pipy_harness.native.durable.ownership import (
+    StorageNotFoundError,
+    StorageOwnershipError,
+    StoragePath,
+    claim_viewer,
+)
 from pipy_harness.native.durable.product_binding import header
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.session_core import Session
@@ -81,10 +87,16 @@ class _ReadOnlyDatabase:
     """The ``OwnedDatabase`` surface ``SqliteStorage`` reads through, over one
     read-only connection and without the store lease."""
 
-    def __init__(self, path: StoragePath, connection: sqlite3.Connection) -> None:
+    def __init__(
+        self,
+        path: StoragePath,
+        connection: sqlite3.Connection,
+        release: Callable[[], None],
+    ) -> None:
         self.path = path
         self.owner = _NotOwned()
         self._connection = connection
+        self._release = release
         self._lock = threading.Lock()
         self._closed = False
 
@@ -99,11 +111,18 @@ class _ReadOnlyDatabase:
             if self._closed:
                 return
             self._closed = True
-            # A read-only connection never checkpoints; it only lets go.
-            self._connection.close()
+            try:
+                # A read-only connection never checkpoints; it only lets go.
+                self._connection.close()
+            finally:
+                # Only after the connection (and its locks) is gone may an
+                # owner in this process open the store.
+                self._release()
 
 
-def _connect(path: Path) -> tuple[StoragePath, sqlite3.Connection]:
+def _connect(
+    path: Path,
+) -> tuple[StoragePath, sqlite3.Connection, Callable[[], None]]:
     try:
         database = os.path.realpath(path, strict=True)
     except OSError:
@@ -111,10 +130,23 @@ def _connect(path: Path) -> tuple[StoragePath, sqlite3.Connection]:
     if not os.path.isfile(database):
         raise DurableProductError("not_found")
     storage_path = StoragePath(os.path.dirname(database), os.path.basename(database))
-    if owned_in_process(storage_path):
+    try:
         # A second connection beside this process's own writer is outside the
-        # ownership contract: view a store from another process than its writer.
-        raise DurableProductError("busy")
+        # ownership contract: view a store from another process than its
+        # writer. While claimed, an owner open of it here is refused too.
+        release = claim_viewer(storage_path)
+    except StorageNotFoundError:
+        raise DurableProductError("not_found") from None
+    except StorageOwnershipError:
+        raise DurableProductError("busy") from None
+    try:
+        return storage_path, _validated(database), release
+    except BaseException:
+        release()
+        raise
+
+
+def _validated(database: str) -> sqlite3.Connection:
     try:
         connection = sqlite3.connect(
             _uri(database, "ro"),
@@ -142,7 +174,7 @@ def _connect(path: Path) -> tuple[StoragePath, sqlite3.Connection]:
     except Exception:  # noqa: BLE001 - private store payloads stay private
         connection.close()
         raise DurableProductError("incompatible") from None
-    return storage_path, connection
+    return connection
 
 
 class DurableViewer:
@@ -278,8 +310,8 @@ def open_durable_viewer(path: Path, *, workspace: Path) -> DurableViewer:
     # The product's binding names the absolute path and workspace.
     exact = path.absolute().parent.resolve() / path.name
     workspace = workspace.resolve()
-    storage_path, connection = _connect(exact)
-    database = _ReadOnlyDatabase(storage_path, connection)
+    storage_path, connection, release = _connect(exact)
+    database = _ReadOnlyDatabase(storage_path, connection, release)
     try:
         storage = SqliteStorage(database)  # type: ignore[arg-type]
         return DurableViewer(exact, workspace, database, storage)
