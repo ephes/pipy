@@ -346,3 +346,7 @@ diagnostics filled their budget made the stored output refuse
 (`progress_capacity`); it is now shortened to the room left (the case
 fails without the fix). The Suggestion (block texts of a schema-less
 nested value are not bounded) is documented instead.
+
+## DE24d review round 2
+
+The Opus review harness re-read the delta: CLEAN.
