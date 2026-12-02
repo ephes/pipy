@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -202,7 +202,7 @@ class DurableProviderProfile:
         identity: ClientIdentity | None = None,
         retry: GenerationRetry = DEFAULT_RETRY,
         deferred: DeferredProvider | None = None,
-        block_images: bool = False,
+        block_images: bool | Callable[[], bool] = False,
     ) -> None:
         try:
             spec, config, environment = own_construction_inputs(spec, config, env)

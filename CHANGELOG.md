@@ -1294,6 +1294,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   task: the value breaks the contract like any other mismatch (a
   model-issued call loses it and the host is told; a nested call gets an
   `invalid_structured_output` error with `root: nested too deeply`).
+- Durable generation reads `images.blockImages` per request, as the
+  ordinary loop does: `block_images` on `define_generation` and
+  `DurableProviderProfile` also takes a getter such as
+  `SettingsManager.get_block_images`, read once per dispatch (and deferred
+  poll; a failing getter faults the run and cancels the remote job), and
+  `pipy durable start/resume`, `tui` and `rpc` pass the workspace's
+  settings (the project's only when trusted). Before, the value was fixed
+  per definition and the headless CLI never blocked images.
 - Durable generation sends images as the ordinary loop does: a model without
   image input gets the `(tool image omitted: model does not support images)`
   placeholder for tool result images, and with `block_images=True` (Pi

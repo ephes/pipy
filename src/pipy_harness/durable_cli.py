@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.durable.generation_transport import owned_call
@@ -40,6 +40,9 @@ from .native.automation.durable_lifetime import (
 )
 from .native.automation.durable_output import final_text, json_output, run_output
 
+if TYPE_CHECKING:
+    from pipy_harness.native.settings import SettingsManager
+
 
 def build_profile(command: DurableCommand) -> DurableProviderProfile:
     # Called only on the CLI owner thread for explicitly profiled execution.
@@ -54,6 +57,7 @@ def build_profile(command: DurableCommand) -> DurableProviderProfile:
     if catalog.error is not None or spec is None:
         raise DurableCLIError("incompatible", exit_code=1)
     assert catalog.auth_store is not None
+    settings = workspace_settings(command, environment)
     return DurableProviderProfile(
         spec,
         auth_path=catalog.auth_store.path.absolute(),
@@ -63,6 +67,37 @@ def build_profile(command: DurableCommand) -> DurableProviderProfile:
         thinking=command.thinking,
         options=ConstructionOptions(),
         pricing=pricing_from_cost(spec.cost),
+        # Read per request, as the ordinary loop reads images.blockImages.
+        block_images=settings.get_block_images,
+    )
+
+
+def workspace_settings(
+    command: DurableCommand, environment: dict[str, str]
+) -> "SettingsManager":
+    """The workspace's layered settings as a headless ordinary run reads them:
+    global, plus the project's when the saved or default trust admits it
+    (headless, nothing asks)."""
+    from pipy_harness.native.project_trust import (
+        ProjectTrustStore,
+        default_project_trust_path,
+        resolve_project_trust,
+    )
+    from pipy_harness.native.settings import SettingsManager
+
+    assert command.workspace is not None
+    workspace = command.workspace.absolute()
+    # Global settings only: project settings cannot choose their own gate.
+    bootstrap = SettingsManager.for_workspace(
+        workspace, env=environment, project_trusted=False
+    )
+    trusted = resolve_project_trust(
+        workspace,
+        trust_store=ProjectTrustStore(default_project_trust_path(env=environment)),
+        default_project_trust=bootstrap.get_default_project_trust(),
+    ).trusted
+    return SettingsManager.for_workspace(
+        workspace, env=environment, project_trusted=trusted
     )
 
 

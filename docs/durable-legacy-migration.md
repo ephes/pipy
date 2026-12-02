@@ -317,10 +317,10 @@ and the same SIGKILL cuts as for activation run in
 The first durable write makes the migration one-way: a reverse migration
 that preserves new durable writes needs an export to the native format.
 `pipy durable tui` does not paint the imported history (it shows only rows
-committed after activation). A model without image input, or a setup with
-`images.blockImages`, gets the imported tool result images unchanged,
-while the ordinary loop replaces them with a placeholder per request;
-durable generation applies no such per-model or per-setting transform to
-any history yet, so the seed proof assumes a model that takes images. Excluding older pipy binaries, which do not take the fence, is an
+committed after activation). Durable generation replaces imported tool
+result images with the ordinary loop's placeholders per request, for a
+model without image input or with `images.blockImages` set
+([images](durable-generation.md#images-in-requests)); the seed proof uses
+a model that takes images. Excluding older pipy binaries, which do not take the fence, is an
 operating procedure: stop them before staging, validating, activating or
 reversing.

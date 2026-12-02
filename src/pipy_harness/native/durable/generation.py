@@ -948,16 +948,41 @@ class _Generation:
     # DE21c: the conversation's agent shapes the prompt and offered tools;
     # DE23b: read through the agent source of the scheduler that runs it.
     agent: bool = False
-    # Pi ``images.blockImages``: no image reaches the provider.
-    block_images: bool = False
+    # Pi ``images.blockImages``: no image reaches the provider. A getter
+    # (the host's settings) is read once per dispatch and per deferred poll,
+    # as the ordinary loop reads the setting per request.
+    block_images: bool | Callable[[], bool] = False
 
-    def _blocked(self, request: ProviderRequest) -> ProviderRequest:
+    async def _images_blocked(
+        self,
+        frame: CanonicalCheckpoint,
+        attempt: GenerationAttempt,
+        runtime: TaskRuntime,
+        context: TaskContext,
+    ) -> bool:
+        """The setting for this dispatch or poll; a failing or non-bool
+        getter faults it as incompatible before anything is sent, after
+        cancelling an outstanding deferred job."""
+
+        if type(self.block_images) is bool:
+            return self.block_images
+        try:
+            value = self.block_images()
+            if type(value) is not bool:
+                _fail()
+        except Exception:
+            # A poll's failed read still owns its remote job: cancel it first.
+            await self._cancel(frame, attempt, runtime, context)
+            raise
+        return value
+
+    def _blocked(self, request: ProviderRequest, blocked: bool) -> ProviderRequest:
         """With images blocked, the request the hooks see (Pi
         ``convertToLlmWithBlockImages``): each tool result image becomes a
         placeholder and ``@image`` attachments a line of the latest user
         message."""
 
-        if not self.block_images:
+        if not blocked:
             return request
         messages, user_prompt = without_blocked_images(request.messages), None
         if request.attachments:
@@ -1492,11 +1517,12 @@ class _Generation:
                 snapshot.request.identity,
             ),
         )
+        blocked = await self._images_blocked(frame, attempt, runtime, context)
         # The frozen request keeps its images, as Pi stores them; the hooks
         # and the provider get them replaced as in the ordinary loop. After
         # the hooks again, for an image a hook added (a second pass changes
         # nothing else).
-        outgoing = self._for_model(self._blocked(outgoing))
+        outgoing = self._for_model(self._blocked(outgoing, blocked))
 
         # A poll sends no new request, so it runs no transform.
         if attempt.handle is None:
@@ -1986,7 +2012,7 @@ def _capture_generation(
     deferred: DeferredProvider | None = None,
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
     agent: bool = False,
-    block_images: bool = False,
+    block_images: bool | Callable[[], bool] = False,
 ) -> _Generation:
     """Fixed native construction; input is an encoded request snapshot seed.
 
@@ -2006,6 +2032,7 @@ def _capture_generation(
         or partial_interval_ms < 0
         or type(agent) is not bool
         or type(block_images) is not bool
+        and not callable(block_images)
         or type(spec.input) is not tuple
     ):
         _fail()
@@ -2088,7 +2115,7 @@ def define_generation(
     deferred: DeferredProvider | None = None,
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
     agent: bool = False,
-    block_images: bool = False,
+    block_images: bool | Callable[[], bool] = False,
 ) -> Task[Any, Any, Any]:
     """Capture ordinary native construction without a product catalog binding.
 
@@ -2096,8 +2123,9 @@ def define_generation(
     With ``agent=True``, each prepare reads the conversation's ``pi.agent``
     (DE21c, ``generation_agent.py``) through the agent source of the
     scheduler that runs it (DE23b). ``block_images`` is the host's
-    ``images.blockImages``: each prepare sends placeholders for images, as
-    the ordinary loop does.
+    ``images.blockImages``, a value or a getter such as
+    ``SettingsManager.get_block_images`` read once per dispatch: when set,
+    the request sends placeholders for images, as the ordinary loop does.
     """
     return _generation_definition(
         _capture_generation(

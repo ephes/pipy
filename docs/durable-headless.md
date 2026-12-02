@@ -37,6 +37,12 @@ Unsupported Milestone A compaction, tree/fork/reset, queued input, extensions,
 RPC/streaming and full controls refuse before store creation/admission/effects.
 There is no implicit second input or new runtime host.
 
+An explicit profile also reads `images.blockImages` from the workspace's
+settings once per provider request, as the ordinary loop does: global
+settings, plus the project's `.pipy/settings.json` when the saved project
+trust or `defaultProjectTrust` admits it (nothing asks, so an undecided
+project stays untrusted). See [images in requests](durable-generation.md#images-in-requests).
+
 Start accepts exactly one `--prompt` or `--stdin`. Stdin supports a UTF-8 pipe,
 FIFO or bounded regular file, preserves CRLF/content bytes after decoding, and
 requires nonempty input within the normal user-message bound. A TTY or other
