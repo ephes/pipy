@@ -576,9 +576,10 @@ def test_the_last_render_keeps_the_newest_committed_text(session, tmp_path):
     async def flaky() -> str:
         attempts.append(1)
         value = f"v{len(attempts)}"
-        await asyncio.to_thread(
-            session.commit, lambda tx: tx.append_entry(holder[0], shown(value))
-        )
+        if len(attempts) < 3:
+            await asyncio.to_thread(
+                session.commit, lambda tx: tx.append_entry(holder[0], shown(value))
+            )
         raise RuntimeError("render failed")
 
     rig = Rig(tmp_path, ((),), sections=(PromptSection("flaky", flaky),))
@@ -589,7 +590,7 @@ def test_the_last_render_keeps_the_newest_committed_text(session, tmp_path):
     assert record["state"]["outcome"]["status"] == "completed", record
     assert len(attempts) == 3
     (request,) = requests(entries(session, conversation))
-    assert request.system_prompt == "v3"
+    assert request.system_prompt == "v2"
 
 
 def test_an_in_place_redeclaration_keeps_the_tool_order(session, tmp_path):
@@ -618,3 +619,97 @@ def test_an_in_place_redeclaration_keeps_the_tool_order(session, tmp_path):
     record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
     assert record["state"]["outcome"]["status"] == "completed", record
     assert wire_tools(rig.wire) == ["read", "bash"]
+
+
+# ── DE21 follow-ups (coordinator decisions 2026-12-02) ──────────────────
+
+
+def _shown(key: str, value: str) -> dict:
+    from pipy_harness.native.durable.canonical_codec import encode_canonical
+
+    message = AgentSystemMessage(sections=((key, value),))
+    return {"kind": "pi.system", "model": [encode_canonical(message)]}
+
+
+def test_a_context_moving_during_the_last_render_ends_retryable(session, tmp_path):
+    """Decision 1: when the context still moved after the last render, the
+    generation ends with a retryable failure and writes no stale section."""
+
+    holder: list[int] = []
+    renders: list[int] = []
+
+    async def updating() -> str:
+        renders.append(1)
+        value = f"external v{len(renders)}"
+        await asyncio.to_thread(
+            session.commit,
+            lambda tx: tx.append_entry(holder[0], _shown("late", value)),
+        )
+        return "rendered before the update"
+
+    rig = Rig(tmp_path, ((),), sections=(PromptSection("late", updating),))
+    conversation, _, task = admit(session, rig.generation, rig.seed)
+    holder.append(conversation)
+    scheduler = run_idle(session, [rig.generation, rig.tool])
+    record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
+    assert len(renders) == 3
+    assert rig.wire.calls == []
+    outcome = record["state"]["outcome"]
+    assert outcome["status"] == "failed", record
+    assert outcome["error"]["detail"] == {"reason": "context_changed"}
+    rows = entries(session, conversation)
+    assert "pi.assistant" not in [row["kind"] for row in rows]
+    # Only the three external updates: nothing rendered before them landed.
+    systems = [row for row in rows if row["kind"] == "pi.system"]
+    assert len(systems) == 3
+    texts = [cast(Any, decode_canonical(row["model"][0])).sections for row in systems]
+    assert texts == [(("late", f"external v{n}"),) for n in (1, 2, 3)]
+
+
+@pytest.mark.parametrize("reordered", [True, False])
+def test_a_baseline_keeps_an_application_system_message_and_stops(
+    session, tmp_path, reordered
+):
+    """Decision 2 (Pi parity): after a head marker with no ``pi.system``
+    entry, the baseline omits only ``pi.system`` entries. An application
+    entry in range that declares the tools in another order keeps its
+    declarations, so the replayed order differs from the agent's offer and
+    the generation stops before the provider, as Pi's planner would. The
+    same agent offering the application entry's order answers."""
+
+    from pipy_harness.native.durable.canonical_codec import encode_canonical
+
+    rig = Rig(tmp_path, ((),))
+    read, bash = rig.ports["read"].definition, rig.ports["bash"].definition
+    # The agent offers bash before read; the application entry declared
+    # read before bash.
+    offer = (bash, read) if reordered else (read, bash)
+    rig.registry.install(
+        Extension("coding", tools=tuple(DurableTool(t) for t in offer))
+    )
+    conversation, entry, task = admit(session, rig.generation, rig.seed)
+    declared = AgentSystemMessage(
+        tools_added=(tool_declaration(read), tool_declaration(bash))
+    )
+    session.commit(
+        lambda tx: tx.append_entry(
+            conversation, {"kind": "app.note", "model": [encode_canonical(declared)]}
+        )
+    )
+    session.commit(
+        lambda tx: tx.append_entry(conversation, {"kind": "summary", "head": entry})
+    )
+    scheduler = run_idle(session, [rig.generation, rig.tool])
+    record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
+    kinds = [row["kind"] for row in entries(session, conversation)]
+    if not reordered:
+        assert record["state"]["outcome"]["status"] == "completed", record
+        assert wire_tools(rig.wire) == ["read", "bash"]
+        return
+    assert rig.wire.calls == []
+    assert record["state"]["outcome"] == {
+        "status": "faulted",
+        "error": {"message": "Durable generation is incompatible"},
+    }
+    # The baseline was committed (one commit before the request checkpoint).
+    assert kinds == ["pi.user", "app.note", "summary", "pi.system"]

@@ -73,7 +73,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   tools (never one the task's seed does not authorize), and a configuration
   change after prepare only affects the next request. Tool admission now
   checks a round's children against the round's saved request. The agent
-  path keeps a linked operator retry's run cut (DE19c).
+  path keeps a linked operator retry's run cut (DE19c). When the context
+  still changes during the last of three section renders, the generation now
+  fails with `context_changed` (an operator may retry it) instead of writing
+  sections rendered before that change.
 
 - Durable tasks can page their conversation's raw history with
   `runtime.entries(query, limit, cursor)` (DE20d, Pi 1.5 U48). Compaction

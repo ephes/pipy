@@ -460,6 +460,7 @@ def _answerable(history: tuple[AgentMessage, ...]) -> bool:
 
 
 NOTHING_TO_ANSWER = "The conversation has nothing to answer"
+CONTEXT_CHANGED = "The conversation changed while the agent's sections rendered"
 
 
 async def _provider_session(tx: TaskTx, seed: AgentProviderRequestSnapshot) -> str:
@@ -1100,8 +1101,9 @@ class _Generation:
         """Append the plan in a commit that reads the context first.
 
         A reset that leaves nothing to answer ends the run. Any other commit
-        since ``view`` was read hands the fresh view back for another render
-        (after the last attempt it plans on the fresh view anyway). The
+        since ``view`` was read hands the fresh view back for another render;
+        after the last render it ends the generation with a retryable
+        failure instead of writing sections rendered on a stale view. The
         planned entries join the history from their returned records, as no
         table read may follow the first write.
         """
@@ -1113,7 +1115,9 @@ class _Generation:
         fresh_history, _, _, fresh = _history(entries, head, rounds, cut)
         if not _answerable(fresh_history):
             return await self._nothing_to_answer(tx, current)
-        if not last and _moved(view, fresh):
+        if _moved(view, fresh):
+            if last:
+                return await self._context_changed(tx, current)
             result.append(fresh)
             return None
         appended = await append_system_entries(tx, fresh, prepared)
@@ -1139,6 +1143,26 @@ class _Generation:
         error = {
             "message": NOTHING_TO_ANSWER,
             "detail": {"reason": "nothing_to_answer"},
+        }
+        return {"status": "terminal", "outcome": {"status": "failed", "error": error}}
+
+    async def _context_changed(self, tx: TaskTx, current: Tree) -> Tree:
+        """End the generation when the context moved during the last render.
+
+        Writing the sections rendered before that commit could overwrite a
+        newer section, and rendering until the context settles is unbounded.
+        The generation fails (an operator may retry it) and its run ends
+        through the failed-run path, as ``nothing_to_answer`` does. Called
+        before any table write.
+        """
+        ending = await self._failure(tx, current)
+        if ending is not None:
+            from .submissions import end_failed_run
+
+            await end_failed_run(tx._tx, ending, "context_changed")
+        error = {
+            "message": CONTEXT_CHANGED,
+            "detail": {"reason": "context_changed"},
         }
         return {"status": "terminal", "outcome": {"status": "failed", "error": error}}
 

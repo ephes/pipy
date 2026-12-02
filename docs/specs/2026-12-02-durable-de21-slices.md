@@ -13,7 +13,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- |
 | DE21a | `generation.py`, product admission: seed anchors (a request's own `system_messages`) are checked against the authorized tools like transcript anchors; the product refuses a template that would fail that check, and the product fixtures declare the tool they offer. | Implemented |
 | DE21b | `registry.py`, `agent.py`: extension registry (ordered install, replace in place, uninstall, snapshots, listeners), duplicate and reserved definitions, the `pi.agent` conversation document with `configure` and `add_tools`, host settings resolution and agent resolution (selected extensions, ordered tools and sections, wrappers, `tools`/`modelTools`, deferred tools, callers). | Implemented |
-| DE21c | Generation and tool tasks read the agent: sections and tools resolved at the phase snapshot become `pi.system` entries in the prepare commit; the request offers exactly those tools; a model call resolves among the agent's offered tools at execute time and otherwise settles `tool_unavailable`. A prepared request keeps its model and cutoff. | Implemented for generation; execute-time tool resolution, model selection and product wiring open |
+| DE21c | Generation and tool tasks read the agent: sections and tools resolved at the phase snapshot become `pi.system` entries in the prepare commit; the request offers exactly those tools; a model call resolves among the agent's offered tools at execute time and otherwise settles `tool_unavailable`. A prepared request keeps its model and cutoff. | Implemented for generation (both delta-review points decided 2026-12-02); execute-time tool resolution, model selection and product wiring open |
 
 ## DE21a acceptance
 
@@ -142,20 +142,29 @@ predates the seed anchor check now refuses input and continue with
 `incompatible` before any write (it was admitted and faulted before the
 provider); the registry checks tool names again on the routing values the
 snapshot captures, once per registration object (the delta review found a
-reused registration with a computed name). Open, for a later slice (the
-delta review reported both again):
+reused registration with a computed name). The delta review reported two
+more points; the coordinator decided both (2026-12-02):
 
-- On the last render `_write_system` plans on the fresh context without the
-  change check, so a section updated during every render can be overwritten
-  with the text rendered before the update. Options: end the generation with
-  a retryable failure when the context still moved after the last render
-  (recommended), or keep rendering until it settles (unbounded).
-- With a head marker and no `pi.system` entry after it, the baseline planner
-  omits only `pi.system` entries; an application entry in range that carries
-  a system message keeps its earlier tool declarations, so an agent offering
-  them in another order commits a baseline whose replay order then faults the
-  authority check before the provider. Needs a decision between Pi's planner
-  as ported and the authority check's order rule.
+- Decided, implemented: when the context moved during the last of the three
+  renders, `_write_system` ends the generation `failed` with reason
+  `context_changed` (retryable by an operator) through the failed-run path
+  and writes nothing, instead of planning on the fresh context with the
+  text rendered before the change. Rendering until the context settles was
+  rejected as unbounded.
+  `test_a_context_moving_during_the_last_render_ends_retryable` (Memory and
+  SQLite) fails without the change: the stale section text reached the
+  provider. `test_the_last_render_keeps_the_newest_committed_text` now moves
+  the context in the first two renders only.
+- Decided, Pi parity: the baseline planner stays as ported from Pi. With a
+  head marker and no `pi.system` entry after it, the baseline omits only
+  `pi.system` entries; an application entry in range that carries a system
+  message keeps its tool declarations, so an agent offering them in another
+  order commits a baseline whose replay order faults the authority check
+  before the provider. `test_a_baseline_keeps_an_application_system_message_and_stops`
+  pins that (Memory and SQLite), and that the same agent offering the
+  application entry's order answers. It passes before and after this slice.
+
+Open, for a later slice:
 
 - Tool tasks do not re-resolve the agent at execute time (Pi resolves a
   model call among the agent's tools at its phase snapshot and settles

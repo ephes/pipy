@@ -141,17 +141,28 @@ each prepare phase read the conversation's agent
 4. **`pi.system` entries.** The planned entries (DE20b) are appended in a
    commit that reads the context again. When another commit changed the
    context since the sections rendered, they render again on the fresh
-   context (up to three renders; the last plans on the fresh context
-   whatever happened, and a failed section always keeps the text that the
-   writing commit's context shows), so a reset or an updated section is never
-   overwritten with text from before it; a reset that leaves nothing to answer ends the
-   run before any entry or provider call. The request is derived from the context including those
+   context (up to three renders; a failed section always keeps the text
+   that the writing commit's context shows), so a reset or an updated
+   section is never overwritten with text from before it. When the context
+   moved during the third render too, the generation ends `failed` with
+   reason `context_changed` ("The conversation changed while the agent's
+   sections rendered") and writes no entry: rendering until the context
+   settles would be unbounded. The run ends through the failed-run path,
+   and an operator may retry the generation. A reset that leaves nothing to
+   answer ends the run (`nothing_to_answer`) before any entry or provider
+   call. The request is derived from the context including those
    entries, so its system prompt is their replay and its tools are exactly
    the offered ones. Tools that earlier system messages declared and this
    request does not offer are hidden from the provider projection, and an
    earlier declaration of an offered tool that differs from its current one
    is replaced in place by the current one in the request's system messages,
-   so the replay keeps its order. An agent that yields no
+   so the replay keeps its order. After a head marker with no `pi.system`
+   entry following it, the baseline omits only earlier `pi.system` entries,
+   as Pi's planner does (a deliberate Pi-parity choice): an application
+   entry in range that carries a system message keeps its tool declarations.
+   When those list offered tools in another order than the agent, the
+   replayed order differs from the offer and the generation faults before
+   the provider (the baseline entry stays committed). An agent that yields no
    system messages sends an empty prompt, never the seed's.
    The agent path reads, renders and appends on a linked operator retry's
    run cut (DE19c), ready for when product stores (the only ones with runs)
