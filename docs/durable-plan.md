@@ -115,8 +115,8 @@ staged round trip. Legacy writers participate in a cross-process fence, and
 new session files are published without replacing any name.
 DE41 staging copies a tree into an unselected durable store, and
 validation compares every branch with the fenced source. Opt-in
-activation publishes one routing record that refuses native writers;
-reverse migration remains open.
+activation publishes one routing record that refuses native writers, and
+guarded reverse migration reselects the unchanged tree before new writes.
 [Native session migration](durable-legacy-migration.md)
 
 After DE18/DE19, the scheduler needs result transformation (DE22), tool

@@ -3,10 +3,10 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "b18a37c83814593893dcd4d6f3881617054a1638353debad23dc1043edc8fff4"
+    "retained_reporting": "8e39801e92ba871d7ea9e29adbb68ea0a7d5369805520c94488c1ed64e9d08ee"
   },
   "closure": {
-    "CHANGELOG.md": "50429797819f1b65ae0a06518c9556db0097d03bddee2d3bbd32bcd85e0d48e1",
+    "CHANGELOG.md": "c9d5c538550bbeec785cff0740e2527bcf77dc57aefe91e9afe713f60519f54f",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -739,7 +739,7 @@
     "src/pipy_harness/native/durable/tool_hooks.py": "547ec40c963cfc8c271d10fdc2c443aa3f15248f6ef2c6bcd0e03e77b9b42a02",
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/durable/legacy_import.py": "7ddf3f821de10c906d3ae0f520981e8cf7f0c4a51e1bfc799a24ed897d126d69",
-    "src/pipy_harness/native/session_migration.py": "2ee0f761678ed7d492aa4b665af06612253256f9bcb69e60821ed7dc1fc0e1de",
+    "src/pipy_harness/native/session_migration.py": "3d3b588fa675e72c8311f0b3f439b3dcf2fe4ae75775ed020d5b0f23ed9cda40",
     "src/pipy_harness/native/session_routes.py": "f8cb088af8d465b49f09f9571c6597461cfca51c4100a33aebec414be0e2ab1f"
   },
   "reference_sources": {

@@ -175,8 +175,12 @@ Activation publishes one routing record per session ID under the
 exclusive fence while it owns the stage; every shared legacy lease checks
 it, and the selected store opens without admission until DE42. An open
 writer, a second migrator and a stale picker race every activation cut in
-SIGKILL tests. The old-binary exclusion procedure and reverse migration
-remain open under DE41. The
+SIGKILL tests. Guarded reverse migration reselects the frozen tree with
+the next record generation while the store has committed nothing since
+activation, under the same races and cuts; a native route then admits only
+its own file. A reverse export of new durable writes and seeding a model
+context from imported history remain open (DE42); older binaries must be
+stopped by procedure. The
 ordinary TUI continues to use the JSONL tree. Its opt-in waits for DE26.
 
 ## DE42 process acceptance

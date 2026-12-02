@@ -20,6 +20,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   selects the single writable store. After activation every native writer
   of the session refuses (`SessionMigrated`), and the selected durable store
   opens but admits no input yet (`imported_history`).
+- DE41 guarded reverse migration (private Python API): while the migrated
+  store has committed nothing since activation and the frozen tree is
+  unchanged, the next routing record generation selects the native tree
+  again; it then admits only writers of that exact file.
 - Native session writer lock files are owner-readable and -writable even
   when they were created under a restrictive umask.
 - An operator retry of a durable run keeps that run (DE19c). It can be

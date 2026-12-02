@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "7353d3ea682900e11846afe126afe1c794ad715820bee0f643835b0bd7f35cc3"
+    "canonical-checkpoint": "9a3b651278ca2bc6350b151443e3ff6ac0d928efec6daaf4348d98860043ca53"
   },
   "closure": {
-    "CHANGELOG.md": "50429797819f1b65ae0a06518c9556db0097d03bddee2d3bbd32bcd85e0d48e1",
+    "CHANGELOG.md": "c9d5c538550bbeec785cff0740e2527bcf77dc57aefe91e9afe713f60519f54f",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -586,7 +586,7 @@
     "src/pipy_harness/native/durable/tool_hooks.py": "547ec40c963cfc8c271d10fdc2c443aa3f15248f6ef2c6bcd0e03e77b9b42a02",
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/durable/legacy_import.py": "7ddf3f821de10c906d3ae0f520981e8cf7f0c4a51e1bfc799a24ed897d126d69",
-    "src/pipy_harness/native/session_migration.py": "2ee0f761678ed7d492aa4b665af06612253256f9bcb69e60821ed7dc1fc0e1de",
+    "src/pipy_harness/native/session_migration.py": "3d3b588fa675e72c8311f0b3f439b3dcf2fe4ae75775ed020d5b0f23ed9cda40",
     "src/pipy_harness/native/session_routes.py": "f8cb088af8d465b49f09f9571c6597461cfca51c4100a33aebec414be0e2ab1f"
   },
   "reference_sources": {

@@ -597,3 +597,101 @@ def _store_seq(storage: Storage) -> int:
         return store_seq(storage)
     except Exception as exc:  # noqa: BLE001 - no store paths in errors
         raise LegacyMigrationError("destination is not a valid staged store") from exc
+
+
+def reverse_migration(source: Path, destination: Path, *, workspace: Path) -> Route:
+    """Select the frozen native tree again, before the store has new writes.
+
+    Synchronous; call it off the event loop. Under the exclusive identity
+    fence and while it owns the selected store, the store must not have
+    committed anything since its activation (same commit sequence), must
+    still hold exactly the imported history with no execution state, and the
+    frozen tree must still have the activated fingerprint. A new route
+    generation selecting the tree is then published; the record is never
+    deleted. Repeating it returns the published route.
+    """
+    source = _source_path(source)
+    destination = _destination(destination)
+    if not isinstance(workspace, Path):
+        raise LegacyMigrationError("workspace must be a path")
+    identity = source_identity(source)
+    with claim_identity(identity, exclusive=True):
+        current = _current_route(identity)
+        if current is None:
+            raise LegacyMigrationError("session is not migrated")
+        if current.store == "jsonl":
+            if same_file(source, current.path):
+                return current
+            raise LegacyMigrationError("session route selects another tree")
+        if current.path != str(destination) or not same_file(source, current.source):
+            raise LegacyMigrationError("session route selects another store")
+        snapshot = _fenced_snapshot(source, identity, workspace)
+        if snapshot.sha256 != current.sha256:
+            raise LegacyMigrationError("frozen native session changed")
+        storage = _open_stage(destination)
+        try:
+            _require_unchanged(storage, current, snapshot, destination, workspace)
+            # Native appends are not synced: the selected tree's bytes and
+            # name must be durable before a record selects it.
+            _sync_tree(source)
+            route = Route(
+                identity,
+                current.generation + 1,
+                "jsonl",
+                str(source),
+                str(source),
+                snapshot.sha256,
+            )
+            publish_route(route)
+        finally:
+            storage.close()
+        return route
+
+
+def _require_unchanged(
+    storage: Storage,
+    route: Route,
+    snapshot: SourceSnapshot,
+    destination: Path,
+    workspace: Path,
+) -> None:
+    """No commit since activation, and still exactly the imported history."""
+    if route.seq is None:
+        raise LegacyMigrationError(
+            "session route predates commit tracking; reverse migration "
+            "cannot prove the store unchanged"
+        )
+    if _store_seq(storage) != route.seq:
+        raise LegacyMigrationError(_NEW_WRITES)
+    try:
+        _validate_open(storage, snapshot, destination, workspace.resolve())
+    except LegacyMigrationError as exc:
+        if "execution state" not in str(exc):
+            raise
+        raise LegacyMigrationError(_NEW_WRITES) from exc
+
+
+def _sync_tree(source: Path) -> None:
+    """Make the tree durable and prove a native writer can append to it."""
+    try:
+        # Opened for appending (nothing is written): a tree that cannot be
+        # appended to must not become the selected writer.
+        fd = os.open(source, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW)
+        try:
+            sync_directory(fd)
+        finally:
+            os.close(fd)
+        # Native creation does not sync new directories: every entry on the
+        # way to the tree must be durable, or the route is not published.
+        for directory in (source.parent, *source.parent.parents):
+            _sync_directory(directory)
+    except OSError as exc:
+        raise LegacyMigrationError(
+            "native session file cannot be appended to or synced"
+        ) from exc
+
+
+_NEW_WRITES = (
+    "durable store has new writes; reverse migration needs an export that "
+    "preserves them"
+)

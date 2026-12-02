@@ -192,9 +192,48 @@ to the frozen JSONL.
 Nothing reaches activation by default: no command, TUI path or SDK export
 calls it, and older pipy versions refuse the store's header.
 
+## Reverse migration
+
+`reverse_migration(source, destination, workspace=...)` selects the frozen
+native tree again. It is synchronous and guarded:
+
+- the session's record must select exactly this store, copied from this
+  source; without a record it refuses with "not migrated". A record that
+  already selects this tree is returned unchanged, after it is made durable;
+- under the exclusive writer fence the tree must still strictly read with
+  the SHA-256 the record names ("frozen native session changed" otherwise:
+  only a writer outside the fence, such as an older binary, can change it);
+- it owns the store (an open product session refuses with "in use"). The
+  store's commit sequence must equal the one the record saved at activation,
+  so no commit of any kind happened since (opening the store as a product
+  session commits nothing); otherwise, or when the store holds execution
+  state, it refuses with "new writes": preserving them needs a reverse
+  export, which does not exist yet. A store that no longer validates as the
+  imported stage (damaged rows, another binding) refuses with the same
+  errors as validation. A record without a saved
+  sequence (written before this check existed) refuses with "predates
+  commit tracking", since nothing proves the store unchanged;
+- the tree file must open for appending, and the file and every directory
+  above it are synced, since native appends and directory creation are not;
+  a directory that cannot be synced refuses;
+- it then publishes the next generation of the record, selecting the tree.
+  The record is never deleted, so a stale snapshot is never reactivated by
+  removing it.
+
+After it, product open refuses the store with `staged_import`, and native
+writers are admitted again, but only for that file (another spelling of the
+same file included): a copy with the same session ID elsewhere, a new tree
+with that ID or an import of it refuses with `SessionMigrated`. Activating
+the unchanged tree again publishes the next generation; a tree that changed
+in between needs a new stage. The same racing writer, migrator and picker
+and the same SIGKILL cuts as for activation run in
+`tests/durable/test_legacy_reverse.py`.
+
 ## Not yet available
 
-Reverse migration is the next DE41 change; the record already saves the
-selected store's commit sequence for it. A first commit after activation
-cannot happen yet, because the store admits no input until DE42 seeds the
-model context from the imported history.
+The imported history does not yet seed a model context, so a migrated store
+admits no input and the "first commit after activation" cut cannot be
+exercised; DE42 decides that path. A reverse migration that preserves new
+durable writes needs an export to the native format. Excluding older pipy
+binaries, which do not take the fence, is an operating procedure: stop
+them before staging, validating, activating or reversing.

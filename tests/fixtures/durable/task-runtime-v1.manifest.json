@@ -349,7 +349,7 @@
     "src/pipy_harness/native/session.py": "8c334d37f56dbe8065a53b666db75bae29f111b09cd91e11b58c1af4f9f9a663",
     "src/pipy_harness/native/session_builtins.py": "54c1dae072c7e444ede89ecad45292bc0d207591169ee7c10426e3faa55a3962",
     "src/pipy_harness/native/session_generation.py": "19f38b772619a1af67015f6762b88fd6dc43479fdd88c5b9bace24685f4a78e9",
-    "src/pipy_harness/native/session_migration.py": "2ee0f761678ed7d492aa4b665af06612253256f9bcb69e60821ed7dc1fc0e1de",
+    "src/pipy_harness/native/session_migration.py": "3d3b588fa675e72c8311f0b3f439b3dcf2fe4ae75775ed020d5b0f23ed9cda40",
     "src/pipy_harness/native/session_resume.py": "208a5c8b7ae2af3db83d1ed5d30a527f6869d1e756d32f7d193d7e73533c2efb",
     "src/pipy_harness/native/session_routes.py": "f8cb088af8d465b49f09f9571c6597461cfca51c4100a33aebec414be0e2ab1f",
     "src/pipy_harness/native/session_search.py": "6498a8c91d56b0fea8e068642188a63dbe244ad61cc98490729dcdc7c35fa7ed",
