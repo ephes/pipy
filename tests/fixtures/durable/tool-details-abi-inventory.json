@@ -2077,12 +2077,12 @@
     },
     {
       "path": "src/pipy_harness/native/durable/generation.py",
-      "current_sha256": "a137820be5d0677ceca53662f562f425f88875ade024b9a7fccb99deb6470e8a",
+      "current_sha256": "3eaf6797ef8b1facaa7dda0a00f80aa7d301280bdd3fb8d4a47ee430fa1dd7e3",
       "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged"
     },
     {
       "path": "src/pipy_harness/native/durable/tool_graph.py",
-      "current_sha256": "83230d88d4d21070b06b5bb52a7b4c802b9d83556340791cf665b6e8b63e74a4",
+      "current_sha256": "014b97f4ecd61e35bf19636f36ade478ddc4acd023d0af84fd5923265d379dde",
       "disposition": "Compare result using its recorded arena version, without changing raw task status/ownership/control validation."
     },
     {

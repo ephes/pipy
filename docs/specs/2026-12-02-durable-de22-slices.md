@@ -93,6 +93,15 @@ readers accept both versions meanwhile.
 | queued input placed after the tasks; reset queued during the tasks; inputs `done` at the answer; fork; continue after a failed run | Open: these need a product run with an agent source. Product sessions pass none (DE21c boundary); a product generation that would hold faults instead of ending its run early. |
 | Stop while the hooks or the tasks run | Abort handler ends `aborted` without a run failure; native has no public abort of a generation outside provider phases, so no test reaches it. |
 
+Coordinator decision (2026-12-02): product (catalog) runs keep refusing in
+`hold_run` until DE25 wires the product agent source; DE22d2 does not hold
+them with a partial product boundary.
+
+On the DE23 base the generation reads the scheduler's agent source
+(`_Generation._source`, DE23b) for `afterRun` selection, the `finish` hooks
+and the cut-off report; the tool-wait check it shares with the run-end wait
+lives in `scheduler_tool_admission`.
+
 All 19 cases fail without the change (the module present but not wired:
 `afterRun` refused as unadapted). The DE22a refusal case now uses
 `onYield`.

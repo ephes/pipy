@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from generation_support import admit
+from generation_support import admit, agent_of
 from test_agent_generation import Rig, entries
 from test_tool_boundaries import isolated, run_idle
 
@@ -157,7 +157,9 @@ def test_the_run_stays_busy_until_its_tasks_end(backend, tmp_path):
     session = Session(storage)
     try:
         conversation, source, generation = admit(session, rig.generation, rig.seed)
-        scheduler = TaskScheduler(session, [rig.generation, rig.tool, task])
+        scheduler = TaskScheduler(
+            session, [rig.generation, rig.tool], agent=agent_of([rig.generation])
+        )
         scheduler.open()
         scheduler.resume()
         assert probe.entered.wait(10)
@@ -213,11 +215,11 @@ def test_without_a_task_the_answer_ends_the_run(backend, tmp_path):
         probe.asked.append(run)
         return None
 
-    task = install(rig, probe, nothing)
+    install(rig, probe, nothing)
     session = Session(store(backend, tmp_path))
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
-        scheduler = run_idle(session, [rig.generation, rig.tool, task])
+        scheduler = run_idle(session, [rig.generation, rig.tool])
         record = next(r.to_tree() for r in scheduler.inspect() if r.id == generation)
         assert record["state"]["outcome"]["status"] == "completed", record
         assert len(probe.asked) == 1 and probe.runs == []
@@ -231,11 +233,11 @@ def test_a_tool_calling_answer_does_not_ask(backend, tmp_path):
     """Only the run's final answer asks; its tool rounds do not."""
     rig = Rig(tmp_path, (("read",), ()))
     probe = Probe()
-    task = install(rig, probe)
+    install(rig, probe)
     session = Session(store(backend, tmp_path))
     try:
         conversation, source, generation = admit(session, rig.generation, rig.seed)
-        scheduler = run_idle(session, [rig.generation, rig.tool, task])
+        scheduler = run_idle(session, [rig.generation, rig.tool])
         wait_for(lambda: row(session, generation)["state"]["status"] == "terminal")
         assert len(probe.asked) == 1 and probe.runs == ["run 1"]
         rows = entries(session, conversation)
@@ -301,7 +303,7 @@ def test_broken_requests_and_hooks_are_reported_and_the_rest_created(backend, tm
     session = Session(store(backend, tmp_path))
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
-        run_idle(session, [rig.generation, rig.tool, good, wrong])
+        run_idle(session, [rig.generation, rig.tool])
         wait_for(lambda: row(session, generation)["state"]["status"] == "terminal")
         assert row(session, generation)["state"]["outcome"]["status"] == "completed"
         assert probe.runs == ["kept"]
@@ -330,11 +332,11 @@ def test_a_hook_reads_the_runs_history(backend, tmp_path):
         seen.append([entry.to_tree()["kind"] for entry in ordered])
         return None
 
-    task = install(rig, probe, reads)
+    install(rig, probe, reads)
     session = Session(store(backend, tmp_path))
     try:
         admit(session, rig.generation, rig.seed)
-        run_idle(session, [rig.generation, rig.tool, task])
+        run_idle(session, [rig.generation, rig.tool])
     finally:
         session.close(timeout=10)
     assert seen == [
@@ -346,11 +348,13 @@ def test_a_task_aborted_on_its_own_ends_the_run_normally(backend, tmp_path):
     rig = Rig(tmp_path, ((),))
     probe = Probe()
     probe.gate = threading.Event()
-    task = install(rig, probe)
+    install(rig, probe)
     session = Session(store(backend, tmp_path))
     try:
         _, _, generation = admit(session, rig.generation, rig.seed)
-        scheduler = TaskScheduler(session, [rig.generation, rig.tool, task])
+        scheduler = TaskScheduler(
+            session, [rig.generation, rig.tool], agent=agent_of([rig.generation])
+        )
         scheduler.open()
         scheduler.resume()
         assert probe.entered.wait(10)
@@ -372,12 +376,14 @@ def test_a_cut_in_drain_keeps_the_tasks_and_never_asks_again(backend, tmp_path):
     rig = Rig(tmp_path, ((),))
     probe = Probe()
     probe.gate = threading.Event()
-    task = install(rig, probe)
+    install(rig, probe)
     storage = store(backend, tmp_path)
     session = Session(storage)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
-        scheduler = TaskScheduler(session, [rig.generation, rig.tool, task])
+        scheduler = TaskScheduler(
+            session, [rig.generation, rig.tool], agent=agent_of([rig.generation])
+        )
         scheduler.open()
         scheduler.resume()
         assert probe.entered.wait(10)
@@ -388,7 +394,7 @@ def test_a_cut_in_drain_keeps_the_tasks_and_never_asks_again(backend, tmp_path):
     probe.gate = None
     session = Session(reopened(backend, storage, tmp_path))
     try:
-        run_idle(session, [rig.generation, rig.tool, task])
+        run_idle(session, [rig.generation, rig.tool])
         wait_for(lambda: row(session, generation)["state"]["status"] == "terminal")
         assert row(session, generation)["state"]["outcome"]["status"] == "completed"
         # The hook was asked once; its task ran again after the cut.
@@ -415,7 +421,9 @@ def test_a_cut_in_finish_asks_the_hooks_again(backend, tmp_path):
     session = Session(storage)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
-        scheduler = TaskScheduler(session, [rig.generation, rig.tool, task])
+        scheduler = TaskScheduler(
+            session, [rig.generation, rig.tool], agent=agent_of([rig.generation])
+        )
         scheduler.open()
         scheduler.resume()
         assert entered.wait(10)
@@ -444,7 +452,7 @@ def test_a_cut_in_finish_asks_the_hooks_again(backend, tmp_path):
     )
     session = Session(reopened(backend, storage, tmp_path))
     try:
-        run_idle(session, [rig.generation, rig.tool, task])
+        run_idle(session, [rig.generation, rig.tool])
         wait_for(lambda: row(session, generation)["state"]["status"] == "terminal")
         assert row(session, generation)["state"]["outcome"]["status"] == "completed"
         assert seen == ["first"] and probe.runs == ["replayed"]
@@ -489,7 +497,9 @@ def test_finish_cut_off_at_the_limit_completes_without_asking(tmp_path, monkeypa
     session = Session(storage)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
-        scheduler = TaskScheduler(session, [rig.generation, rig.tool, task])
+        scheduler = TaskScheduler(
+            session, [rig.generation, rig.tool], agent=agent_of([rig.generation])
+        )
         scheduler.open()
         scheduler.resume()
         assert entered.wait(10)
@@ -504,7 +514,10 @@ def test_finish_cut_off_at_the_limit_completes_without_asking(tmp_path, monkeypa
 def assert_limit_ends_answered(rig, probe, task, session, generation, conversation):
     try:
         scheduler = TaskScheduler(
-            session, [rig.generation, rig.tool, task], restart_limit=1
+            session,
+            [rig.generation, rig.tool],
+            restart_limit=1,
+            agent=agent_of([rig.generation]),
         )
         run_idle(session, [], scheduler)
         wait_for(lambda: row(session, generation)["state"]["status"] == "terminal")
@@ -530,7 +543,7 @@ import os, signal, sys, threading
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 root = Path(sys.argv[2])
-from generation_support import admit
+from generation_support import admit, agent_of
 from test_agent_generation import Rig
 from test_after_run import Probe, install
 from pipy_harness.native.durable.scheduler import TaskScheduler
@@ -551,7 +564,8 @@ rig = Rig(root, ((),))
 task = install(rig, Probe(), crash)
 session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode="create"))
 admit(session, rig.generation, rig.seed)
-scheduler = TaskScheduler(session, [rig.generation, rig.tool, task])
+agent = agent_of([rig.generation])
+scheduler = TaskScheduler(session, [rig.generation, rig.tool], agent=agent)
 scheduler.open()
 scheduler.resume()
 threading.Event().wait(30)
@@ -589,7 +603,7 @@ def test_sigkill_in_after_run_asks_again_with_the_memo(tmp_path, monkeypatch):
         open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
     )
     try:
-        scheduler = run_idle(session, [rig.generation, rig.tool, task_holder[0]])
+        scheduler = run_idle(session, [rig.generation, rig.tool])
         generation = next(
             r.id for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.generation"
         )
@@ -656,7 +670,7 @@ def test_a_version_1_record_in_a_run_end_phase_is_refused(backend, tmp_path):
         support = InspectionSupport((rig.generation, rig.tool, task))
         report = inspect_task(session, generation, support=support)
         assert report.compatibility == "unsupported", report
-        run_idle(session, [rig.generation, rig.tool, task])
+        run_idle(session, [rig.generation, rig.tool])
         record = row(session, generation)
         assert (record["version"], record["state"]["status"]) == (1, "pending")
         assert probe.asked == [] and probe.runs == []

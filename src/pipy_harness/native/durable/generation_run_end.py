@@ -132,7 +132,8 @@ async def asks_after_run(
         or result.tool_calls
     ):
         return False
-    return await selects_hook(driver.agent, runtime, GENERATION_NAME, "afterRun")
+    source = driver._source(runtime)
+    return await selects_hook(source, runtime, GENERATION_NAME, "afterRun")
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,7 +266,7 @@ async def finish(
         await _end_cut_off(driver, record, runtime, run["answer"])
         return
     hooks: HookRunner = await phase_hooks(
-        driver.agent, runtime, context, GENERATION_NAME
+        driver._source(runtime), runtime, context, GENERATION_NAME
     )
     prepared: list[_Prepared] = []
 
@@ -337,6 +338,8 @@ async def _end_cut_off(
     native reports the text to the agent source's report sink."""
     from .restart_policy import cut_off_count
 
+    # Read before the ending commit, so a refusal ends nothing.
+    source = driver._source(runtime)
     checkpoint = record["state"]["checkpoint"]
     text = (
         "The generation was interrupted "
@@ -346,9 +349,9 @@ async def _end_cut_off(
         + " phase"
     )
     await _end_answered(runtime, checkpoint, answer)
-    if driver.agent is not None:
+    if source is not None:
         try:
-            driver.agent.report(RuntimeError(text), None)
+            source.report(RuntimeError(text), None)
         except Exception:  # noqa: BLE001 - a failing report sink never fails the task
             pass
 
