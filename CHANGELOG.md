@@ -8,6 +8,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- `pipy durable rpc` (DE43b, opt-in): serves the ordinary `--mode rpc`
+  framing over one durable SQLite store. `prompt` admits with the request
+  `id` as its request ID and answers once the admission committed; agent
+  events come only from committed facts and carry a stable `durableKey`, so
+  a reconnecting client skips what it has; `get_state`, `get_messages`,
+  `get_last_assistant_text`, `get_session_stats` and `get_commands` read the
+  committed view; other commands answer `unsupported`. Startup resumes an
+  unfinished run once, so a killed RPC process hands its run to the next
+  one without a repeated tool effect. `pipy repl --mode rpc` is unchanged.
 - Synchronous durable SDK (DE43a, opt-in): `create_durable_sync_session` and
   `open_durable_sync_session` in `pipy_harness.sdk` drive a durable SQLite
   store with blocking calls (submit, resume, status, inspection, the

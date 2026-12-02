@@ -271,6 +271,11 @@ def durable_main(argv: list[str]) -> int:
             from pipy_harness.durable_tui import run_durable_tui
 
             return run_durable_tui(command)
+        if command.action == "rpc":
+            # The RPC owns stdin and stdout; EOF ends it, as `--mode rpc`.
+            from pipy_harness.durable_rpc import run_durable_rpc
+
+            return run_durable_rpc(command)
         prior = signal_domain()
         fd = stdin_fd() if command.stdin else None
     except DurableHelp:

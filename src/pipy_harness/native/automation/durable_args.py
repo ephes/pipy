@@ -74,11 +74,12 @@ def build_parser() -> argparse.ArgumentParser:
         "authorize-retry",
         "adjudicate-interrupted",
         "tui",
+        "rpc",
     ):
         sub = subs.add_parser(action, allow_abbrev=False)
         sub.add_argument("--store", required=True)
         sub.add_argument("--restart-limit", default="5")
-        if action != "tui":
+        if action not in ("tui", "rpc"):
             sub.add_argument("--format", choices=("text", "json"), default="text")
         if action == "inspect":
             select = sub.add_mutually_exclusive_group()

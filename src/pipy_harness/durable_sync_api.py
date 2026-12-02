@@ -86,12 +86,10 @@ class _LoopOwner:
     session has closed), stops it and joins the thread.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, name: str = LOOP_THREAD_NAME) -> None:
         self.loop = asyncio.new_event_loop()
         self._ready = threading.Event()
-        self._thread = threading.Thread(
-            target=self._run, name=LOOP_THREAD_NAME, daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name=name, daemon=True)
         self._thread.start()
         self._ready.wait()
 

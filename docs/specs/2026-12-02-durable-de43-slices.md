@@ -47,7 +47,7 @@ Paths are relative to `src/pipy_harness/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
-| DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Open |
+| DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
 | DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Open |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below | Open |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Open |
@@ -99,7 +99,18 @@ The loop owner duplicates the TUI's `_LoopThread`. Fold the TUI onto
 `durable_sync_api._LoopOwner` once DE42 step 5 has landed (no behaviour
 change).
 
-### DE43b — `pipy durable rpc`
+### DE43b — `pipy durable rpc` (implemented)
+
+Delivered in `durable_rpc.py` ([user docs](../durable-rpc.md)), acceptance
+in `tests/durable/test_durable_rpc.py`. Sequence keys: an additive
+`durableKey` field on the ordinary events (the projection's fact key), not a
+separate record; a new process replays every committed fact under the same
+keys before it reads a command. Differences from `--mode rpc`, named in the
+user docs: no `message_update` (DE26), no system message events (the system
+prompt is not a committed entry), `prompt` while a run executes refuses
+`already_admitted` (DE43c), EOF waits at most 120 s for the active run.
+
+Work order as written:
 
 Serve the ordinary framing (LF-delimited JSON objects, `id` echo, the
 31-command vocabulary of `rpc.py::_KNOWN_COMMANDS`) from one store:
@@ -214,5 +225,5 @@ Every handover also runs the other way round (SDK first, TUI last).
 ## Owner questions
 
 - DE43d viewer variant (recommend A, above).
-- DE43b sequence keys: additive field on ordinary events or a separate
-  record (decided in the slice unless the owner prefers one now).
+- DE43b sequence keys: decided in the slice — an additive `durableKey`
+  field on the ordinary events.

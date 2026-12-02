@@ -12,6 +12,9 @@ Use RPC mode when a controller needs process isolation plus mid-session control:
 prompting, aborting, queueing follow-up input, inspecting state, running bash,
 or naming the current session without driving the terminal UI.
 
+`pipy durable rpc` serves the same framing over a durable SQLite store
+(opt-in); see [durable JSON/RPC](durable-rpc.md).
+
 ## Framing
 
 - stdin and stdout are LF-delimited JSON objects.

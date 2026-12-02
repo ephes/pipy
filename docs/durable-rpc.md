@@ -1,0 +1,93 @@
+# Opt-in durable JSON/RPC (DE43b)
+
+`pipy durable rpc` serves the ordinary [RPC framing](rpc.md) over one durable
+SQLite store. It is opt-in: `pipy repl --mode rpc` keeps the JSONL session
+tree and its behaviour until the default switch (DE44).
+
+```bash
+pipy durable rpc --store ./run.sqlite --workspace . \
+  --provider openai-codex --model gpt-6.1-sol
+```
+
+A missing store path creates a new store; an existing one is opened exactly,
+as `pipy durable resume` opens it. `--provider` and `--model` are required;
+`--thinking`, `--no-tools` and `--restart-limit` work as for `start`. A store
+that refuses to open (for example a second writer, or a missing profile)
+ends the command with `Durable command unavailable: <code>` on stderr and
+exit code 1 before any line is read.
+
+## Protocol
+
+One JSON command per LF-delimited line on stdin; responses (with the
+request `id` echoed) and agent events on stdout, as `--mode rpc`. One process
+writes a store at a time: while `pipy durable rpc` serves it, every other
+writer (the SDKs, the headless commands, the TUI) is refused by the store
+lease. A client hands the store over by closing stdin (or by the process
+dying); the next mode opens the same path.
+
+| Command | Durable behaviour |
+| --- | --- |
+| `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` once the admission has committed, then runs it. Resending a prompt with the same `id` returns the same submission and runs nothing twice. `images` are refused (`unsupported`). |
+| `get_state` | From the completed view: `messageCount` counts committed entries, `isStreaming` is true while a run executes here and its written events have not ended it. `steeringMode` / `followUpMode` are the durable queue defaults (`one-at-a-time`), `isCompacting` and `autoCompactionEnabled` are false, `sessionId` is the store's conversation ID. |
+| `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape. |
+| `get_last_assistant_text` | The last committed assistant text, or `null`. |
+| `get_session_stats` | Message counts from the committed entries; tokens and cost from the committed usage settlements. |
+| `get_commands` | Empty: the durable path has no extensions or prompt templates yet. |
+| everything else | The ordinary well-formed error response with `"error": "unsupported"`. |
+
+Parse errors and unknown commands answer exactly as `--mode rpc` does. A
+product refusal is the response's `error` string, using the same
+`DurableProductError` code the SDKs raise: for example a `prompt` while a run
+executes answers `already_admitted` (the ordinary mode would queue it; busy
+controls are DE43c). Private backend failures answer `unavailable`.
+
+## Events and sequence keys
+
+Agent events come only from committed facts. The completed watch's
+snapshots go through the committed event projection and the ordinary
+automation event serializer, so `agent_start`, `turn_start`,
+`message_start` / `message_end`, `tool_execution_start` /
+`tool_execution_end`, `turn_end` and `agent_end` have the ordinary shape and
+order. A prompt's response is written before the events of its committed
+input. Two differences from `--mode rpc`:
+
+- no `message_update` (streamed partials wait for DE26) and no
+  `tool_execution_update` (tool progress, DE26);
+- no system message events: the system prompt is part of the stored
+  request, not a committed conversation entry, so `get_messages` starts at
+  the first user message.
+
+Every event carries one additive field, `durableKey`, the stable key of the
+committed fact it projects: `entry:<entry id>` for a message (an input's
+`agent_start`, `turn_start` and its message events share its key),
+`round:<assistant entry id>` for a closed tool round's `turn_end`,
+`outcome:<task id>` for a run's end and `attempt:<task id>` for the start of
+an operator retry. A fact's events are written together, once per process.
+
+Decision (DE43b): the key is an additive field on the ordinary events rather
+than a separate record, so an ordinary client reads the stream unchanged and
+a durable-aware client needs no correlation. A new process first writes the
+events of every fact the store has committed, under the same keys, before it
+reads a command; a reconnecting client skips the keys it already has. A
+fact whose delivery a crash cut is written again on reconnect (at least
+once).
+
+## Reconnect, EOF and kills
+
+Startup resumes an unfinished run once, as the TUI does: an unsafe tool call
+cut by a kill settles as one uncertain error result under its original call,
+and the run continues to its answer, without repeating a tool effect. A
+held run is reported on stderr; its operator decisions stay
+`pipy durable adjudicate-interrupted` and `pipy durable authorize-retry`.
+
+EOF on stdin waits for the run executing here, as `--mode rpc` drains its
+active turn, at most 120 seconds; then the product session closes (which
+joins the provider or tool call in flight and releases the store) and the
+command exits 0. A run cut by that bound resumes on the next open. Ctrl+C
+closes at once (exit code 130); SIGKILL leaves the store to the next owner.
+
+The process test kills the RPC process with a provider call in flight and
+after an unsafe tool's effect, starts a new `pipy durable rpc` on the store
+and checks one result, one `agent_end`, unchanged effect counts and that the
+replayed events equal what the killed process had written
+(`tests/durable/test_durable_rpc.py`).

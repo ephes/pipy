@@ -1,0 +1,548 @@
+"""Opt-in ordinary JSON/RPC framing over one durable product store (DE43b).
+
+``pipy durable rpc --store PATH --workspace DIR --provider P --model M``
+opens (or, when the path does not exist, creates) a durable SQLite product
+session and serves the ordinary ``pipy repl --mode rpc`` framing over it: one
+JSON command per LF-delimited line on stdin, responses (with the request
+``id`` echoed) and agent events on stdout. ``pipy repl --mode rpc`` is
+unchanged; it keeps the JSONL session tree until DE44.
+
+Ownership: one private event loop on its own thread (the sync SDK's loop
+owner) owns the product session, its completed watch and every product
+call. The main thread reads stdin and dispatches one command at a time.
+
+- ``prompt`` admits the message with the request ``id`` as ``request_id``
+  (a client that lost the response resends it and gets the same
+  submission), answers ``{"disposition": "started"}`` once the admission
+  has committed, then resumes the run on the loop.
+- Agent events come only from committed facts: the completed watch's
+  snapshots go through ``CommittedEventProjection`` and the ordinary
+  automation event serializer. Each event carries ``durableKey``, the stable
+  key of the committed fact it projects (``entry:<id>``, ``round:<id>``,
+  ``outcome:<task id>``, ``attempt:<task id>``). A new process first replays
+  the store's committed facts under the same keys, so a reconnecting client
+  skips the keys it already has. Streamed partials (``message_update``) and
+  tool progress wait for DE26.
+- ``get_state``, ``get_messages``, ``get_last_assistant_text``,
+  ``get_session_stats`` (committed usage settlements) and ``get_commands``
+  (empty) read the completed view.
+- Every other command answers the error ``unsupported``. Product refusals
+  are reported with their ``DurableProductError`` code as the response's
+  ``error``.
+- Startup resumes an unfinished run once. EOF waits for the active run (at
+  most ``drain_timeout`` seconds; a run cut there resumes on the next open),
+  closes the product session, which releases the store, and joins the loop.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any, BinaryIO, TextIO, TypeVar
+
+from pipy_harness.durable_product_api import (
+    DurableProductSession,
+    create_durable_product_session,
+    open_durable_product_session,
+)
+from pipy_harness.durable_sync_api import _LoopOwner
+from pipy_harness.native.agent.events import AgentEvent
+from pipy_harness.native.agent.messages import (
+    AgentAssistantMessage,
+    AgentToolResultMessage,
+    AgentUserMessage,
+)
+from pipy_harness.native.automation.agent_events import AutomationAgentEventAdapter
+from pipy_harness.native.automation.durable_args import DurableCommand
+from pipy_harness.native.automation.jsonl import (
+    JsonlLineBuffer,
+    JsonlWriter,
+    loads_strict,
+)
+from pipy_harness.native.automation.rpc import _KNOWN_COMMANDS
+from pipy_harness.native.automation.serialize import serialize_message
+from pipy_harness.native.durable.completed_projection import (
+    CompletedWatch,
+    ProjectionClosed,
+)
+from pipy_harness.native.durable.completed_values import CompletedSnapshot
+from pipy_harness.native.durable.event_projection import CommittedEventProjection
+from pipy_harness.native.durable.inbox import DEFAULT_QUEUE_MODES
+from pipy_harness.native.durable.inspection_values import InspectionPage
+from pipy_harness.native.durable.product_values import DurableProductError
+from pipy_harness.native.durable.tool_execution import ToolRegistration
+
+T = TypeVar("T")
+
+LOOP_THREAD_NAME = "pipy-durable-rpc-loop"
+UNSUPPORTED = "unsupported"
+# The ordinary EOF drain bound (``NativeRpcServer._await_drain``).
+DRAIN_TIMEOUT = 120.0
+
+
+class _Collect:
+    """The automation adapter's sink: one projected record at a time."""
+
+    def __init__(self) -> None:
+        self.records: list[dict[str, Any]] = []
+
+    def emit(self, event: dict[str, Any]) -> None:
+        self.records.append(event)
+
+
+class _Discard:
+    def emit(self, event: AgentEvent) -> None:
+        return None
+
+
+class DurableRpcServer:
+    """One durable product store served over the ordinary RPC framing."""
+
+    def __init__(
+        self,
+        open_product: Callable[[], Awaitable[DurableProductSession]],
+        *,
+        store: Path,
+        model: tuple[str, str],
+        thinking: str | None,
+        stdin: TextIO,
+        stdout_buffer: BinaryIO,
+        error_stream: TextIO,
+        drain_timeout: float = DRAIN_TIMEOUT,
+    ) -> None:
+        self._open_product = open_product
+        self.store = store
+        self._model = {"provider": model[0], "id": model[1]}
+        self._thinking = thinking or "off"
+        self._stdin = stdin
+        self._writer = JsonlWriter(stdout_buffer)
+        self._error = error_stream
+        self._drain_timeout = drain_timeout
+        self._owner: _LoopOwner | None = None
+        # Confined to the loop thread.
+        self._product: DurableProductSession | None = None
+        self._watch: CompletedWatch | None = None
+        self._projection: CommittedEventProjection | None = None
+        self._collect = _Collect()
+        self._adapter = AutomationAgentEventAdapter(self._collect)
+        # Held while a prompt admits and answers, and while a snapshot's
+        # events are written: a prompt's response precedes its events.
+        self._gate: asyncio.Lock | None = None
+        self._active: asyncio.Task[None] | None = None
+        self._view_refused = False
+        # Whether the last run the written events started has not ended:
+        # ``isStreaming`` follows the stream the client has seen.
+        self._run_open = False
+        self._closing = False
+        self._conversation_id = 0
+
+    # -- main thread ----------------------------------------------------------
+
+    def run(self) -> int:
+        """Serve until EOF; 0 after a clean close, 1 when the store refused."""
+        owner = _LoopOwner(name=LOOP_THREAD_NAME)
+        self._owner = owner
+        code = 0
+        interrupted = False
+        try:
+            try:
+                live = self._call(self._connect)
+            except DurableProductError as error:
+                self._diagnostic(error.code)
+                return 1
+            except Exception:  # noqa: BLE001 - private backend payloads stay private
+                self._diagnostic("unavailable")
+                return 1
+            if live:
+                self._call(self._start_startup_resume)
+            self._read_loop()
+        except KeyboardInterrupt:
+            interrupted, code = True, 130
+        finally:
+            failure = self._shutdown(drain=not interrupted)
+        if failure is not None:
+            self._diagnostic(failure)
+            code = code or 1
+        return code
+
+    def _call(self, body: Callable[[], Awaitable[T]]) -> T:
+        assert self._owner is not None
+        return self._owner.schedule(body).result()
+
+    def _diagnostic(self, code: str) -> None:
+        self._error.write(f"Durable command unavailable: {code}\n")
+        self._error.flush()
+
+    def _notice(self, text: str) -> None:
+        self._error.write(f"pipy durable rpc: {text}\n")
+        self._error.flush()
+
+    def _shutdown(self, *, drain: bool) -> str | None:
+        owner = self._owner
+        assert owner is not None
+        failure: str | None = None
+        try:
+            owner.schedule(lambda: self._close(drain=drain)).result()
+        except DurableProductError as error:
+            failure = error.code
+        except Exception:  # noqa: BLE001 - private backend payloads stay private
+            failure = "unavailable"
+        finally:
+            owner.stop()
+        return failure
+
+    def _read_loop(self) -> None:
+        buffer = JsonlLineBuffer()
+        while True:
+            chunk = self._stdin.readline()
+            # At EOF a partial last line still counts.
+            lines = buffer.flush() if chunk == "" else buffer.feed(chunk)
+            for line in lines:
+                self._handle_line(line)
+            if chunk == "":
+                return
+
+    def _handle_line(self, line: str) -> None:
+        if line.strip() == "":
+            return
+        try:
+            command = loads_strict(line)
+        except (ValueError, TypeError) as exc:
+            self._respond_error(None, "parse", f"Failed to parse command: {exc}")
+            return
+        if not isinstance(command, dict):
+            self._respond_error(None, "parse", "Failed to parse command: not an object")
+            return
+        ctype = command.get("type")
+        cid = command.get("id")
+        if not isinstance(ctype, str) or ctype not in _KNOWN_COMMANDS:
+            # The ordinary protocol drops the id for unknown commands.
+            self._respond_error(None, str(ctype), f"Unknown command: {ctype}")
+            return
+        try:
+            self._dispatch(ctype, cid, command)
+        except DurableProductError as error:
+            self._respond_error(cid, ctype, error.code)
+        except Exception:  # noqa: BLE001 - private backend payloads stay private
+            self._respond_error(cid, ctype, "unavailable")
+
+    def _dispatch(self, ctype: str, cid: Any, command: dict[str, Any]) -> None:
+        if ctype == "prompt":
+            message = command.get("message")
+            if not isinstance(message, str) or not message:
+                self._respond_error(
+                    cid, "prompt", "prompt requires a non-empty message"
+                )
+                return
+            if command.get("images"):
+                self._respond_error(cid, "prompt", UNSUPPORTED)
+                return
+            self._call(lambda: self._prompt(cid, message))
+            return
+        reader = self._READS.get(ctype)
+        if reader is not None:
+            data = self._call(lambda: reader(self))
+            self._respond(cid, ctype, data)
+            return
+        self._respond_error(cid, ctype, UNSUPPORTED)
+
+    # -- responses ------------------------------------------------------------
+
+    def _respond(self, cid: Any, command: str, data: Any) -> None:
+        record: dict[str, Any] = {"type": "response", "command": command}
+        if cid is not None:
+            record = {"id": cid, **record}
+        record["success"] = True
+        record["data"] = data
+        self._writer.write_line(record)
+
+    def _respond_error(self, cid: Any, command: str, message: str) -> None:
+        record: dict[str, Any] = {
+            "type": "response",
+            "command": command,
+            "success": False,
+            "error": message,
+        }
+        if cid is not None:
+            record = {"id": cid, **record}
+        self._writer.write_line(record)
+
+    # -- loop thread: connection and events ------------------------------------
+
+    async def _connect(self) -> bool:
+        """Open the store, replay its committed facts; True when a task is
+        not terminal yet (the unfinished run to resume once)."""
+        self._gate = asyncio.Lock()
+        self._product = await self._open_product()
+        watch = await self._product.observe_completed()
+        self._watch = watch
+        snapshot = watch.snapshot
+        self._conversation_id = snapshot.conversation_id
+        self._projection = CommittedEventProjection(
+            snapshot.conversation_id, _Discard()
+        )
+        try:
+            self._project(snapshot)
+        except BaseException:
+            watch.stop()
+            raise
+        gate = self._gate
+
+        async def listen(later: CompletedSnapshot) -> None:
+            async with gate:
+                self._project(later)
+
+        watch.start(listen)
+        return await self._live_work()
+
+    def _project(self, snapshot: CompletedSnapshot) -> None:
+        """Write the events of every committed fact not written yet."""
+        if self._view_refused:
+            return
+        assert self._projection is not None
+        try:
+            projected = self._projection.apply(snapshot)
+        except ValueError:
+            # A committed shape the projection refuses (for example entries a
+            # boundary placed): no event is guessed. Reads keep working.
+            self._view_refused = True
+            self._notice(
+                "later committed history has a shape the event projection "
+                "cannot show yet; no further events are written"
+            )
+            return
+        for item in projected:
+            self._adapter.emit(item.event)
+            records, self._collect.records = self._collect.records, []
+            for record in records:
+                if record["type"] == "agent_start":
+                    self._run_open = True
+                elif record["type"] == "agent_end" and not record["willRetry"]:
+                    self._run_open = False
+                record["durableKey"] = item.key
+                self._writer.write_line(record)
+
+    async def _live_work(self) -> bool:
+        product = self._product
+        assert product is not None
+        cursor = None
+        while True:
+            page = await product.inspect(cursor=cursor)
+            assert isinstance(page, InspectionPage)
+            if page.tasks:
+                return True
+            cursor = page.next
+            if cursor is None:
+                return False
+
+    # -- loop thread: commands ------------------------------------------------
+
+    async def _prompt(self, cid: Any, message: str) -> None:
+        product, gate = self._product, self._gate
+        assert product is not None and gate is not None
+        async with gate:
+            try:
+                await product.submit(
+                    message, request_id=cid if isinstance(cid, str) else None
+                )
+            except DurableProductError as error:
+                self._respond_error(cid, "prompt", error.code)
+                return
+            self._respond(cid, "prompt", {"disposition": "started"})
+        self._start_resume(startup=False)
+
+    async def _start_startup_resume(self) -> None:
+        self._start_resume(startup=True)
+
+    def _start_resume(self, *, startup: bool) -> None:
+        if self._active is not None and not self._active.done():
+            # A resent request ID during its run: the run already executes.
+            return
+        self._active = asyncio.get_running_loop().create_task(self._resume(startup))
+
+    async def _resume(self, startup: bool) -> None:
+        product, watch = self._product, self._watch
+        assert product is not None and watch is not None
+        try:
+            result = await product.resume()
+        except DurableProductError as error:
+            if not (startup and error.code == "no_input") and not self._closing:
+                self._notice(f"run refused ({error.code})")
+            return
+        except Exception:  # noqa: BLE001 - private backend payloads stay private
+            if not self._closing:
+                self._notice("run refused (unavailable)")
+            return
+        if result.status == "held":
+            self._notice(
+                f"run {result.task_id} is held for an operator decision; see "
+                "`pipy durable inspect` and `pipy durable adjudicate-interrupted`"
+            )
+        try:
+            # Every fact the run committed is written before it counts as
+            # ended (for EOF and for the next command).
+            await watch.drain()
+        except ProjectionClosed:
+            return
+
+    async def _view(self) -> CompletedSnapshot:
+        watch = self._watch
+        assert watch is not None
+        try:
+            return await watch.drain()
+        except ProjectionClosed:
+            raise DurableProductError("unavailable") from None
+
+    def _streaming(self) -> bool:
+        """A run executes here and its written events have not ended it
+        (without events, after the projection refused a shape: it executes)."""
+        active = self._active is not None and not self._active.done()
+        return active and (self._run_open or self._view_refused)
+
+    async def _get_state(self) -> dict[str, Any]:
+        snapshot = await self._view()
+        steering, follow_up = DEFAULT_QUEUE_MODES
+        return {
+            "model": dict(self._model),
+            "thinkingLevel": self._thinking,
+            "isStreaming": self._streaming(),
+            "isCompacting": False,
+            "steeringMode": steering,
+            "followUpMode": follow_up,
+            "sessionFile": str(self.store),
+            "sessionId": str(snapshot.conversation_id),
+            "sessionName": None,
+            "autoCompactionEnabled": False,
+            "messageCount": len(snapshot.messages),
+            "pendingMessageCount": 0,
+        }
+
+    async def _get_messages(self) -> dict[str, Any]:
+        snapshot = await self._view()
+        messages = []
+        for message in snapshot.messages:
+            value = message.decode()
+            assert isinstance(
+                value, (AgentUserMessage, AgentAssistantMessage, AgentToolResultMessage)
+            )
+            messages.append(serialize_message(value))
+        return {"messages": messages}
+
+    async def _get_last_assistant_text(self) -> dict[str, Any]:
+        snapshot = await self._view()
+        for message in reversed(snapshot.messages):
+            value = message.decode()
+            if isinstance(value, AgentAssistantMessage) and value.content.value:
+                return {"text": value.content.value}
+        return {"text": None}
+
+    async def _get_session_stats(self) -> dict[str, Any]:
+        snapshot = await self._view()
+        user = assistant = tool_results = tool_calls = 0
+        for message in snapshot.messages:
+            value = message.decode()
+            if isinstance(value, AgentUserMessage):
+                user += 1
+            elif isinstance(value, AgentAssistantMessage):
+                assistant += 1
+                tool_calls += len(value.tool_calls)
+            elif isinstance(value, AgentToolResultMessage):
+                tool_results += 1
+        tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
+        cost = 0.0
+        ledger = None if snapshot.usage is None else snapshot.usage.thaw()
+        models = ledger.get("models", {}) if isinstance(ledger, dict) else {}
+        for usage in models.values():
+            tokens["input"] += usage["input"]
+            tokens["output"] += usage["output"]
+            tokens["cacheRead"] += usage["cache_read"]
+            tokens["cacheWrite"] += usage["cache_write"]
+            cost += usage["cost"]["total"]
+        return {
+            "sessionFile": str(self.store),
+            "sessionId": str(snapshot.conversation_id),
+            "userMessages": user,
+            "assistantMessages": assistant,
+            "toolCalls": tool_calls,
+            "toolResults": tool_results,
+            "totalMessages": len(snapshot.messages),
+            "tokens": {**tokens, "total": sum(tokens.values())},
+            "cost": cost,
+        }
+
+    async def _get_commands(self) -> dict[str, Any]:
+        # No extensions or prompt templates on the durable path yet.
+        return {"commands": []}
+
+    _READS: dict[str, Callable[[DurableRpcServer], Awaitable[dict[str, Any]]]] = {
+        "get_state": _get_state,
+        "get_messages": _get_messages,
+        "get_last_assistant_text": _get_last_assistant_text,
+        "get_session_stats": _get_session_stats,
+        "get_commands": _get_commands,
+    }
+
+    # -- loop thread: close ---------------------------------------------------
+
+    async def _close(self, *, drain: bool) -> None:
+        active = self._active
+        if drain and active is not None and not active.done():
+            # As the ordinary EOF: let the active run finish (bounded).
+            await asyncio.wait({active}, timeout=self._drain_timeout)
+        self._closing = True
+        watch, product = self._watch, self._product
+        self._watch = self._product = None
+        if watch is not None:
+            watch.stop()
+        if product is not None:
+            await product.close()
+        if active is not None:
+            await asyncio.gather(active, return_exceptions=True)
+
+
+def run_durable_rpc(
+    command: DurableCommand,
+    *,
+    stdin: TextIO | None = None,
+    stdout_buffer: BinaryIO | None = None,
+    error_stream: TextIO | None = None,
+) -> int:
+    """Serve one durable store over the ordinary RPC framing until EOF."""
+    assert command.workspace is not None
+    workspace = command.workspace
+
+    async def open_product() -> DurableProductSession:
+        # Imported lazily: the provider catalog is only built for a run.
+        from pipy_harness import durable_cli
+
+        profile = durable_cli.build_profile(command)
+        tools: dict[str, ToolRegistration] | None = {} if command.no_tools else None
+        factory = (
+            open_durable_product_session
+            if command.store.exists()
+            else create_durable_product_session
+        )
+        return await factory(
+            command.store,
+            workspace=workspace,
+            profile=profile,
+            tools=tools,
+            restart_limit=command.restart_limit,
+        )
+
+    assert command.provider is not None and command.model is not None
+    server = DurableRpcServer(
+        open_product,
+        store=command.store,
+        model=(command.provider, command.model),
+        thinking=command.thinking,
+        stdin=sys.stdin if stdin is None else stdin,
+        stdout_buffer=sys.stdout.buffer if stdout_buffer is None else stdout_buffer,
+        error_stream=sys.stderr if error_stream is None else error_stream,
+    )
+    return server.run()
+
+
+__all__ = ["DurableRpcServer", "run_durable_rpc"]

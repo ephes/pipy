@@ -18,7 +18,8 @@ pipy durable inspect --store ./run.sqlite --task 5 --format json
 ```
 
 `pipy durable tui` drives the same kind of store from the terminal UI; see
-[the opt-in durable TUI](durable-tui.md).
+[the opt-in durable TUI](durable-tui.md). `pipy durable rpc` serves it over
+the ordinary RPC framing; see [durable JSON/RPC](durable-rpc.md).
 
 Store paths are explicit. Start creates a new store; resume and inspect open
 exact existing paths and never create/import/fall back to a JSONL file. The
