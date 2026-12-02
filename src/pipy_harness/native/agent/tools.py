@@ -630,6 +630,11 @@ class ToolExecutor:
                 self.error_result(call, f"invalid arguments JSON: {exc.msg}"),
                 malformed_arguments=True,
             )
+        except RecursionError:
+            return ToolExecutionOutcome(
+                self.error_result(call, "invalid arguments JSON: nested too deeply"),
+                malformed_arguments=True,
+            )
         # Pi's `prepareArguments` runs before schema validation; what it
         # raises settles the call as an error, as validation errors do.
         prepare = getattr(tool, "prepare_arguments", None)

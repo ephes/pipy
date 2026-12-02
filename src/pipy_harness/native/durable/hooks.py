@@ -318,13 +318,20 @@ def active_source(runtime: TaskRuntime, task_name: str) -> AgentSource | None:
     if binding is None:
         return None
     task = binding.captured
+    found: list[AgentSource] = []
     for callback in (*task.phases.values(), task.abort):
         try:
             source = _SOURCES.get(callback)
         except TypeError:  # not weakly referenceable or hashable
             continue
-        if source is not None:
-            return source
+        if source is not None and all(source is not seen for seen in found):
+            found.append(source)
+    if len(found) > 1:
+        raise UnadaptedHook(
+            f"The running {task_name} mixes callbacks of different agent sources"
+        )
+    if found:
+        return found[0]
     support = None if task.support is None else task.support.to_tree()
     if type(support) is dict and support.get("agent") is True:
         raise UnadaptedHook(

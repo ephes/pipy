@@ -664,3 +664,86 @@ def test_after_tool_sees_deeply_nested_raw_arguments(session, tmp_path):
     (entry,) = results(session, conversation)
     assert model(entry).content.value == "seen"
     assert seen == [("invalid_arguments", 749)]
+
+
+def test_a_generation_mixing_agent_sources_refuses_tool_execution(session, tmp_path):
+    generation, _, snapshot = hooked(
+        tmp_path, tool_hooks(beforeTool=lambda *a: {"block": "x"}), tool_source=False
+    )
+    (tmp_path / "other").mkdir()
+    other, _, _ = hooked(tmp_path / "other", tool_source=False)
+    port = Keyed(tmp_path, "keyed")
+    tool = define_tool_task(
+        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
+        workspace_root=tmp_path,
+    )
+    generation = replace(
+        generation, phases={"aaa": other.phases["request"], **generation.phases}
+    )
+    admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    child = next(
+        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
+    )
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "The running pi.generation mixes callbacks of different agent sources"
+    )
+    assert counts(tmp_path)["calls"] == 0
+
+
+class ArgumentsWire(CountedWire):
+    def __init__(self, root, arguments):
+        super().__init__(root, ("keyed",))
+        self.arguments = arguments
+
+    def post_json(self, url, **kwargs):
+        response = super().post_json(url, **kwargs)
+        for choice in response.body["choices"]:
+            for call in choice["message"].get("tool_calls", ()):
+                call["function"]["arguments"] = self.arguments
+        return response
+
+
+def test_a_blocked_call_with_a_big_integer_settles_through_after_tool(
+    session, tmp_path
+):
+    seen = []
+
+    def blocks(call, api, context):
+        seen.append(("before", call.arguments))
+        return {"block": "no"}
+
+    def observe(call, result, api, context):
+        seen.append((call.code, call.arguments))
+
+    generation, tool, snapshot = hooked(
+        tmp_path,
+        tool_hooks(beforeTool=blocks, afterTool=observe),
+        wire=ArgumentsWire(tmp_path, '{"x": 9007199254740993}'),
+    )
+    conversation, _, _ = admit(session, generation, snapshot)
+    run_idle(session, [generation, tool])
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "Tool call blocked: no"
+    big = {"x": 9007199254740993, "prepared": True}
+    assert seen == [("before", big), ("blocked", big)]
+    assert counts(tmp_path)["calls"] == 0
+
+
+def test_arguments_nested_beyond_the_parser_settle_invalid(session, tmp_path):
+    seen = []
+
+    def observe(call, result, api, context):
+        seen.append((call.code, type(call.arguments).__name__))
+
+    deep = "[" * 200_000 + "]" * 200_000
+    generation, tool, snapshot = hooked(
+        tmp_path,
+        tool_hooks(afterTool=observe),
+        wire=ArgumentsWire(tmp_path, deep),
+    )
+    conversation, _, _ = admit(session, generation, snapshot)
+    run_idle(session, [generation, tool])
+    (entry,) = results(session, conversation)
+    assert model(entry).is_error is True
+    assert seen == [("invalid_arguments", "str")]

@@ -168,3 +168,25 @@ This is the third round reporting the agent-source binding class. The
 contract is now written down in [hooks](../durable-hooks.md#adapted-hooks):
 one agent source per harness, read by tool tasks from the running
 generation definition, fail closed when it cannot be found.
+
+## Review round 4 (the round-3 fixes)
+
+Eight findings, several caused by the round-3 fixes. A generation whose
+callbacks resolve to different agent sources used the first one; the tool
+task now faults. The round-3 deep copies broke on a catalog spec's
+`MappingProxyType` and on the client identity's sentinels; the spec's
+mappings are now copied read-only and the request goes through the
+canonical codec with the live identity and header callback kept. The
+validated replacement (duplicate tools removed) is now what later handlers
+and the provider get. A blocked call whose arguments held an integer beyond
+2⁵³ faulted when copied through the durable codec; hook views now use an
+iterative plain-JSON copy. `ToolExecutor.validated_arguments` now turns a
+parser `RecursionError` into a malformed-argument result (this Python's
+parser does not hit it at 200,000 levels, so that case passes without the
+change). The deferred poll repair got its two regression tests (no transform
+on a poll; a refused poll cancels its saved job), and the CHANGELOG states
+both rules. Seven of the nine new cases fail on the round-3 code.
+
+The review budget ends here: rounds 3 and 4 were driven partly by the
+previous round's fixes (self-inflicted churn), so further findings are
+reported, not iterated.

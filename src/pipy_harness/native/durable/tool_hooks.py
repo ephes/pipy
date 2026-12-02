@@ -30,7 +30,6 @@ from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 from pipy_harness.native.agent.turn import transform_tool_result
 
 from .canonical_codec import decode_canonical, encode_canonical
-from .codec import OwnedJson
 from .generation_transport import owned_call
 from .hooks import HookRunner, ToolHookCall
 
@@ -63,7 +62,7 @@ def _decision(value: object) -> tuple[str | None, Tree | None]:
         if type(value.get("block")) is str:
             return value["block"], None
         if type(value.get("arguments")) is dict:
-            return None, cast(Tree, OwnedJson(value["arguments"]).thaw())
+            return None, cast(Tree, copy_json(value["arguments"]))
     raise TypeError("beforeTool returns None, {'block': str} or {'arguments': dict}")
 
 
@@ -81,9 +80,7 @@ async def before_tool(
             return
         try:
             seen = ToolHookCall(
-                call.provider_correlation_id,
-                call.tool_name,
-                OwnedJson(current).thaw(),
+                call.provider_correlation_id, call.tool_name, copy_json(current)
             )
             reason, replaced = _decision(await hooks.call(handler, seen))
         except asyncio.CancelledError:
@@ -186,10 +183,32 @@ async def after_tool(
     return current
 
 
+def copy_json(value: object) -> object:
+    """An iterative copy of plain JSON containers (no recursion limit, no
+    durable-domain checks such as the 2**53 integer bound)."""
+    if type(value) not in (dict, list):
+        return value
+    root: Any = {} if type(value) is dict else []
+    pending: list[tuple[Any, Any]] = [(value, root)]
+    while pending:
+        source, target = pending.pop()
+        items = source.items() if type(source) is dict else enumerate(source)
+        for key, item in items:
+            if type(item) in (dict, list):
+                child: Any = {} if type(item) is dict else []
+                pending.append((item, child))
+            else:
+                child = item
+            if type(target) is dict:
+                target[key] = child
+            else:
+                target.append(child)
+    return root
+
+
 def stored_arguments(value: object) -> Callable[[], object]:
-    """Fresh copies of arguments the durable JSON domain holds (the intent's)."""
-    owned = OwnedJson(value)
-    return owned.thaw
+    """Fresh copies of validated or hook-given arguments for each handler."""
+    return lambda: copy_json(value)
 
 
 def raw_arguments(call: AgentToolCall) -> Callable[[], object]:

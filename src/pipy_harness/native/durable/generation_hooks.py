@@ -15,16 +15,43 @@ reported like a throw and the previous request is kept.
 
 from __future__ import annotations
 
-import copy
-from collections.abc import Callable
-from dataclasses import replace
+from collections.abc import Callable, Mapping
+from dataclasses import fields, replace
+from types import MappingProxyType
 from typing import Any
 
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.catalog import NativeModelSpec
 from pipy_harness.native.models import ProviderRequest
 
+from .canonical_codec import decode_canonical, encode_canonical
 from .hooks import HookRunner
+
+
+def _detached_spec(spec: NativeModelSpec) -> NativeModelSpec:
+    """The spec with read-only copies of its mappings (catalog rows may hold
+    ``MappingProxyType``, which a deep copy refuses)."""
+    changes: dict[str, Any] = {
+        item.name: MappingProxyType(dict(value))
+        for item in fields(spec)
+        if isinstance(value := getattr(spec, item.name), Mapping)
+    }
+    return replace(spec, **changes)
+
+
+def _detached_request(
+    request: ProviderRequest, saved: ProviderRequest
+) -> ProviderRequest:
+    """A copy through the canonical codec (as the saved request is stored),
+    with the live identity and header callback the codec does not carry."""
+    stored = replace(request, identity=saved.identity, provider_header_callback=None)
+    copy_ = decode_canonical(encode_canonical(stored))
+    assert type(copy_) is ProviderRequest
+    return replace(
+        copy_,
+        identity=request.identity,
+        provider_header_callback=request.provider_header_callback,
+    )
 
 
 async def before_provider_request(
@@ -36,8 +63,9 @@ async def before_provider_request(
     """The request the ``beforeProviderRequest`` hooks leave, in order.
 
     ``saved`` is the prepared request: a replacement is validated with its
-    client identity, and the outgoing identity, which the Harness owns,
-    replaces whatever identity the replacement carries.
+    client identity, and the outgoing identity and header callback, which
+    the Harness owns, replace whatever the replacement carries. What the
+    next handler and the dispatch get is the validated request, detached.
     """
 
     current = request
@@ -48,7 +76,11 @@ async def before_provider_request(
         nonlocal current
         # Detached copies: a handler changes the attempt only by returning.
         value = await hooks.call(
-            handler, {"model": copy.deepcopy(spec), "payload": copy.deepcopy(current)}
+            handler,
+            {
+                "model": _detached_spec(spec),
+                "payload": _detached_request(current, saved),
+            },
         )
         if value is None:
             return
@@ -64,10 +96,18 @@ async def before_provider_request(
             current.model_id,
         ):
             raise ValueError("beforeProviderRequest cannot change the model")
-        # Validated before it is kept: an invalid request is reported. The
-        # client identity is the Harness's: the outgoing one is kept.
-        snapshot_provider_request(replace(payload, identity=saved.identity))
-        current = replace(payload, identity=current.identity)
+        # Validated before it is kept: an invalid request is reported.
+        validated = snapshot_provider_request(
+            replace(payload, identity=saved.identity, provider_header_callback=None)
+        ).request
+        current = _detached_request(
+            replace(
+                validated,
+                identity=current.identity,
+                provider_header_callback=current.provider_header_callback,
+            ),
+            saved,
+        )
 
     await hooks.each("beforeProviderRequest", apply)
     return current

@@ -62,8 +62,9 @@ harness). The source is found through any of that definition's callbacks,
 so a host that wraps one phase keeps its hooks. A generation built with an
 agent says so in its support descriptor (`"agent": true`); if none of its
 callbacks resolves the source (every one wrapped), the tool task faults
-before it runs anything instead of skipping the hooks. A tool task given a
-source that differs from the running generation's faults the same way.
+before it runs anything instead of skipping the hooks. So does one whose
+running generation mixes callbacks bound to different sources, and a tool
+task given a source that differs from the running generation's.
 Without an agent source on either side no hook runs.
 
 A handler mapping that is empty selects nothing.
@@ -88,9 +89,10 @@ error result `Tool call blocked: <reason>` with details `{"code": "blocked"}`.
 writes, before the commit that stores its receipt: the result of an executed
 call (failures included) and the error results for `invalid_arguments`,
 `blocked`, `interrupted` and `restart_limit`. `call` is a `ToolHookCall` with
-`id`, `name`, `arguments` (a deep copy; for `invalid_arguments` the model's
-parsed JSON, which may hold values the durable JSON domain refuses, such as
-an integer beyond 2⁵³) and `code`, which names the Harness's result
+`id`, `name`, `arguments` (a fresh copy for each handler, which may hold
+values the durable JSON domain refuses, such as an integer beyond 2⁵³; for
+`invalid_arguments` the model's arguments parsed again, or its raw text
+when they are not JSON or nest beyond the parser) and `code`, which names the Harness's result
 (`None` for one the tool returned). A handler returns `None`, a
 `ProductContent` or an `AgentToolResultTransform`, applied as the ordinary
 loop's `transform_tool_result` applies a policy's. Every handler (of both
@@ -116,7 +118,9 @@ code in its diagnostics; native passes it as `call.code`.
 runs before every new provider request of the request phase: a fresh one,
 a retried one and one recovered after a crash or close. A poll of a deferred
 request sends no new request and runs no transform (its hooks are still
-checked). Each handler gets detached copies of the model and the request. `payload` is
+checked). Each handler gets detached copies of the model (its mappings as
+read-only copies) and of the request (through the canonical codec, keeping
+the live client identity and header callback). `payload` is
 the native provider seam's `ProviderRequest` (Pi passes the provider body
 pi-ai built; native providers build their body from this value). A handler
 returns `None` or `{"payload": ProviderRequest}`, which replaces the
@@ -125,8 +129,10 @@ request snapshot, its offered tools and the receipt are unchanged, so a
 call to a tool the hook added settles `tool_unavailable`. A replacement for
 another provider or model, or any other value, is reported like a throw and
 the previous request is kept, as is one `snapshot_provider_request`
-refuses (validated with the saved request's client identity). The client
-identity stays the Harness's: the outgoing one replaces the replacement's.
+refuses (validated with the saved request's client identity). What the
+next handler and the provider get is the validated request (for example
+with duplicate tools removed). The client identity and header callback stay
+the Harness's.
 
 `afterRun` run-end tasks (bridge U43) and the other generation hooks are not
 adapted: a selected one makes the generation fault before any request.

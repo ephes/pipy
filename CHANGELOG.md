@@ -35,9 +35,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   the receipt is stored; a crash before that commit runs the hooks again.
 
 - Durable generations run `beforeProviderRequest` hooks (DE22c) before
-  every provider request attempt, including a recovered one. A hook may
-  replace the outgoing request for that attempt; the saved request and its
-  offered tools stay as prepared.
+  every new provider request, including a retried or recovered one; a poll
+  of a deferred request runs no transform. A hook may replace the outgoing
+  request for that attempt (validated; the saved request and its offered
+  tools stay as prepared). A tool task whose running generation reads an
+  agent it cannot resolve faults instead of skipping hooks.
 
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error
