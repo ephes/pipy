@@ -76,6 +76,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   and old code is released once the run that used it has ended.
   [Reload](docs/durable-reload.md)
 
+- A running durable tool can call other tools (DE24b): its
+  `context.nested_tools` admits each call as its own keyed `pi.tool` task
+  owned by the caller, and the result goes to the caller, not into the
+  transcript. A replay-safe caller that reruns after a crash gets the
+  results its earlier attempt's calls stored, and a key reused for another
+  tool or other arguments is refused before anything runs.
+  [Tools](docs/durable-tools.md#nested-keyed-calls-de24b)
+
 - A durable tool result the Harness writes itself (`invalid_arguments`,
   `blocked`, `interrupted`, `restart_limit`) no longer keeps structured
   content an `afterTool` hook added, as in Pi 1.5 (DE24a). Execute recovery

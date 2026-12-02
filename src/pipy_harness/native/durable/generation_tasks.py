@@ -119,8 +119,52 @@ def tool_input(value: object) -> dict[str, object]:
     return result
 
 
+def nested_tool_input(value: object) -> dict[str, Any]:
+    """A nested call a running tool made (Pi ``ToolTaskInput`` ``nested``):
+    its caller task, the caller's call ID, its key and the call itself."""
+    result = cast(
+        dict[str, Any], shape(value, {"kind", "parent", "parentCallId", "key", "call"})
+    )
+    call = shape(result["call"], {"id", "name", "arguments"})
+    if (
+        result["kind"] != "nested"
+        or type(result["parentCallId"]) is not str
+        or not result["parentCallId"]
+        or not nested_key(result["key"])
+        or type(call["name"]) is not str
+        or not call["name"]
+        or call["id"] != result["parentCallId"] + "/" + result["key"]
+        or type(call["arguments"]) is not dict
+    ):
+        raise ValueError("Durable nested tool admission is incompatible")
+    safe_integer(result["parent"])
+    return result
+
+
+def nested_key(value: object) -> bool:
+    """A nested call key: a nonempty string without ``/`` (Pi ``checkKey``;
+    the explicit-key refusals of ``__proto__`` and positive integers are the
+    caller API's, since default keys are those integers)."""
+    return type(value) is str and bool(value) and "/" not in value
+
+
+def any_tool_input(value: object) -> dict[str, Any]:
+    """A model-issued or a nested call's input."""
+    if type(value) is dict and value.get("kind") == "nested":
+        return nested_tool_input(value)
+    return tool_input(value)
+
+
+def is_nested(row: dict[str, Any]) -> bool:
+    return (
+        row["kind"] == TOOL_NAME
+        and type(row.get("input")) is dict
+        and row["input"].get("kind") == "nested"
+    )
+
+
 def _initial(value: object) -> dict[str, object]:
-    tool_input(value)
+    any_tool_input(value)
     return {"phase": "call"}
 
 

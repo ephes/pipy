@@ -36,7 +36,7 @@ class Recovery:
 def classify(
     row: Tree,
     call: AgentToolCall,
-    snapshot: AgentProviderRequestSnapshot,
+    snapshot: AgentProviderRequestSnapshot | None,
     current: Tree,
     raw_receipt: object,
     raw_progress: object,
@@ -45,6 +45,8 @@ def classify(
 
     Historical blocked states never enter this classifier. Receipt presence is
     checked before synthesizing output or considering current invocation power.
+    A nested call (DE24b) has no request ``snapshot``: it is checked against
+    the current registration alone, as Pi resolves it among callable tools.
     """
     frame = checkpoint(row["state"]["checkpoint"])
     if (
@@ -72,6 +74,8 @@ def classify(
     if final is None:
         refuse()
     restarts = counter(row["restarts"]) if "restarts" in row else None
+    if snapshot is None:
+        return _nested(row, call, current, final, key, raw_progress, restarts)
     offered = next(
         (
             tool
@@ -172,3 +176,39 @@ def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
         raw_saved,
         {} if retained is None else retained["value"],
     )
+
+
+def _nested(
+    row: Tree,
+    call: AgentToolCall,
+    current: Tree,
+    final: Tree,
+    key: str,
+    raw_progress: object,
+    restarts: int | None,
+) -> Recovery:
+    if (
+        final["call"] != row["input"]
+        or current["family"] != "model_tool"
+        or current["workspace"] != final["workspace"]
+        or final["definition"]["execution_mode"] == "sequential"
+    ):
+        refuse()
+    retained = (
+        progress(raw_progress)
+        if type(raw_progress) is not dict or raw_progress
+        else initial_progress(row["input"], key, attempts=None, restarts=None)
+    )
+    value = cast(Tree, retained.thaw())
+    if value["call"] != row["input"] or value["key"] != key:
+        refuse()
+    if value["attempts"] is not None:
+        counter(value["attempts"])
+    registration = current["tools"].get(call.tool_name)
+    replay = (
+        registration is not None
+        and registration["supported"]
+        and OwnedJson(registration["descriptor"]) == OwnedJson(final["definition"])
+        and final["definition"]["replay"] == "safe"
+    )
+    return Recovery("replay" if replay else "interrupted", None, retained, restarts)

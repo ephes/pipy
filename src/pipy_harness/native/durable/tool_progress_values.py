@@ -23,7 +23,7 @@ from pipy_harness.native.tools.truncate import (
 )
 
 from .codec import OwnedJson
-from .generation_tasks import tool_input
+from .generation_tasks import any_tool_input
 
 SNAPSHOT_BYTES = 512 * 1024
 SNAPSHOT_NODES = 32768
@@ -365,7 +365,7 @@ def progress(value: object) -> OwnedJson:
         raise ProgressRefused("invalid_progress")
     if type(tree["version"]) is not int or tree["version"] != 1:
         raise ProgressRefused("invalid_progress")
-    tool_input(tree["call"])
+    any_tool_input(tree["call"])
     if type(tree["key"]) is not str or not tree["key"]:
         raise ProgressRefused("invalid_progress")
     for name in ("attempts", "restarts", "droppedBytes", "droppedLines"):

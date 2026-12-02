@@ -12,9 +12,9 @@ from pipy_harness.native.tools.base import ToolDefinition
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .generation_tasks import (
+    any_tool_input,
     frame_version,
     generation_row,
-    tool_input,
 )
 from .records import shape
 from .tool_output_values import check_ending, project_tool_output
@@ -82,7 +82,7 @@ def declaration(value: object) -> Tree:
 def intent(value: object) -> Tree:
     try:
         result = shape(value, {"call", "key", "definition", "arguments", "workspace"})
-        tool_input(result["call"])
+        any_tool_input(result["call"])
         if (
             type(result["key"]) is not str
             or not result["key"]
@@ -119,7 +119,7 @@ def checkpoint(value: object) -> Tree:
                 | ({"call"} if unresolved else set()),
             )
             if unresolved:
-                tool_input(result["call"])
+                any_tool_input(result["call"])
                 if result["reason"] != "incompatible":
                     refuse()
             else:
@@ -202,7 +202,7 @@ def receipt(value: object) -> tuple[Tree, ToolExecutionOutcome]:
         shape(tree, {"version", "intent", "call", "key", "nativeToolOutput"})
         if type(tree["version"]) is not int or tree["version"] not in (1, 2):
             refuse()
-        tool_input(tree["call"])
+        any_tool_input(tree["call"])
         if type(tree["key"]) is not str or not tree["key"]:
             refuse()
         if tree["intent"] is not None:

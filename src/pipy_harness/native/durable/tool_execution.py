@@ -32,6 +32,7 @@ from .generation_tasks import (
     TOOL_VERSION,
     _initial,
     abort_tool,
+    is_nested,
 )
 from .generation_transport import owned_call
 from .hooks import HookRunner, UnadaptedHook, phase_hooks, scheduler_source
@@ -44,6 +45,7 @@ from .tool_hooks import (
     raw_arguments,
     stored_arguments,
 )
+from .tool_nested import NESTED_CALL_DOC, bound, infos, nested_result
 from .tool_output_values import ending_error, project_tool_output
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
@@ -241,6 +243,27 @@ async def _join_reporter(
         await asyncio.gather(watcher, return_exceptions=True)
 
 
+def _invoke(
+    executor: ToolExecutor,
+    call: Any,
+    context: DurableToolContext,
+    arguments: Tree,
+    reporter: RetainedToolProgress,
+) -> ToolExecutionOutcome:
+    """Run the tool on its worker thread; its nested calls end with it."""
+    try:
+        return executor.execute(
+            call,
+            context,
+            wait_for_interrupt=None,
+            arguments=arguments,
+            retained_output=reporter,
+        )
+    finally:
+        if context.nested_tools is not None:
+            context.nested_tools.end()  # type: ignore[attr-defined]
+
+
 async def _transport(
     executor: ToolExecutor,
     call: Any,
@@ -251,6 +274,7 @@ async def _transport(
     runtime: TaskRuntime,
     previous: Tree,
     initial: OwnedJson,
+    nested: Any = None,
 ) -> tuple[ToolExecutionOutcome, OwnedJson]:
     cancelled = threading.Event()
 
@@ -292,16 +316,11 @@ async def _transport(
             _bash_guard=runtime._scheduler._owner.bash_invocation()
             if call.tool_name == "bash"
             else None,
+            nested_tools=nested,
         )
         try:
             outcome = await owned_call(
-                lambda: executor.execute(
-                    call,
-                    tool_context,
-                    wait_for_interrupt=None,
-                    arguments=arguments,
-                    retained_output=reporter,
-                )
+                lambda: _invoke(executor, call, tool_context, arguments, reporter)
             )
         except _InvocationFailure as error:
             failure, seconds = "invocation_exception", error.seconds
@@ -360,10 +379,13 @@ class _Tool:
     ) -> None:
         previous = checkpoint(record["state"]["checkpoint"])
         captured = []
+        nested = is_nested(record)
 
         async def read(tx: TaskTx, current: Tree) -> None:
             _same(current, previous)
-            captured.append(await tx.model_tool_call())
+            captured.append(
+                await (tx.nested_tool_call() if nested else tx.model_tool_call())
+            )
 
         await runtime.commit(read)
         model = captured[0]
@@ -376,13 +398,28 @@ class _Tool:
             )
             return
         registration = self.registrations.get(model.call.tool_name)
-        if (
+        if nested:
+            if registration is None or not registration.supported:
+                await self._unavailable(runtime, previous, record, hooks, model.call)
+                return
+        elif (
             registration is None
             or not registration.supported
             or model.snapshot.request.cwd != self.workspace
         ):
             await self.block(runtime, previous, None, "incompatible", record["input"])
             return
+        if not nested and not self._offered(model, registration):
+            await self.block(runtime, previous, None, "incompatible", record["input"])
+            return
+        if cast(Tree, registration.descriptor.thaw())["execution_mode"] == "sequential":
+            await self.block(runtime, previous, None, "incompatible", record["input"])
+            return
+        await self._prepared(
+            record, runtime, context, previous, model, registration, hooks
+        )
+
+    def _offered(self, model: Any, registration: _Registration) -> bool:
         offered = next(
             (
                 tool
@@ -391,17 +428,52 @@ class _Tool:
             ),
             None,
         )
-        if (
+        return not (
             offered is None
             or _model_declaration(offered)
             != _model_declaration(registration.port.definition)
             or offered.schema_mode != registration.port.definition.schema_mode
-        ):
-            await self.block(runtime, previous, None, "incompatible", record["input"])
-            return
-        if cast(Tree, registration.descriptor.thaw())["execution_mode"] == "sequential":
-            await self.block(runtime, previous, None, "incompatible", record["input"])
-            return
+        )
+
+    async def _unavailable(
+        self,
+        runtime: TaskRuntime,
+        previous: Tree,
+        record: Tree,
+        hooks: HookRunner,
+        call: Any,
+    ) -> None:
+        """A nested call to a tool that cannot be called settles
+        ``tool_unavailable`` without running (Pi ``resolveTool``)."""
+        key = await runtime.memo("pi.tool.call-key", "pipy-tool-" + uuid4().hex)
+        if type(key) is not str:
+            refuse()
+        result = ToolExecutor({}).error_result(
+            call, f"Tool {call.tool_name} is not available"
+        )
+        outcome = ToolExecutionOutcome(result, malformed_arguments=True)
+        await self._reject(
+            runtime,
+            previous,
+            record,
+            key,
+            hooks,
+            call,
+            outcome,
+            "tool_unavailable",
+            raw_arguments(call),
+        )
+
+    async def _prepared(
+        self,
+        record: Tree,
+        runtime: TaskRuntime,
+        context: TaskContext,
+        previous: Tree,
+        model: Any,
+        registration: _Registration,
+        hooks: HookRunner,
+    ) -> None:
         executor = ToolExecutor(
             MappingProxyType({model.call.tool_name: registration.port})
         )
@@ -491,10 +563,12 @@ class _Tool:
         salvage = sampled != "end"
         hooks = await self._hooks(runtime, context)
 
+        nested = is_nested(record)
+
         async def recover(tx: TaskTx, current: Tree) -> Tree | None:
             _same(current, previous)
-            model = await tx.model_tool_call()
-            if self.catalog is not None:
+            model = await (tx.nested_tool_call() if nested else tx.model_tool_call())
+            if self.catalog is not None and not nested:
                 actual = (await tx.doc(HEADER)).snapshot().thaw()
                 self.catalog.next_snapshot(
                     actual, current["conversationId"], model.snapshot
@@ -513,7 +587,7 @@ class _Tool:
                 decision = classify(
                     current,
                     model.call,
-                    model.snapshot,
+                    None if nested else model.snapshot,
                     self.support().to_tree(),
                     raw_saved,
                     retained,
@@ -705,6 +779,7 @@ class _Tool:
                 runtime,
                 previous,
                 admitted[0],
+                nested_calls(runtime, call, self.registrations),
             )
             if context.signal.cancelled:
                 return
@@ -808,9 +883,11 @@ class _Tool:
     ) -> None:
         previous = checkpoint(record["state"]["checkpoint"])
 
+        nested = is_nested(record)
+
         async def settled(tx: TaskTx, current: Tree) -> Tree:
             _same(current, previous)
-            model = await tx.model_tool_call()
+            model = await (tx.nested_tool_call() if nested else tx.model_tool_call())
             raw = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
             try:
                 saved, outcome = receipt(raw)
@@ -829,7 +906,11 @@ class _Tool:
                     },
                 }
             full = saved["nativeToolOutput"]
-            result = await _append_saved(tx, saved, outcome)
+            result = (
+                await _store_nested(tx, current, saved)
+                if nested
+                else await _append_saved(tx, saved, outcome)
+            )
             terminal: Tree = {
                 "status": "terminal",
                 "outcome": {"status": "completed", "result": result},
@@ -1014,6 +1095,9 @@ async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
             key = frame.get("key") or (frame.get("intent") or {}).get("key")
             if saved["key"] != key or saved["call"] != current["input"]:
                 refuse()
+            if is_nested(current):
+                terminal["result"] = await _store_nested(tx, current, saved)
+                return {"status": "terminal", "outcome": terminal}
             from .scheduler import _tasks
             from .tool_graph import owned_child, round_context
 
@@ -1041,6 +1125,33 @@ async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
         ):
             terminal["reason"] = "interrupted"
     return {"status": "terminal", "outcome": terminal}
+
+
+async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
+    """Write a nested call's result into its caller's document (Pi
+    ``settle``); the caller is never terminal before its nested calls."""
+    value = current["input"]
+    document = await tx._tx.doc(
+        NESTED_CALL_DOC, task_id=value["parent"], key=value["key"], seed=None
+    )
+    state = cast(Tree, document.snapshot().thaw())
+    if state.get("taskId") != current["id"] or "result" in state:
+        refuse()
+    document.update({"result": nested_result(current["id"], saved)})
+    return {"kind": "nested"}
+
+
+def nested_calls(
+    runtime: TaskRuntime, call: Any, registrations: Mapping[str, _Registration]
+) -> Any:
+    """The running call's ``ToolContext.nested_tools`` (DE24b)."""
+    return bound(
+        runtime,
+        call.provider_correlation_id,
+        infos(
+            value.port.definition for value in registrations.values() if value.supported
+        ),
+    )
 
 
 def _capture_tool(

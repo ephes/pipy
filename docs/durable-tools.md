@@ -190,12 +190,12 @@ phase, which never repairs again or runs `beforeTool` again. It decides in
 this order:
 
 1. A receipt already stored is reused unchanged, unless it is an
-   `interrupted` one and the task owns task records (even terminal ones):
+   `interrupted` one and the task owns task records other than its settled nested calls:
    then it is held (`incompatible`).
 2. Malformed receipt or progress state, and a model-issued call whose
    offered declaration, workspace or request no longer match, are held
    (`incompatible`), as is a call that would end interrupted while it owns
-   task records.
+   task records other than its settled nested calls.
 3. At the restart limit a call that would run again or end interrupted
    ends with a `restart_limit` error result instead; its `afterTool` hooks
    run only at exactly the limit and are skipped past it.
@@ -211,6 +211,30 @@ this order:
 Nested calls are DE24b; nested restart counting, the structured-output
 contract, pi-schema coercion and the extension/MCP adapters are open.
 [Work orders](specs/2026-12-02-durable-de24-slices.md)
+
+## Nested keyed calls (DE24b)
+
+A running durable tool calls another tool through `context.nested_tools`
+(`NestedToolCalls.execute`). The durable implementation also takes a
+`key`: calls without one get the keys `1`, `2`, … in the order this
+invocation makes them, so a replay-safe caller that reruns after a crash
+and calls in the same order reattaches to the calls it already made. An
+explicit key must not be empty, contain `/`, be `__proto__` or be a
+positive integer.
+
+Each call is its own `pi.tool` task (input `kind: "nested"`, call ID
+`<caller call ID>/<key>`) owned by the calling task, admitted in one commit
+with the caller's `pi.tool.nested-call` document for the key. It runs the
+ordinary tool phases (repair, `beforeTool`, intent, execute, `afterTool`,
+receipt) on the caller's phase host and settles by writing its stored
+output into that document; nothing enters the transcript. A key already
+made returns that call's stored result, or waits for its task, when it
+names the same tool and arguments; anything else raises `NestedCallRefused`
+in the calling tool before any effect. An unsafe nested call interrupted
+after its intent settles a stored `interrupted` error, which its caller
+receives without the call running again. A nested result's `terminate`
+does not reach the caller. Abort, abandonment and restart counting of
+nested calls are open (DE24c, DE25).
 
 ## Explicit operator new-attempt authorization (DE10)
 

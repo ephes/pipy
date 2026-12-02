@@ -17,7 +17,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE24a | Model-issued calls: the final-argument checkpoint (repair and `beforeTool` run in the `call` phase; recovery from a committed intent never runs them again and runs from the stored intent) and a Harness result keeps no structured output after `afterTool` (U45). | Implemented |
-| DE24b | Nested keyed calls: a running durable tool calls another tool through `ToolContext.nested_tools`; each call is a `pi.tool` task (input `kind: "nested"`) owned by the caller, admitted under its key in the caller's `pi.tool.nested-call` document family, run by the caller's phase host, and its result stored in that document. Key reuse with another tool or other arguments is refused before any effect; an unsafe nested call interrupted after its intent settles a stored `interrupted` error that the caller receives, without running again. | Open |
+| DE24b | Nested keyed calls: a running durable tool calls another tool through `ToolContext.nested_tools`; each call is a `pi.tool` task (input `kind: "nested"`) owned by the caller, admitted under its key in the caller's `pi.tool.nested-call` document family, run by the caller's phase host, and its result stored in that document. Key reuse with another tool or other arguments is refused before any effect; an unsafe nested call interrupted after its intent settles a stored `interrupted` error that the caller receives, without running again. | Implemented |
 | DE24c | Nested restart counting and abandonment (U06): a replay-unsafe caller's nested calls are flagged `abandonOnRestart`; a crash counts the caller and its nested calls; a replay-safe caller reattaches by key. | Open |
 | DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), nested usage recorded once. | Open |
 | DE24e | pi-schema validation, coercion and error wording (U49) for tool arguments, and the extension/MCP tool adapters for the durable tool task. | Open |
@@ -101,3 +101,77 @@ last review round for the slice; these fixes are not re-reviewed.
 - **`control` only on completion.** Native hooks cannot set a control
   (`AgentToolResultTransform` has no `terminate`), and a failed or
   interrupted ending already refuses one (`check_ending`).
+
+## DE24b acceptance
+
+`tests/durable/test_tool_nested.py` over Memory and SQLite, with a fixture
+tool `caller` (replay-safe) that calls the fixture tools through
+`context.nested_tools`:
+
+- **Own task, result to the caller.** Two default-keyed calls become two
+  `pi.tool` tasks owned by the caller (input `kind: "nested"`, call IDs
+  `<call>/1` and `<call>/2`), each completing with `{"kind": "nested"}`.
+  The transcript holds only the caller's result, which contains the nested
+  results; the tool ran twice with its repaired arguments.
+- **Key divergence before effect.** A key used again with the same tool and
+  arguments returns the stored result without a second task or effect; the
+  same key with other arguments or another tool raises
+  `NestedCallRefused` in the calling tool before anything is admitted.
+  Explicit keys that are empty, contain `/`, are `__proto__` or are a
+  positive integer (the default keys) are refused.
+- **Unavailable tool.** A call to a tool that is not registered (or not
+  supported) settles `Tool missing is not available` without running.
+- **Controls stay with the call.** A nested result's `terminate` does not
+  reach the caller: the round continues to the next request.
+- **Hooks.** `beforeTool` and `afterTool` run on the nested call (its ID
+  `<call>/<key>`); a nested call `beforeTool` blocks gives the caller the
+  blocked error and the tool never runs.
+- **Interrupted nested call, repeated resume** (SQLite, real processes).
+  A process is killed right after the unsafe nested call's intent, or in
+  its effect. A second process (the caller reruns, replay-safe) recovers
+  the nested call, which settles a stored `interrupted` error, and is
+  killed right after that commit, before the caller settles. The third
+  process reruns the caller, which reattaches to the key and receives the
+  stored error; the nested tool's effect count never changes after the
+  first process (0 or 1), and the run completes with one caller result.
+- **Reattach to a settled call.** Killed right after the nested call
+  settled, the rerun caller gets the stored result under the same key: one
+  nested task, one effect.
+
+Without the change the test file does not import (`tool_nested`).
+
+### How it runs
+
+`DurableNestedCalls.execute` (the tool's worker thread) commits the
+admission on the caller's line: the caller's `pi.tool.nested-call`
+document for the key, and the task, created by the caller. It then asks
+the scheduler to run the task on the caller's phase host
+(`_start_owned_drain(..., nested=True)`; the caller keeps the sequential
+slot, as for owned abort cleanup) and waits for its terminal record. The
+nested task's settle commit writes `{"taskId", "output"}` (the stored
+native tool output) into the caller's document; the caller reads it and
+gets a `NestedToolResult` built from its projection. After a restart the
+main drain may also run a pending nested call before its caller. The
+graph fences accept a tool task that owns only its own nested calls
+(`tool_graph.nested_call`, `_foreign_work`), and a nested call is checked
+against its caller instead of a generation round.
+
+## Not adapted in DE24b
+
+- **Abort and abandonment.** A caller aborted while a nested call runs,
+  nested calls left running when the calling tool returns (from another
+  thread), a replay-unsafe caller's unfinished nested calls after a
+  restart (Pi `abandonOnRestart`; native holds such a caller
+  `incompatible`) and the per-call `signal` are not adapted; `signal` and
+  `on_update` are accepted and ignored. DE24c (restart counting, U06) and
+  DE25 (nested abandonment).
+- **Result mapping.** The caller gets the nested call's projected content,
+  details and structured content; Pi's `structuredOutput` rules
+  (schema-less output as the value, schema errors as error results) and
+  the `invalid_structured_output` diagnostic are DE24d. Native tool
+  results carry no usage, so "nested usage once" has nothing to record yet.
+- **Callable set.** A nested call resolves among the tool task's supported
+  registrations, not the agent's `callable` tools (registry `callers`);
+  DE24e. The hook call has no `parent` field.
+- **Presentation.** No `pi.live` nested slots (native has no `pi.live`).
+- **A held nested call** (blocked `incompatible`) keeps its caller waiting.

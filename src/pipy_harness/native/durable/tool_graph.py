@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any, cast
 
+from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentToolCall,
@@ -21,6 +23,8 @@ from .generation_tasks import (
     TOOL_VERSION,
     frame_version,
     generation_row,
+    is_nested,
+    nested_tool_input,
     tool_input,
 )
 from .records import EntryRecord, safe_integer
@@ -350,6 +354,94 @@ async def _ordered_call(
     return None
 
 
+@dataclass(frozen=True, slots=True)
+class NestedCall:
+    """A nested call's validated relation to its calling tool task (DE24b)."""
+
+    parent: Tree
+    call: AgentToolCall
+    has_descendants: bool = False
+
+
+def nested_child(row: Tree, owner: int) -> bool:
+    """``row`` is a nested call the tool task ``owner`` made."""
+    return (
+        is_nested(row)
+        and row.get("owner") == owner
+        and row["input"].get("parent") == owner
+        and (row["kind"], row["version"]) == (TOOL_NAME, TOOL_VERSION)
+    )
+
+
+def _foreign_work(current: Tree, rows: list[Tree], conversations: list[Tree]) -> bool:
+    """Live owned work other than the tool task's own nested calls, or an
+    owned conversation: a tool task never owns either."""
+    return any(
+        r.get("owner") == current["id"]
+        and r["state"]["status"] in LIVE
+        and not nested_child(r, current["id"])
+        for r in rows
+    ) or any(
+        c.get("owner", {}).get("taskId") == current["id"]
+        or c["id"] == current["conversationId"]
+        and "owner" in c
+        for c in conversations
+    )
+
+
+def _descendants(current: Tree, rows: list[Tree]) -> bool:
+    """Owned work an interrupted ending must not leave behind: anything but
+    the task's terminal nested calls."""
+    return any(
+        r.get("owner") == current["id"]
+        and not (nested_child(r, current["id"]) and r["state"]["status"] == "terminal")
+        for r in rows
+    )
+
+
+def nested_agent_call(value: Tree) -> AgentToolCall:
+    call = value["call"]
+    return AgentToolCall(
+        call["id"],
+        call["name"],
+        ProductContent(
+            json.dumps(call["arguments"], ensure_ascii=False, separators=(",", ":"))
+        ),
+    )
+
+
+def nested_call(
+    current: Tree, rows: list[Tree], conversations: list[Tree]
+) -> NestedCall | None:
+    """A runnable nested call: owned by the live tool task that made it, in
+    its conversation, with no owned work but its own nested calls."""
+    if (current["kind"], current["version"]) != (TOOL_NAME, TOOL_VERSION):
+        return None
+    try:
+        value = nested_tool_input(current["input"])
+        if current["abortRequested"] or current.get("owner") != value["parent"]:
+            return None
+        if _foreign_work(current, rows, conversations):
+            return None
+        parent = next((r for r in rows if r["id"] == current["owner"]), None)
+        if (
+            parent is None
+            or parent["kind"] != TOOL_NAME
+            or parent["conversationId"] != current["conversationId"]
+            or parent["state"]["status"] not in ("pending", "running", "sleeping")
+        ):
+            return None
+        state = current["state"]
+        if (
+            state["status"] not in ("pending", "running", "sleeping")
+            or checkpoint(state["checkpoint"])["phase"] == "blocked"
+        ):
+            return None
+        return NestedCall(parent, nested_agent_call(value), _descendants(current, rows))
+    except (ValueError, TypeError, KeyError, IndexError):
+        return None
+
+
 def model_parent(current: Tree, parent: Tree | None) -> bool:
     """Indexed preconditions shared by host wake and the full round check."""
     return (
@@ -382,15 +474,8 @@ async def model_call(
         tool_input(current["input"])
         if current["abortRequested"]:
             return None
-        if any(
-            r.get("owner") == current["id"] and r["state"]["status"] in LIVE
-            for r in rows
-        ) or any(
-            c.get("owner", {}).get("taskId") == current["id"]
-            or c["id"] == current["conversationId"]
-            and "owner" in c
-            for c in conversations
-        ):
+        # Its own nested calls are the only work a tool task may own (DE24b).
+        if _foreign_work(current, rows, conversations):
             return None
         parent = next((r for r in rows if r["id"] == current["owner"]), None)
         if parent is None or not model_parent(current, parent):
@@ -414,7 +499,7 @@ async def model_call(
             call,
             snapshot,
             round_value,
-            any(row.get("owner") == current["id"] for row in rows),
+            _descendants(current, rows),
         )
     except (ValueError, TypeError, KeyError, IndexError):
         return None
