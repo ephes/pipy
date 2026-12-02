@@ -101,6 +101,14 @@ from pipy_harness.cli import main as cli_main
 from pipy_harness import durable_cli, durable_product_api
 durable_cli.build_profile = lambda _: profile
 durable_product_api.builtin_registrations = lambda: registry
+if os.environ.get("PIPY_TEST_BREAK_PAINT"):
+    from pipy_harness.native.ui.components import tool_loop_renderer as _r
+    _draw = _r.TuiToolLoopRenderer.render_user_message
+    def _broken(self, text):
+        _draw(self, text)
+        if text == os.environ["PIPY_TEST_BREAK_PAINT"]:
+            raise RuntimeError("paint failed after the row")
+    _r.TuiToolLoopRenderer.render_user_message = _broken
 say("launch")
 store = os.environ.get("PIPY_TEST_STORE") or str(root / "product.sqlite")
 workspace = os.environ.get("PIPY_TEST_WORKSPACE") or str(root)
@@ -358,8 +366,11 @@ def test_kill_during_a_tool_call_reopen_shows_one_result_and_a_usable_prompt(
     try:
         assert child.event()["event"] == "launch"
         answered = child.ready_after(b"answer-for A")
+        # Ctrl+P is an application hotkey, never a prompt.
+        child.type("\x10")
+        hotkey = child.ready_after(b"Model and thinking changes", after=answered)
         child.type("/tree\r")
-        refused = child.ready_after(b"not available in the durable TUI", after=answered)
+        refused = child.ready_after(b"not available in the durable TUI", after=hotkey)
         child.type("prompt B\r")
         child.ready_after(b"answer-for B", after=refused)
         child.type("\x04")
@@ -461,3 +472,36 @@ def test_a_migrated_store_opens_read_only_and_commits_nothing(tmp_path, monkeypa
     # Nothing committed since activation: the guarded reverse still applies.
     route = reverse_migration(source, staged.path, workspace=workspace)
     assert route.store == "jsonl"
+
+
+def test_a_failed_transcript_paint_stops_input_and_draws_nothing_twice(tmp_path):
+    for name in ("home", "config", "state"):
+        (tmp_path / name).mkdir()
+    child = TuiChild(
+        REOPENED.replace(
+            "wire=Marked(root)", "database(root)\nwire=Marked(root)"
+        ).replace("from tool_support import", "from tool_support import database,"),
+        tmp_path,
+        PIPY_TEST_BREAK_PAINT="prompt Y",
+    )
+    try:
+        assert child.event()["event"] == "launch"
+        ready = child.ready_after(b"(new store)")
+        child.type("prompt Y\r")
+        stopped = child.ready_after(b"transcript view stopped", after=ready)
+        child.type("prompt Z\r")
+        child.ready_after(b"disconnect and reopen", after=stopped)
+        child.type("\x04")
+        assert child.process.wait(timeout=60) == 0
+        child._drainer.join(timeout=10)
+        lines = screen_rows(child)
+    finally:
+        child.close()
+    assert sum("prompt Y" in line for line in lines) == 1
+    assert not any("prompt Z" in line for line in lines)
+    users = [
+        m.content.value
+        for _, _, m in rows(stored(tmp_path))
+        if type(m) is AgentUserMessage
+    ]
+    assert users == ["prompt Y"]

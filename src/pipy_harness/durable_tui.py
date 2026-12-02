@@ -37,10 +37,12 @@ from pathlib import Path
 from typing import TypeVar
 
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
+from pipy_harness.native.durable.completed_projection import ProjectionClosed
 from pipy_harness.native.durable.inspection_values import InspectionPage
 from pipy_harness.native.durable.product_values import DurableRunResult
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.tui import TURN_ABORTED, TerminalUi
+from pipy_harness.native.ui.components.custom_editor import HOTKEY_TOGGLE_TOOLS
 from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.durable_transcript import (
     DurableTranscriptFeed,
@@ -61,9 +63,18 @@ ABORT_UNAVAILABLE = (
     "Abort is not available for a durable run yet. Ctrl+C disconnects; "
     "reopening the store resumes the run."
 )
+# Every editor hotkey sentinel starts with NUL (custom_editor.HOTKEY_*).
+HOTKEY_MARKER = "\x00"
 COMMANDS_UNAVAILABLE = (
     "Commands and shell lines are not available in the durable TUI yet; "
     "/quit or Ctrl+D disconnects."
+)
+HOTKEY_UNAVAILABLE = (
+    "Model and thinking changes are not available in the durable TUI; the "
+    "store keeps the profile it was started with."
+)
+VIEW_STOPPED = (
+    "The transcript view stopped; disconnect and reopen the store to continue."
 )
 MIGRATED_READ_ONLY = (
     "This store holds a migrated native session. Its imported history is not "
@@ -139,6 +150,7 @@ class DurableTerminalSession:
         self._product: DurableProductSession | None = None
         self._feed: DurableTranscriptFeed | None = None
         self.read_only = False
+        self._read_only_reason = VIEW_STOPPED
 
     # -- loop-thread bodies ---------------------------------------------------
 
@@ -184,9 +196,9 @@ class DurableTerminalSession:
             result = await product.resume()
         finally:
             self._sink.set_live(False)
-        # Paint the run's final committed view before the next prompt; facts
-        # the watch delivered already are not drawn again.
-        feed.apply(result.completed)
+        # The run's final committed view is painted through the watch before
+        # the next prompt; a watch that ended (a paint failure) is reported.
+        await feed.watch.drain()
         return result
 
     async def _turn(self, text: str) -> DurableRunResult:
@@ -237,6 +249,13 @@ class DurableTerminalSession:
         except DurableProductError as error:
             self._refused(error, startup=startup)
             return
+        except ProjectionClosed as closed:
+            self.read_only = True
+            self._transcript.add_error(
+                f"Error: the transcript view stopped ({closed.reason}); the "
+                "store is unchanged. Reopen to see its committed state."
+            )
+            return
         if result.status == "held":
             self._transcript.add_notice(
                 f"Run {result.task_id} is held for an operator decision; see "
@@ -248,15 +267,24 @@ class DurableTerminalSession:
             return
         if error.code == "imported_history":
             self.read_only = True
+            self._read_only_reason = MIGRATED_READ_ONLY
             self._transcript.add_notice(MIGRATED_READ_ONLY)
             return
         self._transcript.add_error(f"Error: durable session refused ({error.code})")
 
     def prompt(self, text: str) -> None:
         if self.read_only:
-            self._transcript.add_notice(MIGRATED_READ_ONLY)
+            self._transcript.add_notice(self._read_only_reason)
             return
         self._run(lambda: self._turn(text))
+
+    def hotkey(self, marker: str) -> None:
+        """Ctrl+O expands tool output as in the ordinary TUI; other hotkeys
+        (model, thinking) change settings the durable run does not take."""
+        if marker.strip() == HOTKEY_TOGGLE_TOOLS:
+            self._transcript.set_tools_expanded(not self._transcript.tools_expanded)
+        else:
+            self._transcript.add_notice(HOTKEY_UNAVAILABLE)
 
     def notice(self, text: str) -> None:
         self._transcript.add_notice(text)
@@ -275,7 +303,11 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
         text = line.rstrip("\n")
         if text.strip() in QUIT_COMMANDS:
             return
-        if text.lstrip().startswith(("/", "!")):
+        if HOTKEY_MARKER in text:
+            # An application hotkey (Ctrl+P, Ctrl+O, ...) reaches the editor
+            # result as an internal marker: never a prompt.
+            session.hotkey(text)
+        elif text.lstrip().startswith(("/", "!")):
             # Commands and shell lines mean something else in the ordinary
             # TUI; never send them to the model as a prompt.
             session.notice(COMMANDS_UNAVAILABLE)

@@ -37,6 +37,10 @@ transcript watch stops, the product session closes and releases the store,
 and the terminal mode is restored. Ctrl+C disconnects too (exit code 130);
 a run that was executing stays resumable.
 
+If painting a committed row fails, the transcript watch ends: the TUI shows
+the error, takes no further prompt (nothing is drawn twice or guessed), and
+reopening the store paints its committed state again.
+
 ## Not yet
 
 - Abort while a run executes: the product session has no abort yet. Escape
@@ -44,7 +48,9 @@ a run that was executing stays resumable.
 - Steering or follow-up input while a run executes (busy admission).
 - Compaction, tree, fork, the session picker, slash commands and `!` shell
   lines. A line starting with `/` or `!` (other than `/quit` and `/exit`)
-  shows a notice and is never sent to the model.
+  shows a notice and is never sent to the model. Of the editor hotkeys only
+  Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
+  since the store keeps the profile it was started with.
 - Streamed partials and tool progress: rows appear when they commit.
 - Input on a migrated store (DE41 activation). It opens, but every prompt
   is answered with a notice and nothing is committed: the imported history

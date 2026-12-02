@@ -3,8 +3,10 @@
 The next interactive acceptance is a user returning after a tool call was
 interrupted. The reopened transcript must place one result under the original
 call, and the next typed prompt must start a distinct run in the same session.
-The owner kept the TUI opt-in **after DE26 streaming**. Today only the headless
-single-run part can be exercised on the durable product. This proposal keeps
+The owner kept the TUI opt-in **after DE26 streaming**. This note was written
+when only the headless single-run part could be exercised; since then
+`pipy durable tui` (order 7, first slices) runs steps 1–4 of the
+[process acceptance](#de42-process-acceptance). This proposal keeps
 the Pi 1.5 pin and the milestone dependencies. [Owner decisions](../durable-plan.md#owner-decisions-and-scope) ·
 [DE00–DE45 and milestones](2026-10-19-durable-execution-plan.md#milestone-d-native-adoption-migration-and-final-parity-gate)
 
@@ -17,8 +19,8 @@ Paths below are relative to `src/pipy_harness/`.
 | Ordinary terminal startup | `cli.py::_resolve_native_startup_session` calls `native/session_tree_commands.py::resolve_startup_session` for new, continue, resume picker, explicit ID/path and fork. `native/session_tree.py::NativeSessionTree.create` writes the header. The default file is `~/.local/state/pipy/native-sessions/--<encoded-cwd>--/<timestamp>_<id>.jsonl`. `--session-dir` or `PI_SESSION_DIR` can select another root. With persistence disabled the run can use an in-memory tree. |
 | Ordinary turn and reopen | `native/coding/session.py::CodingSession.run` enters the REPL. `native/repl/wiring.py::_compose_product_session` connects `CodingProductSessionCoordinator` to the selected tree. Its callbacks load `tree.build_coding_context()`, record starting model/thinking settings and call `tree.append_message()`, or persist a compaction. `_append_entry` updates indices/leaf and `_write_entry` appends JSONL. `NativeSessionTree.open` rebuilds all branches, labels and name. The reopened leaf is the last stored entry, even if the user moved the in-memory cursor afterwards. Active history is a branch/compaction projection of that tree. |
 | Other legacy writers | `native/repl/session_commands.py::SessionCommandEffects` switches, names, forks and clones trees. The startup and in-session pickers can rename/delete another session. RPC, synchronous SDK and extension writes must enter the same authority check. `product_api.py` opens under `CanonicalSessionLeaseRegistry.claim` with `strict=True`. The registry in `native/repl/session_transition.py` is process-local. Ordinary CLI open is permissive and can skip malformed records. |
-| Durable admission and execution | `cli.py::main` dispatches the explicit `durable` family before ordinary tree resolution. `durable_cli.py::_execute` calls the factories in `durable_product_api.py`. Create commits a header bound to the exact store path and workspace with an ownerless conversation. `DurableProductSession.submit` commits one user entry, generation task and both initial pointers together. `resume` dispatches against that graph. A second submit currently refuses even after completion. |
-| Durable store and readback | `native/durable/sqlite.py::open_sqlite_storage`, `ownership.py::PathOwner` and `session_core.py::Session` own storage, its lease and the commit line. Entries, tasks, documents, checkpoints and receipts persist in the caller's SQLite store. `open_durable_product_session` validates the existing store and `product_binding.header` without dispatch. `durable inspect` calls `durable_cli.inspect_metadata` for passive metadata. `observe_completed` returns the committed conversation view. `event_projection.py::CommittedEventProjection` can adapt replacement snapshots to existing agent events, but has no product TUI consumer and refuses ambiguous retry attribution. |
+| Durable admission and execution | `cli.py::main` dispatches the explicit `durable` family before ordinary tree resolution. `durable_cli.py::_execute` calls the factories in `durable_product_api.py`. Create commits a header bound to the exact store path and workspace with an ownerless conversation. `DurableProductSession.submit` commits one user entry, generation task and both initial pointers together. `resume` dispatches against that graph. Since DE18/DE19 an idle session admits the next input as a new run. `pipy durable tui` (`durable_tui.py`) drives the same factories from the terminal UI. |
+| Durable store and readback | `native/durable/sqlite.py::open_sqlite_storage`, `ownership.py::PathOwner` and `session_core.py::Session` own storage, its lease and the commit line. Entries, tasks, documents, checkpoints and receipts persist in the caller's SQLite store. `open_durable_product_session` validates the existing store and `product_binding.header` without dispatch. `durable inspect` calls `durable_cli.inspect_metadata` for passive metadata. `observe_completed` returns the committed conversation view. `event_projection.py::CommittedEventProjection` adapts replacement snapshots to existing agent events and refuses ambiguous retry attribution; `native/ui/durable_transcript.py` feeds it to the TUI reducer and renderer (DE42). |
 
 The summary-safe workflow archive (`pipy-session`, `PIPY_SESSION_DIR`) is
 separate from both product stores. Raw tree content includes image blocks,
@@ -157,7 +159,7 @@ tree/fork) stays open, as do abort, busy input, compaction and queue
 projection, which the durable side does not provide yet.
 [Opt-in durable TUI](../durable-tui.md)
 
-(../durable-loop-integration-design.md) ·
+[Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
 
 ### Preparation delivered for orders 2 and 6
