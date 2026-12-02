@@ -67,6 +67,8 @@ and the full suite by about 14–20 % at equal load. Round 3 (2026-12-02) replac
 PTY, RPC and comparison waits. Full took 547 → 458 s and durable 421 → 366 s
 on a shared host. On macOS, `F_FULLFSYNC` dominates the remaining time; a
 RAM-disk temp root is an open owner decision. [Measurements](specs/2026-11-30-test-speed.md#round-3)
+Delta application resolves new object keys in linear time, which took the
+six 4096-operation delta tests from about 26 to 1.4 worker-seconds.
 
 ## Parked work
 

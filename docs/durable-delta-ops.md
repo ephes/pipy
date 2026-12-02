@@ -28,7 +28,10 @@ numbers. Only `p` and `m` admit empty paths. Numeric array segments are required
 strings such as `"0"` do not index arrays. Set may append exactly at length but
 cannot create holes. Delete at array length fails. Every traversal uses own
 members and must resolve through containers. Object numeric segments use JS
-number property spelling, and string keys match UTF-16 identities. Reserved
+number property spelling, and string keys match UTF-16 identities. A miss
+on the exact Python spelling of a non-ASCII key consults a per-batch index of
+the object's non-ASCII keys by UTF-16 units, kept current by `s` and `d`, so a
+batch that adds many keys is linear in their number. Reserved
 **path segments** `__proto__`, `constructor`, and `prototype` are refused; those
 names remain valid inside replacement/set/splice JSON payloads. Permutations
 must be complete bijections of the target length. There is no wire dictionary,

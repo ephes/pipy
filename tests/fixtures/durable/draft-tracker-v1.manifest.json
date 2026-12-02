@@ -24,7 +24,7 @@
     "src/pipy_harness/native/agent/json_values.py": "0e24fc9412146d31ba9ba75585d32d164a69be49d9f9f2fd08d16b148a2958b3",
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
     "src/pipy_harness/native/durable/codec.py": "6ceedbcb552b811bda5cb6956a31ad32b7a0ff1d3ca2eaf6d11fe46a3f47be24",
-    "src/pipy_harness/native/durable/delta_ops.py": "730afea25c0991237e6f42e6c6087d02b1f173ce3d980c8bee2a4f5feadc73f5",
+    "src/pipy_harness/native/durable/delta_ops.py": "a372dfaef63ccfdb84d9ab28bcfdb73290205e198255e47edd0db382da83d255",
     "src/pipy_harness/native/durable/draft_tracker.py": "8b19f015b6e01b7942ad699a3d64d69c897c623671eec491e5c296fcc3799288",
     "tests/durable/test_draft_tracker.py": "1105e5fd1e87d7d04389308936423c0cfa73334d8ba3942e210c1c4276753abd",
     "tests/durable/test_draft_tracker_comparison.py": "957ec3713eeed010d7e5070fa319eaf863e372ef6d65309d6c48dabf46ed3c2d",

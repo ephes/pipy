@@ -112,32 +112,76 @@ def _property(segment: Any) -> str:
     return mantissa.removesuffix(".0") + "e+" + str(int(exponent))
 
 
-def _key(container: Any, segment: Any) -> Any:
+def _units(text: str) -> bytes:
+    return text.encode("utf-16-be", "surrogatepass")
+
+
+class _KeyIndex:
+    """UTF-16 identities of object keys, built lazily per batch application.
+
+    JSON keys have UTF-16 identities, including scalar/surrogate spellings, and
+    OwnedJson admits at most one spelling per identity in an object. A miss on
+    the exact Python spelling therefore has at most one match, and never for an
+    ASCII key: ASCII code units only arise from ASCII characters, so ASCII keys
+    need no encoding and are not indexed. Each object gets its units -> key map
+    of non-ASCII keys on its first non-ASCII miss and keeps it current through
+    the only key-set mutations, ``s`` insertion and ``d`` removal, so a batch of
+    new keys costs linear rather than quadratic encoding work. The map holds
+    its object so a reused ``id`` cannot alias a dead object.
+    """
+
+    def __init__(self) -> None:
+        self._maps: dict[int, tuple[dict[str, Any], dict[bytes, str]]] = {}
+
+    def _map(self, container: dict[str, Any]) -> dict[bytes, str] | None:
+        entry = self._maps.get(id(container))
+        return entry[1] if entry is not None and entry[0] is container else None
+
+    def resolve(self, container: dict[str, Any], key: str) -> str:
+        if key in container or key.isascii():
+            return key
+        units = self._map(container)
+        if units is None:
+            units = {
+                _units(candidate): candidate
+                for candidate in container
+                if not candidate.isascii()
+            }
+            self._maps[id(container)] = (container, units)
+        return units.get(_units(key), key)
+
+    def store(self, container: dict[str, Any], key: str, value: Any) -> None:
+        """Set a resolved key, indexing it when it is new."""
+        inserted = key not in container
+        container[key] = value
+        units = self._map(container) if inserted and not key.isascii() else None
+        if units is not None:
+            units[_units(key)] = key
+
+    def delete(self, container: dict[str, Any], key: str) -> None:
+        """Remove a resolved key if present, and its index entry."""
+        if key not in container:
+            return
+        del container[key]
+        units = None if key.isascii() else self._map(container)
+        if units is not None:
+            units.pop(_units(key), None)
+
+
+def _key(container: Any, segment: Any, keys: _KeyIndex) -> Any:
     if type(container) is list:
         if type(segment) is str:
             raise DeltaUnsafePath("array path requires a numeric segment")
         return int(segment)
     if type(container) is not dict:
         raise DeltaPathError("unresolvable path")
-    key = _property(segment)
-    if key in container:
-        return key
-    units = key.encode("utf-16-be", "surrogatepass")
-    # JSON keys have UTF-16 identities, including scalar/surrogate spellings.
-    return next(
-        (
-            candidate
-            for candidate in container
-            if candidate.encode("utf-16-be", "surrogatepass") == units
-        ),
-        key,
-    )
+    return keys.resolve(container, _property(segment))
 
 
-def _walk(root: Any, path: list[Any]) -> Any:
+def _walk(root: Any, path: list[Any], keys: _KeyIndex) -> Any:
     node = root
     for segment in path:
-        key = _key(node, segment)
+        key = _key(node, segment, keys)
         if (type(node) is list and key >= len(node)) or (
             type(node) is dict and key not in node
         ):
@@ -160,6 +204,7 @@ def apply_operations(value: OwnedJson, operations: OwnedJson) -> OwnedJson:
     if type(batch) is not list:
         raise TypeError("operations is not an array")
     root: Any = value.thaw()
+    keys = _KeyIndex()
     for operation in batch:
         _validate(operation)
         tag = operation[0]
@@ -167,14 +212,14 @@ def apply_operations(value: OwnedJson, operations: OwnedJson) -> OwnedJson:
             root = operation[1]
             continue
         if tag in {"p", "m"}:
-            _array_operation(root, operation)
+            _array_operation(root, operation, keys)
         else:
-            _member_operation(root, operation)
+            _member_operation(root, operation, keys)
     return OwnedJson(root)
 
 
-def _array_operation(root: Any, operation: Any) -> None:
-    target = _walk(root, operation[1])
+def _array_operation(root: Any, operation: Any, keys: _KeyIndex) -> None:
+    target = _walk(root, operation[1], keys)
     if type(target) is not list:
         raise DeltaPathError("unresolvable path")
     if operation[0] == "p":
@@ -187,10 +232,10 @@ def _array_operation(root: Any, operation: Any) -> None:
         target[:] = [target[int(index)] for index in operation[2]]
 
 
-def _member_operation(root: Any, operation: Any) -> None:
+def _member_operation(root: Any, operation: Any, keys: _KeyIndex) -> None:
     tag, path = operation[:2]
-    parent = _walk(root, path[:-1])
-    key = _key(parent, path[-1])
+    parent = _walk(root, path[:-1], keys)
+    key = _key(parent, path[-1], keys)
     if type(parent) is list and key > len(parent):
         raise DeltaUnsafePath("array index exceeds length")
     present = key < len(parent) if type(parent) is list else key in parent
@@ -200,7 +245,7 @@ def _member_operation(root: Any, operation: Any) -> None:
                 raise DeltaPathError("unresolvable path")
             del parent[key]
         else:
-            parent.pop(key, None)
+            keys.delete(parent, key)
         return
     if tag == "s":
         replacement = operation[2]
@@ -214,7 +259,9 @@ def _member_operation(root: Any, operation: Any) -> None:
         if tag == "t":
             units = units[min(int(operation[2]), len(units) // 2) * 2 :]
         replacement = units.decode("utf-16-be", "surrogatepass")
-    if type(parent) is list and key == len(parent):
+    if type(parent) is dict:
+        keys.store(parent, key, replacement)
+    elif key == len(parent):
         parent.append(replacement)
     else:
         parent[key] = replacement

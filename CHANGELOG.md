@@ -1106,6 +1106,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   on a RAM disk the same suite took 281 / 292 s.
   [Round 3](docs/specs/2026-11-30-test-speed.md#round-3).
 
+- Durable delta application resolves object keys through a per-batch
+  UTF-16 index instead of scanning every key on each miss, so a batch of
+  new keys is linear rather than quadratic. Results and stored bytes are
+  unchanged; the six 4096-operation delta tests dropped from about 26 to
+  1.4 worker-seconds. [Measurements](docs/specs/2026-11-30-test-speed.md#delta-key-resolution).
+
 - The test tiers reuse the isolated test home for theme state and the native
   draft-tracker observations for independent mutation cases. Durable children
   on Python 3.15 defer additional runner and interactive SDK imports.

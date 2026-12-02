@@ -22,8 +22,8 @@
     "src/pipy_harness/native/agent/json_values.py": "0e24fc9412146d31ba9ba75585d32d164a69be49d9f9f2fd08d16b148a2958b3",
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
     "src/pipy_harness/native/durable/codec.py": "6ceedbcb552b811bda5cb6956a31ad32b7a0ff1d3ca2eaf6d11fe46a3f47be24",
-    "src/pipy_harness/native/durable/delta_ops.py": "730afea25c0991237e6f42e6c6087d02b1f173ce3d980c8bee2a4f5feadc73f5",
-    "tests/durable/test_delta_ops.py": "810d00adc49d7b079f790e08567accfb0c10915b74ec85974d1fbb8cebce0923",
+    "src/pipy_harness/native/durable/delta_ops.py": "a372dfaef63ccfdb84d9ab28bcfdb73290205e198255e47edd0db382da83d255",
+    "tests/durable/test_delta_ops.py": "1f9645c7ce7ab72964056c878d6ae55d8d75f05d21bd1a4cab0cafd91d0ed242",
     "tests/durable/test_delta_ops_comparison.py": "4f565eec99d60499912d70728257c975b45934335cac79bb95f1b114dde0d602",
     "tests/fixtures/durable/delta-ops-v1.input.json": "84d503dda1b66584960b3f0821b41f274a09a02c83dbafbb80963d23aa2a8b8c"
   }

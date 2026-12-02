@@ -1,9 +1,11 @@
 """Pure decoded-operation contract; no Session or Storage integration."""
 
 import math
+import random
 
 import pytest
 
+from pipy_harness.native.durable import delta_ops
 from pipy_harness.native.durable.codec import JsonValueError, OwnedJson
 from pipy_harness.native.durable.delta_ops import (
     DeltaPathError,
@@ -175,3 +177,116 @@ def test_touched_string_results_use_consistent_python_spelling(
     if "😀" in expected:
         assert result.thaw()["text"].encode("utf-8") == expected.encode("utf-8")
     assert result.thaw()["untouched"] != "😀"
+
+
+_PAIR = chr(0xD83D) + chr(0xDE00)  # surrogate spelling of the scalar U+1F600
+
+
+def _spelled(value):
+    """Exact Python spelling of every key and string, beyond OwnedJson equality."""
+    return ascii(value)
+
+
+def test_key_spellings_follow_inserted_and_removed_utf16_identities():
+    value = OwnedJson({"é": 0, "n": {_PAIR: 1}})
+    operations = own_operations(
+        [
+            ["s", ["ü"], 1],  # first non-ASCII miss indexes the object
+            ["s", [_PAIR], 2],  # inserted surrogate spelling
+            ["s", ["\U0001f600"], 3],  # resolves to the inserted spelling
+            ["s", ["n", "\U0001f600"], 4],  # resolves to the initial spelling
+            ["d", ["\U0001f600"]],  # removes the surrogate spelling
+            ["s", ["\U0001f600"], 5],  # now inserted as the scalar spelling
+            ["s", [_PAIR], 6],  # resolves to that scalar spelling
+            ["s", ["n", "ä"], "z"],
+        ]
+    )
+    result = apply_operations(value, operations).thaw()
+    assert _spelled(result) == _spelled(
+        {"é": 0, "n": {_PAIR: 4, "ä": "z"}, "ü": 1, "\U0001f600": 6}
+    )
+    assert list(result) == ["é", "n", "ü", "\U0001f600"]
+
+
+class _ScanningKeys(delta_ops._KeyIndex):
+    """The former resolution: scan every candidate on each exact-spelling miss."""
+
+    def resolve(self, container, key):
+        if key in container:
+            return key
+        units = key.encode("utf-16-be", "surrogatepass")
+        return next(
+            (
+                candidate
+                for candidate in container
+                if candidate.encode("utf-16-be", "surrogatepass") == units
+            ),
+            key,
+        )
+
+    def store(self, container, key, value):
+        container[key] = value
+
+    def delete(self, container, key):
+        container.pop(key, None)
+
+
+def _outcome(value, operations):
+    try:
+        return _spelled(apply_operations(value, operations).thaw())
+    except (DeltaPathError, DeltaUnsafePath, TypeError) as error:
+        return type(error).__name__
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_indexed_resolution_matches_scanning_resolution(seed, monkeypatch):
+    names = ["a", "é", "\U0001f600", _PAIR, chr(0xD83D), chr(0xDE00), "x" + _PAIR]
+    rng = random.Random(seed)
+
+    def path():
+        return [rng.choice(names) for _ in range(rng.randint(1, 2))]
+
+    def operation():
+        tag = rng.choice("sssdda" + ("r" if rng.random() < 0.05 else ""))
+        if tag == "r":
+            return ["r", {rng.choice(names): {}}]
+        if tag == "d":
+            return ["d", path()]
+        if tag == "a":
+            return ["a", path(), rng.choice(names)]
+        return ["s", path(), rng.choice([{}, 1, rng.choice(names)])]
+
+    initial = {}
+    for name in rng.sample(names[:3] + names[4:6], 3):
+        initial[name] = {}
+    value = OwnedJson(initial)
+    for _ in range(25):
+        operations = own_operations([operation() for _ in range(rng.randint(1, 30))])
+        indexed = _outcome(value, operations)
+        with monkeypatch.context() as patched:
+            patched.setattr(delta_ops, "_KeyIndex", _ScanningKeys)
+            scanning = _outcome(value, operations)
+        assert indexed == scanning
+        if indexed not in {"DeltaPathError", "DeltaUnsafePath", "TypeError"}:
+            value = apply_operations(value, operations)
+
+
+def test_new_keys_resolve_with_linear_encoding_work(monkeypatch):
+    calls = 0
+    units = delta_ops._units
+
+    def counted(text):
+        nonlocal calls
+        calls += 1
+        return units(text)
+
+    monkeypatch.setattr(delta_ops, "_units", counted)
+    count = 4096
+    operations = [["s", [f"é{i}"], i] for i in range(count)]
+    operations += [["s", [str(i)], i] for i in range(count)]
+    operations += [["d", [f"é{i}"]] for i in range(0, count, 2)]
+    result = apply_operations(OwnedJson({}), own_operations(operations)).thaw()
+    assert len(result) == count + count // 2
+    # One lookup and one index insertion per new non-ASCII key, one removal per
+    # deletion; ASCII misses and exact hits need no UTF-16 encoding at all.
+    assert calls == 2 * count + count // 2

@@ -395,8 +395,27 @@ removing the volume is a host setup step outside the repository.
   SQLite and reopen, about 24 worker seconds in all. If a key contains no surrogate
   or non-BMP character, only an identical string can have the same UTF-16
   units, so the scan can be skipped. The change affects product code and
-  several hash-pinned manifests, so it is left for a separate slice.
+  several hash-pinned manifests, so it is left for a separate slice:
+  [delta key resolution](#delta-key-resolution) made it linear.
 - Durable children for SDK, CLI and process cuts spend about 0.2 s importing
   and do real work after that. No idle wait was found there.
 - The comparison scripts' recursive profile validation and deep copies
   dominate the remaining checkpoint comparison CPU.
+
+## Delta key resolution
+
+`delta_ops._key` scanned every key of an object and encoded it as UTF-16 on
+each miss of the exact Python spelling, so a batch that adds n keys did
+O(n²) encodes. The six `test_operation_limit_root_replacement_remains_delta`
+4096-operation cases (sync and async on memory, SQLite and reopen) spent
+about 24 worker-seconds there. A per-batch index of each object's non-ASCII
+keys by UTF-16 units now answers a miss; ASCII keys never need one, because
+ASCII code units only arise from ASCII characters. `s` insertion and `d`
+removal keep the index current. Results, key spellings and stored bytes are
+unchanged; a randomized comparison against the former scan pins that.
+
+| Measurement (atlas, `-n 2`) | Before | After |
+| --- | ---: | ---: |
+| Six 4096-op session delta cases, summed call time | 25.9 s | 1.4 s |
+| `apply_operations`, 4096 new keys | 0.89 s | 0.005 s |
+| `apply_operations`, 8192 new keys | 3.93 s | 0.010 s |

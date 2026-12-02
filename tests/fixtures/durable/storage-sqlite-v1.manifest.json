@@ -5,9 +5,9 @@
   "parents": {
     "baseline": "6c85fc1b91ae0516ef547d3cec6c44ef1d1f5236dcc5f720205f968fe9bd60c0",
     "a1": "579fd19639c5bdf33e61d26680353c126011b91fa4325c0d03eb3c3d4a1017a0",
-    "a2b": "ab0c9c4ff3629cc990ba2a9c3bee6d7e34f94e85f7717cdee50bf062fd1e42bd",
-    "b1b": "e75e3877b0e85974b87af12ae59c7f9f8e5fedf08bb00bb05c505d93735a36c9",
-    "b3": "feb6eabd92148513c392c65493741d0590f475626b0fd2b377f2bc34af11b48c"
+    "a2b": "60fc011676d01e98860a8b19ef34161f04b2e297d22068bc57d63ea03f2f07e4",
+    "b1b": "a5541ff0e6a33169cb2d4ac2a1c4e2685486797b99fa3fe047343a3ac7b6cbed",
+    "b3": "d4a1130225cc9877a77617359987e3e1a1fa99a7cd59e85c9da2b4684e8a178b"
   },
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
@@ -27,7 +27,7 @@
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
     "src/pipy_harness/native/durable/bash_guard.py": "0e53255a635421bca601c3f6d289bdcb74786c4d185c0c804aa14f4e9a9433aa",
     "src/pipy_harness/native/durable/codec.py": "6ceedbcb552b811bda5cb6956a31ad32b7a0ff1d3ca2eaf6d11fe46a3f47be24",
-    "src/pipy_harness/native/durable/delta_ops.py": "730afea25c0991237e6f42e6c6087d02b1f173ce3d980c8bee2a4f5feadc73f5",
+    "src/pipy_harness/native/durable/delta_ops.py": "a372dfaef63ccfdb84d9ab28bcfdb73290205e198255e47edd0db382da83d255",
     "src/pipy_harness/native/durable/documents.py": "bec1a005c2141783dfa30ac69fa76ad5500b1c70492b19933a7e16d3c505690f",
     "src/pipy_harness/native/durable/draft_tracker.py": "8b19f015b6e01b7942ad699a3d64d69c897c623671eec491e5c296fcc3799288",
     "src/pipy_harness/native/durable/memory.py": "5c7c951e45b1d18ce6e8245d3c24a410329a2264f3d6782b6de7462ba1d06301",
