@@ -984,7 +984,7 @@ def delete_native_session(
     if not path.is_file():
         return False, f"no native session file at {sanitize_label_text(str(path))}"
     try:
-        with guard_replacement(path, expected_id):
+        with guard_replacement(path, expected_id, deletion=True):
             return _delete_native_file(path)
     except LegacyWriterBusy:
         safe_name = sanitize_label_text(path.name)

@@ -242,8 +242,9 @@ migrated store waits for DE42; reverse migration after new durable writes needs
 a JSONL export and is a later slice. The three review suggestions are done
 (2026-12-02): listing the routes repairs an owner-inaccessible `routes/`
 directory first, so ordinary durable create/open no longer refuse with
-`recovery_required` for it; reverse migration syncs only ancestors pipy may
-have created without a sync and skips traversal-only ones and those of
-another user, as activation does; and a reverse-migrated tree can be deleted
-again through the normal delete path, while a copy with the same ID still
-refuses with "another tree".
+`recovery_required` for it; reverse migration always syncs the tree's own
+directory and above it skips ancestors pipy cannot have created unsynced
+(traversal-only ones and those of another user), as activation does; and a
+reverse-migrated tree can be deleted again through the normal delete path,
+while a copy with the same ID still refuses with "another tree" and an
+export never replaces the selected tree.

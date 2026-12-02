@@ -137,7 +137,10 @@ record that is not a regular file, such as a FIFO, refuses without
 blocking. A `routes/` directory left without owner access (a publisher
 killed between creating it and fixing its mode under a restrictive umask)
 is repaired by the next reader or publisher, including durable product
-create and open, which list the records to reserve selected paths.
+create and open, which list the records to reserve selected paths and
+restore owner access before listing (also when names can be listed but
+records not opened). A reader that finds the directory repaired by another
+process meanwhile retries once.
 
 Activation takes the exclusive writer fence, refuses a record that already
 selects another durable store, owns the stage as a durable store (an open product session or
@@ -216,10 +219,13 @@ native tree again. It is synchronous and guarded:
   commit tracking", since nothing proves the store unchanged;
 - the tree file must open for appending, and the file and every directory
   above it that pipy may have created are synced, since native appends and
-  directory creation are not. A directory that cannot be opened is skipped
-  when it belongs to another user or its owner cannot list it (traversal
-  only), as pipy never creates such a directory; any other directory that
-  cannot be synced refuses;
+  directory creation are not. The tree's own directory must always sync (a
+  native writer opens it for its directory claim). Above it, a directory
+  that cannot be opened is skipped when it belongs to another user or its
+  owner can neither list nor write it (traversal only), as pipy cannot have
+  created the tree's path through it; any other directory that cannot be
+  synced, such as a writable but unlistable one a restrictive umask left,
+  refuses;
 - it then publishes the next generation of the record, selecting the tree.
   The record is never deleted, so a stale snapshot is never reactivated by
   removing it.
@@ -230,8 +236,8 @@ same file included): a copy with the same session ID elsewhere, a new tree
 with that ID or an import of it refuses with `SessionMigrated`. The
 selected tree can be deleted through the normal delete path (picker or
 command); the record stays and keeps its path reserved, so a new tree with
-that ID still refuses. Replacing the selected tree by an export still
-refuses. Activating
+that ID still refuses. Replacing the selected tree by an export of any
+format refuses with "can be deleted but not replaced". Activating
 the unchanged tree again publishes the next generation; a tree that changed
 in between needs a new stage. The same racing writer, migrator and picker
 and the same SIGKILL cuts as for activation run in

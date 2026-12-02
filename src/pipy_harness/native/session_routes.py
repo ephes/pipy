@@ -122,9 +122,9 @@ def read_route(identity: str, *, settle: bool = False) -> Route | None:
             fd = os.open(path, flags)
         except PermissionError:
             # A publisher killed between mkdir and chmod under a restrictive
-            # umask leaves the directory unreadable; restore owner access.
-            if not _repair_directory(path.parent):
-                raise
+            # umask leaves the directory unreadable; restore owner access
+            # (or find it restored by another process) and retry once.
+            _repair_directory(path.parent)
             fd = os.open(path, flags)
     except FileNotFoundError:
         return None
@@ -166,14 +166,7 @@ def routes_selecting(path: Path) -> list[Route]:
     found = []
     directory = route_directory()
     try:
-        try:
-            names = sorted(os.listdir(directory))
-        except PermissionError:
-            # As in ``read_route``: a publisher killed between mkdir and
-            # chmod must not block ordinary durable create and open.
-            if not _repair_directory(directory):
-                raise
-            names = sorted(os.listdir(directory))
+        names = _list_routes(directory)
     except FileNotFoundError:
         return []
     except OSError as exc:
@@ -196,6 +189,22 @@ def routes_selecting(path: Path) -> list[Route]:
         ):
             found.append(route)
     return found
+
+
+def _list_routes(directory: Path) -> list[str]:
+    """List the records after restoring owner access to ``routes/``.
+
+    As in ``read_route``: a publisher killed between mkdir and chmod must not
+    block ordinary durable create and open, including a mode that lists
+    names but cannot open them. One retry covers a directory created or
+    repaired by another process meanwhile.
+    """
+    try:
+        _repair_directory(directory)
+        return sorted(os.listdir(directory))
+    except PermissionError:
+        _repair_directory(directory)
+        return sorted(os.listdir(directory))
 
 
 def _same_name(path: Path, selected: str) -> bool:

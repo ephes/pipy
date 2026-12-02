@@ -541,5 +541,43 @@ def test_unlistable_route_directory_does_not_block_ordinary_durable_stores(tmp_p
         route_directory().chmod(0)
         asyncio.run(asyncio.wait_for(reopen(), 15))
         assert route_directory().stat().st_mode & 0o777 == 0o700
+        # Names listable, records not openable.
+        (route_directory() / "x.json").write_text("{}")
+        route_directory().chmod(0o400)
+        with pytest.raises(DurableProductError, match="recovery_required"):
+            # The foreign record itself still refuses, after the repair.
+            asyncio.run(asyncio.wait_for(reopen(), 15))
+        assert route_directory().stat().st_mode & 0o777 == 0o700
+        (route_directory() / "x.json").unlink()
+        route_directory().chmod(0o400)
+        asyncio.run(asyncio.wait_for(reopen(), 15))
     finally:
         route_directory().chmod(0o700)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses file modes")
+def test_route_listing_retries_after_a_concurrent_repair(tmp_path, monkeypatch):
+    import pipy_harness.native.session_routes as routes
+
+    routes.route_directory().parent.mkdir(mode=0o700, exist_ok=True)
+    routes.route_directory().mkdir(mode=0o700)
+    routes.route_directory().chmod(0)
+    real_listdir, calls = os.listdir, []
+
+    def listdir(path):
+        calls.append(path)
+        if len(calls) == 1:
+            # Another process repairs it right after this listing failed.
+            try:
+                return real_listdir(path)
+            finally:
+                routes.route_directory().chmod(0o700)
+        return real_listdir(path)
+
+    monkeypatch.setattr(routes, "_repair_directory", lambda _d: False)
+    monkeypatch.setattr(routes.os, "listdir", listdir)
+    try:
+        assert routes.routes_selecting(tmp_path / "plain.sqlite") == []
+    finally:
+        routes.route_directory().chmod(0o700)
+    assert len(calls) == 2

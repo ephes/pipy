@@ -685,7 +685,10 @@ def _sync_tree(source: Path) -> None:
         # Native creation does not sync new directories: every entry on the
         # way to the tree that pipy may have created must be durable, or the
         # route is not published.
-        for directory in (source.parent, *source.parent.parents):
+        # The tree's own directory always: a native writer opens it to
+        # take its directory claim.
+        _sync_directory(source.parent)
+        for directory in source.parent.parents:
             _sync_created_directory(directory)
     except OSError as exc:
         raise LegacyMigrationError(
@@ -697,16 +700,16 @@ def _sync_created_directory(directory: Path) -> None:
     """Sync ``directory``; tolerate one pipy cannot have created unsynced.
 
     A directory that cannot be opened is skipped only when it belongs to
-    another user or its owner cannot list it (traversal only): pipy's
-    directory creation leaves new directories listable by their owner, so
-    such a directory needs no sync from pipy, just as activation never syncs
-    above the lock root's parent. Any other failure refuses.
+    another user or its owner can neither list nor write it (traversal
+    only): pipy could not have created the tree's path through a directory
+    its owner cannot write, so it needs no sync from pipy, just as activation
+    never syncs above the lock root's parent. Any other failure refuses.
     """
     try:
         _sync_directory(directory)
     except PermissionError:
         info = os.stat(directory)
-        if info.st_uid == os.getuid() and info.st_mode & stat.S_IRUSR:
+        if info.st_uid == os.getuid() and info.st_mode & (stat.S_IRUSR | stat.S_IWUSR):
             raise
 
 

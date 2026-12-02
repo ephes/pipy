@@ -385,13 +385,19 @@ def _no_open_writer(path: Path) -> Iterator[None]:
 
 @contextmanager
 def guard_replacement(
-    path: Path, expected_id: str | None = None, *, published_id: str | None = None
+    path: Path,
+    expected_id: str | None = None,
+    *,
+    published_id: str | None = None,
+    deletion: bool = False,
 ) -> Iterator[None]:
     """Admit deleting or replacing the file currently at ``path``.
 
     It is refused while any writer, in this or another process, has that
     exact file open, and while an exclusive DE41 claimant holds the identity
-    stored there or the ``published_id`` a replacement brings.
+    stored there or the ``published_id`` a replacement brings. Only a
+    ``deletion`` may remove the tree a DE41 route selects; a replacement
+    (any export format) never overwrites it.
     """
     with claim_directory(path.parent, exclusive=True), ExitStack() as claims:
         session_id = None
@@ -406,10 +412,29 @@ def guard_replacement(
                 session_id = stored_identity(reader)
         if expected_id is not None and session_id != expected_id:
             raise ValueError("selected native session was replaced")
-        # A plain deletion admits the file a DE41 route selects; a
-        # replacement never overwrites a selected tree.
-        tree = path if published_id is None else None
+        tree = path if deletion else None
         for identity in dict.fromkeys((session_id, published_id)):
             if identity is not None:
-                claims.enter_context(claim_identity(identity, tree=tree))
+                claims.enter_context(_claim_for_replacement(identity, path, tree))
         yield
+
+
+def _claim_for_replacement(identity: str, path: Path, tree: Path | None) -> BinaryIO:
+    from .session_routes import SessionMigrated, read_route, same_file
+
+    try:
+        return claim_identity(identity, tree=tree)
+    except SessionMigrated as exc:
+        route = read_route(identity)
+        if (
+            tree is None
+            and route is not None
+            and route.store == "jsonl"
+            and same_file(path, route.path)
+        ):
+            # The route selects this very file; only deleting it is allowed.
+            raise SessionMigrated(
+                "native session route selects this tree; it can be deleted "
+                "but not replaced"
+            ) from exc
+        raise

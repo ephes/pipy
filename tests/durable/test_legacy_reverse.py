@@ -323,3 +323,49 @@ def test_reselected_tree_can_be_deleted_again(tmp_path, monkeypatch):
     deleted, message = delete_native_session(source, expected_id=IDENTITY)
     assert deleted, message
     assert not source.exists()
+
+
+def test_reselected_tree_is_never_replaced_by_an_export(tmp_path):
+    from pipy_harness.native.session_writer_fence import guard_replacement
+
+    source, workspace, staged, _ = activated(tmp_path)
+    reverse_migration(source, staged.path, workspace=workspace)
+    before = source.read_bytes()
+    # An HTML export publishes no session ID; a JSONL export publishes one.
+    for published in (None, IDENTITY, "another-session"):
+        with pytest.raises(SessionMigrated, match="not replaced|another tree"):
+            with guard_replacement(source, published_id=published):
+                pass
+    with pytest.raises(SessionMigrated, match="selects this tree"):
+        with guard_replacement(source):
+            pass
+    assert source.read_bytes() == before
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses file modes")
+def test_traversal_only_tree_directory_refuses_reverse(tmp_path):
+    source, workspace, staged, route = activated(tmp_path)
+    # A native writer could not take its directory claim there.
+    source.parent.chmod(0o100)
+    try:
+        with pytest.raises(LegacyMigrationError, match="synced"):
+            reverse_migration(source, staged.path, workspace=workspace)
+    finally:
+        source.parent.chmod(0o700)
+    assert read_route(IDENTITY) == route
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses file modes")
+def test_writable_unlistable_ancestor_refuses_reverse(tmp_path):
+    # Native creation under umask 0477 leaves such a directory unsynced.
+    passage = tmp_path / "passage"
+    base = passage / "inner"
+    base.mkdir(parents=True)
+    source, workspace, staged, route = activated(base)
+    passage.chmod(0o300)
+    try:
+        with pytest.raises(LegacyMigrationError, match="synced"):
+            reverse_migration(source, staged.path, workspace=workspace)
+    finally:
+        passage.chmod(0o700)
+    assert read_route(IDENTITY) == route
