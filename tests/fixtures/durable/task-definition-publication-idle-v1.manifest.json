@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "30590b9aba52e76b004f491c54847a3c4f8cf5300c4437da19335ad346de075d"
+    "restart_policy_live": "f236c62037eeb90796027fe86d1b6b74215ddaef0f23888ecbd12a29e7f11841"
   },
   "closure": {
     "CHANGELOG.md": "adf2c13de693f97bb76bbd29b25622a63406cb04d68439feb1d0cffc4b252bbe",
@@ -697,7 +697,7 @@
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
     "tests/fixtures/durable/task-definition-publication-idle-v1.input.json": "a8387051be4c273e8381d1b7673966e554bb234de0a09d21d32d33854495a8fe",
     "tests/fixtures/durable/task-migration-cold-v1.input.json": "3916276eb05c8355a23136480ec39ee90f286bf81e42f513645b1b831ba1e805",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "354a569720a21668242b3298a5ed0d18fc77380615965103680ac8377a93ba6a",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "6cb9ed3312093616c26f554df9c8a26aa08a6b8ed302d0e148463b3599189e27",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
