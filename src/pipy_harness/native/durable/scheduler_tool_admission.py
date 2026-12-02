@@ -103,3 +103,49 @@ def new_tool_children(
         tool_input(child["input"])
     if type(on) is not list or on != [child["id"] for child in staged]:
         raise UnsupportedTaskExecution("Tool wait must name every admitted child")
+
+
+def tool_wait(
+    current: Tree,
+    state: Tree | None,
+    tasks: list[Tree],
+    conversations: list[Tree],
+    staged: list[Tree],
+    staged_conversations: list[Tree],
+    entries: tuple[EntryRecord, ...],
+) -> bool:
+    """Only DE07's new real children may cross the conservative DE15 fence."""
+    if type(state) is not dict or state.get("status") != "waiting":
+        return False
+    from .checkpoint_codec import decode_checkpoint
+    from .codec import OwnedJson
+    from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
+    from .scheduler import UnsupportedTaskExecution, _owned
+
+    if (
+        (current["kind"], current["version"]) != (GENERATION_NAME, GENERATION_VERSION)
+        or _owned(current, tasks, conversations)
+        or staged_conversations
+        or state.get("policy") != "allSettled"
+    ):
+        raise UnsupportedTaskExecution("Task ownership joins require DE15")
+    previous = decode_checkpoint(
+        current["state"]["checkpoint"],
+        name=GENERATION_NAME,
+        version=GENERATION_VERSION,
+        phase="settle",
+        role="provider_outcome",
+    ).to_tree()
+    candidate = decode_checkpoint(
+        state.get("checkpoint"),
+        name=GENERATION_NAME,
+        version=GENERATION_VERSION,
+        phase="tools",
+        role="provider_outcome",
+    ).to_tree()
+    previous["phase"] = "tools"
+    if OwnedJson(previous) != OwnedJson(candidate):
+        raise UnsupportedTaskExecution("Tool wait must retain its response receipt")
+    new_tool_children(current, staged, state.get("on"), tasks)
+    tool_inputs(current, staged, entries)
+    return True

@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from .codec import OwnedJson
 from .definition_generation import (
-    RESERVED,
     DefinitionBinding,
     DefinitionGeneration,
     publication_name,
@@ -39,8 +38,19 @@ from .ordinary_ownership import (
 )
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
 from .restart_policy import RestartPolicy
+from .scheduler_registry import (
+    Outdated,
+    check_agent,
+    keeps_definition,
+    pin_phase_snapshot,
+    refuse_publication,
+    report_outdated,
+    subscribe,
+    sync_registry,
+    unsubscribe,
+)
 from .scheduler_timers import Disarm, ForegroundTimers, SetTimer
-from .scheduler_tool_admission import new_tool_children, tool_inputs
+from .scheduler_tool_admission import tool_wait
 from .scheduler_wake import Wake, project
 from .session import SessionClosedError, SessionFailed
 from .session_core import (
@@ -90,15 +100,6 @@ class UnsupportedTaskExecution(RuntimeError):
     """This private sequential runtime preserves work owned by a later slice."""
 
 
-class TaskOutdated(RuntimeError):
-    """Reported when a running task keeps its old definition because the
-    registry's replacement cannot take it (Pi ``task_outdated``)."""
-
-    def __init__(self, message: str, reason: str) -> None:
-        super().__init__(message)
-        self.reason = reason
-
-
 class TaskSignal:
     """Thread-safe cooperative shutdown signal; a waiter cannot cancel it."""
 
@@ -133,7 +134,6 @@ class _Execution:
 
 
 _UNREPORTED = object()
-_READS_AGENT = ("pi.generation", "pi.tool")
 
 
 @dataclass(eq=False, slots=True)
@@ -322,50 +322,6 @@ def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -
         or (c["id"] == record["conversationId"] and "owner" in c)
         for c in conversations
     )
-
-
-def _tool_wait(
-    current: Tree,
-    state: Tree | None,
-    tasks: list[Tree],
-    conversations: list[Tree],
-    staged: list[Tree],
-    staged_conversations: list[Tree],
-    entries: tuple[EntryRecord, ...],
-) -> bool:
-    """Only DE07's new real children may cross the conservative DE15 fence."""
-    if type(state) is not dict or state.get("status") != "waiting":
-        return False
-    from .checkpoint_codec import decode_checkpoint
-    from .generation_tasks import GENERATION_NAME, GENERATION_VERSION
-
-    if (
-        (current["kind"], current["version"]) != (GENERATION_NAME, GENERATION_VERSION)
-        or _owned(current, tasks, conversations)
-        or staged_conversations
-        or state.get("policy") != "allSettled"
-    ):
-        raise UnsupportedTaskExecution("Task ownership joins require DE15")
-    previous = decode_checkpoint(
-        current["state"]["checkpoint"],
-        name=GENERATION_NAME,
-        version=GENERATION_VERSION,
-        phase="settle",
-        role="provider_outcome",
-    ).to_tree()
-    candidate = decode_checkpoint(
-        state.get("checkpoint"),
-        name=GENERATION_NAME,
-        version=GENERATION_VERSION,
-        phase="tools",
-        role="provider_outcome",
-    ).to_tree()
-    previous["phase"] = "tools"
-    if OwnedJson(previous) != OwnedJson(candidate):
-        raise UnsupportedTaskExecution("Tool wait must retain its response receipt")
-    new_tool_children(current, staged, state.get("on"), tasks)
-    tool_inputs(current, staged, entries)
-    return True
 
 
 class TaskRuntime:
@@ -557,7 +513,7 @@ class TaskRuntime:
             waiting = (
                 False
                 if _ordinary(current)
-                else _tool_wait(
+                else tool_wait(
                     current,
                     state,
                     tasks,
@@ -802,20 +758,10 @@ class TaskScheduler:
         on_wake: Callable[[Wake], None] | None = None,
         agent: AgentSource | None = None,
     ) -> None:
-        from .generation_agent import AgentSource
-
-        if agent is not None and type(agent) is not AgentSource:
-            raise TypeError("The scheduler's agent is an AgentSource")
         generation = DefinitionGeneration(
             DefinitionBinding.own(raw) for raw in definitions
         )
-        if agent is not None and any(
-            key not in RESERVED for key in generation.bindings
-        ):
-            raise ValueError(
-                "With an agent source, extension task definitions come from "
-                "its registry"
-            )
+        check_agent(agent, generation)
         # DE23: with an agent source the registry's extension tasks are the
         # generic definitions, synced from its current snapshot on the line.
         self._agent = agent
@@ -889,73 +835,10 @@ class TaskScheduler:
             session.fail(error)
             raise
         self._ready.wait()
-        if agent is not None:
-            self._unsubscribe = agent.registry.subscribe(self._registry_changed)
-
-    def _registry_changed(self) -> None:
-        """A registry publication may unblock work or hand a task over (Pi
-        ``#notifyBlocked`` and ``#kick``). Runs in the installer's thread,
-        so it only posts the sync and the wake to the phase loop."""
-        with self._guard:
-            closed = self._owner._line_sealed or self._host_done
-        if not closed:
-            try:
-                self._post(self._registry_published)
-            except RuntimeError:
-                return  # The phase loop closed meanwhile.
-
-    def _registry_published(self) -> None:
-        # Syncing now also releases a displaced snapshot while paused.
-        try:
-            self._sync_registry()
-        except BaseException as error:  # noqa: BLE001 - the sync runs no extension code
-            self._session.fail(error)
-            return
-        self._kick()
+        subscribe(self)
 
     def _sync_registry(self) -> None:
-        """Bring the generic definitions in line with the agent source's
-        current registry snapshot (DE23). Never call under the guard.
-
-        Built-in definitions stay the constructor's. An extension task keeps
-        the binding it had (by Task object identity, also through a
-        remembered failed migration), so a reinstalled definition is the same
-        definition and a new Task object is a changed one. A displaced
-        binding stays referenced only by the invocations that still run it.
-        The registry captured each declaration when it first published it.
-        """
-        source = self._agent
-        if source is None:
-            return
-        while True:
-            # Read with the synced snapshot, so an older read can never
-            # replace a newer sync.
-            with self._guard:
-                synced = self._synced
-                snapshot = source.registry.snapshot()
-                previous = self._definition_generation
-                failures = tuple(self._migration_failures.values())
-            if synced is snapshot:
-                return
-            candidate = _registry_generation(snapshot, previous, failures)
-            with self._guard:
-                current = self._synced is synced
-                if current:
-                    self._synced = snapshot
-                    self._definition_generation = candidate
-                    self._refused_rounds.clear()
-            # Displaced references are released outside the condition.
-            del previous, failures
-            if current:
-                return
-
-    def _report(self, error: BaseException, extension: str | None) -> None:
-        source = self._agent
-        assert source is not None
-        try:
-            source.report(error, extension)
-        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - a failing report sink never fails the task
-            return
+        sync_registry(self)
 
     def _host(self) -> None:
         asyncio.set_event_loop(self._loop)
@@ -1315,17 +1198,11 @@ class TaskScheduler:
         policy = RestartPolicy(value)
         return await owned_call(lambda: self._publish_restart_policy(policy))
 
-    def _refuse_registry_publication(self) -> None:
-        if self._agent is not None:
-            raise RuntimeError(
-                "Task definitions of this scheduler come from its registry"
-            )
-
     def install_definition(self, task: Task[Any, Any, Any]) -> bool:
         from .definition_publication import publish
 
         self._session._refuse_reentry("install_definition")
-        self._refuse_registry_publication()
+        refuse_publication(self)
         _off_loop("install_definition", "ainstall_definition")
         binding = DefinitionBinding.own(task)
         key = publication_name(binding.captured.name)
@@ -1336,7 +1213,7 @@ class TaskScheduler:
         from .generation_transport import owned_call
 
         self._session._refuse_reentry("ainstall_definition")
-        self._refuse_registry_publication()
+        refuse_publication(self)
         binding = DefinitionBinding.own(task)
         key = publication_name(binding.captured.name)
         return await owned_call(lambda: publish(self, key, binding))
@@ -1345,7 +1222,7 @@ class TaskScheduler:
         from .definition_publication import publish
 
         self._session._refuse_reentry("remove_definition")
-        self._refuse_registry_publication()
+        refuse_publication(self)
         _off_loop("remove_definition", "aremove_definition")
         return publish(self, publication_name(name), None)
 
@@ -1354,7 +1231,7 @@ class TaskScheduler:
         from .generation_transport import owned_call
 
         self._session._refuse_reentry("aremove_definition")
-        self._refuse_registry_publication()
+        refuse_publication(self)
         key = publication_name(name)
         return await owned_call(lambda: publish(self, key, None))
 
@@ -2396,8 +2273,8 @@ class TaskScheduler:
                     # Pi settleSchedulerOutcome: the run ends ``faulted``.
                     await end_failed_run(tx, ending, "faulted", detail=message)
                 return None
-            if previous is not OMITTED and not self._keeps_definition(
-                invocation, current, outdated
+            if previous is not OMITTED and not keeps_definition(
+                self, invocation, current, outdated
             ):
                 # Versioned handover (Pi rule 5): the next reservation runs
                 # the next phase on the replacement, migrating a newer one.
@@ -2414,7 +2291,7 @@ class TaskScheduler:
                 return None
             return current
 
-        outdated: list[tuple[Tree, DefinitionBinding | None]] = []
+        outdated: Outdated = []
         try:
             stepped: Tree | None = await self._session.acommit(change)
         except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
@@ -2424,63 +2301,8 @@ class TaskScheduler:
             if not closing:
                 self._session.fail(error)
             return None
-        # Reported outside the line, so a report sink cannot block it.
-        for current, binding in outdated:
-            self._report_outdated(invocation, current, binding)
+        report_outdated(self, invocation, outdated)
         return stepped
-
-    def _keeps_definition(
-        self,
-        invocation: _Invocation,
-        current: Tree,
-        outdated: list[tuple[Tree, DefinitionBinding | None]],
-    ) -> bool:
-        """After durable progress: whether the run keeps its definition.
-
-        A run keeps the definition it was reserved with while that is still
-        the current one. When the registry now holds a replacement that can
-        take the task (the same version, or a newer one with a migration not
-        known to fail), the run hands over. Otherwise it keeps running under
-        the old definition, which is reported once per replacement (Pi
-        ``task_outdated``) after the commit, into ``outdated``.
-        """
-        if self._agent is None:
-            return True
-        self._sync_registry()
-        key = identity(current["kind"])
-        with self._guard:
-            binding = self._definition_generation.bindings.get(key)
-            failed = self._migration_failures.get(current["id"])
-        if binding is not None and binding.captured is invocation.execution.definition:
-            return True
-        if binding is not None and key not in RESERVED:
-            version = binding.captured.version
-            if version == current["version"] or (
-                version > current["version"]
-                and binding.captured.migrate is not None
-                and failed is not binding
-            ):
-                return False
-        if invocation.outdated is not binding:
-            invocation.outdated = binding
-            outdated.append((current, binding))
-        return True
-
-    def _report_outdated(
-        self, invocation: _Invocation, current: Tree, binding: DefinitionBinding | None
-    ) -> None:
-        if binding is None:
-            reason = "missing_task"
-        elif binding.captured.version < current["version"]:
-            reason = "task_too_old"
-        else:
-            reason = "migration_failed"
-        error = TaskOutdated(
-            f"Task {current['id']} keeps running under its old "
-            f"{current['kind']} definition",
-            reason,
-        )
-        self._report(error, invocation.extension)
 
     async def _run(self, invocation: _Invocation) -> None:
         watcher = asyncio.create_task(self._watch_cancellation(invocation))
@@ -2541,12 +2363,7 @@ class TaskScheduler:
                     raise UnsupportedTaskExecution(
                         "Task checkpoint has no phase handler"
                     )
-                # Pi's phase snapshot: taken as the phase starts, so a
-                # publication during the phase applies from the next one.
-                # Only the built-in kinds that read the agent pin it, so an
-                # unrelated long phase keeps no removed extension alive.
-                if self._agent is not None and current["kind"] in _READS_AGENT:
-                    invocation.snapshot = self._agent.registry.snapshot()
+                pin_phase_snapshot(self, invocation, current)
                 await handler(current, runtime, invocation.context)
             except Exception as error:  # noqa: BLE001 - phase faults commit on the line
                 failure = error
@@ -2575,9 +2392,7 @@ class TaskScheduler:
 
     def _join(self) -> None:
         self._ready.wait()
-        unsubscribe, self._unsubscribe = self._unsubscribe, None
-        if unsubscribe is not None:
-            unsubscribe()
+        unsubscribe(self)
         with self._guard:
             startup_failed = self._startup_failed
         if startup_failed:
@@ -2606,34 +2421,6 @@ class TaskScheduler:
                             },
                         )
                     )
-
-
-def _registry_generation(
-    snapshot: RegistrySnapshot[Any],
-    previous: DefinitionGeneration,
-    failures: tuple[DefinitionBinding, ...],
-) -> DefinitionGeneration:
-    """The constructor's built-ins plus the snapshot's extension tasks,
-    reusing known bindings by Task identity."""
-    known = (*previous.bindings.values(), *failures)
-    bindings = [
-        binding for key, binding in previous.bindings.items() if key in RESERVED
-    ]
-    installers: dict[bytes, str] = {}
-    # The snapshot's declarations were captured when first published, so
-    # reflection on an installed Task changes nothing here. A known binding
-    # of the same Task is reused only for the same published name.
-    for task, declaration, extension in snapshot.extension_tasks():
-        key = identity(declaration.name)
-        reused = next(
-            (b for b in known if b.source is task and identity(b.captured.name) == key),
-            None,
-        )
-        bindings.append(
-            reused if reused is not None else DefinitionBinding(task, declaration)
-        )
-        installers[key] = extension
-    return DefinitionGeneration(bindings, installers)
 
 
 def _off_loop(method: str, alternative: str) -> None:

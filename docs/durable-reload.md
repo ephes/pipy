@@ -4,7 +4,9 @@ A host reloads extension code by installing a new extension object under the
 same name in its [registry](durable-agent.md). This page says what running
 and stored work does when that happens. It follows Pi 1.5.0
 `harness/scheduler.ts` and the example `30-reload-and-restart` (pin
-`f9a26365`). Code: `src/pipy_harness/native/durable/scheduler.py`.
+`f9a26365`). Code: `src/pipy_harness/native/durable/scheduler.py`, with
+the registry sync and the handover in `scheduler_registry.py` (also
+`TaskOutdated`).
 [Work orders](specs/2026-12-02-durable-de23-slices.md) ·
 [Cold migration](durable-task-migration.md)
 

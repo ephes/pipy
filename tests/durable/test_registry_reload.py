@@ -25,7 +25,8 @@ from test_task_runtime import create
 from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Registry
-from pipy_harness.native.durable.scheduler import TaskOutdated, TaskScheduler
+from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.scheduler_registry import TaskOutdated
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.task_values import identity
@@ -567,7 +568,7 @@ def test_a_marked_task_awaiting_a_migrated_abort_handler_is_active(rig):
 def test_a_sync_never_replaces_a_newer_one(rig, monkeypatch):
     """A sync overtaken by a newer one while it builds its definitions
     keeps the newer definitions."""
-    from pipy_harness.native.durable import scheduler as module
+    from pipy_harness.native.durable import scheduler_registry as module
 
     scheduler = rig.own()
     rig.registry.install(Extension("jobs", tasks=(job(tag="old"),)))
