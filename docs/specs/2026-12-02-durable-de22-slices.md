@@ -190,3 +190,24 @@ both rules. Seven of the nine new cases fail on the round-3 code.
 The review budget ends here: rounds 3 and 4 were driven partly by the
 previous round's fixes (self-inflicted churn), so further findings are
 reported, not iterated.
+
+## Review round 5 (final, parked)
+
+Seven findings; fixed with failing-first cases where cheap: cyclic
+`beforeTool` arguments looped forever in the iterative copy (now refused,
+so the call blocks; the old code hangs), replaced arguments with an integer
+beyond 2⁵³ faulted at the intent (now `invalid_arguments` through
+`afterTool`), nested mappings of the model spec were shared between handlers
+(now deep-copied), the `tools.py` digest in `tool-details-abi-inventory.json`
+was stale (so were `generation.py`, already on the base, and
+`automation/durable_output.py`, untouched here; all three are refreshed so
+`durable_details_comparison.configuration()` passes), and the docs now say what `afterTool` sees for a refused
+replacement.
+
+Parked (reported, not fixed; the loop is in self-inflicted churn around
+detaching hook inputs): a handler that bypasses `frozen` with
+`object.__setattr__` on the payload's live `ClientIdentity` can change the
+identity sent with that attempt; and the canonical round trip that detaches
+a replacement refuses numbers outside the durable domain (for example a
+hook-added tool schema `minimum` beyond 2⁵³), so such a replacement is
+reported and dropped instead of sent.

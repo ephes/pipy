@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "45524e41a38d4989709a8b2f30d2dba27aee117b50758500a65825af09dffe3e"
+    "orphan_missing_migration": "20cc2b20b1284fa7c708b836644b7d4f04ead8c0d0f8966a294800d52511c367"
   },
   "closure": {
     "CHANGELOG.md": "33dba102614bb8c202bd0a09a87954b259f16ec593462c9085c136b649b4f3c3",
@@ -754,7 +754,7 @@
     "tests/fixtures/durable/task-orphan-missing-definition-v1.input.json": "caaac05e0f31c50ed8bfd498f8d4a3d60b3965164810234071688a425e0862c7",
     "tests/fixtures/durable/task-orphan-missing-migration-v1.input.json": "aad0c25438486fb7cbc6aba42a5eb95da5dfac55a9a9865d6dfa28e0119e29a7",
     "tests/fixtures/durable/task-orphan-task-too-old-v1.input.json": "7c6797d8f8cefb4f560c8d680a67d5202b3f6886f61ad36cbcf4d5d9aa34b4e3",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "b8c2b5a0a3a998231bbfce0af66cb231ab518d4dc821d72d38ef3efa6c424d1d",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "f4865815320cc330e9fc3034014b5e1a3269e930bb2c97d1f31ef9e1d702fc44",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
@@ -831,8 +831,8 @@
     "src/pipy_harness/native/durable/registry.py": "2e4b9f8fe3905e4258e8e5d63f52fbd19b7bb4bbe4176ba5448bdf2e4b183751",
     "src/pipy_harness/native/durable/generation_agent.py": "a574c9818f0b2ce2ae7a640a8f25c3bf3314610cdb6596f6ce0ddb6ac22c7761",
     "src/pipy_harness/native/durable/hooks.py": "206089d63a4d13500a1fc4609bc1fde026b78735af29e341e8593108a29e070e",
-    "src/pipy_harness/native/durable/tool_hooks.py": "df2be5fa1d5c19a7e4ffa45a2bcbd8b124dfe1f84f41cfcc545eecb97ee4122e",
-    "src/pipy_harness/native/durable/generation_hooks.py": "3417bb2703252a2f6f9d9874cb459ca13015722ecafa9f919f94b7472b0cc329"
+    "src/pipy_harness/native/durable/tool_hooks.py": "0ee189f5fa6483ecb0addd896ae8cf8324d056c18620214c60b595bdf4525ec2",
+    "src/pipy_harness/native/durable/generation_hooks.py": "304e2ece5665215c7bdda5bd7aa11838c6eb8bcbb78b84a017ec24f9fef4d896"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

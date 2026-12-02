@@ -15,6 +15,7 @@ reported like a throw and the previous request is kept.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable, Mapping
 from dataclasses import fields, replace
 from types import MappingProxyType
@@ -32,7 +33,7 @@ def _detached_spec(spec: NativeModelSpec) -> NativeModelSpec:
     """The spec with read-only copies of its mappings (catalog rows may hold
     ``MappingProxyType``, which a deep copy refuses)."""
     changes: dict[str, Any] = {
-        item.name: MappingProxyType(dict(value))
+        item.name: MappingProxyType(copy.deepcopy(dict(value)))
         for item in fields(spec)
         if isinstance(value := getattr(spec, item.name), Mapping)
     }

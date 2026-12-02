@@ -30,6 +30,7 @@ from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 from pipy_harness.native.agent.turn import transform_tool_result
 
 from .canonical_codec import decode_canonical, encode_canonical
+from .codec import OwnedJson
 from .generation_transport import owned_call
 from .hooks import HookRunner, ToolHookCall
 
@@ -121,6 +122,12 @@ async def decide_arguments(
     if type(checked) is ToolExecutionOutcome:
         return checked, "invalid_arguments", stored_arguments(replaced)
     assert type(checked) is dict
+    try:
+        OwnedJson(checked)  # the intent stores them
+    except (TypeError, ValueError, RecursionError):
+        result = executor.error_result(call, "Tool arguments cannot be stored")
+        unstorable = ToolExecutionOutcome(result, malformed_arguments=True)
+        return unstorable, "invalid_arguments", stored_arguments(replaced)
     return checked
 
 
@@ -190,11 +197,16 @@ def copy_json(value: object) -> object:
         return value
     root: Any = {} if type(value) is dict else []
     pending: list[tuple[Any, Any]] = [(value, root)]
+    # JSON is a tree: a container met twice (a cycle) is refused.
+    seen = {id(value)}
     while pending:
         source, target = pending.pop()
         items = source.items() if type(source) is dict else enumerate(source)
         for key, item in items:
             if type(item) in (dict, list):
+                if id(item) in seen:
+                    raise ValueError("Arguments must be a JSON tree")
+                seen.add(id(item))
                 child: Any = {} if type(item) is dict else []
                 pending.append((item, child))
             else:

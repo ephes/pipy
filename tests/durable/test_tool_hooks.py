@@ -747,3 +747,27 @@ def test_arguments_nested_beyond_the_parser_settle_invalid(session, tmp_path):
     (entry,) = results(session, conversation)
     assert model(entry).is_error is True
     assert seen == [("invalid_arguments", "str")]
+
+
+@pytest.mark.parametrize("kind", ["cycle", "unstorable"])
+def test_unusable_replaced_arguments_settle_without_running(session, tmp_path, kind):
+    seen = []
+
+    def replace_args(call, api, context):
+        if kind == "cycle":
+            looped = dict(call.arguments)
+            looped["self"] = looped
+            return {"arguments": looped}
+        return {"arguments": {**call.arguments, "x": 9007199254740993}}
+
+    def observe(call, result, api, context):
+        seen.append(call.code)
+
+    conversation, record, _ = run(
+        session, tmp_path, tool_hooks(beforeTool=replace_args, afterTool=observe)
+    )
+    assert record["state"]["outcome"]["status"] == "completed", record
+    (entry,) = results(session, conversation)
+    assert model(entry).is_error is True
+    assert seen == ["blocked" if kind == "cycle" else "invalid_arguments"]
+    assert counts(tmp_path)["calls"] == 0

@@ -79,7 +79,9 @@ before the intent is committed. It may return `None` or exactly one of
 `{"block": reason}` (a string) and `{"arguments": {...}}` (an object). The
 first block wins and later handlers do not run; otherwise each replacement
 is what the next handler sees. A handler that raises or returns anything
-else (`{}`, `{"block": None}`, two keys) blocks with its error text. A block
+else (`{}`, `{"block": None}`, two keys, cyclic arguments) blocks with its
+error text. Replaced arguments the intent cannot store (an integer beyond
+2⁵³) settle `invalid_arguments` without running the tool. A block
 reason is cut to 16,384 characters so the blocked result stays storable. The
 remaining arguments are validated again; refused ones settle
 `invalid_arguments` without running the tool. A blocked call settles the
@@ -91,8 +93,9 @@ call (failures included) and the error results for `invalid_arguments`,
 `blocked`, `interrupted` and `restart_limit`. `call` is a `ToolHookCall` with
 `id`, `name`, `arguments` (a fresh copy for each handler, which may hold
 values the durable JSON domain refuses, such as an integer beyond 2⁵³; for
-`invalid_arguments` the model's arguments parsed again, or its raw text
-when they are not JSON or nest beyond the parser) and `code`, which names the Harness's result
+`invalid_arguments` from the model, its arguments parsed again or its raw
+text when they are not JSON or nest beyond the parser; for refused
+`beforeTool` replacements, the replacement) and `code`, which names the Harness's result
 (`None` for one the tool returned). A handler returns `None`, a
 `ProductContent` or an `AgentToolResultTransform`, applied as the ordinary
 loop's `transform_tool_result` applies a policy's. Every handler (of both
