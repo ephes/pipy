@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "dabaec6873def07f17bfc94004559e57d568611a51c4bc546d030cc20f29a113"
+    "normal_details": "a0aabaa549370af13bede5086a13411f55b74084418352c2c94001c5cc7af1b5"
   },
   "closure": {
     "CHANGELOG.md": "81a22f34e6c3ba197b3778d7d5c2045e1a8b0f2bc2c7b7c44efb511e1c66c2e0",
@@ -674,7 +674,7 @@
     "tests/test_native_openai_codex_provider.py": "5ad4bef978598c01a5419abc0d976c55e32130364a50c2447586927268b1ae4c",
     "tests/test_native_openai_responses_fixtures.py": "660882ae99ead4734390bb30be76314f65211b48b6b7d6ec686f8943f547b6d7",
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
-    "tests/test_native_session_extension_generation.py": "e6ae7275aede05a8297595987e621a2636a9e08fed0dd7d5e9fb3cbc69a5e0ad",
+    "tests/test_native_session_extension_generation.py": "19e2e85cf2e275985c9dece93b6717637da1e3b43e0f7439e45d2b1f4fc6480e",
     "tests/test_native_session_history_render.py": "a41c05eb557e521fd3493626be849094cdf245d8bb5f046c5278088809676b65",
     "tests/test_native_tool_details_admission.py": "a536ca237ad4eeb50774e5f5ce1fd279ebe881e51c9a0720a65b947939c7b13e",
     "tests/test_native_tool_details_domain.py": "7b9ae5888c22df4c92145f371e2297389180e13a99bb3eb47998a14d19dc1e06",
