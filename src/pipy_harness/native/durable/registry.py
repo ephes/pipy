@@ -242,8 +242,8 @@ class RegistrySnapshot(Generic[ToolT]):
         extensions: Sequence[Extension[ToolT]],
         previous: RegistrySnapshot[ToolT] | None = None,
     ) -> None:
-        tasks: dict[bytes, tuple[str, Task[Any, Any, Any] | None]] = {
-            identity(name): (name, None) for name in BUILTIN_TASK_NAMES
+        tasks: dict[bytes, tuple[str, Task[Any, Any, Any] | None, str | None]] = {
+            identity(name): (name, None, None) for name in BUILTIN_TASK_NAMES
         }
         for extension in extensions:
             for task in extension.tasks:
@@ -253,7 +253,7 @@ class RegistrySnapshot(Generic[ToolT]):
                         f"Task {task.name} of extension {extension.name} "
                         "is already installed"
                     )
-                tasks[key] = (task.name, task)
+                tasks[key] = (task.name, task, extension.name)
         self._extensions = tuple(extensions)
         self._by_name = MappingProxyType(
             {identity(e.name): e for e in self._extensions}
@@ -279,12 +279,21 @@ class RegistrySnapshot(Generic[ToolT]):
 
     def task_names(self) -> tuple[str, ...]:
         """Built-in names first, then extension tasks in install order."""
-        return tuple(name for name, _ in self._tasks.values())
+        return tuple(name for name, _, _ in self._tasks.values())
 
     def task(self, name: str) -> Task[Any, Any, Any] | None:
         """An extension's task definition; built-in names hold no definition."""
         found = self._tasks.get(identity(name))
         return None if found is None else found[1]
+
+    def extension_tasks(self) -> tuple[tuple[str, Task[Any, Any, Any], str], ...]:
+        """Each extension task with the name it was published under and its
+        extension's name, in install order."""
+        return tuple(
+            (name, task, extension)
+            for name, task, extension in self._tasks.values()
+            if task is not None and extension is not None
+        )
 
 
 class Registry(Generic[ToolT]):

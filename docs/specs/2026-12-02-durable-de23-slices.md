@@ -51,10 +51,15 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 Without the change the test file does not import (`TaskOutdated`, the
 `agent` parameter).
 
-Review round 1 (Sol) found nine defects, each now covered by a case that
-fails without its fix (13 of 14 new cases fail on the first commit; the
-fourteenth, a public abort's binding consistency, is covered by passing one
-generation through): a public abort during a version reload left the root
+Review round 1 (Sol) found nine defects. Seven are covered by cases that
+fail without their fix (13 of the 14 new cases fail on the first commit).
+Two races have no deterministic regression case: a public abort's binding
+consistency is fixed by construction (classification, migration and the
+handler come from the one generation the reservation passes through), and
+the stale sync by reading the synced snapshot before the registry's under
+the guard (registry snapshots only move forward); a round-2 case pins the
+invariant that a sync overtaken while it builds keeps the newer one. The
+nine: a public abort during a version reload left the root
 task pending forever (the abort reservation now resolves and migrates it on
 a registry-bound scheduler); a delayed sync could restore an older snapshot
 (the snapshot is now read with the synced one); unsubscribing at close
@@ -66,6 +71,16 @@ a sync); a Task changed by reflection after install sealed the Session (it
 is now captured at install, and one that no longer captures is left out and
 reported); a raising listener skipped the scheduler's (every listener now
 runs); and a report sink raising `CancelledError` failed the Session.
+
+Review round 2 found four more, each with a case failing without the fix
+(except the race invariant above): a Task renamed by reflection after
+install ran under the new name, as a built-in or as a duplicate that sealed
+the Session (definitions are now bound to the names the snapshot recorded at
+publication, `RegistrySnapshot.extension_tasks()`, and a renamed one is
+refused and reported); the host wake called an explicitly marked task
+waiting for a migrated abort handler inactive (the wake now matches the
+registry-bound reservation); and a reported capture error's traceback kept
+the displaced definitions alive (it is detached).
 
 ## Decisions
 

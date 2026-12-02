@@ -25,6 +25,7 @@ from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.scheduler import TaskOutdated, TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from pipy_harness.native.durable.task_values import identity
 from pipy_harness.native.durable.tasks import define_task
 
 TIMEOUT = 10
@@ -540,3 +541,104 @@ def test_a_report_sink_raising_cancelled_error_does_not_fail_the_session(rig):
     log, row = reload_during_a(rig, lambda log: rig.registry.uninstall("jobs"))
     assert row["state"]["outcome"]["result"] == "v1"
     assert rig.session.failure is None
+
+
+# Review round 2.
+
+
+@pytest.mark.parametrize("renamed", ["pi.compaction", "app.job"])
+def test_a_task_renamed_after_install_is_refused_not_run_as_another_kind(rig, renamed):
+    ran = []
+    drifting = job("app.drift", log=ran, tag="drift")
+    rig.registry.install(Extension("drift", tasks=(drifting,)))
+    healthy = job(log=ran)
+    rig.registry.install(Extension("jobs", tasks=(healthy,)))
+    object.__setattr__(drifting, "name", renamed)
+    drift_id = create(rig.session, job("app.drift"))
+    healthy_id = create(rig.session, healthy)
+    scheduler = rig.own()
+    scheduler.resume()
+    assert rig.finished(healthy_id)["state"]["outcome"]["result"] == "v1"
+    rig.settle()
+    assert ran == [("v1", "a")]
+    assert rig.row(drift_id)["state"]["status"] == "pending"
+    assert [(str(e), ext) for e, ext in rig.reports] == [
+        ("Task app.drift changed its name after install", "drift")
+    ]
+    with scheduler._guard:
+        names = list(scheduler._definition_generation.bindings)
+    assert names.count(identity("app.job")) == 1
+    assert identity("pi.compaction") not in names
+    rig.registry.uninstall("drift")
+    rig.settle()
+    assert rig.session.failure is None
+
+
+def test_a_marked_task_awaiting_a_migrated_abort_handler_is_active(rig):
+    log = []
+
+    async def abort(record, runtime, context):
+        log.append(("v2", "abort", record["version"]))
+        await runtime.commit(lambda tx, current: ABORTED)
+
+    stored = job()
+    rig.registry.install(Extension("jobs", tasks=(stored,)))
+    task_id = create(rig.session, stored)
+    scheduler = rig.own()
+    assert asyncio.run(scheduler.aabort_task(task_id)) == "marked"
+    newer = job(version=2)
+    rig.registry.install(
+        Extension(
+            "jobs",
+            tasks=(
+                define_task(
+                    "app.job",
+                    2,
+                    newer.initial,
+                    newer.phases,
+                    abort,
+                    migrate=lambda i, c, v: {"input": i, "checkpoint": c},
+                ),
+            ),
+        )
+    )
+    assert scheduler.wake()["active"] is True
+    assert rig.finished(task_id)["state"] == ABORTED
+    assert log == [("v2", "abort", 2)]
+
+
+def test_a_reported_capture_error_holds_no_traceback(rig):
+    broken = job("app.broken")
+    rig.registry.install(Extension("broken", tasks=(broken,)))
+    object.__setattr__(broken, "version", "bad")
+    rig.own().wake()
+    ((error, extension),) = rig.reports
+    assert extension == "broken" and error.__traceback__ is None
+
+
+def test_a_sync_never_replaces_a_newer_one(rig, monkeypatch):
+    """A sync overtaken by a newer one while it builds its definitions
+    keeps the newer definitions."""
+    from pipy_harness.native.durable import scheduler as module
+
+    scheduler = rig.own()
+    rig.registry.install(Extension("jobs", tasks=(job(tag="old"),)))
+    newer = job(tag="new")
+    build = module._registry_generation
+    overtaken = []
+
+    def slow(snapshot, previous, failures):
+        built = build(snapshot, previous, failures)
+        if not overtaken:
+            overtaken.append(True)
+            rig.registry.install(Extension("jobs", tasks=(newer,)))
+            scheduler._sync_registry()
+        return built
+
+    monkeypatch.setattr(module, "_registry_generation", slow)
+    scheduler._sync_registry()
+    with scheduler._guard:
+        current = scheduler._definition_generation
+        synced = scheduler._synced
+    assert overtaken and synced is rig.registry.snapshot()
+    assert current.bindings[identity("app.job")].source is newer

@@ -41,6 +41,7 @@ def project(
     now: float,
     active: bool,
     abandoned_at_open: bool = False,
+    migrates_marks: bool = False,
 ) -> Wake:
     rows = {id: cast(dict[str, Any], row.to_tree()) for id, row in records.items()}
     tasks = {id: _task(row) for id, row in records.items()}
@@ -87,7 +88,9 @@ def project(
             )
         ):
             continue
-        wake["active"] = _has_handler(row, rows, generation, failed.get(id), policy)
+        wake["active"] = _has_handler(
+            row, rows, generation, failed.get(id), policy, migrates_marks
+        )
     return wake
 
 
@@ -123,7 +126,11 @@ def _has_handler(
     generation: DefinitionGeneration,
     failed: DefinitionBinding | None,
     policy: RestartPolicy,
+    migrates_marks: bool = False,
 ) -> bool:
+    """Whether reservation finds code for the row. ``migrates_marks``: a
+    registry-bound scheduler (DE23) migrates an explicitly marked task to a
+    newer definition before its abort handler runs."""
     from .tool_graph import model_parent
 
     restart = row["abortRequested"] and row.get("abortReason") == "restart"
@@ -147,7 +154,7 @@ def _has_handler(
     return binding is not failed and (
         definition.version == row["version"]
         or (
-            (not row["abortRequested"] or restart)
+            (not row["abortRequested"] or restart or migrates_marks)
             and row["kind"] not in LIMITS_RESTARTS
             and definition.version > row["version"]
             and definition.migrate is not None

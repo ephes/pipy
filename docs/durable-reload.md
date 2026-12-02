@@ -64,8 +64,10 @@ abort handler of the registry's current definition, migrated first when it
 is newer (Pi resolves an abort reservation like any other); classification,
 migration and the handler come from one set of definitions. A task whose
 declaration was changed by reflection after install so that it no longer
-captures is left out (its tasks block) and reported to the report sink with
-its extension.
+captures, or whose name changed since it was published, is left out (its
+tasks block) and reported to the report sink with its extension, without a
+traceback that would keep old code alive. Definitions are bound to the
+names the registry snapshot recorded at publication.
 
 ## Old code is released after joined use
 

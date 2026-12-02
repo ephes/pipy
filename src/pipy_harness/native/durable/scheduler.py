@@ -929,8 +929,8 @@ class TaskScheduler:
             # Read with the synced snapshot, so an older read can never
             # replace a newer sync.
             with self._guard:
-                snapshot = source.registry.snapshot()
                 synced = self._synced
+                snapshot = source.registry.snapshot()
                 previous = self._definition_generation
                 failures = tuple(self._migration_failures.values())
             if synced is snapshot:
@@ -946,7 +946,8 @@ class TaskScheduler:
             del previous, failures
             if current:
                 for error, name in refused:
-                    self._report(error, name)
+                    # The traceback would keep the displaced definitions.
+                    self._report(error.with_traceback(None), name)
                 return
 
     def _report(self, error: BaseException, extension: str | None) -> None:
@@ -1584,6 +1585,7 @@ class TaskScheduler:
             now=self._now(),
             active=active,
             abandoned_at_open=abandoned,
+            migrates_marks=self._agent is not None,
         )
 
     async def _report_wakes(self, on_wake: Callable[[Wake], None]) -> None:
@@ -2615,17 +2617,24 @@ def _registry_generation(
     ]
     installers: dict[bytes, str] = {}
     refused: list[tuple[BaseException, str]] = []
-    for extension in snapshot.installed():
-        for task in extension.tasks:
-            reused = next((b for b in known if b.source is task), None)
-            if reused is None:
-                try:
-                    reused = DefinitionBinding.own(task)
-                except Exception as error:  # noqa: BLE001 - a broken declaration blocks its tasks
-                    refused.append((error, extension.name))
-                    continue
-            bindings.append(reused)
-            installers[identity(reused.captured.name)] = extension.name
+    # Bound to the names the snapshot recorded at publication: a declaration
+    # whose name changed since (reflection) is refused, never run as a kind
+    # it was not installed for.
+    for name, task, extension in snapshot.extension_tasks():
+        reused = next((b for b in known if b.source is task), None)
+        if reused is None:
+            try:
+                reused = DefinitionBinding.own(task)
+            except Exception as error:  # noqa: BLE001 - a broken declaration blocks its tasks
+                refused.append((error, extension))
+                continue
+        if identity(reused.captured.name) != identity(name):
+            refused.append(
+                (ValueError(f"Task {name} changed its name after install"), extension)
+            )
+            continue
+        bindings.append(reused)
+        installers[identity(name)] = extension
     return DefinitionGeneration(bindings, installers), refused
 
 
