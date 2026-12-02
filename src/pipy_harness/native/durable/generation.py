@@ -122,7 +122,7 @@ from .generation_transport import (
     execute_provider,
     owned_call,
 )
-from .hooks import UnadaptedHook, bind_source, phase_hooks
+from .hooks import HookRunner, UnadaptedHook, bind_source, phase_hooks
 from .provider_checkpoint import (
     PreparedProviderSettings,
     prepare_provider_settings,
@@ -1385,12 +1385,7 @@ class _Generation:
             return
         # DE22: the request phase resolves its hooks before any dispatch, so
         # a hook selected since prepare is never skipped on recovery.
-        try:
-            hooks = await phase_hooks(self.agent, runtime, context, GENERATION_NAME)
-        except UnadaptedHook:
-            # A refused poll still owns its remote job: cancel it first.
-            await self._cancel(frame, attempt, runtime, context)
-            raise
+        hooks = await self._request_hooks(frame, attempt, runtime, context)
         snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
 
         async def start(tx: TaskTx, current: Tree) -> None:
@@ -1411,7 +1406,11 @@ class _Generation:
             ),
         )
 
-        outgoing = await before_provider_request(hooks, self.spec, outgoing)
+        # A poll sends no new request, so it runs no transform.
+        if attempt.handle is None:
+            outgoing = await before_provider_request(
+                hooks, self.spec, outgoing, snapshot.request
+            )
         if context.signal.cancelled or await _sleep_if_early(frame, attempt, runtime):
             return
         response = await self._dispatch(
@@ -1423,6 +1422,20 @@ class _Generation:
         if context.signal.cancelled:
             return
         await self._receive(frame, phase, attempt, runtime, context, outcome, buffered)
+
+    async def _request_hooks(
+        self,
+        frame: CanonicalCheckpoint,
+        attempt: GenerationAttempt,
+        runtime: TaskRuntime,
+        context: TaskContext,
+    ) -> HookRunner:
+        try:
+            return await phase_hooks(self.agent, runtime, context, GENERATION_NAME)
+        except UnadaptedHook:
+            # A refused poll still owns its remote job: cancel it first.
+            await self._cancel(frame, attempt, runtime, context)
+            raise
 
     async def _receive(
         self,
@@ -1901,22 +1914,26 @@ def _capture_generation(
 
 
 def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
-    prepare = _safe(driver.prepare)
+    phases = {
+        "prepare": _safe(driver.prepare),
+        "request": _safe(driver.request),
+        "poll": _safe(driver.request),
+        "retry": _safe(driver.retry),
+        "settle": _safe(driver.settle),
+        "tools": _safe(driver.tools),
+    }
+    abort = _safe(driver.abort)
     if driver.agent is not None:
-        bind_source(prepare, driver.agent)
+        # Every callback, so a definition with one phase wrapped still
+        # resolves its source (tool tasks read the running generation's).
+        for callback in (*phases.values(), abort):
+            bind_source(callback, driver.agent)
     return define_task(
         GENERATION_NAME,
         GENERATION_VERSION,
         _initial,
-        {
-            "prepare": prepare,
-            "request": _safe(driver.request),
-            "poll": _safe(driver.request),
-            "retry": _safe(driver.retry),
-            "settle": _safe(driver.settle),
-            "tools": _safe(driver.tools),
-        },
-        _safe(driver.abort),
+        phases,
+        abort,
         support=ExecutionSupport(
             {
                 "family": "generation",
@@ -1926,6 +1943,8 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
                     if driver.deferred_binding is not None
                     else {}
                 ),
+                # DE22: tool tasks must find this generation's agent source.
+                **({"agent": True} if driver.agent is not None else {}),
                 "provider": driver.spec.provider_name,
                 "model": driver.spec.model_id,
                 "api": driver.spec.api,

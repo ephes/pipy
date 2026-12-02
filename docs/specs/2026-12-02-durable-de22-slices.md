@@ -143,3 +143,28 @@ provider fixture with a saved handle). An empty handler mapping no longer
 counts as a selection. The CHANGELOG describes the recovered-request check
 and the source rule. Seven failing-first cases cover the first, second and
 fourth finding.
+
+## Review round 3 (DE22c and the round-2 fixes)
+
+Six findings, fixed with ten failing-first cases. The source was bound only
+to the original `prepare` callback, so wrapping it (as scheduler tests do)
+lost the tool hooks: every generation callback is now bound, lookup skips
+callbacks that cannot be weakly referenced or hashed, and a generation built
+with an agent records `"agent": true` in its support descriptor, so a tool
+task whose running generation cannot resolve its source faults instead of
+skipping hooks. `beforeProviderRequest` handlers got the live model spec and
+request (an edit before a throw leaked into later handlers and rounds); they
+now get deep copies. A replacement with invalid fields stopped dispatch
+without a report; it is now validated with `snapshot_provider_request`
+(using the saved request's client identity) and an invalid one is reported
+and dropped; the outgoing client identity is kept. A poll of a deferred
+request ran the transform although it sends no request; it now only checks
+the hooks (no test: no deferred-provider fixture in this suite yet).
+`afterTool`'s raw-argument copy recursed; each handler now gets the model's
+arguments parsed again (falling back to the raw text when even parsing
+exceeds the recursion limit).
+
+This is the third round reporting the agent-source binding class. The
+contract is now written down in [hooks](../durable-hooks.md#adapted-hooks):
+one agent source per harness, read by tool tasks from the running
+generation definition, fail closed when it cannot be found.

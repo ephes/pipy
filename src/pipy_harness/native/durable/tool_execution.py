@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -40,7 +40,12 @@ from .hooks import HookRunner, UnadaptedHook, active_source, phase_hooks
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .tasks import Task, define_task
-from .tool_hooks import after_tool, decide_arguments, model_arguments
+from .tool_hooks import (
+    after_tool,
+    decide_arguments,
+    raw_arguments,
+    stored_arguments,
+)
 from .tool_output_values import ending_error, project_tool_output
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
@@ -464,7 +469,7 @@ class _Tool:
         call: Any,
         outcome: ToolExecutionOutcome,
         code: str,
-        arguments: object,
+        arguments: Callable[[], object],
     ) -> None:
         """Store an error result decided in the call phase, after afterTool."""
         outcome, output = await after_tool(
@@ -725,7 +730,7 @@ class _Tool:
             outcome, output = await after_tool(
                 hooks,
                 call,
-                final["arguments"],
+                stored_arguments(final["arguments"]),
                 outcome,
                 None,
                 lambda value: native_tool_output(
@@ -744,7 +749,7 @@ class _Tool:
             outcome, output = await after_tool(
                 hooks,
                 call,
-                final["arguments"],
+                stored_arguments(final["arguments"]),
                 outcome,
                 None,
                 lambda value: native_tool_output(
@@ -870,7 +875,7 @@ class _Tool:
         outcome, output = await after_tool(
             hooks if salvage else None,
             call,
-            model_arguments(call),
+            raw_arguments(call),
             outcome,
             "restart_limit",
             lambda value: native_tool_output(
@@ -972,7 +977,12 @@ async def _interrupted_receipt_after(
     """The interrupted receipt after the ``afterTool`` hooks."""
     outcome, reason, build = _interrupted_outcome(call, retained, restarts, cut_off)
     _, output = await after_tool(
-        hooks, call, previous["intent"]["arguments"], outcome, reason, build
+        hooks,
+        call,
+        stored_arguments(previous["intent"]["arguments"]),
+        outcome,
+        reason,
+        build,
     )
     return _saved(previous, call_input, output)
 

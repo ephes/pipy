@@ -58,9 +58,13 @@ poll first cancels its remote job.
 A tool task reads the hooks of the agent source of the `pi.generation`
 definition the scheduler runs at the start of each phase, so
 `define_tool_task` needs no source of its own (as Pi has one agent per
-harness). A tool task given a source that differs from the running
-generation's faults before it runs anything. Without an agent source on
-either side no hook runs.
+harness). The source is found through any of that definition's callbacks,
+so a host that wraps one phase keeps its hooks. A generation built with an
+agent says so in its support descriptor (`"agent": true`); if none of its
+callbacks resolves the source (every one wrapped), the tool task faults
+before it runs anything instead of skipping the hooks. A tool task given a
+source that differs from the running generation's faults the same way.
+Without an agent source on either side no hook runs.
 
 A handler mapping that is empty selects nothing.
 
@@ -109,8 +113,10 @@ code in its diagnostics; native passes it as `call.code`.
 ## Generation hooks (DE22c)
 
 `beforeProviderRequest({"model": spec, "payload": request}, api, context)`
-runs before every provider request attempt of the request phase: a fresh
-one, a retried one and one recovered after a crash or close. `payload` is
+runs before every new provider request of the request phase: a fresh one,
+a retried one and one recovered after a crash or close. A poll of a deferred
+request sends no new request and runs no transform (its hooks are still
+checked). Each handler gets detached copies of the model and the request. `payload` is
 the native provider seam's `ProviderRequest` (Pi passes the provider body
 pi-ai built; native providers build their body from this value). A handler
 returns `None` or `{"payload": ProviderRequest}`, which replaces the
@@ -118,7 +124,9 @@ request for that attempt only and is what the next handler sees. The saved
 request snapshot, its offered tools and the receipt are unchanged, so a
 call to a tool the hook added settles `tool_unavailable`. A replacement for
 another provider or model, or any other value, is reported like a throw and
-the previous request is kept.
+the previous request is kept, as is one `snapshot_provider_request`
+refuses (validated with the saved request's client identity). The client
+identity stays the Harness's: the outgoing one replaces the replacement's.
 
 `afterRun` run-end tasks (bridge U43) and the other generation hooks are not
 adapted: a selected one makes the generation fault before any request.

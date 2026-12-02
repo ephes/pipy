@@ -303,7 +303,12 @@ def bind_source(phase: Callable[..., Any], source: AgentSource) -> None:
 
 def active_source(runtime: TaskRuntime, task_name: str) -> AgentSource | None:
     """The agent source of the definition the scheduler runs for
-    ``task_name`` now, or ``None``."""
+    ``task_name`` now, or ``None`` when it reads no agent.
+
+    Raises :class:`UnadaptedHook` when the definition says it reads an agent
+    (its support descriptor) but none of its callbacks resolves the source,
+    so a wrapped definition never silently drops hooks.
+    """
     from .task_values import identity
 
     scheduler = runtime._scheduler
@@ -312,10 +317,19 @@ def active_source(runtime: TaskRuntime, task_name: str) -> AgentSource | None:
     binding = generation.bindings.get(identity(task_name))
     if binding is None:
         return None
-    for phase in binding.captured.phases.values():
-        source = _SOURCES.get(phase)
+    task = binding.captured
+    for callback in (*task.phases.values(), task.abort):
+        try:
+            source = _SOURCES.get(callback)
+        except TypeError:  # not weakly referenceable or hashable
+            continue
         if source is not None:
             return source
+    support = None if task.support is None else task.support.to_tree()
+    if type(support) is dict and support.get("agent") is True:
+        raise UnadaptedHook(
+            f"The running {task_name} reads an agent whose source cannot be found"
+        )
     return None
 
 

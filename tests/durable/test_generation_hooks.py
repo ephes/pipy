@@ -84,12 +84,15 @@ def test_before_provider_request_composes_for_one_request(session, tmp_path):
         {"payload": "not a request"},
         {"payload": None, "extra": 1},
         "other model",
+        "no messages",
     ],
 )
 def test_an_invalid_replacement_is_reported_and_dropped(session, tmp_path, returned):
     def replace_body(request, api, context):
         if returned == "other model":
             return {"payload": replace(request["payload"], model_id="other")}
+        if returned == "no messages":
+            return {"payload": replace(request["payload"], messages=None)}
         return returned
 
     rig = Rig(tmp_path, ((),))
@@ -160,3 +163,31 @@ def test_a_cancelled_hook_dispatches_nothing_and_reruns_on_recovery(
     assert seen == ["child"]
     assert len(rig.wire.calls) == 1 and "recovered" in system_prompts(rig)[0]
     assert reports == []
+
+
+def test_handlers_get_detached_model_and_request(session, tmp_path):
+    from generation_support import SPEC
+
+    seen = []
+
+    def mutate_then_raise(request, api, context):
+        request["model"].thinking_level_map["leak"] = "x"
+        object.__setattr__(request["payload"], "system_prompt", "leaked")
+        raise ValueError("after mutating")
+
+    def observe(request, api, context):
+        seen.append(
+            (
+                "leak" in request["model"].thinking_level_map,
+                request["payload"].system_prompt == "leaked",
+            )
+        )
+
+    rig = Rig(tmp_path, ((),))
+    rig.registry.install(generation_hooks("a", beforeProviderRequest=mutate_then_raise))
+    rig.registry.install(generation_hooks("b", beforeProviderRequest=observe))
+    _, record = rig.run(session)
+    assert record["state"]["outcome"]["status"] == "completed", record
+    assert seen == [(False, False)]
+    assert "leak" not in SPEC.thinking_level_map
+    assert "leaked" not in system_prompts(rig)[0]

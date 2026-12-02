@@ -559,3 +559,108 @@ def test_a_long_block_reason_is_bounded_and_settles(session, tmp_path):
     assert text.startswith("Tool call blocked: rrr") and text.endswith("…")
     assert len(text) < 17_000 and after == [len(text)]
     assert counts(tmp_path)["calls"] == 0
+
+
+class Slotted:
+    """A callable phase without weak references or a hash."""
+
+    __slots__ = ()
+    __hash__ = None  # type: ignore[assignment]
+
+    async def __call__(self, record, runtime, context):
+        raise AssertionError("never dispatched")
+
+
+@pytest.mark.parametrize("change", ["wrapped prepare", "slotted extra phase"])
+def test_a_changed_generation_definition_keeps_its_tool_hooks(
+    session, tmp_path, change
+):
+    # The tool task has no source: it reads the running generation's.
+    generation, tool, snapshot = hooked(
+        tmp_path,
+        tool_hooks(beforeTool=lambda *a: {"block": "still hooked"}),
+        tool_source=False,
+    )
+    phases = dict(generation.phases)
+    if change == "wrapped prepare":
+        original = phases["prepare"]
+
+        async def prepare(record, runtime, context):
+            await original(record, runtime, context)
+
+        phases["prepare"] = prepare
+    else:
+        phases = {"aaa": Slotted(), **phases}
+    generation = replace(generation, phases=phases)
+    conversation, _, _ = admit(session, generation, snapshot)
+    run_idle(session, [generation, tool])
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "Tool call blocked: still hooked"
+    assert counts(tmp_path)["calls"] == 0
+
+
+def test_an_unresolvable_agent_generation_refuses_tool_execution(session, tmp_path):
+    ran = []
+    generation, _, snapshot = hooked(
+        tmp_path,
+        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
+        tool_source=False,
+    )
+    port = Keyed(tmp_path, "keyed")
+    tool = define_tool_task(
+        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
+        workspace_root=tmp_path,
+    )
+
+    def wrap(callback):
+        async def wrapped(record, runtime, context):
+            await callback(record, runtime, context)
+
+        return wrapped
+
+    generation = replace(
+        generation,
+        phases={k: wrap(v) for k, v in generation.phases.items()},
+        abort=wrap(generation.abort),
+    )
+    admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    child = next(
+        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
+    )
+    assert child["state"]["outcome"]["status"] == "faulted"
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "The running pi.generation reads an agent whose source cannot be found"
+    )
+    assert ran == [] and counts(tmp_path)["calls"] == 0
+
+
+class DeepWire(CountedWire):
+    """Sends a schema-invalid call whose arguments nest 750 levels deep."""
+
+    def post_json(self, url, **kwargs):
+        response = super().post_json(url, **kwargs)
+        for choice in response.body["choices"]:
+            for call in choice["message"].get("tool_calls", ()):
+                call["function"]["arguments"] = '{"x": ' + "[" * 750 + "]" * 750 + "}"
+        return response
+
+
+def test_after_tool_sees_deeply_nested_raw_arguments(session, tmp_path):
+    seen = []
+
+    def observe(call, result, api, context):
+        depth, value = 0, call.arguments["x"]
+        while value:
+            depth, value = depth + 1, value[0]
+        seen.append((call.code, depth))
+        return ProductContent("seen")
+
+    generation, tool, snapshot = hooked(
+        tmp_path, tool_hooks(afterTool=observe), wire=DeepWire(tmp_path, ("keyed",))
+    )
+    conversation, _, _ = admit(session, generation, snapshot)
+    run_idle(session, [generation, tool])
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "seen"
+    assert seen == [("invalid_arguments", 749)]

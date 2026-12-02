@@ -19,7 +19,6 @@ result) is reported like a throw and the previous result is kept.
 from __future__ import annotations
 
 import asyncio
-import copy
 import json
 from collections.abc import Callable
 from dataclasses import replace
@@ -42,7 +41,7 @@ def model_arguments(call: AgentToolCall) -> object:
     """What the model sent: the parsed JSON value, else the raw text."""
     try:
         return json.loads(call.arguments_json.value)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         return call.arguments_json.value
 
 
@@ -107,12 +106,12 @@ async def decide_arguments(
     executor: ToolExecutor,
     call: AgentToolCall,
     prepared: Tree | ToolExecutionOutcome,
-) -> Tree | tuple[ToolExecutionOutcome, str, object]:
+) -> Tree | tuple[ToolExecutionOutcome, str, Callable[[], object]]:
     """The arguments the call runs with, or the error result to store with
     its code and the arguments ``afterTool`` sees (Pi ``call`` phase)."""
 
     if type(prepared) is ToolExecutionOutcome:
-        return prepared, "invalid_arguments", model_arguments(call)
+        return prepared, "invalid_arguments", raw_arguments(call)
     assert type(prepared) is dict
     if not hooks.has("beforeTool"):
         return prepared
@@ -120,10 +119,10 @@ async def decide_arguments(
     if block is not None:
         result = executor.error_result(call, f"Tool call blocked: {block}")
         blocked = ToolExecutionOutcome(replace(result, details={"code": "blocked"}))
-        return blocked, "blocked", replaced
+        return blocked, "blocked", stored_arguments(replaced)
     checked = await owned_call(lambda: executor.checked_arguments(call, replaced))
     if type(checked) is ToolExecutionOutcome:
-        return checked, "invalid_arguments", replaced
+        return checked, "invalid_arguments", stored_arguments(replaced)
     assert type(checked) is dict
     return checked
 
@@ -151,14 +150,15 @@ class _Returned:
 async def after_tool(
     hooks: HookRunner | None,
     call: AgentToolCall,
-    arguments: object,
+    arguments: Callable[[], object],
     outcome: ToolExecutionOutcome,
     code: str | None,
     build: Callable[[ToolExecutionOutcome], Tree],
 ) -> tuple[ToolExecutionOutcome, Tree]:
     """The outcome and its stored output after the ``afterTool`` hooks.
 
-    ``build`` makes the stored output of an outcome and raises when it
+    ``arguments`` makes a fresh copy of what the hooks see for each
+    handler. ``build`` makes the stored output of an outcome and raises when it
     cannot hold it; ``hooks`` is ``None`` where the hooks must not run
     (past the restart limit).
     """
@@ -170,10 +170,8 @@ async def after_tool(
     async def apply(handler: Callable[..., Any]) -> None:
         nonlocal current
         # Detached copies: a handler changes the result only by returning.
-        # deepcopy, not OwnedJson: raw model arguments may hold values the
-        # durable JSON domain refuses (an integer beyond 2**53).
         seen = ToolHookCall(
-            call.provider_correlation_id, call.tool_name, copy.deepcopy(arguments), code
+            call.provider_correlation_id, call.tool_name, arguments(), code
         )
         value = await hooks.call(handler, seen, _detached(current[0].result))
         if value is None:
@@ -186,3 +184,16 @@ async def after_tool(
 
     await hooks.each("afterTool", apply)
     return current
+
+
+def stored_arguments(value: object) -> Callable[[], object]:
+    """Fresh copies of arguments the durable JSON domain holds (the intent's)."""
+    owned = OwnedJson(value)
+    return owned.thaw
+
+
+def raw_arguments(call: AgentToolCall) -> Callable[[], object]:
+    """Fresh copies of what the model sent, parsed again for each handler:
+    raw arguments may hold values the durable JSON domain refuses (an
+    integer beyond 2**53) or nest deeper than a recursive copy goes."""
+    return lambda: model_arguments(call)

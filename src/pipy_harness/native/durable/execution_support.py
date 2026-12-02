@@ -53,8 +53,11 @@ def _generation(tree: Tree) -> None:
             "options",
             "pricing",
         },
-        {"deferred_binding"},
+        {"deferred_binding", "agent"},
     )
+    # DE22: present (and true) only for a generation that reads an agent.
+    if "agent" in tree and tree["agent"] is not True:
+        raise ValueError("Execution support is incompatible")
     if "deferred_binding" in tree and (
         type(tree["deferred_binding"]) is not str or not tree["deferred_binding"]
     ):
