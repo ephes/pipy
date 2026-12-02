@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "58e3b070c15964da55f33f2c5ada45d55e8d89265a19c87c98784d121eb034ee"
+    "task-runtime": "a56d9f93634d89ee98f63598d737404914c47ea3e3fb540aa0bc8cc6190fcfce"
   },
   "closure": {
     "CHANGELOG.md": "6062535802c71a9de0bc3218b745af3b49f16a8d1b67b49880f6060e1e9ae55b",

@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "1a0ff93f2a400c6913e68c91e92aa6afd91c2c8b9ea013625ad33089a29a1674"
+    "canonical-checkpoint": "423c79251f828e210856220615d426124b8b83abde5ee1436b7514dcd6b113c7"
   },
   "closure": {
     "CHANGELOG.md": "6062535802c71a9de0bc3218b745af3b49f16a8d1b67b49880f6060e1e9ae55b",

@@ -265,14 +265,18 @@ def test_kill_at_a_stored_stream_boundary_reopens_with_one_answer(tmp_path):
         lines = finish(child)
     finally:
         child.close()
-    once(lines, "prompt A")
-    once(lines, "answer-for A")
-    assert sum("partial text" in line for line in lines) <= 1
+    # The aborted partial is painted once, between A and A's answer.
+    assert (
+        once(lines, "prompt A")
+        < once(lines, "partial text")
+        < once(lines, "answer-for A")
+    )
     snapshot = stored(tmp_path)
     assistants = [m for _, _, m in rows(snapshot) if type(m) is AgentAssistantMessage]
     # The stored partial became one aborted answer; the reissued request
     # answered A.
     assert [m.content.value for m in assistants] == ["partial text", "answer-for A"]
+    assert assistants[0].stop_reason == "aborted"
 
     # A second reopen runs nothing and paints the same rows once.
     child = TuiChild(PROGRAM, tmp_path)
