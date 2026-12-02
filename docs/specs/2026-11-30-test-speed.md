@@ -288,14 +288,15 @@ CPython 3.15.2 and ripgrep 16.0 on PATH. The suite has 23,174 test cases,
 ### Where the time goes
 
 A per-test probe compared wall time with the worker's own CPU time and the
-CPU time of reaped child processes over one full run. Of 2,650 worker
+CPU time of reaped child processes. It covered setup, call and teardown in a
+separate, less loaded full run that took 449 s wall. Of its 2,650 worker
 seconds, 880 were the worker's own CPU, 571 reaped children and 1,200
 neither. Most of that remainder is SQLite waiting for `F_FULLFSYNC`. The
 product connection sets `synchronous=FULL` with `fullfsync` and
 `checkpoint_fullfsync` on macOS. On this machine's internal SSD one
 `F_FULLFSYNC` took 4.91 ms. A profile of `test_session_deltas.py` spent
-14.9 of 28.6 s in `sqlite3.Connection.execute`. The file sum is 3,297
-worker seconds against 615 s wall. The largest file took 99 s, so
+14.9 of 28.6 s in `sqlite3.Connection.execute`. In the first reference
+run, the file sum was 3,297 worker seconds against 615 s wall. The largest file took 99 s, so
 `loadfile` does not leave a long single-file tail. Splitting files would
 not shorten the run.
 
