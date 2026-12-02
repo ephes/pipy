@@ -198,21 +198,41 @@ async def after_tool(
         seen = ToolHookCall(
             call.provider_correlation_id, call.tool_name, arguments(), code
         )
-        value = await hooks.call(handler, seen, _detached(current[0].result))
+        value = await hooks.call(handler, seen, _view(current[0].result))
         if value is None:
             return
         policy = cast(AgentToolPolicy, _Returned(value))
         result = transform_tool_result(policy, call, current[0].result, {}, None)
+        # An owned snapshot: the hook cannot change an accepted value later.
+        result = replace(result, structured_content=_owned(result.structured_content))
         candidate = replace(current[0], result=result)
-        stored = _stored(candidate, code)
         # Built before it is kept: an output the ending cannot hold raises.
-        output = build(stored)
-        # Later hooks see what an earlier one returned, as in Pi, unless the
-        # value cannot be handed to them; the stored result never has it.
-        current = (candidate if _visible(candidate) else stored, output)
+        output = build(_stored(candidate, code))
+        # Later hooks see what an earlier one returned, as in Pi.
+        current = (candidate, output)
 
     await hooks.each("afterTool", apply)
     return _stored(current[0], code), current[1]
+
+
+def _owned(value: object) -> object:
+    """A plain JSON copy of structured content, independent of the durable
+    storage domain (an integer beyond 2**53 is kept)."""
+    return value if value is NO_STRUCTURED_CONTENT else copy_json(value)
+
+
+def _view(result: AgentToolResultMessage) -> AgentToolResultMessage:
+    """A detached copy of the result for one handler. Structured content is
+    copied as plain JSON, since a Harness result's may hold a value the
+    stored output never keeps."""
+    value = result.structured_content
+    if value is NO_STRUCTURED_CONTENT:
+        return cast(AgentToolResultMessage, _detached(result))
+    base = cast(
+        AgentToolResultMessage,
+        _detached(replace(result, structured_content=NO_STRUCTURED_CONTENT)),
+    )
+    return replace(base, structured_content=copy_json(value))
 
 
 def _stored(outcome: ToolExecutionOutcome, code: str | None) -> ToolExecutionOutcome:
@@ -224,15 +244,6 @@ def _stored(outcome: ToolExecutionOutcome, code: str | None) -> ToolExecutionOut
         return outcome
     result = replace(outcome.result, structured_content=NO_STRUCTURED_CONTENT)
     return replace(outcome, result=result)
-
-
-def _visible(outcome: ToolExecutionOutcome) -> bool:
-    """Whether the next hook can get a detached copy of the result."""
-    try:
-        _detached(outcome.result)
-    except (ValueError, TypeError, OverflowError, RecursionError):
-        return False
-    return True
 
 
 def copy_json(value: object) -> object:

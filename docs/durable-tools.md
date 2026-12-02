@@ -189,16 +189,21 @@ before that intent commit replays the `call` phase, which repairs and runs
 phase, which never repairs again or runs `beforeTool` again. It decides in
 this order:
 
-1. A receipt already stored is reused unchanged.
+1. A receipt already stored is reused unchanged, unless it is an
+   `interrupted` one and the task owns task records (even terminal ones):
+   then it is held (`incompatible`).
 2. Malformed receipt or progress state, and a model-issued call whose
    offered declaration, workspace or request no longer match, are held
-   (`incompatible`), as is an interrupted call that owns live work.
+   (`incompatible`), as is a call that would end interrupted while it owns
+   task records.
 3. At the restart limit a call that would run again or end interrupted
    ends with a `restart_limit` error result instead; its `afterTool` hooks
    run only at exactly the limit and are skipped past it.
 4. A call whose stored and current policy are both `safe`, with an
    unchanged registration (implementation, revision, schema), runs again
-   with the stored final arguments.
+   with the stored final arguments. Public resume through a product
+   recovery catalog also requires the whole current tool catalog to be
+   unchanged; otherwise it refuses (`incompatible`).
 5. Any other call, including one whose current revision or schema changed,
    settles `interrupted` without running; its `afterTool` hooks see the
    stored final arguments.

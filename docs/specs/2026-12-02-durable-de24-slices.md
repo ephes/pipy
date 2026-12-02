@@ -75,6 +75,19 @@ without the fix). The recovery description now lists the branches in
 order, including the restart limit before safe replay and `interrupted` for
 revision or schema drift, and the scope row no longer says "once".
 
+## DE24a review round 3 (last)
+
+Two Criticals from the round-2 fix: a later hook could not read an earlier
+hook's structured value the durable codec refuses (an integer beyond 2⁵³),
+because the hand-over went through the storage codec; and the accepted
+value was the hook's own object, which that hook could still change. Each
+accepted value is now an owned plain-JSON copy, and handlers get a plain
+JSON copy of it independent of the storage domain (both cases fail without
+the fix). Two documentation Warnings were fixed: a stored `interrupted`
+receipt is held while the task owns task records, and public resume also
+requires the whole tool catalog to be unchanged. Per the brief this was the
+last review round for the slice; these fixes are not re-reviewed.
+
 ## Not adapted in DE24a
 
 - **Bounding after the hooks.** Pi bounds every settled result's output

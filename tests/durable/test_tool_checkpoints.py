@@ -233,7 +233,7 @@ def test_a_harness_result_takes_a_hook_change_whose_structured_output_is_unstora
     seen = []
 
     def observe(call, result, api, context):
-        # A value that cannot be handed on is not shown to later hooks.
+        # Later hooks see the value although the stored output cannot hold it.
         seen.append((result.content.value, result.structured_content))
 
     conversation, _, _ = run(
@@ -242,7 +242,7 @@ def test_a_harness_result_takes_a_hook_change_whose_structured_output_is_unstora
         tool_hooks("a", beforeTool=lambda *_: {"block": "no"}, afterTool=converts),
         tool_hooks("b", afterTool=observe),
     )
-    assert seen == [("converted", NO_STRUCTURED_CONTENT)]
+    assert seen == [("converted", {"id": 2**53 + 1})]
     (entry,) = results(session, conversation)
     message = model(entry)
     assert message.content.value == "converted"
@@ -277,3 +277,52 @@ def test_later_hooks_see_the_structured_output_of_earlier_ones(session, tmp_path
     assert message.content.value == "rendered"
     assert message.is_error is False
     assert message.structured_content is NO_STRUCTURED_CONTENT
+
+
+def test_a_later_hook_renders_an_unstorable_value_of_an_earlier_one(session, tmp_path):
+    def first(call, result, api, context):
+        return AgentToolResultTransform(
+            ProductContent("fallback"), structured_content={"id": 2**53 + 1}
+        )
+
+    def second(call, result, api, context):
+        return AgentToolResultTransform(
+            ProductContent(str(result.structured_content["id"])), is_error=False
+        )
+
+    conversation, _, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", beforeTool=lambda *_: {"block": "no"}, afterTool=first),
+        tool_hooks("b", afterTool=second),
+    )
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == str(2**53 + 1)
+
+
+def test_a_hook_cannot_change_an_accepted_value_by_mutation(session, tmp_path):
+    returned = {"v": "a"}
+
+    def first(call, result, api, context):
+        return AgentToolResultTransform(
+            ProductContent("fallback"), structured_content=returned
+        )
+
+    def middle(call, result, api, context):
+        # The first hook's own object, changed after it was returned.
+        returned["v"] = "mutated"
+
+    def last(call, result, api, context):
+        return AgentToolResultTransform(
+            ProductContent(result.structured_content["v"]), is_error=False
+        )
+
+    conversation, _, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", beforeTool=lambda *_: {"block": "no"}, afterTool=first),
+        tool_hooks("b", afterTool=middle),
+        tool_hooks("c", afterTool=last),
+    )
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "a"

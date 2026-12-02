@@ -127,9 +127,9 @@ Harness wrote itself (`invalid_arguments`, `blocked`, `interrupted`,
 `restart_limit`) keeps no structured content after the hooks, also when a
 hook turned it into a success: the tool never produced one (Pi
 `afterHarnessResult`, DE24a). Later hooks still see what an earlier one
-returned, as in Pi; the stored output is built without it, so an unstorable
-value cannot undo the hook's other changes (and a value that cannot be
-handed to the next hook is not shown to it).
+returned, as in Pi (a plain JSON copy, so also a value the stored output
+could not hold); the stored output is built without it, so an unstorable
+value cannot undo the hook's other changes.
 
 At the restart limit the hooks run on the `restart_limit` result; once the
 task was cut off more often than that they do not run, since they may be
