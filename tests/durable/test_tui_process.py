@@ -109,6 +109,13 @@ if os.environ.get("PIPY_TEST_BREAK_PAINT"):
         if text == os.environ["PIPY_TEST_BREAK_PAINT"]:
             raise RuntimeError("paint failed after the row")
     _r.TuiToolLoopRenderer.render_user_message = _broken
+if os.environ.get("PIPY_TEST_FAIL_RESUME"):
+    from pipy_harness.sdk import DurableProductError, DurableProductSession
+    _resume = DurableProductSession.resume
+    async def _failing(self, *args, **kwargs):
+        await _resume(self, *args, **kwargs)
+        raise DurableProductError("unavailable")
+    DurableProductSession.resume = _failing
 say("launch")
 store = os.environ.get("PIPY_TEST_STORE") or str(root / "product.sqlite")
 workspace = os.environ.get("PIPY_TEST_WORKSPACE") or str(root)
@@ -474,7 +481,11 @@ def test_a_migrated_store_opens_read_only_and_commits_nothing(tmp_path, monkeypa
     assert route.store == "jsonl"
 
 
-def test_a_failed_transcript_paint_stops_input_and_draws_nothing_twice(tmp_path):
+@pytest.mark.parametrize("resume", ["answers", "refused"])
+def test_a_failed_transcript_paint_stops_input_and_draws_nothing_twice(
+    tmp_path, resume
+):
+    """Also when the run itself is then refused: the ended view wins."""
     for name in ("home", "config", "state"):
         (tmp_path / name).mkdir()
     child = TuiChild(
@@ -483,6 +494,7 @@ def test_a_failed_transcript_paint_stops_input_and_draws_nothing_twice(tmp_path)
         ).replace("from tool_support import", "from tool_support import database,"),
         tmp_path,
         PIPY_TEST_BREAK_PAINT="prompt Y",
+        **({"PIPY_TEST_FAIL_RESUME": "1"} if resume == "refused" else {}),
     )
     try:
         assert child.event()["event"] == "launch"

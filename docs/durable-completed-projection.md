@@ -313,8 +313,10 @@ generation ended, with or without an assistant and whichever of the two
 committed one, is refused with an error, not projected; so is a generation
 older than every input.
 
-The skeleton has no product wiring: it is not used by `DurableProductSession`,
-the CLI or the TUI. Retry attempts project from the DE19c run links;
+Its one product consumer is the opt-in `pipy durable tui` (DE42), through
+`native/ui/durable_transcript.py`; `DurableProductSession`, the headless CLI
+and the ordinary TUI do not use it, and a refused shape stops that view's
+drawing and input. Retry attempts project from the DE19c run links;
 queued-input and provider-failure events still wait for DE18/DE19 run
 membership, a terminate hold or blocked generation emits no
 run end yet (DE25), and partials and tool progress are DE26.

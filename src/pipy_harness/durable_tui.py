@@ -198,6 +198,11 @@ class DurableTerminalSession:
         self._sink.set_live(True)
         try:
             result = await product.resume()
+        except DurableProductError:
+            # A watch that ended meanwhile is the failure to report: input
+            # must stop even when the run itself was refused.
+            await feed.watch.drain()
+            raise
         finally:
             self._sink.set_live(False)
         # The run's final committed view is painted through the watch before
@@ -206,8 +211,10 @@ class DurableTerminalSession:
         return result
 
     async def _turn(self, text: str) -> DurableRunResult:
-        product = self._product
-        assert product is not None
+        product, feed = self._product, self._feed
+        assert product is not None and feed is not None
+        # Never admit a prompt the view could no longer show.
+        await feed.watch.drain()
         await product.submit(text)
         return await self._resume()
 
