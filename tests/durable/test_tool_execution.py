@@ -52,7 +52,6 @@ class KeyedTool:
             "actual:" + request.tool_name,
             provider_correlation_id=request.provider_correlation_id,
             details={"application": self.applications[context.call_key]},
-            structured_content=None,
         )
 
 

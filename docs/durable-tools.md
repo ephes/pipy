@@ -208,8 +208,8 @@ this order:
    settles `interrupted` without running; its `afterTool` hooks see the
    stored final arguments.
 
-Nested calls are DE24b and DE24c; the structured-output contract,
-pi-schema coercion and the extension/MCP adapters are open.
+Nested calls are DE24b and DE24c, structured output DE24d; pi-schema
+coercion and the extension/MCP adapters are open.
 [Work orders](specs/2026-12-02-durable-de24-slices.md)
 
 ## Nested keyed calls (DE24b)
@@ -272,6 +272,44 @@ the native stored tool output has no `aborted` or `abandoned` ending; the
 caller that ends them never reads them. A caller aborted while a nested
 call runs, the per-call `signal`, and inspection/adjudication of a held
 caller that owns ended nested calls stay DE25.
+
+## Structured output and bounded text (DE24d)
+
+After the `afterTool` hooks an executed durable call's `structured_content`
+is checked against the tool's `output_schema` (Pi `finalResult`). A tool
+without a schema returns no value, and a schema tool returns one on success
+that matches its schema. When a result breaks this:
+
+- a model-issued call only loses the value; its text, status and the
+  model's view do not change, and the host is told through the agent
+  source's report sink (`StructuredOutputBroken`, with no extension name);
+- a nested call gets an error result without the value and an
+  `invalid_structured_output` diagnostic, which its caller sees.
+
+A nested call of a tool without a schema gets its bounded output text as
+the value (Pi `outputValue`: the text, the one image, or the list of its
+items), and a schema tool's error result without a value or an error
+diagnostic carries its text as a `tool_error` diagnostic. The Harness's
+diagnostics are kept within their 256-character reserve.
+
+The schema check uses the stdlib keyword set of the foreign argument
+validator (`tools/foreign_schema.py`), so its error wording is pipy's, not
+pi-schema's (DE24e). **Deviation from the ordinary loop:** the non-durable
+agent loop does not check structured content against `output_schema`; the
+check is durable-only, as in Pi, where only the durable Harness has it.
+
+**Bounding after the hooks.** A result whose text exceeds the output bound
+(50 KiB or 2000 lines), whether the tool's own or a hook's, is stored whole
+as stored output version 2, whose projection shows the model its bounded
+tail and `[tool output truncated]`; before DE24d such a result without
+diagnostics was stored as version 1 and projected whole. Pi bounds the
+stored result itself and adds a `truncated` diagnostic; native keeps the
+full text as the stored fact (DE13b).
+
+Not adapted: a Harness result (`blocked`, `invalid_arguments`,
+`interrupted`, `restart_limit`) that a hook turns into a nested success
+gets no output value (Pi `afterHarnessResult`), and native results carry no
+usage to record (DE25).
 
 ## Explicit operator new-attempt authorization (DE10)
 

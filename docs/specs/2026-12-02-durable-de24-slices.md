@@ -19,8 +19,8 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE24a | Model-issued calls: the final-argument checkpoint (repair and `beforeTool` run in the `call` phase; recovery from a committed intent never runs them again and runs from the stored intent) and a Harness result keeps no structured output after `afterTool` (U45). | Implemented |
 | DE24b | Nested keyed calls: a running durable tool calls another tool through `ToolContext.nested_tools`; each call is a `pi.tool` task (input `kind: "nested"`) owned by the caller, admitted under its key in the caller's `pi.tool.nested-call` document family, run by the caller's phase host, and its result stored in that document. Key reuse with another tool or other arguments is refused before any effect; an unsafe nested call interrupted after its intent settles a stored `interrupted` error that the caller receives, without running again. | Implemented |
 | DE24c | Nested restart counting and abandonment (U06): a caller that ends without running again abandons its live nested calls (an unsafe caller's with `abortReason: "restart"`); a settling caller ends the calls a rerun did not make again; a crash counts the caller and its nested calls; a replay-safe caller reattaches by key. | Implemented |
-| DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), nested usage recorded once. | Open |
-| DE24e | pi-schema validation, coercion and error wording (U49) for tool arguments, and the extension/MCP tool adapters for the durable tool task. | Open |
+| DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), bounding after the hooks; nested usage has nothing to record natively. | Implemented |
+| DE24e | pi-schema validation, coercion and error wording (U49) for tool arguments, and the extension/MCP tool adapters for the durable tool task. | Open; scoped below for DE25 |
 
 ## DE24a acceptance
 
@@ -263,3 +263,73 @@ model-issued tool result may now own ended nested calls
   read-only recovery and adjudication paths (`tool_recovery.committed`,
   `adjudication_policy`), which still refuse a tool that owns ended nested
   calls (DE25).
+
+## DE24c review round 1
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high) ran
+on atlas: CLEAN, no findings. Its attempt to run pytest was refused by its
+permission mode, so the review read the code only.
+
+## DE24d acceptance
+
+`tests/durable/test_tool_structured.py` over Memory and SQLite, with
+fixture tools that declare or omit an `output_schema` and return a
+matching, wrong or missing value:
+
+- **Model-issued calls** keep a matching value; a value of a schema-less
+  tool, a value that does not match (`n: ...`) and a missing value on
+  success are dropped from the stored outcome and reported to the agent
+  source's sink; the model's text and the error flag do not change; an
+  error result without a value is not reported.
+- **Nested calls** (one caller calls every fixture tool): a schema-less
+  tool's value is its output text, also when it returned a value of its
+  own, which makes the result an error with `invalid_structured_output`; a
+  wrong or missing value gives an error with that diagnostic and no value;
+  a schema tool's error without a value carries `[error (tool_error)]` with
+  its text; nothing is reported to the host.
+- **Bounding after the hooks.** An `afterTool` hook that returns 3000 lines
+  is stored whole as version 2, and the model sees the tail with
+  `[tool output truncated]`.
+
+Ten of the sixteen cases fail without the change (the six unchanged
+behaviours pass). The `Keyed` and `KeyedTool` fixture tools returned
+`structured_content=None` (a JSON null) without a schema, which now breaks
+the contract; they return none, which changes their stored receipts (no
+structured content). `RichTool` (the exact-receipt cases) now declares
+`{"type": ["object", "null"]}`, so its `null` and object values are kept,
+and the DE24a case where a hook adds a value to an executed result uses a
+tool with an object schema. `tool_structured.py` joins the pinned module
+closures, and the manifests are rehashed.
+
+## Not adapted in DE24d
+
+- A Harness result that a hook turns into a nested success gets no output
+  value (Pi `afterHarnessResult`), and the report names no extension.
+- Schema error wording is the stdlib validator's, not pi-schema's (DE24e).
+- Native tool results carry no usage, so nested usage has nothing to
+  record (DE25).
+
+## DE24e scope (not started, for DE25 or its own slice)
+
+Not reached in this worker run; what it needs, from the pin:
+
+- **pi-schema coercion (U49).** `packages/schema/src/coerce.ts` runs three
+  passes: optional nulls dropped, TypeBox 1.3.27 `Value.Convert` rules keyed
+  on JSON Schema structure (`null` to `"null"` for a string, `"3.5"` to 3 for
+  an integer, a single value to a one-item array, the first union branch
+  whose conversion passes, through `$ref`), then Ajv-style primitive
+  coercion by `type`. Native `tools/foreign_schema.py` ports only the first
+  and third passes (the 1.4 `coerceWithJsonSchema`, not through `$ref`).
+- **Error wording.** `packages/ai/src/utils/validation.ts` reports
+  `Validation failed for tool "<name>":` with one `  - <dotted path or
+  root>: <pi-schema message>` line per error and the received arguments;
+  messages come from pi-schema's `explain.ts`. Native wording is pipy's.
+- **Shared with the ordinary loop.** pi-ai's `validateToolArguments` is the
+  ordinary loop's validator too, so porting U49 changes the non-durable
+  loop's coercion and error text as well; whether that lands as one change
+  is a coordinator decision. The DE24d structured-output check would then
+  use the same validator and wording.
+- **Extension/MCP adapters** for the durable tool task (registrations from
+  extensions and MCP servers, their `callable` set, `parent` on hook
+  calls), and a Pi 1.5 comparison case over `tool-args-typebox` and
+  `harness-structured-output`.

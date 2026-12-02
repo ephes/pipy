@@ -183,7 +183,13 @@ def test_an_executed_result_keeps_the_hooks_structured_output(session, tmp_path)
             ProductContent("converted"), structured_content={"a": 1}
         )
 
-    conversation, _, _ = run(session, tmp_path, tool_hooks("a", afterTool=converts))
+    # The tool declares an output schema the value matches (DE24d).
+    conversation, _, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", afterTool=converts),
+        output={"type": "object"},
+    )
     (entry,) = results(session, conversation)
     assert model(entry).structured_content == {"a": 1}
 

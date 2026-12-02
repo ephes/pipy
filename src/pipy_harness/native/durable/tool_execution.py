@@ -54,6 +54,7 @@ from .tool_progress_values import (
     initial_progress,
     progress,
 )
+from .tool_structured import StructuredOutputBroken, final
 from .tool_values import (
     _model_declaration,
     checkpoint,
@@ -816,6 +817,9 @@ class _Tool:
                     value, datetime.now(timezone.utc), diagnostics=reported
                 ),
             )
+            outcome, output = _structured(
+                runtime, record, registration, outcome, output, reported
+            )
         except _ToolDomainFailure as error:
             retained = error.retained
             category = error.category
@@ -837,6 +841,15 @@ class _Tool:
                     diagnostics=tree["diagnostics"],
                     failure=category,
                 ),
+            )
+            outcome, output = _structured(
+                runtime,
+                record,
+                registration,
+                outcome,
+                output,
+                tree["diagnostics"],
+                failure=category,
             )
         except ProgressEnded:
             if context.signal.cancelled:
@@ -1000,6 +1013,45 @@ class _Tool:
             return {"status": "pending", "checkpoint": blocked}
 
         await runtime.commit(blocked_state)
+
+
+def _structured(
+    runtime: TaskRuntime,
+    record: Tree,
+    registration: _Registration,
+    outcome: ToolExecutionOutcome,
+    output: Tree,
+    reported: list[Tree],
+    *,
+    failure: str | None = None,
+) -> tuple[ToolExecutionOutcome, Tree]:
+    """An executed call's result after its hooks, with its structured output
+    checked against the tool's schema (Pi ``finalResult``, DE24d)."""
+    descriptor = cast(Tree, registration.descriptor.thaw())
+    checked, harness, broken = final(
+        registration.port.definition.name,
+        descriptor["output_schema"],
+        outcome,
+        reported,
+        nested=is_nested(record),
+    )
+    if broken is not None:
+        # The model never reads structured output, so a model-issued call
+        # stands; the host learns of the broken tool (Pi reports it).
+        source = scheduler_source(runtime)
+        if source is not None:
+            try:
+                source.report(StructuredOutputBroken(broken), None)
+            except Exception:  # noqa: BLE001 - a failing report sink never fails the task
+                pass
+    if checked is outcome and not harness:
+        return outcome, output
+    return checked, native_tool_output(
+        checked,
+        datetime.now(timezone.utc),
+        diagnostics=[*reported, *harness],
+        failure=failure,
+    )
 
 
 def _interrupted_outcome(

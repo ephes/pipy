@@ -50,12 +50,13 @@ def hooked(
     wire=None,
     schema=None,
     options=None,
+    output=None,
 ):
     """Generation and tool task sharing one agent source whose registry
     offers ``keyed`` and installs ``extensions`` after it."""
 
     database(root)
-    port = Keyed(root, "keyed", schema=schema)
+    port = Keyed(root, "keyed", schema=schema, output=output)
     declared = ToolDefinition(
         port.definition.name, port.definition.description, port.definition.input_schema
     )
@@ -97,9 +98,11 @@ def session_fixture(tmp_path, monkeypatch, request):
     session.close(timeout=10)
 
 
-def run(session, root, *extensions, replay="safe", reports=None, schema=None):
+def run(
+    session, root, *extensions, replay="safe", reports=None, schema=None, output=None
+):
     generation, tool, snapshot = hooked(
-        root, *extensions, replay=replay, reports=reports, schema=schema
+        root, *extensions, replay=replay, reports=reports, schema=schema, output=output
     )
     conversation, _, task = admit(session, generation, snapshot)
     scheduler = run_idle(session, [generation, tool])

@@ -76,6 +76,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   and old code is released once the run that used it has ended.
   [Reload](docs/durable-reload.md)
 
+- Durable tool results check their structured output against the tool's
+  `output_schema` after the `afterTool` hooks (DE24d): a model-issued call
+  loses a value that breaks the contract and the host is told, a nested
+  call gets an error result with an `invalid_structured_output`
+  diagnostic, and a nested call of a tool without a schema gets its output
+  text as the value. Text beyond the output bound, also text a hook
+  returned, now reaches the model bounded. The ordinary agent loop does not
+  check structured output. [Tools](docs/durable-tools.md#structured-output-and-bounded-text-de24d)
+
 - Durable nested tool calls across a restart (DE24c): a caller that cannot
   run again abandons its unfinished nested calls instead of being held, a
   caller that settles ends the nested calls its rerun did not make again,

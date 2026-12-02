@@ -155,6 +155,10 @@ class RichTool(KeyedTool):
     def __init__(self, structured, *, terminate=False):
         super().__init__("rich", [])
         self.structured, self.terminate = structured, terminate
+        # A schema its values match, so they are kept (DE24d).
+        self.definition = replace(
+            self.definition, output_schema={"type": ["object", "null"]}
+        )
 
     def invoke(self, request, context):
         self.calls.append(request)

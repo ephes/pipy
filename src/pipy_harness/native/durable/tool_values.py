@@ -156,7 +156,15 @@ def native_tool_output(
     }
     if failure is not None and interrupted is not None:
         refuse()
-    if diagnostics or failure is not None or interrupted is not None:
+    # Text beyond the output bound (a hook's, or the tool's own) is stored
+    # whole as version 2, whose projection bounds it: Pi bounds every result
+    # after the hooks (DE24d).
+    if (
+        diagnostics
+        or failure is not None
+        or interrupted is not None
+        or _beyond_bound(outcome.result.content.value)
+    ):
         tree.update(
             version=2,
             ending="completed" if failure is None else "failed",
@@ -168,6 +176,14 @@ def native_tool_output(
         if interrupted is not None:
             tree.update(ending="interrupted", recovery=interrupted)
     return read_native_tool_output(tree)[0]
+
+
+def _beyond_bound(text: str) -> bool:
+    from pipy_harness.native.tools.truncate import truncate_tail
+
+    from .tool_progress_values import OUTPUT_BYTES, OUTPUT_LINES
+
+    return truncate_tail(text, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES).truncated
 
 
 def read_native_tool_output(value: object) -> tuple[Tree, ToolExecutionOutcome]:

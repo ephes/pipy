@@ -49,6 +49,7 @@ class Keyed:
         schema=None,
         hints=False,
         terminate=False,
+        output=None,
     ):
         self.root, self.barrier, self.cut, self.terminate = (
             root,
@@ -70,6 +71,7 @@ class Keyed:
             annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True)
             if hints
             else None,
+            output_schema=output,
         )
 
     def prepare_arguments(self, raw):
@@ -106,7 +108,6 @@ class Keyed:
             "actual fixture output",
             provider_correlation_id=request.provider_correlation_id,
             details={"key": context.call_key},
-            structured_content=None,
             terminate=self.terminate,
         )
 

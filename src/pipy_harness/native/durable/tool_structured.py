@@ -1,0 +1,148 @@
+"""A durable tool result's structured output after its hooks (DE24d).
+
+Adapted from Pi durable 1.5.0 ``harness/tool.ts`` (pin ``f9a26365``:
+``finalResult``, ``structuredOutputError``, ``outputValue``). After the
+``afterTool`` hooks an executed call's ``structured_content`` is checked
+against the tool's ``output_schema``:
+
+- a tool without a schema returns no value; a schema tool returns one on
+  success, and it matches the schema;
+- a model-issued call that breaks this only loses the value (the model never
+  reads it) and the host is told through the agent source's report sink;
+- a nested call that breaks it gets an error result without the value and an
+  ``invalid_structured_output`` diagnostic;
+- a nested call of a tool without a schema gets its output text as the
+  value, and a schema tool's error result without a value and without an
+  error diagnostic gets its text as a ``tool_error`` diagnostic.
+
+The ordinary (non-durable) loop does not check structured content; this is
+a durable-only rule, as in Pi, where only the durable Harness has it.
+The schema check uses the stdlib keyword set of ``tools.foreign_schema``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import replace
+from typing import Any
+
+from pipy_harness.native.agent.content import (
+    NO_STRUCTURED_CONTENT,
+    ImageContent,
+    TextContent,
+)
+from pipy_harness.native.agent.tools import ToolExecutionOutcome
+from pipy_harness.native.tools.base import ToolArgumentError
+from pipy_harness.native.tools.foreign_schema import _Validator
+from pipy_harness.native.tools.truncate import truncate_tail
+
+from .tool_progress_values import (
+    HARNESS_DIAGNOSTIC_CHARACTERS,
+    OUTPUT_BYTES,
+    OUTPUT_LINES,
+    Diagnostic,
+)
+
+Tree = dict[str, Any]
+
+
+class StructuredOutputBroken(Exception):
+    """Reported to the host: a tool's structured output broke its contract."""
+
+
+def contract_error(name: str, schema: Tree | None, result: Any) -> str | None:
+    """Pi ``structuredOutputError``: why the result's structured output breaks
+    the tool's contract (its ``output_schema``), or ``None``."""
+    value = result.structured_content
+    if schema is None:
+        if value is NO_STRUCTURED_CONTENT:
+            return None
+        return (
+            f"Tool {name} returned structuredOutput but declares no "
+            "structuredOutputSchema"
+        )
+    if value is NO_STRUCTURED_CONTENT:
+        return None if result.is_error else f"Tool {name} returned no structuredOutput"
+    try:
+        _Validator(name, schema).check(schema, value, ())
+    except ToolArgumentError as error:
+        path = ".".join(error.field_path)
+        prefix = name + ("." + path if path else "") + ": "
+        message = str(error)
+        message = message[len(prefix) :] if message.startswith(prefix) else message
+        return (
+            f"Tool {name} returned structuredOutput that does not match its "
+            f"schema: {path or 'root'}: {message}"
+        )
+    return None
+
+
+def _diagnostic(code: str, message: str) -> Tree:
+    """An error diagnostic of the Harness, within its reserve."""
+    room = HARNESS_DIAGNOSTIC_CHARACTERS - len(f"[error ({code})] ") - 1
+    if len(message) > room:
+        message = message[: room - 1] + "…"
+    return Diagnostic("error", message, code).tree()
+
+
+def output_value(result: Any) -> object:
+    """Pi ``outputValue`` of the bounded output: its text, the one image, or
+    the list of its items."""
+    if not result.blocks:
+        return truncate_tail(
+            result.content.value, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES
+        ).content
+    items: list[object] = []
+    for block in result.blocks:
+        if type(block) is TextContent:
+            items.append({"type": "text", "text": block.text})
+        elif type(block) is ImageContent:
+            items.append(
+                {"type": "image", "data": block.data, "mimeType": block.mime_type}
+            )
+    if len(items) == 1:
+        only = items[0]
+        assert type(only) is dict
+        return only["text"] if only["type"] == "text" else only
+    return items
+
+
+def final(
+    name: str,
+    schema: Tree | None,
+    outcome: ToolExecutionOutcome,
+    reported: list[Tree],
+    *,
+    nested: bool,
+) -> tuple[ToolExecutionOutcome, list[Tree], str | None]:
+    """Pi ``finalResult`` after the hooks: the outcome, the Harness's own
+    diagnostics to add after ``reported``, and the host report of a
+    model-issued call whose structured output broke the contract."""
+    result = outcome.result
+    harness: list[Tree] = []
+    broken = contract_error(name, schema, result)
+    if broken is not None:
+        result = replace(result, structured_content=NO_STRUCTURED_CONTENT)
+        if nested:
+            result = replace(result, is_error=True)
+            harness.append(_diagnostic("invalid_structured_output", broken))
+    if nested and schema is None:
+        result = replace(result, structured_content=output_value(result))
+    if (
+        nested
+        and schema is not None
+        and result.is_error
+        and result.structured_content is NO_STRUCTURED_CONTENT
+        and not any(
+            isinstance(row, Mapping) and row.get("severity") == "error"
+            for row in (*reported, *harness)
+        )
+    ):
+        text = truncate_tail(
+            result.content.value, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES
+        ).content
+        if text:
+            harness.append(_diagnostic("tool_error", text))
+    if result is not outcome.result:
+        outcome = replace(outcome, result=result)
+    return outcome, harness, None if nested else broken
