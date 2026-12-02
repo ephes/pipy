@@ -54,7 +54,11 @@ def assert_public_completion(snapshot, stored):
         "usage",
         # DE19c run attribution; CLI output does not print it.
         "runs",
+        # DE43f display-only host entries; CLI output does not print them.
+        "displays",
     }
+    # No host wrote a display-only entry here.
+    assert snapshot.displays == ()
     for message in snapshot.messages:
         assert {field.name for field in fields(message)} == {
             "conversation_id",

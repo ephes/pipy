@@ -82,7 +82,9 @@ metadata-only workflow archive.
 
 `commit(callback)` is the host commit (Pi `harness.commit`): the callback
 gets a `DurableHostTransaction` and its admission, `host.` document writes and
-display-only entries are stored together or not at all. The run still needs
+display-only entries are stored together or not at all. A display-only
+entry may also precede the first input, as in Pi; `completed().displays`
+returns them at their committed place, and the model never sees them. The run still needs
 `resume()`:
 
 ```python
@@ -155,8 +157,10 @@ blocking `submit`, `submit_continue`, `commit`, `resume`, `authorize_retry`,
 `completed` and `close`. It is the same async product session on the same
 SQLite store, run on one private loop thread, so a store started with the
 async SDK, `pipy durable` or `pipy durable tui` can be continued here and the
-other way round, after a clean close or a killed process. One process writes
-a store at a time: a second open of a store that is still open refuses.
+other way round, after a clean close or a killed process. One process writes a store at a time: a second
+open of a store that is still open refuses. Tool results are the same
+committed values in every mode; a `bash` command that `pipy durable rpc`
+ran is in `completed().displays`, not in `messages`.
 
 ```python
 from pathlib import Path

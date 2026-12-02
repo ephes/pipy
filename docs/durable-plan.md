@@ -164,8 +164,11 @@ abort, a configuration document and DE27 land. A read-only viewer (DE43d,
 option A) reads a store beside its live writer without the lease.
 [Read-only viewer](durable-viewer.md) The host commit (DE43e,
 `commit(callback)` on both SDKs) admits with `host.` document writes and
-display-only entries in one commit. Viewer modes for RPC and the TUI are
-next.
+display-only entries in one commit. DE43f: `pipy durable rpc` answers
+`bash` as `--mode rpc` and records it as a display-only `bashExecution`
+entry (also before the first prompt, as Pi allows), which RPC, the TUI, both
+SDKs and the viewer show; a run's bounded tool output is the same committed
+result in every mode. Viewer modes for RPC and the TUI are next.
 [DE43 work orders](specs/2026-12-02-durable-de43-slices.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.

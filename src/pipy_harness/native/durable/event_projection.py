@@ -24,6 +24,11 @@ unfinished earlier call. The opt-in durable TUI (DE42,
 is DE43, streaming partials DE26, and queued-input and provider-failure
 events wait for DE18/DE19's run records.
 
+A host's display-only entries (``snapshot.displays``, DE43f) have no agent
+event; a caller that draws them passes ``on_display``, which receives each
+one once under its ``entry:<id>`` key, before the first new fact committed
+after it.
+
 An operator retry (DE19c) is an attempt of the run it retries: the
 snapshot's run links name that run, so its generation's facts project as a
 new loop run over the retried run's input (``attempt:<task id>`` starts it;
@@ -75,7 +80,12 @@ from pipy_harness.native.agent.usage import (
 
 from .canonical_codec import decode_canonical
 from .completed_projection import CompletedWatch
-from .completed_values import CompletedMessage, CompletedSnapshot, TerminalOutcome
+from .completed_values import (
+    CompletedDisplay,
+    CompletedMessage,
+    CompletedSnapshot,
+    TerminalOutcome,
+)
 from .generation_tasks import GENERATION_NAME
 from .tool_values import read_native_tool_output
 
@@ -123,14 +133,18 @@ class CommittedEventProjection:
         *,
         delivered: Iterable[str] = (),
         on_delivered: Callable[[str], None] | None = None,
+        on_display: Callable[[CompletedDisplay], None] | None = None,
     ) -> None:
         """``delivered`` are the keys a previous projection emitted;
         ``on_delivered`` is called with each fact's key after its events, so
-        the caller can persist its cursor fact by fact."""
+        the caller can persist its cursor fact by fact. ``on_display``
+        receives each display-only entry once, in commit order among the
+        facts; without it they are skipped."""
         self._cid = conversation_id
         self._sink = sink
         self._delivered = set(delivered)
         self._on_delivered = on_delivered
+        self._on_display = on_display
 
     @property
     def delivered(self) -> frozenset[str]:
@@ -143,16 +157,37 @@ class CommittedEventProjection:
         if snapshot.conversation_id != self._cid:
             raise ValueError("snapshot belongs to another conversation")
         emitted: list[ProjectedEvent] = []
+        displays = (
+            []
+            if self._on_display is None
+            else [
+                d
+                for d in snapshot.displays
+                if f"entry:{d.entry_id}" not in self._delivered
+            ]
+        )
         for key, seq, events in _facts(snapshot):
+            while displays and displays[0].commit_seq < seq:
+                self._display(displays.pop(0))
             if key in self._delivered:
                 continue
             for event in events:
                 self._sink.emit(event)
                 emitted.append(ProjectedEvent(self._cid, key, seq, event))
-            self._delivered.add(key)
-            if self._on_delivered is not None:
-                self._on_delivered(key)
+            self._done(key)
+        for display in displays:
+            self._display(display)
         return tuple(emitted)
+
+    def _display(self, display: CompletedDisplay) -> None:
+        assert self._on_display is not None
+        self._on_display(display)
+        self._done(f"entry:{display.entry_id}")
+
+    def _done(self, key: str) -> None:
+        self._delivered.add(key)
+        if self._on_delivered is not None:
+            self._on_delivered(key)
 
     def attach(self, watch: CompletedWatch) -> None:
         """Project the watch's baseline now and each later snapshot.

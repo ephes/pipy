@@ -28,10 +28,11 @@ dying); the next mode opens the same path.
 | Command | Durable behaviour |
 | --- | --- |
 | `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` once the admission has committed, then runs it. Resending a prompt with the same string `id` returns the same submission and runs nothing twice; a prompt without a string `id` is not deduplicated. `images` are refused (`unsupported`). |
-| `get_state` | From the completed view: `messageCount` counts committed entries, `isStreaming` is true while a run executes here and its written events have not ended it. `steeringMode` / `followUpMode` are the durable queue defaults (`one-at-a-time`), `isCompacting` and `autoCompactionEnabled` are false, `sessionId` is the store's conversation ID. |
-| `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape. |
+| `bash`, `abort_bash` | As `--mode rpc` (DE43f): the command runs in the workspace through the same allowlisted command sandbox, with the same `bash_execution_update` deltas and the same response; `abort_bash` cancels running commands. Before answering, the execution is recorded as a `bashExecution` display-only entry through the host commit, so every mode that opens the store shows it; see below. |
+| `get_state` | From the completed view: `messageCount` counts committed entries and recorded bash executions, `isStreaming` is true while a run executes here and its written events have not ended it. `steeringMode` / `followUpMode` are the durable queue defaults (`one-at-a-time`), `isCompacting` and `autoCompactionEnabled` are false, `sessionId` is the store's conversation ID. |
+| `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape, with each recorded bash execution as a `bashExecution` message (`command`, `output`, `exitCode`, `cancelled`, `truncated`, as Pi lists its bash executions) at its committed place. |
 | `get_last_assistant_text` | The last committed assistant text, or `null`. |
-| `get_session_stats` | Message counts from the committed entries; tokens and cost from the committed usage settlements. |
+| `get_session_stats` | Message counts from the committed entries (`totalMessages` includes recorded bash executions); tokens and cost from the committed usage settlements. |
 | `get_commands` | Empty: the durable path has no extensions or prompt templates yet. |
 | `steer`, `follow_up`, `abort`, `abort_retry`, `compact`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
 | everything else | The ordinary well-formed error response with `"error": "unsupported"`. |
@@ -94,6 +95,28 @@ A store whose committed history the event projection refuses (for example
 a run started by a continue before any input) writes a notice on stderr,
 writes no further events and, as the TUI, takes no `prompt`
 (`unsupported`); the reads still answer.
+
+## Bash executions (DE43f)
+
+`bash` answers exactly as `--mode rpc` does, also while a run executes.
+The durable mode adds a record: once the command ended (or was cancelled),
+its fields are appended as a `bashExecution` entry in one host commit
+(`commit(callback)`, DE43e), then the response is written. A record that
+cannot commit answers the product's refusal code instead of the output.
+The record is display-only, as Pi 1.5 allows a `kind`/`data` write at any
+time, also before the first prompt:
+
+- the model does not see it (Pi's coding agent sends a bash execution to
+  the model as text; that needs a durable model-visible write and waits for
+  busy product admission);
+- `get_messages` lists it, the TUI draws it as a restored `!` command, and
+  the SDKs and the viewer return it under `completed().displays`.
+
+A bash command is not durable work: a process killed while the command runs
+leaves no record and nothing runs it again; killed after the record
+committed, the record is there once. EOF and Ctrl+C wait for running
+commands to record and answer before the store closes (Ctrl+C cancels them
+first).
 
 ## Reconnect, EOF and kills
 

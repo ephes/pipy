@@ -112,6 +112,7 @@ class Client:
         self.server = DurableRpcServer(
             open_product,
             store=path,
+            workspace=root,
             model=("openai", "gpt-test"),
             thinking=None,
             stdin=self._server_in,
@@ -451,8 +452,6 @@ def test_busy_controls_report_the_product_refusal_while_running_and_idle(client)
         "get_fork_messages",
         "get_entries",
         "get_tree",
-        "bash",
-        "abort_bash",
         "export_html",
         "set_session_name",
         "get_available_models",
@@ -589,6 +588,7 @@ def test_missing_profile_or_store_fails_before_reading(tmp_path):
         server = DurableRpcServer(
             refuse,
             store=tmp_path / "product.sqlite",
+            workspace=tmp_path,
             model=("openai", "gpt-test"),
             thinking=None,
             stdin=stdin,

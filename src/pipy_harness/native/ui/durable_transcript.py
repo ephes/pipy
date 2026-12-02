@@ -8,6 +8,10 @@ there through the ordinary rendering adapter and reducer to the ordinary TUI
 renderer. Nothing here writes: a reopened store's history is painted, never
 appended again, and no event reaches the product-session append path.
 
+A recorded ``bashExecution`` display entry (an RPC ``bash``, DE43f) is
+drawn as a restored ``!`` command: its ``$ command`` row and output rows.
+Other display-only entries are the host's own and draw nothing.
+
 The ordinary loop echoes a prompt when it is typed; here the committed input
 entry draws it, so a prompt that was never admitted is never shown as sent,
 and a reopened prompt appears once, above its run.
@@ -27,8 +31,15 @@ from pipy_harness.native.agent.events import (
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
 from pipy_harness.native.agent.results import AgentRunOutcome
 from pipy_harness.native.durable.completed_projection import CompletedWatch
-from pipy_harness.native.durable.completed_values import CompletedSnapshot
+from pipy_harness.native.durable.completed_values import (
+    CompletedDisplay,
+    CompletedSnapshot,
+)
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
+from pipy_harness.native.local_shell_record import (
+    bash_execution_record,
+    shell_result_lines,
+)
 from pipy_harness.native.provider import StreamChunkSink
 from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.components.transcript import TranscriptComponent
@@ -115,6 +126,24 @@ class DurableTranscriptSink:
             self.render_failed = True
             raise
 
+    def display(self, display: CompletedDisplay) -> None:
+        """Draw a committed ``bashExecution`` record as a restored ``!`` row."""
+        data = None if display.data is None else display.data.thaw()
+        record = bash_execution_record(display.kind, data)
+        if record is None:
+            return
+        try:
+            self._transcript.add_tool_call(record.command)
+            self._transcript.add_shell_result(
+                collapsed=shell_result_lines(record, expanded=False),
+                expanded=shell_result_lines(record, expanded=True),
+            )
+        except BaseException:
+            self.render_failed = True
+            raise
+        if self._live:
+            self._renderer.show_working()
+
     def _emit(self, event: AgentEvent) -> None:
         if isinstance(event, (MessageStarted, MessageCompleted)) and (
             type(event.message) is AgentUserMessage
@@ -195,7 +224,9 @@ def attach_transcript(
     snapshot = watch.snapshot
     feed = DurableTranscriptFeed(
         watch,
-        CommittedEventProjection(snapshot.conversation_id, sink),
+        CommittedEventProjection(
+            snapshot.conversation_id, sink, on_display=sink.display
+        ),
         sink,
         transcript,
     )

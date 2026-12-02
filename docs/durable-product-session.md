@@ -323,7 +323,7 @@ callback's value is returned as is; an awaitable is awaited. `host_tx`
 | `await host_tx.submit(content, request_id=None, when_idle=None)` | The DE18d in-commit admission of an input, with every rule above. |
 | `await host_tx.submit_continue(request_id=None)` | The in-commit admission of a continue. |
 | `await host_tx.document(name)` | The mutable `host.<name>` document of the product conversation, a JSON object (empty until written). The first acquisition creates it. `name` is 1-128 ASCII letters, digits, `_`, `.` or `-`, not starting with `.` or `-`. |
-| `await host_tx.append_entry(kind, data=...)` | A display-only entry (no model message) of the host's own `kind` (not `pi.` or `pipy.`), returning its entry ID. Neither the model's context nor the completed view includes it. |
+| `await host_tx.append_entry(kind, data=...)` | A display-only entry (no model message) of the host's own `kind` (not `pi.` or `pipy.`), returning its entry ID. The model's context does not include it; the completed view returns it under `displays`. |
 
 The rules are DE18d's: an admission precedes the commit's first table write
 (an entry appended earlier, or an earlier admission, refuses
@@ -331,14 +331,20 @@ The rules are DE18d's: an admission precedes the commit's first table write
 caught by the callback; busy input refuses `already_admitted` and a busy
 continue `busy`, also while a `resume()` is active after its run settled;
 request-ID deduplication runs first. A document write may precede the
-admission. A display-only entry refuses `no_input` before the conversation's
-first admission (an admission earlier in the same commit counts): the
-product binding has no run to place it after. A callback that raises stores
+admission. As in Pi 1.5 (`Tx.appendEntry` has no admission check), a
+display-only entry may precede the conversation's first admission; the
+product binding accepts such entries on every later open because they carry
+no model message, head, edit or task owner (DE43f). A callback that raises stores
 nothing, and its own exception reaches the caller unchanged; a commit refused
 for another reason raises a `DurableProductError` (a callback that returns
 while its admission still runs: `invalid_request`; an admission that failed
 after its first write, or a storage failure: `unavailable`). `host_tx` is
 valid only while its callback runs; later calls refuse `invalid_request`.
+The completed view lists display-only entries under
+`CompletedSnapshot.displays` (`entry_id`, `commit_seq`, `kind`, `data`,
+`after`: the number of messages before it in committed order), never among
+its `messages`; the committed event projection hands them to an
+`on_display` callback once each, as the TUI draws recorded bash executions.
 The callback, and any task it starts while it runs, must not call the same
 product session: such a call refuses `reentrant` (it would wait for its own
 commit). Host writes alone commit also while a run executes. The commit only

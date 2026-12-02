@@ -40,6 +40,13 @@ behind the waiting retry). After that headless resume, a reopen paints the
 retry's answer once, as an attempt of the retried prompt's run, below the
 later prompts.
 
+A bash execution that `pipy durable rpc` recorded (DE43f) is drawn as a
+restored `!` command, its `$ command` row and output rows, at its committed
+place, also when it was recorded before the first prompt; other display-only
+host entries draw nothing. A tool result is the same committed result the
+RPC and SDK modes return: a long `bash` output shows the ordinary collapsed
+box with its tail and the `Full output:` spill file.
+
 A kill while an answer streams loses only what was not stored yet: the
 reopen turns the stored partial into one aborted answer row, asks the
 provider again and paints the new answer once.

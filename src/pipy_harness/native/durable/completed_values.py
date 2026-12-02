@@ -74,6 +74,22 @@ class CompletedMessage:
         return decode_canonical(self.canonical.thaw())
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class CompletedDisplay:
+    """A host's display-only entry (DE43e/f): shown, never sent to the model.
+
+    ``after`` is the number of ``messages`` that precede it in committed
+    order, so a reader can draw it at its place; ``data`` is the host's
+    JSON, ``None`` when the entry has none.
+    """
+
+    entry_id: int
+    commit_seq: int
+    kind: str
+    data: OwnedJson | None
+    after: int
+
+
 @dataclass(frozen=True, slots=True)
 class ClosedRound:
     assistant_id: int
@@ -107,6 +123,7 @@ class CompletedSnapshot:
     outcomes: tuple[TerminalOutcome, ...]
     usage: OwnedJson | None
     runs: tuple[RunLink, ...] = ()
+    displays: tuple[CompletedDisplay, ...] = ()
 
 
 def document(
@@ -393,6 +410,26 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
     )
 
 
+def _display(
+    storage: Storage, cid: int, entry: EntryRecord, after: int
+) -> CompletedDisplay | None:
+    """A display-only entry (no model message) at its committed place."""
+    tree = cast(Tree, entry.to_tree())
+    if tree["kind"].startswith(("pi.", "pipy.")) or tree.get("model"):
+        return None
+    lookup = storage.entry(EntryId(entry.id), conversation_id=ConversationId(cid))
+    if lookup is None or lookup.entry != entry:
+        refuse()
+    assert lookup is not None
+    return CompletedDisplay(
+        entry.id,
+        lookup.commit_seq,
+        tree["kind"],
+        OwnedJson(tree["data"]) if "data" in tree else None,
+        after,
+    )
+
+
 def _documents(storage: Storage, cid: int, kind: str) -> list[object]:
     values = []
     cursor = None
@@ -462,18 +499,23 @@ def capture(storage: Storage, cid: int) -> CompletedSnapshot:
         index = document(storage, ORDER_DOC, cid) or {"rounds": {}}
         ordered = _ordered(storage, cid, entries, rows, index)
         usage = document(storage, USAGE_DOC, cid)
+        messages: list[CompletedMessage] = []
+        displays: list[CompletedDisplay] = []
+        for entry in ordered:
+            # Imported native history (DE41) is context, not a committed
+            # row of this conversation's runs; it projects nothing.
+            if entry.to_tree()["kind"] == SEED_KIND:
+                continue
+            message = _message(storage, cid, entry)
+            if message is not None:
+                messages.append(message)
+            elif (display := _display(storage, cid, entry, len(messages))) is not None:
+                displays.append(display)
         return CompletedSnapshot(
             cid,
             0,
             None,
-            tuple(
-                message
-                for entry in ordered
-                # Imported native history (DE41) is context, not a committed
-                # row of this conversation's runs; it projects nothing.
-                if entry.to_tree()["kind"] != SEED_KIND
-                and (message := _message(storage, cid, entry)) is not None
-            ),
+            tuple(messages),
             tuple(
                 ClosedRound(int(key), tuple(ids))
                 for key, ids in index["rounds"].items()
@@ -490,6 +532,7 @@ def capture(storage: Storage, cid: int) -> CompletedSnapshot:
             ),
             None if usage is None else OwnedJson(usage),
             _runs(storage, cid),
+            tuple(displays),
         )
     except (ValueError, TypeError, KeyError, IndexError, RecursionError):
         refuse()

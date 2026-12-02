@@ -7,6 +7,11 @@ pipy records the command as a user message holding exactly that text, so the
 model sees what Pi's sees; :func:`parse_local_shell_record` reads it back for
 the restored-history rows, and :func:`shell_result_lines` draws the rows the
 live shortcut and the restored history share.
+
+A durable store records an RPC ``bash`` execution as a display-only
+``bashExecution`` entry holding the RPC response fields (DE43f);
+:func:`bash_execution_fields` reads such an entry for every mode that shows
+it, and :func:`bash_execution_record` turns it into these rows' record.
 """
 
 from __future__ import annotations
@@ -15,6 +20,17 @@ import re
 from dataclasses import dataclass
 
 from pipy_harness.native.tools.truncate import truncate_tail
+
+# The durable display-only entry kind of a recorded bash execution (Pi's
+# message role) and its fields, as the RPC ``bash`` response names them.
+BASH_EXECUTION_KIND = "bashExecution"
+_BASH_EXECUTION_FIELDS: dict[str, tuple[type, ...]] = {
+    "command": (str,),
+    "output": (str,),
+    "exitCode": (int, type(None)),
+    "cancelled": (bool,),
+    "truncated": (bool,),
+}
 
 # Pi's collapsed preview keeps the last 20 lines (`PREVIEW_LINES`).
 SHELL_PREVIEW_LINES = 20
@@ -81,6 +97,40 @@ def parse_local_shell_record(text: str) -> LocalShellRecord | None:
     )
 
 
+def bash_execution_fields(kind: str, data: object) -> dict[str, object] | None:
+    """A durable ``bashExecution`` entry's fields, or ``None`` for any
+    other entry or a shape this reader does not know."""
+
+    if (
+        kind != BASH_EXECUTION_KIND
+        or type(data) is not dict
+        or set(data) != set(_BASH_EXECUTION_FIELDS)
+        or any(
+            type(data[name]) not in kinds
+            for name, kinds in _BASH_EXECUTION_FIELDS.items()
+        )
+    ):
+        return None
+    return {name: data[name] for name in _BASH_EXECUTION_FIELDS}
+
+
+def bash_execution_record(kind: str, data: object) -> LocalShellRecord | None:
+    """The shell rows' record of a durable ``bashExecution`` entry."""
+
+    fields = bash_execution_fields(kind, data)
+    if fields is None:
+        return None
+    exit_code = fields["exitCode"]
+    return LocalShellRecord(
+        command=str(fields["command"]),
+        output=str(fields["output"]),
+        exit_code=exit_code if isinstance(exit_code, int) else None,
+        cancelled=fields["cancelled"] is True,
+        truncated=fields["truncated"] is True,
+        full_output_path=None,
+    )
+
+
 def shell_result_lines(record: LocalShellRecord, *, expanded: bool) -> tuple[str, ...]:
     """The rows below ``$ command``, as Pi's ``BashExecutionComponent`` draws them.
 
@@ -122,8 +172,11 @@ def shell_status_lines(
 
 
 __all__ = [
+    "BASH_EXECUTION_KIND",
     "SHELL_PREVIEW_LINES",
     "LocalShellRecord",
+    "bash_execution_fields",
+    "bash_execution_record",
     "format_local_shell_record",
     "parse_local_shell_record",
     "shell_result_lines",

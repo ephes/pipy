@@ -26,6 +26,16 @@ call. The main thread reads stdin and dispatches one command at a time.
 - ``get_state``, ``get_messages``, ``get_last_assistant_text``,
   ``get_session_stats`` (committed usage settlements) and ``get_commands``
   (empty) read the completed view.
+- ``bash`` runs the command as the ordinary RPC does (the allowlisted
+  command sandbox in the workspace, ``bash_execution_update`` deltas, the
+  same response) and, before answering, records the execution as a
+  ``bashExecution`` display-only entry through the host commit (DE43f), so
+  every mode that reopens the store shows it; ``abort_bash`` cancels it.
+  The record is display-only: the model does not see it. A process killed
+  before the record commits leaves no record; the command is not durable
+  work and is not run again.
+- ``get_messages`` lists those records as ``bashExecution`` messages at
+  their committed place, as Pi lists its bash executions.
 - Busy controls with a durable product counterpart (``steer``,
   ``follow_up``, ``abort``, ``abort_retry``, ``compact`` and the
   model/thinking/queue/auto settings) report that counterpart's refusal
@@ -41,11 +51,13 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import threading
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, BinaryIO, TextIO, TypeVar
 
 from pipy_harness.durable_product_api import (
+    DurableHostTransaction,
     DurableProductSession,
     create_durable_product_session,
     open_durable_product_session,
@@ -67,18 +79,30 @@ from pipy_harness.native.automation.jsonl import (
     JsonlWriter,
     loads_strict,
 )
-from pipy_harness.native.automation.rpc import _KNOWN_COMMANDS
+from pipy_harness.native.automation.rpc import _KNOWN_COMMANDS, _BashUpdateRelay
 from pipy_harness.native.automation.serialize import serialize_message
+from pipy_harness.native.command_sandbox import (
+    CommandPolicy,
+    CommandStatus,
+    run_command,
+)
 from pipy_harness.native.durable.completed_projection import (
     CompletedWatch,
     ProjectionClosed,
 )
-from pipy_harness.native.durable.completed_values import CompletedSnapshot
+from pipy_harness.native.durable.completed_values import (
+    CompletedDisplay,
+    CompletedSnapshot,
+)
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
 from pipy_harness.native.durable.inbox import DEFAULT_QUEUE_MODES
 from pipy_harness.native.durable.inspection_values import InspectionPage
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.local_shell_record import (
+    BASH_EXECUTION_KIND,
+    bash_execution_fields,
+)
 
 T = TypeVar("T")
 
@@ -129,6 +153,23 @@ class _Discard:
         return None
 
 
+class _BashRun:
+    """One RPC ``bash`` lifetime: its cancel event and abort mark."""
+
+    __slots__ = ("abort_requested", "cancel_event")
+
+    def __init__(self) -> None:
+        self.cancel_event = threading.Event()
+        self.abort_requested = False
+
+
+def bash_message(display: CompletedDisplay) -> dict[str, Any] | None:
+    """A committed ``bashExecution`` record as Pi's message, else ``None``."""
+    data = None if display.data is None else display.data.thaw()
+    fields = bash_execution_fields(display.kind, data)
+    return None if fields is None else {"role": BASH_EXECUTION_KIND, **fields}
+
+
 class DurableRpcServer:
     """One durable product store served over the ordinary RPC framing."""
 
@@ -137,6 +178,7 @@ class DurableRpcServer:
         open_product: Callable[[], Awaitable[DurableProductSession]],
         *,
         store: Path,
+        workspace: Path,
         model: tuple[str, str],
         thinking: str | None,
         stdin: TextIO,
@@ -146,6 +188,7 @@ class DurableRpcServer:
     ) -> None:
         self._open_product = open_product
         self.store = store
+        self._workspace = workspace
         self._model = {"provider": model[0], "id": model[1]}
         self._thinking = thinking or "off"
         self._stdin = stdin
@@ -169,6 +212,10 @@ class DurableRpcServer:
         self._run_open = False
         self._closing = False
         self._conversation_id = 0
+        # Main-thread registry of running ``bash`` commands (``_bash_lock``).
+        self._bash_lock = threading.Lock()
+        self._bash_runs: dict[object, _BashRun] = {}
+        self._bash_threads: list[threading.Thread] = []
 
     # -- main thread ----------------------------------------------------------
 
@@ -219,6 +266,14 @@ class DurableRpcServer:
         owner = self._owner
         assert owner is not None
         failure: str | None = None
+        if not drain:
+            self._abort_bash()
+        # As the ordinary EOF: every accepted ``bash`` records and answers
+        # before the store closes.
+        with self._bash_lock:
+            threads = list(self._bash_threads)
+        for thread in threads:
+            thread.join()
         try:
             owner.schedule(lambda: self._close(drain=drain)).result()
         except DurableProductError as error:
@@ -277,6 +332,13 @@ class DurableRpcServer:
                 return
             self._call(lambda: self._prompt(cid, message))
             return
+        if ctype == "bash":
+            self._bash(cid, command.get("command"))
+            return
+        if ctype == "abort_bash":
+            self._abort_bash()
+            self._respond(cid, "abort_bash", None)
+            return
         reader = self._READS.get(ctype)
         if reader is not None:
             data = self._call(lambda: reader(self))
@@ -293,6 +355,111 @@ class DurableRpcServer:
             raise DurableProductError("incompatible")
         self._respond_error(cid, ctype, UNSUPPORTED)
 
+    # -- bash -----------------------------------------------------------------
+
+    def _bash(self, cid: Any, cmd: object) -> None:
+        """Run one command on its own thread; record, then answer it."""
+        if not isinstance(cmd, str) or not cmd:
+            self._respond_error(cid, "bash", "bash requires a non-empty command")
+            return
+        identity = object()
+        run = _BashRun()
+        thread = threading.Thread(
+            target=self._run_bash,
+            args=(cid, cmd, identity, run),
+            name="pipy-durable-rpc-bash",
+            daemon=True,
+        )
+        with self._bash_lock:
+            self._bash_runs[identity] = run
+            self._bash_threads = [t for t in self._bash_threads if t.is_alive()]
+            self._bash_threads.append(thread)
+        thread.start()
+
+    def _run_bash(self, cid: Any, cmd: str, identity: object, run: _BashRun) -> None:
+        relay = _BashUpdateRelay()
+
+        def emit_updates() -> None:
+            while (delta := relay.take()) is not None:
+                update: dict[str, Any] = {
+                    "type": "bash_execution_update",
+                    "delta": delta,
+                }
+                if cid is not None:
+                    update = {"id": cid, **update}
+                self._writer.write_line(update)
+
+        emitter = threading.Thread(
+            target=emit_updates, name="pipy-durable-rpc-bash-output", daemon=True
+        )
+        emitter.start()
+        result = None
+        error: Exception | None = None
+        try:
+            result = run_command(
+                cmd,
+                CommandPolicy(workspace_root=self._workspace),
+                cancel_event=run.cancel_event,
+                output_callback=relay.admit,
+            )
+        except Exception as exc:  # noqa: BLE001 - becomes one RPC error response
+            error = exc
+        finally:
+            relay.close()
+            emitter.join()
+        # The ordinary terminal fixation: an abort mark seen here wins.
+        with self._bash_lock:
+            aborted = run.abort_requested
+            self._bash_runs.pop(identity, None)
+        if aborted:
+            data: dict[str, Any] = {
+                "output": "" if result is None else result.stdout + result.stderr,
+                "exitCode": None,
+                "cancelled": True,
+                "truncated": False if result is None else result.truncated,
+            }
+        elif error is not None or result is None:
+            self._respond_error(cid, "bash", f"{type(error).__name__}: {error}")
+            return
+        else:
+            data = {
+                "output": result.stdout + result.stderr,
+                "exitCode": result.exit_code,
+                "cancelled": result.status is CommandStatus.CANCELLED,
+                "truncated": result.truncated,
+            }
+        record = {"command": cmd, **data}
+        try:
+            self._call(lambda: self._record_bash(record))
+        except DurableProductError as refused:
+            self._respond_error(cid, "bash", refused.code)
+            return
+        except Exception:  # noqa: BLE001 - private backend payloads stay private
+            self._respond_error(cid, "bash", "unavailable")
+            return
+        self._respond(cid, "bash", data)
+
+    async def _record_bash(self, record: dict[str, Any]) -> None:
+        product = self._product
+        if product is None:
+            raise DurableProductError("closed")
+
+        def append(tx: DurableHostTransaction) -> Awaitable[int]:
+            return tx.append_entry(BASH_EXECUTION_KIND, record)
+
+        # Annotated: the callback's value type is not inferred through the
+        # ``T | Awaitable[T]`` union.
+        recorded: int = await product.commit(append)
+        assert type(recorded) is int
+
+    def _abort_bash(self) -> None:
+        with self._bash_lock:
+            runs = list(self._bash_runs.values())
+            for run in runs:
+                run.abort_requested = True
+        for run in runs:
+            run.cancel_event.set()
+
     # -- responses ------------------------------------------------------------
 
     def _respond(self, cid: Any, command: str, data: Any) -> None:
@@ -300,7 +467,8 @@ class DurableRpcServer:
         if cid is not None:
             record = {"id": cid, **record}
         record["success"] = True
-        record["data"] = data
+        if data is not None:
+            record["data"] = data
         self._writer.write_line(record)
 
     def _respond_error(self, cid: Any, command: str, message: str) -> None:
@@ -481,20 +649,12 @@ class DurableRpcServer:
             "sessionId": str(snapshot.conversation_id),
             "sessionName": None,
             "autoCompactionEnabled": False,
-            "messageCount": len(snapshot.messages),
+            "messageCount": len(_listed(snapshot)),
             "pendingMessageCount": 0,
         }
 
     async def _get_messages(self) -> dict[str, Any]:
-        snapshot = await self._view()
-        messages = []
-        for message in snapshot.messages:
-            value = message.decode()
-            assert isinstance(
-                value, (AgentUserMessage, AgentAssistantMessage, AgentToolResultMessage)
-            )
-            messages.append(serialize_message(value))
-        return {"messages": messages}
+        return {"messages": _listed(await self._view())}
 
     async def _get_last_assistant_text(self) -> dict[str, Any]:
         snapshot = await self._view()
@@ -533,7 +693,7 @@ class DurableRpcServer:
             "assistantMessages": assistant,
             "toolCalls": tool_calls,
             "toolResults": tool_results,
-            "totalMessages": len(snapshot.messages),
+            "totalMessages": len(_listed(snapshot)),
             "tokens": {**tokens, "total": sum(tokens.values())},
             "cost": cost,
         }
@@ -566,6 +726,25 @@ class DurableRpcServer:
             await product.close()
         if active is not None:
             await asyncio.gather(active, return_exceptions=True)
+
+
+def _listed(snapshot: CompletedSnapshot) -> list[dict[str, Any]]:
+    """The completed messages with the ``bash`` records at their place."""
+    shown: list[dict[str, Any]] = []
+    displays = list(snapshot.displays)
+    for index, message in enumerate((*snapshot.messages, None)):
+        while displays and displays[0].after == index:
+            record = bash_message(displays.pop(0))
+            if record is not None:
+                shown.append(record)
+        if message is None:
+            break
+        value = message.decode()
+        assert isinstance(
+            value, (AgentUserMessage, AgentAssistantMessage, AgentToolResultMessage)
+        )
+        shown.append(serialize_message(value))
+    return shown
 
 
 def run_durable_rpc(
@@ -602,6 +781,7 @@ def run_durable_rpc(
     server = DurableRpcServer(
         open_product,
         store=command.store,
+        workspace=workspace,
         model=(command.provider, command.model),
         thinking=command.thinking,
         stdin=sys.stdin if stdin is None else stdin,

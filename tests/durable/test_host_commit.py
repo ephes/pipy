@@ -407,32 +407,19 @@ def test_host_transaction_is_bound_to_its_own_commit(tmp_path, stores):  # noqa:
                 with pytest.raises(DurableProductError, match="invalid_request"):
                     await call()
 
-            # No entry before the conversation's first admission: the
-            # binding has no run to place it after. The refusal may be caught
-            # and stores nothing; a document may be written (its first
-            # acquisition creates it).
+            # As in Pi, a display-only entry may precede the conversation's
+            # first admission (DE43f); it commits with the host's document
+            # writes and the store still opens.
             before = commits(stores, path)
-
-            async def early(tx):
-                try:
-                    await tx.append_entry("app.early")
-                except DurableProductError as error:
-                    return error.code
-
-            assert await product.commit(early) == "no_input"
-            assert commits(stores, path) == before
-            await product.commit(lambda tx: tx.document("early"))
-            assert commits(stores, path) == before + 1
-            assert host_doc(product, "early") == {}
 
             async def noted(tx):
                 (await tx.document("early"))["seen"] = True
                 return await tx.append_entry("app.early")
 
-            with pytest.raises(DurableProductError, match="no_input"):
-                await product.commit(noted)
-            assert host_doc(product, "early") == {}
+            early = await product.commit(noted)
+            assert host_doc(product, "early") == {"seen": True}
             assert commits(stores, path) == before + 1
+            assert kinds((await contents(product))[0]) == ["app.early"]
 
             # A host transaction used inside another product's commit is
             # still its own product's: nothing reaches the other store.
@@ -449,7 +436,12 @@ def test_host_transaction_is_bound_to_its_own_commit(tmp_path, stores):  # noqa:
 
             with pytest.raises(DurableProductError, match="reentrant"):
                 await product.commit(back)
-            assert kinds((await contents(product))[0]) == ["pi.user", "app.outer"]
+            assert kinds((await contents(product))[0]) == [
+                "app.early",
+                "pi.user",
+                "app.outer",
+            ]
+            assert early in (await contents(product))[0]
             assert outer in (await contents(product))[0]
             assert await contents(other) == ({}, [])
 

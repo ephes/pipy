@@ -157,8 +157,13 @@ def _structure(storage: Storage, value: Tree) -> None:
         raise DurableProductError("incompatible")
     if initial is None:
         # Only continue runs precede the first input; they place no entry.
+        # A host's display-only entries may (Pi ``Tx.appendEntry`` has no
+        # admission check); they carry nothing a run reads.
         if "latest_generation" not in value and (
-            entries(storage, value["conversation"])
+            not all(
+                display_only(record)
+                for record in entries(storage, value["conversation"]).values()
+            )
             or tasks(storage, value["conversation"])
         ):
             raise DurableProductError("incompatible")
@@ -169,6 +174,21 @@ def _structure(storage: Storage, value: Tree) -> None:
         if "initial_request_id" in value:
             raise DurableProductError("incompatible")
         _latest_run(storage, value, initial)
+
+
+def display_only(record: object) -> bool:
+    """A host's display-only entry: its own kind and data, nothing else.
+
+    No model message, context edit, head or task owner, so no run's
+    context or attribution depends on it.
+    """
+    tree = cast(Tree, cast(Any, record).to_tree())
+    kind = tree.get("kind")
+    return (
+        type(kind) is str
+        and not kind.startswith(("pi.", "pipy."))
+        and set(tree) <= {"id", "conversationId", "kind", "data"}
+    )
 
 
 def _latest_run(storage: Storage, value: Tree, initial: int | None) -> None:

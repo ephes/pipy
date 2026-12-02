@@ -21,6 +21,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   migrate unchanged, and an older pipy refuses a store after that
   migration.
 
+- `pipy durable rpc` answers `bash` and `abort_bash` (DE43f) as
+  `pipy repl --mode rpc` does and records each execution as a display-only
+  `bashExecution` entry through the host commit before answering, so a
+  reopened mode shows it: `get_messages` lists it at its place, the durable
+  TUI draws it as a restored `!` command, and the SDKs and the viewer return
+  it under `completed().displays`. The model does not see it. A host's
+  display-only entry may now precede the conversation's first input, as Pi
+  1.5 allows; before, it refused `no_input`.
 - Durable host commit (DE43e, opt-in): `commit(callback)` on the async
   durable product session and on `DurableSyncSession` runs the callback in
   one commit, like Pi's `harness.commit`. Its `DurableHostTransaction`

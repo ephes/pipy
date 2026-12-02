@@ -51,7 +51,7 @@ Paths are relative to `src/pipy_harness/`.
 | DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Routing done; capabilities wait |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | SDK viewer implemented; RPC/TUI modes open |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
-| DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Open |
+| DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | RPC `bash` record and committed tool output implemented; progress, nested and subagent output wait |
 | DE43g | Cross-mode process acceptance (below) and SDK/RPC docs closeout. | DE43a–c, DE42 step 5 | Open |
 
 ### DE43a — synchronous SDK (implemented)
@@ -223,12 +223,12 @@ and [sdk.md](../sdk.md). Decided in the slice:
   (version 1, `latest`/`initial`, a JSON object, created by its first
   acquisition); `host_tx.append_entry(kind, data)` takes the host's own
   kind (not `pi.`/`pipy.`) and stores no model message.
-- A display-only entry refuses `no_input` before the conversation's first
-  admission (one earlier in the same commit counts): the product binding
-  (`product_binding._structure`) accepts no entry before the first run, and
-  such an entry would leave the store `incompatible` at the next open.
-  Allowing it there, for example for an RPC `bash` record before the first
-  prompt (DE43f), means relaxing that check in the slice that needs it.
+- A display-only entry refused `no_input` before the conversation's first
+  admission. DE43f lifted that (coordinator decision 2026-12-02: follow Pi
+  1.5, whose `Tx.appendEntry` has no admission check and whose
+  `Conversation.submit` appends a `kind`/`data`-only write at once):
+  `product_binding._structure` now accepts display-only entries (no model
+  message, head, edit or task owner) before the first run.
 - Errors: the callback's own exception passes unchanged; a refused commit
   is a `DurableProductError` (`invalid_request` for an admission after a
   table write, a second admission, a stale `host_tx` or a callback that
@@ -283,6 +283,46 @@ surface on SQLite, a SIGKILL before and after the outer commit with a
 repeated key, and the same on the sync facade.
 
 ### DE43f — tool output across modes
+
+Delivered (acceptance in `tests/durable/test_tool_output_modes.py`, Memory
+and SQLite where the store is not a product path):
+
+- **Pi check (owner point from DE43e).** Pi 1.5 accepts a display entry
+  before the first admission: `Tx.appendEntry` checks nothing about
+  admissions, and `Conversation.submit` appends a `kind`/`data`-only write
+  "at once, even mid-run". The binding now accepts such entries on every
+  open (`product_binding.display_only`), and `host_tx.append_entry` no
+  longer refuses `no_input`. The entries never reach a model request.
+- **Completed view.** `CompletedSnapshot.displays` lists display-only
+  entries with their committed place (`after` = messages before it);
+  `CommittedEventProjection(on_display=...)` hands each to a drawer once,
+  in commit order among the facts. RPC writes no event for them (the
+  ordinary RPC has none).
+- **RPC `bash` / `abort_bash`.** Same sandbox, deltas and response as
+  `--mode rpc`; before answering, the execution is one `bashExecution`
+  display entry through the host commit (also while a run executes).
+  `get_messages` lists it as Pi's `bashExecution` message at its place;
+  `messageCount` and `totalMessages` count it. The durable TUI draws it as a
+  restored `!` command; both SDKs and the viewer return it in `displays`.
+  SIGKILL while the command runs: no record, nothing runs again; SIGKILL
+  after the record's commit: exactly one record (sync SDK reopen).
+- **Run tool output.** A `bash` call printing 3000 lines is the same
+  committed result in the async and sync SDK, the viewer, RPC
+  (`tool_execution_end` replay and `get_messages`) and the TUI (the
+  ordinary collapsed box with the `Full output:` spill file). Against the
+  ordinary loop: the same details (truncation, `fullOutputPath`) and spill
+  file; the model text is the ordinary text bounded once more by the
+  durable projection's window (Pi durable `boundContent`), with its
+  `[tool output truncated]` notice.
+
+Waiting: the model-visible bash record (Pi sends a bash execution to the
+model as text; a durable model-visible write needs busy product admission,
+DE19 inbox), `!` lines in the durable TUI, Pi durable's own bash result
+shape (spill as a `full_output` diagnostic, DE24), tool progress and
+partial rows (`tool_execution_update`, DE25b–d/DE26), nested tool output
+(DE24) and subagent calls (DE31).
+
+Work order as written:
 
 RPC `bash` in durable mode writes its execution record through the host
 commit (DE43e) so a reopened mode shows it. Nested output and structured

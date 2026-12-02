@@ -379,10 +379,9 @@ class DurableHostTransaction:
         """Append a display-only entry; returns its entry ID.
 
         ``kind`` is the host's own (not ``pi.`` or ``pipy.``); ``data`` is
-        JSON. The entry carries no model message: the model's context and
-        the completed view do not include it. Before the conversation's
-        first admission (one earlier in this commit counts) it refuses
-        ``no_input``.
+        JSON. The entry carries no model message: the model's context does
+        not include it; the completed view returns it under ``displays``.
+        As in Pi, it may precede the conversation's first admission.
         """
         cid = self._product._conversation_id
         if (
@@ -402,14 +401,6 @@ class DurableHostTransaction:
             raise DurableProductError("invalid_request") from None
 
         async def append() -> int:
-            # The product binding admits no entry before the conversation's
-            # first admission (also one earlier in this commit).
-            value = await self._tx.doc(HEADER)
-            if (
-                value["initial_generation"] is None
-                and value.get("latest_generation") is None
-            ):
-                raise DurableProductError("no_input")
             record: EntryRecord = await self._tx.append_entry(cid, draft)
             return record.id
 

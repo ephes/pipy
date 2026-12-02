@@ -89,6 +89,8 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         "usage",
         # DE19c run attribution; CLI output does not print it.
         "runs",
+        # DE43f display-only host entries; CLI output does not print them.
+        "displays",
     }
     assert {f.name for f in fields(DurableRunResult)} == {
         "task_id",
