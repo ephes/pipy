@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "10e11cf8eb121b872427d1c85595b8f21dbe2d882118c2c5cab692e7d8533080"
+    "inspection": "99cb01ba47b8e5aa4b216cf1ebec0451d2e8db5d2aa0bbaba711b2eb96452190"
   },
   "closure": {
     "CHANGELOG.md": "33d5da6230e68d0002459dac8d837458fa8551bae1c2900f8aeba6b18185e988",
@@ -612,7 +612,7 @@
     "tests/test_native_openai_codex_provider.py": "5ad4bef978598c01a5419abc0d976c55e32130364a50c2447586927268b1ae4c",
     "tests/test_native_openai_responses_fixtures.py": "660882ae99ead4734390bb30be76314f65211b48b6b7d6ec686f8943f547b6d7",
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
-    "tests/test_native_session_extension_generation.py": "3ffa2925d6b9ebdb295635cf0f2759b787e8b689acd40820eb1670195f691e78",
+    "tests/test_native_session_extension_generation.py": "181317561be8a618c3e7a37787efd596a87d76a97aa50a19c8d074094fc04ea1",
     "tests/test_sdk.py": "8dd38437a54ac23690d909562bf2b79aeb9097c8e460f79b78f3c336792d580b",
     "zensical.toml": "639e5af42d54de70b516324879329388a11e65c39a99f5fe12d8dde006a6d89f",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
