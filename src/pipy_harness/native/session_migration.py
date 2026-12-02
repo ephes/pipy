@@ -25,7 +25,9 @@ from pipy_harness.native.durable.legacy_import import (
     LegacyImportError,
     check_exact_import,
     check_no_execution,
+    import_record,
     read_import,
+    store_seq,
     write_import,
 )
 from pipy_harness.native.durable.ownership import (
@@ -33,6 +35,7 @@ from pipy_harness.native.durable.ownership import (
     LOCK_SUFFIX,
     SIDECARS,
     StorageExistsError,
+    StorageOwnershipError,
     StoragePathError,
     admit_request,
 )
@@ -44,13 +47,23 @@ from pipy_harness.native.durable.product_values import (
     DurableProviderProfile,
 )
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from pipy_harness.native.durable.storage import Storage
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.session_routes import (
+    Route,
+    RouteRecoveryRequired,
+    publish_route,
+    read_route,
+    routes_selecting,
+    same_file,
+)
 from pipy_harness.native.session_tree import (
     CompactionEntry,
     NativeSessionTree,
     _decode_file_entries_strict,
 )
 from pipy_harness.native.session_writer_fence import (
+    claim_directory,
     claim_identity,
     rename_no_replace,
     stored_identity,
@@ -194,15 +207,18 @@ def _publish(private: Path, destination: Path) -> None:
     for suffix in SIDECARS:
         if os.path.lexists(f"{private}{suffix}"):
             raise LegacyMigrationError("staged store did not close cleanly")
-    _require_free(destination)
-    try:
-        rename_no_replace(private, destination)
-    except FileExistsError as exc:
-        raise LegacyMigrationError("destination already exists") from exc
-    except OSError as exc:
-        # Durable stores live on local filesystems with a no-replace rename;
-        # a hard-link fallback could strand a store with two names.
-        raise LegacyMigrationError("destination cannot be published") from exc
+    # The exclusive directory claim native replacement (export) holds from
+    # its check to its rename: neither can take the other's free name.
+    with claim_directory(destination.parent, exclusive=True):
+        _require_free(destination)
+        try:
+            rename_no_replace(private, destination)
+        except FileExistsError as exc:
+            raise LegacyMigrationError("destination already exists") from exc
+        except OSError as exc:
+            # Durable stores live on local filesystems with a no-replace
+            # rename; a hard-link fallback could strand a store with two names.
+            raise LegacyMigrationError("destination cannot be published") from exc
     _sync_directory(destination.parent)
 
 
@@ -232,12 +248,18 @@ def stage_legacy_session(
         raise LegacyMigrationError("workspace must be a path")
     identity = source_identity(source)
     with claim_identity(identity, exclusive=True):
+        current = _current_route(identity)
+        if current is not None and current.store == "sqlite":
+            raise LegacyMigrationError("session is already migrated")
+        _require_routed_tree(current, source)
         snapshot = read_locked_source(source)
         if snapshot.identity != identity:
             raise LegacyMigrationError("native session identity changed")
         if workspace.resolve() != Path(snapshot.cwd):
             raise LegacyMigrationError("workspace does not match the native session")
         _require_free(destination)
+        if _routes_selecting(destination):
+            raise LegacyMigrationError("destination is selected by a session route")
         record = {
             "version": IMPORT_VERSION,
             "identity": identity,
@@ -283,37 +305,38 @@ class ValidatedStage:
     entries: int
 
 
-def _stage_contents(path: Path, workspace: Path) -> tuple[dict[str, Any], bytes]:
+def _open_stage(path: Path) -> Storage:
+    """Own the stage; an open product session or another owner refuses."""
+    try:
+        return open_sqlite_storage(
+            str(path), mode="open", schema_policy="validate_current"
+        )
+    except StorageOwnershipError as exc:
+        raise LegacyMigrationError("destination is in use") from exc
+    except Exception as exc:  # noqa: BLE001 - no store paths or payloads in errors
+        raise LegacyMigrationError("destination is not a valid staged store") from exc
+
+
+def _stage_contents(
+    storage: Storage, path: Path, workspace: Path
+) -> tuple[dict[str, Any], bytes]:
     """Read a stage's import record and bytes; check binding and fingerprint.
 
     The product header must bind exactly ``path`` and ``workspace``, mark the
     imported session and carry no input or run, so no execution state exists.
     """
     try:
-        storage = open_sqlite_storage(
-            str(path), mode="open", schema_policy="validate_current"
-        )
-    except Exception as exc:  # noqa: BLE001 - no store paths or payloads in errors
+        bound = header(storage, path, workspace)
+        record, lines = read_import(storage)
+        check_exact_import(storage, lines)
+    except Exception as exc:  # noqa: BLE001 - damage of any kind refuses
         raise LegacyMigrationError("destination is not a valid staged store") from exc
     try:
-        try:
-            bound = header(storage, path, workspace)
-            record, lines = read_import(storage)
-            check_exact_import(storage, lines)
-        except Exception as exc:  # noqa: BLE001 - damage of any kind refuses
-            raise LegacyMigrationError(
-                "destination is not a valid staged store"
-            ) from exc
-        try:
-            check_no_execution(storage, bound["conversation"])
-        except LegacyImportError as exc:
-            raise LegacyMigrationError("staged store has execution state") from exc
-        except Exception as exc:  # noqa: BLE001 - no store paths in errors
-            raise LegacyMigrationError(
-                "destination is not a valid staged store"
-            ) from exc
-    finally:
-        storage.close()
+        check_no_execution(storage, bound["conversation"])
+    except LegacyImportError as exc:
+        raise LegacyMigrationError("staged store has execution state") from exc
+    except Exception as exc:  # noqa: BLE001 - no store paths in errors
+        raise LegacyMigrationError("destination is not a valid staged store") from exc
     if (
         bound.get("legacy_import") != record["identity"]
         or bound["initial_generation"] is not None
@@ -396,6 +419,49 @@ def _compare(source: bytes, staged: bytes) -> int:
     return len(before.entries)
 
 
+def _fenced_snapshot(source: Path, identity: str, workspace: Path) -> SourceSnapshot:
+    """Strict-read the source; the caller holds the exclusive fence."""
+    snapshot = read_locked_source(source)
+    if snapshot.identity != identity:
+        raise LegacyMigrationError("native session identity changed")
+    if workspace.resolve() != Path(snapshot.cwd):
+        raise LegacyMigrationError("workspace does not match the native session")
+    return snapshot
+
+
+def _validate_open(
+    storage: Storage, snapshot: SourceSnapshot, destination: Path, workspace: Path
+) -> int:
+    record, data = _stage_contents(storage, destination, workspace)
+    if record["identity"] != snapshot.identity or not same_file(
+        snapshot.path, str(record.get("source"))
+    ):
+        raise LegacyMigrationError("destination stages another source")
+    if data != snapshot.raw or record["sha256"] != snapshot.sha256:
+        raise LegacyMigrationError("source changed since it was staged")
+    return _replay(snapshot.raw, data)
+
+
+def _staged_source(storage: Storage) -> str:
+    try:
+        record = import_record(storage)
+    except Exception as exc:  # noqa: BLE001 - no store paths in errors
+        raise LegacyMigrationError("destination is not a valid staged store") from exc
+    if record is None or type(record.get("source")) is not str:
+        raise LegacyMigrationError("destination is not a valid staged store")
+    return str(record["source"])
+
+
+def _paths_of(
+    source: Path, destination: Path, workspace: Path
+) -> tuple[Path, Path, str]:
+    source = _source_path(source)
+    destination = _destination(destination)
+    if not isinstance(workspace, Path):
+        raise LegacyMigrationError("workspace must be a path")
+    return source, destination, source_identity(source)
+
+
 def validate_staged_session(
     source: Path, destination: Path, *, workspace: Path
 ) -> ValidatedStage:
@@ -404,10 +470,84 @@ def validate_staged_session(
     Synchronous; call it off the event loop. The source must be strictly
     valid and byte for byte what was staged (path, size and SHA-256 included),
     and the stage's binding and rows must be intact. Every branch and both
-    native context projections are then compared at every branch end and
-    around every compaction. No record is written on either side, but the
-    stage is opened as its owner: its lock files may be created and its WAL
-    is checkpointed on close. An open writer raises ``LegacyWriterBusy``.
+    native context projections are then compared. No record is written on
+    either side; an open writer raises ``LegacyWriterBusy``.
+    """
+    source, destination, identity = _paths_of(source, destination, workspace)
+    with claim_identity(identity, exclusive=True):
+        snapshot = _fenced_snapshot(source, identity, workspace)
+        storage = _open_stage(destination)
+        try:
+            entries = _validate_open(
+                storage, snapshot, destination, workspace.resolve()
+            )
+        finally:
+            storage.close()
+    return ValidatedStage(destination, identity, source, snapshot.sha256, entries)
+
+
+def _route_error(exc: RouteRecoveryRequired) -> LegacyMigrationError:
+    return LegacyMigrationError(f"session route needs recovery: {exc}")
+
+
+def _current_route(identity: str) -> Route | None:
+    try:
+        return read_route(identity, settle=True)
+    except RouteRecoveryRequired as exc:
+        raise _route_error(exc) from exc
+
+
+def _routes_selecting(path: Path) -> list[Route]:
+    try:
+        return routes_selecting(path)
+    except RouteRecoveryRequired as exc:
+        raise _route_error(exc) from exc
+
+
+def _require_routed_tree(route: Route | None, source: Path) -> None:
+    """A record selecting a native tree admits only that tree as the source."""
+    if (
+        route is not None
+        and route.store == "jsonl"
+        and not same_file(source, route.path)
+    ):
+        raise LegacyMigrationError("session route selects another tree")
+
+
+def _check_selected(route: Route, destination: Path, workspace: Path) -> None:
+    try:
+        storage = _open_stage(destination)
+    except LegacyMigrationError as exc:
+        if "in use" in str(exc):
+            raise
+        raise LegacyMigrationError(
+            "session route needs recovery: the selected store is unusable"
+        ) from exc
+    try:
+        record, _data = _stage_contents(storage, destination, workspace)
+    except LegacyMigrationError as exc:
+        raise LegacyMigrationError(
+            "session route needs recovery: the selected store does not match"
+        ) from exc
+    finally:
+        storage.close()
+    if record.get("source") != route.source or record.get("sha256") != route.sha256:
+        raise LegacyMigrationError(
+            "session route needs recovery: the selected store does not match"
+        )
+
+
+def activate_staged_session(
+    source: Path, destination: Path, *, workspace: Path
+) -> Route:
+    """Make a validated stage the only writable store of its session.
+
+    Synchronous; call it off the event loop. Under the exclusive identity
+    fence and while it owns the stage (an open writer or an open product
+    session refuses), the stage is validated again and one routing record
+    selecting it is published atomically. Publishing that record is the cut:
+    native writers of the identity are refused from then on. Repeating the
+    activation of the same stage returns the published route.
     """
     source = _source_path(source)
     destination = _destination(destination)
@@ -415,15 +555,45 @@ def validate_staged_session(
         raise LegacyMigrationError("workspace must be a path")
     identity = source_identity(source)
     with claim_identity(identity, exclusive=True):
-        snapshot = read_locked_source(source)
-        if snapshot.identity != identity:
-            raise LegacyMigrationError("native session identity changed")
-        if workspace.resolve() != Path(snapshot.cwd):
-            raise LegacyMigrationError("workspace does not match the native session")
-        record, data = _stage_contents(destination, workspace.resolve())
-        if record["identity"] != identity or record.get("source") != str(source):
-            raise LegacyMigrationError("destination stages another source")
-        if data != snapshot.raw or record["sha256"] != snapshot.sha256:
-            raise LegacyMigrationError("source changed since it was staged")
-        entries = _replay(snapshot.raw, data)
-    return ValidatedStage(destination, identity, source, snapshot.sha256, entries)
+        current = _current_route(identity)
+        if current is not None and current.store == "sqlite":
+            if current.path != str(destination) or not same_file(
+                source, current.source
+            ):
+                raise LegacyMigrationError(
+                    "session is already migrated to another store"
+                )
+            # A repeated activation acknowledges only a durable record that
+            # still selects this intact stage.
+            _check_selected(current, destination, workspace.resolve())
+            return current
+        _require_routed_tree(current, source)
+        snapshot = _fenced_snapshot(source, identity, workspace)
+        storage = _open_stage(destination)
+        try:
+            _validate_open(storage, snapshot, destination, workspace.resolve())
+            # The stage's name must survive a power loss before a durable
+            # record selects it (staging may have died before its sync).
+            _sync_directory(destination.parent)
+            route = Route(
+                identity,
+                1 if current is None else current.generation + 1,
+                "sqlite",
+                str(destination),
+                # The spelling the stage recorded, so product open and a
+                # repeated activation match it whatever alias was passed.
+                _staged_source(storage),
+                snapshot.sha256,
+                _store_seq(storage),
+            )
+            publish_route(route)
+        finally:
+            storage.close()
+        return route
+
+
+def _store_seq(storage: Storage) -> int:
+    try:
+        return store_seq(storage)
+    except Exception as exc:  # noqa: BLE001 - no store paths in errors
+        raise LegacyMigrationError("destination is not a valid staged store") from exc

@@ -114,8 +114,9 @@ The DE41 rehearsal now preserves every native v1 branch through a private
 staged round trip. Legacy writers participate in a cross-process fence, and
 new session files are published without replacing any name.
 DE41 staging copies a tree into an unselected durable store, and
-validation compares every branch with the fenced source. Activation and
-reverse migration remain open.
+validation compares every branch with the fenced source. Opt-in
+activation publishes one routing record that refuses native writers;
+reverse migration remains open.
 [Native session migration](durable-legacy-migration.md)
 
 After DE18/DE19, the scheduler needs result transformation (DE22), tool

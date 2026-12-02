@@ -115,7 +115,86 @@ It returns a `ValidatedStage` with the fingerprint and the number of
 entries. Any mismatch raises `LegacyMigrationError`. This is also how to
 check a stage that a lost acknowledgement left behind.
 
+## Activation
+
+`activate_staged_session(source, destination, workspace=...)` makes a
+validated stage the only writable store of its session. It is synchronous.
+
+One routing record per session ID names the selected writer: its store kind
+(`jsonl` or `sqlite`), path, generation, source path and source SHA-256,
+and for a durable store its commit sequence when it was selected. It
+lives in a `routes/` directory inside the writer lock directory (see
+`PIPY_NATIVE_WRITER_LOCK_DIR`), so every pipy process of the user finds it.
+Without a record the native tree is the writer. A record is written to an
+owner-only private file and synced; the `routes/` directory, the lock
+directory and its parent are synced (the writer fence syncs every further
+directory it creates, and refuses when it cannot), the file is renamed over the old record and the
+directory is synced again, so a crash or power loss leaves the complete old
+or new record. It is never deleted. Every reader that acts on a record
+(writer admission, product open, a repeated activation) first syncs that
+directory chain, so nothing acts on a rename a power loss could undo. A
+record that is not a regular file, such as a FIFO, refuses without
+blocking. A `routes/` directory left without owner access (a publisher
+killed between creating it and fixing its mode under a restrictive umask)
+is repaired by the next reader or publisher.
+
+Activation takes the exclusive writer fence, refuses a record that already
+selects another durable store, owns the stage as a durable store (an open product session or
+another owner refuses with "in use"), validates it again exactly as
+validation does, syncs the stage's directory (staging may have died before
+its own sync) and then publishes generation 1 (or the next generation)
+selecting the stage. Publishing the record is the cut. Repeating the same
+activation returns the record unchanged, but only after checking that the
+selected store still holds this copy (same source path and SHA-256); a
+missing or replaced store reports that the route needs recovery, and an
+open one that it is in use. The record names the source path the stage
+recorded, whatever alias (another spelling or a hard link) the caller
+passed. Staging the session again refuses once it is
+migrated. While a record selects a native tree, staging and activation
+accept only that tree as the source.
+
+From then on:
+
+- every native writer of that session ID refuses with `SessionMigrated`:
+  opening the tree, creating a tree with that ID, picker rename and delete,
+  import and export replacement. They all take the shared identity lease,
+  which now checks the record. A record that selects a native tree admits
+  only a writer opening exactly that file. The frozen JSONL file stays in
+  place;
+- `open_durable_product_session` opens the selected store, but refuses
+  every input, run, retry and adjudication with
+  `DurableProductError("imported_history")`: the imported history is not
+  yet a model context (DE42). Another store with the same session ID
+  refuses with `staged_import`; a store at the selected path whose import
+  names another source or SHA-256 refuses with `recovery_required`. A
+  selected path stays reserved: opening it while the store is missing, or
+  creating a product store there or at a case-only variant of its name,
+  refuses with `recovery_required`. Staging publishes its store under the
+  same directory claim that native export replacement holds, so neither can
+  take a name the other has just checked;
+- a damaged or foreign record refuses native writers with
+  `RouteRecoveryRequired`, product open with `recovery_required` and
+  activation with a recovery error.
+
+Before the cut, a writer that has the tree open, a second migrator and a
+stale picker are refused by the fence; after it they are refused by the
+record. A process killed before the rename leaves the native tree as the
+writer and, at worst, a leftover `.route-*.tmp` file; killed after it, the
+stage is selected. Either way a repeated activation ends with the same
+generation-1 record. These cuts run as SIGKILL tests in
+`tests/durable/test_legacy_activation.py`.
+
+Only pipy versions with this route check honour the record. Older
+binaries, including those that take the writer fence but predate route
+checks, must stay stopped for the migrated session: they would still append
+to the frozen JSONL.
+
+Nothing reaches activation by default: no command, TUI path or SDK export
+calls it, and older pipy versions refuse the store's header.
+
 ## Not yet available
 
-Activation through a routing record under the cross-process fences and
-reverse migration are the next DE41 changes.
+Reverse migration is the next DE41 change; the record already saves the
+selected store's commit sequence for it. A first commit after activation
+cannot happen yet, because the store admits no input until DE42 seeds the
+model context from the imported history.

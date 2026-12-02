@@ -1698,7 +1698,7 @@ class NativeSessionTree:
                 session_id = stored_identity(reader)
                 if session_id is None:
                     raise ValueError("not a valid native session file")
-                lifetime.enter_context(claim_identity(session_id))
+                lifetime.enter_context(claim_identity(session_id, tree=path.resolve()))
                 reader.seek(0)
                 decode = _decode_file_entries_strict if strict else _decode_file_entries
                 header, entries = decode(reader.read())

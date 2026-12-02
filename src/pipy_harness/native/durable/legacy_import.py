@@ -215,3 +215,16 @@ def check_no_execution(storage: Storage, conversation_id: int) -> None:
         found = [row[0] for row in connection.execute("SELECT id FROM conversations")]
     if busy or owned or found != [conversation_id]:
         raise LegacyImportError("staged store has execution state")
+
+
+def store_seq(storage: Storage) -> int:
+    """Return the store's next commit sequence; any later commit raises it."""
+    from .sqlite import SqliteStorage
+
+    if type(storage) is not SqliteStorage:
+        raise LegacyImportError("staged history needs a SQLite store")
+    with storage._authority() as connection:
+        row = connection.execute("SELECT next_seq FROM durable_metadata").fetchone()
+    if row is None or type(row[0]) is not int:
+        raise LegacyImportError("staged store is damaged")
+    return int(row[0])

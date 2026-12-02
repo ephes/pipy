@@ -3,7 +3,8 @@
 A tree holds a shared logical-ID lease from admission until it can no longer
 append. The exclusive claim is the future migration interlock. Separate short
 directory claims serialize pathname replacement/deletion against publication
-of a new tree. No routing record is read or published by this slice.
+of a new tree. A shared claim also reads the session's routing record and is
+refused once the record selects a durable store (``session_routes``).
 A new tree's file is published here, with its header already written
 where hard links or a no-replace rename are available.
 """
@@ -80,17 +81,38 @@ def _unavailable(root: Path, reason: str) -> WriterFenceUnavailable:
     )
 
 
+def _make_durable_directory(path: Path, mode: int) -> bool:
+    """Create ``path`` (and missing parents), syncing each new entry's parent.
+
+    A routing record (DE41) below a directory created here must not lose
+    that directory on power loss, so a new entry whose parent cannot be
+    synced fails. Returns whether ``path`` itself was created.
+    """
+    if path.is_dir():
+        return False
+    if path.parent != path:
+        _make_durable_directory(path.parent, 0o777)
+    try:
+        path.mkdir(mode=mode)
+    except FileExistsError:
+        return False
+    if mode == 0o700:
+        # The umask applies to mkdir; a restrictive one must not leave a
+        # directory that this and later processes cannot open.
+        os.chmod(path, 0o700)
+    parent = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        from .durable.ownership import _sync_directory
+
+        _sync_directory(parent)
+    finally:
+        os.close(parent)
+    return True
+
+
 def _open_lock_root(root: Path) -> int:
     try:
-        root.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            root.mkdir(mode=0o700)
-        except FileExistsError:
-            pass
-        else:
-            # The umask applies to mkdir; a restrictive one must not leave a
-            # directory that this and later processes cannot open.
-            os.chmod(root, 0o700)
+        _make_durable_directory(root, 0o700)
         directory = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError as exc:
         raise _unavailable(root, exc.strerror or type(exc).__name__) from exc
@@ -109,7 +131,9 @@ def _open_lock_root(root: Path) -> int:
     return directory
 
 
-def claim_identity(session_id: str, *, exclusive: bool = False) -> BinaryIO:
+def claim_identity(
+    session_id: str, *, exclusive: bool = False, tree: Path | None = None
+) -> BinaryIO:
     # One host/user namespace, including processes with independent HOME,
     # session directories or temporary-directory overrides. Lock files have
     # no payload and must never be renamed or unlinked while in use.
@@ -121,10 +145,24 @@ def claim_identity(session_id: str, *, exclusive: bool = False) -> BinaryIO:
         for _attempt in range(_CLAIM_ATTEMPTS):
             handle = _lock_named_file(root, directory, name, operation)
             if handle is not None:
-                return handle
+                break
+        else:
+            raise _unavailable(root, "lock files keep disappearing")
     finally:
         os.close(directory)
-    raise _unavailable(root, "lock files keep disappearing")
+    if not exclusive:
+        # A migrator publishes the route under the exclusive claim, so a
+        # shared holder admitted here stays the writer until it releases
+        # the claim (DE41). ``tree`` is the resolved file a writer opens;
+        # once a route exists, only the selected tree is admitted.
+        from .session_routes import admit_legacy_writer
+
+        try:
+            admit_legacy_writer(session_id, tree)
+        except BaseException:
+            handle.close()
+            raise
+    return handle
 
 
 def _lock_named_file(
@@ -359,6 +397,11 @@ def guard_replacement(
         session_id = None
         if path.is_file():
             claims.enter_context(_no_open_writer(path))
+            with path.open("rb") as probe:
+                if probe.read(16) == b"SQLite format 3\x00":
+                    # A durable store, possibly the one a route selects
+                    # (DE41), is never a native session to replace.
+                    raise LegacyWriterBusy("a durable store cannot be replaced")
             with path.open(encoding="utf-8", errors="replace") as reader:
                 session_id = stored_identity(reader)
         if expected_id is not None and session_id != expected_id:

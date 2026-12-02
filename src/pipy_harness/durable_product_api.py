@@ -7,6 +7,7 @@ Submit admits one literal input. Only explicit resume enables execution.
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -294,6 +295,9 @@ class DurableProductSession:
         # Captured with them when a resume first opens the scheduler.
         self._after_failed_run: str = DEFAULT_AFTER_FAILED_RUN
         self._policy_in_use: str | None = None
+        # A migrated native session (DE41): its imported history is not yet
+        # a model context, so no input or run is admitted (DE42).
+        self._imported_history = False
 
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -309,6 +313,8 @@ class DurableProductSession:
     def _mutation_gate(self) -> None:
         if self._closing:
             raise DurableProductError("closed")
+        if self._imported_history:
+            raise DurableProductError("imported_history")
 
     @staticmethod
     def _product_error(error: BaseException) -> DurableProductError:
@@ -1557,6 +1563,8 @@ async def create_durable_product_session(
     path, workspace, tool, definition, template = _binding_inputs(
         path, workspace, profile, request_template, tools
     )
+    # A missing store a route still selects is recovered, not recreated.
+    _refuse_routed_path(path)
 
     def setup(session: Session) -> int:
         return session.commit(
@@ -1600,16 +1608,13 @@ async def open_durable_product_session(
         raise UnsupportedDurableCapability
     path, workspace = _paths(path, workspace)
     tool = _tool_definition(tools, workspace)
+    imported: list[bool] = []
 
     def setup(session: Session) -> int:
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
-            if (
-                "legacy_import" in value
-                or import_record(session._owner.storage) is not None
-            ):
-                # Staged native history is not a product session (DE41).
-                raise DurableProductError("staged_import")
+            if _imported(session._owner.storage, value, path):
+                imported.append(True)
             if selection is not None:
                 select_run(session._owner.storage, value, selection, legacy=True)
             if profile is not None and list(profile._selection) != value["selection"]:
@@ -1635,12 +1640,7 @@ async def open_durable_product_session(
             pass
         return opened
 
-    session, conversation_id = await _acquire(
-        lambda: open_sqlite_storage(
-            str(path), mode="open", schema_policy="validate_current"
-        ),
-        setup,
-    )
+    session, conversation_id = await _acquire_existing(path, setup)
     product = DurableProductSession(
         session,
         path,
@@ -1651,4 +1651,71 @@ async def open_durable_product_session(
         restart_limit,
         conversation_id=conversation_id,
     )
+    product._imported_history = bool(imported)
     return product
+
+
+async def _acquire_existing(
+    path: Path, setup: Callable[[Session], int]
+) -> tuple[Session, int]:
+    try:
+        return await _acquire(
+            lambda: open_sqlite_storage(
+                str(path), mode="open", schema_policy="validate_current"
+            ),
+            setup,
+        )
+    except DurableProductError:
+        if not os.path.lexists(path):
+            # A missing store a DE41 route selects needs recovery.
+            _refuse_routed_path(path)
+        raise
+
+
+def _imported(storage: Storage, value: Tree, path: Path) -> bool:
+    """Staged native history (DE41) opens only once its route selects it."""
+    legacy = value.get("legacy_import")
+    record = import_record(storage)
+    if legacy is None and record is None:
+        _refuse_routed_path(path)
+        return False
+    if (
+        legacy is None
+        or record is None
+        or record.get("identity") != legacy
+        or not _route_selects(legacy, path, record)
+    ):
+        raise DurableProductError("staged_import")
+    return True
+
+
+def _refuse_routed_path(path: Path) -> None:
+    """A path a DE41 route selects holds that session's store or nothing."""
+    from .native.session_routes import RouteRecoveryRequired, routes_selecting
+    from .native.session_writer_fence import WriterFenceUnavailable
+
+    try:
+        selected = routes_selecting(path)
+    except RouteRecoveryRequired:
+        raise DurableProductError("recovery_required") from None
+    except WriterFenceUnavailable:
+        # Without a writer lock directory no session can have been migrated.
+        return
+    if selected:
+        raise DurableProductError("recovery_required")
+
+
+def _route_selects(identity: str, path: Path, record: Tree) -> bool:
+    from .native.session_routes import RouteRecoveryRequired, read_route
+
+    try:
+        route = read_route(identity, settle=True)
+    except RouteRecoveryRequired:
+        raise DurableProductError("recovery_required") from None
+    if route is None or route.store != "sqlite" or route.path != str(path):
+        return False
+    # The route names the copy it selected; another stage at that path with
+    # the same session ID is not it.
+    if (record.get("source"), record.get("sha256")) != (route.source, route.sha256):
+        raise DurableProductError("recovery_required")
+    return True

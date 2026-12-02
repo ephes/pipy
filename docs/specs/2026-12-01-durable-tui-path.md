@@ -171,8 +171,12 @@ destination is never opened, removed or replaced. Validation rereads the
 fenced source and compares it byte for byte and entry by entry, then
 every branch with both context projections.
 [Native session migration](../durable-legacy-migration.md)
-Route selection, activation crash cuts, the old-binary
-exclusion procedure and reverse migration remain open under DE41. The
+Activation publishes one routing record per session ID under the
+exclusive fence while it owns the stage; every shared legacy lease checks
+it, and the selected store opens without admission until DE42. An open
+writer, a second migrator and a stale picker race every activation cut in
+SIGKILL tests. The old-binary exclusion procedure and reverse migration
+remain open under DE41. The
 ordinary TUI continues to use the JSONL tree. Its opt-in waits for DE26.
 
 ## DE42 process acceptance

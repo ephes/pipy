@@ -16,6 +16,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   its source under the writer fence, byte for byte, entry by entry and on
   every branch, including both native context projections. Building a
   native session branch is now linear in its depth.
+- DE41 activation (private Python API): one routing record per session
+  selects the single writable store. After activation every native writer
+  of the session refuses (`SessionMigrated`), and the selected durable store
+  opens but admits no input yet (`imported_history`).
 - Native session writer lock files are owner-readable and -writable even
   when they were created under a restrictive umask.
 - An operator retry of a durable run keeps that run (DE19c). It can be

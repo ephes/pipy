@@ -65,6 +65,8 @@ class DurableProductError(ValueError):
             "receipt_held_needs_repair",
             "retained_control",
             "staged_import",
+            "imported_history",
+            "recovery_required",
         }
         self.code = code if type(code) is str and code in allowed else "unavailable"
         self.detail = _refusal_detail(self.code, guard)
