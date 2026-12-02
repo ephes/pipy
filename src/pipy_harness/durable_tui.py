@@ -5,10 +5,11 @@ opens (or, when the path does not exist, creates) a durable SQLite product
 session and drives it from the ordinary terminal UI. The default ``pipy``
 command is unchanged; it keeps the JSONL session tree.
 
-Ownership: one asyncio loop on a private thread owns the product session,
-its ``observe_completed`` watch and every product call, as the session is
-loop-affiliated. The main thread owns the terminal (``TerminalUi``), reads
-prompts and watches for interrupt keys while a run executes. The transcript
+Ownership: one asyncio loop on a private thread (the sync SDK's
+``_LoopOwner``) owns the product session, its ``observe_completed`` watch and
+every product call, as the session is loop-affiliated. The main thread owns
+the terminal (``TerminalUi``), reads prompts and watches for interrupt keys
+while a run executes. The transcript
 is painted only from committed facts (``native/ui/durable_transcript.py``);
 nothing typed is shown as sent before its admission commits.
 
@@ -31,7 +32,6 @@ session, which releases the store, and restores the terminal.
 
 from __future__ import annotations
 
-import asyncio
 import concurrent.futures
 import sys
 import threading
@@ -39,6 +39,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TypeVar
 
+from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
 from pipy_harness.native.durable.inspection_values import InspectionPage
@@ -61,6 +62,7 @@ from pipy_harness.sdk import (
 
 T = TypeVar("T")
 
+LOOP_THREAD_NAME = "pipy-durable-tui-loop"
 QUIT_COMMANDS = frozenset({"/quit", "/exit"})
 ABORT_UNAVAILABLE = (
     "Abort is not available for a durable run yet. Ctrl+C disconnects; "
@@ -96,48 +98,6 @@ MIGRATED_READ_ONLY = (
 )
 
 
-class _LoopThread:
-    """A private event loop on its own thread; ``call`` blocks for a result."""
-
-    def __init__(self) -> None:
-        self.loop = asyncio.new_event_loop()
-        self._thread = threading.Thread(
-            target=self._run, name="pipy-durable-tui-loop", daemon=True
-        )
-        self._thread.start()
-
-    def _run(self) -> None:
-        asyncio.set_event_loop(self.loop)
-        self.loop.run_forever()
-
-    def submit(self, body: Callable[[], Awaitable[T]]) -> concurrent.futures.Future[T]:
-        async def run() -> T:
-            return await body()
-
-        return asyncio.run_coroutine_threadsafe(run(), self.loop)
-
-    def call(self, body: Callable[[], Awaitable[T]]) -> T:
-        return self.submit(body).result()
-
-    def close(self) -> None:
-        if not self.loop.is_running():
-            self.loop.close()
-            return
-
-        async def drain() -> None:
-            current = asyncio.current_task()
-            pending = [t for t in asyncio.all_tasks() if t is not current]
-            for task in pending:
-                task.cancel()
-            await asyncio.gather(*pending, return_exceptions=True)
-            await self.loop.shutdown_asyncgens()
-
-        asyncio.run_coroutine_threadsafe(drain(), self.loop).result()
-        self.loop.call_soon_threadsafe(self.loop.stop)
-        self._thread.join()
-        self.loop.close()
-
-
 class DurableTerminalSession:
     """One durable product session shown on one terminal UI."""
 
@@ -145,7 +105,7 @@ class DurableTerminalSession:
         self,
         command: DurableCommand,
         ui: TerminalUi,
-        worker: _LoopThread,
+        worker: _LoopOwner,
     ) -> None:
         assert command.workspace is not None
         self._command = command
@@ -247,12 +207,12 @@ class DurableTerminalSession:
         self._transcript.add_notice(
             f"Durable session {name} ({'new store' if created else 'reopened'})."
         )
-        self._worker.call(lambda: self._connect(created))
+        self._worker.schedule(lambda: self._connect(created)).result()
         # Resume only what the store left unfinished: an ended run needs no
         # dispatch, and the editor is ready at once.
         if self._view_refused():
             return
-        live = None if created else self._worker.call(self._live_work)
+        live = None if created else self._worker.schedule(self._live_work).result()
         if live is not None:
             self._live = live
             self._transcript.add_notice("Resuming the unfinished run.")
@@ -273,7 +233,7 @@ class DurableTerminalSession:
         self, body: Callable[[], Awaitable[DurableRunResult]], *, startup: bool = False
     ) -> None:
         try:
-            result = self._wait(self._worker.submit(body))
+            result = self._wait(self._worker.schedule(body))
         except DurableProductError as error:
             self._refused(error, startup=startup)
             return
@@ -340,7 +300,7 @@ class DurableTerminalSession:
         self._transcript.add_notice(text)
 
     def disconnect(self) -> None:
-        self._worker.call(self._disconnect)
+        self._worker.schedule(self._disconnect).result()
 
 
 def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
@@ -366,7 +326,7 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
 
 
 def _release(
-    session: DurableTerminalSession, worker: _LoopThread, ui: TerminalUi
+    session: DurableTerminalSession, worker: _LoopOwner, ui: TerminalUi
 ) -> str | None:
     """Close the product session and loop, then restore the terminal."""
 
@@ -378,7 +338,7 @@ def _release(
         return "unavailable"
     finally:
         try:
-            worker.close()
+            worker.stop()
         finally:
             ui.components.screen.close()
     return None
@@ -394,7 +354,7 @@ def run_durable_tui(command: DurableCommand) -> int:
     ui = TerminalUi(
         input_stream=sys.stdin, terminal_stream=sys.stderr, cwd=Path(command.workspace)
     )
-    worker = _LoopThread()
+    worker = _LoopOwner(name=LOOP_THREAD_NAME)
     session = DurableTerminalSession(command, ui, worker)
     code = 0
     failure: str | None = None

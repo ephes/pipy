@@ -95,9 +95,10 @@ Acceptance (`tests/durable/test_sync_product_session.py`, SQLite):
 - **sync start, SIGKILL at the same cut, async reopen:** the async reopen
   finishes the run with the same evidence.
 
-The loop owner duplicates the TUI's `_LoopThread`. Fold the TUI onto
-`durable_sync_api._LoopOwner` once DE42 step 5 has landed (no behaviour
-change).
+The TUI's own loop thread is folded onto `durable_sync_api._LoopOwner`
+(thread name `pipy-durable-tui-loop` kept); `pipy durable rpc` uses the same
+owner. One change at the edge: an interrupt while the TUI joins its loop at
+disconnect is raised after the join instead of leaving the thread running.
 
 ### DE43b — `pipy durable rpc` (implemented)
 
