@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "9cd2c54bb8a23febe1d4c37a7fbf000d8bbc7e750bc52ab2c7d8e5c2f7c9fd48"
+    "generation": "7b2518646d6ca89cb7a2679cbdfcbd39f3c23b8708f41e9ff0e41bbb604cc89a"
   },
   "closure": {
     "CHANGELOG.md": "a5797e4007f888116f7229d2f5de3706167995fbbbbf1fbafef3f19627668e16",
@@ -556,7 +556,7 @@
     "tests/test_native_openai_codex_provider.py": "5ad4bef978598c01a5419abc0d976c55e32130364a50c2447586927268b1ae4c",
     "tests/test_native_openai_responses_fixtures.py": "660882ae99ead4734390bb30be76314f65211b48b6b7d6ec686f8943f547b6d7",
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
-    "tests/test_native_session_extension_generation.py": "19e2e85cf2e275985c9dece93b6717637da1e3b43e0f7439e45d2b1f4fc6480e",
+    "tests/test_native_session_extension_generation.py": "b71022b168b23238c687d270b8d423c8cb9c120ba06495a905e3a88218377f20",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/specs/de14b3-definition-publication.md": "48e41f17f1851c1c93fad592af347a3758a8ddbdd9145b93e93cad69bb06a695",
     "src/pipy_harness/native/durable/definition_generation.py": "09a7a734e361a26062c5af9564b1eee19af190e13da9af8b9e8194ebc1cd769e",
@@ -600,7 +600,7 @@
     "src/pipy_harness/native/session_migration.py": "529c932da59db841b9620494f231cd801b5b174c0890d2a2fec7780f5f2591e6",
     "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219",
     "src/pipy_harness/native/ui/durable_transcript.py": "177fc63d11ca718a28b0ec5cf50deb8fd9540c7009616efda04049ce1e1a7ad4",
-    "src/pipy_harness/durable_tui.py": "602eafd61766631617fe0276512d815e9f95a796db2ef851e19d54da0294e1d4"
+    "src/pipy_harness/durable_tui.py": "12440331bef77cbff31c46f272a6889a8686a7094240c1665366a7ae4298313a"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

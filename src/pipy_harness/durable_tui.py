@@ -201,20 +201,20 @@ class DurableTerminalSession:
         except DurableProductError:
             # A watch that ended meanwhile is the failure to report: input
             # must stop even when the run itself was refused.
-            await feed.watch.drain()
+            await _settle_view(feed)
             raise
         finally:
             self._sink.set_live(False)
         # The run's final committed view is painted through the watch before
         # the next prompt; a watch that ended (a paint failure) is reported.
-        await feed.watch.drain()
+        await _settle_view(feed)
         return result
 
     async def _turn(self, text: str) -> DurableRunResult:
         product, feed = self._product, self._feed
         assert product is not None and feed is not None
         # Never admit a prompt the view could no longer show.
-        await feed.watch.drain()
+        await _settle_view(feed)
         await product.submit(text)
         return await self._resume()
 
@@ -392,3 +392,8 @@ def run_durable_tui(command: DurableCommand) -> int:
 
 
 __all__ = ["DurableTerminalSession", "run_durable_tui"]
+
+
+async def _settle_view(feed: DurableTranscriptFeed) -> None:
+    """Wait until the watch has painted every committed fact (or report its end)."""
+    await feed.watch.drain()

@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "eac92345eac11a3571695f2d7650d899ba1cafc3af44770f8f587db8c8c9c7b1"
+    "normal_details": "28737b648d375466b961e600db13248ecfa9b042e6a99d75b13ee0224dd7461e"
   },
   "closure": {
     "CHANGELOG.md": "a5797e4007f888116f7229d2f5de3706167995fbbbbf1fbafef3f19627668e16",
@@ -674,7 +674,7 @@
     "tests/test_native_openai_codex_provider.py": "5ad4bef978598c01a5419abc0d976c55e32130364a50c2447586927268b1ae4c",
     "tests/test_native_openai_responses_fixtures.py": "660882ae99ead4734390bb30be76314f65211b48b6b7d6ec686f8943f547b6d7",
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
-    "tests/test_native_session_extension_generation.py": "19e2e85cf2e275985c9dece93b6717637da1e3b43e0f7439e45d2b1f4fc6480e",
+    "tests/test_native_session_extension_generation.py": "b71022b168b23238c687d270b8d423c8cb9c120ba06495a905e3a88218377f20",
     "tests/test_native_session_history_render.py": "a41c05eb557e521fd3493626be849094cdf245d8bb5f046c5278088809676b65",
     "tests/test_native_tool_details_admission.py": "a536ca237ad4eeb50774e5f5ce1fd279ebe881e51c9a0720a65b947939c7b13e",
     "tests/test_native_tool_details_domain.py": "7b9ae5888c22df4c92145f371e2297389180e13a99bb3eb47998a14d19dc1e06",
@@ -730,7 +730,7 @@
     "src/pipy_harness/native/session_migration.py": "529c932da59db841b9620494f231cd801b5b174c0890d2a2fec7780f5f2591e6",
     "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219",
     "src/pipy_harness/native/ui/durable_transcript.py": "177fc63d11ca718a28b0ec5cf50deb8fd9540c7009616efda04049ce1e1a7ad4",
-    "src/pipy_harness/durable_tui.py": "602eafd61766631617fe0276512d815e9f95a796db2ef851e19d54da0294e1d4"
+    "src/pipy_harness/durable_tui.py": "12440331bef77cbff31c46f272a6889a8686a7094240c1665366a7ae4298313a"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",
