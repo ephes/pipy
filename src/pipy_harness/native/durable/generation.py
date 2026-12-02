@@ -44,6 +44,9 @@ from pipy_harness.native.agent.messages import (
     AgentTranscriptMessage,
     AgentUserMessage,
     provider_replay_messages,
+    with_user_images_blocked,
+    without_blocked_images,
+    without_tool_result_images,
 )
 from pipy_harness.native.agent.provider_result_validation import (
     validate_provider_result,
@@ -945,6 +948,35 @@ class _Generation:
     # DE21c: the conversation's agent shapes the prompt and offered tools;
     # DE23b: read through the agent source of the scheduler that runs it.
     agent: bool = False
+    # Pi ``images.blockImages``: no image reaches the provider.
+    block_images: bool = False
+
+    def _blocked(self, request: ProviderRequest) -> ProviderRequest:
+        """With images blocked, the request the hooks see (Pi
+        ``convertToLlmWithBlockImages``): each tool result image becomes a
+        placeholder and ``@image`` attachments a line of the latest user
+        message."""
+
+        if not self.block_images:
+            return request
+        messages, user_prompt = without_blocked_images(request.messages), None
+        if request.attachments:
+            messages, user_prompt = with_user_images_blocked(
+                messages, request.user_prompt
+            )
+        return replace(
+            request,
+            messages=messages,
+            user_prompt=request.user_prompt if user_prompt is None else user_prompt,
+            attachments=(),
+        )
+
+    def _for_model(self, request: ProviderRequest) -> ProviderRequest:
+        """What a model without image input is sent (Pi ``transformMessages``)."""
+
+        if "image" in self.spec.input:
+            return request
+        return replace(request, messages=without_tool_result_images(request.messages))
 
     async def _run_of(self, tx: TaskTx, current: Tree) -> bool:
         """Whether this product generation controls the conversation's latest run."""
@@ -1460,12 +1492,18 @@ class _Generation:
                 snapshot.request.identity,
             ),
         )
+        # The frozen request keeps its images, as Pi stores them; the hooks
+        # and the provider get them replaced as in the ordinary loop. After
+        # the hooks again, for an image a hook added (a second pass changes
+        # nothing else).
+        outgoing = self._for_model(self._blocked(outgoing))
 
         # A poll sends no new request, so it runs no transform.
         if attempt.handle is None:
             outgoing = await before_provider_request(
                 hooks, self.spec, outgoing, snapshot.request
             )
+        outgoing = self._for_model(outgoing)
         if context.signal.cancelled or await _sleep_if_early(frame, attempt, runtime):
             return
         response = await self._dispatch(
@@ -1948,6 +1986,7 @@ def _capture_generation(
     deferred: DeferredProvider | None = None,
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
     agent: bool = False,
+    block_images: bool = False,
 ) -> _Generation:
     """Fixed native construction; input is an encoded request snapshot seed.
 
@@ -1966,6 +2005,8 @@ def _capture_generation(
         or not math.isfinite(partial_interval_ms)
         or partial_interval_ms < 0
         or type(agent) is not bool
+        or type(block_images) is not bool
+        or type(spec.input) is not tuple
     ):
         _fail()
     driver = _Generation(
@@ -1984,6 +2025,7 @@ def _capture_generation(
         binding,
         partial_interval_ms=float(partial_interval_ms),
         agent=agent,
+        block_images=block_images,
     )
     return driver
 
@@ -2046,13 +2088,16 @@ def define_generation(
     deferred: DeferredProvider | None = None,
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
     agent: bool = False,
+    block_images: bool = False,
 ) -> Task[Any, Any, Any]:
     """Capture ordinary native construction without a product catalog binding.
 
     Streamed partials commit deferred at most every ``partial_interval_ms``.
     With ``agent=True``, each prepare reads the conversation's ``pi.agent``
     (DE21c, ``generation_agent.py``) through the agent source of the
-    scheduler that runs it (DE23b).
+    scheduler that runs it (DE23b). ``block_images`` is the host's
+    ``images.blockImages``: each prepare sends placeholders for images, as
+    the ordinary loop does.
     """
     return _generation_definition(
         _capture_generation(
@@ -2070,5 +2115,6 @@ def define_generation(
             deferred=deferred,
             partial_interval_ms=partial_interval_ms,
             agent=agent,
+            block_images=block_images,
         )
     )

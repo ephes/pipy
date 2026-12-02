@@ -133,6 +133,16 @@ REOPENED = (
 )
 
 
+# The migrated-store case compares with an ordinary model that takes images
+# (no catalog row), so its durable profile declares image input too.
+IMAGE_REOPENED = REOPENED.replace(
+    "DurableProviderProfile(SPEC,",
+    "DurableProviderProfile(__import__('dataclasses').replace("
+    "SPEC,input=('text','image')),",
+)
+assert IMAGE_REOPENED != REOPENED
+
+
 class TuiChild:
     """One TUI child on a fresh PTY, with separate event and command pipes."""
 
@@ -511,7 +521,7 @@ def test_a_migrated_store_answers_on_its_imported_history(tmp_path, monkeypatch)
     source, workspace, store = migrated_store(tmp_path, monkeypatch, tree)
     expected = ordinary[0]
     child = TuiChild(
-        REOPENED,
+        IMAGE_REOPENED,
         tmp_path,
         PIPY_TEST_STORE=str(store),
         PIPY_TEST_WORKSPACE=str(workspace),

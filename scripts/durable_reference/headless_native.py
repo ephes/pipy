@@ -64,6 +64,9 @@ def authority(folder: Path, *, target: str = "original") -> None:
                             "id": "gpt-test",
                             "name": "Test",
                             "reasoning": True,
+                            # As the paired Pi faux model, which is sent the
+                            # signed case's tool result image.
+                            "input": ["text", "image"],
                             "cost": {
                                 "input": 1,
                                 "output": 2,

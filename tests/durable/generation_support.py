@@ -69,7 +69,7 @@ def definition(tmp_path, wire, **kwargs):
     source = kwargs.pop("agent", None)
     return remember(
         define_generation(
-            SPEC,
+            kwargs.pop("spec", SPEC),
             auth_path=tmp_path / "auth.json",
             env={},
             runtime_api_key="fixture-key",

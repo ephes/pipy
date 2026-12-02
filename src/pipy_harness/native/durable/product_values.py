@@ -202,6 +202,7 @@ class DurableProviderProfile:
         identity: ClientIdentity | None = None,
         retry: GenerationRetry = DEFAULT_RETRY,
         deferred: DeferredProvider | None = None,
+        block_images: bool = False,
     ) -> None:
         try:
             spec, config, environment = own_construction_inputs(spec, config, env)
@@ -232,6 +233,7 @@ class DurableProviderProfile:
                 identity=identity,
                 retry=retry,
                 deferred=deferred,
+                block_images=block_images,
             )
         except Exception:  # noqa: BLE001 - never expose construction inputs
             raise UnsupportedDurableCapability from None

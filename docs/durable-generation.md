@@ -218,3 +218,24 @@ snapshot remains the receipt/next-round seed. Thus cold current defaults cannot
 replace a saved override or authorize an effect. Saved receipts and C2 matching
 winner/nonce replay remain provider-free. See [native client identity](client-identity.md)
 for V3 compatibility, concrete header precedence and the separate QA boundary.
+
+## Images in requests
+
+Each dispatch sends images as the ordinary loop does. With `block_images=True`
+(the host's `images.blockImages`, an input of `define_generation` and
+`DurableProviderProfile`) every tool result image becomes
+`Image reading is disabled.` (consecutive ones once, Pi
+`convertToLlmWithBlockImages`) before the `beforeProviderRequest` hooks run,
+and a seed's `@image` attachments are not sent: the latest user message gains
+that line instead. For a model whose catalog row has no `image` input, each
+run of tool result images becomes one
+`(tool image omitted: model does not support images)` text in its place (Pi
+`transformMessages`), before the hooks and again in the request they leave. The committed entries,
+the frozen request and its next-round seed keep their images, as Pi stores
+them, so a recovered dispatch applies the current definition's setting. The
+value is fixed per definition, where the ordinary loop reads the setting per
+request, and the headless CLI does not pass it yet. Image input is read from
+the `input` of the spec the definition or profile is given: a hand-built
+`NativeModelSpec` defaults to `("text",)`, so it must declare
+`("text", "image")` to send tool result images, where the ordinary loop
+sends them to a model without a catalog row.

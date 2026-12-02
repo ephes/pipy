@@ -15,6 +15,7 @@ import sqlite3
 import subprocess
 import sys
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -75,9 +76,15 @@ PIXEL = (
 )
 
 
+# The ordinary side's provider has no catalog row, so it takes images
+# (``model_takes_images``); the durable model must take them too for the
+# requests to agree.
+IMAGE_SPEC = replace(SPEC, input=("text", "image"))
+
+
 def profile(tmp_path, wire):
     return DurableProviderProfile(
-        SPEC,
+        IMAGE_SPEC,
         auth_path=tmp_path / "auth.json",
         env={},
         runtime_api_key="fixture-key",

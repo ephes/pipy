@@ -1283,6 +1283,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- Durable generation sends images as the ordinary loop does: a model without
+  image input gets the `(tool image omitted: model does not support images)`
+  placeholder for tool result images, and with `block_images=True` (Pi
+  `images.blockImages`, new input of `define_generation` and
+  `DurableProviderProfile`) tool result images become `Image reading is
+  disabled.` and seed attachments are dropped with that line on the latest
+  user message. Before, durable requests sent every image unchanged. The
+  committed entries and the frozen request keep their images (Memory and
+  SQLite). Image input is read from the given spec's `input`, so a
+  hand-built spec must declare `("text", "image")` to send images.
 - The tool-details ABI inventory pinned a stale `session_tree.py` digest, so
   `scripts/durable_details_comparison.py` refused with "Details
   disposition/source drift". The digest is refreshed, and
