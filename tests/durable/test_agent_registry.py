@@ -880,3 +880,29 @@ def test_hooks_match_task_names_by_utf16_identity():
     hooked = Extension("h", hooks=(Hook("app.\U0001f600", handlers),))
     agent = resolve(None, snapshot_of(hooked))
     assert agent_hooks(agent, "app." + SURROGATES) == [("h", handlers)]
+
+
+# ── carry review (DE21 onto DE19c) ──────────────────────────────────────
+
+
+@dataclass(frozen=True, slots=True)
+class ShiftingName:
+    """A registration whose computed name changes after its first read."""
+
+    names: list[str]
+    callers: tuple[Literal["model", "tools"], ...] | None = None
+    deferred: bool = False
+
+    @property
+    def name(self) -> str:
+        return self.names.pop(0) if len(self.names) > 1 else self.names[0]
+
+
+def test_duplicate_names_are_checked_on_the_routing_the_snapshot_publishes():
+    registry: Registry[Any] = Registry()
+    before = registry.snapshot()
+    # Validation reads "write", the snapshot's capture reads "read".
+    shifting = ShiftingName(["write", "read"])
+    with pytest.raises(ValueError, match="two tools named read"):
+        registry.install(Extension("x", tools=(tool("read"), shifting)))
+    assert registry.snapshot() is before

@@ -38,7 +38,9 @@ An `Extension` has a `name`, `tools`, `sections`, `wraps` (`WrapTool`,
 | A task named `pi.generation`, `pi.tool` or `pi.compaction`, or a name another extension's task holds | "Task … of extension … is already installed" |
 
 The check runs on the state after a replacement, so reinstalling the extension
-that holds a task name is valid. Task names compare by UTF-16 identity, as
+that holds a task name is valid. Tool names are checked again on the routing
+values the snapshot captures, so a computed name that changes after
+validation cannot publish two tools of one name. Task names compare by UTF-16 identity, as
 task definitions do. The built-in names hold no definition in the registry;
 native publishes task definitions through `TaskScheduler.install_definition`
 until DE23 feeds the registry's tasks to the scheduler.

@@ -209,9 +209,19 @@ class RegistrySnapshot(Generic[ToolT]):
         )
         self._tasks = MappingProxyType(tasks)
         # The snapshot holds every tool, so their ids stay unique while it lives.
-        self._routes = MappingProxyType(
-            {id(tool): check_tool(tool) for e in self._extensions for tool in e.tools}
-        )
+        # Names are checked again on the captured values it publishes, as a
+        # computed name may differ from the one validation read.
+        routes: dict[int, Routing] = {}
+        for extension in self._extensions:
+            seen: set[bytes] = set()
+            for tool in extension.tools:
+                routing = routes[id(tool)] = check_tool(tool)
+                if identity(routing.name) in seen:
+                    raise ValueError(
+                        f"Extension {extension.name} has two tools named {routing.name}"
+                    )
+                seen.add(identity(routing.name))
+        self._routes = MappingProxyType(routes)
 
     def routing(self, tool: ToolT) -> Routing:
         """The routing values captured when ``tool`` was installed."""

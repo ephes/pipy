@@ -20,6 +20,7 @@ from pipy_harness.native.durable.codec import OwnedJson
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.durable.tool_values import read_native_tool_output
 from pipy_harness.sdk import (
+    DurableProductError,
     UnsupportedDurableCapability,
     create_durable_product_session,
     open_durable_product_session,
@@ -188,3 +189,55 @@ def test_a_template_whose_anchors_offer_other_tools_is_refused_at_create(
 
     asyncio.run(scenario())
     assert not path.exists()
+
+
+def test_a_stored_template_whose_anchors_fail_refuses_admission(tmp_path, monkeypatch):
+    """DE21: a store created before the seed anchor check (simulated by
+    skipping it at create) opens, but refuses input and continue before any
+    write instead of admitting a generation that faults before the provider."""
+
+    import pipy_harness.durable_product_api as api
+
+    port = RichTool(None)
+    registry = {"rich": ToolRegistration(port, "fixture.rich", "1")}
+    template = snapshot_provider_request(
+        replace(
+            SNAPSHOT.request,
+            provider_name="openai",
+            model_id="gpt-test",
+            cwd=tmp_path,
+            session_id=None,
+            user_prompt="",
+            messages=(),
+            available_tools=(port.definition,),
+            system_messages=SNAPSHOT.request.system_messages,
+        )
+    )
+    path = tmp_path / "product.sqlite"
+    wire = MultiRound(((),))
+
+    async def create():
+        with monkeypatch.context() as patch:
+            patch.setattr(api, "check_seed_anchors", lambda request: None)
+            product = await create_durable_product_session(
+                path,
+                workspace=tmp_path,
+                profile=profile(tmp_path, wire),
+                tools=registry,
+                request_template=template,
+            )
+        await product.close()
+
+    async def scenario():
+        await create()
+        async with await open_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools=registry
+        ) as product:
+            for _ in range(2):
+                with pytest.raises(DurableProductError, match="incompatible"):
+                    await product.submit("input")
+                with pytest.raises(DurableProductError, match="incompatible"):
+                    await product.submit_continue()
+
+    asyncio.run(asyncio.wait_for(scenario(), 15))
+    assert wire.calls == []

@@ -54,14 +54,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   authorized tools like transcript system messages (DE21a), so a seed can no
   longer offer a tool that generation would answer with `tool_unavailable`.
   Creating a durable product session refuses a request template whose system
-  messages would fail that check (`UnsupportedDurableCapability`).
+  messages would fail that check (`UnsupportedDurableCapability`); a store
+  whose saved template predates the check opens, but refuses input and
+  continue with `incompatible` before any write.
 
 - A durable extension registry and per-conversation agent configuration
   (DE21b), as in Pi 1.5.0: ordered install, replacement and uninstall with
   immutable snapshots; refused duplicate and reserved definitions; the
   `pi.agent` document with `configure` and `addTools`; host settings
   resolution; and agent resolution with selected extensions, wrappers,
-  enabled and model-offered tools, callers and deferred tools.
+  enabled and model-offered tools, callers and deferred tools. Tool names are
+  checked again on the routing values a snapshot publishes.
   [Agent](docs/durable-agent.md)
 
 - A durable generation given an agent source reads the conversation's agent

@@ -119,7 +119,10 @@ agent source, which then sends an empty prompt (DE21c). A later round's seed is 
 previous request, whose anchors may be stale after a reset. Since DE21a seed
 anchors are checked against the request's authorized tools like transcript
 anchors (below), and product admission refuses a request template whose
-anchors would fail that check with `UnsupportedDurableCapability`.
+anchors would fail that check with `UnsupportedDurableCapability`. A store
+whose saved template predates that check still opens, but input and continue
+admission refuse it with `incompatible` before any write, instead of
+admitting a generation that would fault before the provider.
 [DE21 work orders](specs/2026-12-02-durable-de21-slices.md)
 The heads that DE19b inbox boundaries write select the range like any other
 head marker, and a tool result whose call lies before that range is dropped.

@@ -686,6 +686,14 @@ class DurableProductSession:
             raise DurableProductError("already_admitted" if kind == "input" else "busy")
         if when_idle == "reject":
             raise DurableProductError("idle")
+        template = decode_canonical(value["template"])
+        assert type(template) is AgentProviderRequestSnapshot
+        try:
+            check_seed_anchors(template.request)
+        except Exception:  # noqa: BLE001 - no request contents in errors
+            # A template stored before DE21 checked seed anchors would fault
+            # its generation before the provider; refuse it here instead.
+            raise DurableProductError("incompatible") from None
         if latest is not None or value["initial_generation"] is not None:
             # Retry edges must validate: since DE19c a retry keeps its run, so
             # a later run, also in a session with tools, never enters its

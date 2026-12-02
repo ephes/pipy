@@ -136,6 +136,25 @@ a linked retry's run cut (`_context_rows` returns the cut, `_history` applies
 it to the fresh and the appended context). Product stores do not pass an
 agent source yet, so that combination has no test until they do.
 
+The carry review (one round, on the new base) found four defects in the DE21
+code itself. Fixed with failing-first cases: a store whose saved template
+predates the seed anchor check now refuses input and continue with
+`incompatible` before any write (it was admitted and faulted before the
+provider); the registry checks tool names again on the routing values the
+snapshot captures. Open, for a later slice:
+
+- On the last render `_write_system` plans on the fresh context without the
+  change check, so a section updated during every render can be overwritten
+  with the text rendered before the update. Options: end the generation with
+  a retryable failure when the context still moved after the last render
+  (recommended), or keep rendering until it settles (unbounded).
+- With a head marker and no `pi.system` entry after it, the baseline planner
+  omits only `pi.system` entries; an application entry in range that carries
+  a system message keeps its earlier tool declarations, so an agent offering
+  them in another order commits a baseline whose replay order then faults the
+  authority check before the provider. Needs a decision between Pi's planner
+  as ported and the authority check's order rule.
+
 - Tool tasks do not re-resolve the agent at execute time (Pi resolves a
   model call among the agent's tools at its phase snapshot and settles
   `tool_unavailable` when it is gone). They run the construction-time
