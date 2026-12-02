@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "dd8e1c9992e0d65486ca2bcac3947f01123e3007f1c8f2165ffb618c0cd7ebbe"
+    "inspection": "a9f69109c84090c8741fb1a51454e0583c496f6f635ac70d35ef6d4e03fc56ef"
   },
   "closure": {
     "CHANGELOG.md": "81a22f34e6c3ba197b3778d7d5c2045e1a8b0f2bc2c7b7c44efb511e1c66c2e0",
@@ -655,7 +655,7 @@
     "src/pipy_harness/native/durable/agent_settings.py": "4ac1313bece5f16548b011325a92a46ff9f815fed61512c2ddccb02981d3c659",
     "src/pipy_harness/native/durable/registry.py": "2e4b9f8fe3905e4258e8e5d63f52fbd19b7bb4bbe4176ba5448bdf2e4b183751",
     "src/pipy_harness/native/durable/generation_agent.py": "a574c9818f0b2ce2ae7a640a8f25c3bf3314610cdb6596f6ce0ddb6ac22c7761",
-    "src/pipy_harness/native/durable/hooks.py": "ae96ee81e38dffcf64900280d885a84e20154329f3013c563f594305cbdb0957",
+    "src/pipy_harness/native/durable/hooks.py": "004b7a30727e01224722a01d6f4aab08cc0b6487a79567345426e88f47491a7f",
     "src/pipy_harness/native/durable/tool_hooks.py": "547ec40c963cfc8c271d10fdc2c443aa3f15248f6ef2c6bcd0e03e77b9b42a02",
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b"
   },

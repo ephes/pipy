@@ -287,3 +287,8 @@ failing-first cases (Memory and SQLite for the first two):
 - A list or tuple `compat` reached `beforeProviderRequest` handlers
   undetached, so a dictionary edit inside it leaked to the next hook. Sequences
   are now copied with read-only mappings inside.
+
+The review of these fixes found two Warnings, fixed without a further round:
+the support descriptor was compared with Python equality (`1.0` and `True`
+matched), now as durable JSON like `DefinitionBinding.matches`; and the
+details inventory still pinned the previous `generation.py` digest.

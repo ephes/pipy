@@ -50,6 +50,7 @@ def hooked(
     tool_source=True,
     wire=None,
     schema=None,
+    options=None,
 ):
     """Generation and tool task sharing one agent source whose registry
     offers ``keyed`` and installs ``extensions`` after it."""
@@ -73,7 +74,9 @@ def hooked(
         agent=source if tool_source else None,
     )
     wire = wire if wire is not None else CountedWire(root, ("keyed",))
-    generation = definition(root, wire, agent=source)
+    generation = definition(
+        root, wire, agent=source, **({} if options is None else {"options": options})
+    )
     snapshot = snapshot_provider_request(
         replace(seed(root).request, system_prompt="", available_tools=(declared,))
     )
@@ -911,6 +914,36 @@ def test_a_foreign_callback_under_many_names_does_not_lend_its_source(
     generation = replace(
         generation, phases={**foreign, **own}, abort=wrap(generation.abort)
     )
+    admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    child = next(
+        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
+    )
+    assert child["state"]["outcome"]["status"] == "faulted"
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "The running pi.generation reads an agent whose source cannot be found"
+    )
+    assert ran == [] and counts(tmp_path)["calls"] == 0
+
+
+def test_a_support_value_equal_only_in_python_refuses_tool_execution(session, tmp_path):
+    """The support descriptor is compared as durable JSON: ``1.0`` changed
+    to ``True`` (equal in Python) is a different definition, so the tool
+    task faults."""
+    from pipy_harness.native.durable.execution_support import ExecutionSupport
+    from pipy_harness.native.provider_construction import ConstructionOptions
+
+    ran = []
+    generation, tool, snapshot = hooked(
+        tmp_path,
+        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
+        tool_source=False,
+        options=ConstructionOptions(openai_codex_timeout_seconds=1.0),
+    )
+    tree = generation.support.to_tree()
+    (key,) = [k for k, v in tree["options"].items() if v == 1.0 and v is not True]
+    tree["options"][key] = True
+    generation = replace(generation, support=ExecutionSupport(tree))
     admit(session, generation, snapshot)
     scheduler = run_idle(session, [generation, tool])
     child = next(

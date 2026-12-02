@@ -64,7 +64,8 @@ phases, so
 `define_tool_task` needs no source of its own (as Pi has one agent per
 harness). The source is found only for the exact definition it was bound
 to: the same name, version, initial, phases (names, order and callables),
-abort, migration and support descriptor. A generation built with an agent
+abort, migration and support descriptor (compared as durable JSON, so
+`1.0` and `true` differ). A generation built with an agent
 says so in its support descriptor (`"agent": true`). If the running
 definition is not that exact definition (a host wrapped a phase, added or
 spliced one in, or reused a callback of another bound definition), the tool

@@ -41,6 +41,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from .agent import Agent, agent_hooks
+from .codec import OwnedJson
 from .records import OMITTED, EntryRecord
 from .scheduler import UnsupportedTaskExecution
 from .storage import Cursor, Page
@@ -311,11 +312,11 @@ class _Bound:
 
     source: AgentSource
     abort: weakref.ref[Callable[..., Any]]
-    name: str
-    version: int | float
+    # Name, version, phase names in order and support as durable JSON, so
+    # values Python calls equal (``1.0`` and ``True``) still differ.
+    data: OwnedJson
     initial: Callable[..., Any]
-    phases: tuple[tuple[str, Callable[..., Any]], ...]
-    support: object
+    phases: tuple[Callable[..., Any], ...]
     migrate: Callable[..., Any] | None
 
 
@@ -335,16 +336,25 @@ def _support_tree(task: Task[Any, Any, Any]) -> object:
     return None if task.support is None else task.support.to_tree()
 
 
+def _data(task: Task[Any, Any, Any]) -> OwnedJson:
+    return OwnedJson(
+        {
+            "name": task.name,
+            "version": task.version,
+            "phases": list(task.phases),
+            "support": _support_tree(task),
+        }
+    )
+
+
 def bind_definition(task: Task[Any, Any, Any], source: AgentSource) -> None:
     """Record that the definition ``task`` reads ``source``."""
     _DEFINITIONS[task.abort] = _Bound(
         source,
         weakref.ref(task.abort),
-        task.name,
-        task.version,
+        _data(task),
         task.initial,
-        tuple(task.phases.items()),
-        _support_tree(task),
+        tuple(task.phases.values()),
         task.migrate,
     )
     for callback in (*task.phases.values(), task.abort):
@@ -387,23 +397,15 @@ def active_source(runtime: TaskRuntime, task_name: str) -> AgentSource | None:
         return None
     task = binding.captured
     bound = _bound_to(task)
-    phases = tuple(task.phases.items())
+    phases = tuple(task.phases.values())
     if (
         bound is not None
         and bound.abort() is task.abort
-        and bound.name == task.name
-        and type(bound.version) is type(task.version)
-        and bound.version == task.version
         and bound.initial is task.initial
         and bound.migrate is task.migrate
         and len(bound.phases) == len(phases)
-        and all(
-            name == own_name and callback is own
-            for (name, callback), (own_name, own) in zip(
-                phases, bound.phases, strict=True
-            )
-        )
-        and bound.support == _support_tree(task)
+        and all(a is b for a, b in zip(bound.phases, phases, strict=True))
+        and bound.data == _data(task)
     ):
         return bound.source
     support = _support_tree(task)
