@@ -45,9 +45,10 @@ twice is captured once). An extension object the previous snapshot published
 keeps the routing captured then, so installing or uninstalling another
 extension never re-reads, or refuses because of, a retained one; a new
 extension sharing a registration with a retained one routes it as captured. Task names compare by UTF-16 identity, as
-task definitions do. The built-in names hold no definition in the registry;
-native publishes task definitions through `TaskScheduler.install_definition`
-until DE23 feeds the registry's tasks to the scheduler.
+task definitions do. The built-in names hold no definition in the registry.
+A scheduler built with an agent source runs the registry's extension tasks
+and follows its reloads ([reload](durable-reload.md), DE23); an extension
+task must be a `Task`.
 
 ## The `pi.agent` document
 

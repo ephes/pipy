@@ -69,7 +69,7 @@ Reserved model/tool graphs keep their exact existing authority; other unsupporte
 joins refuse before a phase or terminal outcome. [Cold generic migration](durable-task-migration.md) is supplied by DE14b1;
 private owner-local policy publication is supplied by DE14b2. Live definition
 replacement and public live settings remain DE14b; full ownership/waits DE15;
-cancellation DE16; hooks DE22; reload DE23; rich codecs DE06b. These retained
+cancellation DE16; hooks DE22; reload DE23 ([reload](durable-reload.md)); rich codecs DE06b. These retained
 boundaries do not remove any original DE05 acceptance cell.
 
 ## Required acceptance

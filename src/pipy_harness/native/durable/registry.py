@@ -13,9 +13,8 @@ extension's task holds. Tool names and section keys are unique within one
 extension, section keys match ``[a-z][a-z0-9_-]*`` and ``instructions`` is
 reserved for the agent's instructions. Names compare by UTF-16 identity, as
 Pi compares JavaScript strings. Tool registrations are immutable values
-(:func:`check_tool`), so a snapshot keeps what it offers. Feeding the registry's tasks to the
-scheduler is DE23; native publishes task definitions through
-``TaskScheduler.install_definition`` today.
+(:func:`check_tool`), so a snapshot keeps what it offers. A scheduler
+built with an agent source runs the registry's extension tasks (DE23).
 """
 
 from __future__ import annotations
@@ -164,6 +163,9 @@ def _parts(extension: Extension[Any]) -> None:
     for hook in extension.hooks:
         if type(hook) is not Hook or type(hook.task) is not str:
             raise TypeError("A hook is a Hook of an exact task name")
+    for task in extension.tasks:
+        if type(task) is not Task or type(task.name) is not str:
+            raise TypeError("An extension task is a Task definition")
 
 
 def validate_extension(extension: Extension[Any]) -> None:

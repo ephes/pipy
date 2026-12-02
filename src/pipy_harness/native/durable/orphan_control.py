@@ -11,6 +11,7 @@ from .task_values import identity
 from .tasks import migrate
 
 if TYPE_CHECKING:
+    from .definition_generation import DefinitionBinding
     from .scheduler import TaskScheduler
 
 OrphanResult = Literal["orphaned", "terminal"]
@@ -35,36 +36,44 @@ def _admit(scheduler: TaskScheduler) -> None:
         raise RuntimeError("Task scheduler is busy")
 
 
-def _blocked(
+def _classify(
     scheduler: TaskScheduler, record: dict[str, Any]
-) -> OrphanEligibility | None:
-    """Classify the current registry binding on an occupied Session line."""
+) -> tuple[OrphanEligibility | None, DefinitionBinding | None]:
+    """Classify the current registry binding on an occupied Session line,
+    returning the binding classified, so a registry change in between
+    cannot swap it."""
+    scheduler._sync_registry()
     with scheduler._guard:
         binding = scheduler._definition_generation.bindings.get(
             identity(record["kind"])
         )
         failed = scheduler._migration_failures.get(record["id"])
     if binding is None:
-        return "missing_task"
+        return "missing_task", None
     if binding.captured.version < record["version"]:
-        return "task_too_old"
+        return "task_too_old", binding
     if binding.captured.version > record["version"]:
         if failed is binding:
-            return "migration_failed"
+            return "migration_failed", binding
         if binding.captured.migrate is None:
-            return "missing_migration"
-    return None
+            return "missing_migration", binding
+    return None, binding
+
+
+def _blocked(
+    scheduler: TaskScheduler, record: dict[str, Any]
+) -> OrphanEligibility | None:
+    return _classify(scheduler, record)[0]
 
 
 def resolve_abort(
     scheduler: TaskScheduler, record: dict[str, Any]
 ) -> tuple[dict[str, Any], str | None]:
     """Resolve an ordinary explicit target before staging its mark or receipt."""
-    reason = _blocked(scheduler, record)
+    reason, binding = _classify(scheduler, record)
     if reason is not None:
         return record, "migration_failed" if reason == "missing_migration" else reason
-    with scheduler._guard:
-        binding = scheduler._definition_generation.bindings[identity(record["kind"])]
+    assert binding is not None
     if binding.captured.version == record["version"]:
         return record, None
     try:

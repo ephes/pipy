@@ -84,6 +84,7 @@ def _admission(
     # This final guarded snapshot is the shared admission/capture step. The
     # already-owned Session transaction retains its admitted-commit semantics
     # if close begins after it. No arbitrary callback runs in this condition.
+    scheduler._sync_registry()
     with scheduler._guard:
         failure, closed, opened = ready(scheduler)
         invocation = scheduler._invocation
@@ -261,6 +262,7 @@ async def mark_conversation(
         ownership = await _capture_async(tx, records=records)
         reached = ownership.conversation_targets(scope, background=background)
         records.update((r.id, r) for r in tx.staged_tasks())
+        scheduler._sync_registry()
         with scheduler._guard:
             generation = scheduler._definition_generation
         reserved = []

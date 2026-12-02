@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from .codec import OwnedJson
 from .definition_generation import (
+    RESERVED,
     DefinitionBinding,
     DefinitionGeneration,
     publication_name,
@@ -64,8 +65,10 @@ from .tasks import Task, migrate
 if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
+    from .generation_agent import AgentSource
     from .inspection_values import TaskInspection
     from .orphan_control import OrphanResult
+    from .registry import RegistrySnapshot
     from .resolution_values import ResolutionResult, ResolutionTarget
 
 
@@ -85,6 +88,15 @@ class InvocationEnded(RuntimeError):
 
 class UnsupportedTaskExecution(RuntimeError):
     """This private sequential runtime preserves work owned by a later slice."""
+
+
+class TaskOutdated(RuntimeError):
+    """Reported when a running task keeps its old definition because the
+    registry's replacement cannot take it (Pi ``task_outdated``)."""
+
+    def __init__(self, message: str, reason: str) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
 class TaskSignal:
@@ -120,6 +132,9 @@ class _Execution:
     mode: Literal["run", "abort"]
 
 
+_UNREPORTED = object()
+
+
 @dataclass(eq=False, slots=True)
 class _Invocation:
     task_id: int
@@ -132,6 +147,10 @@ class _Invocation:
     timers: set[Disarm] = field(default_factory=set)  # phase-loop owned
     ended: bool = False
     mark_published: bool = False
+    # DE23: the extension that installed the running definition, and the
+    # replacement already reported as unable to take the task.
+    extension: str | None = None
+    outdated: object = _UNREPORTED
     retired: concurrent.futures.Future[None] = field(
         default_factory=concurrent.futures.Future
     )
@@ -778,10 +797,27 @@ class TaskScheduler:
         now: Callable[[], float] | None = None,
         set_timer: SetTimer | None = None,
         on_wake: Callable[[Wake], None] | None = None,
+        agent: AgentSource | None = None,
     ) -> None:
+        from .generation_agent import AgentSource
+
+        if agent is not None and type(agent) is not AgentSource:
+            raise TypeError("The scheduler's agent is an AgentSource")
         generation = DefinitionGeneration(
             DefinitionBinding.own(raw) for raw in definitions
         )
+        if agent is not None and any(
+            key not in RESERVED for key in generation.bindings
+        ):
+            raise ValueError(
+                "With an agent source, extension task definitions come from "
+                "its registry"
+            )
+        # DE23: with an agent source the registry's extension tasks are the
+        # generic definitions, synced from its current snapshot on the line.
+        self._agent = agent
+        self._synced: RegistrySnapshot[Any] | None = None
+        self._unsubscribe: Callable[[], None] | None = None
         self._restart_policy = RestartPolicy(restart_limit)
         self._session = session
         self._owner = session._owner
@@ -850,6 +886,74 @@ class TaskScheduler:
             session.fail(error)
             raise
         self._ready.wait()
+        if agent is not None:
+            self._unsubscribe = agent.registry.subscribe(self._registry_changed)
+
+    def _registry_changed(self) -> None:
+        """A registry publication may unblock work or hand a task over: wake
+        the scheduler (Pi ``#notifyBlocked`` and ``#kick``). Runs in the
+        installer's thread, so it only posts the wake."""
+        with self._guard:
+            closed = self._owner._line_sealed or self._host_done
+        if not closed:
+            self._notify()
+
+    def _sync_registry(self) -> None:
+        """Bring the generic definitions in line with the agent source's
+        current registry snapshot (DE23). Never call under the guard.
+
+        Built-in definitions stay the constructor's. An extension task keeps
+        the binding it had (by Task object identity, also through a
+        remembered failed migration), so a reinstalled definition is the same
+        definition and a new Task object is a changed one. A displaced
+        binding stays referenced only by the invocations that still run it.
+        """
+        source = self._agent
+        if source is None:
+            return
+        while True:
+            snapshot = source.registry.snapshot()
+            with self._guard:
+                synced = self._synced
+                previous = self._definition_generation
+                failures = tuple(self._migration_failures.values())
+            if synced is snapshot:
+                return
+            known = (*previous.bindings.values(), *failures)
+            bindings = [
+                binding for key, binding in previous.bindings.items() if key in RESERVED
+            ]
+            for name in snapshot.task_names():
+                task = snapshot.task(name)
+                if task is None:
+                    continue
+                reused = next((b for b in known if b.source is task), None)
+                bindings.append(
+                    reused if reused is not None else DefinitionBinding.own(task)
+                )
+            candidate = DefinitionGeneration(bindings)
+            with self._guard:
+                current = self._synced is synced
+                if current:
+                    self._synced = snapshot
+                    self._definition_generation = candidate
+                    self._refused_rounds.clear()
+            # Displaced references are released outside the condition.
+            del previous, failures, known, bindings
+            if current:
+                return
+
+    def _installer(self, kind: str) -> str | None:
+        """The extension whose task ``kind`` the synced snapshot holds."""
+        with self._guard:
+            snapshot = self._synced
+        if snapshot is None:
+            return None
+        key = identity(kind)
+        for extension in snapshot.installed():
+            if any(identity(task.name) == key for task in extension.tasks):
+                return extension.name
+        return None
 
     def _host(self) -> None:
         asyncio.set_event_loop(self._loop)
@@ -1209,10 +1313,17 @@ class TaskScheduler:
         policy = RestartPolicy(value)
         return await owned_call(lambda: self._publish_restart_policy(policy))
 
+    def _refuse_registry_publication(self) -> None:
+        if self._agent is not None:
+            raise RuntimeError(
+                "Task definitions of this scheduler come from its registry"
+            )
+
     def install_definition(self, task: Task[Any, Any, Any]) -> bool:
         from .definition_publication import publish
 
         self._session._refuse_reentry("install_definition")
+        self._refuse_registry_publication()
         _off_loop("install_definition", "ainstall_definition")
         binding = DefinitionBinding.own(task)
         key = publication_name(binding.captured.name)
@@ -1223,6 +1334,7 @@ class TaskScheduler:
         from .generation_transport import owned_call
 
         self._session._refuse_reentry("ainstall_definition")
+        self._refuse_registry_publication()
         binding = DefinitionBinding.own(task)
         key = publication_name(binding.captured.name)
         return await owned_call(lambda: publish(self, key, binding))
@@ -1231,6 +1343,7 @@ class TaskScheduler:
         from .definition_publication import publish
 
         self._session._refuse_reentry("remove_definition")
+        self._refuse_registry_publication()
         _off_loop("remove_definition", "aremove_definition")
         return publish(self, publication_name(name), None)
 
@@ -1239,6 +1352,7 @@ class TaskScheduler:
         from .generation_transport import owned_call
 
         self._session._refuse_reentry("aremove_definition")
+        self._refuse_registry_publication()
         key = publication_name(name)
         return await owned_call(lambda: publish(self, key, None))
 
@@ -1448,6 +1562,7 @@ class TaskScheduler:
 
     def wake(self) -> Wake:
         """Whether the host has work now and its earliest future sleep deadline."""
+        self._sync_registry()
         with self._guard:
             records = self._index.copy()
             scopes = self._conversation_scopes.copy()
@@ -1713,6 +1828,7 @@ class TaskScheduler:
         self, tx: AsyncTx, owner: _Invocation | None, deadline: list[float]
     ) -> tuple[Task[Any, Any, Any], Tree] | None:
         """Find the next reservation; the main drain records its next sleep deadline."""
+        self._sync_registry()
         with self._guard:
             if not self._can_dispatch(owner):
                 return None
@@ -1789,6 +1905,7 @@ class TaskScheduler:
                     "abort" if row["abortRequested"] else "run",
                 ),
                 TaskContext(TaskSignal()),
+                extension=self._installer(row["kind"]),
             )
             if not self._claim_slot(invocation, owner):
                 return
@@ -2269,10 +2386,27 @@ class TaskScheduler:
                     # Pi settleSchedulerOutcome: the run ends ``faulted``.
                     await end_failed_run(tx, ending, "faulted", detail=message)
                 return None
+            if previous is not OMITTED and not self._keeps_definition(
+                invocation, current, outdated
+            ):
+                # Versioned handover (Pi rule 5): the next reservation runs
+                # the next phase on the replacement, migrating a newer one.
+                self._end(invocation)
+                tx.set_task(
+                    _state(
+                        current,
+                        {
+                            "status": "pending",
+                            "checkpoint": current["state"]["checkpoint"],
+                        },
+                    )
+                )
+                return None
             return current
 
+        outdated: list[tuple[Tree, DefinitionBinding | None]] = []
         try:
-            return await self._session.acommit(change)
+            stepped: Tree | None = await self._session.acommit(change)
         except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
             self._end(invocation)
             with self._guard:
@@ -2280,6 +2414,68 @@ class TaskScheduler:
             if not closing:
                 self._session.fail(error)
             return None
+        # Reported outside the line, so a report sink cannot block it.
+        for current, binding in outdated:
+            self._report_outdated(invocation, current, binding)
+        return stepped
+
+    def _keeps_definition(
+        self,
+        invocation: _Invocation,
+        current: Tree,
+        outdated: list[tuple[Tree, DefinitionBinding | None]],
+    ) -> bool:
+        """After durable progress: whether the run keeps its definition.
+
+        A run keeps the definition it was reserved with while that is still
+        the current one. When the registry now holds a replacement that can
+        take the task (the same version, or a newer one with a migration not
+        known to fail), the run hands over. Otherwise it keeps running under
+        the old definition, which is reported once per replacement (Pi
+        ``task_outdated``) after the commit, into ``outdated``.
+        """
+        if self._agent is None:
+            return True
+        self._sync_registry()
+        key = identity(current["kind"])
+        with self._guard:
+            binding = self._definition_generation.bindings.get(key)
+            failed = self._migration_failures.get(current["id"])
+        if binding is not None and binding.captured is invocation.execution.definition:
+            return True
+        if binding is not None and key not in RESERVED:
+            version = binding.captured.version
+            if version == current["version"] or (
+                version > current["version"]
+                and binding.captured.migrate is not None
+                and failed is not binding
+            ):
+                return False
+        if invocation.outdated is not binding:
+            invocation.outdated = binding
+            outdated.append((current, binding))
+        return True
+
+    def _report_outdated(
+        self, invocation: _Invocation, current: Tree, binding: DefinitionBinding | None
+    ) -> None:
+        source = self._agent
+        assert source is not None
+        if binding is None:
+            reason = "missing_task"
+        elif binding.captured.version < current["version"]:
+            reason = "task_too_old"
+        else:
+            reason = "migration_failed"
+        error = TaskOutdated(
+            f"Task {current['id']} keeps running under its old "
+            f"{current['kind']} definition",
+            reason,
+        )
+        try:
+            source.report(error, invocation.extension)
+        except Exception:  # noqa: BLE001 - a failing report sink never fails the task
+            return
 
     async def _run(self, invocation: _Invocation) -> None:
         watcher = asyncio.create_task(self._watch_cancellation(invocation))
@@ -2368,6 +2564,9 @@ class TaskScheduler:
 
     def _join(self) -> None:
         self._ready.wait()
+        unsubscribe, self._unsubscribe = self._unsubscribe, None
+        if unsubscribe is not None:
+            unsubscribe()
         with self._guard:
             startup_failed = self._startup_failed
         if startup_failed:

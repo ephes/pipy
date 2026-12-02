@@ -308,6 +308,7 @@ def _inspect_owned_task(
         from .task_values import identity
 
         key = identity(row["kind"])
+        scheduler._sync_registry()
         with scheduler._guard:
             policy = scheduler._restart_policy
             generation = scheduler._definition_generation

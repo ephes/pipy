@@ -46,6 +46,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   traversal-only ancestor directory.
 - Native session writer lock files are owner-readable and -writable even
   when they were created under a restrictive umask.
+- A durable scheduler built with an agent source runs the registry's
+  extension tasks and follows its reloads (DE23a). A task whose extension
+  is missing waits and runs once it is installed. A running phase keeps
+  the code it started with; after its progress commit the task hands over
+  to a replacement (a newer one migrates first), or keeps running on the
+  old code when the replacement cannot take it, reported once as
+  `TaskOutdated`. A failed migration is retried only for a new definition,
+  and old code is released once the run that used it has ended.
+  [Reload](docs/durable-reload.md)
+
 - An operator retry of a durable run keeps that run (DE19c). It can be
   authorized after later inputs ran, its request stops at the retried run's
   committed boundary (later inputs never enter it), the retried inputs keep

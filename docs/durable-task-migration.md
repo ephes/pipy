@@ -119,3 +119,10 @@ The full native DTO has 16 fields since R15-2c and the Pi common projection rema
 These controls are not exposed by Product, the public SDK or CLI. See the
 [contract](specs/de14b3-definition-publication.md) and
 [development evidence](evidence/de14b3-definition-publication.md).
+
+## Registry-bound schedulers (DE23a)
+
+A scheduler built with an agent source takes its generic definitions from
+the registry instead of these controls, and also replaces definitions while
+a task runs: see [Reload](durable-reload.md). Migration and its failure
+memo work as above; the memo is keyed by the registry's Task object.

@@ -1,0 +1,67 @@
+# Durable registry reload and task handover (DE23)
+
+A host reloads extension code by installing a new extension object under the
+same name in its [registry](durable-agent.md). This page says what running
+and stored work does when that happens. It follows Pi 1.5.0
+`harness/scheduler.ts` and the example `30-reload-and-restart` (pin
+`f9a26365`). Code: `src/pipy_harness/native/durable/scheduler.py`.
+[Work orders](specs/2026-12-02-durable-de23-slices.md) ·
+[Cold migration](durable-task-migration.md)
+
+## The scheduler runs the registry's tasks (DE23a)
+
+`TaskScheduler(session, definitions, agent=AgentSource(registry, ...))`
+binds the scheduler to the host's agent source, as Pi's Harness has one
+registry. The registry's extension tasks are then the scheduler's generic
+task definitions. The built-in definitions (`pi.generation`, `pi.tool`,
+`pi.compaction`) still come from `definitions`, since native builds them
+with construction inputs; the registry reserves their names. Such a
+scheduler refuses other constructor definitions and the private
+`install_definition`/`remove_definition` controls.
+
+Every registry publication wakes the scheduler. The listener does nothing
+else: the scheduler reads the registry's current snapshot when it next
+needs its definitions on the Session line (a reservation, the decision
+after a phase, inspection, resolution, orphaning and abort admission, and
+the host wake).
+
+| Situation | What happens |
+| --- | --- |
+| No installed extension holds the task's kind | The task waits, blocked (`definition_missing` in inspection), and runs once an extension installs it. Uninstalling and reinstalling an extension is the same. |
+| A newer definition with a migration | The next reservation migrates it ([cold migration](durable-task-migration.md)). |
+| The migration fails | The failure is remembered for that definition. Reinstalling the same Task object (in a new extension object, after an uninstall, or while other extensions change) does not migrate again; a new Task object does. A fresh process tries its own definition. |
+| An older definition, or a newer one without a migration | The task waits, blocked, as in cold migration. |
+
+Stored choices are names: a reopened process binds the stored tasks to
+whatever its registry installs, so a task that was blocked before the
+restart runs once the new process installs its extension.
+
+## Running work keeps its code
+
+A phase that started keeps the definition it was reserved with until it
+returns, whatever the registry publishes meanwhile. After the phase's
+durable progress commit, the scheduler compares the definition it ran with
+the registry's current one for the kind:
+
+- **The same definition:** the next phase runs on it.
+- **A replacement that can take the task** (the same version, or a newer
+  one with a migration not known to fail): the run hands over. The task is
+  written back as pending in the decision commit, and the next reservation
+  runs its next phase on the replacement, migrating a newer one first. The
+  phases keep their order: none runs twice and none is skipped.
+- **No replacement that can take it** (uninstalled, older, or newer without
+  a migration): the run keeps going under the old definition to its end.
+  The agent source's report sink gets one `TaskOutdated` error for that
+  replacement (its `reason` is `missing_task`, `task_too_old` or
+  `migration_failed`, with the extension that installed the running code),
+  not one per phase. Once the run ends, the next reservation treats the task
+  as blocked.
+
+An abort handler runs to its end on the definition it was reserved with.
+
+## Old code is released after joined use
+
+The scheduler holds a displaced definition only while a run that uses it
+is in flight (and, for a failed migration, while that failure is
+remembered). Once the run is joined, nothing the scheduler holds keeps the
+old extension's callables alive, so a reloaded module can be collected.

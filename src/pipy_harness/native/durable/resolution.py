@@ -73,6 +73,7 @@ def _metadata(
 
 
 def _support(scheduler: TaskScheduler) -> InspectionSupport:
+    scheduler._sync_registry()
     with scheduler._guard:
         generation = scheduler._definition_generation
     return generation.support
