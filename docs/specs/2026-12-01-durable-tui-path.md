@@ -234,3 +234,14 @@ entry point; a missing entry point keeps this acceptance open.
    call. Check retry of A after B against the durable run link, plus abort,
    picker and tree/fork behavior. Use timeouts only as failure bounds. Store
    synthetic screen/ID evidence under the test temp root.
+
+### DE41 follow-ups after staging review (2026-12-02)
+
+Decided: the JSONL tree stays frozen in place after activation; input on a
+migrated store waits for DE42; reverse migration after new durable writes needs
+a JSONL export and is a later slice. Open review suggestions: repair an
+owner-inaccessible `routes/` directory before listing it (today ordinary
+durable create/open refuse with `recovery_required` until a writer repairs it);
+tolerate traversal-only ancestors when syncing during reverse migration, as
+activation already does; and let a reverse-migrated tree be deleted again (the
+refusal currently says another tree is selected).
