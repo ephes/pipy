@@ -69,7 +69,7 @@ PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
 # A name joins this table in the slice that wires it into its task.
 ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        "pi.generation": frozenset({"beforeProviderRequest"}),
+        "pi.generation": frozenset({"beforeProviderRequest", "afterRun"}),
         "pi.tool": frozenset({"beforeTool", "afterTool"}),
     }
 )
@@ -211,11 +211,14 @@ class HookRunner:
         context: TaskContext,
         selected: tuple[SelectedHooks, ...],
         report: Report,
+        registry: Any = None,
     ) -> None:
         self._context = context
         self._selected = selected
         self._report = report
         self.api = HookApi(runtime)
+        # The phase's registry snapshot (``afterRun`` creates its tasks from it).
+        self.registry = registry
 
     def __bool__(self) -> bool:
         return bool(self._selected)
@@ -279,11 +282,34 @@ async def phase_hooks(
     runs. Raises :class:`UnadaptedHook` before the phase does anything else.
     """
 
-    from .agent import AGENT_DOC, resolve_agent
-    from .generation_agent import phase_snapshot
-
     if source is None:
         return HookRunner(runtime, context, (), _ignore)
+    agent, inputs, report = await _resolve(source, runtime)
+    return HookRunner(
+        runtime, context, select_hooks(agent, task_name), report, inputs.registry
+    )
+
+
+async def selects_hook(
+    source: AgentSource | None, runtime: TaskRuntime, task_name: str, name: str
+) -> bool:
+    """Whether the conversation's agent selects hook ``name`` of ``task_name``
+    (Pi ``asksAfterRun``). Reads the agent like :func:`phase_hooks` but
+    refuses nothing: the phase that runs the hook checks it."""
+    if source is None:
+        return False
+    agent, _, _ = await _resolve(source, runtime)
+    return any(
+        type(handlers) in (dict, MappingProxyType) and callable(handlers.get(name))  # type: ignore[attr-defined]
+        for _, handlers in agent_hooks(agent, task_name)
+    )
+
+
+async def _resolve(
+    source: AgentSource, runtime: TaskRuntime
+) -> tuple[Any, Any, Report]:
+    from .agent import AGENT_DOC, resolve_agent
+    from .generation_agent import phase_snapshot
 
     def report(error: BaseException, extension: str | None) -> None:
         try:
@@ -299,7 +325,7 @@ async def phase_hooks(
 
     await runtime.commit(read)
     agent = resolve_agent(state[0], inputs.registry, inputs.settings, report)
-    return HookRunner(runtime, context, select_hooks(agent, task_name), report)
+    return agent, inputs, report
 
 
 def scheduler_source(runtime: TaskRuntime) -> AgentSource | None:

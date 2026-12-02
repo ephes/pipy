@@ -44,7 +44,7 @@ or skipped silently, in a fresh run or in recovery.
 
 | Task | Adapted | Refused (not adapted yet) |
 | --- | --- | --- |
-| `pi.generation` | `beforeProviderRequest` | `beforeRequest`, `afterResponse`, `onYield`, `afterTools`, `afterRun` |
+| `pi.generation` | `beforeProviderRequest`, `afterRun` | `beforeRequest`, `afterResponse`, `onYield`, `afterTools` |
 | `pi.tool` | `beforeTool`, `afterTool` | none |
 | `pi.compaction` | none | `beforeCompact` |
 
@@ -173,11 +173,44 @@ next handler and the provider get is the validated request (for example
 with duplicate tools removed). The client identity and header callback stay
 the Harness's.
 
-`afterRun` run-end tasks (bridge U43) become their own slice, DE22d:
-generation version 2 with `finish` and `drain` phases and owned run-end
-child tasks that keep the run busy. Until DE22d lands, a selected `afterRun`
-is refused like the other generation hooks that are not adapted: the
-generation faults before any request.
+## Run-end tasks (DE22d)
+
+`afterRun(run, api, context)` runs once a run really ended with an answer:
+a successful final answer (no tool calls) of a generation whose agent
+selects an `afterRun` hook. `run` is a fresh dict per handler with
+`reason` (`"answer"`), `first`, `answer` and `last` (entry IDs; read the
+run's history with `api.entries({"minEntryId": run["first"],
+"maxEntryId": run["last"]}, limit)`). A handler returns `None` or
+`{"tasks": [run_end_task(task, input), ...]}`
+(`generation_run_end.run_end_task`, Pi `runEndTask`).
+
+| Step | Behaviour |
+| --- | --- |
+| Answer | The answer's commit stores the answer and moves the generation (version 2) to `finish`. It is not terminal, so its conversation stays busy: input is queued, not started. |
+| `finish` | The hooks run in extension order. Each request is checked off the line: not a built-in (`pi.*`) task, installed in the phase's registry snapshot, a JSON input, and the installed definition's `initial()` returns synchronous JSON naming one of its phases. A request that fails is reported with the hook's extension (several from one hook as one report, `N afterRun task requests were rejected`); the others are still created. A throwing hook is reported and the next one runs. |
+| Creation | The commit that moves to `drain` creates every accepted task from its installed definition with the checkpoint already computed (`initial()` runs once), owned by the generation, foreground. Without any, the generation completes at once. |
+| `drain` | The generation waits until every task is terminal, whatever its outcome (an aborted or failed task included), then completes with `{"entryId": answer}`. |
+
+Replay: a crash or close in `finish` asks the hooks again (nothing was
+created yet; decisions belong in `api.memo`). Once `drain` is stored they
+are never asked again; the tasks recover under their own replay policy.
+A `finish` or `drain` cut off the restart limit times ends `completed`
+without the tasks it would still have waited for; the text
+`The generation was interrupted … in its finish phase` goes to the agent
+source's report sink (Pi reports `task_interrupted`). An abort of the
+generation in `finish` or `drain` ends it `aborted` without a run failure,
+as Pi does (native has no public abort of a generation outside its provider
+phases yet). A task whose definition the scheduler does not have keeps the
+generation waiting.
+
+`first` is the newest user message before the generation's first own entry
+(the answer when there is none, as Pi does for a run without a recorded
+first entry). Open, compared with Pi: product sessions pass no agent source,
+so a product run never holds (Pi settles the run's inputs `done` at the
+answer and places queued items after the tasks); a product generation that
+would hold faults instead of ending its run early. Runs that end by a
+terminate round (`reason` `"terminate"`) come with the native terminate
+control (DE25). [Comparison](specs/2026-12-02-durable-de22-slices.md#de22d2-acceptance-and-pi-comparison)
 
 ## Trust
 

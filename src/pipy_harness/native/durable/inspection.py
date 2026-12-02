@@ -8,6 +8,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from .checkpoint_codec import decode_checkpoint
+from .generation_run_end import RUN_END_PHASES, read_run_end
 from .generation_tasks import (
     GENERATION_NAME,
     GENERATION_VERSION,
@@ -49,6 +50,8 @@ def _family(row: Tree) -> str:
 def _known_frame(row: Tree, phase: object) -> None:
     if (row["kind"], row["version"]) == (TOOL_NAME, TOOL_VERSION):
         checkpoint(row["state"]["checkpoint"])
+    elif generation_row(row) and phase in RUN_END_PHASES:
+        read_run_end(row["state"]["checkpoint"])
     elif generation_row(row):
         role = {
             "prepare": "prepare",
@@ -183,6 +186,8 @@ _RESTART_HOLDS = frozenset(
 
 
 def _supported_format(row: Tree, raw: object, phase: object) -> bool:
+    if row["kind"] == GENERATION_NAME and phase in RUN_END_PHASES:
+        return type(raw) is dict  # plain run-end checkpoints (DE22d2)
     if row["kind"] == GENERATION_NAME:
         field = "envelope_version"
     elif row["kind"] == TOOL_NAME and phase != "call":

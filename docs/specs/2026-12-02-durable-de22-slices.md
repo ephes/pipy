@@ -16,15 +16,15 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE22b | `tool_hooks.py`, `tool_execution.py`: `beforeTool` (first block wins, a throw blocks, arguments replace) and `afterTool` on every result the tool task writes (U45), run before the receipt commit. | Implemented; `afterTool` on `tool_unavailable` and abort results open (see decisions) |
 | DE22c | `generation_hooks.py`: `beforeProviderRequest` on every request attempt (U47). | Implemented |
 | DE22d1 | `pi.generation` version 2 and the identity migration of stored version 1 records (`generation_tasks.py`); every reader of stored generations accepts both versions. | Implemented |
-| DE22d2 | `afterRun` run-end tasks (U43): `finish`/`drain`, owned run-end children keeping the run busy, the run's end after them. | Open; refused as unadapted until it lands |
+| DE22d2 | `generation_run_end.py`: `afterRun` run-end tasks (U43): `finish`/`drain`, owned run-end children keeping the generation (and so its conversation) busy, completion after them. | Implemented for agent-source generations; product runs and terminate rounds open (see below) |
 
 ## Coordinator decisions (2026-12-02)
 
 Recorded when DE22a–c were carried onto main (after DE19c and DE21).
 
 - **`afterRun` (U43)** is its own slice, DE22d: generation version 2 with
-  `finish`/`drain` and owned run-end child tasks. Until it lands a selected
-  `afterRun` is refused as unadapted (the generation faults in prepare).
+  `finish`/`drain` and owned run-end child tasks. It was refused as
+  unadapted until DE22d2 landed (2026-12-02).
 - **Hook source of tool tasks.** A tool task keeps reading its hooks from
   the agent source of the running `pi.generation` definition. A lookup
   bound to the registry comes with DE23.
@@ -73,6 +73,51 @@ Native differences: Pi migrates when a record is loaded; native migrates
 when the scheduler reserves the record or an abort resolves it, so a
 waiting version 1 parent stays version 1 until its round wakes it, and
 readers accept both versions meanwhile.
+
+## DE22d2 acceptance and Pi comparison
+
+`tests/durable/test_after_run.py` ports the scenarios of Pi's
+`harness-after-run.test.ts` that native can reach, over Memory and SQLite:
+
+| Pi case | Native |
+| --- | --- |
+| waits for the tasks an answer's hooks ask for, busy until they end | Same: answer stored, generation `waiting` in `drain` on its foreground child, conversation busy (`inbox` queues), completed with the answer afterwards; inspection shows phase `drain`, supported. |
+| ends the run without a hook / after a hook that asks for nothing | Same; a tool-calling answer does not ask. |
+| reports broken requests and hooks and creates the rest | Same: built-in task, uninstalled task, unknown initial phase, malformed return and a throwing hook are each reported with their extension; the valid request is created. |
+| creates from the installed definition, `initial()` once, off the line | Same (`initial` counted once). |
+| lets a hook read the run's history | Same, `first`..`last` across a tool round. |
+| asks again after a crash before the tasks exist, never once they do | Same: SIGKILL inside the hook (SQLite child process, memo first writer kept, outside effect twice, no second provider request); close in `finish` asks again on Memory and SQLite; close in `drain` keeps the task and never asks again. |
+| ends an answered run completed once `finish` was cut off the restart limit | Same outcome; Memory crash image and SQLite SIGKILL, reported through the agent source's sink instead of `task_interrupted`. |
+| ends normally when one of its tasks is aborted on its own | Same (`aabort_task` on the child). |
+| asks after a terminate round; handoff/turn-limit cases | Open: native terminate rounds block (DE25). |
+| queued input placed after the tasks; reset queued during the tasks; inputs `done` at the answer; fork; continue after a failed run | Open: these need a product run with an agent source. Product sessions pass none (DE21c boundary); a product generation that would hold faults instead of ending its run early. |
+| Stop while the hooks or the tasks run | Abort handler ends `aborted` without a run failure; native has no public abort of a generation outside provider phases, so no test reaches it. |
+
+All 19 cases fail without the change (the module present but not wired:
+`afterRun` refused as unadapted). The DE22a refusal case now uses
+`onYield`.
+
+### What DE25 adds on top
+
+DE25 needs `pi.generation` version 2 as DE22d1 left it, plus:
+
+- `pi.tool` version 3 with the `unoffered` input flag (Pi settles a call
+  its request did not offer in a tool task, through `afterTool`), migrating
+  stored native `pi.tool` version 2 records; `generation_migrates` has a
+  sibling for the tool kind only then.
+- Under `pi.generation` version 2: unoffered calls kept in the round (Pi's
+  sequential `pending`, flagged in their slots), so `_tool_round` stops
+  writing `tool_unavailable` itself. Pi made this the reason for version 2;
+  native already reads version 2, so no further generation bump is needed
+  as long as both land before a release (pipy has no released stores).
+- Terminate rounds that end the run (`reason: "terminate"`, `last` the
+  newest result or the handoff's reset) must go through
+  `generation_run_end.finish_checkpoint` like the answer does
+  (`Held.finish`).
+- A product run with an agent source must hold the run as Pi's
+  `holdRun` does: settle its inputs `done` at the answer, keep `pipy.run`
+  active-for-afterRun, and apply the final boundary in `drain`'s ending
+  commit (`hold_run` refuses it until then).
 
 ## DE22a acceptance
 

@@ -26,6 +26,7 @@ from .definition_generation import (
     publication_name,
 )
 from .documents import Doc, DocFamily, Token
+from .generation_run_end import reconcile_run_end, run_end_wait
 from .ordinary_ownership import (
     _AsyncOwnedLive,
     _cancellation_intent,
@@ -511,18 +512,10 @@ class TaskRuntime:
             staged_tasks = [r.to_tree() for r in tx.staged_tasks()]
             staged_conversations = [r.to_tree() for r in tx.staged_conversations()]
             state = None if value is None else cast(Tree, OwnedJson(value).thaw())
-            waiting = (
-                False
-                if _ordinary(current)
-                else tool_wait(
-                    current,
-                    state,
-                    tasks,
-                    conversations,
-                    staged_tasks,
-                    staged_conversations,
-                    tx.staged_entries(),
-                )
+            graph = (current, state, tasks, conversations, staged_tasks)
+            waiting = not _ordinary(current) and (
+                run_end_wait(*graph, staged_conversations)
+                or tool_wait(*graph, staged_conversations, tx.staged_entries())
             )
             from .tool_graph import model_call, overlay, reconcile
 
@@ -587,6 +580,7 @@ class TaskRuntime:
                     graph_entries,
                     list((*conversations, *staged_conversations)),
                 )
+            reconcile_run_end(tx, tasks)
 
         ignored: object = await self._scheduler._gated(
             self._invocation,
@@ -949,6 +943,7 @@ class TaskScheduler:
                 from .tool_graph import reconcile
 
                 await reconcile(tx, rows, graph_entries, conversations)
+            reconcile_run_end(tx, rows)
             self._finalize_owned(tx, rows, ownership, opening=True)
 
         try:
@@ -1864,6 +1859,7 @@ class TaskScheduler:
             from .tool_graph import reconcile
 
             rows = await reconcile(tx, rows, graph_entries, conversations)
+        rows = reconcile_run_end(tx, rows)
         # Before finalizing: a drained completing owner still cancels below.
         await withdraw_below_cancelled(tx, ownership)
         # Generic completing work does not depend on a pi.tool registration.

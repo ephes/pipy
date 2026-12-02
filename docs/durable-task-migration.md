@@ -68,7 +68,7 @@ change together. The nine-field common comparison remains separate from the
 ## Generation version 2 (DE22d)
 
 `pi.generation` is version 2, as in Pi 1.5.0: version 2 adds the run-end
-phases `finish` and `drain` (for `afterRun`, see [hooks](durable-hooks.md)).
+phases `finish` and `drain` ([`afterRun`](durable-hooks.md#run-end-tasks-de22d)).
 A stored version 1 generation migrates unchanged, as Pi's `migrate` keeps
 input and checkpoint. Only the native generation's own handler
 (`migrate_generation`) may move a version 1 record to version 2; a host

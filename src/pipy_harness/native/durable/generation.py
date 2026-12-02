@@ -81,6 +81,7 @@ from pipy_harness.native.provider_construction import ConstructionOptions
 from pipy_harness.native.providers.mistral_wire import MISTRAL_CONVERSATIONS_API
 from pipy_harness.status import HarnessStatus
 
+from . import generation_run_end as run_end
 from .canonical_codec import decode_canonical, encode_canonical
 from .checkpoint_codec import CanonicalCheckpoint, decode_checkpoint, encode_checkpoint
 from .codec import OwnedJson
@@ -111,6 +112,7 @@ from .generation_backoff import (
     classify_attempt,
 )
 from .generation_hooks import before_provider_request
+from .generation_run_end import RUN_END_PHASES, asks_after_run, hold_run
 from .generation_tasks import (
     GENERATION_NAME,
     GENERATION_VERSION,
@@ -1519,8 +1521,13 @@ class _Generation:
         async def finish(tx: TaskTx, current: Tree) -> Tree:
             if frame is not None:
                 _current(current, frame)
-            # Pi's abort handler ends the run ``aborted``; the queue stays.
-            ending = await self._failure(tx, current, policy=False)
+            # Pi's abort handler ends the run ``aborted``; the queue stays. A
+            # run in finish or drain answered: it ends without a failure.
+            ending = (
+                None
+                if phase in RUN_END_PHASES
+                else await self._failure(tx, current, policy=False)
+            )
             if frame is not None:
                 await _convert_partial(tx, frame)
             if phase in ("tools", "blocked"):
@@ -1538,6 +1545,8 @@ class _Generation:
     ) -> None:
         frame = _read(record, "settle", "provider_outcome")
         outcome = cast(ProviderTurnOutcome, frame.payload)
+        # DE22d2: an answer whose agent selects afterRun moves to finish.
+        after_run = await asks_after_run(self, runtime, outcome)
 
         async def settlement(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
@@ -1578,6 +1587,7 @@ class _Generation:
             )
             # A failed response ends the run (Pi failModelError).
             ending = None if succeeded else await self._failure(tx, current)
+            held = await hold_run(tx, current, self, ordinary_answer and after_run)
             entry = (
                 await tx._append_run_answer(
                     draft, self.queue_modes, boundary=self._consumes_inbox()
@@ -1592,28 +1602,15 @@ class _Generation:
                     tx._tx, current["conversationId"], retried, answer=entry.id
                 )
             _record_usage(ledger, frame.identity["request"], entry.id, assistant)
-            if (
-                outcome.result is not None
-                and outcome.result.status is HarnessStatus.SUCCEEDED
-                and assistant.tool_calls
-            ):
+            if held is not None:
+                return held.finish(entry.id)
+            if succeeded and assistant.tool_calls:
                 return await _tool_round(tx, entry.id, assistant, snapshot, frame)
-            status = (
-                "completed"
-                if outcome.result is not None
-                and outcome.result.status is HarnessStatus.SUCCEEDED
-                else "failed"
-            )
-            terminal: Tree = {"status": status, "result": {"entryId": entry.id}}
-            if status == "failed":
-                terminal["error"] = {
-                    "message": "Durable provider response did not complete"
-                }
-            if ending is not None:
-                from .submissions import end_failed_run
-
-                text = assistant.error_message or terminal["error"]["message"]
-                await end_failed_run(tx._tx, ending, "model_error", detail=text)
+            terminal: Tree = {"status": "completed", "result": {"entryId": entry.id}}
+            if not succeeded:
+                terminal["status"] = "failed"
+                terminal["error"] = {"message": INCOMPLETE_RESPONSE}
+                await _end_model_error(tx, ending, assistant)
             return {"status": "terminal", "outcome": terminal}
 
         await runtime.commit(settlement)
@@ -1673,6 +1670,31 @@ class _Generation:
             return {"status": "running", "checkpoint": prepared}
 
         await runtime.commit(closed)
+
+    async def finish(
+        self, record: Tree, runtime: TaskRuntime, context: TaskContext
+    ) -> None:
+        await run_end.finish(self, record, runtime, context)
+
+    async def drain(
+        self, record: Tree, runtime: TaskRuntime, context: TaskContext
+    ) -> None:
+        await run_end.drain(self, record, runtime, context)
+
+
+INCOMPLETE_RESPONSE = "Durable provider response did not complete"
+
+
+async def _end_model_error(
+    tx: TaskTx, ending: Any, assistant: AgentAssistantMessage
+) -> None:
+    """End the run of a failed response (Pi failModelError)."""
+    if ending is None:
+        return
+    from .submissions import end_failed_run
+
+    text = assistant.error_message or INCOMPLETE_RESPONSE
+    await end_failed_run(tx._tx, ending, "model_error", detail=text)
 
 
 async def _retry_attempt(tx: TaskTx, current: Tree) -> Any:
@@ -1948,6 +1970,8 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
         "retry": _safe(driver.retry),
         "settle": _safe(driver.settle),
         "tools": _safe(driver.tools),
+        "finish": _safe(driver.finish),
+        "drain": _safe(driver.drain),
     }
     abort = _safe(driver.abort)
     task = define_task(

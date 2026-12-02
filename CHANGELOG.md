@@ -132,6 +132,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   scheduled, its stored frames stay valid, and inspection, tool rounds and
   the completed projection read both versions.
 
+- Durable generations run `afterRun` hooks (DE22d2, Pi 1.5 run-end tasks):
+  an answer whose agent selects `afterRun` is stored, then the hooks ask
+  for extension tasks, which the generation owns and waits for before it
+  completes, so the conversation stays busy until they end. A crash before
+  the tasks exist asks the hooks again; afterwards they are never asked
+  again. Product sessions (no agent source) and terminate rounds are not
+  covered yet.
+
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error
   text), an interrupted request, the restart limit, an abort and a fault. A

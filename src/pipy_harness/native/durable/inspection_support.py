@@ -9,6 +9,7 @@ from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from .canonical_codec import decode_canonical
 from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
+from .generation_run_end import RUN_END_PHASES, read_run_end
 from .generation_tasks import GENERATION_NAME, TOOL_NAME, frame_version
 from .inspection_read import round_facts, tasks
 from .inspection_values import InspectionSupport
@@ -58,6 +59,14 @@ def matches(
 
 def _generation(row: Tree, current: Tree) -> bool:
     phase = row["state"]["checkpoint"]["phase"]
+    if phase in RUN_END_PHASES:
+        # An answered run holds no provider material (DE22d2).
+        read_run_end(row["state"]["checkpoint"])
+        seed = decode_canonical(row["input"])
+        return type(seed) is AgentProviderRequestSnapshot and (
+            seed.request.provider_name,
+            seed.request.model_id,
+        ) == (current["provider"], current["model"])
     role = {
         "prepare": "prepare",
         "request": "request",

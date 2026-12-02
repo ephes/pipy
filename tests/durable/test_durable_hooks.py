@@ -416,7 +416,7 @@ def test_runner_without_hooks_is_empty(rig):
     [
         ("pi.tool", "afterTools", "is not a hook of this task"),
         ("pi.generation", "afterTools", "is not adapted to durable execution"),
-        ("pi.generation", "afterRun", "is not adapted to durable execution"),
+        ("pi.generation", "onYield", "is not adapted to durable execution"),
     ],
 )
 def test_a_generation_refuses_unadapted_hooks_before_any_request(
