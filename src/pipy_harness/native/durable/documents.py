@@ -29,6 +29,9 @@ class CheckpointInfo:
 
 
 CheckpointWhen: TypeAlias = Callable[[OwnedJson, OwnedJson, CheckpointInfo], bool]
+# A detached copy of the stored value and its stored version -> the value at
+# the definition's version (Pi ``migrate(value, fromVersion)``).
+Migrate: TypeAlias = Callable[[Any, int], Any]
 
 
 def _choice(value: object, choices: tuple[str, ...], name: str) -> str:
@@ -70,6 +73,11 @@ def _fields(
         raise TypeError(f"Document {kind} has invalid history/fork semantics") from None
 
 
+def _migrate(kind: str, migrate: object) -> None:
+    if migrate is not None and not callable(migrate):
+        raise TypeError(f"Document {kind} migrate must be callable or None")
+
+
 def _deferrable(kind: str, scope: str, deferrable: object) -> None:
     # A deferred commit may hold an existing latest, initial-fork conversation
     # document, as in Pi 1.5 (bridge U20). Native task-scoped progress
@@ -92,6 +100,8 @@ class Doc(Generic[V]):
     fork: Literal["current", "initial", "asOf"] | None = None
     checkpoint_when: CheckpointWhen = field(kw_only=True)
     deferrable: bool = field(default=False, kw_only=True)
+    # DE23c (Pi ``migrate``): materializes an older stored version's value.
+    migrate: Migrate | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         scope, history, fork = _fields(
@@ -104,6 +114,7 @@ class Doc(Generic[V]):
             self.checkpoint_when,
         )
         _deferrable(self.kind, scope, self.deferrable)
+        _migrate(self.kind, self.migrate)
         object.__setattr__(self, "scope", scope)
         object.__setattr__(self, "history", history)
         object.__setattr__(self, "fork", fork)
@@ -121,6 +132,7 @@ class DocFamily(Generic[S, V]):
     fork: Literal["current", "initial", "asOf"] | None = None
     checkpoint_when: CheckpointWhen = field(kw_only=True)
     deferrable: bool = field(default=False, kw_only=True)
+    migrate: Migrate | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         scope, history, fork = _fields(
@@ -133,6 +145,7 @@ class DocFamily(Generic[S, V]):
             self.checkpoint_when,
         )
         _deferrable(self.kind, scope, self.deferrable)
+        _migrate(self.kind, self.migrate)
         object.__setattr__(self, "scope", scope)
         object.__setattr__(self, "history", history)
         object.__setattr__(self, "fork", fork)
@@ -151,6 +164,7 @@ def define_doc(
     *,
     checkpoint_when: CheckpointWhen,
     deferrable: bool = False,
+    migrate: Migrate | None = None,
 ) -> Doc[V]:
     return Doc(
         kind,
@@ -161,6 +175,7 @@ def define_doc(
         fork,
         checkpoint_when=checkpoint_when,
         deferrable=deferrable,
+        migrate=migrate,
     )
 
 
@@ -173,9 +188,17 @@ def define_doc_family(
     fork: Literal["current", "initial", "asOf"] | None = None,
     *,
     checkpoint_when: CheckpointWhen,
+    migrate: Migrate | None = None,
 ) -> DocFamily[S, V]:
     return DocFamily(
-        kind, version, scope, initial, history, fork, checkpoint_when=checkpoint_when
+        kind,
+        version,
+        scope,
+        initial,
+        history,
+        fork,
+        checkpoint_when=checkpoint_when,
+        migrate=migrate,
     )
 
 
@@ -209,6 +232,7 @@ def resolve(
         token.fork,
         token.checkpoint_when,
     )
+    _migrate(token.kind, token.migrate)
     scoped: dict[str, Any]
     if scope == "session":
         if conversation_id is not None or task_id is not None:

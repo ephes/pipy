@@ -47,6 +47,9 @@ operations that restore an equal value remain nonempty and are persisted. A
 dirty document being retired still runs its policy and writes content before
 retirement. Its `retire` publication carries the record and conversation ID.
 Clean retire-only and absent-retirement paths do not call a policy.
+A migration base (the first write of a document stored at an older version,
+[DE23c](durable-reload.md#documents-migrate-lazily-de23c)) is stored without
+calling the policy, also before a retirement, and resets the count.
 
 Policy results must have `type(result) is bool`. `None`, integers, Futures,
 custom awaitables and native coroutines are invalid. A known native coroutine

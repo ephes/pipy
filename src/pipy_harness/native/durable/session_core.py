@@ -2345,7 +2345,7 @@ def _checked(raw: Token, loaded: CommittedDocument | None) -> CommittedDocument 
     if loaded is None:
         return None
     _check_scope(raw, loaded.record)
-    _check_version(raw, loaded.record, loaded.version)
+    _check_version(raw, loaded.record, loaded.stored_version)
     return loaded
 
 

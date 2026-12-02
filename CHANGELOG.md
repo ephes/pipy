@@ -64,6 +64,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   before any request), and `define_tool_task` no longer takes an `agent`.
   Each phase's registry snapshot is taken as the phase starts, so a reload
   during a phase applies from the next one.
+- Durable document tokens take a `migrate(value, from_version)` callback
+  (`define_doc`, `define_doc_family`; DE23c). An older stored version is
+  migrated in memory when it is first read, and the first commit that
+  acquires it stores a base at the new version (also before a retirement,
+  without asking `checkpoint_when`); commit observers get that base whole.
+  Without `migrate` an older version is still refused. Access with another
+  version while the document has held deferred changes is refused until
+  `unload_documents()` stores them. [Reload](docs/durable-reload.md)
 
 - An operator retry of a durable run keeps that run (DE19c). It can be
   authorized after later inputs ran, its request stops at the retried run's

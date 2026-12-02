@@ -2200,7 +2200,12 @@ MUTANTS: dict[str, list[tuple[str, str]]] = {
     "delta-count-adoption": [
         ("loaded.deltas_since_base + 1", "loaded.deltas_since_base")
     ],
-    "cold-count-lost": [('        value["deltasSinceBase"],\n', "        0,\n")],
+    "cold-count-lost": [
+        (
+            'raw.version, document, value["deltasSinceBase"], version',
+            "raw.version, document, 0, version",
+        )
+    ],
     "publication-ops-lost": [
         ("                prepared.ops,\n", "                _EMPTY_OPS,\n")
     ],

@@ -107,3 +107,34 @@ registry snapshot of each generation and tool phase as the phase starts; a reloa
 applies from the next one (the next call's), so one call's `beforeTool` and
 `afterTool` come from the same code.
 
+## Documents migrate lazily (DE23c)
+
+An extension reinstalled with a newer document version keeps its documents
+when its token has a `migrate` callback (`define_doc(..., migrate=...)`,
+also `define_doc_family`; Pi `migrate(value, fromVersion)`). Code:
+`documents.py`, `tx.py`.
+
+- A stored version newer than the token's is refused (`has newer version`);
+  an older one without `migrate` too (`requires migration from version`).
+- A cold load of an older version calls `migrate` once with a detached
+  copy of the stored value and its stored version. The result must be a
+  JSON object; it is copied and cached at the token's version. A rejected
+  or raising migration caches nothing. Reading writes nothing, and
+  documents no one accesses stay as stored.
+- The first commit that acquires the migrated document stores a base at the
+  new version, even without edits and before a retirement in the same
+  commit, without asking `checkpoint_when`; later commits write deltas under
+  the policy. A failed commit keeps the migrated value in memory, so the
+  next commit stores one base with its edits. Such a commit is never held
+  (deferred).
+- Commit observers get the migration base as a change at the new version
+  with the whole value, so an observer of the older shape replaces its
+  root.
+- The cache serves only tokens of its value's version. Another version
+  reloads from Storage: an older token reads the older stored value while a
+  newer token migrated only in memory, and is refused once the newer one
+  stored its base.
+- **Native deviation.** While a document has held (deferred, unstored)
+  changes, access with another version is refused and names
+  `unload_documents()`, which stores them. Pi stores the held changes before
+  it reloads.

@@ -44,12 +44,13 @@ Python spelling, documented decisions:
   before suspension, after same-Tx memo cutoff. A staged terminal task rejects
   before memo lookup; committed owner checks apply only to absent documents.
   Terminal task candidates retire staged and unknown persisted members in pages
-  of 256 before one coupled Storage admission. Loaded versions still reject
-  migrations. Creation writes its actual final base. Loaded nonempty normalized
+  of 256 before one coupled Storage admission. An older loaded version
+  migrates in memory with the token's ``migrate`` and stores a base at its
+  first write (DE23c). Creation writes its actual final base. Loaded nonempty normalized
   operations adopt their exact persisted replay; checkpoint predicates choose
   base/reset or delta/increment only after every validation read. Empty
-  operations retain the prior committed incarnation. Full histories, fork and
-  migrations remain DE27.
+  operations retain the prior committed incarnation. Full histories and fork
+  remain DE27.
 * ``Draft``/``DraftList`` are guarded adapters over one delivered ``Tracker``
   owned by one ``_DraftChange``. Every method checks first that the change is open
   (``DraftRevoked`` otherwise), then the driver's thread affinity
@@ -355,12 +356,22 @@ def _number(value: object) -> str:
 
 @dataclass(frozen=True, slots=True)
 class CommittedDocument:
-    """One committed incarnation in the Session cache; shared and identity-stable."""
+    """One committed incarnation in the Session cache; shared and identity-stable.
+
+    ``version`` is the definition version of ``value`` (Pi ``valueVersion``);
+    ``stored_version`` is the persisted one, older while a migration lives
+    only in memory (DE23c). Left out, it is ``version``.
+    """
 
     record: DocumentRecord
     version: int | float
     value: OwnedJson
     deltas_since_base: int
+    stored_version: int | float = 0
+
+    def __post_init__(self) -> None:
+        if not self.stored_version:
+            object.__setattr__(self, "stored_version", self.version)
 
 
 @dataclass(frozen=True, slots=True)
@@ -441,8 +452,25 @@ def _check_version(raw: Token, record: DocumentRecord, version: int | float) -> 
         raise RuntimeError(
             f"{name} has newer version {_number(version)} than {raw.version}"
         )
-    if version < raw.version:
+    if version < raw.version and raw.migrate is None:
         raise RuntimeError(f"{name} requires migration from version {_number(version)}")
+
+
+def _migrated(raw: Token, value: OwnedJson, version: int | float) -> OwnedJson:
+    """Pi ``materializeDocumentValue``: ``migrate`` gets a detached copy; its
+    result is strictly checked and copied before the cache owns it."""
+    migrate = raw.migrate
+    assert migrate is not None
+    result = migrate(value.thaw(), cast(int, version))
+    if (
+        type(result) is CoroutineType
+        and inspect.getcoroutinestate(result) == inspect.CORO_CREATED
+    ):
+        result.close()  # Never awaited: refused below as no JSON value.
+    migrated = OwnedJson(result)
+    if type(migrated.thaw()) is not dict:
+        raise JsonValueError("Document migration must return a JSON object")
+    return migrated
 
 
 @final
@@ -518,7 +546,8 @@ async def _load_document(
     key: _Key,
     address: DocumentAddress,
 ) -> CommittedDocument | None:
-    """Pi ``#loadDocument``: a cache hit of this version, else a cold load.
+    """Pi ``#loadDocument``: a cache hit of this value version, else a cold
+    load, migrated in memory when stored older (DE23c).
 
     Shared by Tx acquisition and the Session's on-line snapshot miss; both
     run while the line is held, so every cache write is a line job.
@@ -527,10 +556,16 @@ async def _load_document(
     if cached is not None and cached.version == raw.version:
         return cached
     if cached is not None and cache.pinned(key):
-        # Held changes are only in memory; a version mismatch refuses as a
-        # reload would (native has no migrations), keeping them.
+        # Held changes are only in memory. Pi stores them before the reload;
+        # native refuses (DE23c deviation), keeping them.
         _check_scope(raw, cached.record)
-        _check_version(raw, cached.record, cached.version)
+        _check_version(raw, cached.record, cached.stored_version)
+        tree = _tree(cached.record)
+        raise RuntimeError(
+            f"Document {tree['id']} ({tree['kind']}) has held changes at version "
+            f"{_number(cached.version)}; unload_documents() stores them before "
+            f"access with version {raw.version}"
+        )
     if cached is not None:
         cache.drop(key)
     record = await _Io(partial(storage.find_document, address, "current"))
@@ -543,14 +578,15 @@ async def _load_document(
             f"Current document {tree['id']} ({tree['kind']}) cannot be read"
         )
     value = cast(Tree, stored.to_tree())
+    record, version = DocumentRecord(value["record"]), value["version"]
+    _check_scope(raw, record)
+    _check_version(raw, record, version)
+    document = OwnedJson(value["value"])
+    if version != raw.version:
+        document = _migrated(raw, document, version)
     loaded = CommittedDocument(
-        DocumentRecord(value["record"]),
-        value["version"],
-        OwnedJson(value["value"]),
-        value["deltasSinceBase"],
+        record, raw.version, document, value["deltasSinceBase"], version
     )
-    _check_scope(raw, loaded.record)
-    _check_version(raw, loaded.record, loaded.version)
     cache.install(key, loaded)
     return loaded
 
@@ -911,18 +947,24 @@ def _plan(document: _DocEntry) -> _Plan | None:
             version,
         )
     loaded = cast(CommittedDocument, target)
-    # Structural operations may restore equal values and must still persist.
+    # A version change stores a base even without operations, never asking
+    # the checkpoint policy (Pi ``#plan``); structural operations may
+    # restore equal values and must still persist.
+    migration = loaded.stored_version != version
     ops = prepared.ops.thaw()
-    changed = (
-        StorageWrite(
-            {
-                "type": "document.change",
-                "id": loaded.record.id,
-                "content": {"version": version, "kind": "delta", "ops": ops},
-            }
-        )
+    stored: Tree | None = (
+        {"version": version, "kind": "base", "value": prepared.value.thaw()}
+        if migration
+        else {"version": version, "kind": "delta", "ops": ops}
         if ops
         else None
+    )
+    changed = (
+        None
+        if stored is None
+        else StorageWrite(
+            {"type": "document.change", "id": loaded.record.id, "content": stored}
+        )
     )
     return _Plan(
         document.key,
@@ -934,6 +976,7 @@ def _plan(document: _DocEntry) -> _Plan | None:
         version,
         loaded,
         checkpoint_when=document.checkpoint_when,
+        checkpoint=migration,
         deferrable=cast(Doc[Any], document.raw).deferrable,
     )
 
@@ -1499,7 +1542,7 @@ class _TxCore:
         self._recheck()
         if loaded is not None:
             _check_scope(raw, loaded.record)
-            _check_version(raw, loaded.record, loaded.version)
+            _check_version(raw, loaded.record, loaded.stored_version)
             entry.target = loaded
             entry.change = _DraftChange(loaded.value, False, self._driver.check)
             return entry.change.root
@@ -1646,6 +1689,8 @@ class _TxCore:
                 continue
             if plan.retiring or plan.loaded is None or not _deferrable(plan):
                 return None
+            if plan.loaded.stored_version != plan.version:
+                return None  # A migration stores its base at once.
             held.append(plan)
         return tuple(held) if len(held) <= 1 else None
 
@@ -1670,7 +1715,11 @@ class _TxCore:
             assert prepared is not None and loaded is not None
             own = prepared.ops
             new = CommittedDocument(
-                loaded.record, plan.version, prepared.value, loaded.deltas_since_base
+                loaded.record,
+                plan.version,
+                prepared.value,
+                loaded.deltas_since_base,
+                loaded.stored_version,
             )
             self._cache.swap(plan.key, loaded, new)
             changes.append(
@@ -1831,7 +1880,8 @@ class _TxCore:
         """All preparation and validation finished; no lock surrounds policy."""
         for plan in plans:
             policy, loaded, prepared = plan.checkpoint_when, plan.loaded, plan.prepared
-            if loaded is None or plan.content is None:
+            # A migration base is stored without asking the policy (Pi).
+            if loaded is None or plan.content is None or plan.checkpoint:
                 continue
             if policy is None:
                 raise TypeError("Loaded document requires checkpoint_when")

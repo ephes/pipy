@@ -16,7 +16,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- |
 | DE23a | `scheduler.py` (registry sync and handover in `scheduler_registry.py`): a scheduler built with an `AgentSource` subscribes to its registry and runs the registry's extension tasks; a publication wakes it. Missing tasks block and run once installed; a run keeps its definition for the running phase and hands over after durable progress to a replacement that can take it (same version, or newer with a migration, which runs at the next reservation); otherwise it keeps running, reported once (`TaskOutdated`). Migration failures are remembered per definition (Task object), so a reinstall does not retry and a new definition does. A displaced definition is released once the runs that use it are joined. | Implemented |
 | DE23b | `hooks.py`, `tool_execution.py`, `generation.py`: the tool task's hook source is the scheduler's agent source (registry-bound) instead of the exact running generation definition; a generation's agent must be the scheduler's. Host wrapping of generation phases is allowed again. | Implemented |
-| DE23c | `documents.py`, `tx.py`: document tokens with `migrate` read older stored versions (Pi `checkRecordVersion`/`materializeDocumentValue`), so an extension reinstalled with a newer document version keeps its documents. | Open (own slice, see below) |
+| DE23c | `documents.py`, `tx.py`: document tokens with `migrate` read older stored versions (Pi `checkRecordVersion`/`materializeDocumentValue`), so an extension reinstalled with a newer document version keeps its documents (lazily in memory, a base at the first write or retirement, published whole). | Implemented (no pinned comparison case yet) |
 
 ## DE23a acceptance
 
@@ -190,9 +190,54 @@ stale base now retry, and declarations are captured once per change. Both
 cases fail without the fix. Per the brief this was the last review round for
 the slice; these two fixes are not re-reviewed.
 
-## DE23c scope (open)
+## DE23c work order: document-token migration
 
-Not started in this campaign step. Pi 1.5's document migration
+Pi 1.5 `documents.ts` (`checkRecordVersion`, `materializeDocumentValue`),
+`session/transaction.ts` (`LoadedDocument.storedVersion`/`valueVersion`,
+the version base in `#plan`, `holdable`, `publishes`) and `session.ts`
+(`#loadDocument`, `snapshot`), with the cases of
+`session-checkpoints-migrations.test.ts` ("Session document migrations",
+"Session tracker cache across definition versions").
+
+- `define_doc`/`define_doc_family` take `migrate(value, from_version)`
+  (callable or `None`). A stored version newer than the token's is refused
+  (`has newer version`); an older one without `migrate` is refused
+  (`requires migration from version`).
+- **Lazy, in memory.** A cold load of an older stored version calls
+  `migrate` once with a detached copy and caches the strictly checked
+  result (a JSON object, copied) at the token's version, keeping the stored
+  version. Read-only access writes nothing; unaccessed documents stay as
+  stored. A rejected or raising migration caches nothing and leaves the
+  Session usable.
+- **Base at first write or retire.** The first commit that acquires the
+  document stores a base at the new version, even without edits, and before
+  a retirement in the same commit, without consulting `checkpoint_when`;
+  later commits write deltas under the policy. A rollback discards the
+  edits and keeps the migrated value in memory (no second migration); the
+  next commit stores one base with its edits. Such a commit is never held
+  (deferred).
+- **Root replacement.** The migration-only base is published to commit
+  observers with the new version and the whole value, so an observer of the
+  older shape replaces its root.
+- **Cache by value version.** The cache serves only tokens of the version
+  its value has; access with another version reloads from Storage, so an
+  older token reads the stored older value while a newer token migrated
+  only in memory, and is refused once the newer one stored its base.
+- **Native deviation (held changes).** Pi stores a document's held changes
+  before such a reload. Native refuses access with another version while
+  the document has held (deferred, unstored) changes and names
+  `unload_documents()`, which stores them. Held changes exist only on
+  deferrable latest/initial conversation documents and opted-in task
+  documents.
+
+Acceptance: `tests/durable/test_document_migration.py` over Memory, SQLite
+and the reopening backend (sync and async facades), and a Session reopen
+over the same SQLite store. Without the change the file fails (no `migrate`
+parameter).
+
+## DE23c background
+
+Pi 1.5's document migration
 (`session-checkpoints-migrations.test.ts`, `documents.ts`,
 `session/transaction.ts` `LoadedDocument.storedVersion`/`valueVersion`) is
 more than a version check: a cold load of an older stored version migrates
