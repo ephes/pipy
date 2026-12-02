@@ -18,6 +18,7 @@ from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
 from .generation_tasks import GENERATION_NAME
+from .legacy_import import SEED_KIND
 from .product_values import DurableProductError
 from .records import OMITTED, SubmissionRecord, entry_draft, safe_integer
 from .session_core import AsyncTx, SyncTx
@@ -202,10 +203,16 @@ def supported_write(entry: dict[str, Any]) -> bool:
     Generation derives context edits since DE20c, but the completed
     projection reads none before DE27. Assistant tool calls need their
     results in the same round; built-in kinds and multi-message entries need
-    DE20/DE27 projection.
+    DE20/DE27 projection. The imported-history seed kind (DE41) is reserved:
+    generation and the projection give it its own meaning.
     """
     kind = entry.get("kind")
-    if type(kind) is not str or kind.startswith("pi.") or entry.get("edits"):
+    if (
+        type(kind) is not str
+        or kind.startswith("pi.")
+        or kind == SEED_KIND
+        or entry.get("edits")
+    ):
         return False
     model = entry.get("model", [])
     if type(model) is not list or len(model) > 1:

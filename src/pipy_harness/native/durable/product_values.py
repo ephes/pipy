@@ -35,18 +35,27 @@ if TYPE_CHECKING:
     from .ownership import StoreGuardHeld
 
 
+# Fixed, payload-free reasons why imported history cannot seed (DE41).
+IMPORTED_UNREADABLE = "its imported history cannot be read"
+IMPORTED_UNREPLAYABLE = "its imported branch cannot be replayed"
+IMPORTED_UNENCODABLE = "a message of its imported branch has no lossless durable form"
+IMPORTED_OPEN_CALL = "its imported branch ends with a tool call that has no result"
+IMPORTED_TOOLS = (
+    "its imported system messages declare other tools than the store offers"
+)
+IMPORTED_UNSENDABLE = "its imported branch cannot be sent as a durable request"
+IMPORTED_DIFFERENT = "its imported branch gives another request in durable form"
 IMPORTED_REASONS = frozenset(
     {
-        "its imported history cannot be read",
-        "its imported branch cannot be replayed",
-        "a message of its imported branch has no lossless durable form",
-        "its imported branch ends with a tool call that has no result",
-        "its imported system messages declare other tools than the store offers",
-        "its imported branch cannot be sent as a durable request",
-        "its imported branch gives another request in durable form",
+        IMPORTED_UNREADABLE,
+        IMPORTED_UNREPLAYABLE,
+        IMPORTED_UNENCODABLE,
+        IMPORTED_OPEN_CALL,
+        IMPORTED_TOOLS,
+        IMPORTED_UNSENDABLE,
+        IMPORTED_DIFFERENT,
     }
 )
-"""Fixed, payload-free reasons why imported history cannot seed (DE41)."""
 
 
 class DurableProductError(ValueError):

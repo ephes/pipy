@@ -82,7 +82,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - DE41 activation (private Python API): one routing record per session
   selects the single writable store. After activation every native writer
   of the session refuses (`SessionMigrated`), and the selected durable store
-  opens but admits no input yet (`imported_history`).
+  opens (input on it arrived with the DE41 seeding entry above).
 - DE41 guarded reverse migration (private Python API): while the migrated
   store has committed nothing since activation and the frozen tree is
   unchanged, the next routing record generation selects the native tree

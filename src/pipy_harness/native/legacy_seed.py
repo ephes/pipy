@@ -44,6 +44,15 @@ from pipy_harness.native.durable.generation import (
     message_entry,
 )
 from pipy_harness.native.durable.legacy_import import SEED_KIND, read_import
+from pipy_harness.native.durable.product_values import (
+    IMPORTED_DIFFERENT,
+    IMPORTED_OPEN_CALL,
+    IMPORTED_TOOLS,
+    IMPORTED_UNENCODABLE,
+    IMPORTED_UNREADABLE,
+    IMPORTED_UNREPLAYABLE,
+    IMPORTED_UNSENDABLE,
+)
 from pipy_harness.native.durable.records import EntryRecord
 from pipy_harness.native.durable.storage import Storage
 from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
@@ -55,13 +64,14 @@ from pipy_harness.native.session_tree import (
 
 Tree = dict[str, Any]
 
-UNREADABLE = "its imported history cannot be read"
-UNREPLAYABLE = "its imported branch cannot be replayed"
-UNENCODABLE = "a message of its imported branch has no lossless durable form"
-OPEN_CALL = "its imported branch ends with a tool call that has no result"
-TOOLS = "its imported system messages declare other tools than the store offers"
-UNSENDABLE = "its imported branch cannot be sent as a durable request"
-DIFFERENT = "its imported branch gives another request in durable form"
+# The refusal reasons live beside the product error that carries them.
+UNREADABLE = IMPORTED_UNREADABLE
+UNREPLAYABLE = IMPORTED_UNREPLAYABLE
+UNENCODABLE = IMPORTED_UNENCODABLE
+OPEN_CALL = IMPORTED_OPEN_CALL
+TOOLS = IMPORTED_TOOLS
+UNSENDABLE = IMPORTED_UNSENDABLE
+DIFFERENT = IMPORTED_DIFFERENT
 
 # The user message the proof appends; any text gives the same comparison.
 _PROBE = AgentUserMessage(content=ProductContent("probe"))

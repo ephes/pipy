@@ -43,7 +43,10 @@ from pipy_harness.native.agent.messages import (
 )
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.coding.session import CodingSession
-from pipy_harness.native.durable.canonical_codec import decode_canonical
+from pipy_harness.native.durable.canonical_codec import (
+    decode_canonical,
+    encode_canonical,
+)
 from pipy_harness.native.durable.inspection_read import entries
 from pipy_harness.native.durable.legacy_import import SEED_KIND
 from pipy_harness.native.legacy_seed import OPEN_CALL, TOOLS
@@ -502,3 +505,33 @@ def test_generation_sends_an_active_seed_with_its_summary(tmp_path, reset, monke
         assert proven.system_prompt == request.system_prompt
         assert proven.messages == request.messages
         assert proven.system_messages == request.system_messages
+
+
+def test_the_seed_kind_is_reserved_and_every_reason_survives_the_error():
+    """A placed application write cannot pose as a seed, and every refusal
+    reason the seed proof gives reaches the product error intact."""
+    from pipy_harness.native import legacy_seed
+    from pipy_harness.native.durable.inbox import supported_write
+    from pipy_harness.native.durable.product_values import IMPORTED_REASONS
+
+    user = [encode_canonical(AgentUserMessage(ProductContent("hi")))]
+    assert supported_write({"kind": "app.note", "model": user})
+    assert not supported_write({"kind": SEED_KIND, "model": user})
+    assert not supported_write({"kind": SEED_KIND, "data": {"summary": "x"}})
+    reasons = {
+        getattr(legacy_seed, name)
+        for name in (
+            "UNREADABLE",
+            "UNREPLAYABLE",
+            "UNENCODABLE",
+            "OPEN_CALL",
+            "TOOLS",
+            "UNSENDABLE",
+            "DIFFERENT",
+        )
+    }
+    assert reasons == IMPORTED_REASONS
+    for reason in reasons:
+        error = DurableProductError("imported_history", reason=reason)
+        assert error.reason == reason and error.detail.endswith(reason)
+    assert DurableProductError("imported_history", reason="other").reason is None
