@@ -139,6 +139,13 @@ use `just test --pipy-base=HEAD -n 4`. Check the selection header before
 comparing default runs. See the [round 2 profile](docs/specs/2026-11-30-test-speed.md#round-2)
 for the run conditions and case inventories.
 
+On macOS most of the remaining durable time is SQLite waiting for
+`F_FULLFSYNC`. The product store asks for it, and tests use the product
+settings. To measure without that flush, point `TMPDIR` and
+`PYTEST_DEBUG_TEMPROOT` at a RAM disk. In [round 3](docs/specs/2026-11-30-test-speed.md#round-3)
+full took 281 / 292 s with six workers, compared with 537 / 379 s on the
+internal SSD. The gates do not set this up. That remains an owner decision.
+
 A default gate with a single whole test file (besides the smoke set and single guard tests) runs in
 one process; from two whole files on it runs on workers, never more workers
 than selected files, because starting a worker costs only about a second (a

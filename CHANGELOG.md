@@ -1096,6 +1096,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- Test speed, round 3: the durable TUI process tests wait for the PTY
+  output to end instead of a fixed 10 s join after each exit. The
+  queued-prompt RPC test aborts its held run instead of letting teardown
+  wait 5 s. The checkpoint mutation tests run the unmutated comparison once
+  per module. On atlas with six workers, paired runs took 547 → 458 s for
+  full and 421 → 366 s for durable (two-run means, shared host). On macOS,
+  SQLite's `F_FULLFSYNC` dominates the remaining time; with temporary files
+  on a RAM disk the same suite took 281 / 292 s.
+  [Round 3](docs/specs/2026-11-30-test-speed.md#round-3).
+
 - The test tiers reuse the isolated test home for theme state and the native
   draft-tracker observations for independent mutation cases. Durable children
   on Python 3.15 defer additional runner and interactive SDK imports.

@@ -276,3 +276,126 @@ full runs. The primary two-run mean moved in the opposite direction
 (+4.5%). The adjacent pair shows a full-suite gain under these conditions,
 while the variation on this shared host leaves its usual size unresolved.
 Raw reports are `../logs/adjacent-{reference,candidate}.{log,xml}`.
+
+## Round 3
+
+The reference checkout is `a2ad7e49` on atlas, an 18-CPU arm64 Mac, with
+CPython 3.15.2 and ripgrep 16.0 on PATH. The suite has 23,174 test cases,
+13,249 of them in the durable tier. Every run uses six workers,
+`--dist=loadfile` and the heavy slot. Other pipy workers shared the host
+(load average about 8).
+
+### Where the time goes
+
+A per-test probe compared wall time with the worker's own CPU time and the
+CPU time of reaped child processes over one full run. Of 2,650 worker
+seconds, 880 were the worker's own CPU, 571 reaped children and 1,200
+neither. Most of that remainder is SQLite waiting for `F_FULLFSYNC`. The
+product connection sets `synchronous=FULL` with `fullfsync` and
+`checkpoint_fullfsync` on macOS. On this machine's internal SSD one
+`F_FULLFSYNC` took 4.91 ms. A profile of `test_session_deltas.py` spent
+14.9 of 28.6 s in `sqlite3.Connection.execute`. The file sum is 3,297
+worker seconds against 615 s wall. The largest file took 99 s, so
+`loadfile` does not leave a long single-file tail. Splitting files would
+not shorten the run.
+
+Fixed waits that never end early accounted for most of the remaining
+avoidable time:
+
+- The durable TUI process harness joined its PTY drainer for 10 s after
+  every clean exit. The harness kept a slave copy open to read the terminal
+  mode afterwards, so the drainer never saw EOF. Seven cases spent about
+  110 worker seconds there.
+- `test_prompt_during_active_run_is_queued_observably` left its fake
+  provider's 5 s block running. Teardown waited for it to expire.
+- The eight checkpoint mutation cases each repeated the unmutated
+  three-backend comparison, about 1.5 s each.
+
+### Changes
+
+- `TuiChild.exited()` waits for the child, reads the terminal mode from the
+  slave copy (`final_mode`) and closes that copy. The drainer then reads
+  the remaining PTY bytes and stops at EOF or EIO. The method asserts that
+  the drainer stopped, which the previous fixed join did not check. The
+  terminal-mode assertion compares the same post-exit mode.
+- The queued-prompt RPC test ends with the abort, acknowledgement and
+  `agent_end` sequence that the steer test already uses. Its assertions run
+  first, unchanged.
+- A module fixture in the checkpoint comparison runs the unmutated
+  comparison once. It also checks that the comparison leaves both inputs
+  unchanged and records their SHA-256 digests. Each mutation case first
+  checks that the shared inputs still have those digests, then mutates a
+  copy and expects comparison 1 as before. The comparison is a pure
+  function of the two inputs. The first case still runs the full
+  comparison itself. The session-checkpoints manifest pins the new test
+  source.
+
+### Paired runs
+
+Each row alternates the reference and candidate checkouts in the same
+heavy slot. Run 1 starts with the reference and run 2 with the
+candidate. The default gate uses `--pipy-base=HEAD` on clean checkouts,
+so both select the 13 smoke cases.
+
+| Gate | Before 1 / 2 (s) | After 1 / 2 (s) | Mean change |
+| --- | ---: | ---: | ---: |
+| Full | 663.68 / 430.43 | 536.71 / 379.49 | -16.3% |
+| Default (smoke) | 30.59 / 1.61 | 1.87 / 17.01 | n/a |
+| Durable | 425.65 / 416.76 | 369.83 / 361.46 | -13.2% |
+
+Pytest itself reported 1.76 / 1.41 s and 1.63 / 1.53 s for the smoke set.
+The first default run in each pair spent 15–29 s outside pytest, so its
+wall time does not reflect the smoke gate.
+
+Summed worker time fell from 3,602 / 2,319 to 3,145 / 2,214 s in full and
+from 2,285 / 2,239 to 2,155 / 2,109 s in durable. The changed files
+account for about 132 of those worker seconds per full run, about 22 s
+of wall time at six workers. Host load explains the rest of the wall
+difference. Read the wall-time means as an upper bound for these
+changes.
+
+| File (full tier, worker seconds) | Before 1 / 2 | After 1 / 2 |
+| --- | ---: | ---: |
+| `durable/test_tui_process.py` | 74.1 / 71.0 | 14.4 / 11.7 |
+| `durable/test_tui_step5.py` | 60.7 / 59.2 | 10.9 / 9.5 |
+| `durable/test_session_checkpoints_comparison.py` | 83.8 / 67.9 | 64.7 / 52.6 |
+| `test_native_automation_rpc.py` | 11.6 / 8.8 | 4.3 / 4.1 |
+
+All eight full and durable reports have the same test IDs and outcomes.
+Full reported 22,985 passed, 188 skipped and one failure, the ripgrep 16
+global-excludes case described in round 1. Durable reported 13,183 passed
+and 66 skipped. Each changed test file passed ten consecutive runs with
+two workers.
+
+### Temporary files on a RAM disk
+
+The same candidate also ran with `TMPDIR` and `PYTEST_DEBUG_TEMPROOT`
+pointing at an 8 GiB APFS RAM disk. There, one `F_FULLFSYNC` took 0.20 ms.
+Code, SQLite settings and assertions were identical. Only the cost of the
+physical flush changed.
+
+| Gate (candidate) | Internal SSD 1 / 2 (s) | RAM disk 1 / 2 (s) | Mean change |
+| --- | ---: | ---: | ---: |
+| Full | 536.71 / 379.49 | 280.58 / 291.85 | -37.5% |
+| Durable | 369.83 / 361.46 | 235.82 / 247.25 | -33.9% |
+
+The RAM-disk reports have the same IDs and outcomes as the reference.
+Summed worker time was 1,620 / 1,689 s in full and 1,356 / 1,419 s in
+durable. These runs follow the paired runs rather than alternating with
+them. The host load shifts above affect the comparison. Whether the gates
+should use such a temp root is an open owner decision. Creating and
+removing the volume is a host setup step outside the repository.
+
+### Remaining costs
+
+- `delta_ops._key` encodes every existing member key to UTF-16 whenever a
+  new key is missing. A 4,096-key update is therefore quadratic. The six
+  4,096-operation delta cases take about 2.3 s on Memory and 4.8 s on
+  SQLite and reopen, about 24 worker seconds in all. If a key contains no surrogate
+  or non-BMP character, only an identical string can have the same UTF-16
+  units, so the scan can be skipped. The change affects product code and
+  several hash-pinned manifests, so it is left for a separate slice.
+- Durable children for SDK, CLI and process cuts spend about 0.2 s importing
+  and do real work after that. No idle wait was found there.
+- The comparison scripts' recursive profile validation and deep copies
+  dominate the remaining checkpoint comparison CPU.

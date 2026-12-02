@@ -63,7 +63,10 @@ repeatedly: `tests/durable/test_tool_lifecycle.py::test_actual_tool_and_finalize
 (`tracemalloc` also counts allocations of other threads in the worker).
 
 Test tiers are faster after two rounds: the durable tier dropped by about 23 %
-and the full suite by about 14–20 % at equal load. [Measurements](specs/2026-11-30-test-speed.md)
+and the full suite by about 14–20 % at equal load. Round 3 (2026-12-02) replaced fixed
+PTY, RPC and comparison waits. Full took 547 → 458 s and durable 421 → 366 s
+on a shared host. On macOS, `F_FULLFSYNC` dominates the remaining time; a
+RAM-disk temp root is an open owner decision. [Measurements](specs/2026-11-30-test-speed.md#round-3)
 
 ## Parked work
 
