@@ -24,7 +24,7 @@ the handlers of the conversation's selected extensions in extension order.
 
 | Rule | Behaviour |
 | --- | --- |
-| A handler raises | The error is reported to the `AgentSource` report sink with the extension's name; the next handler runs. |
+| A handler raises | The error is reported to the `AgentSource` report sink with the extension's name; the next handler runs. A hook may define its own rule instead: a throwing `beforeTool` blocks the call and is not reported (Pi). |
 | A handler raises while the invocation is cancelled | The error propagates and ends the phase. Nothing the hooks decided is committed. |
 | `asyncio.CancelledError` | Always propagates. |
 | What a value means | The hook's own rule (for example the first `block` of `beforeTool` wins). |
@@ -56,7 +56,11 @@ registry change before recovery therefore cannot slip one in. `pi.generation` ho
 DE22c.
 
 A host passes the same `AgentSource` to `define_generation` and
-`define_tool_task`. A tool task built without one runs no hooks.
+`define_tool_task`. A tool task built without one runs no hooks, so a
+generation whose agent selects `pi.tool` hooks refuses in prepare (before
+any request) unless some tool task definition took its source. The check
+proves the source was given to a tool task definition, not that the
+scheduler runs that definition.
 
 An extension task's hooks are its own contract: any name is accepted and the
 task invokes them itself.
@@ -64,10 +68,12 @@ task invokes them itself.
 ## Tool hooks (DE22b)
 
 `beforeTool(call, api, context)` runs after the arguments are validated and
-before the intent is committed. It may return `None`, `{"block": reason}`
-or `{"arguments": {...}}`. The first block wins and later handlers do not
-run; otherwise each replacement is what the next handler sees. A handler
-that raises or returns anything else blocks with its error text. The
+before the intent is committed. It may return `None` or exactly one of
+`{"block": reason}` (a string) and `{"arguments": {...}}` (an object). The
+first block wins and later handlers do not run; otherwise each replacement
+is what the next handler sees. A handler that raises or returns anything
+else (`{}`, `{"block": None}`, two keys) blocks with its error text. A block
+reason is cut to 16,384 characters so the blocked result stays storable. The
 remaining arguments are validated again; refused ones settle
 `invalid_arguments` without running the tool. A blocked call settles the
 error result `Tool call blocked: <reason>` with details `{"code": "blocked"}`.
@@ -79,7 +85,9 @@ call (failures included) and the error results for `invalid_arguments`,
 `id`, `name`, `arguments` and `code`, which names the Harness's result
 (`None` for one the tool returned). A handler returns `None`, a
 `ProductContent` or an `AgentToolResultTransform`, applied as the ordinary
-loop's `transform_tool_result` applies a policy's. A transform the stored
+loop's `transform_tool_result` applies a policy's. Every handler (of both
+tool hooks) gets detached copies of the call and the result, so it changes
+the stored result only through its return value. A transform the stored
 output cannot hold (an interrupted or failed ending keeps an error result)
 is reported and the previous result is kept. The stored receipt, the result
 entry and the next request carry the transformed result.

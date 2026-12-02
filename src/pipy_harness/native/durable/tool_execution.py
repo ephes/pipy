@@ -357,9 +357,13 @@ class _Tool:
 
         await runtime.commit(read)
         model = captured[0]
+        # One restart-limit decision per phase (ending and hook salvage).
+        ending = runtime.restart_ending(record)
         hooks = await self._hooks(runtime, context)
-        if runtime.cut_off_too_often(record):
-            await self.end_cut_off(record, runtime, previous, model.call, hooks)
+        if ending is not None:
+            await self.end_cut_off(
+                record, runtime, previous, model.call, hooks, ending == "salvage"
+            )
             return
         registration = self.registrations.get(model.call.tool_name)
         if (
@@ -472,8 +476,9 @@ class _Tool:
         # a second commit, so they run before the commit that consumes them.
         ending: list[Any] = []
         # Checked when the phase starts, before any replay decision (R15-2b).
-        limited = runtime.cut_off_too_often(record)
-        salvage = runtime.restart_ending(record) != "end"
+        sampled = runtime.restart_ending(record)
+        limited = sampled is not None
+        salvage = sampled != "end"
         hooks = await self._hooks(runtime, context)
 
         async def recover(tx: TaskTx, current: Tree) -> Tree | None:
@@ -832,6 +837,7 @@ class _Tool:
         previous: Tree,
         call: Any,
         hooks: HookRunner,
+        salvage: bool,
     ) -> None:
         """End a call phase cut off at the restart limit with an error result.
 
@@ -847,7 +853,6 @@ class _Tool:
         outcome = ToolExecutionOutcome(result, execution_seconds=None)
         restarts = counter(record["restarts"])
         # Past the limit the hooks may be what cuts the task off (Pi).
-        salvage = runtime.restart_ending(record) == "salvage"
         outcome, output = await after_tool(
             hooks if salvage else None,
             call,
@@ -1071,6 +1076,8 @@ def define_tool_task(
     With ``agent`` (the generation's agent source) the conversation's agent
     selects ``beforeTool``/``afterTool`` hooks (DE22b).
     """
+    if agent is not None:
+        agent.bind_tool_task()
     return _tool_definition(
         _capture_tool(registrations, workspace_root=workspace_root, agent=agent)
     )

@@ -88,3 +88,20 @@ The two DE22 preparation cases in `test_transform_replay.py` stay as
 kernel-level fixtures; the product cases above replace their "Product hooks
 wait for DE22" boundary. Not covered by a test yet: the restart-limit
 salvage rule (hooks at the limit, none beyond it).
+
+Review round 1 found seven defects, fixed with failing-first cases (14
+cases fail on the round-0 code): a generation whose agent selects
+`pi.tool` hooks ran tools through a tool task without its agent source
+(none or another one); it now refuses in prepare unless a tool task
+definition took the source. `afterTool` handlers got the intent's live
+arguments (an edit faulted the receipt commit after an unsafe effect) and
+the live result (an edit before a throw survived); each handler now gets
+detached copies. A block reason over the canonical string limit faulted the
+task; it is cut to 16,384 characters. `{}`, `{"block": None}` and
+`{"arguments": None}` let the call run; a decision must now be exactly one
+string `block` or object `arguments`, else it blocks. The docs now say a
+throwing `beforeTool` blocks without a report, as in Pi. The call and
+execute phases sampled the restart policy twice, so a limit changed in
+between could skip the hooks at the salvage threshold; each phase now
+decides once (no test: it needs a policy change between two commits of one
+phase).

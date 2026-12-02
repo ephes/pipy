@@ -29,6 +29,7 @@ from pipy_harness.native.agent.messages import AgentToolCall, AgentToolResultMes
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 from pipy_harness.native.agent.turn import transform_tool_result
 
+from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .generation_transport import owned_call
 from .hooks import HookRunner, ToolHookCall
@@ -44,22 +45,26 @@ def model_arguments(call: AgentToolCall) -> object:
         return call.arguments_json.value
 
 
+# A block reason is bounded so the blocked result stays storable.
+BLOCK_TEXT = 16_384
+
+
+def _bounded(text: str) -> str:
+    return text if len(text) <= BLOCK_TEXT else text[:BLOCK_TEXT] + "…"
+
+
 def _decision(value: object) -> tuple[str | None, Tree | None]:
-    """A ``beforeTool`` result: its block reason or replaced arguments."""
+    """A ``beforeTool`` result: ``None`` lets the call run, otherwise exactly
+    ``{"block": str}`` or ``{"arguments": dict}``; anything else raises,
+    which blocks the call."""
     if value is None:
         return None, None
-    if type(value) is not dict or not set(value) <= {"block", "arguments"}:
-        raise TypeError("beforeTool returns None, block or arguments")
-    block, arguments = value.get("block"), value.get("arguments")
-    if block is not None:
-        if type(block) is not str:
-            raise TypeError("beforeTool block is a string")
-        return block, None
-    if arguments is not None and type(arguments) is not dict:
-        raise TypeError("beforeTool arguments are an object")
-    if arguments is None:
-        return None, None
-    return None, cast(Tree, OwnedJson(arguments).thaw())
+    if type(value) is dict and len(value) == 1:
+        if type(value.get("block")) is str:
+            return value["block"], None
+        if type(value.get("arguments")) is dict:
+            return None, cast(Tree, OwnedJson(value["arguments"]).thaw())
+    raise TypeError("beforeTool returns None, {'block': str} or {'arguments': dict}")
 
 
 async def before_tool(
@@ -88,7 +93,7 @@ async def before_tool(
                 raise
             reason, replaced = str(error), None
         if reason is not None:
-            block = reason
+            block = _bounded(reason)
         elif replaced is not None:
             current = replaced
 
@@ -120,6 +125,10 @@ async def decide_arguments(
         return checked, "invalid_arguments", replaced
     assert type(checked) is dict
     return checked
+
+
+def _detached(value: Any) -> Any:
+    return decode_canonical(encode_canonical(value))
 
 
 class _Returned:
@@ -156,11 +165,15 @@ async def after_tool(
     current: tuple[ToolExecutionOutcome, Tree] = (outcome, build(outcome))
     if hooks is None or not hooks.has("afterTool"):
         return current
-    seen = ToolHookCall(call.provider_correlation_id, call.tool_name, arguments, code)
+    owned = OwnedJson(arguments)
 
     async def apply(handler: Callable[..., Any]) -> None:
         nonlocal current
-        value = await hooks.call(handler, seen, current[0].result)
+        # Detached copies: a handler changes the result only by returning.
+        seen = ToolHookCall(
+            call.provider_correlation_id, call.tool_name, owned.thaw(), code
+        )
+        value = await hooks.call(handler, seen, _detached(current[0].result))
         if value is None:
             return
         policy = cast(AgentToolPolicy, _Returned(value))

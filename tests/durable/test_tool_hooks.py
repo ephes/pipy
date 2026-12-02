@@ -41,7 +41,7 @@ from pipy_harness.native.durable.tool_execution import (
 from pipy_harness.native.tools.base import ToolDefinition
 
 
-def hooked(root, *extensions, replay="safe", reports=None):
+def hooked(root, *extensions, replay="safe", reports=None, tool_source=True):
     """Generation and tool task sharing one agent source whose registry
     offers ``keyed`` and installs ``extensions`` after it."""
 
@@ -61,7 +61,7 @@ def hooked(root, *extensions, replay="safe", reports=None):
     tool = define_tool_task(
         {"keyed": ToolRegistration(port, "fixture.keyed", "1", replay)},
         workspace_root=root,
-        agent=source,
+        agent=source if tool_source else None,
     )
     generation = definition(root, CountedWire(root, ("keyed",)), agent=source)
     snapshot = snapshot_provider_request(
@@ -178,13 +178,17 @@ def test_before_tool_blocks_with_the_first_block(session, tmp_path, how):
     def observe(call, result, api, context):
         after.append((call.code, call.arguments, result.is_error, result.details))
 
+    reports = []
     conversation, record, _ = run(
         session,
         tmp_path,
         tool_hooks("a", beforeTool=blocks),
         tool_hooks("b", beforeTool=later, afterTool=observe),
+        reports=reports,
     )
     reason = "policy failed" if how == "throw" else "not allowed"
+    # A throwing beforeTool blocks; it is not reported (Pi).
+    assert reports == []
     assert record["state"]["outcome"]["status"] == "completed"
     (entry,) = results(session, conversation)
     assert model(entry).content.value == f"Tool call blocked: {reason}"
@@ -216,14 +220,25 @@ def test_before_tool_replaces_arguments_in_order(session, tmp_path):
     assert args == [{"x": 2, "prepared": True}]
 
 
-@pytest.mark.parametrize("bad", [{"x": "two"}, "not a dict", {"other": 1}])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"x": "two"},
+        "not a dict",
+        {"other": 1},
+        {},
+        {"block": None},
+        {"arguments": None},
+        {"block": "x", "arguments": {}},
+    ],
+)
 def test_invalid_replaced_arguments_settle_invalid_arguments(session, tmp_path, bad):
     after = []
 
     def replace_args(call, api, context):
-        if bad == {"other": 1}:
-            return bad  # an unknown decision key is a throw: it blocks
-        return {"arguments": bad}
+        if bad in ("not a dict", {"x": "two"}):
+            return {"arguments": bad}
+        return bad  # a malformed decision is a throw: it blocks
 
     def observe(call, result, api, context):
         after.append((call.code, result.is_error))
@@ -411,19 +426,80 @@ def test_an_unadapted_tool_hook_never_runs_in_recovery(tmp_path, monkeypatch):
     assert counts(tmp_path)["calls"] == before["calls"]
 
 
-def test_without_an_agent_source_no_tool_hook_runs(session, tmp_path):
-    # The generation reads the agent; the tool task has no agent source.
+@pytest.mark.parametrize("other", [False, True])
+def test_tool_hooks_need_a_tool_task_with_the_agent_source(session, tmp_path, other):
+    """The generation refuses before any request when no tool task
+    definition takes its agent source (none, or another one)."""
     ran = []
     generation, _, snapshot = hooked(
-        tmp_path, tool_hooks(afterTool=lambda *a: ran.append(a))
+        tmp_path,
+        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
+        tool_source=False,
     )
     port = Keyed(tmp_path, "keyed")
     tool = define_tool_task(
         {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
         workspace_root=tmp_path,
+        agent=AgentSource(Registry()) if other else None,
     )
-    conversation, _, _ = admit(session, generation, snapshot)
-    run_idle(session, [generation, tool])
+    _, _, task = admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
+    assert record["state"]["outcome"]["status"] == "faulted"
+    assert record["state"]["outcome"]["error"]["message"] == (
+        "Tool hooks are selected but no tool task definition takes this agent source"
+    )
+    assert ran == [] and counts(tmp_path)["calls"] == 0
+    assert provider_bodies(tmp_path) == []
+
+
+def test_hooks_get_detached_arguments_and_results(session, tmp_path):
+    reports, seen = [], []
+
+    def mutate_arguments(call, result, api, context):
+        call.arguments["x"] = 99
+        return None
+
+    def mutate_then_raise(call, result, api, context):
+        result.details["key"] = "changed"
+        raise ValueError("after mutating")
+
+    def observe(call, result, api, context):
+        seen.append((call.arguments, result.details["key"].startswith("pipy-tool-")))
+        return ProductContent("kept: " + result.content.value)
+
+    conversation, record, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", afterTool=mutate_arguments),
+        tool_hooks("b", afterTool=mutate_then_raise),
+        tool_hooks("c", afterTool=observe),
+        replay="unsafe",
+        reports=reports,
+    )
+    assert record["state"]["outcome"]["status"] == "completed", record
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "actual fixture output"
-    assert ran == []
+    assert model(entry).content.value == "kept: actual fixture output"
+    assert model(entry).details["key"].startswith("pipy-tool-")
+    assert seen == [({"x": 1, "prepared": True}, True)]
+    assert reports == [("after mutating", "b")]
+    assert counts(tmp_path)["applications"] == 1
+
+
+def test_a_long_block_reason_is_bounded_and_settles(session, tmp_path):
+    after = []
+
+    def blocks(call, api, context):
+        return {"block": "r" * 70_000}
+
+    def observe(call, result, api, context):
+        after.append(len(result.content.value))
+
+    conversation, record, _ = run(
+        session, tmp_path, tool_hooks(beforeTool=blocks, afterTool=observe)
+    )
+    (entry,) = results(session, conversation)
+    text = model(entry).content.value
+    assert text.startswith("Tool call blocked: rrr") and text.endswith("…")
+    assert len(text) < 17_000 and after == [len(text)]
+    assert counts(tmp_path)["calls"] == 0
