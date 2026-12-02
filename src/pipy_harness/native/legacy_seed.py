@@ -74,7 +74,7 @@ UNSENDABLE = IMPORTED_UNSENDABLE
 DIFFERENT = IMPORTED_DIFFERENT
 
 # The user message the proof appends; any text gives the same comparison.
-_PROBE = AgentUserMessage(content=ProductContent("probe"))
+PROBE = AgentUserMessage(content=ProductContent("probe"))
 
 
 class SeedRefused(Exception):
@@ -120,7 +120,7 @@ def transcript(context: CodingSessionTreeContext) -> list[AgentTranscriptMessage
     return ordered
 
 
-def _open_call(messages: tuple[AgentMessage, ...]) -> bool:
+def open_call(messages: tuple[AgentMessage, ...]) -> bool:
     """Whether a replayed assistant's call lacks its result right after it."""
     replayed = provider_replay_messages(messages)
     for index, message in enumerate(replayed):
@@ -192,7 +192,7 @@ def legacy_seed(storage: Storage, value: Tree) -> Tree:
         lossless = False
     if not lossless:
         raise SeedRefused(UNENCODABLE)
-    if _open_call(context.messages):
+    if open_call(context.messages):
         raise SeedRefused(OPEN_CALL)
     data: Tree = {"source": record["sha256"], "leaf": tree.leaf_id}
     if context.prior_summary is not None:
@@ -203,19 +203,19 @@ def legacy_seed(storage: Storage, value: Tree) -> Tree:
     cid = value["conversation"]
     records = (
         EntryRecord({**draft, "id": 1, "conversationId": cid}),
-        EntryRecord({**message_entry(_PROBE), "id": 2, "conversationId": cid}),
+        EntryRecord({**message_entry(PROBE), "id": 2, "conversationId": cid}),
     )
     try:
         durable = context_request(template.request, records)
     except GenerationError:
         raise SeedRefused(TOOLS if context.system_anchors else UNSENDABLE) from None
-    expected = ordinary_request(context, _PROBE, template.request)
-    if OwnedJson(_canonical_view(durable)) != OwnedJson(_canonical_view(expected)):
+    expected = ordinary_request(context, PROBE, template.request)
+    if OwnedJson(canonical_view(durable)) != OwnedJson(canonical_view(expected)):
         raise SeedRefused(DIFFERENT)
     return draft
 
 
-def _canonical_view(request: ProviderRequest) -> Tree:
+def canonical_view(request: ProviderRequest) -> Tree:
     prompt, messages, anchors = provider_view(request)
     return {
         "prompt": prompt,
@@ -227,8 +227,11 @@ def _canonical_view(request: ProviderRequest) -> Tree:
 
 
 __all__ = [
+    "PROBE",
     "SeedRefused",
+    "canonical_view",
     "legacy_seed",
+    "open_call",
     "ordinary_request",
     "provider_view",
     "transcript",

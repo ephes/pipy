@@ -134,8 +134,8 @@ activation publishes one routing record that refuses native writers, and
 guarded reverse migration reselects the unchanged tree before new writes
 (the staging-review follow-ups are done). The first admission on an
 activated store seeds the imported branch as its model context, proven
-equal to the ordinary loop's request; a reverse export after new writes is
-still open.
+equal to the ordinary loop's request. Rollback after new writes exports
+them to the native tree, proven to send the same request, and reselects it.
 [Native session migration](durable-legacy-migration.md)
 
 After DE18/DE19, the scheduler needs result transformation (DE22), tool

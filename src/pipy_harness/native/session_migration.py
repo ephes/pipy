@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+import stat
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -49,6 +50,12 @@ from pipy_harness.native.durable.product_values import (
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import Storage
 from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.legacy_export import (
+    ExportRefused,
+    earlier_export,
+    export_store,
+    frozen_history,
+)
 from pipy_harness.native.session_routes import (
     Route,
     RouteRecoveryRequired,
@@ -70,6 +77,7 @@ from pipy_harness.native.session_writer_fence import (
 )
 
 STAGE_PREFIX = ".pipy-stage-"
+EXPORT_PREFIX = ".pipy-export-"
 
 
 class LegacyMigrationError(ValueError):
@@ -600,15 +608,18 @@ def _store_seq(storage: Storage) -> int:
 
 
 def reverse_migration(source: Path, destination: Path, *, workspace: Path) -> Route:
-    """Select the frozen native tree again, before the store has new writes.
+    """Select the native tree again, with the store's new writes exported.
 
     Synchronous; call it off the event loop. Under the exclusive identity
-    fence and while it owns the selected store, the store must not have
-    committed anything since its activation (same commit sequence), must
-    still hold exactly the imported history with no execution state, and the
-    frozen tree must still have the activated fingerprint. A new route
-    generation selecting the tree is then published; the record is never
-    deleted. Repeating it returns the published route.
+    fence and while it owns the selected store, a store that committed
+    nothing since its activation (same commit sequence) must still hold
+    exactly the imported history, and the frozen tree its activated
+    fingerprint; the tree is selected unchanged. A store with new writes is
+    exported instead: its seeded history must be representable and proven
+    (``legacy_export``), the export replaces the tree in one rename, and the
+    tree is selected with the export's fingerprint. Either way a new route
+    generation is published; the record is never deleted. Repeating it
+    returns the published route.
     """
     source = _source_path(source)
     destination = _destination(destination)
@@ -625,12 +636,18 @@ def reverse_migration(source: Path, destination: Path, *, workspace: Path) -> Ro
             raise LegacyMigrationError("session route selects another tree")
         if current.path != str(destination) or not same_file(source, current.source):
             raise LegacyMigrationError("session route selects another store")
-        snapshot = _fenced_snapshot(source, identity, workspace)
-        if snapshot.sha256 != current.sha256:
-            raise LegacyMigrationError("frozen native session changed")
         storage = _open_stage(destination)
         try:
-            _require_unchanged(storage, current, snapshot, destination, workspace)
+            if current.seq is not None and _store_seq(storage) != current.seq:
+                sha256 = _export_writes(
+                    storage, current, source, destination, workspace
+                )
+            else:
+                snapshot = _fenced_snapshot(source, identity, workspace)
+                if snapshot.sha256 != current.sha256:
+                    raise LegacyMigrationError("frozen native session changed")
+                _require_unchanged(storage, current, snapshot, destination, workspace)
+                sha256 = snapshot.sha256
             # Native appends are not synced: the selected tree's bytes and
             # name must be durable before a record selects it.
             _sync_tree(source)
@@ -640,12 +657,124 @@ def reverse_migration(source: Path, destination: Path, *, workspace: Path) -> Ro
                 "jsonl",
                 str(source),
                 str(source),
-                snapshot.sha256,
+                sha256,
             )
             publish_route(route)
         finally:
             storage.close()
         return route
+
+
+def _export_writes(
+    storage: Storage,
+    route: Route,
+    source: Path,
+    destination: Path,
+    workspace: Path,
+) -> str:
+    """Write the proven export of the store's new writes over the tree.
+
+    The tree may be the frozen snapshot or hold an earlier export that a
+    process death left unselected; anything else changed outside the fence
+    and refuses. Returns the exported tree's SHA-256.
+    """
+    bound, frozen = _selected_history(storage, route, destination, workspace)
+    current, times = _tree_after(source, frozen, route.identity, workspace)
+    try:
+        export = export_store(storage, bound, frozen, times)
+    except ExportRefused as exc:
+        raise LegacyMigrationError(_cannot_export(exc.reason)) from exc
+    if not export.raw.startswith(current):
+        # Records after the frozen ones that this export does not repeat.
+        raise LegacyMigrationError("frozen native session changed")
+    if export.raw != current:
+        _write_tree(source, export.raw)
+    return export.sha256
+
+
+def _selected_history(
+    storage: Storage, route: Route, destination: Path, workspace: Path
+) -> tuple[dict[str, Any], bytes]:
+    """The store's valid product header and the frozen bytes the route names."""
+    try:
+        bound = header(storage, destination, workspace.resolve())
+    except Exception as exc:  # noqa: BLE001 - no store paths in errors
+        raise LegacyMigrationError("destination is not a valid staged store") from exc
+    if bound.get("legacy_import") != route.identity:
+        raise LegacyMigrationError("destination is not a valid staged store")
+    try:
+        frozen = frozen_history(storage)
+    except ExportRefused as exc:
+        raise LegacyMigrationError(_cannot_export(exc.reason)) from exc
+    if hashlib.sha256(frozen).hexdigest() != route.sha256:
+        raise LegacyMigrationError(
+            "session route needs recovery: the selected store does not match"
+        )
+    return bound, frozen
+
+
+def _tree_after(
+    source: Path, frozen: bytes, identity: str, workspace: Path
+) -> tuple[bytes, dict[str, str]]:
+    """The tree's bytes: frozen, or frozen and an earlier export's records.
+
+    Returns them with the earlier records' times, so the export repeats them.
+    """
+    try:
+        current = source.read_bytes()
+    except OSError as exc:
+        raise LegacyMigrationError("native session file cannot be read") from exc
+    times = {} if current == frozen else earlier_export(current, frozen)
+    if times is None:
+        raise LegacyMigrationError("frozen native session changed")
+    snapshot = decode_snapshot(source, current)
+    if snapshot.identity != identity:
+        raise LegacyMigrationError("native session identity changed")
+    if workspace.resolve() != Path(snapshot.cwd):
+        raise LegacyMigrationError("workspace does not match the native session")
+    return current, times
+
+
+def _cannot_export(reason: str) -> str:
+    return f"durable store has new writes that cannot be exported: {reason}"
+
+
+def _write_tree(source: Path, data: bytes) -> None:
+    """Replace the tree by ``data`` in one rename, after syncing the bytes.
+
+    No native writer is admitted while the route selects the store, and the
+    caller holds the exclusive identity fence; the directory claim keeps
+    native export replacement and deletion out. A process death leaves the
+    old or the new tree, and at worst a ``.pipy-export-*.tmp`` file.
+    """
+    try:
+        mode = stat.S_IMODE(os.stat(source).st_mode)
+        fd, name = tempfile.mkstemp(
+            dir=source.parent, prefix=EXPORT_PREFIX, suffix=".tmp"
+        )
+    except OSError as exc:
+        raise LegacyMigrationError("native session file cannot be exported") from exc
+    staged = Path(name)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb") as writer:
+            writer.write(data)
+            writer.flush()
+            sync_directory(writer.fileno())
+        _install_tree(staged, source)
+    except OSError as exc:
+        staged.unlink(missing_ok=True)
+        raise LegacyMigrationError("native session file cannot be exported") from exc
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
+def _install_tree(staged: Path, source: Path) -> None:
+    # The exclusive directory claim native export replacement and deletion
+    # hold from their check to their rename or unlink.
+    with claim_directory(source.parent, exclusive=True):
+        os.replace(staged, source)
 
 
 def _require_unchanged(
@@ -711,7 +840,4 @@ def _sync_created_directory(directory: Path) -> None:
             raise
 
 
-_NEW_WRITES = (
-    "durable store has new writes; reverse migration needs an export that "
-    "preserves them"
-)
+_NEW_WRITES = "durable store has new writes since its activation"

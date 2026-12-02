@@ -209,7 +209,9 @@ def test_any_commit_after_activation_refuses_reverse(tmp_path):
 
     source, workspace, staged, route = activated(tmp_path)
     commit(staged.path, lambda tx: tx.doc(HEADER).update({"selection": ["x"]}))
-    with pytest.raises(LegacyMigrationError, match="new writes"):
+    # A store with writes is only reselected through a proven export, which
+    # needs a valid product header.
+    with pytest.raises(LegacyMigrationError, match="not a valid staged store"):
         reverse_migration(source, staged.path, workspace=workspace)
     assert read_route(IDENTITY) == route
 

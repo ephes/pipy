@@ -295,7 +295,12 @@ Decided: the JSONL tree stays frozen in place after activation; input on a
 migrated store waits for DE42; reverse migration after new durable writes needs
 a JSONL export and is a later slice. Seeding the imported history as the model
 context landed (2026-12-02); reverse migration after new writes is still
-refused ("new writes") until that export exists. The three review suggestions are done
+refused ("new writes") until that export exists. The reverse export landed
+(2026-12-02): rollback after new writes appends the store's plain message
+entries to the frozen bytes, proves the ordinary request equal to the
+durable one, replaces the tree in one rename and reselects it; live tasks,
+queued input and entries without a native form refuse with a named reason
+([reverse export](../durable-legacy-migration.md#reverse-export-after-new-writes)). The three review suggestions are done
 (2026-12-02): listing the routes repairs an owner-inaccessible `routes/`
 directory first, so ordinary durable create/open no longer refuse with
 `recovery_required` for it; reverse migration always syncs the tree's own

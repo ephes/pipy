@@ -253,7 +253,7 @@ only user messages, which durable derivation moves to the front). Nothing
 is committed then, so reverse migration stays possible.
 
 The first admission is the first durable write: from it on reverse migration
-refuses with "new writes" (a reverse export does not exist yet). A process
+exports the store's writes ([below](#reverse-export-after-new-writes)). A process
 killed before that commit leaves the store unchanged since activation (no
 entry, task or submission; reverse migration still applies); killed after
 it, the seed, the input and its generation exist together, a resume sends
@@ -277,11 +277,10 @@ native tree again. It is synchronous and guarded:
 - it owns the store (an open product session refuses with "in use"). The
   store's commit sequence must equal the one the record saved at activation,
   so no commit of any kind happened since (opening the store as a product
-  session commits nothing); otherwise, or when the store holds execution
-  state, it refuses with "new writes": preserving them needs a reverse
-  export, which does not exist yet. A store that no longer validates as the
-  imported stage (damaged rows, another binding) refuses with the same
-  errors as validation. A record without a saved
+  session commits nothing); a store that committed since is exported
+  instead ([below](#reverse-export-after-new-writes)). A store
+  that no longer validates as the imported stage (damaged rows, another
+  binding) refuses with the same errors as validation. A record without a saved
   sequence (written before this check existed) refuses with "predates
   commit tracking", since nothing proves the store unchanged;
 - the tree file must open for appending, and the file and every directory
@@ -312,10 +311,72 @@ in between needs a new stage. The same racing writer, migrator and picker
 and the same SIGKILL cuts as for activation run in
 `tests/durable/test_legacy_reverse.py`.
 
+## Reverse export after new writes
+
+When the selected store committed since its activation, `reverse_migration`
+exports its writes into the native tree before it selects the tree. Under
+the same exclusive writer fence and while it owns the store (an open
+product session refuses with "in use"):
+
+1. The product header must be valid and name the imported session, and the
+   staged rows must reproduce the bytes the record names (SHA-256 and
+   size); otherwise the route needs recovery.
+2. The tree must hold exactly those frozen bytes, or those bytes followed
+   by records an earlier, interrupted export wrote (see the cuts below).
+   Anything else changed outside the fence and refuses with "frozen native
+   session changed".
+3. `legacy_export.export_store` builds the export: the frozen bytes
+   followed by one native message record per durable entry after the seed,
+   in entry order, the first chained to the frozen leaf (the parent the
+   ordinary loop would use) and each later one to the record before it. A
+   record's ID is `durable-<entry ID>`, so each durable entry stays
+   addressable; a frozen entry with such an ID refuses.
+4. It refuses, naming the reason after "durable store has new writes that
+   cannot be exported:", when the store has a task that is not terminal or
+   input that is queued or placed ("live tasks or input"), a conversation
+   besides the session's, writes but no seed, a seed that the seed proof
+   does not reproduce from the frozen tree, or an entry after the seed
+   that is not one plain transcript message (`pi.user`, `pi.assistant`,
+   `pi.tool-result`, `pi.system` with one model message of that type): a
+   head marker, an edit, an application entry or `data` refuse. The one
+   exception is the provenance a finished task writes beside its message
+   (a generation's provider receipt and request, a tool's receipt or full
+   output), which the native format has no place for; it stays in the
+   store, which is kept.
+5. It proves the export: every record must strict-read back to its durable
+   message unchanged (turn metadata, details, signatures and images
+   included), the branch must not end with a tool call without a result,
+   and the request the ordinary loop sends after reopening the exported
+   tree must equal durable preparation of the same entries plus a new
+   user message, after the provider projection both share, as the seed
+   proof requires for the imported history.
+6. The export is written to a private `.pipy-export-*.tmp` file in the
+   tree's directory with the tree's mode, synced, and renamed over the tree
+   under the exclusive directory claim (native export replacement and
+   deletion wait for it). The tree and its directories are then synced as
+   for the unchanged case, and the next route generation selects the tree
+   with the export's SHA-256.
+
+Afterwards the tree is a native writer again; the store is refused by
+product open (`staged_import`) and cannot be activated again (it holds
+execution state). A hard link or copy of the frozen snapshot is another
+tree: it keeps the frozen bytes and every native writer, the picker's
+delete and another rollback refuse it, so a stale snapshot is never
+selected. The memory and SQLite stores export alike; selecting the export
+needs the SQLite store a route names.
+
+Process death at each step, run as SIGKILL tests with a racing writer,
+migrator, activation, picker delete and product open in
+`tests/durable/test_legacy_reverse_export.py`:
+
+| Cut | Result |
+| --- | --- |
+| Before the rename | The tree holds the frozen bytes and the store stays selected; a leftover `.pipy-export-*.tmp` can be deleted. |
+| After the rename, before the record | The tree holds the export but the store stays selected, so no native writer is admitted. The store keeps taking writes; the next rollback recognizes the earlier records (same IDs, kept timestamps) and exports again, now including the later writes. |
+| During or after the record replacement | The complete old or new record; a repeated rollback returns the new one or publishes it. |
+
 ## Not yet available
 
-The first durable write makes the migration one-way: a reverse migration
-that preserves new durable writes needs an export to the native format.
 `pipy durable tui` does not paint the imported history (it shows only rows
 committed after activation). Durable generation replaces imported tool
 result images with the ordinary loop's placeholders per request, for a

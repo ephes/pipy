@@ -88,7 +88,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   system messages, tool calls and results, signatures and images included);
   a history that cannot be represented exactly is refused with a named
   reason and nothing is written. The first prompt is the first durable
-  write, after which reverse migration is refused.
+  write, after which reverse migration exports the store's writes (below).
+- DE41 reverse export (private Python API): `reverse_migration` on a
+  migrated store that took prompts writes the frozen tree followed by one
+  native message record per new durable entry (ID `durable-<entry ID>`)
+  over the tree in one synced rename, then selects the tree. The export is
+  proven first: every record reads back unchanged and the ordinary loop's
+  next request equals the store's. Live tasks, queued input, head markers,
+  edits, application entries and nested conversations refuse with a named
+  reason; a process death before the new routing record leaves the store
+  selected, and the next rollback exports again, including later writes.
 - Synchronous durable SDK (DE43a, opt-in): `create_durable_sync_session` and
   `open_durable_sync_session` in `pipy_harness.sdk` drive a durable SQLite
   store with blocking calls (submit, resume, status, inspection, the

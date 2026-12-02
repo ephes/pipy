@@ -285,9 +285,11 @@ def test_first_prompt_sends_the_ordinary_request(tmp_path, shape):
     ]
     _, after = stored(path, workspace)
     assert [row["kind"] for row in after].count(SEED_KIND) == 1
-    # A durable write exists: the frozen tree cannot be reselected.
-    with pytest.raises(LegacyMigrationError, match="new writes"):
-        reverse_migration(source, path, workspace=workspace)
+    # Durable writes exist: rollback exports them after the frozen bytes
+    # (test_legacy_reverse_export.py covers the export).
+    frozen = source.read_bytes()
+    assert reverse_migration(source, path, workspace=workspace).store == "jsonl"
+    assert source.read_bytes().startswith(frozen) and source.read_bytes() != frozen
 
 
 def test_sync_sdk_seeds_the_same_context(tmp_path):

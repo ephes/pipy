@@ -501,14 +501,11 @@ def migrated_store(tmp_path, monkeypatch, tree):
 def test_a_migrated_store_answers_on_its_imported_history(tmp_path, monkeypatch):
     """DE41 seeding: the first prompt on a migrated store runs on the imported
     branch, whose context reaches the provider; afterwards the store holds
-    durable writes, so the guarded reverse migration refuses."""
+    durable writes, which rollback exports into the native tree."""
     from test_legacy_seed import ordinary_request, rich_tree, stored
 
     from pipy_harness.native.durable.legacy_import import SEED_KIND
-    from pipy_harness.native.session_migration import (
-        LegacyMigrationError,
-        reverse_migration,
-    )
+    from pipy_harness.native.session_migration import reverse_migration
 
     ordinary = []
 
@@ -547,8 +544,14 @@ def test_a_migrated_store_answers_on_its_imported_history(tmp_path, monkeypatch)
     _, rows = stored(store, workspace)
     assert [row["kind"] for row in rows][:1] == [SEED_KIND]
     assert [row["kind"] for row in rows].count(SEED_KIND) == 1
-    with pytest.raises(LegacyMigrationError, match="new writes"):
-        reverse_migration(source, store, workspace=workspace)
+    frozen = source.read_bytes()
+    assert reverse_migration(source, store, workspace=workspace).store == "jsonl"
+    tail = source.read_bytes()[len(frozen) :].decode().splitlines()
+    assert source.read_bytes().startswith(frozen)
+    assert [json.loads(line)["message"]["role"] for line in tail] == [
+        "user",
+        "assistant",
+    ]
 
 
 def test_a_migrated_store_without_a_durable_context_refuses_with_its_reason(
