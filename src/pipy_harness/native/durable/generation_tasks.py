@@ -47,32 +47,20 @@ def frame_version(value: object, row_version: object = GENERATION_VERSION) -> in
 
     A frame keeps the version that wrote it: a version 1 frame stays valid in
     a record migrated to version 2, never a newer frame in an older record.
-    Anything else decodes with the current version and fails there.
+    Anything else decodes with a version it does not carry and fails there.
     """
     version = value.get("definition_version") if type(value) is dict else None
+    known = type(row_version) is int and row_version in GENERATION_VERSIONS
     if (
         type(version) is int
         and version in GENERATION_VERSIONS
-        and type(row_version) is int
-        and version <= row_version
+        and known
+        and version <= cast(int, row_version)
     ):
         return version
-    return GENERATION_VERSION
-
-
-def decode_generation(
-    value: object, *, phase: str, role: str, row_version: object = GENERATION_VERSION
-) -> Any:
-    """Decode a stored generation frame of any version native reads."""
-    from .checkpoint_codec import decode_checkpoint
-
-    return decode_checkpoint(
-        value,
-        name=GENERATION_NAME,
-        version=frame_version(value, row_version),
-        phase=phase,
-        role=role,
-    )
+    # A newer or unknown frame decodes with the record's own version (or the
+    # current one), which its ``definition_version`` cannot match.
+    return cast(int, row_version) if known else GENERATION_VERSION
 
 
 def migrate_generation(input: object, checkpoint: object, version: object) -> Any:
@@ -92,12 +80,17 @@ def generation_migrates(row: dict[str, Any], definition: Task[Any, Any, Any]) ->
     Built-in kinds never take a host's migration: only the native
     generation's own handler moves a version 1 record to version 2.
     """
+    checkpoint = row["state"].get("checkpoint")
+    # A version 1 record holds only version 1 frames; one that claims a newer
+    # frame is not migrated, so it never runs as version 2.
+    newer = type(checkpoint) is dict and checkpoint.get("definition_version", 1) != 1
     return bool(
         row["kind"] == GENERATION_NAME
         and row["version"] == 1
         and type(row["version"]) is int
         and definition.version == GENERATION_VERSION
         and definition.migrate is migrate_generation
+        and not newer
     )
 
 

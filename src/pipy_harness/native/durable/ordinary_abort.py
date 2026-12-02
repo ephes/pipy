@@ -115,7 +115,6 @@ def _admission(
         raise RuntimeError("Pause and retire the scheduler before marking an abort")
     restart = _restart_marked(row)
     if row["state"]["status"] != "terminal" and not restart:
-        from .generation_tasks import generation_migrates
         from .scheduler import UnsupportedTaskExecution
 
         definition = generation.definitions.get(identity(row["kind"]))

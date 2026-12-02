@@ -195,6 +195,17 @@ class InspectionPage:
         }
 
 
+def _migrates(definition: Task[Any, Any, Any]) -> bool:
+    """Whether the definition migrates older records: a built-in
+    ``pi.generation`` only through native's own handler, which is what the
+    scheduler admits (DE22d1)."""
+    from .generation_tasks import GENERATION_NAME, migrate_generation
+
+    if identity(definition.name) == identity(GENERATION_NAME):
+        return definition.migrate is migrate_generation
+    return definition.migrate is not None
+
+
 @dataclass(frozen=True, slots=True, init=False, repr=False)
 class InspectionSupport:
     """A callback-free value admitted BEFORE calling any inspection API."""
@@ -217,7 +228,7 @@ class InspectionSupport:
                     "name": definition.name,
                     "version": definition.version,
                     "phases": list(definition.phases),
-                    "migrate": definition.migrate is not None,
+                    "migrate": _migrates(definition),
                     "support": None
                     if definition.support is None
                     else definition.support.to_tree(),

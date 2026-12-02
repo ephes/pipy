@@ -197,3 +197,72 @@ def test_inspection_reports_a_version_1_generation_as_supported(tmp_path, monkey
         assert (report.compatibility, report.reason) == ("supported", None), report
     finally:
         session.close(timeout=10)
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_a_newer_frame_in_a_version_1_record_is_refused(tmp_path, monkeypatch, backend):
+    """A version 1 record never holds a version 2 frame: readers refuse it."""
+    isolated(monkeypatch, tmp_path)
+    from generation_support import Wire
+
+    wire = Wire()
+    with version_one(monkeypatch):
+        old = definition(tmp_path, wire)
+    current = definition(tmp_path, wire)
+    session = Session(
+        MemoryStorage()
+        if backend == "memory"
+        else open_sqlite_storage(str(tmp_path / "g.sqlite"), mode="create")
+    )
+    try:
+        # Created by the version 1 definition, its frame written as version 2.
+        _, _, task = admit(session, old, seed(tmp_path))
+        stored = session.commit(lambda tx: tx.task(task)).to_tree()
+        assert stored["version"] == 1
+        assert stored["state"]["checkpoint"]["definition_version"] == 2
+        report = inspect_task(session, task, support=InspectionSupport((current,)))
+        assert report.compatibility == "unsupported", report
+        scheduler = run_idle(session, [current])
+        record = record_of(scheduler, task)
+        # Not migrated, so it never runs: no request, still version 1.
+        assert (record["version"], record["state"]["status"]) == (1, "pending")
+        assert wire.calls == []
+    finally:
+        session.close(timeout=10)
+
+
+def test_inspection_refuses_a_host_generation_migration(tmp_path, monkeypatch):
+    """Only native's own handler migrates a generation, in the scheduler and
+    in inspection alike."""
+    isolated(monkeypatch, tmp_path)
+    from generation_support import Wire
+
+    from pipy_harness.native.durable.tasks import define_task
+
+    wire = Wire()
+    with version_one(monkeypatch):
+        old = definition(tmp_path, wire)
+    native = definition(tmp_path, wire)
+    hosted = define_task(
+        native.name,
+        native.version,
+        native.initial,
+        dict(native.phases),
+        native.abort,
+        support=native.support,
+        migrate=lambda input, checkpoint, version: {
+            "input": input,
+            "checkpoint": checkpoint,
+        },
+    )
+    session = Session(MemoryStorage())
+    try:
+        with version_one(monkeypatch):
+            _, _, task = admit(session, old, seed(tmp_path))
+        report = inspect_task(session, task, support=InspectionSupport((hosted,)))
+        assert (report.compatibility, report.reason) == (
+            "unsupported",
+            "definition_version_mismatch",
+        ), report
+    finally:
+        session.close(timeout=10)

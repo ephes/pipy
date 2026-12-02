@@ -60,6 +60,15 @@ joins (stores an old SDK wrote with version 1) complete under version 2.
 Four of the five cases fail without the change (the fifth, a version 2
 store's own reads, is the control).
 
+Review round 1 (two Warnings, fixed with three failing-first cases): a
+version 1 record carrying a version 2 frame was read as valid and ran; it is
+now refused by every reader and not migrated, so it never runs. Inspection
+counted any migration handler of a `pi.generation` definition, while the
+scheduler admits only native's own; the support row now records only that
+handler, so a host definition's migration reads as
+`definition_version_mismatch` there too. Two suggestions (an unused helper,
+a duplicate import) were applied.
+
 Native differences: Pi migrates when a record is loaded; native migrates
 when the scheduler reserves the record or an abort resolves it, so a
 waiting version 1 parent stays version 1 until its round wakes it, and
