@@ -77,7 +77,8 @@ records still refuse any version difference.
 
 - The record migrates when the scheduler reserves it, or when an abort
   resolves it; a waiting version 1 parent keeps its tool round, and its
-  tool children settle while it is still version 1.
+  tool children settle while it is still version 1. The host wake
+  projection counts such a record as work, as Pi's migrate-on-load does.
 - Frames keep the `definition_version` that wrote them. A version 1 frame
   stays valid in a record migrated to version 2 (never a newer frame in an
   older record); new frames are version 2. Answer receipts in history keep
@@ -88,8 +89,9 @@ records still refuse any version difference.
   definition, since its migration always applies.
 
 Evidence: `tests/durable/test_generation_migration.py` (a pending version 1
-record completes under version 2 on Memory and SQLite; a version 1 round cut
-by a SQLite close continues under version 2 with receipts of both versions)
+record wakes the host and completes under version 2 on Memory and SQLite; a
+version 1 round cut by a SQLite close continues under version 2 with
+receipts of both versions)
 and the historical C2 joins, whose stores an old SDK wrote with version 1.
 
 ## Scope and evidence

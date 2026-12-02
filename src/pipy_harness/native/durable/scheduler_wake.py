@@ -6,7 +6,12 @@ from collections.abc import Mapping
 from typing import Any, NotRequired, TypedDict, cast
 
 from .definition_generation import DefinitionBinding, DefinitionGeneration
-from .generation_tasks import LIMITS_RESTARTS, TOOL_NAME, provider_phase
+from .generation_tasks import (
+    LIMITS_RESTARTS,
+    TOOL_NAME,
+    generation_migrates,
+    provider_phase,
+)
 from .ordinary_ownership import (
     Node,
     _cancellation_intent,
@@ -162,6 +167,8 @@ def _has_handler(
     definition = binding.captured
     return binding is not failed and (
         definition.version == row["version"]
+        # The native generation's own 1-to-2 migration, as reservation runs it.
+        or generation_migrates(row, definition)
         or (
             (not row["abortRequested"] or restart or migrates_marks)
             and row["kind"] not in LIMITS_RESTARTS

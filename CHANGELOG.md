@@ -128,8 +128,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   tools stay as prepared).
 
 - Durable generations are `pi.generation` version 2, as in Pi 1.5 (DE22d1).
-  A stored version 1 generation migrates unchanged when it is next
-  scheduled, its stored frames stay valid, and inspection, tool rounds and
+  A stored version 1 generation counts as work for the host wake and
+  migrates unchanged when it is next scheduled, its stored frames stay valid, and inspection, tool rounds and
   the completed projection read both versions.
 
 - Durable generations run `afterRun` hooks (DE22d2, Pi 1.5 run-end tasks):

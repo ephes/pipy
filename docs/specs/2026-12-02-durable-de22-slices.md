@@ -100,7 +100,10 @@ them with a partial product boundary.
 On the DE23 base the generation reads the scheduler's agent source
 (`_Generation._source`, DE23b) for `afterRun` selection, the `finish` hooks
 and the cut-off report; the tool-wait check it shares with the run-end wait
-lives in `scheduler_tool_admission`.
+lives in `scheduler_tool_admission`. Carry review round 1 (one Warning):
+the host wake projection did not count a migrating version 1 generation as
+work, so a host could treat an upgraded store as idle; it now does (one
+failing-first wake assertion, Memory and SQLite).
 
 All 19 cases fail without the change (the module present but not wired:
 `afterRun` refused as unadapted). The DE22a refusal case now uses

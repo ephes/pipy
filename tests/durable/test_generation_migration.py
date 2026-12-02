@@ -86,7 +86,17 @@ def test_a_pending_version_1_generation_migrates_and_completes(
         stored = session.commit(lambda tx: tx.task(task)).to_tree()
         assert stored["version"] == 1
         assert stored["state"]["checkpoint"]["definition_version"] == 1
-        scheduler = run_idle(session, [current])
+        scheduler = TaskScheduler(session, [current])
+        opened, woken = scheduler.open, []
+
+        def open_and_wake():
+            opened()
+            woken.append(scheduler.wake())
+
+        scheduler.open = open_and_wake  # type: ignore[method-assign]
+        run_idle(session, [], scheduler)
+        # The host sees the migrating record as work, as reservation does.
+        assert woken == [{"active": True}]
         record = record_of(scheduler, task)
         assert record["version"] == 2
         assert record["state"]["outcome"]["status"] == "completed", record

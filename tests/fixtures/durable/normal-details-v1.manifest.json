@@ -3,10 +3,10 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "f997939aa6266b1396ae3a18473d8861c50c99409fceae4db67d7fc3a54ead63"
+    "headless": "09b4cb10f75f91030d2c9890f74b4b34e21fc32fa2e7b3f9346b17bac954a6ab"
   },
   "closure": {
-    "CHANGELOG.md": "aca5a41837ed437ec546d2c750454ffd8e44279e177a1d84b7e48b1bfaba962a",
+    "CHANGELOG.md": "860bcb4042ffab522a3ae82797c946461c9d1eb45edb3501c205c88d72f3d463",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -19,7 +19,7 @@
     "docs/durable-reference.md": "44d516e2fffb2935f5e504ce46fb6cfefb9af7555d9d590e33412f72f8ef1a26",
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
-    "docs/durable-task-migration.md": "fc3c976adf660d7ea7a896f7fc3b80cc07243dc58f5fca5a1528bde55778020f",
+    "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "e388221308362bdbaf3bf81512ed764c6cfa79abbe022a4d29c435003ffb8a38",
     "docs/durable-tools.md": "9a780fd0d3de1530317de5db147ba2c54022bf975ba84db17b005d9a44bbe9d9",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
@@ -693,7 +693,7 @@
     "src/pipy_harness/native/durable/submissions.py": "eceeebb4cc51613e43d40a39e9b39550e4ec95e1fee192692e63759fe5d22ee4",
     "src/pipy_harness/native/durable/inbox.py": "e2d2471df32e9214884771ca034ede8f1684e9eeb2ffadc4460a2b8b667328ee",
     "src/pipy_harness/native/durable/scheduler_timers.py": "dc4bc4ddc26b89f20b8777f707e09323aa9ec9c9e9eed5c9ef8a4ef5a8abca26",
-    "src/pipy_harness/native/durable/scheduler_wake.py": "513ad76f321964a0c3fe724a42d99754bac24d6c0cf0bfbf5577d7ee8f6a5478",
+    "src/pipy_harness/native/durable/scheduler_wake.py": "1d3a8e1c4d4f8929758079ed0e633beda8768881dbfa217314ad00c8100c30e0",
     "src/pipy_harness/native/session_writer_fence.py": "a4d7a570693ab3beebbc0a14a81536e21b06d40c15087f7952c582972b136c00",
     "src/pipy_harness/native/durable/context.py": "8c40137c46bb09314e9110e0a2025e442883af23e881d750c67ae0606853de96",
     "src/pipy_harness/native/durable/prompt.py": "89a72154b2a53389f0a6252ef2be53909ddb0c235873a94a2c1e5604391f3c8e",
