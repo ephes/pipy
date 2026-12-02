@@ -369,3 +369,29 @@ def test_writable_unlistable_ancestor_refuses_reverse(tmp_path):
     finally:
         passage.chmod(0o700)
     assert read_route(IDENTITY) == route
+
+
+@pytest.mark.skipif(
+    sys.platform != "darwin" or os.geteuid() == 0, reason="macOS ACLs as a user"
+)
+def test_acl_writable_traversal_only_ancestor_refuses_reverse(tmp_path):
+    import pwd
+
+    passage = tmp_path / "passage"
+    base = passage / "inner"
+    base.mkdir(parents=True)
+    source, workspace, staged, route = activated(base)
+    user = pwd.getpwuid(os.getuid()).pw_name
+    # Mode bits say traversal only; the ACL still lets pipy create entries.
+    subprocess.run(
+        ["chmod", "+a", f"user:{user} allow add_file,add_subdirectory", passage],
+        check=True,
+    )
+    passage.chmod(0o100)
+    try:
+        with pytest.raises(LegacyMigrationError, match="synced"):
+            reverse_migration(source, staged.path, workspace=workspace)
+    finally:
+        passage.chmod(0o700)
+        subprocess.run(["chmod", "-N", passage], check=True)
+    assert read_route(IDENTITY) == route

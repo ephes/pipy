@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "422b3b70b39d933ff3a065e29835d87bc798d534ed5a870f4cddec3c3d37ae95"
+    "orphan_failed_migration": "a49f7d095470f349b7407689477d95cf3f1f6b617373d8ddaddcb83e4caf0231"
   },
   "closure": {
     "CHANGELOG.md": "84fc77a1dfdf5f9e881f06744075558a73bafeafcee588a6d54249327ac9e75e",
@@ -821,7 +821,7 @@
     "src/pipy_harness/native/durable/tool_hooks.py": "547ec40c963cfc8c271d10fdc2c443aa3f15248f6ef2c6bcd0e03e77b9b42a02",
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/durable/legacy_import.py": "7ddf3f821de10c906d3ae0f520981e8cf7f0c4a51e1bfc799a24ed897d126d69",
-    "src/pipy_harness/native/session_migration.py": "91106c62929c5a7b2f8195f7c0cdb415fe95ea3660d643794a14969a57eb1d0b",
+    "src/pipy_harness/native/session_migration.py": "529c932da59db841b9620494f231cd801b5b174c0890d2a2fec7780f5f2591e6",
     "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219"
   },
   "reference_sources": {

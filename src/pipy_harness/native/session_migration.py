@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
-import stat
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -699,17 +698,16 @@ def _sync_tree(source: Path) -> None:
 def _sync_created_directory(directory: Path) -> None:
     """Sync ``directory``; tolerate one pipy cannot have created unsynced.
 
-    A directory that cannot be opened is skipped only when it belongs to
-    another user or its owner can neither list nor write it (traversal
-    only): pipy could not have created the tree's path through a directory
-    its owner cannot write, so it needs no sync from pipy, just as activation
-    never syncs above the lock root's parent. Any other failure refuses.
+    A directory that cannot be opened is skipped only when this process
+    cannot create entries in it either (traversal only; the access check
+    honours ACLs): pipy cannot then have created the tree's path through it,
+    so it needs no sync from pipy, just as activation never syncs above the
+    lock root's parent. Any other failure refuses.
     """
     try:
         _sync_directory(directory)
     except PermissionError:
-        info = os.stat(directory)
-        if info.st_uid == os.getuid() and info.st_mode & (stat.S_IRUSR | stat.S_IWUSR):
+        if os.access(directory, os.W_OK):
             raise
 
 
