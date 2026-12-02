@@ -28,7 +28,7 @@ from typing import Any, Generic, Literal, Protocol, TypeVar
 
 from .prompt import PromptSection
 from .task_values import identity
-from .tasks import Task
+from .tasks import Task, capture
 
 INSTRUCTIONS_KEY = "instructions"
 SECTION_KEY = re.compile(r"[a-z][a-z0-9_-]*\Z")
@@ -164,8 +164,8 @@ def _parts(extension: Extension[Any]) -> None:
         if type(hook) is not Hook or type(hook.task) is not str:
             raise TypeError("A hook is a Hook of an exact task name")
     for task in extension.tasks:
-        if type(task) is not Task or type(task.name) is not str:
-            raise TypeError("An extension task is a Task definition")
+        # The declaration a scheduler will capture must be valid now.
+        capture(task)
 
 
 def validate_extension(extension: Extension[Any]) -> None:
@@ -327,7 +327,8 @@ class Registry(Generic[ToolT]):
                 following = (*current[:at], extension, *current[at + 1 :])
             else:
                 following = (*current, extension)
-            self._publish(following)
+            listeners = self._publish(following)
+        _notify(listeners)
 
     def uninstall(self, extension: Extension[ToolT] | str) -> None:
         name = extension if type(extension) is str else extension.name  # type: ignore[union-attr]
@@ -338,10 +339,29 @@ class Registry(Generic[ToolT]):
             current = self._current.installed()
             if all(identity(installed.name) != key for installed in current):
                 return
-            self._publish(tuple(e for e in current if identity(e.name) != key))
+            listeners = self._publish(
+                tuple(e for e in current if identity(e.name) != key)
+            )
+        _notify(listeners)
 
-    def _publish(self, extensions: tuple[Extension[ToolT], ...]) -> None:
+    def _publish(
+        self, extensions: tuple[Extension[ToolT], ...]
+    ) -> tuple[Callable[[], None], ...]:
         # Built first: a task name collision raises before anything changes.
         self._current = RegistrySnapshot(extensions, self._current)
-        for listener in tuple(self._listeners):
+        return tuple(self._listeners)
+
+
+def _notify(listeners: tuple[Callable[[], None], ...]) -> None:
+    """Call every listener outside the registry lock (so one may
+    unsubscribe or close what subscribed), each even when an earlier one
+    raises; the first error is raised after all ran."""
+    failure: BaseException | None = None
+    for listener in listeners:
+        try:
             listener()
+        except BaseException as error:  # noqa: BLE001 - re-raised after the rest ran
+            if failure is None:
+                failure = error
+    if failure is not None:
+        raise failure

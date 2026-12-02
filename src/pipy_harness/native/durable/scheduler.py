@@ -890,13 +890,25 @@ class TaskScheduler:
             self._unsubscribe = agent.registry.subscribe(self._registry_changed)
 
     def _registry_changed(self) -> None:
-        """A registry publication may unblock work or hand a task over: wake
-        the scheduler (Pi ``#notifyBlocked`` and ``#kick``). Runs in the
-        installer's thread, so it only posts the wake."""
+        """A registry publication may unblock work or hand a task over (Pi
+        ``#notifyBlocked`` and ``#kick``). Runs in the installer's thread,
+        so it only posts the sync and the wake to the phase loop."""
         with self._guard:
             closed = self._owner._line_sealed or self._host_done
         if not closed:
-            self._notify()
+            try:
+                self._post(self._registry_published)
+            except RuntimeError:
+                return  # The phase loop closed meanwhile.
+
+    def _registry_published(self) -> None:
+        # Syncing now also releases a displaced snapshot while paused.
+        try:
+            self._sync_registry()
+        except BaseException as error:  # noqa: BLE001 - the sync runs no extension code
+            self._session.fail(error)
+            return
+        self._kick()
 
     def _sync_registry(self) -> None:
         """Bring the generic definitions in line with the agent source's
@@ -907,31 +919,23 @@ class TaskScheduler:
         remembered failed migration), so a reinstalled definition is the same
         definition and a new Task object is a changed one. A displaced
         binding stays referenced only by the invocations that still run it.
+        A task whose declaration cannot be captured (changed by reflection
+        after install) is left out, so its tasks block, and reported.
         """
         source = self._agent
         if source is None:
             return
         while True:
-            snapshot = source.registry.snapshot()
+            # Read with the synced snapshot, so an older read can never
+            # replace a newer sync.
             with self._guard:
+                snapshot = source.registry.snapshot()
                 synced = self._synced
                 previous = self._definition_generation
                 failures = tuple(self._migration_failures.values())
             if synced is snapshot:
                 return
-            known = (*previous.bindings.values(), *failures)
-            bindings = [
-                binding for key, binding in previous.bindings.items() if key in RESERVED
-            ]
-            for name in snapshot.task_names():
-                task = snapshot.task(name)
-                if task is None:
-                    continue
-                reused = next((b for b in known if b.source is task), None)
-                bindings.append(
-                    reused if reused is not None else DefinitionBinding.own(task)
-                )
-            candidate = DefinitionGeneration(bindings)
+            candidate, refused = _registry_generation(snapshot, previous, failures)
             with self._guard:
                 current = self._synced is synced
                 if current:
@@ -939,21 +943,19 @@ class TaskScheduler:
                     self._definition_generation = candidate
                     self._refused_rounds.clear()
             # Displaced references are released outside the condition.
-            del previous, failures, known, bindings
+            del previous, failures
             if current:
+                for error, name in refused:
+                    self._report(error, name)
                 return
 
-    def _installer(self, kind: str) -> str | None:
-        """The extension whose task ``kind`` the synced snapshot holds."""
-        with self._guard:
-            snapshot = self._synced
-        if snapshot is None:
-            return None
-        key = identity(kind)
-        for extension in snapshot.installed():
-            if any(identity(task.name) == key for task in extension.tasks):
-                return extension.name
-        return None
+    def _report(self, error: BaseException, extension: str | None) -> None:
+        source = self._agent
+        assert source is not None
+        try:
+            source.report(error, extension)
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - a failing report sink never fails the task
+            return
 
     def _host(self) -> None:
         asyncio.set_event_loop(self._loop)
@@ -1825,9 +1827,14 @@ class TaskScheduler:
             return True
 
     async def _next_candidate(
-        self, tx: AsyncTx, owner: _Invocation | None, deadline: list[float]
+        self,
+        tx: AsyncTx,
+        owner: _Invocation | None,
+        deadline: list[float],
+        used: list[DefinitionGeneration],
     ) -> tuple[Task[Any, Any, Any], Tree] | None:
-        """Find the next reservation; the main drain records its next sleep deadline."""
+        """Find the next reservation; the main drain records its next sleep
+        deadline, and ``used`` receives the definitions it chose from."""
         self._sync_registry()
         with self._guard:
             if not self._can_dispatch(owner):
@@ -1835,6 +1842,7 @@ class TaskScheduler:
             occupied = set(self._owned_invocations)
             policy = self._restart_policy
             generation = self._definition_generation
+        used.append(generation)
         rows = await _tasks(tx)
         ownership = await _ordinary_capture(tx, rows)
         if owner is not None:
@@ -1890,7 +1898,8 @@ class TaskScheduler:
         async def change(tx: AsyncTx) -> None:
             nonlocal tentative
             deadline.clear()
-            candidate = await self._next_candidate(tx, owner, deadline)
+            used: list[DefinitionGeneration] = []
+            candidate = await self._next_candidate(tx, owner, deadline, used)
             if candidate is None:
                 return
             definition, row = candidate
@@ -1905,7 +1914,7 @@ class TaskScheduler:
                     "abort" if row["abortRequested"] else "run",
                 ),
                 TaskContext(TaskSignal()),
-                extension=self._installer(row["kind"]),
+                extension=used[0].installers.get(identity(row["kind"])),
             )
             if not self._claim_slot(invocation, owner):
                 return
@@ -2459,8 +2468,6 @@ class TaskScheduler:
     def _report_outdated(
         self, invocation: _Invocation, current: Tree, binding: DefinitionBinding | None
     ) -> None:
-        source = self._agent
-        assert source is not None
         if binding is None:
             reason = "missing_task"
         elif binding.captured.version < current["version"]:
@@ -2472,10 +2479,7 @@ class TaskScheduler:
             f"{current['kind']} definition",
             reason,
         )
-        try:
-            source.report(error, invocation.extension)
-        except Exception:  # noqa: BLE001 - a failing report sink never fails the task
-            return
+        self._report(error, invocation.extension)
 
     async def _run(self, invocation: _Invocation) -> None:
         watcher = asyncio.create_task(self._watch_cancellation(invocation))
@@ -2595,6 +2599,34 @@ class TaskScheduler:
                             },
                         )
                     )
+
+
+def _registry_generation(
+    snapshot: RegistrySnapshot[Any],
+    previous: DefinitionGeneration,
+    failures: tuple[DefinitionBinding, ...],
+) -> tuple[DefinitionGeneration, list[tuple[BaseException, str]]]:
+    """The constructor's built-ins plus the snapshot's extension tasks,
+    reusing known bindings by Task identity; refused declarations with
+    their extension."""
+    known = (*previous.bindings.values(), *failures)
+    bindings = [
+        binding for key, binding in previous.bindings.items() if key in RESERVED
+    ]
+    installers: dict[bytes, str] = {}
+    refused: list[tuple[BaseException, str]] = []
+    for extension in snapshot.installed():
+        for task in extension.tasks:
+            reused = next((b for b in known if b.source is task), None)
+            if reused is None:
+                try:
+                    reused = DefinitionBinding.own(task)
+                except Exception as error:  # noqa: BLE001 - a broken declaration blocks its tasks
+                    refused.append((error, extension.name))
+                    continue
+            bindings.append(reused)
+            installers[identity(reused.captured.name)] = extension.name
+    return DefinitionGeneration(bindings, installers), refused
 
 
 def _off_loop(method: str, alternative: str) -> None:

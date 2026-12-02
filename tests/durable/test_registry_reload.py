@@ -384,5 +384,159 @@ def test_an_agent_scheduler_takes_extension_tasks_only_from_its_registry(rig):
 
 
 def test_an_extension_task_must_be_a_task_definition():
-    with pytest.raises(TypeError, match="Task definition"):
+    with pytest.raises(TypeError, match="task definition"):
         Registry().install(Extension("x", tasks=(object(),)))
+
+
+# Review round 1.
+
+ABORTED = {"status": "terminal", "outcome": {"status": "aborted", "result": "v2"}}
+
+
+def test_an_abort_marked_during_a_reload_runs_the_replacements_handler(rig):
+    """A run marked while the registry replaced its definition with a newer
+    one ends through the replacement's abort handler, after migration."""
+    log, gate = [], Gate()
+    migrations = []
+
+    async def abort(record, runtime, context):
+        log.append(("v2", "abort", record["version"]))
+        await runtime.commit(lambda tx, current: ABORTED)
+
+    def migrate(input, checkpoint, version):
+        migrations.append(version)
+        return {"input": input, "checkpoint": checkpoint}
+
+    definition = gated(log, gate)
+    rig.registry.install(Extension("jobs", tasks=(definition,)))
+    task_id = create(rig.session, definition)
+    scheduler = rig.own()
+    scheduler.resume()
+    assert gate.started.wait(TIMEOUT)
+    newer = job(version=2, log=log, tag="v2", migrate=migrate, phases=("a", "b"))
+    rig.registry.install(
+        Extension(
+            "jobs",
+            tasks=(
+                define_task(
+                    "app.job", 2, newer.initial, newer.phases, abort, migrate=migrate
+                ),
+            ),
+        )
+    )
+    marked = []
+    aborting = threading.Thread(
+        target=lambda: marked.append(asyncio.run(scheduler.aabort_task(task_id)))
+    )
+    aborting.start()
+    deadline = time.monotonic() + TIMEOUT
+    while not rig.row(task_id)["abortRequested"]:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    gate.release.set()
+    aborting.join(TIMEOUT)
+    assert marked == ["marked"]
+    row = rig.finished(task_id)
+    assert row["state"] == ABORTED
+    assert migrations == [1]
+    assert log == [("v1", "a"), ("v2", "abort", 2)]
+
+
+def test_the_outdated_report_names_the_extension_of_the_reserved_code(rig):
+    """The registry changes while the reservation migrates: the run keeps
+    the code it reserved, and the report names that code's extension."""
+
+    def migrate(input, checkpoint, version):
+        rig.registry.uninstall("jobs")
+        rig.registry.install(Extension("other", tasks=(job(version=3),)))
+        rig.scheduler.wake()  # syncs the replacement mid-reservation
+        return {"input": input, "checkpoint": checkpoint}
+
+    log = []
+    task_id = create(rig.session, job(version=1))
+    newer = job(version=2, log=log, tag="v2", migrate=migrate, phases=("a", "b"))
+    rig.registry.install(Extension("jobs", tasks=(newer,)))
+    rig.own().resume()
+    assert rig.finished(task_id)["state"]["outcome"]["result"] == "v2"
+    assert log == [("v2", "a"), ("v2", "b")]
+    assert [(e.reason, ext) for e, ext in rig.reports] == [("migration_failed", "jobs")]
+
+
+def test_a_listener_that_closes_the_session_does_not_deadlock(rig):
+    scheduler = rig.own()
+    scheduler.resume()
+    closed = []
+    rig.registry.subscribe(lambda: closed.append(rig.session.close(timeout=5)))
+    rig.registry.install(Extension("jobs", tasks=(job(),)))
+    assert closed == [None]
+
+
+def test_a_paused_scheduler_releases_displaced_code(rig):
+    definition = job()
+    old = weakref.ref(definition.phases["a"])
+    rig.registry.install(Extension("jobs", tasks=(definition,)))
+    del definition
+    scheduler = rig.own()
+    scheduler.wake()  # syncs the first snapshot; never resumed
+    rig.registry.install(Extension("jobs", tasks=(job(tag="v2"),)))
+    deadline = time.monotonic() + TIMEOUT
+    while scheduler._synced is not rig.registry.snapshot():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    gc.collect()
+    assert old() is None
+
+
+def test_a_task_changed_by_reflection_after_install_blocks_only_its_tasks(rig):
+    broken = job("app.broken")
+    rig.registry.install(Extension("broken", tasks=(broken,)))
+    object.__setattr__(broken, "version", "bad")
+    healthy = job()
+    rig.registry.install(Extension("jobs", tasks=(healthy,)))
+    broken_id = create(rig.session, job("app.broken"))
+    healthy_id = create(rig.session, healthy)
+    scheduler = rig.own()
+    scheduler.resume()
+    assert rig.finished(healthy_id)["state"]["outcome"]["result"] == "v1"
+    rig.settle()
+    assert rig.row(broken_id)["state"]["status"] == "pending"
+    assert scheduler.inspect_task(broken_id).reason == "definition_missing"
+    assert [ext for _, ext in rig.reports] == ["broken"]
+    assert rig.session.failure is None
+
+
+def test_an_invalid_task_declaration_is_refused_at_install():
+    task = job()
+    object.__setattr__(task, "version", "bad")
+    registry = Registry()
+    with pytest.raises(TypeError):
+        registry.install(Extension("x", tasks=(task,)))
+    assert registry.snapshot().installed() == ()
+
+
+def test_a_failing_listener_does_not_keep_the_scheduler_asleep(rig):
+    def failing():
+        raise RuntimeError("listener failed")
+
+    rig.registry.subscribe(failing)
+    definition = job()
+    task_id = create(rig.session, definition)
+    rig.own().resume()
+    rig.settle()
+    with pytest.raises(RuntimeError, match="listener failed"):
+        rig.registry.install(Extension("jobs", tasks=(definition,)))
+    # Woken by the publication alone (``finished`` would resume it again).
+    deadline = time.monotonic() + TIMEOUT
+    while rig.row(task_id)["state"]["status"] != "terminal":
+        assert time.monotonic() < deadline, "the publication did not wake it"
+        time.sleep(0.01)
+
+
+def test_a_report_sink_raising_cancelled_error_does_not_fail_the_session(rig):
+    def cancel(error, extension):
+        raise asyncio.CancelledError
+
+    rig.source = AgentSource(rig.registry, report=cancel)
+    log, row = reload_during_a(rig, lambda log: rig.registry.uninstall("jobs"))
+    assert row["state"]["outcome"]["result"] == "v1"
+    assert rig.session.failure is None

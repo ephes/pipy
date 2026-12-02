@@ -16,7 +16,10 @@ at its position, or appends it. `uninstall(extension_or_name)` matches the
 name. Each change builds the next immutable `RegistrySnapshot` and only then
 publishes it and calls the listeners registered with `subscribe` (which
 returns the unsubscribe; one callback object is registered once, as in Pi's
-listener set). An invalid change raises and publishes nothing; earlier
+listener set). Listeners run after the registry lock is released, so one may
+unsubscribe or close what subscribed; a listener that raises does not keep
+the later ones from running, and the first error is raised from the change
+after all ran. An invalid change raises and publishes nothing; earlier
 snapshots never change. A tool registration is a frozen dataclass with a
 `name` string, `callers` (`None` or a tuple of the exact strings `model` and
 `tools`) and a bool `deferred`; a snapshot captures these routing values when
@@ -48,7 +51,7 @@ extension sharing a registration with a retained one routes it as captured. Task
 task definitions do. The built-in names hold no definition in the registry.
 A scheduler built with an agent source runs the registry's extension tasks
 and follows its reloads ([reload](durable-reload.md), DE23); an extension
-task must be a `Task`.
+task must be a valid `Task` declaration when it is installed.
 
 ## The `pi.agent` document
 

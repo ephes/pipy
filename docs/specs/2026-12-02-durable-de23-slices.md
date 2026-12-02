@@ -51,6 +51,22 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 Without the change the test file does not import (`TaskOutdated`, the
 `agent` parameter).
 
+Review round 1 (Sol) found nine defects, each now covered by a case that
+fails without its fix (13 of 14 new cases fail on the first commit; the
+fourteenth, a public abort's binding consistency, is covered by passing one
+generation through): a public abort during a version reload left the root
+task pending forever (the abort reservation now resolves and migrates it on
+a registry-bound scheduler); a delayed sync could restore an older snapshot
+(the snapshot is now read with the synced one); unsubscribing at close
+deadlocked with a listener closing the Session (listeners now run outside
+the registry lock); the outdated report named the extension of the newest
+snapshot rather than the reserved code's (installers now travel with the
+definitions); a paused scheduler kept displaced code (the listener now posts
+a sync); a Task changed by reflection after install sealed the Session (it
+is now captured at install, and one that no longer captures is left out and
+reported); a raising listener skipped the scheduler's (every listener now
+runs); and a report sink raising `CancelledError` failed the Session.
+
 ## Decisions
 
 - **Built-in definitions stay the constructor's.** Pi's registry holds the
@@ -60,11 +76,12 @@ Without the change the test file does not import (`TaskOutdated`, the
   The registry's extension tasks are the scheduler's only generic
   definitions; the private DE14b3 publication controls stay for schedulers
   without an agent source, where they keep their idle-only contract.
-- **Sync on read.** The registry listener only wakes the scheduler. The
-  definitions are brought in line with the registry's current snapshot when
-  the scheduler reads them on the Session line (reservation, the progress
-  decision, inspection, resolution, orphaning, abort admission and the host
-  wake), so no line work runs in the installer's thread.
+- **Sync on publication and on read.** The registry listener posts a sync
+  to the scheduler's thread and wakes it; the definitions are also brought
+  in line with the registry's current snapshot whenever the scheduler reads
+  them (reservation, the progress decision, inspection, resolution,
+  orphaning, abort admission and the host wake). No line work runs in the
+  installer's thread.
 - **Reflection.** A Task object the scheduler already captured keeps its
   captured declaration when it is published again; construct a new Task for
   an intentional change (as DE14b3, which refuses it instead).

@@ -19,11 +19,12 @@ with construction inputs; the registry reserves their names. Such a
 scheduler refuses other constructor definitions and the private
 `install_definition`/`remove_definition` controls.
 
-Every registry publication wakes the scheduler. The listener does nothing
-else: the scheduler reads the registry's current snapshot when it next
-needs its definitions on the Session line (a reservation, the decision
-after a phase, inspection, resolution, orphaning and abort admission, and
-the host wake).
+Every registry publication wakes the scheduler: the listener posts a sync
+of the definitions with the registry's current snapshot to the scheduler's
+thread and kicks it. The scheduler syncs again whenever it reads its
+definitions (a reservation, the decision after a phase, inspection,
+resolution, orphaning and abort admission, and the host wake); a sync never
+replaces a newer one.
 
 | Situation | What happens |
 | --- | --- |
@@ -57,11 +58,20 @@ the registry's current one for the kind:
   not one per phase. Once the run ends, the next reservation treats the task
   as blocked.
 
-An abort handler runs to its end on the definition it was reserved with.
+An abort handler runs to its end on the definition it was reserved with. A
+task marked for abort while its run finished on replaced code runs the
+abort handler of the registry's current definition, migrated first when it
+is newer (Pi resolves an abort reservation like any other); classification,
+migration and the handler come from one set of definitions. A task whose
+declaration was changed by reflection after install so that it no longer
+captures is left out (its tasks block) and reported to the report sink with
+its extension.
 
 ## Old code is released after joined use
 
 The scheduler holds a displaced definition only while a run that uses it
 is in flight (and, for a failed migration, while that failure is
 remembered). Once the run is joined, nothing the scheduler holds keeps the
-old extension's callables alive, so a reloaded module can be collected.
+old extension's callables alive, so a reloaded module can be collected. The
+scheduler syncs on every publication on its own thread, so this holds for a
+paused scheduler too.

@@ -501,11 +501,16 @@ def _abort_definition(
         return None
     if definition.version == row["version"]:
         return definition, row
-    if not _ordinary(row) or ownership.root_leaf(row["id"]):
+    if not _ordinary(row) or (
+        ownership.root_leaf(row["id"]) and scheduler._agent is None
+    ):
         # The internal standalone leaf mark still holds on subsequent registry
         # drift. A public request resolves that leaf directly on the FIFO.
+        # A registry-bound scheduler (DE23) may have replaced the definition
+        # while the marked run finished, so it resolves the leaf here (Pi).
         return None
-    resolved, reason = resolve_abort(scheduler, row)
+    # Classified, migrated and reserved against one generation.
+    resolved, reason = resolve_abort(scheduler, row, generation)
     if reason is not None:
         if not _restart_marked(row):
             tx.set_task(_orphaned(row, reason))

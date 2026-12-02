@@ -11,7 +11,7 @@ from .task_values import identity
 from .tasks import migrate
 
 if TYPE_CHECKING:
-    from .definition_generation import DefinitionBinding
+    from .definition_generation import DefinitionBinding, DefinitionGeneration
     from .scheduler import TaskScheduler
 
 OrphanResult = Literal["orphaned", "terminal"]
@@ -37,16 +37,19 @@ def _admit(scheduler: TaskScheduler) -> None:
 
 
 def _classify(
-    scheduler: TaskScheduler, record: dict[str, Any]
+    scheduler: TaskScheduler,
+    record: dict[str, Any],
+    generation: DefinitionGeneration | None = None,
 ) -> tuple[OrphanEligibility | None, DefinitionBinding | None]:
-    """Classify the current registry binding on an occupied Session line,
-    returning the binding classified, so a registry change in between
-    cannot swap it."""
-    scheduler._sync_registry()
+    """Classify the current registry binding (or ``generation``'s) on an
+    occupied Session line, returning the binding classified, so a registry
+    change in between cannot swap it."""
+    if generation is None:
+        scheduler._sync_registry()
     with scheduler._guard:
-        binding = scheduler._definition_generation.bindings.get(
-            identity(record["kind"])
-        )
+        if generation is None:
+            generation = scheduler._definition_generation
+        binding = generation.bindings.get(identity(record["kind"]))
         failed = scheduler._migration_failures.get(record["id"])
     if binding is None:
         return "missing_task", None
@@ -67,10 +70,13 @@ def _blocked(
 
 
 def resolve_abort(
-    scheduler: TaskScheduler, record: dict[str, Any]
+    scheduler: TaskScheduler,
+    record: dict[str, Any],
+    generation: DefinitionGeneration | None = None,
 ) -> tuple[dict[str, Any], str | None]:
-    """Resolve an ordinary explicit target before staging its mark or receipt."""
-    reason, binding = _classify(scheduler, record)
+    """Resolve an ordinary explicit target before staging its mark or receipt,
+    against the current definitions or ``generation``'s."""
+    reason, binding = _classify(scheduler, record, generation)
     if reason is not None:
         return record, "migration_failed" if reason == "missing_migration" else reason
     assert binding is not None

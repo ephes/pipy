@@ -68,8 +68,14 @@ class DefinitionGeneration:
     bindings: Mapping[bytes, DefinitionBinding]
     definitions: Mapping[bytes, Task[Any, Any, Any]]
     support: InspectionSupport
+    # DE23: the extension that installed each registry task.
+    installers: Mapping[bytes, str]
 
-    def __init__(self, bindings: Iterable[DefinitionBinding]) -> None:
+    def __init__(
+        self,
+        bindings: Iterable[DefinitionBinding],
+        installers: Mapping[bytes, str] | None = None,
+    ) -> None:
         owned: dict[bytes, DefinitionBinding] = {}
         for binding in bindings:
             key = identity(binding.captured.name)
@@ -82,3 +88,4 @@ class DefinitionGeneration:
         object.__setattr__(
             self, "support", InspectionSupport(tuple(definitions.values()))
         )
+        object.__setattr__(self, "installers", MappingProxyType(dict(installers or {})))
