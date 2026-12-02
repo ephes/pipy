@@ -24,8 +24,10 @@ it and takes no input.
 
 Not yet: aborting a running run (the product has no abort), queued or
 steering input while a run executes (busy admission), compaction, tree and
-fork, streamed partials and tool progress (committed rows only), and input
-on a migrated store (its imported history is not a model context yet).
+fork, streamed partials and tool progress (committed rows only), and
+painting the imported history of a migrated store. Input on a migrated
+store runs on its imported history (DE41 seeding); a history that cannot
+become a durable context is refused with its reason.
 Disconnect (EOF, ``/quit``, Ctrl+C) stops the watch, closes the product
 session, which releases the store, and restores the terminal.
 """
@@ -93,8 +95,9 @@ RETRY_WAITING = (
     "input here."
 )
 MIGRATED_READ_ONLY = (
-    "This store holds a migrated native session. Its imported history is not "
-    "a model context yet, so it accepts no input here."
+    "This store holds a migrated native session whose imported history "
+    "cannot become a durable model context ({reason}), so it accepts no "
+    "input here."
 )
 
 
@@ -267,8 +270,10 @@ class DurableTerminalSession:
             return
         if error.code == "imported_history":
             self.read_only = True
-            self._read_only_reason = MIGRATED_READ_ONLY
-            self._transcript.add_notice(MIGRATED_READ_ONLY)
+            self._read_only_reason = MIGRATED_READ_ONLY.format(
+                reason=error.reason or "unknown reason"
+            )
+            self._transcript.add_notice(self._read_only_reason)
             return
         self._transcript.add_error(f"Error: durable session refused ({error.code})")
 

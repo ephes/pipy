@@ -434,51 +434,136 @@ def test_kill_during_a_tool_call_reopen_shows_one_result_and_a_usable_prompt(
     )
 
 
-def test_a_migrated_store_opens_read_only_and_commits_nothing(tmp_path, monkeypatch):
-    """Input on a migrated store stays refused (its imported history is no
-    model context yet): the prompt is answered with a notice, nothing is
-    committed, so the guarded reverse migration still succeeds afterwards."""
-    from test_legacy_staging import legacy_source, stage
+def migrated_store(tmp_path, monkeypatch, tree):
+    """Stage, validate and activate ``tree`` with the TUI child's tools."""
+    from tool_support import Keyed, database
 
-    from pipy_harness.durable_tui import MIGRATED_READ_ONLY
+    from pipy_harness.native.durable.tool_execution import ToolRegistration
     from pipy_harness.native.session_migration import (
         activate_staged_session,
-        reverse_migration,
+        stage_legacy_session,
         validate_staged_session,
     )
 
     for name in ("home", "config", "state"):
         (tmp_path / name).mkdir()
     monkeypatch.setenv("PIPY_NATIVE_WRITER_LOCK_DIR", str(tmp_path / "locks"))
-    source, workspace = legacy_source(tmp_path)
-    staged = stage(tmp_path, source, workspace)
+    database(tmp_path)
+    source, workspace = tree(tmp_path)
+    ports = [Keyed(tmp_path, name) for name in ("keyed", "later")]
+    registry = {
+        port.definition.name: ToolRegistration(
+            port, "fixture." + port.definition.name, "1"
+        )
+        for port in ports
+    }
+    from test_legacy_staging import profile
+
+    staged = stage_legacy_session(
+        source,
+        tmp_path / "stores" / "migrated.sqlite",
+        workspace=workspace,
+        profile=profile(tmp_path),
+        tools=registry,
+    )
     validate_staged_session(source, staged.path, workspace=workspace)
     activate_staged_session(source, staged.path, workspace=workspace)
+    return source, workspace, staged.path
+
+
+def test_a_migrated_store_answers_on_its_imported_history(tmp_path, monkeypatch):
+    """DE41 seeding: the first prompt on a migrated store runs on the imported
+    branch, whose context reaches the provider; afterwards the store holds
+    durable writes, so the guarded reverse migration refuses."""
+    from test_legacy_seed import ordinary_request, rich_tree, stored
+
+    from pipy_harness.native.durable.legacy_import import SEED_KIND
+    from pipy_harness.native.session_migration import (
+        LegacyMigrationError,
+        reverse_migration,
+    )
+
+    ordinary = []
+
+    def tree(root):
+        made = rich_tree(root)
+        # The ordinary loop's request, taken before activation freezes it.
+        ordinary.append(ordinary_request(root, made[0], "prompt X")["messages"])
+        return made
+
+    source, workspace, store = migrated_store(tmp_path, monkeypatch, tree)
+    expected = ordinary[0]
     child = TuiChild(
         REOPENED,
         tmp_path,
-        PIPY_TEST_STORE=str(staged.path),
+        PIPY_TEST_STORE=str(store),
         PIPY_TEST_WORKSPACE=str(workspace),
     )
     try:
         assert child.event()["event"] == "launch"
         ready = child.ready_after(b"(reopened)")
         child.type("prompt X\r")
-        child.ready_after(b"model context yet", after=ready)
+        child.ready_after(b"answer-for X", after=ready)
         child.type("\x04")
         assert child.process.wait(timeout=60) == 0
         child._drainer.join(timeout=10)
         lines = screen_rows(child)
     finally:
         child.close()
-    assert any(MIGRATED_READ_ONLY.split(".")[0] in line for line in lines)
+    assert any("prompt X" in line for line in lines)
+    with closing(sqlite3.connect(tmp_path / "effects.sqlite")) as db:
+        bodies = [json.loads(row[0]) for row in db.execute("SELECT * FROM providers")]
+    # The imported branch as the ordinary loop sends it, after the prompt
+    # this store was staged with (empty) and the same compaction summary.
+    assert bodies[0]["messages"][1:] == expected[1:]
+    assert bodies[0]["messages"][0]["content"] == "\n\nearlier: a pixel was read"
+    assert expected[0]["content"].endswith("\n\nearlier: a pixel was read")
+    _, rows = stored(store, workspace)
+    assert [row["kind"] for row in rows][:1] == [SEED_KIND]
+    assert [row["kind"] for row in rows].count(SEED_KIND) == 1
+    with pytest.raises(LegacyMigrationError, match="new writes"):
+        reverse_migration(source, store, workspace=workspace)
+
+
+def test_a_migrated_store_without_a_durable_context_refuses_with_its_reason(
+    tmp_path, monkeypatch
+):
+    """A branch ending in a tool call without its result cannot be sent as the
+    ordinary loop would send it: the prompt is answered with a notice naming
+    the reason, nothing is committed and the guarded reverse still applies."""
+    from test_legacy_seed import OPEN, tree_with
+
+    from pipy_harness.native.legacy_seed import OPEN_CALL
+    from pipy_harness.native.session_migration import reverse_migration
+
+    source, workspace, store = migrated_store(
+        tmp_path, monkeypatch, lambda root: tree_with(root, *OPEN)
+    )
+    child = TuiChild(
+        REOPENED,
+        tmp_path,
+        PIPY_TEST_STORE=str(store),
+        PIPY_TEST_WORKSPACE=str(workspace),
+    )
+    try:
+        assert child.event()["event"] == "launch"
+        ready = child.ready_after(b"(reopened)")
+        child.type("prompt X\r")
+        child.ready_after(b"accepts no", after=ready)
+        child.type("\x04")
+        assert child.process.wait(timeout=60) == 0
+        child._drainer.join(timeout=10)
+        lines = screen_rows(child)
+    finally:
+        child.close()
+    screen = " ".join(" ".join(lines).split())
+    assert "migrated native session" in screen
+    assert OPEN_CALL.split()[-1] in screen
     assert not any("prompt X" in line for line in lines)
-    # The fixture wire records every request in a table it never created
-    # here: no provider request was made.
-    assert not (tmp_path / "effects.sqlite").exists()
-    # Nothing committed since activation: the guarded reverse still applies.
-    route = reverse_migration(source, staged.path, workspace=workspace)
-    assert route.store == "jsonl"
+    assert counts(tmp_path)["providers"] == 0
+    with closing(sqlite3.connect(store)) as db:
+        assert db.execute("SELECT count(*) FROM entries").fetchone() == (0,)
+    assert reverse_migration(source, store, workspace=workspace).store == "jsonl"
 
 
 @pytest.mark.parametrize("resume", ["answers", "refused"])

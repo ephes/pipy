@@ -32,6 +32,19 @@ from .tool_values import _model_declaration
 Tree = dict[str, Any]
 
 
+def _legacy_keys(value: Tree) -> None:
+    # A store staged from a native tree (DE41) names the imported session.
+    # Product openers without this key refuse such a store as incompatible.
+    if "legacy_import" in value and type(value["legacy_import"]) is not str:
+        raise DurableProductError("incompatible")
+    # Its first admission seeded the imported history as context (DE41).
+    # Openers that predate the key refuse the store as incompatible.
+    if "legacy_seed" in value and (
+        "legacy_import" not in value or type(value["legacy_seed"]) is not int
+    ):
+        raise DurableProductError("incompatible")
+
+
 def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     from .records import DocumentId
 
@@ -48,7 +61,15 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     value = found["value"]
     if (
         type(value) is not dict
-        or (set(value) - {"initial_request_id", "latest_generation", "legacy_import"})
+        or (
+            set(value)
+            - {
+                "initial_request_id",
+                "latest_generation",
+                "legacy_import",
+                "legacy_seed",
+            }
+        )
         != {
             "version",
             "path",
@@ -66,10 +87,7 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
         raise DurableProductError("incompatible")
     if value["path"] != str(path) or value["workspace"] != str(workspace):
         raise DurableProductError("incompatible")
-    # A store staged from a native tree (DE41) names the imported session.
-    # Product openers without this key refuse such a store as incompatible.
-    if "legacy_import" in value and type(value["legacy_import"]) is not str:
-        raise DurableProductError("incompatible")
+    _legacy_keys(value)
     safe_integer(value["conversation"])
     selected = value["selection"]
     if (

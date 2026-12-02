@@ -1,0 +1,225 @@
+"""Imported native history as the model context of a migrated store (DE41).
+
+An activated store holds its native tree only as staged rows. Its first
+admission appends one seed entry (``SEED_KIND``): the active branch's
+messages as ``build_coding_context`` projects them for the ordinary loop,
+with the system messages at their anchors, and in its data the compaction
+summary the ordinary loop appends to its system prompt. Before that entry
+is written, :func:`legacy_seed` proves it: durable preparation of the seed
+plus a new user message (``generation.context_request``) must give the
+messages, system anchors and system prompt the ordinary request builder
+gives for the same tree, after the provider projection both share. A tree
+that cannot be represented this way is refused with a fixed reason and
+nothing is written.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import replace
+from typing import Any
+
+from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.messages import (
+    AgentAssistantMessage,
+    AgentMessage,
+    AgentToolResultMessage,
+    AgentTranscriptMessage,
+    AgentUserMessage,
+    provider_replay_messages,
+)
+from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+from pipy_harness.native.agent.system_messages import (
+    remap_system_messages,
+    replayed_system_prompt,
+)
+from pipy_harness.native.durable.canonical_codec import (
+    decode_canonical,
+    encode_canonical,
+)
+from pipy_harness.native.durable.codec import OwnedJson
+from pipy_harness.native.durable.generation import (
+    GenerationError,
+    context_request,
+    message_entry,
+)
+from pipy_harness.native.durable.legacy_import import SEED_KIND, read_import
+from pipy_harness.native.durable.records import EntryRecord
+from pipy_harness.native.durable.storage import Storage
+from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
+from pipy_harness.native.session_tree import (
+    CodingSessionTreeContext,
+    NativeSessionTree,
+    _decode_file_entries_strict,
+)
+
+Tree = dict[str, Any]
+
+UNREADABLE = "its imported history cannot be read"
+UNREPLAYABLE = "its imported branch cannot be replayed"
+UNENCODABLE = "a message of its imported branch has no lossless durable form"
+OPEN_CALL = "its imported branch ends with a tool call that has no result"
+TOOLS = "its imported system messages declare other tools than the store offers"
+UNSENDABLE = "its imported branch cannot be sent as a durable request"
+DIFFERENT = "its imported branch gives another request in durable form"
+
+# The user message the proof appends; any text gives the same comparison.
+_PROBE = AgentUserMessage(content=ProductContent("probe"))
+
+
+class SeedRefused(Exception):
+    """The imported history cannot seed a durable context; ``reason`` says why."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _strict_tree(raw: bytes) -> NativeSessionTree:
+    header, entries = _decode_file_entries_strict(raw.decode("utf-8"))
+    tree = NativeSessionTree(header=header, path=None, persist=False)
+    tree._load_entries(entries)
+    return tree
+
+
+def _imported_tree(storage: Storage) -> tuple[Tree, NativeSessionTree]:
+    """The staged tree as ``NativeSessionTree.open`` reads it (stored leaf)."""
+    try:
+        record, lines = read_import(storage)
+        data = "\n".join([record["header"], *(line for _, line in lines), ""]).encode()
+        if (
+            record.get("size") != len(data)
+            or record.get("sha256") != hashlib.sha256(data).hexdigest()
+        ):
+            raise SeedRefused(UNREADABLE)
+        return record, _strict_tree(data)
+    except SeedRefused:
+        raise
+    except Exception:  # noqa: BLE001 - damage of any kind refuses, payload-free
+        raise SeedRefused(UNREADABLE) from None
+
+
+def transcript(context: CodingSessionTreeContext) -> list[AgentTranscriptMessage]:
+    """The coding messages with each system anchor before its position."""
+    ordered: list[AgentTranscriptMessage] = []
+    anchors = list(context.system_anchors)
+    for position, message in enumerate(context.messages):
+        ordered.extend(m for p, m in anchors if p == position)
+        ordered.append(message)
+    ordered.extend(m for p, m in anchors if p >= len(context.messages))
+    return ordered
+
+
+def _open_call(messages: tuple[AgentMessage, ...]) -> bool:
+    """Whether a replayed assistant's call lacks its result right after it."""
+    replayed = provider_replay_messages(messages)
+    for index, message in enumerate(replayed):
+        if type(message) is not AgentAssistantMessage or not message.tool_calls:
+            continue
+        following = replayed[index + 1 : index + 1 + len(message.tool_calls)]
+        if len(following) != len(message.tool_calls) or any(
+            type(result) is not AgentToolResultMessage
+            or result.provider_correlation_id != call.provider_correlation_id
+            for call, result in zip(message.tool_calls, following, strict=True)
+        ):
+            return True
+    return False
+
+
+def ordinary_request(
+    context: CodingSessionTreeContext, user: AgentUserMessage, base: ProviderRequest
+) -> ProviderRequest:
+    """What the ordinary loop sends after reopening the tree and typing ``user``.
+
+    ``loop_step._request_values`` for a first turn without a forced prompt:
+    the persisted coding messages plus the accepted user message, the
+    transcript's system messages at their anchors, the replayed prompt (or
+    ``base``'s) and the compaction summary suffix. The shared provider
+    projection then drops stopped assistants and remaps the anchors.
+    """
+    anchors = tuple(ProviderSystemMessage(p, m) for p, m in context.system_anchors)
+    suffix = "" if context.prior_summary is None else "\n\n" + context.prior_summary
+    return replace(
+        base,
+        system_prompt=replayed_system_prompt(anchors, base.system_prompt) + suffix,
+        messages=(*context.messages, user),
+        system_messages=anchors,
+    )
+
+
+def provider_view(
+    request: ProviderRequest,
+) -> tuple[str, tuple[AgentMessage, ...], tuple[ProviderSystemMessage, ...]]:
+    """Prompt, messages and anchors as ``materialize_provider_request`` sends them."""
+    messages = request.messages
+    replayed = provider_replay_messages(messages)
+    anchors = request.system_messages
+    if replayed is not messages and anchors:
+        kept = {id(message) for message in replayed}
+        anchors = remap_system_messages(anchors, [id(m) in kept for m in messages])
+    return request.system_prompt, tuple(replayed), tuple(anchors)
+
+
+def legacy_seed(storage: Storage, value: Tree) -> Tree:
+    """The proven seed entry draft of an activated store, or :class:`SeedRefused`.
+
+    ``value`` is the store's product header; its request template supplies
+    the prompt and the authorized tools, as for every later run.
+    """
+    record, tree = _imported_tree(storage)
+    try:
+        context = tree.build_coding_context()
+    except Exception:  # noqa: BLE001 - e.g. a branch summary too long to project
+        raise SeedRefused(UNREPLAYABLE) from None
+    messages = transcript(context)
+    try:
+        model = [encode_canonical(message) for message in messages]
+        decoded = [decode_canonical(item) for item in model]
+        # ``repr`` also compares the turn metadata equality ignores (usage,
+        # provider, model, api), which provider projections may read.
+        lossless = decoded == messages and repr(decoded) == repr(messages)
+    except Exception:  # noqa: BLE001 - a value the canonical codec refuses
+        lossless = False
+    if not lossless:
+        raise SeedRefused(UNENCODABLE)
+    if _open_call(context.messages):
+        raise SeedRefused(OPEN_CALL)
+    data: Tree = {"source": record["sha256"], "leaf": tree.leaf_id}
+    if context.prior_summary is not None:
+        data["summary"] = context.prior_summary
+    draft: Tree = {"kind": SEED_KIND, "model": model, "data": data}
+    template = decode_canonical(value["template"])
+    assert type(template) is AgentProviderRequestSnapshot
+    cid = value["conversation"]
+    records = (
+        EntryRecord({**draft, "id": 1, "conversationId": cid}),
+        EntryRecord({**message_entry(_PROBE), "id": 2, "conversationId": cid}),
+    )
+    try:
+        durable = context_request(template.request, records)
+    except GenerationError:
+        raise SeedRefused(TOOLS if context.system_anchors else UNSENDABLE) from None
+    expected = ordinary_request(context, _PROBE, template.request)
+    if OwnedJson(_canonical_view(durable)) != OwnedJson(_canonical_view(expected)):
+        raise SeedRefused(DIFFERENT)
+    return draft
+
+
+def _canonical_view(request: ProviderRequest) -> Tree:
+    prompt, messages, anchors = provider_view(request)
+    return {
+        "prompt": prompt,
+        "messages": [encode_canonical(m) for m in messages],
+        "anchors": [
+            [anchor.position, encode_canonical(anchor.message)] for anchor in anchors
+        ],
+    }
+
+
+__all__ = [
+    "SeedRefused",
+    "legacy_seed",
+    "ordinary_request",
+    "provider_view",
+    "transcript",
+]

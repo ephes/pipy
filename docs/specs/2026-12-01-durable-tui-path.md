@@ -154,7 +154,13 @@ imported history is not a model context, and a first durable write would end
 the guarded reverse migration. Coordinator decision (2026-12-02, owner
 question from this slice): migrated stores keep refusing input; seeding the
 imported history as model context and a reverse export of new durable
-writes become their own later slices. Steps 1–4 of the process acceptance below pass on
+writes become their own later slices. **Seeding landed (2026-12-02):** the
+first admission on a migrated store appends the imported branch as one
+proven seed entry, so the TUI and the async/sync SDKs accept prompts there;
+the request equals the ordinary loop's for the same tree, and a history
+that cannot be seeded losslessly keeps refusing with its reason
+([seeding](../durable-legacy-migration.md#seeding-the-imported-history)).
+The reverse export after new writes stays open. Steps 1–4 of the process acceptance below pass on
 macOS in `tests/durable/test_tui_process.py` (Linux not run yet); step 5
 runs its stored-stream and retry-after-B cases (below); its subagent call,
 abort, picker and tree/fork parts stay open, as do busy input, compaction and
@@ -225,9 +231,9 @@ writer, a second migrator and a stale picker race every activation cut in
 SIGKILL tests. Guarded reverse migration reselects the frozen tree with
 the next record generation while the store has committed nothing since
 activation, under the same races and cuts; a native route then admits only
-its own file. A reverse export of new durable writes and seeding a model
-context from imported history remain open (DE42); older binaries must be
-stopped by procedure. The
+its own file. Since 2026-12-02 the first admission seeds the imported history
+as the model context; a reverse export of new durable writes remains
+open; older binaries must be stopped by procedure. The
 ordinary TUI continues to use the JSONL tree. Its opt-in waits for DE26.
 
 ## DE42 process acceptance
@@ -287,7 +293,9 @@ process test on Linux and macOS. The entry point is `pipy durable tui`
 
 Decided: the JSONL tree stays frozen in place after activation; input on a
 migrated store waits for DE42; reverse migration after new durable writes needs
-a JSONL export and is a later slice. The three review suggestions are done
+a JSONL export and is a later slice. Seeding the imported history as the model
+context landed (2026-12-02); reverse migration after new writes is still
+refused ("new writes") until that export exists. The three review suggestions are done
 (2026-12-02): listing the routes repairs an owner-inaccessible `routes/`
 directory first, so ordinary durable create/open no longer refuse with
 `recovery_required` for it; reverse migration always syncs the tree's own

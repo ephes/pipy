@@ -29,6 +29,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   durable SDKs do, while a run executes and while idle; they wait for busy
   inbox admission, the public abort, a configuration document and durable
   compaction.
+- Migrated native sessions take input (DE41 seeding): the first prompt on
+  an activated store, through `pipy durable tui` or the async and sync
+  durable SDKs, runs on the imported session history. The provider request
+  is the one the ordinary loop sends for the same tree (compaction summary,
+  system messages, tool calls and results, signatures and images included);
+  a history that cannot be represented exactly is refused with a named
+  reason and nothing is written. The first prompt is the first durable
+  write, after which reverse migration is refused.
 - Synchronous durable SDK (DE43a, opt-in): `create_durable_sync_session` and
   `open_durable_sync_session` in `pipy_harness.sdk` drive a durable SQLite
   store with blocking calls (submit, resume, status, inspection, the
@@ -49,8 +57,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   settles as one uncertain result under its call) and the next prompt starts
   a new run in the same conversation. EOF, `/quit` or Ctrl+C disconnect and
   release the store. Abort, queued input, commands, compaction and streamed
-  partials are not available yet, and a migrated store opens read-only. The
-  default `pipy` command is unchanged.
+  partials are not available yet. The default `pipy` command is unchanged.
 - `pipy durable tui` reopen with an authorized operator retry (DE19c): the
   TUI names the waiting retry's task for `pipy durable resume --task ...
   --resolution-nonce ...` and takes no input until it ran; it no longer

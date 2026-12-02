@@ -127,6 +127,7 @@ from .generation_transport import (
     owned_call,
 )
 from .hooks import HookRunner, UnadaptedHook, phase_hooks
+from .legacy_import import legacy_summary
 from .provider_checkpoint import (
     PreparedProviderSettings,
     prepare_provider_settings,
@@ -403,6 +404,7 @@ def _with_system(
     history: tuple[AgentMessage, ...],
     anchors: tuple[ProviderSystemMessage, ...],
     initial: ProviderRequest,
+    suffix: str = "",
 ) -> ProviderRequest:
     """Prompt state from this prepare's context, never from an earlier round.
 
@@ -412,7 +414,8 @@ def _with_system(
     prompt state stands (a later round's seed is the previous request, whose
     anchors came from an earlier context); its anchors must still fit
     ``history`` and are checked against this request's authorized tools like
-    transcript anchors (DE21).
+    transcript anchors (DE21). ``suffix`` is the compaction summary of an
+    active imported history (DE41), appended as the ordinary loop does.
     """
 
     if anchors:
@@ -427,8 +430,30 @@ def _with_system(
     if any(anchor.position > len(history) for anchor in anchors):
         _fail()
     return replace(
-        request, system_prompt=prompt, messages=history, system_messages=anchors
+        request,
+        system_prompt=prompt + suffix,
+        messages=history,
+        system_messages=anchors,
     )
+
+
+def context_request(
+    request: ProviderRequest, entries: tuple[EntryRecord, ...]
+) -> ProviderRequest:
+    """The request prepare sends for ``entries`` and seed ``request``.
+
+    The same derivation, checks and prompt state as a first-round prepare
+    without an agent source, run over records that are not stored. DE41
+    uses it to prove a seed of imported history before committing it.
+    Raises :class:`GenerationError` where prepare would fault.
+    """
+
+    ascending = sorted(entries, key=lambda entry: entry.id)
+    head = next((e for e in reversed(ascending) if "head" in e.to_tree()), None)
+    history, anchors, _cutoff, view = _history(tuple(ascending), head)
+    if not _answerable(history):
+        _fail()
+    return _with_system(request, history, anchors, request, legacy_summary(view))
 
 
 def check_seed_anchors(request: ProviderRequest) -> None:
@@ -1018,6 +1043,7 @@ class _Generation:
                 history,
                 anchors,
                 fallback,
+                legacy_summary(view),
             ),
             messages=history,
         )

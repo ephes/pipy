@@ -35,11 +35,33 @@ if TYPE_CHECKING:
     from .ownership import StoreGuardHeld
 
 
+IMPORTED_REASONS = frozenset(
+    {
+        "its imported history cannot be read",
+        "its imported branch cannot be replayed",
+        "a message of its imported branch has no lossless durable form",
+        "its imported branch ends with a tool call that has no result",
+        "its imported system messages declare other tools than the store offers",
+        "its imported branch cannot be sent as a durable request",
+        "its imported branch gives another request in durable form",
+    }
+)
+"""Fixed, payload-free reasons why imported history cannot seed (DE41)."""
+
+
 class DurableProductError(ValueError):
-    """Payload-free product refusal, independent of private transport failures."""
+    """Payload-free product refusal, independent of private transport failures.
+
+    An ``imported_history`` refusal may carry one of :data:`IMPORTED_REASONS`
+    in ``reason``; it is part of ``detail``.
+    """
 
     def __init__(
-        self, code: str = "unavailable", *, guard: StoreGuardHeld | None = None
+        self,
+        code: str = "unavailable",
+        *,
+        guard: StoreGuardHeld | None = None,
+        reason: str | None = None,
     ) -> None:
         allowed = {
             "unavailable",
@@ -70,7 +92,14 @@ class DurableProductError(ValueError):
             "read_only",
         }
         self.code = code if type(code) is str and code in allowed else "unavailable"
+        self.reason = (
+            reason
+            if self.code == "imported_history" and reason in IMPORTED_REASONS
+            else None
+        )
         self.detail = _refusal_detail(self.code, guard)
+        if self.reason is not None:
+            self.detail = f"{self.detail}: {self.reason}"
         super().__init__("Durable product unavailable: " + self.detail)
 
 

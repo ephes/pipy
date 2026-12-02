@@ -295,9 +295,11 @@ class DurableProductSession:
         # Captured with them when a resume first opens the scheduler.
         self._after_failed_run: str = DEFAULT_AFTER_FAILED_RUN
         self._policy_in_use: str | None = None
-        # A migrated native session (DE41): its imported history is not yet
-        # a model context, so no input or run is admitted (DE42).
-        self._imported_history = False
+        # A migrated native session (DE41) that is not seeded yet: the proven
+        # seed entry its first admission appends, or the reason its imported
+        # history cannot become a model context (no input or run then).
+        self._legacy_seed: Tree | None = None
+        self._imported_refusal: str | None = None
 
     def _check(self, method: str, *, closing: bool = False) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -310,15 +312,23 @@ class DurableProductSession:
         if self._closing and not closing:
             raise DurableProductError("closed")
 
+    def _adopt_seeding(self, found: Tree | str) -> None:
+        if isinstance(found, str):
+            self._imported_refusal = found
+        else:
+            self._legacy_seed = found
+
     def _mutation_gate(self) -> None:
         if self._closing:
             raise DurableProductError("closed")
-        if self._imported_history:
-            raise DurableProductError("imported_history")
+        if self._imported_refusal is not None:
+            raise DurableProductError("imported_history", reason=self._imported_refusal)
 
     @staticmethod
     def _product_error(error: BaseException) -> DurableProductError:
-        if isinstance(error, (DurableProductError, InspectionError, ResolutionError)):
+        if isinstance(error, DurableProductError):
+            return DurableProductError(error.code, reason=error.reason)
+        if isinstance(error, (InspectionError, ResolutionError)):
             return DurableProductError(error.code)
         if isinstance(error, SessionClosedError):
             return DurableProductError("closed")
@@ -614,6 +624,13 @@ class DurableProductSession:
             assert message is not None
             return await self._admit_behind_queue(tx, value, message, key)
         await tx.conversation(cid)
+        if "legacy_import" in value and "legacy_seed" not in value:
+            # The first write after DE41 activation: the imported history
+            # becomes the context in the commit of the first admission.
+            if self._legacy_seed is None:
+                raise DurableProductError("imported_history")
+            seeded = await tx.append_entry(cid, self._legacy_seed)
+            (await tx.doc(HEADER))["legacy_seed"] = seeded.id
         template = decode_canonical(value["template"])
         assert type(template) is AgentProviderRequestSnapshot
         saved = peek_document(storage, LIVE, cid)
@@ -1608,13 +1625,12 @@ async def open_durable_product_session(
         raise UnsupportedDurableCapability
     path, workspace = _paths(path, workspace)
     tool = _tool_definition(tools, workspace)
-    imported: list[bool] = []
+    seeding: list[Tree | str] = []
 
     def setup(session: Session) -> int:
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
-            if _imported(session._owner.storage, value, path):
-                imported.append(True)
+            seeding.extend(_seeding(session._owner.storage, value, path))
             if selection is not None:
                 select_run(session._owner.storage, value, selection, legacy=True)
             if profile is not None and list(profile._selection) != value["selection"]:
@@ -1651,8 +1667,22 @@ async def open_durable_product_session(
         restart_limit,
         conversation_id=conversation_id,
     )
-    product._imported_history = bool(imported)
+    for found in seeding:
+        product._adopt_seeding(found)
     return product
+
+
+def _seeding(storage: Storage, value: Tree, path: Path) -> list[Tree | str]:
+    """For an activated store not seeded yet, its proven seed entry or why
+    its imported history cannot be seeded (DE41); else nothing."""
+    from .native.legacy_seed import SeedRefused, legacy_seed
+
+    if not _imported(storage, value, path) or "legacy_seed" in value:
+        return []
+    try:
+        return [legacy_seed(storage, value)]
+    except SeedRefused as refused:
+        return [refused.reason]
 
 
 async def _acquire_existing(

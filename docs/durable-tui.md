@@ -78,13 +78,15 @@ Each item names the durable capability it waits for.
 - Streamed partials and tool progress on screen: rows appear when they
   commit. Held partials are not published to watches yet (DE28), and tool
   output progress is DE25/DE26.
-- Input on a migrated store (DE41 activation). It opens, but every prompt
-  is answered with a notice and nothing is committed: the imported history
-  is not a model context yet, and once a durable write exists the guarded
-  reverse migration can no longer reselect the frozen tree. Coordinator
-  decision (2026-12-02): migrated stores keep refusing input; seeding the
-  imported history as model context and a reverse export of new durable
-  writes are separate later slices.
+- Painting the imported history of a migrated store (DE41). Its first
+  prompt runs on the imported branch, seeded as the model context exactly
+  as the ordinary loop would send it
+  ([seeding](durable-legacy-migration.md#seeding-the-imported-history)),
+  but the transcript shows only rows committed after activation. That
+  first prompt is the first durable write, after which the guarded reverse
+  migration refuses (a reverse export is a later slice). A history that
+  cannot be seeded losslessly opens read-only: every prompt is answered
+  with a notice naming the reason and nothing is committed.
 
 ## Evidence
 
@@ -94,7 +96,9 @@ database: SIGKILL during an unsafe tool call after its effect, reopen, one
 uncertain result under the original call, an unchanged effect count, a second
 prompt as a distinct run in the same conversation, a clean EOF with the
 terminal mode restored, and a further reopen that shows both runs once and
-runs nothing. A migrated store opens read-only and commits nothing.
+runs nothing. On a migrated store the first prompt sends the imported
+branch as a real ordinary run on the same tree sends it, and a branch that
+cannot be seeded shows its reason and commits nothing.
 `tests/durable/test_tui_step5.py` runs step 5 where the durable side
 supports it: a retry of prompt A authorized after prompt B answered (the
 waiting-retry notice, no admitted prompt, then A's retry answer painted once

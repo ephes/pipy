@@ -5,8 +5,11 @@ that one store owns the session's history and later execution. This page
 describes the parts that exist so far. They are an explicit, private Python
 API in `pipy_harness.native.session_migration`. No command, TUI path or SDK
 export reaches them; the ordinary TUI keeps writing JSONL trees.
-`pipy durable tui` (DE42) opens a migrated store read-only: every prompt is
-refused with a notice and nothing is committed.
+Once activated, the store's first admission seeds the imported history as
+its model context ([Seeding](#seeding-the-imported-history)), so
+`pipy durable tui` (DE42) and the async and sync SDKs run prompts on a
+migrated session; a history that cannot be seeded losslessly is refused
+with its reason.
 [Work order](specs/2026-12-01-durable-tui-path.md#de41-decision-proposal) ·
 [Writer fence](specs/2026-12-01-durable-tui-path.md#preparation-delivered-for-orders-2-and-6)
 
@@ -166,10 +169,11 @@ From then on:
   which now checks the record. A record that selects a native tree admits
   only a writer opening exactly that file. The frozen JSONL file stays in
   place;
-- `open_durable_product_session` opens the selected store, but refuses
-  every input, run, retry and adjudication with
-  `DurableProductError("imported_history")`: the imported history is not
-  yet a model context (DE42). Another store with the same session ID
+- `open_durable_product_session` opens the selected store and proves its
+  seed (below); its first admission seeds the imported history. A history
+  that cannot be seeded refuses every input, run, retry and adjudication
+  with `DurableProductError("imported_history")` and a fixed `reason`.
+  Another store with the same session ID
   refuses with `staged_import`; a store at the selected path whose import
   names another source or SHA-256 refuses with `recovery_required`. A
   selected path stays reserved: opening it while the store is missing, or
@@ -196,6 +200,68 @@ to the frozen JSONL.
 
 Nothing reaches activation by default: no command, TUI path or SDK export
 calls it, and older pipy versions refuse the store's header.
+
+## Seeding the imported history
+
+The ordinary loop sends, after reopening a tree and taking a prompt, the
+active branch as `build_coding_context` projects it (the stored leaf is the
+last stored entry, as `NativeSessionTree.open` reads it), the transcript's
+system messages at their anchors, the replayed system prompt and the latest
+compaction summary appended to it (`"\n\n" + summary`). A migrated store
+sends the same, from durable entries:
+
+1. On open, an activated store that is not seeded yet rebuilds the tree from
+   its staged rows (their bytes must match the import record's size and
+   SHA-256) and builds one seed entry of kind `pipy.legacy.context`: the
+   coding messages with every system message at its anchor, as canonical
+   model messages, and in its data the import SHA-256, the legacy leaf ID and
+   the compaction summary. Every message must decode back unchanged,
+   including the turn metadata equality ignores (usage, provider, model,
+   API), tool details, thinking, text and tool-call signatures and image
+   bytes.
+2. It then proves the seed: durable request preparation of the seed plus a
+   new user message (`generation.context_request`, the derivation, checks
+   and prompt state of a first-round prepare) must give the same prompt,
+   messages and system anchors as the ordinary request builder for the same
+   tree, after the provider projection both share (stopped assistants
+   dropped, anchors remapped). The store's request template stands for the
+   ordinary base prompt; its tools are the authorized tools.
+3. The first admission (input or continue) appends the seed entry before
+   its own writes and records its ID in the product header
+   (`legacy_seed`), all in the admission's commit. Later admissions find
+   the key and append nothing. Pipy versions that predate the key refuse
+   the seeded store as `incompatible`, so an older binary cannot run on it
+   without the summary.
+4. Generation derives the context as for any conversation (the seed is
+   an ordinary entry without head) and appends the summary of a seed entry
+   that is active in the derived view. A later head marker past the seed
+   ends both its messages and its summary, as a new compaction ends the old
+   summary. The committed transcript view projects nothing for the seed:
+   `pipy durable tui` does not paint the imported history yet.
+
+A history the proof refuses opens, but its store takes no input; the
+refusal's `reason` names one of: unreadable staged history, a branch that
+cannot be replayed, a message without a lossless durable form, a branch
+ending with a tool call that has no result (the ordinary loop would send
+the open call; durable preparation synthesizes a missing result), system
+messages that declare other tools than the store offers (durable
+preparation requires the replayed tools to equal the authorized ones, so
+a legacy compaction checkpoint without tool declarations only fits a store
+without tools), a branch durable preparation refuses, or any other
+difference from the ordinary request (for example a system message after
+only user messages, which durable derivation moves to the front). Nothing
+is committed then, so reverse migration stays possible.
+
+The first admission is the first durable write: from it on reverse migration
+refuses with "new writes" (a reverse export does not exist yet). A process
+killed before that commit leaves the store unchanged since activation (no
+entry, task or submission; reverse migration still applies); killed after
+it, the seed, the input and its generation exist together, a resume sends
+the seeded request and repeated reopens append no second seed. These cuts run
+as SIGKILL tests in `tests/durable/test_legacy_seed.py`, which also compares
+the provider request with a real ordinary `CodingSession` on the same tree
+through the same Chat Completions adapter, for the async and sync SDKs, and
+`tests/durable/test_tui_process.py` does the same through `pipy durable tui`.
 
 ## Reverse migration
 
@@ -248,12 +314,13 @@ and the same SIGKILL cuts as for activation run in
 
 ## Not yet available
 
-The imported history does not yet seed a model context, so a migrated store
-admits no input, also through `pipy durable tui`, and the "first commit after
-activation" cut cannot be exercised. Seeding it needs a lossless mapping of
-the imported branch (compactions, custom and branch-summary messages, images,
-tool signatures) into durable context entries, and the first durable write
-makes the migration one-way until a reverse export exists. A reverse migration that preserves new
-durable writes needs an export to the native format. Excluding older pipy
-binaries, which do not take the fence, is an operating procedure: stop
-them before staging, validating, activating or reversing.
+The first durable write makes the migration one-way: a reverse migration
+that preserves new durable writes needs an export to the native format.
+`pipy durable tui` does not paint the imported history (it shows only rows
+committed after activation). A model without image input, or a setup with
+`images.blockImages`, gets the imported tool result images unchanged,
+while the ordinary loop replaces them with a placeholder per request;
+durable generation applies no such per-model or per-setting transform to
+any history yet, so the seed proof assumes a model that takes images. Excluding older pipy binaries, which do not take the fence, is an
+operating procedure: stop them before staging, validating, activating or
+reversing.

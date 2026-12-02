@@ -26,6 +26,7 @@ from .generation_tasks import (
     frame_version,
     generation_row,
 )
+from .legacy_import import SEED_KIND
 from .records import (
     ConversationId,
     DocumentId,
@@ -460,7 +461,10 @@ def capture(storage: Storage, cid: int) -> CompletedSnapshot:
             tuple(
                 message
                 for entry in ordered
-                if (message := _message(storage, cid, entry)) is not None
+                # Imported native history (DE41) is context, not a committed
+                # row of this conversation's runs; it projects nothing.
+                if entry.to_tree()["kind"] != SEED_KIND
+                and (message := _message(storage, cid, entry)) is not None
             ),
             tuple(
                 ClosedRound(int(key), tuple(ids))

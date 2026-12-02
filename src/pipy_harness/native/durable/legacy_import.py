@@ -4,8 +4,12 @@ A staged store holds the product header bound to its final path and the
 exact source records as session documents: one import record, one document
 per entry in append order and one index from each legacy string ID to its
 sequence number. The rows are history only: no task, receipt, usage charge
-or pending effect is derived from them. A store with an import record is
-never opened as a product session by this slice.
+or pending effect is derived from them.
+
+Once activated, the store's first admission also appends one seed entry of
+kind :data:`SEED_KIND` (DE41 seeding): the imported active branch's model
+messages as the ordinary loop projects them, and in its data the compaction
+summary that the ordinary loop appends to the system prompt.
 """
 
 from __future__ import annotations
@@ -50,6 +54,27 @@ LEGACY_ID: DocFamily[Tree, Tree] = define_doc_family(
     lambda seed: seed,
     checkpoint_when=lambda _value, _ops, _info: False,
 )
+
+
+SEED_KIND = "pipy.legacy.context"
+"""The application kind of the entry that seeds imported history (DE41)."""
+
+
+def legacy_summary(view: Any) -> str:
+    """The system prompt suffix of an active seed entry, else ``""``.
+
+    The ordinary loop appends ``"\n\n" + summary`` of the latest compaction
+    to its system prompt. A seed carries that summary; it applies while the
+    seed entry is active in the derived context ``view``, so a later head
+    marker past it ends it like a new compaction ends the old summary.
+    """
+    for entry in view.entries:
+        tree = entry.to_tree()
+        if tree.get("kind") == SEED_KIND:
+            data = tree.get("data")
+            summary = data.get("summary") if type(data) is dict else None
+            return "\n\n" + summary if type(summary) is str and summary else ""
+    return ""
 
 
 class LegacyImportError(ValueError):

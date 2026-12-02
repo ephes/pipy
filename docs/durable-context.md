@@ -156,6 +156,19 @@ With an agent source, prepare first appends the `pi.system` entries that
 carry the agent's sections and offered tools (DE21c,
 [Agent](durable-agent.md#generation-reads-the-agent-de21c)).
 
+## Imported history (DE41)
+
+A migrated store's first admission appends one seed entry of kind
+`pipy.legacy.context` holding the imported branch's messages; it derives
+like any entry without head. Its data may carry the imported compaction
+summary: while the seed entry is active in the derived view, the request's
+system prompt gets `"\n\n" + summary` appended, after the replay or the
+seed prompt, as the ordinary loop appends its summary suffix. A head marker
+past the seed ends it. `context_request(request, entries)` runs the same
+derivation, checks and prompt state over records that are not stored;
+migration uses it to prove a seed before writing it.
+[Seeding](durable-legacy-migration.md#seeding-the-imported-history)
+
 ## Retry runs (DE19c)
 
 A generation that an operator retry created (DE19c) works for the run it
