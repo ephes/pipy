@@ -126,8 +126,9 @@ fixes were reviewed with DE23b (baseline before them).
   the tool task runs the agent's `beforeTool` (the call is blocked, the
   tool never runs). Under DE22 both faulted.
 - **One source.** A generation reading an agent faults before any provider
-  request on a scheduler without a source or bound to another one; no tool
-  task is created.
+  request on a scheduler without a source; no tool task is created. On a
+  scheduler bound to another source, the generation and its tool tasks both
+  use that source.
 - **Recovery never skips hooks.** On SQLite, a process cut after the tool
   intent and reopened with a scheduler without a source faults the
   recovered tool task without running the tool or a hook.
@@ -143,9 +144,25 @@ to the fixture generation's source (`generation_support.agent_of`).
 
 ## DE23b decision
 
-`define_tool_task` loses its `agent` parameter (no deprecation shim, as
-pipy has no users): the scheduler's source is the only hook source, which
+`define_tool_task` loses its `agent` parameter and `define_generation`
+takes `agent=True` instead of a source (no deprecation shim, as pipy has no
+users): the scheduler's source is the only agent and hook source, which
 is what makes it sound to drop the definition matching and allow host
 wrapping. A generation without an agent on a scheduler with one still
 offers its seed's tools, and its tool tasks run the scheduler's hooks.
+
+## DE23b review round 1
+
+Sol found six issues, fixed with cases that fail without them: a scheduler
+bound to source B ran a recovered tool child under B while its generation
+was built with A (the generation now reads the scheduler's source too,
+`define_generation(agent=True)`, so there is one source by construction);
+the call phase took its registry snapshot after its first read (the
+scheduler now takes it as the phase starts, as Pi does); a listed
+declaration could be changed by reflection and run (`extension_tasks()`
+returns copies); host code running while a new Task was copied inside the
+registry lock could lose a nested install (new Tasks are captured before the
+lock); and a stale CHANGELOG line. Reinstalling a Task reflected on after
+its uninstall captures it again: Task objects are trusted host values, as
+hooks are (documented, not fixed).
 

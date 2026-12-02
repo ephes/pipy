@@ -250,19 +250,25 @@ class RegistrySnapshot(Generic[ToolT]):
         self,
         extensions: Sequence[Extension[ToolT]],
         previous: RegistrySnapshot[ToolT] | None = None,
+        fresh: Mapping[int, Task[Any, Any, Any]] | None = None,
     ) -> None:
         tasks: dict[bytes, _TaskEntry] = {
             identity(name): _TaskEntry(name, None, None, None)
             for name in BUILTIN_TASK_NAMES
         }
-        # A task's declaration is captured once, when a snapshot first
-        # publishes it; later snapshots carry that capture forward, so
-        # reflection on a published Task changes nothing a scheduler runs.
+        # A task's declaration is captured once, before the snapshot that
+        # first publishes it is built (``fresh``, outside the registry lock);
+        # later snapshots carry that capture forward, so reflection on a
+        # published Task changes nothing a scheduler runs.
         carried = {} if previous is None else previous._captured
         captured: dict[int, Task[Any, Any, Any]] = {}
         for extension in extensions:
             for task in extension.tasks:
-                declaration = captured.get(id(task)) or carried.get(id(task))
+                declaration = (
+                    captured.get(id(task))
+                    or carried.get(id(task))
+                    or (fresh or {}).get(id(task))
+                )
                 if declaration is None:
                     declaration = capture(task)
                 captured[id(task)] = declaration
@@ -311,11 +317,11 @@ class RegistrySnapshot(Generic[ToolT]):
     def extension_tasks(
         self,
     ) -> tuple[tuple[Task[Any, Any, Any], Task[Any, Any, Any], str], ...]:
-        """Each extension task in install order: the installed Task, the
-        declaration captured when it was first published (its name is the
-        published name) and its extension's name."""
+        """Each extension task in install order: the installed Task, a copy
+        of the declaration captured when it was first published (its name is
+        the published name) and its extension's name."""
         return tuple(
-            (entry.task, entry.declaration, entry.extension)
+            (entry.task, capture(entry.declaration), entry.extension)
             for entry in self._tasks.values()
             if entry.task is not None
             and entry.declaration is not None
@@ -355,6 +361,9 @@ class Registry(Generic[ToolT]):
 
     def install(self, extension: Extension[ToolT]) -> None:
         validate_extension(extension)
+        # Captured before the lock: a declaration may run host code while it
+        # is copied, which must not run inside a publication.
+        fresh = {id(task): capture(task) for task in extension.tasks}
         with self._lock:
             current = self._current.installed()
             keys = [identity(installed.name) for installed in current]
@@ -363,7 +372,7 @@ class Registry(Generic[ToolT]):
                 following = (*current[:at], extension, *current[at + 1 :])
             else:
                 following = (*current, extension)
-            listeners = self._publish(following)
+            listeners = self._publish(following, fresh)
         _notify(listeners)
 
     def uninstall(self, extension: Extension[ToolT] | str) -> None:
@@ -381,10 +390,12 @@ class Registry(Generic[ToolT]):
         _notify(listeners)
 
     def _publish(
-        self, extensions: tuple[Extension[ToolT], ...]
+        self,
+        extensions: tuple[Extension[ToolT], ...],
+        fresh: Mapping[int, Task[Any, Any, Any]] | None = None,
     ) -> tuple[Callable[[], None], ...]:
         # Built first: a task name collision raises before anything changes.
-        self._current = RegistrySnapshot(extensions, self._current)
+        self._current = RegistrySnapshot(extensions, self._current, fresh)
         return tuple(self._listeners)
 
 

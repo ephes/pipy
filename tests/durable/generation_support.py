@@ -64,6 +64,9 @@ class Wire:
 
 
 def definition(tmp_path, wire, **kwargs):
+    """A fixture generation; ``agent`` (an AgentSource) makes it read an
+    agent and is remembered for the scheduler that runs it (DE23b)."""
+    source = kwargs.pop("agent", None)
     return remember(
         define_generation(
             SPEC,
@@ -71,14 +74,15 @@ def definition(tmp_path, wire, **kwargs):
             env={},
             runtime_api_key="fixture-key",
             http_client=wire,
+            agent=source is not None,
             **kwargs,
         ),
-        kwargs.get("agent"),
+        source,
     )
 
 
-# The agent source each fixture generation was built with, keyed by its
-# abort callable, so the scheduler running it can be bound to it (DE23b).
+# The agent source each fixture generation is meant to run with, keyed by
+# its abort callable, so the scheduler running it is bound to it (DE23b).
 AGENTS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 

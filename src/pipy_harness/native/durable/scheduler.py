@@ -151,6 +151,8 @@ class _Invocation:
     # replacement already reported as unable to take the task.
     extension: str | None = None
     outdated: object = _UNREPORTED
+    # The agent source's registry snapshot of the running phase (DE23b).
+    snapshot: RegistrySnapshot[Any] | None = None
     retired: concurrent.futures.Future[None] = field(
         default_factory=concurrent.futures.Future
     )
@@ -2538,6 +2540,10 @@ class TaskScheduler:
                     raise UnsupportedTaskExecution(
                         "Task checkpoint has no phase handler"
                     )
+                # Pi's phase snapshot: taken as the phase starts, so a
+                # publication during the phase applies from the next one.
+                if self._agent is not None:
+                    invocation.snapshot = self._agent.registry.snapshot()
                 await handler(current, runtime, invocation.context)
             except Exception as error:  # noqa: BLE001 - phase faults commit on the line
                 failure = error

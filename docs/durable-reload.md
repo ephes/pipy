@@ -68,7 +68,15 @@ The registry captures each task declaration when a snapshot first publishes
 it (an invalid one makes the install raise) and carries that capture
 forward to later snapshots. Reflection on an installed Task object (a new
 name or version) therefore changes nothing the scheduler runs; construct a
-new Task and install it to change a definition.
+new Task and install it to change a definition. The declarations a
+snapshot lists (`extension_tasks()`) are copies. A new Task is captured
+before the install takes the registry lock, so host code that runs while it
+is copied cannot race the publication.
+
+Task objects are trusted host values, as hooks are
+([trust](durable-hooks.md#trust)): a Task uninstalled and later reinstalled
+is captured again, so reflection on it in between (an `object.__setattr__`
+on a frozen Task) is the host's responsibility.
 
 ## Old code is released after joined use
 
@@ -88,8 +96,8 @@ and one the replacement cannot take (it is orphaned).
 The scheduler's agent source is also where tool tasks find their hooks
 ([hooks](durable-hooks.md)): not through the `pi.generation` definition the
 scheduler runs, so a host may wrap a generation's phases again. A generation
-that reads an agent must run on a scheduler bound to the same source. Each
-tool phase takes one registry snapshot at its start; a reload during the
-phase applies from the next one (the next call's), so one call's
-`beforeTool` and `afterTool` come from the same code.
+built with `agent=True` reads the same source. The scheduler takes each
+phase's registry snapshot as the phase starts; a reload during the phase
+applies from the next one (the next call's), so one call's `beforeTool` and
+`afterTool` come from the same code.
 

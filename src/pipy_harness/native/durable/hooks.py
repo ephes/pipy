@@ -291,7 +291,7 @@ async def phase_hooks(
         except Exception:  # noqa: BLE001 - a failing report sink never fails the task
             return
 
-    inputs = phase_snapshot(source)
+    inputs = phase_snapshot(source, runtime)
     state: list[Any] = []
 
     async def read(tx: Any, _current: object) -> None:

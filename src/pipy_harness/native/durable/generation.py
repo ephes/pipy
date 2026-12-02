@@ -911,8 +911,9 @@ class _Generation:
     # Pi HarnessSettings.afterFailedRun, read when a failed run ends.
     after_failed_run: str = "keep"
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS
-    # DE21c: the conversation's agent shapes the prompt and offered tools.
-    agent: AgentSource | None = None
+    # DE21c: the conversation's agent shapes the prompt and offered tools;
+    # DE23b: read through the agent source of the scheduler that runs it.
+    agent: bool = False
 
     async def _run_of(self, tx: TaskTx, current: Tree) -> bool:
         """Whether this product generation controls the conversation's latest run."""
@@ -944,15 +945,18 @@ class _Generation:
         """
         return self.catalog is not None and self.catalog.unchanged
 
-    def _check_agent(self, runtime: TaskRuntime) -> None:
-        """A generation that reads an agent runs only on a scheduler bound to
-        that agent source (DE23b): tool tasks take their hooks from the
-        scheduler's source, so the two must be one, as Pi's Harness has one
-        registry."""
-        if self.agent is not None and runtime._scheduler._agent is not self.agent:
+    def _source(self, runtime: TaskRuntime) -> AgentSource | None:
+        """The agent source of the scheduler running this generation, which
+        reads one (DE23b): one source per scheduler, as Pi's Harness has one
+        registry, so the generation and its tool tasks never disagree."""
+        if not self.agent:
+            return None
+        source = runtime._scheduler._agent
+        if source is None:
             raise UnadaptedHook(
                 "The generation reads an agent source the scheduler is not bound to"
             )
+        return source
 
     async def prepare(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
@@ -961,11 +965,11 @@ class _Generation:
         if runtime.cut_off_too_often(record):
             await _end_cut_off(self, record, runtime, frame)
             return
-        self._check_agent(runtime)
+        source = self._source(runtime)
         initial_seed = _seed(record["input"])
         chosen: list[Any] = []
         # The registry snapshot of this phase, taken once at its start (Pi).
-        registry = None if self.agent is None else phase_snapshot(self.agent)
+        registry = None if source is None else phase_snapshot(source, runtime)
 
         async def capture(tx: TaskTx, current: Tree) -> Tree | None:
             _current(current, frame)
@@ -976,7 +980,7 @@ class _Generation:
                 # As for a continue after an answer or in an empty context.
                 return await self._nothing_to_answer(tx, current)
             session_id = await _provider_session(tx, seed)
-            state = await agent_state(tx, self.agent)
+            state = await agent_state(tx, source)
             chosen.extend((seed, history, anchors, cutoff, session_id, view, state))
             return None
 
@@ -986,8 +990,16 @@ class _Generation:
         seed, history, anchors, cutoff, session_id, view, state = chosen
         request, fallback = seed.request, initial_seed.request
         if registry is not None:
+            assert source is not None
             agent_context = await self._agent_context(
-                runtime, frame, initial_seed, seed, view, state, registry, context
+                runtime,
+                frame,
+                initial_seed,
+                seed,
+                view,
+                state,
+                (source, registry),
+                context,
             )
             if agent_context is None:
                 return
@@ -1047,7 +1059,7 @@ class _Generation:
         seed: AgentProviderRequestSnapshot,
         view: ContextView,
         state: Any,
-        registry: Any,
+        inputs: tuple[AgentSource, Any],
         context: TaskContext,
     ) -> (
         tuple[
@@ -1065,11 +1077,11 @@ class _Generation:
         so a commit landing after the first read cannot leave it stale.
         """
 
-        assert self.agent is not None
+        source, registry = inputs
         result: list[Any] = []
         for attempt in range(RENDER_ATTEMPTS):
             prepared = await prepare_agent(
-                self.agent,
+                source,
                 registry,
                 state,
                 view.messages,
@@ -1442,8 +1454,8 @@ class _Generation:
         context: TaskContext,
     ) -> HookRunner:
         try:
-            self._check_agent(runtime)
-            return await phase_hooks(self.agent, runtime, context, GENERATION_NAME)
+            source = self._source(runtime)
+            return await phase_hooks(source, runtime, context, GENERATION_NAME)
         except UnadaptedHook:
             # A refused poll still owns its remote job: cancel it first.
             await self._cancel(frame, attempt, runtime, context)
@@ -1883,7 +1895,7 @@ def _capture_generation(
     retry: GenerationRetry = DEFAULT_RETRY,
     deferred: DeferredProvider | None = None,
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
-    agent: AgentSource | None = None,
+    agent: bool = False,
 ) -> _Generation:
     """Fixed native construction; input is an encoded request snapshot seed.
 
@@ -1901,8 +1913,7 @@ def _capture_generation(
         or type(partial_interval_ms) not in (int, float)
         or not math.isfinite(partial_interval_ms)
         or partial_interval_ms < 0
-        or agent is not None
-        and type(agent) is not AgentSource
+        or type(agent) is not bool
     ):
         _fail()
     driver = _Generation(
@@ -1951,7 +1962,7 @@ def _generation_definition(driver: _Generation) -> Task[Any, Any, Any]:
                     else {}
                 ),
                 # Inspection and tool tasks see that it reads an agent.
-                **({"agent": True} if driver.agent is not None else {}),
+                **({"agent": True} if driver.agent else {}),
                 "provider": driver.spec.provider_name,
                 "model": driver.spec.model_id,
                 "api": driver.spec.api,
@@ -1979,13 +1990,14 @@ def define_generation(
     retry: GenerationRetry = DEFAULT_RETRY,
     deferred: DeferredProvider | None = None,
     partial_interval_ms: float = DEFAULT_PARTIAL_INTERVAL_MS,
-    agent: AgentSource | None = None,
+    agent: bool = False,
 ) -> Task[Any, Any, Any]:
     """Capture ordinary native construction without a product catalog binding.
 
     Streamed partials commit deferred at most every ``partial_interval_ms``.
-    With ``agent``, each prepare reads the conversation's ``pi.agent``
-    (DE21c, ``generation_agent.py``).
+    With ``agent=True``, each prepare reads the conversation's ``pi.agent``
+    (DE21c, ``generation_agent.py``) through the agent source of the
+    scheduler that runs it (DE23b).
     """
     return _generation_definition(
         _capture_generation(

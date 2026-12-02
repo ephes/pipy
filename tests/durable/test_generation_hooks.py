@@ -311,7 +311,7 @@ def test_a_catalog_spec_with_read_only_mappings_reaches_the_hook(tmp_path, monke
         env={},
         runtime_api_key="fixture-key",
         http_client=wire,
-        agent=source,
+        agent=True,
     )
     session = Session(MemoryStorage())
     try:
@@ -367,7 +367,7 @@ def test_a_nested_read_only_compat_mapping_reaches_the_hook(tmp_path, monkeypatc
         env={},
         runtime_api_key="fixture-key",
         http_client=wire,
-        agent=source,
+        agent=True,
     )
     session = Session(MemoryStorage())
     try:
@@ -414,7 +414,7 @@ def test_a_compat_sequence_reaches_each_hook_detached(tmp_path, monkeypatch, kin
         env={},
         runtime_api_key="fixture-key",
         http_client=Wire(),
-        agent=source,
+        agent=True,
     )
     session = Session(MemoryStorage())
     try:

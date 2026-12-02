@@ -47,7 +47,7 @@ from .prompt import PromptSection, render_sections, replay_sections
 from .registry import Caller, Registry, RegistrySnapshot
 
 if TYPE_CHECKING:
-    from .scheduler import TaskTx
+    from .scheduler import TaskRuntime, TaskTx
 
 
 def _ignore(_error: BaseException, _extension: str | None) -> None:
@@ -120,9 +120,21 @@ class PhaseInputs:
     settings: Settings
 
 
-def phase_snapshot(source: AgentSource) -> PhaseInputs:
-    """Taken together at the start of a prepare phase (Pi's phase snapshot)."""
-    return PhaseInputs(source.registry.snapshot(), current_settings(source.settings)())
+def phase_snapshot(
+    source: AgentSource, runtime: TaskRuntime | None = None
+) -> PhaseInputs:
+    """The registry snapshot and settings of a phase (Pi's phase snapshot).
+
+    For the scheduler's own source the registry snapshot is the one the
+    scheduler took when the phase started (DE23b), so a publication during
+    the phase's first awaits applies from the next phase; settings are read
+    here."""
+    snapshot = None
+    if runtime is not None and runtime._scheduler._agent is source:
+        snapshot = runtime._invocation.snapshot
+    if snapshot is None:
+        snapshot = source.registry.snapshot()
+    return PhaseInputs(snapshot, current_settings(source.settings)())
 
 
 def _offered(

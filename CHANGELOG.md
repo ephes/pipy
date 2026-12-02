@@ -59,9 +59,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Durable tool tasks take their `beforeTool`/`afterTool` hooks from the
   scheduler's agent source (`TaskScheduler(..., agent=...)`, DE23b) instead
   of recognising the exact generation definition, so a host may wrap a
-  generation's phases again. A generation reading an agent must run on a
-  scheduler bound to the same source; `define_tool_task` no longer takes an
-  `agent`. A reload during a tool phase applies from the next call.
+  generation's phases again. A generation reads the scheduler's source too
+  (`define_generation(agent=True)`; on a scheduler without one it faults
+  before any request), and `define_tool_task` no longer takes an `agent`.
+  Each phase's registry snapshot is taken as the phase starts, so a reload
+  during a phase applies from the next one.
 
 - An operator retry of a durable run keeps that run (DE19c). It can be
   authorized after later inputs ran, its request stops at the retried run's
@@ -95,10 +97,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   every new provider request, including a retried or recovered one; a poll
   of a deferred request runs no transform. A hook may replace the outgoing
   request for that attempt (validated; the saved request and its offered
-  tools stay as prepared). A tool task finds the agent source only for the
-  exact generation definition it was built with; a wrapped, spliced or
-  otherwise changed definition that reads an agent faults the tool task
-  instead of skipping or borrowing hooks.
+  tools stay as prepared).
 
 - Durable runs that end without an answer now settle their inputs and record
   why, as Pi 1.5 does: a failed model response (`model_error`, with its error

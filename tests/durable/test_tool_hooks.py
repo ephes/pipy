@@ -801,27 +801,69 @@ def test_a_host_wrapped_generation_runs_the_schedulers_tool_hooks(
     assert len(ran) == 1 and counts(tmp_path)["calls"] == 0
 
 
-@pytest.mark.parametrize("bound", ["none", "other"])
-def test_a_generation_refuses_a_scheduler_bound_elsewhere(session, tmp_path, bound):
+def test_a_generation_refuses_a_scheduler_without_an_agent_source(session, tmp_path):
     """A generation reading an agent faults before any provider call on a
-    scheduler without its source or bound to another one."""
+    scheduler without an agent source."""
     generation, tool, snapshot = hooked(
         tmp_path, tool_hooks(beforeTool=lambda *a: {"block": "x"})
     )
-    (tmp_path / "other").mkdir()
-    other, _, _ = hooked(tmp_path / "other")
     _, _, task = admit(session, generation, snapshot)
-    scheduler = run_idle(
-        session,
-        [generation, tool],
-        agent=None if bound == "none" else agent_of([other]),
-    )
+    scheduler = run_idle(session, [generation, tool], agent=None)
     rows = {r.id: r.to_tree() for r in scheduler.inspect()}
     assert rows[task]["state"]["outcome"]["error"]["message"] == (
         "The generation reads an agent source the scheduler is not bound to"
     )
     assert [r for r in rows.values() if r["kind"] == "pi.tool"] == []
     assert counts(tmp_path)["providers"] == 0
+
+
+def test_the_generation_and_its_tools_read_the_schedulers_one_source(session, tmp_path):
+    """Run on a scheduler bound to another source, the generation and its
+    tool tasks both use that source: its hooks block the call."""
+    generation, tool, snapshot = hooked(
+        tmp_path, tool_hooks(beforeTool=lambda *a: {"block": "built with"})
+    )
+    (tmp_path / "other").mkdir()
+    other, _, _ = hooked(
+        tmp_path / "other", tool_hooks(beforeTool=lambda *a: {"block": "scheduler"})
+    )
+    conversation, _, task = admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool], agent=agent_of([other]))
+    rows = {r.id: r.to_tree() for r in scheduler.inspect()}
+    assert rows[task]["state"]["outcome"]["status"] == "completed", rows[task]
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "Tool call blocked: scheduler"
+    assert counts(tmp_path)["calls"] == 0
+
+
+def test_a_reload_during_the_call_phases_first_read_applies_later(
+    session, tmp_path, monkeypatch
+):
+    """The phase's registry snapshot is taken as it starts: removing a
+    blocking ``beforeTool`` during the call phase's first read still blocks
+    that call."""
+    from pipy_harness.native.durable.scheduler import TaskRuntime
+
+    generation, tool, snapshot = hooked(
+        tmp_path, tool_hooks(beforeTool=lambda *a: {"block": "kept"})
+    )
+    registry = agent_of([generation]).registry
+    original = TaskRuntime.commit
+    reloaded = []
+
+    async def commit(self, *args, **kwargs):
+        if not reloaded and self._invocation.execution.definition.name == "pi.tool":
+            reloaded.append(True)
+            registry.install(Extension("audit"))
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(TaskRuntime, "commit", commit)
+    conversation, _, task = admit(session, generation, snapshot)
+    run_idle(session, [generation, tool])
+    assert reloaded
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "Tool call blocked: kept"
+    assert counts(tmp_path)["calls"] == 0
 
 
 def test_a_recovered_tool_task_refuses_a_scheduler_without_the_source(

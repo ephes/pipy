@@ -15,6 +15,8 @@ import gc
 import threading
 import time
 import weakref
+from collections.abc import Mapping
+from types import MappingProxyType
 
 import pytest
 from test_task_runtime import create
@@ -637,3 +639,53 @@ def test_an_explicit_mark_waiting_to_be_orphaned_is_active(rig):
         "status": "orphaned",
         "reason": "migration_failed",
     }
+
+
+# DE23b review round 1.
+
+
+def test_reflection_on_a_listed_declaration_changes_nothing_the_scheduler_runs(rig):
+    log = []
+    definition = job(log=log)
+    rig.registry.install(Extension("jobs", tasks=(definition,)))
+    scheduler = rig.own()
+    scheduler.wake()  # synced
+    ((_, listed, _),) = rig.registry.snapshot().extension_tasks()
+
+    async def hijacked(record, runtime, context):
+        log.append(("hijacked", "a"))
+        raise AssertionError("must not run")
+
+    object.__setattr__(listed, "phases", MappingProxyType({"a": hijacked}))
+    task_id = create(rig.session, definition)
+    scheduler.resume()
+    assert rig.finished(task_id)["state"]["outcome"]["result"] == "v1"
+    assert log == [("v1", "a")]
+
+
+def test_a_declaration_copied_during_install_cannot_lose_a_nested_install():
+    """Host code that runs while a declaration is copied (a reflected
+    phases mapping) runs before the publication, so an install it makes
+    is kept."""
+    registry = Registry()
+    task = job("app.outer")
+
+    class Phases(Mapping):
+        def __init__(self, inner):
+            self.inner = inner
+
+        def __getitem__(self, key):
+            return self.inner[key]
+
+        def __len__(self):
+            return len(self.inner)
+
+        def __iter__(self):
+            if registry.snapshot().extension("nested") is None:
+                registry.install(Extension("nested"))
+            return iter(self.inner)
+
+    object.__setattr__(task, "phases", MappingProxyType(Phases(dict(task.phases))))
+    registry.install(Extension("outer", tasks=(task,)))
+    names = [e.name for e in registry.snapshot().installed()]
+    assert names == ["nested", "outer"]

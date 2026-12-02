@@ -64,20 +64,20 @@ Pi's Harness has one registry (DE23b, [reload](durable-reload.md)).
 `define_tool_task` takes no source of its own. The source does not depend
 on which `pi.generation` definition the scheduler runs, so a host may wrap
 the generation's phases or abort, or add a phase: the tool tasks still run
-the hooks the conversation's agent selects. A generation built with an
-agent (its support descriptor says `"agent": true`) runs only on a
-scheduler bound to that same source; on another scheduler it faults in
-prepare, before any provider request, and before a recovered request is
-dispatched ("The generation reads an agent source the scheduler is not
-bound to"). A tool task on a scheduler without a source whose running
+the hooks the conversation's agent selects. A generation built with
+`agent=True` (its support descriptor says `"agent": true`) reads the same
+source, so the generation and its tool tasks never disagree; on a scheduler
+without a source it faults in prepare, before any provider request, and
+before a recovered request is dispatched ("The generation reads an agent
+source the scheduler is not bound to"). A tool task on a scheduler without a source whose running
 `pi.generation` reads an agent faults before it runs anything ("The running
 pi.generation reads an agent the scheduler is not bound to"), so recovery
 never skips hooks. Without an agent source on either side no hook runs.
 
-Each tool phase that runs hooks takes its registry snapshot once, at its
-start: a registry change during the phase (even one a hook makes) applies
-from the next phase, so `beforeTool` and `afterTool` of one call come from
-one snapshot.
+The scheduler takes each phase's registry snapshot as the phase starts
+(before its first read): a registry change during the phase (even one a
+hook makes) applies from the next phase, so `beforeTool` and `afterTool`
+of one call come from one snapshot.
 
 A handler mapping that is empty selects nothing.
 

@@ -127,14 +127,16 @@ requests.
 
 ## Generation reads the agent (DE21c)
 
-`define_generation(..., agent=AgentSource(registry, settings, report))` makes
-each prepare phase read the conversation's agent
-(`generation_agent.py`). The scheduler that runs it must be bound to the
-same source (`TaskScheduler(..., agent=source)`, DE23b); its tool tasks take
-their hooks from it ([hooks](durable-hooks.md)):
+`define_generation(..., agent=True)` makes each prepare phase read the
+conversation's agent (`generation_agent.py`) through the agent source of the
+scheduler that runs it, `TaskScheduler(..., agent=AgentSource(registry,
+settings, report))` (DE23b); its tool tasks take their hooks from the same
+source ([hooks](durable-hooks.md)). On a scheduler without a source the
+generation faults before any provider request:
 
-1. **Snapshot boundary.** The phase takes one registry snapshot and resolves
-   the host settings (a value or a getter, read once) at its start. A
+1. **Snapshot boundary.** The scheduler takes the phase's registry snapshot
+   as the phase starts (Pi's phase snapshot); the phase resolves the host
+   settings (a value or a getter, read once) at its start. A
    registry or settings change during the phase affects the next prepare.
    The request phase resolves the agent again (one more snapshot and
    settings read) to check its hooks before dispatch, and so does each tool
