@@ -59,6 +59,16 @@ FIXTURE = r"""
 import threading
 from pathlib import Path
 sys.path.insert(0, sys.argv[2])
+# The DE42 private setup for every mode (the TUI child already has it).
+_root = Path(sys.argv[1])
+os.environ.update({
+    "HOME": str(_root / "home"),
+    "PIPY_CONFIG_HOME": str(_root / "config"),
+    "PIPY_NATIVE_THEME_PATH": str(_root / "state" / "native-theme.json"),
+    "PIPY_NATIVE_SESSIONS_ROOT": str(_root / "state"),
+    "PIPY_SESSION_DIR": str(_root / "state" / "archive"),
+    "PIPY_NATIVE_WRITER_LOCK_DIR": str(_root / "locks"),
+})
 from generation_support import SPEC, Wire, JsonResponse
 from tool_support import Keyed, counts, database
 from pipy_harness.sdk import DurableProviderProfile
@@ -196,6 +206,24 @@ def rpc(root: Path) -> list[dict]:
         child.send(json.dumps({"id": "b", "type": "bash", "command": BASH}))
         answer = record(lambda r: r.get("id") == "b" and r["type"] == "response")
         assert answer["data"]["output"] == "handover\n", answer
+        # RPC lists the resumed run once, its cut call as one uncertain
+        # result, and the bash record after it.
+        child.send(json.dumps({"id": "m", "type": "get_messages"}))
+        listed = record(lambda r: r.get("id") == "m")["data"]["messages"]
+        assert [m["role"] for m in listed] == [
+            "user",
+            "assistant",
+            "toolResult",
+            "toolResult",
+            "assistant",
+            "bashExecution",
+        ]
+        assert [r["isError"] for r in listed if r["role"] == "toolResult"] == [
+            True,
+            False,
+        ]
+        assert listed[-2]["content"] == [{"type": "text", "text": "answer-for A"}]
+        assert listed[-1]["command"] == BASH
         child.send(json.dumps({"id": "B", "type": "prompt", "message": "prompt B"}))
         assert record(lambda r: r.get("id") == "B")["success"] is True
         while True:

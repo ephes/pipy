@@ -333,15 +333,16 @@ reopen in the sync SDK and the TUI with one result each.
 ### DE43g — cross-mode process acceptance
 
 Delivered in `tests/durable/test_cross_mode_process.py` (POSIX, one
-process per mode, the DE42 private HOME/config/theme/sessions/store/effects
-setup). Every prompt runs one tool round (`keyed`, the unsafe tool, then
+process per mode, each with the DE42 private
+HOME/config/theme/sessions/writer-lock/store/effects setup). Every prompt runs one tool round (`keyed`, the unsafe tool, then
 `later`) and an answer naming its prompt; each killed mode is cut by SIGKILL
 while its run's `keyed` call is blocked after its effect and before its
 receipt (the barrier blocks after reporting, so the cut is deterministic).
 
 - **Forward:** the TUI admits A and is killed in A's tool call; `pipy
   durable rpc` resumes A once on startup, answers and records a `bash`
-  command, admits B and is killed in B's tool call; the sync SDK finishes
+  command, lists A's run (one uncertain result) and the record once in
+  `get_messages`, admits B and is killed in B's tool call; the sync SDK finishes
   B, admits C and is killed in C's tool call; the TUI reopens, finishes C,
   answers prompt D and disconnects. Its screen shows each prompt, each
   answer and the bash record once and three uncertain results.
