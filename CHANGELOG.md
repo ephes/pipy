@@ -24,7 +24,7 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (`entry`, `entries`). A hook native has not adapted yet makes the phase
   fault with its name: a generation checks in prepare and again before a
   recovered request or poll (cancelling a remote poll first), a tool task
-  at each phase. [Hooks and replay](docs/durable-hooks.md)
+  in the phases that run hooks (`call`, `execute`). [Hooks and replay](docs/durable-hooks.md)
 
 - Durable tool tasks run `beforeTool` and `afterTool` hooks (DE22b) from
   the agent source of the generation the scheduler runs; a tool task given

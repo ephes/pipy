@@ -26,7 +26,7 @@ the handlers of the conversation's selected extensions in extension order.
 | --- | --- |
 | A handler raises | The error is reported to the `AgentSource` report sink with the extension's name; the next handler runs. A hook may define its own rule instead: a throwing `beforeTool` blocks the call and is not reported (Pi). |
 | A handler raises while the invocation is cancelled | The error propagates and ends the phase. Nothing the hooks decided is committed. |
-| `asyncio.CancelledError` | Always propagates. |
+| `asyncio.CancelledError` | A real cancellation of the phase's asyncio task propagates. A handler that raises `CancelledError` itself counts as a handler error (`HookCancelled`): reported (or, for `beforeTool`, a block), or ending the phase while the invocation is cancelled, so an abort still finishes and the Session does not fail. |
 | What a value means | The hook's own rule (for example the first `block` of `beforeTool` wins). |
 
 The registry snapshot and settings are taken once per phase and `pi.agent`
@@ -51,18 +51,25 @@ or skipped silently, in a fresh run or in recovery.
 A generation with an agent source checks the `pi.generation` and `pi.tool`
 hooks in prepare, so the run faults before any provider request, and
 checks the `pi.generation` hooks again before a recovered request or poll
-is dispatched; a tool task checks its hooks at the start of each phase. A
-registry change before recovery therefore cannot slip one in. A refused
-poll first cancels its remote job.
+is dispatched. A tool task checks its hooks at the start of its `call` and
+`execute` phases, the ones that run hooks. Its `settle` phase only stores
+a result the hooks already shaped (the receipt committed before it), so it
+neither runs nor checks hooks. A registry change before recovery therefore
+cannot slip an unadapted hook into a phase that runs hooks. A refused poll
+first cancels its remote job.
 
 A tool task reads the hooks of the agent source of the `pi.generation`
-definition the scheduler runs at the start of each phase, so
+definition the scheduler runs at the start of the `call` and `execute`
+phases, so
 `define_tool_task` needs no source of its own (as Pi has one agent per
-harness). The source is found through any of that definition's callbacks,
-so a host that wraps one phase keeps its hooks. A generation built with an
-agent says so in its support descriptor (`"agent": true`); if none of its
-callbacks resolves the source (every one wrapped), the tool task faults
-before it runs anything instead of skipping the hooks. So does one whose
+harness). The source is found through that definition's callbacks, so a
+host that wraps one phase keeps its hooks. It counts only when it is bound
+to more than half of them: a phase spliced in from another definition never
+lends its source to a definition whose own callbacks are wrapped. A
+generation built with an agent says so in its support descriptor
+(`"agent": true`). If its callbacks do not resolve the source (every one
+wrapped), or a source is bound to only a minority of them, the tool task
+faults before it runs anything instead of skipping the hooks. So does one whose
 running generation mixes callbacks bound to different sources, and a tool
 task given a source that differs from the running generation's.
 Without an agent source on either side no hook runs.
@@ -83,8 +90,10 @@ before the intent is committed. It may return `None` or exactly one of
 `{"block": reason}` (a string) and `{"arguments": {...}}` (an object). The
 first block wins and later handlers do not run; otherwise each replacement
 is what the next handler sees. A handler that raises or returns anything
-else (`{}`, `{"block": None}`, two keys, cyclic arguments) blocks with its
-error text. Replaced arguments the intent cannot store (an integer beyond
+else (`{}`, `{"block": None}`, two keys, arguments that contain themselves
+or an object key that is not a string) blocks with its error text (its type
+name when the error cannot be formatted). A value shared by two fields is
+copied into each. Replaced arguments the intent cannot store (an integer beyond
 2⁵³) settle `invalid_arguments` without running the tool. A block
 reason is cut to 16,384 characters so the blocked result stays storable. The
 remaining arguments are validated again; refused ones settle
@@ -92,7 +101,8 @@ remaining arguments are validated again; refused ones settle
 error result `Tool call blocked: <reason>` with details `{"code": "blocked"}`.
 
 `afterTool(call, result, api, context)` runs on every result the native tool
-task writes (see the open parity gap below), before the commit that stores its receipt: the result of an executed
+task writes (see the open parity gap below), before the commit that stores
+its receipt: the result of an executed
 call (failures included) and the error results for `invalid_arguments`,
 `blocked`, `interrupted` and `restart_limit`. `call` is a `ToolHookCall` with
 `id`, `name`, `arguments` (a fresh copy for each handler, which may hold
@@ -142,8 +152,8 @@ Pi carries the result's code in its diagnostics; native passes it as
 runs before every new provider request of the request phase: a fresh one,
 a retried one and one recovered after a crash or close. A poll of a deferred
 request sends no new request and runs no transform (its hooks are still
-checked). Each handler gets detached copies of the model (its mappings as
-read-only copies) and of the request (through the canonical codec, keeping
+checked). Each handler gets detached copies of the model (its mappings, nested ones
+included, as read-only copies) and of the request (through the canonical codec, keeping
 the live client identity and header callback). `payload` is
 the native provider seam's `ProviderRequest` (Pi passes the provider body
 pi-ai built; native providers build their body from this value). A handler

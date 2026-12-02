@@ -331,3 +331,43 @@ def test_the_validated_replacement_is_what_is_sent(session, tmp_path):
     assert record["state"]["outcome"]["status"] == "completed", record
     names = [t["function"]["name"] for t in rig.wire.calls[0][1]["body"]["tools"]]
     assert sorted(names) == sorted(set(names)) and names
+
+
+def test_a_nested_read_only_compat_mapping_reaches_the_hook(tmp_path, monkeypatch):
+    from types import MappingProxyType
+
+    from generation_support import SPEC, Wire, seed
+
+    from pipy_harness.native.durable.generation import define_generation
+    from pipy_harness.native.durable.generation_agent import AgentSource
+    from pipy_harness.native.durable.memory import MemoryStorage
+    from pipy_harness.native.durable.registry import Registry
+
+    isolated(monkeypatch, tmp_path)
+    seen, reports = [], []
+    registry = Registry()
+
+    def observe(request, api, context):
+        compat = request["model"].compat
+        seen.append(dict(compat["routing"]))
+        return {"payload": replace(request["payload"], system_prompt="hooked")}
+
+    registry.install(generation_hooks(beforeProviderRequest=observe))
+    wire = Wire()
+    compat = MappingProxyType({"routing": MappingProxyType({"order": ("a",)})})
+    task = define_generation(
+        replace(SPEC, compat=compat),
+        auth_path=tmp_path / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+        agent=AgentSource(registry, report=lambda e, x: reports.append(str(e))),
+    )
+    session = Session(MemoryStorage())
+    try:
+        admit(session, task, seed(tmp_path))
+        run_idle(session, [task])
+    finally:
+        session.close(timeout=10)
+    assert reports == [] and seen == [{"order": ("a",)}]
+    assert "hooked" in str(wire.calls[0][1]["body"]["messages"])

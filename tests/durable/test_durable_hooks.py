@@ -506,3 +506,73 @@ def test_a_recovered_request_refuses_an_unadapted_hook_before_dispatch(
         "is not adapted to durable execution"
     )
     assert rig.wire.calls == [] and ran == []
+
+
+def test_a_hook_raising_cancelled_error_does_not_fail_an_abort(rig):
+    session, _ = rig
+    entered = threading.Event()
+
+    async def waits(api, context):
+        entered.set()
+        await context.signal.wait()
+        raise asyncio.CancelledError
+
+    source = source_of(Extension("a", hooks=(Hook(TASK, {"step": waits}),)))
+
+    async def phase(task, runtime, context):
+        hooks = await phase_hooks(source, runtime, context, TASK)
+        await hooks.each("step", lambda handler: hooks.call(handler))
+        await runtime.commit(finish("consumed"))
+
+    async def aborting(task, runtime, context):
+        await runtime.commit(
+            lambda tx, current: {"status": "terminal", "outcome": {"status": "aborted"}}
+        )
+
+    definition = define_task(
+        TASK, 1, lambda _: {"phase": "run"}, {"run": phase}, aborting
+    )
+    _, task_id = create(session, definition)
+    done, _ = completion(session, task_id)
+    scheduler = TaskScheduler(session, [definition])
+    scheduler.open()
+    scheduler.resume()
+    assert entered.wait(5)
+    assert asyncio.run(scheduler.aabort_task(task_id)) == "marked"
+    assert done.wait(5)
+    assert outcome(session, task_id)["outcome"]["status"] == "aborted"
+    # The Session still serves other work.
+    session.commit(lambda tx: tx.create_conversation({"kind": "ownerless"}))
+
+
+def test_a_hook_raising_cancelled_error_uncancelled_is_reported(rig):
+    session, _ = rig
+    reports = []
+
+    def raises(value, api, context):
+        raise asyncio.CancelledError
+
+    def last(value, api, context):
+        return value + ["last"]
+
+    source = source_of(
+        Extension("a", hooks=(Hook(TASK, {"step": raises}),)),
+        Extension("b", hooks=(Hook(TASK, {"step": last}),)),
+        reports=reports,
+    )
+
+    async def phase(task, runtime, context):
+        hooks = await phase_hooks(source, runtime, context, TASK)
+        value = []
+
+        async def step(handler):
+            nonlocal value
+            value = await hooks.call(handler, value)
+
+        await hooks.each("step", step)
+        await runtime.commit(finish(value))
+
+    _, task_id, done = run(session, phase)
+    assert done.wait(5)
+    assert outcome(session, task_id)["outcome"]["result"] == ["last"]
+    assert [extension for _, extension in reports] == ["a"]

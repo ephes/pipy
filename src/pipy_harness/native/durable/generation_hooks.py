@@ -29,11 +29,23 @@ from .canonical_codec import decode_canonical, encode_canonical
 from .hooks import HookRunner
 
 
+def _read_only(value: object) -> object:
+    """A detached copy in which every mapping, nested ones included, is a
+    read-only copy (catalog rows may hold ``MappingProxyType``, which a deep
+    copy refuses)."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({k: _read_only(v) for k, v in value.items()})
+    if type(value) is list:
+        return [_read_only(item) for item in value]
+    if type(value) is tuple:
+        return tuple(_read_only(item) for item in value)
+    return copy.deepcopy(value)
+
+
 def _detached_spec(spec: NativeModelSpec) -> NativeModelSpec:
-    """The spec with read-only copies of its mappings (catalog rows may hold
-    ``MappingProxyType``, which a deep copy refuses)."""
+    """The spec with read-only copies of its mappings, nested ones included."""
     changes: dict[str, Any] = {
-        item.name: MappingProxyType(copy.deepcopy(dict(value)))
+        item.name: _read_only(value)
         for item in fields(spec)
         if isinstance(value := getattr(spec, item.name), Mapping)
     }

@@ -41,12 +41,20 @@ from pipy_harness.native.durable.tool_execution import (
 from pipy_harness.native.tools.base import ToolDefinition
 
 
-def hooked(root, *extensions, replay="safe", reports=None, tool_source=True, wire=None):
+def hooked(
+    root,
+    *extensions,
+    replay="safe",
+    reports=None,
+    tool_source=True,
+    wire=None,
+    schema=None,
+):
     """Generation and tool task sharing one agent source whose registry
     offers ``keyed`` and installs ``extensions`` after it."""
 
     database(root)
-    port = Keyed(root, "keyed")
+    port = Keyed(root, "keyed", schema=schema)
     declared = ToolDefinition(
         port.definition.name, port.definition.description, port.definition.input_schema
     )
@@ -87,9 +95,9 @@ def session_fixture(tmp_path, monkeypatch, request):
     session.close(timeout=10)
 
 
-def run(session, root, *extensions, replay="safe", reports=None):
+def run(session, root, *extensions, replay="safe", reports=None, schema=None):
     generation, tool, snapshot = hooked(
-        root, *extensions, replay=replay, reports=reports
+        root, *extensions, replay=replay, reports=reports, schema=schema
     )
     conversation, _, task = admit(session, generation, snapshot)
     scheduler = run_idle(session, [generation, tool])
@@ -771,3 +779,111 @@ def test_unusable_replaced_arguments_settle_without_running(session, tmp_path, k
     assert model(entry).is_error is True
     assert seen == ["blocked" if kind == "cycle" else "invalid_arguments"]
     assert counts(tmp_path)["calls"] == 0
+
+
+def test_a_spliced_foreign_phase_does_not_lend_its_source(session, tmp_path):
+    ran = []
+    generation, _, snapshot = hooked(
+        tmp_path,
+        tool_hooks(beforeTool=lambda *a: ran.append(a) or {"block": "x"}),
+        tool_source=False,
+    )
+    (tmp_path / "other").mkdir()
+    other, _, _ = hooked(tmp_path / "other", tool_source=False)
+    port = Keyed(tmp_path, "keyed")
+    tool = define_tool_task(
+        {"keyed": ToolRegistration(port, "fixture.keyed", "1", "safe")},
+        workspace_root=tmp_path,
+    )
+
+    def wrap(callback):
+        async def wrapped(record, runtime, context):
+            await callback(record, runtime, context)
+
+        return wrapped
+
+    phases = {k: wrap(v) for k, v in generation.phases.items()}
+    generation = replace(
+        generation,
+        phases={"aaa": other.phases["request"], **phases},
+        abort=wrap(generation.abort),
+    )
+    admit(session, generation, snapshot)
+    scheduler = run_idle(session, [generation, tool])
+    child = next(
+        r.to_tree() for r in scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
+    )
+    assert child["state"]["outcome"]["status"] == "faulted"
+    assert child["state"]["outcome"]["error"]["message"] == (
+        "The running pi.generation reads an agent whose source cannot be found"
+    )
+    assert ran == [] and counts(tmp_path)["calls"] == 0
+
+
+class Unprintable(Exception):
+    def __str__(self):
+        raise RuntimeError("cannot format")
+
+
+def test_a_before_tool_error_that_cannot_be_formatted_still_blocks(session, tmp_path):
+    after = []
+
+    def raises(call, api, context):
+        raise Unprintable()
+
+    def observe(call, result, api, context):
+        after.append((call.code, result.content.value))
+
+    conversation, record, _ = run(
+        session, tmp_path, tool_hooks(beforeTool=raises, afterTool=observe)
+    )
+    assert record["state"]["outcome"]["status"] == "completed", record
+    (entry,) = results(session, conversation)
+    assert model(entry).content.value == "Tool call blocked: Unprintable"
+    assert after == [("blocked", "Tool call blocked: Unprintable")]
+    assert counts(tmp_path)["calls"] == 0
+
+
+def test_replaced_arguments_with_a_non_string_key_block(session, tmp_path):
+    after = []
+
+    def replace_args(call, api, context):
+        return {"arguments": {**call.arguments, 1: "n", "zzz": 1}}
+
+    def observe(call, result, api, context):
+        after.append(call.code)
+
+    conversation, record, _ = run(
+        session, tmp_path, tool_hooks(beforeTool=replace_args, afterTool=observe)
+    )
+    assert record["state"]["outcome"]["status"] == "completed", record
+    (entry,) = results(session, conversation)
+    assert model(entry).is_error is True
+    assert after == ["blocked"]
+    assert counts(tmp_path)["calls"] == 0
+
+
+def test_replaced_arguments_may_share_a_value(session, tmp_path):
+    def replace_args(call, api, context):
+        shared = [1, 2]
+        return {"arguments": {**call.arguments, "a": shared, "b": shared}}
+
+    numbers = {"type": "array", "items": {"type": "integer"}}
+    schema = {
+        "type": "object",
+        "properties": {
+            "x": {"type": "integer"},
+            "prepared": {"type": "boolean"},
+            "a": numbers,
+            "b": numbers,
+        },
+    }
+    conversation, record, _ = run(
+        session, tmp_path, tool_hooks(beforeTool=replace_args), schema=schema
+    )
+    assert record["state"]["outcome"]["status"] == "completed", record
+    (entry,) = results(session, conversation)
+    assert model(entry).is_error is False, model(entry)
+    with closing(sqlite3.connect(tmp_path / "effects.sqlite")) as db:
+        args = [json.loads(r[0]) for r in db.execute("SELECT args FROM calls")]
+    assert args == [{"x": 1, "prepared": True, "a": [1, 2], "b": [1, 2]}]

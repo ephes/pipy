@@ -3,10 +3,10 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "fbfab123603a4e1fd941fa7fac90c913f7ed908809c7309500cbc9ae027eb3eb"
+    "orphan_task_too_old": "455d249a07d48fabade7f36cfa9c5ecd497b125d22e80a06d43c4ad40839fe04"
   },
   "closure": {
-    "CHANGELOG.md": "8de88f2d70350f549edf5f1b371398791275969a6391f9baaf606471d6c8bc25",
+    "CHANGELOG.md": "c1916d4b401e80dca23496c899ccc31c2362988c81ed82e0f3dc743e7e513155",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -804,9 +804,9 @@
     "src/pipy_harness/native/durable/agent_settings.py": "4ac1313bece5f16548b011325a92a46ff9f815fed61512c2ddccb02981d3c659",
     "src/pipy_harness/native/durable/registry.py": "2e4b9f8fe3905e4258e8e5d63f52fbd19b7bb4bbe4176ba5448bdf2e4b183751",
     "src/pipy_harness/native/durable/generation_agent.py": "a574c9818f0b2ce2ae7a640a8f25c3bf3314610cdb6596f6ce0ddb6ac22c7761",
-    "src/pipy_harness/native/durable/hooks.py": "206089d63a4d13500a1fc4609bc1fde026b78735af29e341e8593108a29e070e",
-    "src/pipy_harness/native/durable/tool_hooks.py": "0ee189f5fa6483ecb0addd896ae8cf8324d056c18620214c60b595bdf4525ec2",
-    "src/pipy_harness/native/durable/generation_hooks.py": "304e2ece5665215c7bdda5bd7aa11838c6eb8bcbb78b84a017ec24f9fef4d896"
+    "src/pipy_harness/native/durable/hooks.py": "24b3d818f4890817b2e5ecfa9bdb2b5518767f2209528902142dfdbbd739ee4d",
+    "src/pipy_harness/native/durable/tool_hooks.py": "2b9cbe6659e16ac413599f1bd887a8a4dbbd5fb5e4faaa39d08623b69ae1066f",
+    "src/pipy_harness/native/durable/generation_hooks.py": "0749c5def409f30655d68ac6da1a3cd46cebc9c5b65ffccb1bb276d62c8243f1"
   },
   "reference_sources": {
     "packages/durable/src/harness/scheduler.ts": "2742e3a645aed8064d8073b5a1921c4b8c39bad7b41271bf2ffb3471bfe66678",

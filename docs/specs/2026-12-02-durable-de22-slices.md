@@ -238,3 +238,31 @@ identity sent with that attempt; and the canonical round trip that detaches
 a replacement refuses numbers outside the durable domain (for example a
 hook-added tool schema `minimum` beyond 2⁵³), so such a replacement is
 reported and dropped instead of sent.
+
+## Carry review (2026-12-02, on main after DE19c and DE21)
+
+One review of the carried range. Seven findings, fixed with 13
+failing-first cases (Memory and SQLite where a session runs):
+
+- A handler raising `CancelledError` itself escaped the phase and failed
+  the Session during an abort. It now counts as a handler error
+  (`HookCancelled`). A real cancellation of the phase task still
+  propagates.
+- The tool task took the source of any bound callback. A definition whose
+  own callbacks were all wrapped borrowed the source of one phase spliced
+  in from another definition, and ran past its blocking `beforeTool`. A
+  source now counts only when it is bound to more than half of the
+  definition's callbacks; otherwise the tool task faults.
+- A `beforeTool` error whose `__str__` raised was reported and the call
+  ran. It now blocks, with the error's type name as the reason.
+- A model spec with a nested `MappingProxyType` (`compat`) made every
+  `beforeProviderRequest` handler fail its copy. Nested mappings are now
+  copied read-only.
+- Replaced arguments with a non-string object key faulted the task in
+  validation. They now block, like arguments that contain themselves.
+- A value shared by two fields of the replaced arguments was refused as a
+  cycle. Only a container on its own path is refused now; a shared one is
+  copied into each field.
+- The docs said a tool task checks its hooks at each phase. `settle`
+  neither runs nor checks hooks; the docs now name `call` and `execute`.
+

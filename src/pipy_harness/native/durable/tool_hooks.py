@@ -32,7 +32,7 @@ from pipy_harness.native.agent.turn import transform_tool_result
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .generation_transport import owned_call
-from .hooks import HookRunner, ToolHookCall
+from .hooks import HookRunner, ToolHookCall, hook_cancelled
 
 Tree = dict[str, Any]
 
@@ -51,6 +51,16 @@ BLOCK_TEXT = 16_384
 
 def _bounded(text: str) -> str:
     return text if len(text) <= BLOCK_TEXT else text[:BLOCK_TEXT] + "…"
+
+
+def _error_text(error: BaseException) -> str:
+    """The block reason of a throw; its type name when formatting fails, so
+    a failing ``__str__`` still blocks the call."""
+    try:
+        text = str(error)
+    except Exception:  # noqa: BLE001 - the call is blocked either way
+        return type(error).__name__
+    return text if type(text) is str else type(error).__name__
 
 
 def _decision(value: object) -> tuple[str | None, Tree | None]:
@@ -84,12 +94,15 @@ async def before_tool(
                 call.provider_correlation_id, call.tool_name, copy_json(current)
             )
             reason, replaced = _decision(await hooks.call(handler, seen))
-        except asyncio.CancelledError:
-            raise
+        except asyncio.CancelledError as cancelled:
+            error = hook_cancelled(cancelled)
+            if hooks.cancelled:
+                raise error from cancelled
+            reason, replaced = _error_text(error), None
         except Exception as error:  # noqa: BLE001 - a throw blocks (Pi)
             if hooks.cancelled:
                 raise
-            reason, replaced = str(error), None
+            reason, replaced = _error_text(error), None
         if reason is not None:
             block = _bounded(reason)
         elif replaced is not None:
@@ -192,21 +205,34 @@ async def after_tool(
 
 def copy_json(value: object) -> object:
     """An iterative copy of plain JSON containers (no recursion limit, no
-    durable-domain checks such as the 2**53 integer bound)."""
+    durable-domain checks such as the 2**53 integer bound).
+
+    A container shared by two fields is copied into each; a container that
+    contains itself (a cycle on the current path) and an object key that is
+    not a string are refused with ``ValueError``.
+    """
     if type(value) not in (dict, list):
         return value
     root: Any = {} if type(value) is dict else []
-    pending: list[tuple[Any, Any]] = [(value, root)]
-    # JSON is a tree: a container met twice (a cycle) is refused.
-    seen = {id(value)}
+    # Depth-first with exit markers, so ``path`` holds exactly the
+    # containers from the root to the one being copied.
+    pending: list[tuple[Any, Any] | int] = [(value, root)]
+    path: set[int] = set()
     while pending:
-        source, target = pending.pop()
+        step = pending.pop()
+        if type(step) is int:
+            path.discard(step)
+            continue
+        source, target = cast(tuple[Any, Any], step)
+        path.add(id(source))
+        pending.append(id(source))
         items = source.items() if type(source) is dict else enumerate(source)
         for key, item in items:
+            if type(source) is dict and type(key) is not str:
+                raise ValueError("Argument object keys must be strings")
             if type(item) in (dict, list):
-                if id(item) in seen:
-                    raise ValueError("Arguments must be a JSON tree")
-                seen.add(id(item))
+                if id(item) in path:
+                    raise ValueError("Arguments must not contain themselves")
                 child: Any = {} if type(item) is dict else []
                 pending.append((item, child))
             else:

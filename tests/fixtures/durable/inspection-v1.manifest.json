@@ -3,10 +3,10 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "a64accf7b9e33e46880059890808b2afa19b0a86b45b4b8fd66e0aa44afd26fc"
+    "completed": "32c7ee3905df906fb139c6cd85d90bdc5d978a81f1fe2cb49948a2fc2b871caa"
   },
   "closure": {
-    "CHANGELOG.md": "8de88f2d70350f549edf5f1b371398791275969a6391f9baaf606471d6c8bc25",
+    "CHANGELOG.md": "c1916d4b401e80dca23496c899ccc31c2362988c81ed82e0f3dc743e7e513155",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -619,9 +619,9 @@
     "src/pipy_harness/native/durable/agent_settings.py": "4ac1313bece5f16548b011325a92a46ff9f815fed61512c2ddccb02981d3c659",
     "src/pipy_harness/native/durable/registry.py": "2e4b9f8fe3905e4258e8e5d63f52fbd19b7bb4bbe4176ba5448bdf2e4b183751",
     "src/pipy_harness/native/durable/generation_agent.py": "a574c9818f0b2ce2ae7a640a8f25c3bf3314610cdb6596f6ce0ddb6ac22c7761",
-    "src/pipy_harness/native/durable/hooks.py": "206089d63a4d13500a1fc4609bc1fde026b78735af29e341e8593108a29e070e",
-    "src/pipy_harness/native/durable/tool_hooks.py": "0ee189f5fa6483ecb0addd896ae8cf8324d056c18620214c60b595bdf4525ec2",
-    "src/pipy_harness/native/durable/generation_hooks.py": "304e2ece5665215c7bdda5bd7aa11838c6eb8bcbb78b84a017ec24f9fef4d896"
+    "src/pipy_harness/native/durable/hooks.py": "24b3d818f4890817b2e5ecfa9bdb2b5518767f2209528902142dfdbbd739ee4d",
+    "src/pipy_harness/native/durable/tool_hooks.py": "2b9cbe6659e16ac413599f1bd887a8a4dbbd5fb5e4faaa39d08623b69ae1066f",
+    "src/pipy_harness/native/durable/generation_hooks.py": "0749c5def409f30655d68ac6da1a3cd46cebc9c5b65ffccb1bb276d62c8243f1"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

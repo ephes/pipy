@@ -148,6 +148,20 @@ class ToolHookCall:
     code: str | None = None
 
 
+class HookCancelled(RuntimeError):
+    """A handler raised ``CancelledError`` although its asyncio task was
+    not cancelled. It counts as the handler's error, so it cannot escape
+    the phase as a Session failure (an abort still finishes)."""
+
+
+def hook_cancelled(error: asyncio.CancelledError) -> HookCancelled:
+    """``error`` as a handler error; re-raises a real task cancellation."""
+    task = asyncio.current_task()
+    if task is not None and task.cancelling():
+        raise error
+    return HookCancelled("A hook raised CancelledError")
+
+
 class HookApi:
     """What a hook may use (Pi ``HookApi``): committed reads and the asking
     task's first-writer memos, which hooks and the task share.
@@ -231,11 +245,12 @@ class HookRunner:
             if handler is None:
                 continue
             try:
-                value = invoke(handler)
-                while inspect.isawaitable(value):
-                    value = await value
-            except asyncio.CancelledError:
-                raise
+                try:
+                    value = invoke(handler)
+                    while inspect.isawaitable(value):
+                        value = await value
+                except asyncio.CancelledError as cancelled:
+                    raise hook_cancelled(cancelled) from cancelled
             except Exception as error:  # noqa: BLE001 - reported, the next hook runs
                 if self._context.signal.cancelled:
                     raise
@@ -306,8 +321,9 @@ def active_source(runtime: TaskRuntime, task_name: str) -> AgentSource | None:
     ``task_name`` now, or ``None`` when it reads no agent.
 
     Raises :class:`UnadaptedHook` when the definition says it reads an agent
-    (its support descriptor) but none of its callbacks resolves the source,
-    so a wrapped definition never silently drops hooks.
+    (its support descriptor) but its callbacks do not resolve the source, or
+    when a source is bound to only a minority of its callbacks, so a wrapped
+    or spliced definition never silently drops or borrows hooks.
     """
     from .task_values import identity
 
@@ -318,22 +334,30 @@ def active_source(runtime: TaskRuntime, task_name: str) -> AgentSource | None:
     if binding is None:
         return None
     task = binding.captured
+    callbacks = (*task.phases.values(), task.abort)
     found: list[AgentSource] = []
-    for callback in (*task.phases.values(), task.abort):
+    bound = 0
+    for callback in callbacks:
         try:
             source = _SOURCES.get(callback)
         except TypeError:  # not weakly referenceable or hashable
             continue
-        if source is not None and all(source is not seen for seen in found):
+        if source is None:
+            continue
+        bound += 1
+        if all(source is not seen for seen in found):
             found.append(source)
     if len(found) > 1:
         raise UnadaptedHook(
             f"The running {task_name} mixes callbacks of different agent sources"
         )
-    if found:
+    # The source counts only when it is bound to most of the definition's
+    # callbacks: one phase spliced in from another definition never lends
+    # its source to a definition whose own callbacks are all wrapped.
+    if found and 2 * bound > len(callbacks):
         return found[0]
     support = None if task.support is None else task.support.to_tree()
-    if type(support) is dict and support.get("agent") is True:
+    if found or (type(support) is dict and support.get("agent") is True):
         raise UnadaptedHook(
             f"The running {task_name} reads an agent whose source cannot be found"
         )
