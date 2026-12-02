@@ -1,4 +1,4 @@
-"""Opt-in terminal UI over one durable product store (DE42, first slices).
+"""Opt-in terminal UI over one durable product store (DE42, in progress).
 
 ``pipy durable tui --store PATH --workspace DIR --provider P --model M``
 opens (or, when the path does not exist, creates) a durable SQLite product
@@ -17,6 +17,9 @@ whatever the store holds for the selected run (an interrupted unsafe tool
 settles as one uncertain error result) and returns at once for a run that
 already ended. A held run stays held and is reported; operator decisions
 remain the headless ``authorize-retry`` and ``adjudicate-interrupted``.
+An authorized retry runs only under its explicit selection (headless
+``resume --task --resolution-nonce``); a reopen that finds one waiting names
+it and takes no input.
 
 Not yet: aborting a running run (the product has no abort), queued or
 steering input while a run executes (busy admission), compaction, tree and
@@ -79,6 +82,13 @@ VIEW_REFUSED = (
 )
 VIEW_STOPPED = (
     "The transcript view stopped; disconnect and reopen the store to continue."
+)
+RETRY_WAITING = (
+    "An authorized retry waits for its explicit selection, which the durable "
+    "TUI does not take: run `pipy durable resume --store {store} --workspace "
+    "{workspace} --task {task} --resolution-nonce <nonce>` with the nonce "
+    "given to authorize-retry, then reopen. Until then this store takes no "
+    "input here."
 )
 MIGRATED_READ_ONLY = (
     "This store holds a migrated native session. Its imported history is not "
@@ -155,6 +165,7 @@ class DurableTerminalSession:
         self._feed: DurableTranscriptFeed | None = None
         self.read_only = False
         self._read_only_reason = VIEW_STOPPED
+        self._live: tuple[int, ...] = ()
 
     # -- loop-thread bodies ---------------------------------------------------
 
@@ -178,19 +189,21 @@ class DurableTerminalSession:
         watch = await self._product.observe_completed()
         self._feed = attach_transcript(watch, self._sink, self._transcript)
 
-    async def _live_work(self) -> bool:
-        """Whether the conversation has a task that is not terminal yet."""
+    async def _live_work(self) -> tuple[int, ...] | None:
+        """The live generation IDs when a task is not terminal yet, else None."""
         product = self._product
         assert product is not None
         cursor = None
+        live: list[int] = []
+        found = False
         while True:
             page = await product.inspect(cursor=cursor)
             assert isinstance(page, InspectionPage)
-            if page.tasks:
-                return True
+            found = found or bool(page.tasks)
+            live.extend(row.task_id for row in page.tasks if row.family == "generation")
             cursor = page.next
             if cursor is None:
-                return False
+                return tuple(live) if found else None
 
     async def _resume(self) -> DurableRunResult:
         product, feed = self._product, self._feed
@@ -239,7 +252,9 @@ class DurableTerminalSession:
         # dispatch, and the editor is ready at once.
         if self._view_refused():
             return
-        if not created and self._worker.call(self._live_work):
+        live = None if created else self._worker.call(self._live_work)
+        if live is not None:
+            self._live = live
             self._transcript.add_notice("Resuming the unfinished run.")
             self._run(self._resume, startup=True)
 
@@ -278,6 +293,17 @@ class DurableTerminalSession:
 
     def _refused(self, error: DurableProductError, *, startup: bool) -> None:
         if error.code == "no_input" and startup:
+            return
+        if error.code == "selection_required" and startup:
+            # A retry authorized headless (DE19c) runs only under its explicit
+            # selection; any prompt would be refused behind it.
+            self.read_only = True
+            self._read_only_reason = RETRY_WAITING.format(
+                store=self._command.store,
+                workspace=self._workspace,
+                task=" or ".join(str(task) for task in self._live) or "<task>",
+            )
+            self._transcript.add_notice(self._read_only_reason)
             return
         if error.code == "imported_history":
             self.read_only = True

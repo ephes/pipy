@@ -151,13 +151,27 @@ unfinished run once on reopen and runs each typed prompt as `submit` plus
 `resume`; disconnect stops the watch and closes the product session. A
 migrated store opens but keeps refusing input (`imported_history`): its
 imported history is not a model context, and a first durable write would end
-the guarded reverse migration, so seeding that context needs its own slice
-and an owner decision. Steps 1–4 of the process acceptance below pass on
+the guarded reverse migration. Coordinator decision (2026-12-02, owner
+question from this slice): migrated stores keep refusing input; seeding the
+imported history as model context and a reverse export of new durable
+writes become their own later slices. Steps 1–4 of the process acceptance below pass on
 macOS in `tests/durable/test_tui_process.py` (Linux not run yet); step 5
 (stored-stream boundary, subagent call, retry after B, abort, picker,
 tree/fork) stays open, as do abort, busy input, compaction and queue
 projection, which the durable side does not provide yet.
 [Opt-in durable TUI](../durable-tui.md)
+
+**Order 7, step 5 where the durable side supports it.**
+`tests/durable/test_tui_step5.py` adds two PTY cases. Retry after B (DE19c):
+A fails, B answers, the operator authorizes A's retry; a reopened TUI names
+the waiting retry's task for the headless selected resume and admits no
+prompt; after that resume a reopen paints A's retry answer once, linked to
+A's run, and runs nothing. Stored-stream boundary (DE26): SIGKILL after the
+deferred partial was stored; the reopen converts it into one aborted answer
+and paints the reissued answer once. Still open, each waiting for a durable
+capability: abort (no product abort over DE16l/DE19d), a subagent tool call
+(DE31), the picker (stores open by exact path, no durable catalog) and
+tree/fork (DE28/DE30); Linux is not run yet.
 
 [Turn kernel and committed event projection](../durable-loop-integration-design.md) ·
 [Release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md)
@@ -257,7 +271,8 @@ process test on Linux and macOS. The entry point is `pipy durable tui`
    Verify no writable legacy tree for that identity. Repeat reopen, verify both
    rows and effect counts, then send EOF, wait for exit and verify terminal
    mode restoration on clean disconnect. Close PTYs and reap all children.
-5. For full DE42, repeat at a stored-stream boundary and in a subagent tool
+5. For full DE42 (stored-stream boundary and retry after B run in
+   `tests/durable/test_tui_step5.py`), repeat at a stored-stream boundary and in a subagent tool
    call. Check retry of A after B against the durable run link, plus abort,
    picker and tree/fork behavior. Use timeouts only as failure bounds. Store
    synthetic screen/ID evidence under the test temp root.

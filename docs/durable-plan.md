@@ -131,7 +131,10 @@ final parity audit remain DE44/DE45.
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on
-the right run and a usable next prompt (PTY test, macOS).
+the right run and a usable next prompt (PTY test, macOS). Step 5 covers a
+retry of A after B and a kill at a stored stream partial; abort, subagent,
+picker and tree/fork wait for durable capabilities. Migrated stores keep
+refusing input (coordinator decision 2026-12-02).
 [Opt-in durable TUI](durable-tui.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.

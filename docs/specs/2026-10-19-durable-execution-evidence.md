@@ -234,7 +234,7 @@ that coverage here. A local validation result is not a landed slice.
 | DE39 | Telemetry and host reports | OPEN | None; all gates OPEN |
 | DE40 | Portable JSONL backend | OPEN | None; all gates OPEN |
 | DE41 | Legacy migration and unified persistence | OPEN | None; all gates OPEN |
-| DE42 | Terminal recovery integration | OPEN | None; all gates OPEN |
+| DE42 | Terminal recovery integration | IN_PROGRESS | Opt-in `pipy durable tui`: [bounded native PTY evidence](../durable-tui.md#evidence) for steps 1–4 and the step 5 retry-after-B and stored-stream cuts (macOS); abort, subagent, picker and tree/fork wait for durable capabilities; parent gates OPEN |
 | DE43 | JSON/RPC and public SDK parity | OPEN | None; all gates OPEN |
 | DE44 | Native default adoption | OPEN | None; all gates OPEN |
 | DE45 | Independent end-to-end acceptance | OPEN | None; all gates OPEN |

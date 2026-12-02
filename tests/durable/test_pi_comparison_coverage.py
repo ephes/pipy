@@ -1127,3 +1127,17 @@ def test_product_retry_child_retains_historical_reset_and_parent_boundaries():
     rows["DE14a1"]["current"]["cases"] = ["task-product-retry-enable-v1"]
     with pytest.raises(o.EvidenceError):
         a.coverage(value, o.ROOT, o.contract)
+
+
+def test_de42_records_bounded_native_tui_evidence_and_stays_in_progress():
+    value = o.load(o.FIXTURES / "coverage.json")
+    a.coverage(value, o.ROOT, o.contract)
+    row = next(row for row in value["rows"] if row["id"] == "DE42")
+    assert row["status"] == "IN_PROGRESS"
+    assert row["current"]["kind"] == "bounded-native"
+    assert row["current"]["cases"] == []
+    assert row["evidence"][-1] == "docs/durable-tui.md"
+    # Pi 1.5.0 has no durable TUI: no reference case may be claimed.
+    row["current"]["cases"] = ["headless-cli-v1"]
+    with pytest.raises(o.EvidenceError):
+        a.coverage(value, o.ROOT, o.contract)

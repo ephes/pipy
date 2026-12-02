@@ -370,6 +370,7 @@ BOUNDED_NATIVE = {
     "DE02b3",
     "DE03d2",
     "DE04a",
+    "DE42",
 }
 DE_EVIDENCE = {
     "DE14a": "de14a-bounded-restart-parking",
@@ -556,6 +557,7 @@ def de_current(row: Any, c: Any) -> None:
         "DE14b6": "docs/specs/de14b6-orphan-failed-migration.md",
         "DE14b7": "docs/specs/de14b7-orphan-missing-migration.md",
         "DE15a": "docs/specs/de15a-ordinary-owned-live.md",
+        "DE42": "docs/durable-tui.md",
     }
     if key in topics:
         links.append(topics[key])

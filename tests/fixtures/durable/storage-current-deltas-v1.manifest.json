@@ -35,7 +35,7 @@
     "scripts/durable_delta_ops_comparison.py": "d9856dbd713b17551a653c282e4ff61087729fe9b3c07d65b86b30c474735a41",
     "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
     "scripts/durable_reference/cases/storage-current-deltas.mts": "166854e2821a62258652db9ec98b53147c61e168fbe9aab1f7a55dd5bfd7616b",
-    "scripts/durable_reference_acceptance.py": "3ff9b55474c60526ebf204905c0436031892e0aa160ad8a3c6885e2a1af4120a",
+    "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
     "src/pipy_harness/native/agent/identity.py": "e609a909f1ab82302e59067f6ea4244fb29cbc19fefa2cee56cd3dfb969efe93",
     "src/pipy_harness/native/agent/json_values.py": "0e24fc9412146d31ba9ba75585d32d164a69be49d9f9f2fd08d16b148a2958b3",

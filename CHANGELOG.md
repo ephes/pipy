@@ -16,6 +16,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   release the store. Abort, queued input, commands, compaction and streamed
   partials are not available yet, and a migrated store opens read-only. The
   default `pipy` command is unchanged.
+- `pipy durable tui` reopen with an authorized operator retry (DE19c): the
+  TUI names the waiting retry's task for `pipy durable resume --task ...
+  --resolution-nonce ...` and takes no input until it ran; it no longer
+  shows a bare `selection_required` refusal. PTY tests cover a retry of A
+  after B and a kill at a stored stream partial (DE42 step 5), and the DE42
+  coverage row now records this bounded native evidence (`IN_PROGRESS`).
 - DE42 transcript feed: a durable product
   session's committed baseline and later snapshots are drawn on the ordinary
   TUI transcript through the committed event projection, the ordinary

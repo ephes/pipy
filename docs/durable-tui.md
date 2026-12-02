@@ -1,4 +1,4 @@
-# Opt-in durable terminal UI (DE42, first slices)
+# Opt-in durable terminal UI (DE42, in progress)
 
 `pipy durable tui` drives one durable SQLite store from the ordinary
 terminal UI. It is opt-in: plain `pipy` still runs the synchronous loop on a
@@ -32,6 +32,18 @@ all ended opens without dispatching anything. A held run is reported; its
 operator decisions stay `pipy durable adjudicate-interrupted` and
 `pipy durable authorize-retry`.
 
+An operator retry (DE19c) runs only under its explicit selection, which the
+TUI does not take. When a reopen finds an authorized retry waiting, the TUI
+names its task in the `pipy durable resume --task ... --resolution-nonce ...`
+command to run and takes no input until then (a prompt would be refused
+behind the waiting retry). After that headless resume, a reopen paints the
+retry's answer once, as an attempt of the retried prompt's run, below the
+later prompts.
+
+A kill while an answer streams loses only what was not stored yet: the
+reopen turns the stored partial into one aborted answer row, asks the
+provider again and paints the new answer once.
+
 EOF (Ctrl+D on an empty editor), `/quit` or `/exit` disconnects: the
 transcript watch stops, the product session closes and releases the store,
 and the terminal mode is restored. Ctrl+C disconnects too (exit code 130);
@@ -47,19 +59,32 @@ input) shows a notice and takes no input; the headless commands still work.
 
 ## Not yet
 
-- Abort while a run executes: the product session has no abort yet. Escape
-  shows a notice; Ctrl+C disconnects and reopening resumes.
+Each item names the durable capability it waits for.
+
+- Abort while a run executes: the product session has no abort yet. DE16l
+  aborts a conversation's tasks on the scheduler, and DE19d withdraws queued
+  inputs, but no product call settles the run's submissions through them.
+  Escape shows a notice; Ctrl+C disconnects and reopening resumes.
+- Running an authorized retry from the TUI (it needs the nonce; see above).
+- Subagent tool calls: no owned native subagents yet (DE31).
 - Steering or follow-up input while a run executes (busy admission).
-- Compaction, tree, fork, the session picker, slash commands and `!` shell
-  lines. A line starting with `/` or `!` (other than `/quit` and `/exit`)
+- Compaction (DE29), tree and fork (DE28/DE30: the product session's
+  `tree` and `fork` refuse), the session picker (a durable store is opened
+  by its exact path; there is no catalog of durable stores), slash commands
+  and `!` shell lines. A line starting with `/` or `!` (other than `/quit` and `/exit`)
   shows a notice and is never sent to the model. Of the editor hotkeys only
   Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
   since the store keeps the profile it was started with.
-- Streamed partials and tool progress: rows appear when they commit.
+- Streamed partials and tool progress on screen: rows appear when they
+  commit. Held partials are not published to watches yet (DE28), and tool
+  output progress is DE25/DE26.
 - Input on a migrated store (DE41 activation). It opens, but every prompt
   is answered with a notice and nothing is committed: the imported history
   is not a model context yet, and once a durable write exists the guarded
-  reverse migration can no longer reselect the frozen tree.
+  reverse migration can no longer reselect the frozen tree. Coordinator
+  decision (2026-12-02): migrated stores keep refusing input; seeding the
+  imported history as model context and a reverse export of new durable
+  writes are separate later slices.
 
 ## Evidence
 
@@ -70,6 +95,11 @@ uncertain result under the original call, an unchanged effect count, a second
 prompt as a distinct run in the same conversation, a clean EOF with the
 terminal mode restored, and a further reopen that shows both runs once and
 runs nothing. A migrated store opens read-only and commits nothing.
+`tests/durable/test_tui_step5.py` runs step 5 where the durable side
+supports it: a retry of prompt A authorized after prompt B answered (the
+waiting-retry notice, no admitted prompt, then A's retry answer painted once
+on A's run with nothing run on reopen), and SIGKILL after a streamed partial
+was stored (one aborted partial, one answer, a second reopen runs nothing).
 `tests/durable/test_tui_transcript.py` covers the transcript feed on Memory
 and SQLite.
 

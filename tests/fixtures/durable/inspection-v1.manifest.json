@@ -3,10 +3,10 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "4aa4cc6433f2e5b32334f99f1f808d58248d9f8cf0bc4ea2375338b93bbcda0e"
+    "completed": "d8adb34b9bce38f2768d4989ba1ba52b4a65ccae3ee77af152da13f307572c16"
   },
   "closure": {
-    "CHANGELOG.md": "494555645ad39a39c80e37508333ab21c2377e04e4474f6867d0ac92a7e1b3c3",
+    "CHANGELOG.md": "6062535802c71a9de0bc3218b745af3b49f16a8d1b67b49880f6060e1e9ae55b",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -22,7 +22,7 @@
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "e353731a0b393daa6881f25a1248e293b4be56e0b39670497773d840fde11660",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "1693096e147178ed8e6660d8168d53d2232dcb174d8ea2795daaa66d524a3fa6",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",
@@ -47,7 +47,7 @@
     "scripts/durable_reference/cases/task-runtime.mts": "cbbb5a661fc60e785b508c1c4dfe831b40e9138f66ae31d2b27c296119dec054",
     "scripts/durable_reference/cases/tools.mts": "62c1daad10673df65c7e2e33ad309c9258081653f766809aa3e55c9adbbdc4e5",
     "scripts/durable_reference/inspection_policy.py": "a190f43910946b30b9d5c9faec5cbb99f7654cdaafab99e4545d126a96850512",
-    "scripts/durable_reference_acceptance.py": "3ff9b55474c60526ebf204905c0436031892e0aa160ad8a3c6885e2a1af4120a",
+    "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
     "scripts/durable_session_commit_comparison.py": "1974212db42ecdfaa8b6a6c20fe95e2812c75c6a2a56135968f3db30fc311076",
     "scripts/durable_session_guard_comparison.py": "1e42779de1131073c7cc6cd9283c56cb51a1507d0853e0c3c916e572757cc8cd",
     "scripts/durable_sqlite_comparison.py": "55e3c5c20079e6fed5131d38a9427b36286470bcf5dde5c9caa8601e3e22aa7c",
@@ -521,7 +521,7 @@
     "tests/durable/test_json_codec.py": "988762824fa53bc2c742ab3a679422d75b5c764c61e28d5f8d9334c783f88d12",
     "tests/durable/test_memory_comparison.py": "eaaf0f55edf809ee4cd3a494fb95b0541a9d21e211cd126d8941850988c73177",
     "tests/durable/test_memory_storage.py": "189013f5cd4ed31fba58aeebfc57d6ac8a89139dcc2afeb9089da81100ca34de",
-    "tests/durable/test_pi_comparison_coverage.py": "13241e4a63872c3d052da3d13e98d252b482ebc5bbb5b0d846fc9627614c5612",
+    "tests/durable/test_pi_comparison_coverage.py": "74172f9acb654c0d8128898bd32b1648d7b37844fd99f10fcc48580d27275eaa",
     "tests/durable/test_provider_checkpoint.py": "2035b2abc94c716f36421a0a52fafef06d630d5fe760b06e949a6d5b59b29623",
     "tests/durable/test_records.py": "0bd8d39c1f97cf7287ea8a2b648d402efaf1e746fd8066d2d6292f4f8f2c7735",
     "tests/durable/test_resolution.py": "0bc480f647049d9a185a9d78a63d6917cb554979411b98b7b5dbe373c374cc41",
@@ -559,7 +559,7 @@
     "tests/durable/tool_support.py": "f4cebfd8a5105ab44584321a17a2a495272668f46607f4d107e71043256abbd2",
     "tests/fixtures/durable/canonical-input-v1.json": "306bef766b4ed827d0ed27d39f1a55df8da2fbcde6baa52c12e7998d044fa3b9",
     "tests/fixtures/durable/completed-input-v1.json": "ced0e555a376a00b46be304bd831ec5ef91006eee4d21baadd0461c5af24fc6e",
-    "tests/fixtures/durable/coverage.json": "5beac9fea5c2ec4d61ce2520a3dd1cfd69027c1ab921581381674cb4f91cdb97",
+    "tests/fixtures/durable/coverage.json": "c1c4a98372d060db48f6d0235b38710ecf8426140c727aeefaf751b8f55fea11",
     "tests/fixtures/durable/generation-input-v1.json": "d2572b791e3a7fb0baaa32c586d9ebc5c8cfced91735cad748206c93c13378bc",
     "tests/fixtures/durable/inspection-v1.input.json": "63d772d8cc121ef071197048690b857984563074057eb7b2ca0d7d7e3bb7db67",
     "tests/fixtures/durable/session-commit-v1.input.json": "1b5fdffd495e4ce6009acc73d9078cc4172d662d2b8145e312c9b268efab5d23",
@@ -626,7 +626,7 @@
     "src/pipy_harness/native/session_migration.py": "529c932da59db841b9620494f231cd801b5b174c0890d2a2fec7780f5f2591e6",
     "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219",
     "src/pipy_harness/native/ui/durable_transcript.py": "177fc63d11ca718a28b0ec5cf50deb8fd9540c7009616efda04049ce1e1a7ad4",
-    "src/pipy_harness/durable_tui.py": "12440331bef77cbff31c46f272a6889a8686a7094240c1665366a7ae4298313a",
+    "src/pipy_harness/durable_tui.py": "aa7a00e87d0cd28d13989400ff10749483c4c8a1d03451305f0f559b18e58172",
     "src/pipy_harness/native/durable/scheduler_registry.py": "8c3539d4073625016759d93dfaf66bc7f42bc676540ac2228f852f33cc843fd3"
   },
   "reference_sources": {

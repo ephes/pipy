@@ -2462,16 +2462,17 @@
         "Linux/macOS real PTY: kill streaming/tool/subagent, reopen renders committed state; no duplicate visible results, safe abort/EOF/terminal restoration, tree/fork workflow compatibility; isolate theme/HOME/state and restore pi theme. TUI/help docs."
       ],
       "current": {
-        "kind": "source-only",
+        "kind": "bounded-native",
         "cases": [],
         "workloads": [],
         "oracles": [],
-        "observables": "DE42: no own executed implementation/test/crash evidence. Only the exact slice contract at source_anchor is available; required future behavior: Terminal integration via existing reducer/projection/session controller: durable queue/progress/retry/compaction, reopen picker, subagent conversation/task inspection, recovery notices and clean disconnect."
+        "observables": "Opt-in `pipy durable tui` over one SQLite store, real PTY process tests on macOS (tests/durable/test_tui_process.py, test_tui_step5.py; transcript feed on Memory and SQLite in test_tui_transcript.py): SIGKILL during an unsafe tool call after its effect, reopen with one uncertain result under the original call and unchanged effect counts, a second prompt as a distinct run, clean EOF with terminal restoration, a further reopen that runs nothing; retry of A after B painted once on A's run; SIGKILL at a stored stream partial, reopen with one aborted partial and one answer. No reference case: Pi 1.5.0 has no durable TUI. Abort, busy input, compaction, subagent, picker, tree/fork, Linux and the default switch (DE44) remain open."
       },
       "future": "Linux/macOS real PTY: kill streaming/tool/subagent, reopen renders committed state; no duplicate visible results, safe abort/EOF/terminal restoration, tree/fork workflow compatibility; isolate theme/HOME/state and restore pi theme. TUI/help docs.",
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "evidence": [
-        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices"
+        "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices",
+        "docs/durable-tui.md"
       ],
       "inherited_reference": {
         "owners": [],
