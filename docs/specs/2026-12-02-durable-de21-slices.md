@@ -170,7 +170,10 @@ retained extension, so uninstalling an unrelated extension could raise and
 leave it installed. A retained extension object now keeps the routing the
 previous snapshot captured
 (`test_a_retained_extension_keeps_its_published_routing`, fails without the
-change).
+change). Round 2 found that a new extension sharing a registration with a
+retained one recaptured it first; retained routes are now taken before any
+new capture (`test_a_shared_registration_keeps_its_retained_routing`, fails
+on the round-1 fix).
 
 Open, for a later slice:
 

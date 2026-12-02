@@ -934,3 +934,18 @@ def test_a_retained_extension_keeps_its_published_routing():
     snapshot = registry.snapshot()
     assert [e.name for e in snapshot.installed()] == ["a"]
     assert snapshot.routing(shifting).name == "write"
+
+
+def test_a_shared_registration_keeps_its_retained_routing():
+    registry: Registry[Any] = Registry()
+    routes = ["tools"]
+    shared = PropertyTool("shared", routes)
+    registry.install(Extension("a", tools=(tool("read"),)))
+    registry.install(Extension("b", tools=(shared,)))
+    routes.append("model")
+    # Replacing "a" (before "b") with one sharing "b"'s registration does not
+    # recapture it: "b" keeps its tools-only routing.
+    registry.install(Extension("a", tools=(shared,)))
+    snapshot = registry.snapshot()
+    assert snapshot.routing(shared).callers == ("tools",)
+    assert names(resolve({"extensions": ["b"]}, snapshot).tools) == []

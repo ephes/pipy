@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "96400cc2bf9567ec1840119eef17f434875647ca33ea2b8f6285247e02a82c74"
+    "canonical-checkpoint": "de69c9610866c73af2243f6cd218d103ff4783c8b3e327d93c54d4ecebd63107"
   },
   "closure": {
     "CHANGELOG.md": "a51926c6ad0ce5c77afd82297b34d9752597cef55b8b472cd6c600d87553a313",
@@ -580,7 +580,7 @@
     "src/pipy_harness/native/durable/scheduler_tool_admission.py": "41fa399fdf481d008f75b979f8c57677852900c2cd1e0fe589a66ecc02d3cdb2",
     "src/pipy_harness/native/durable/agent.py": "9026c4b04c2a0e3d12baf4c05f6b141356a88b590329ebed4cb591eff20c3d99",
     "src/pipy_harness/native/durable/agent_settings.py": "4ac1313bece5f16548b011325a92a46ff9f815fed61512c2ddccb02981d3c659",
-    "src/pipy_harness/native/durable/registry.py": "fb6ac1a181da365328a33ba32575b7e84eb88fa0fe8d2a0fa52650719b4d0abd",
+    "src/pipy_harness/native/durable/registry.py": "86179462d558f67bfc8fef91b0d8b7c4a0f4027d38eb4075adae8f7ec8daad6c",
     "src/pipy_harness/native/durable/generation_agent.py": "dc54199dba8a5f6e6f645b4db922e5e1fd9b827ad6de7669b79f9959f9688aca"
   },
   "reference_sources": {

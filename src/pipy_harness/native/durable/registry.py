@@ -185,6 +185,41 @@ def validate_extension(extension: Extension[Any]) -> None:
         sections.add(key)
 
 
+def _capture_routes(
+    extensions: tuple[Extension[ToolT], ...],
+    previous: RegistrySnapshot[ToolT] | None,
+) -> dict[int, Routing]:
+    """The routing values a snapshot publishes, keyed by registration id.
+
+    The snapshot holds every tool, so their ids stay unique while it lives.
+    Names are checked again on the captured values, as a computed name may
+    differ from the one validation read. An extension object ``previous``
+    published keeps the routing it captured, so a change elsewhere never
+    re-reads (or refuses) a retained extension; those routes are taken
+    first, so a new extension sharing one of its registrations routes it the
+    same way.
+    """
+
+    routes: dict[int, Routing] = {}
+    if previous is not None:
+        for extension in extensions:
+            if any(e is extension for e in previous._extensions):
+                for tool in extension.tools:
+                    routes[id(tool)] = previous._routes[id(tool)]
+    for extension in extensions:
+        seen: set[bytes] = set()
+        for tool in extension.tools:
+            # A registration listed twice is captured once.
+            routing = routes.get(id(tool)) or check_tool(tool)
+            routes[id(tool)] = routing
+            if identity(routing.name) in seen:
+                raise ValueError(
+                    f"Extension {extension.name} has two tools named {routing.name}"
+                )
+            seen.add(identity(routing.name))
+    return routes
+
+
 class RegistrySnapshot(Generic[ToolT]):
     """Immutable published registry state (Pi ``RegistrySnapshot``)."""
 
@@ -214,30 +249,7 @@ class RegistrySnapshot(Generic[ToolT]):
             {identity(e.name): e for e in self._extensions}
         )
         self._tasks = MappingProxyType(tasks)
-        # The snapshot holds every tool, so their ids stay unique while it lives.
-        # Names are checked again on the captured values it publishes, as a
-        # computed name may differ from the one validation read. An extension
-        # object ``previous`` published keeps the routing it captured, so a
-        # change elsewhere never re-reads (or refuses) a retained extension.
-        routes: dict[int, Routing] = {}
-        for extension in self._extensions:
-            kept: Mapping[int, Routing] = (
-                previous._routes
-                if previous is not None
-                and any(e is extension for e in previous._extensions)
-                else {}
-            )
-            seen: set[bytes] = set()
-            for tool in extension.tools:
-                # A registration listed twice is captured once.
-                routing = routes.get(id(tool)) or kept.get(id(tool)) or check_tool(tool)
-                routes[id(tool)] = routing
-                if identity(routing.name) in seen:
-                    raise ValueError(
-                        f"Extension {extension.name} has two tools named {routing.name}"
-                    )
-                seen.add(identity(routing.name))
-        self._routes = MappingProxyType(routes)
+        self._routes = MappingProxyType(_capture_routes(self._extensions, previous))
 
     def routing(self, tool: ToolT) -> Routing:
         """The routing values captured when ``tool`` was installed."""
