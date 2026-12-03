@@ -204,6 +204,10 @@ as the call its abandonment will end (case `unsafe-effect`, fails without
 the fix). A call a scheduler has marked is reported `abort_requested` until
 its abort ends it, as any marked task; the docs say so.
 
+## DE25d review round 2
+
+The Opus review harness re-read the delta: CLEAN.
+
 ## Not adapted in DE25d
 
 - The abort handler of an ended nested call runs no `afterTool` hooks; a
