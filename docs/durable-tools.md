@@ -301,7 +301,8 @@ key (bridge U06 counts them below); any other caller never runs again.
   its abandonment will end); before, both were reported `incompatible`, so
   a product resume reported a run with a live nested call as held. Once a
   scheduler has marked a call, inspection reports it `abort_requested`, as
-  any marked task, until its abort ends it. A held caller that
+  any marked task, until its abort ends it; a product `resume()` treats
+  it as settling, not held (DE25c2). A held caller that
   owns only ended nested calls can be adjudicated (`interrupted`) or
   retried; the retried call makes its nested calls again.
 

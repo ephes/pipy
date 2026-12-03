@@ -26,7 +26,8 @@ round runs (or settles ``tool_unavailable``), as in Pi.
 Native continues a run in the same generation, so the run's turns are the
 rounds this generation closed: the round's request turn index less the
 generation's first one, plus one. A run continued by a linked retry
-generation counts from the retry, as Pi's ``startRun`` does.
+generation counts from the retry, as Pi's ``startRun`` does; an ``onYield``
+continuation starts the count over at its first request (DE25c2).
 """
 
 from __future__ import annotations
@@ -72,10 +73,15 @@ async def round_agent(source: AgentSource | None, runtime: TaskRuntime) -> Round
 
 
 def run_turns(
-    snapshot: AgentProviderRequestSnapshot, initial: AgentProviderRequestSnapshot
+    snapshot: AgentProviderRequestSnapshot,
+    initial: AgentProviderRequestSnapshot,
+    base: int | None = None,
 ) -> int:
-    """The run's tool rounds, this one included (Pi ``LiveRun.turns``)."""
-    turns = snapshot.request.provider_turn_index - initial.request.provider_turn_index
+    """The run's tool rounds, this one included (Pi ``LiveRun.turns``);
+    after an ``onYield`` continuation they count from its first request
+    (``base``, DE25c2)."""
+    start = initial.request.provider_turn_index if base is None else base
+    turns = snapshot.request.provider_turn_index - start
     if turns < 0:
         raise ValueError("A round precedes its generation's first request")
     return turns + 1
@@ -116,13 +122,24 @@ async def prepare_settlement(
     results: tuple[tuple[int, AgentToolResultMessage], ...],
 ) -> Settlement | None:
     """The round's ending, or ``None`` when the run goes on (reads only)."""
+    from .generation_yield import turn_base
+    from .tool_history import PREPARE_DOC
+
     assistant = round_value["assistant"]
     last = max([assistant, *(id for id, _ in results)])
-    turns = run_turns(snapshot, initial)
+    following = (await tx.doc(PREPARE_DOC)).snapshot().thaw()
+    turns = run_turns(snapshot, initial, turn_base(following))
     if terminates(results):
         settlement = Settlement("terminate", assistant, last, turns)
         settlement.held = await hold_run(tx, current, driver, agent.after_run)
         if settlement.held is not None:
+            if driver.catalog is not None:
+                from .submissions import prepare_attempt
+
+                # A retry holding its handed-over run records its attempt.
+                settlement.retried = await prepare_attempt(
+                    tx._tx, current["conversationId"], current["id"]
+                )
             return settlement
         if await driver._run_of(tx, current):
             from .inbox import prepare_boundary, queue_modes
@@ -170,6 +187,16 @@ async def settle_round(
         # handoff's reset).
         first = settlement.held.first
         settlement.held.apply(tx, settlement.assistant, settlement.last)
+        if settlement.retried is not None:
+            from .submissions import record_attempt
+
+            await record_attempt(
+                tx._tx,
+                current["conversationId"],
+                settlement.retried,
+                answer=settlement.assistant,
+                end=False,
+            )
         checkpoint = finish_checkpoint(
             "terminate",
             settlement.assistant if first is None else first,

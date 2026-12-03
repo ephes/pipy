@@ -44,7 +44,7 @@ or skipped silently, in a fresh run or in recovery.
 
 | Task | Adapted | Refused (not adapted yet) |
 | --- | --- | --- |
-| `pi.generation` | `beforeProviderRequest`, `afterRun` | `beforeRequest`, `afterResponse`, `onYield`, `afterTools` |
+| `pi.generation` | `beforeProviderRequest`, `onYield`, `afterRun` | `beforeRequest`, `afterResponse`, `afterTools` |
 | `pi.tool` | `beforeTool`, `afterTool` | none |
 | `pi.compaction` | none | `beforeCompact` |
 
@@ -206,14 +206,41 @@ generation waiting.
 
 `first` is the newest user message before the generation's first own entry
 (the answer when there is none, as Pi does for a run without a recorded
-first entry). Open, compared with Pi: product sessions pass no agent source,
-so a product run never holds (Pi settles the run's inputs `done` at the
-answer and places queued items after the tasks); a product generation that
-would hold faults instead of ending its run early. A run that a round
+first entry). A product run holds the same way (DE25c1, also a retry the
+run was handed to, DE25c2; see [Product sessions](durable-product-session.md#agent-source-de25c1)). A run that a round
 of terminate results ends holds the same way, with `reason`
 `"terminate"`, the round's tool-calling answer as `answer` and its newest
 result as `last` (DE25b1, [round settlement](durable-tools.md#round-settlement-de25b1));
 a run the turn limit ends does not run `afterRun`. [Comparison](specs/2026-12-02-durable-de22-slices.md#de22d2-acceptance-and-pi-comparison)
+
+## Continuations (`onYield`, DE25c2)
+
+`onYield(answer, api, context)` runs for a successful final answer (no tool
+calls) of a generation whose agent selects it, before the answer's commit
+and off the Session line. `answer` is the stored `AgentAssistantMessage`.
+A handler returns `None` or `{"continue": text}`; the first `continue` in
+extension order wins and later handlers are not asked. Anything else (a
+non-text continuation, other keys, text beyond the user message bound) is
+reported with the hook's extension and the next handler runs.
+
+The answer's commit takes the continuation only when the conversation's
+inbox holds no steer or follow-up and no queued reset (Pi
+`takesContinuation`); otherwise the answer ends the run as without a
+continue and `afterRun` applies. A taken continuation stores the answer,
+places what the final boundary selects (only writes then), appends the text
+as a `pi.user` entry and sends the next request; the run keeps its inputs,
+no `afterRun` hook is asked for that answer, and the run's turn count
+(`maxTurns`) starts over. Pi hands the run to a new generation; native
+continues it in the same generation, as at a round end, and stores where
+the count starts over (`turnBase`) in the generation's `pi.generation.next`
+document. A retry generation leaves the inbox to a later boundary, as when
+it ends (DE19c). Generations without a product store have no inbox, so a
+continue is always taken.
+
+Replay: a crash before the answer's commit asks the hooks again; once the
+continuation is committed they are not asked again for that answer.
+Bounding continuation loops is the extension's job, as in Pi.
+[Work order](specs/2026-12-02-durable-de25-slices.md#de25c2-acceptance)
 
 ## Trust
 

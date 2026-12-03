@@ -28,8 +28,6 @@ from .records import safe_integer
 from .tasks import Task, define_task
 
 if TYPE_CHECKING:
-    from pipy_harness.native.agent.provider_turn import ProviderTurnOutcome
-
     from .generation import _Generation
     from .hooks import HookRunner
     from .scheduler import TaskContext, TaskRuntime, TaskTx
@@ -112,28 +110,6 @@ def read_run_end(checkpoint: object, version: object = GENERATION_VERSION) -> No
 def finish_checkpoint(reason: str, first: int, answer: int, last: int) -> Tree:
     run = {"reason": reason, "first": first, "answer": answer, "last": last}
     return {"phase": FINISH, "run": _summary(run)}
-
-
-async def asks_after_run(
-    driver: _Generation, runtime: TaskRuntime, outcome: ProviderTurnOutcome
-) -> bool:
-    """Pi ``asksAfterRun`` for a succeeded response: whether the phase's
-    agent selects ``afterRun``, so the answer waits for its tasks."""
-    from pipy_harness.status import HarnessStatus
-
-    from .generation_tasks import GENERATION_NAME
-    from .hooks import selects_hook
-
-    result = outcome.result
-    # Only a final answer ends the run; a tool-calling one continues it.
-    if (
-        result is None
-        or result.status is not HarnessStatus.SUCCEEDED
-        or result.tool_calls
-    ):
-        return False
-    source = driver._source(runtime)
-    return await selects_hook(source, runtime, GENERATION_NAME, "afterRun")
 
 
 @dataclass(frozen=True, slots=True)

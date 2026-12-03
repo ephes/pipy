@@ -21,6 +21,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (a product resume called such a run held), and a held caller owning ended
   nested calls can be adjudicated or retried.
 
+- Durable `onYield` hooks run (DE25c2): the first `{"continue": text}` of
+  a final answer's hooks appends the text as a user message and the run
+  goes on with the next request, unless a steer, follow-up or reset is
+  queued; no `afterRun` is asked for that answer and `maxTurns` counts
+  again from the continuation. A durable product run held for its
+  `afterRun` tasks now also holds when an operator retry was handed the
+  run, ends without a run failure when its generation faults, and stays
+  busy for admission. `resume()` no longer reports `held` for a task whose
+  abort is under way.
+
 - Durable product sessions take an agent source (DE25c1):
   `create_durable_product_session`, `open_durable_product_session` and the
   sync variants accept `agent=AgentSource(...)`, which is never stored. The

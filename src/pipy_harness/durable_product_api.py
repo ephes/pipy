@@ -1391,7 +1391,7 @@ class DurableProductSession:
         )
         if metadata is None:
             raise DurableProductError("incompatible")
-        held = metadata.reason is not None and metadata.status != "terminal"
+        held = _holds(metadata.reason) and metadata.status != "terminal"
         if not held and metadata.status != "terminal":
             cursor = None
             while True:
@@ -1402,7 +1402,7 @@ class DurableProductSession:
                     support=self._support(),
                     restart_limit=self._restart_policy,
                 )
-                held = any(row.reason is not None for row in page.tasks)
+                held = any(_holds(row.reason) for row in page.tasks)
                 if held or page.next is None:
                     break
                 cursor = page.next
@@ -1718,6 +1718,13 @@ class DurableProductSession:
 def _options(unsupported: dict[str, object]) -> None:
     if unsupported:
         raise UnsupportedDurableCapability
+
+
+def _holds(reason: str | None) -> bool:
+    """Whether an inspection reason holds the run. A task marked for abort
+    is settling: its abort is under way (coordinator decision 2026-12-03),
+    so a resume that checks between the mark and the abort keeps waiting."""
+    return reason is not None and reason != "abort_requested"
 
 
 def _agent_option(agent: object) -> None:

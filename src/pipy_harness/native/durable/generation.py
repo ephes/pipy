@@ -115,7 +115,7 @@ from .generation_backoff import (
     classify_attempt,
 )
 from .generation_hooks import before_provider_request
-from .generation_run_end import RUN_END_PHASES, asks_after_run, hold_run
+from .generation_run_end import RUN_END_PHASES, hold_run
 from .generation_tasks import (
     GENERATION_NAME,
     GENERATION_VERSION,
@@ -128,6 +128,7 @@ from .generation_transport import (
     execute_provider,
     owned_call,
 )
+from .generation_yield import answer_hooks, continue_run, take_continuation
 from .hooks import HookRunner, UnadaptedHook, phase_hooks
 from .legacy_import import legacy_summary
 from .provider_checkpoint import (
@@ -1672,32 +1673,16 @@ class _Generation:
     ) -> None:
         frame = _read(record, "settle", "provider_outcome")
         outcome = cast(ProviderTurnOutcome, frame.payload)
-        # DE22d2: an answer whose agent selects afterRun moves to finish.
-        after_run = await asks_after_run(self, runtime, outcome)
+        # DE25c2: the first onYield continue, asked before the commit; and
+        # (DE22d2) whether an answer's agent selects afterRun (to finish).
+        continuation, after_run = await answer_hooks(self, runtime, context, outcome)
+        if context.signal.cancelled:
+            return
         mode = await _round_mode(self, runtime, outcome)
 
         async def settlement(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
-            receipt = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
-            if type(receipt) is not dict or set(receipt) != {
-                "identity",
-                "request",
-                "assistant",
-            }:
-                _fail()
-            if OwnedJson(receipt["identity"]) != OwnedJson(frame.identity):
-                _fail()
-            snapshot = _seed(receipt["request"])
-            assistant = decode_canonical(receipt["assistant"])
-            if type(assistant) is not AgentAssistantMessage:
-                _fail()
-            assert isinstance(assistant, AgentAssistantMessage)
-            if (assistant.provider, assistant.model) != (
-                snapshot.request.provider_name,
-                snapshot.request.model_id,
-            ):
-                _fail()
-            _validate_receipt(frame, outcome, snapshot, assistant)
+            receipt, snapshot, assistant = await _settled_receipt(tx, frame, outcome)
             ledger = await tx.doc(USAGE_DOC)
             draft = message_entry(assistant)
             draft["data"] = {"receipt": frame.to_tree(), "request": receipt["request"]}
@@ -1706,6 +1691,14 @@ class _Generation:
                 and outcome.result.status is HarnessStatus.SUCCEEDED
             )
             ordinary_answer = succeeded and not assistant.tool_calls
+            # Pi takesContinuation, decided from the inbox before any write.
+            yielded = await take_continuation(
+                self, tx, current, continuation if ordinary_answer else None
+            )
+            if yielded is not None:
+                entry = await tx.append_entry(draft)
+                _record_usage(ledger, frame.identity["request"], entry.id, assistant)
+                return await continue_run(self, tx, current, yielded, snapshot)
             identified = ordinary_answer and await self._run_of(tx, current)
             # A linked retry's run, read before the first table write (DE19c).
             retried = (
@@ -1726,8 +1719,13 @@ class _Generation:
             if retried is not None:
                 from .submissions import record_attempt
 
+                # A held run stays active for its run-end tasks (DE25c2).
                 await record_attempt(
-                    tx._tx, current["conversationId"], retried, answer=entry.id
+                    tx._tx,
+                    current["conversationId"],
+                    retried,
+                    answer=entry.id,
+                    end=held is None,
                 )
             _record_usage(ledger, frame.identity["request"], entry.id, assistant)
             if held is not None:
@@ -1860,6 +1858,34 @@ async def _round_mode(
     if not result.tool_calls:
         return RoundMode()
     return await round_mode(driver._source(runtime), runtime)
+
+
+async def _settled_receipt(
+    tx: TaskTx, frame: CanonicalCheckpoint, outcome: ProviderTurnOutcome
+) -> tuple[Tree, AgentProviderRequestSnapshot, AgentAssistantMessage]:
+    """The settle phase's stored receipt, its request and its answer, checked
+    against the frame and the outcome."""
+    receipt = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
+    if type(receipt) is not dict or set(receipt) != {
+        "identity",
+        "request",
+        "assistant",
+    }:
+        _fail()
+    if OwnedJson(receipt["identity"]) != OwnedJson(frame.identity):
+        _fail()
+    snapshot = _seed(receipt["request"])
+    assistant = decode_canonical(receipt["assistant"])
+    if type(assistant) is not AgentAssistantMessage:
+        _fail()
+    assert isinstance(assistant, AgentAssistantMessage)
+    if (assistant.provider, assistant.model) != (
+        snapshot.request.provider_name,
+        snapshot.request.model_id,
+    ):
+        _fail()
+    _validate_receipt(frame, outcome, snapshot, assistant)
+    return receipt, snapshot, assistant
 
 
 async def _retry_attempt(tx: TaskTx, current: Tree) -> Any:

@@ -467,16 +467,11 @@ def test_generation_abort_ends_the_run_and_leaves_the_inbox(tmp_path, stores):  
             finally:
                 wire.gate.set()
             assert await aborting in ("marked", "terminal")
-            # The resume that was running reports the abort mark as held and
-            # pauses; dispatch runs the abort handler (the product has no
-            # public abort yet).
-            assert (await running).status == "held"
-            p._scheduler.resume()
-            deadline = time.monotonic() + 5
-            while (await state(p))["tasks"][gen] != "terminal":
-                assert time.monotonic() < deadline
-                await asyncio.sleep(0.01)
-            await p._scheduler.apause()
+            # The resume that was running treats the marked generation as
+            # settling (coordinator decision 2026-12-03, DE25c2): it waits
+            # for the abort handler and reports the run's outcome.
+            ended = await running
+            assert (ended.status, ended.inspection.outcome) == ("terminal", "aborted")
             # The next resume keeps the queue: an abort is no afterFailedRun ending.
             result = await p.resume()
             seen = await state(p)
@@ -619,12 +614,10 @@ def test_faulted_abort_handler_ends_the_run(tmp_path, monkeypatch):
             finally:
                 wire.gate.set()
             await aborting
-            assert (await running).status == "held"
-            p._scheduler.resume()
-            while (await state(p))["tasks"][gen] != "terminal":
-                assert time.monotonic() < deadline + 5
-                await asyncio.sleep(0.01)
-            await p._scheduler.apause()
+            # A marked generation is settling (DE25c2): the resume waits for
+            # its abort, which faults here.
+            ended = await running
+            assert (ended.status, ended.inspection.outcome) == ("terminal", "faulted")
             seen = await state(p)
             (row,) = await p._read(lambda: tasks(p._session._owner.storage))
         assert row["state"]["outcome"]["status"] == "faulted"

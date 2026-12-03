@@ -17,7 +17,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE25a | `tool_rounds.py`: every call of a round gets a `pi.tool` task in call order; unoffered calls are flagged and settle `tool_unavailable` in their own task through `afterTool` (U46); sequential rounds (host `tool_execution`, or an offered call whose agent tool declares `execution_mode="sequential"`) start one call at a time; an abort writes results for calls never started. `pi.tool` version 3, migrating stored version 2 records; sequential tools no longer held. | Implemented |
 | DE25b1 | `round_settlement.py`: round settlement in call order (`finishToolRound`) without new tool controls: only an all-terminate round ends the run (product run `done` at the round's answer and its final boundary; `afterRun` held with reason `terminate`); the retained-terminate hold is gone (later and unoffered calls run, no `blocked` generation phase); `maxTurns`/`turn_limit` under `afterFailedRun` (U44). | Implemented |
 | DE25b2 | Native tool control surface (`add_tools`, `handoff` on a tool result, stored on the result entry), `addTools` applied in call order, the last handoff's `pi.reset` continuing the run (U42). | Implemented |
-| DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). Design below. | DE25c1 implemented; DE25c2 open |
+| DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). Design below. | Implemented (DE25c1, DE25c2) |
 | DE25d | Nested abandonment left by DE24: the `abandonOnRestart` flag on nested tasks, nested results of ended calls into the caller document, a caller aborted during a nested call, the per-call signal, read-only recovery and adjudication of a caller owning ended nested calls. | Implemented |
 | DE25e | Concurrent execution of a parallel round's tasks (out-of-order completions). | Deferred: option A, revisit after DE26 |
 
@@ -146,8 +146,7 @@ as in Pi. The stranded-run repair never sees a held run: its generation
 is not terminal. The product preflight admits the `drain` generation's
 run-end children (owned, listed in its checkpoint) as live tasks of the
 run. A linked retry generation that was handed an active run
-(Pi `handOver`) would hold in Pi; native keeps refusing that hold
-(fault, as before DE25c) until DE25c2.
+(Pi `handOver`) holds it (DE25c2).
 
 **Slices.** DE25c1: the agent parameter, the catalog-narrowed authority,
 the product hold for answers and terminate rounds, its ending, cut-off
@@ -200,14 +199,85 @@ refused the run-end children as foreign live tasks; and a fault ending of
 a held run must end it without a run failure (Pi `endRun` with
 `afterRun`).
 
-Not covered by a case: the narrowed-catalog authority (a fresh run
-under a changed catalog is refused, so only the subprocess recovery
+Not covered by a case in DE25c1: the narrowed-catalog authority (a fresh
+run under a changed catalog is refused, so only the subprocess recovery
 harness reaches it); the abort ending of a held run (native has no abort
 of a generation waiting in `drain`, public or internal, as in DE22d2);
 and the fault ending (`prepare_failure` on a held run), which no fixture
-can provoke once the hold works. Open for DE25c2:
-a linked retry handed an active run holds it (Pi `handOver`), `onYield`
-continuations on product runs, and busy product admission during a hold.
+can provoke once the hold works. DE25c2 covers the first and the last
+(below); the abort ending stays without a case.
+
+## DE25c2 acceptance
+
+`tests/durable/test_product_hold_cases.py`,
+`tests/durable/test_yield_continuation.py` and
+`tests/durable/test_product_agent_recovery.py` (Pi 1.5.0 `generation.ts`
+`answer`, `takesContinuation`, `holdRun`, `handOver`, `finishToolRound`;
+`live.ts` `endRun`; `types.ts` on busy input during `afterRun`):
+
+- **Handed-over retry holds** (product, SQLite). A pre-DE18b store whose
+  failed initial generation was retried; opening links the retry and hands
+  it the active run. With an `afterRun` agent the retry's answer settles
+  the input `done`, records its attempt, keeps the run active with
+  `afterRun` and `end`; the run ends after the task, without
+  `runFailure`. Also for an all-terminate round (reason `terminate`,
+  `end` = newest result), and closed during the task and reopened: the
+  task runs again, the hooks are not asked again, the run ends.
+- **Fault ending.** The held run's ending commit raises once (injected):
+  the generation faults; the run ends without `runFailure`, the input stays
+  `done`, a queued follow-up stays queued. For the owner's run and for a
+  retry's (whose attempt stays `done`).
+- **Busy admission during a hold** (steer and follow-up): queued during
+  the task, placed by the final boundary after the task's entry (with a
+  queued write before it), starting the next run; a display-only write
+  lands at once; `submit` refuses `already_admitted` (also with
+  `when_idle="reject"`), `submit_continue` refuses `busy`.
+- **Marked task** (coordinator decision 2026-12-03): a run-end task marked
+  for abort whose abort handler waits; `resume()` sees it
+  `abort_requested` and keeps waiting, then reports the run `terminal`.
+- **onYield** (Memory and SQLite generations with an agent source): a
+  continue appends the user message after the answer and the next request
+  ends with it; `None` ends the run; a broken return is reported with its
+  extension and the next hook's continue is taken; `maxTurns` 2 counts
+  from the continuation (three requests, two without the reset); a taken
+  continuation asks `afterRun` only for the last answer, with `first` the
+  input. SIGKILL (SQLite, child process) inside the hook or right after
+  the continuation's commit: one continuation entry, the hook asked again
+  only after the first cut.
+- **onYield in product runs**: the run continues in its generation, holds
+  once at the last answer (`first` = input, `answer` = `last` = the last
+  answer), the input settles `done` with the last answer, and
+  `completed()` shows the continuation. A follow-up queued by the hook
+  declines the continuation: the answer ends the run and the follow-up
+  starts the next run, which continues once.
+- **Catalog-narrowed agent offer** (subprocess recovery harness): started
+  with an agent offering `unused, keyed, later` and killed in `keyed`'s
+  effect, resumed cold under a catalog without `keyed`: the recovered
+  request offers `unused, later` in the agent's order.
+
+Without the change 19 of the 22 product and `onYield` cases fail (the
+retry's hold faulted; the marked task returned `held`; `onYield` was
+refused as unadapted). The owner's fault ending and the two busy-admission
+cases pass on the old code: they pin DE25c1 and DE19 behaviour. The
+catalog case passes on the DE25c1 code and fails with the narrowing
+removed (the withdrawn `keyed` is offered); the turn reset fails with
+`turnBase` ignored.
+
+Updated: `test_durable_hooks` (the unadapted-hook cases use `afterTools`
+and `afterResponse` now that `onYield` is adapted) and
+`test_submission_settlement` (a resume running while a generation is
+marked for abort now waits for the abort and reports `terminal` with
+`aborted` or `faulted`, instead of `held`). The settle phase of a final
+answer resolves the agent once for both `onYield` and `afterRun`, so the
+per-phase settings read count is unchanged.
+
+Native differences: Pi hands a continued run to a new generation
+(`handOver`); native continues it in the same generation, as at a round
+end, and records the turn base in `pi.generation.next`. A retry's hold
+ends without applying the final boundary, as every retry ending (DE19c).
+Continuations are text. Found while testing (pre-existing, not changed):
+a legacy retry whose agent does not offer the tool the model calls stays
+`held` in its `tools` phase after the unoffered result.
 
 ## Coordinator decisions (2026-12-02)
 
@@ -372,4 +442,6 @@ order.
 Coordinator decision (2026-12-03, owner question from DE25d): a marked task
 reports `abort_requested` at inspection, so a product resume that checks
 between the mark and the abort can briefly report `held`. This is settled
-in the product API with DE25c, not in DE25d.
+in the product API with DE25c, not in DE25d. Implemented in DE25c2:
+`resume()` treats `abort_requested` as settling (inspection still reports
+it).

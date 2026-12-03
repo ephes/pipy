@@ -484,9 +484,26 @@ it selects; `resume()` follows it as usual. A held run ended by the restart
 limit, an abort or a fault ends without the boundary and without
 `runFailure`; its inputs stay `done`. A reopened product resumes a held run
 from its stored phase and never asks the hooks again once their tasks
-exist; `inspect()` knows the registry's task kinds. Busy admission is still
-refused while the run is held. A linked retry generation that was handed an
-active run does not hold it yet (it faults, DE25c2). See the
+exist; `inspect()` knows the registry's task kinds.
+
+A held run is busy (DE25c2, Pi): `submit()` refuses `already_admitted`
+(also with `when_idle="reject"`, which never reports `idle` then) and
+`submit_continue()` refuses `busy`; items queued on the inbox meanwhile
+(steers and follow-ups alike) wait for the final boundary and start the
+next run, a queued write is placed by that boundary, and a display-only
+write lands at once. A linked retry generation that a run was handed to
+(DE19c, Pi `handOver`) holds that run like its own generation: the inputs
+settle `done`, the answer is recorded as the retry's attempt, and the run
+ends after the tasks, also after a reopen, without a boundary (a retry's
+ending leaves the inbox, DE19c). A fault ending of a held run, the owner's
+or a retry's, ends it without `runFailure`; the inputs stay `done` and the
+queue stays. An `onYield` continuation (see [Hooks](durable-hooks.md#continuations-onyield-de25c2))
+continues a product run in the same generation and run; its user message
+is part of the run's `completed()` messages.
+
+`resume()` treats a task marked for abort (`abort_requested`) as settling,
+not held: a resume that checks between the mark and the abort keeps waiting
+for the run's outcome (coordinator decision 2026-12-03). See the
 [DE25c design](specs/2026-12-02-durable-de25-slices.md#de25c-design-agent-tools-and-the-recovery-catalog-in-product-runs).
 
 ## Evidence and deferred ownership

@@ -69,7 +69,7 @@ PI_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
 # A name joins this table in the slice that wires it into its task.
 ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
-        "pi.generation": frozenset({"beforeProviderRequest", "afterRun"}),
+        "pi.generation": frozenset({"beforeProviderRequest", "onYield", "afterRun"}),
         "pi.tool": frozenset({"beforeTool", "afterTool"}),
     }
 )

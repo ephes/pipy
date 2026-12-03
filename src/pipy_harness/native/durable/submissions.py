@@ -401,6 +401,9 @@ async def prepare_failure(
         attempt = await prepare_attempt(tx, cid, task_id)
         if attempt is None:
             return None
+        if attempt.controls and "afterRun" in attempt.run:
+            # DE25c2: a retry holding the run it was handed answered already.
+            return Failure(cid, attempt.run, None, held=True)
         return Failure(cid, attempt.run, None, attempt=attempt)
     found = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
     if found["active"] is not True:
@@ -512,7 +515,8 @@ async def prepare_attempt(tx: AsyncTx, cid: int, task_id: int) -> Attempt | None
     if run["runId"] != link["runId"]:
         raise ValueError("Incompatible retry run")
     controls = run["active"] is True and run["taskId"] == task_id
-    if controls:
+    # A run the retry holds for its afterRun tasks (DE25c2) has done inputs.
+    if controls and "afterRun" not in run:
         for sid in list(run["inputs"]):
             record = await tx.submission(sid)
             fields = {} if record is None else record.to_tree()
@@ -534,13 +538,16 @@ async def record_attempt(
     reason: str | None = None,
     detail: str | None = None,
     settlement: Tree | None = None,
+    end: bool = True,
 ) -> None:
     """Record a retry generation's outcome as an attempt on its run (DE19c).
 
     A run that already ended keeps its inputs' receipts: Pi settles each
     input once. A run the retry controls (Pi ``handOver`` moved ``taskId``
     to it while the run was active) ends here, as its own generation would
-    have ended it; the inbox is left for a later boundary.
+    have ended it; the inbox is left for a later boundary. Without ``end``
+    the run stays active: the retry holds it for its afterRun tasks
+    (DE25c2), which settled its inputs.
     """
     run = attempt.run
     value: Tree = {"taskId": attempt.task_id}
@@ -557,7 +564,7 @@ async def record_attempt(
         run["attempts"].append(value)
     else:
         run["attempts"] = [value]
-    if attempt.controls:
+    if attempt.controls and end:
         await end_run(
             tx,
             cid,
