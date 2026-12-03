@@ -17,7 +17,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE25a | `tool_rounds.py`: every call of a round gets a `pi.tool` task in call order; unoffered calls are flagged and settle `tool_unavailable` in their own task through `afterTool` (U46); sequential rounds (host `tool_execution`, or an offered call whose agent tool declares `execution_mode="sequential"`) start one call at a time; an abort writes results for calls never started. `pi.tool` version 3, migrating stored version 2 records; sequential tools no longer held. | Implemented |
 | DE25b1 | `round_settlement.py`: round settlement in call order (`finishToolRound`) without new tool controls: only an all-terminate round ends the run (product run `done` at the round's answer and its final boundary; `afterRun` held with reason `terminate`); the retained-terminate hold is gone (later and unoffered calls run, no `blocked` generation phase); `maxTurns`/`turn_limit` under `afterFailedRun` (U44). | Implemented |
 | DE25b2 | Native tool control surface (`add_tools`, `handoff` on a tool result, stored on the result entry), `addTools` applied in call order, the last handoff's `pi.reset` continuing the run (U42). | Implemented |
-| DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). Design below. | DE25c1 in progress; DE25c2 open |
+| DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). Design below. | DE25c1 implemented; DE25c2 open |
 | DE25d | Nested abandonment left by DE24: the `abandonOnRestart` flag on nested tasks, nested results of ended calls into the caller document, a caller aborted during a nested call, the per-call signal, read-only recovery and adjudication of a caller owning ended nested calls. | Implemented |
 | DE25e | Concurrent execution of a parallel round's tasks (out-of-order completions). | Deferred: option A, revisit after DE26 |
 
@@ -155,6 +155,51 @@ and abort, and the preflight; product stores are SQLite only, so the
 cases run on SQLite with reopen and one SIGKILL cut in `drain`. DE25c2:
 a handed-over retry's hold, `onYield` continuations on product runs, and
 public inspection support for run-end task kinds.
+
+## DE25c1 acceptance
+
+`tests/durable/test_product_after_run.py`, real product sessions over
+their SQLite store (product stores have no Memory backend), with an agent
+source:
+
+- **Agent option.** Anything other than an `AgentSource` refuses before a
+  store exists.
+- **Offer.** The request offers the agent's tools in the agent's order;
+  a registry tool outside the saved catalog is not offered.
+- **Answer holds.** While the run-end task runs, the input is `done` with
+  the answer, `pipy.run` is active with `afterRun: {tasks}` and `end`, the
+  generation waits; a follow-up queued then stays queued until the task
+  ends, is placed by the final boundary after the task's entry and starts
+  the next run, which `resume()` follows (that run holds and ends too).
+  The hook sees `{reason: "answer", first, answer, last}`.
+- **Terminate holds.** An all-terminate round: one request, input `done`
+  with the tool-calling answer, `{reason: "terminate", ..., last: newest
+  result}`, the run ends after the task.
+- **maxTurns** 1 and 2: the run ends `turn_limit` (`"1 turn"`, `"2
+  turns"`) after that many requests.
+- **Reopen.** Closed while the run-end task runs, with a follow-up queued:
+  the reopened product (same agent) runs the task again, never asks the
+  first run's hooks again, then places the follow-up.
+
+Without the change six of the seven cases fail (the agent option is
+refused); the refusal case passes on the old code. With only the option
+wired, the hold cases faulted (`hold_run` refused product runs, then a
+fault ending read the settled inputs as invalid placed inputs).
+
+Found while wiring: the completed projection refused the agent's
+`pi.system` entries (now skipped like the DE41 seed); product inspection
+reported the run-end task `unsupported`, so `resume()` returned `held`
+(the registry's task kinds now join the support set); the product preflight
+refused the run-end children as foreign live tasks; and a fault ending of
+a held run must end it without a run failure (Pi `endRun` with
+`afterRun`).
+
+Not covered by a case yet: the narrowed-catalog authority (a fresh run
+under a changed catalog is refused, so only the subprocess recovery
+harness reaches it), the cut-off and abort endings of a held run, and a
+SIGKILL cut in `drain` (the reopen case closes instead). Open for DE25c2:
+a linked retry handed an active run holds it (Pi `handOver`), `onYield`
+continuations on product runs, and busy product admission during a hold.
 
 ## Coordinator decisions (2026-12-02)
 

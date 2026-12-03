@@ -21,6 +21,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (a product resume called such a run held), and a held caller owning ended
   nested calls can be adjudicated or retried.
 
+- Durable product sessions take an agent source (DE25c1):
+  `create_durable_product_session`, `open_durable_product_session` and the
+  sync variants accept `agent=AgentSource(...)`, which is never stored. The
+  conversation's agent then shapes the prompt and offers its tools, limited
+  to the tools the store's catalog saved (a registry tool outside the
+  catalog is not offered; after a narrowed recovery only what the current
+  catalog still supports). `maxTurns` ends a product run `turn_limit`. An
+  answer, or a round whose every result terminates, whose agent selects
+  `afterRun` settles the run's inputs `done` at once and keeps the run
+  active until the hooks' tasks end; queued items are placed only then,
+  also after a reopen. The agent's `pi.system` entries project no message
+  in `completed()`.
+
 - Durable tool rounds (DE25a): every call of a model's tool round gets a
   `pi.tool` task in call order. A call to a tool the request did not offer
   settles `Tool <name> is not available` in its own task, through

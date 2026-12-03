@@ -248,6 +248,8 @@ class DurableProviderProfile:
         catalog: RecoveryCatalog,
         queue_modes: tuple[str, str] = ("one-at-a-time", "one-at-a-time"),
         after_failed_run: str = "keep",
+        *,
+        agent: bool = False,
     ) -> Task[Any, Any, Any]:
         return _generation_definition(
             replace(
@@ -255,5 +257,13 @@ class DurableProviderProfile:
                 catalog=catalog,
                 queue_modes=queue_modes,
                 after_failed_run=after_failed_run,
+                agent=agent,
             )
         )
+
+    def _agent_definition(self, agent: bool) -> Task[Any, Any, Any]:
+        """The unbound definition inspection compares, reading an agent
+        when the product has an agent source (DE25c)."""
+        if not agent:
+            return self._definition
+        return _generation_definition(replace(self._driver, agent=True))

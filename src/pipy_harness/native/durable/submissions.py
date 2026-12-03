@@ -376,6 +376,9 @@ class Failure:
     attempt: Attempt | None = None
     # The newest committed entry when the failure commit started (DE19c).
     tail: int | None = None
+    # A run held for its afterRun tasks (DE25c): it answered, so it ends
+    # without a run failure, its inputs stay done and the queue stays.
+    held: bool = False
 
 
 async def prepare_failure(
@@ -402,6 +405,11 @@ async def prepare_failure(
     found = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
     if found["active"] is not True:
         return None
+    if "afterRun" in found:
+        # Pi endRun: a run in afterRun ends without runFailure.
+        if found["taskId"] != task_id or found["runId"] != task_id:
+            raise ValueError("Incompatible held run")
+        return Failure(cid, found, None, held=True)
     run = await active_run(tx, cid, task_id)
     boundary = None
     if policy == "continue" and modes is not None:
@@ -430,6 +438,9 @@ async def end_failed_run(
     from .inbox import apply_boundary, withdraw_queued_inputs
 
     cid = failure.conversation_id
+    if failure.held:
+        failure.run["active"] = False
+        return
     if failure.attempt is not None:
         await record_attempt(
             tx,

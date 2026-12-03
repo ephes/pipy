@@ -169,6 +169,7 @@ async def settle_round(
         # tool-calling answer and the last entry its newest result (or its
         # handoff's reset).
         first = settlement.held.first
+        settlement.held.apply(tx, settlement.assistant, settlement.last)
         checkpoint = finish_checkpoint(
             "terminate",
             settlement.assistant if first is None else first,

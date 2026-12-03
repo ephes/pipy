@@ -1083,20 +1083,23 @@ class _Generation:
                 return await self._nothing_to_answer(tx, current)
             session_id = await _provider_session(tx, seed)
             state = await agent_state(tx, source)
-            chosen.extend((seed, history, anchors, cutoff, session_id, view, state))
+            authority = await self._authority(tx, current, initial_seed, source)
+            chosen.extend(
+                (seed, history, anchors, cutoff, session_id, view, state, authority)
+            )
             return None
 
         await runtime.commit(capture)
         if not chosen:
             return
-        seed, history, anchors, cutoff, session_id, view, state = chosen
+        seed, history, anchors, cutoff, session_id, view, state, authority = chosen
         request, fallback = seed.request, initial_seed.request
         if registry is not None:
             assert source is not None
             agent_context = await self._agent_context(
                 runtime,
                 frame,
-                initial_seed,
+                authority,
                 seed,
                 view,
                 state,
@@ -1153,6 +1156,21 @@ class _Generation:
             return {"status": "running", "checkpoint": checkpoint}
 
         await runtime.commit(prepared)
+
+    async def _authority(
+        self,
+        tx: TaskTx,
+        current: Tree,
+        seed: AgentProviderRequestSnapshot,
+        source: AgentSource | None,
+    ) -> AgentProviderRequestSnapshot:
+        """What the agent may offer: the seed's tools, which on a product run
+        the current recovery catalog narrows (DE25c), so an agent never
+        offers a tool the current catalog withdrew."""
+        if source is None or self.catalog is None:
+            return seed
+        header = (await tx.doc(HEADER)).snapshot().thaw()
+        return self.catalog.next_snapshot(header, current["conversationId"], seed)
 
     async def _agent_context(
         self,
@@ -1632,6 +1650,11 @@ class _Generation:
                 if phase in RUN_END_PHASES
                 else await self._failure(tx, current, policy=False)
             )
+            if phase in RUN_END_PHASES:
+                # DE25c: a held product run ends; its inputs stay done.
+                from .product_hold import end_held
+
+                await end_held(self, tx, current, boundary=False)
             if frame is not None:
                 await _convert_partial(tx, frame)
             if phase in ("tools", "blocked"):
@@ -1697,7 +1720,7 @@ class _Generation:
                 await tx._append_run_answer(
                     draft, self.queue_modes, boundary=self._consumes_inbox()
                 )
-                if identified
+                if identified and held is None
                 else await tx.append_entry(draft)
             )
             if retried is not None:
@@ -1708,6 +1731,7 @@ class _Generation:
                 )
             _record_usage(ledger, frame.identity["request"], entry.id, assistant)
             if held is not None:
+                held.apply(tx, entry.id, entry.id)
                 return held.finish(entry.id)
             if succeeded and assistant.tool_calls:
                 sequential = mode.sequential_round(assistant, snapshot)

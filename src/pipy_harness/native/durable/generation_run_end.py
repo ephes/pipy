@@ -38,7 +38,7 @@ Tree = dict[str, Any]
 FINISH = "finish"
 DRAIN = "drain"
 RUN_END_PHASES = frozenset({FINISH, DRAIN})
-# Pi ``RunSummary.reason``; native rounds do not terminate yet (DE25).
+# Pi ``RunSummary.reason``.
 REASONS = frozenset({"answer", "terminate"})
 
 
@@ -141,6 +141,15 @@ class Held:
     """An answer that holds its run for the run-end tasks (Pi ``holdRun``)."""
 
     first: int | None
+    # A product run's ``pipy.run`` document (DE25c), else ``None``.
+    run: Any = None
+
+    def apply(self, tx: TaskTx, answer: int, last: int) -> None:
+        """Settle a product run's inputs ``done`` and mark it held."""
+        if self.run is not None:
+            from .product_hold import hold
+
+            hold(tx, self.run, answer, last)
 
     def finish(self, answer: int) -> Tree:
         first = answer if self.first is None else self.first
@@ -155,9 +164,11 @@ async def hold_run(
     if not held:
         return None
     if driver.catalog is not None:
-        # Product sessions pass no agent source (DE21c boundary), so a
-        # product run never holds; refuse rather than end it early.
-        raise _invalid("A product run cannot hold for afterRun tasks")
+        # DE25c: a product generation holds only the run it controls.
+        from .product_hold import run_to_hold
+
+        run = await run_to_hold(tx, current, driver)
+        return None if run is None else Held(run["first"], run)
     return Held(await run_first(tx, current["id"]))
 
 
@@ -278,12 +289,17 @@ async def finish(
     if context.signal.cancelled:
         return
     if not prepared:
-        await _end_answered(runtime, checkpoint, run["answer"])
+        await _end_answered(driver, runtime, checkpoint, run["answer"])
         return
 
     async def create(tx: TaskTx, current: Tree) -> Tree:
+        from .product_hold import held_run
+
         _same(current, checkpoint)
+        held = None if driver.catalog is None else await held_run(tx, current)
         tasks = [await tx.create_task(item.definition, item.input) for item in prepared]
+        if held is not None:
+            held["afterRun"] = {"tasks": list(tasks)}
         drained = {"phase": DRAIN, "answer": run["answer"], "tasks": tasks}
         return {
             "status": "waiting",
@@ -304,7 +320,7 @@ async def drain(
     if runtime.cut_off_too_often(record):
         await _end_cut_off(driver, record, runtime, answer)
         return
-    await _end_answered(runtime, checkpoint, answer)
+    await _end_answered(driver, runtime, checkpoint, answer)
 
 
 def _same(current: Tree, checkpoint: Tree) -> None:
@@ -319,11 +335,21 @@ def _completed(answer: int) -> Tree:
     }
 
 
-async def _end_answered(runtime: TaskRuntime, checkpoint: Tree, answer: int) -> None:
-    """Pi ``endAnsweredRun``: the generation completes with its answer."""
+async def _end_answered(
+    driver: _Generation,
+    runtime: TaskRuntime,
+    checkpoint: Tree,
+    answer: int,
+    *,
+    boundary: bool = True,
+) -> None:
+    """Pi ``endAnsweredRun``: the generation completes with its answer; a
+    held product run ends, at the final boundary unless cut off."""
+    from .product_hold import end_held
 
-    def ended(tx: TaskTx, current: Tree) -> Tree:
+    async def ended(tx: TaskTx, current: Tree) -> Tree:
         _same(current, checkpoint)
+        await end_held(driver, tx, current, boundary=boundary)
         return _completed(answer)
 
     await runtime.commit(ended)
@@ -348,7 +374,7 @@ async def _end_cut_off(
         + checkpoint["phase"]
         + " phase"
     )
-    await _end_answered(runtime, checkpoint, answer)
+    await _end_answered(driver, runtime, checkpoint, answer, boundary=False)
     if source is not None:
         try:
             source.report(RuntimeError(text), None)

@@ -23,6 +23,7 @@ from pipy_harness.native.agent.request import (
     AgentProviderRequestSnapshot,
     snapshot_provider_request,
 )
+from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.tools.base import ToolDefinition
 
@@ -435,8 +436,11 @@ class DurableProductSession:
         restart_limit: object = 5,
         *,
         conversation_id: int,
+        agent: AgentSource | None = None,
     ) -> None:
         self._conversation_id = conversation_id
+        # DE25c: the host's agent source, never persisted (like the profile).
+        self._agent = agent
         self._restart_policy = RestartPolicy(restart_limit)
         self._session, self._path, self._workspace = session, path, workspace
         self._tool_driver = tool
@@ -586,11 +590,16 @@ class DurableProductSession:
         return header(self._session._owner.storage, self._path, self._workspace)
 
     def _support(self) -> InspectionSupport:
-        definitions = (
+        definitions: tuple[Task[Any, Any, Any], ...] = (
             (self._tool,)
             if self._profile is None
-            else (self._profile._definition, self._tool)
+            else (self._profile._agent_definition(self._agent is not None), self._tool)
         )
+        if self._agent is not None:
+            # DE25c: run-end tasks are the agent registry's extension tasks.
+            snapshot = self._agent.registry.snapshot()
+            found = (snapshot.task(name) for name in snapshot.task_names())
+            definitions += tuple(task for task in found if task is not None)
         return InspectionSupport(definitions)
 
     async def submit(
@@ -1072,12 +1081,14 @@ class DurableProductSession:
                             catalog,
                             queue_modes(self._queue_modes),
                             after_failed_run(self._after_failed_run),
+                            agent=self._agent is not None,
                         ),
                         _captured_tool_definition(
                             replace(self._tool_driver, catalog=catalog)
                         ),
                     ),
                     restart_limit=self._restart_policy,
+                    agent=self._agent,
                 )
             )
             self._catalog = catalog
@@ -1097,10 +1108,20 @@ class DurableProductSession:
             for row in rows
             if row.get("owner") == root["id"] and row["state"]["status"] != "terminal"
         ]
-        if (
+        checkpoint = root["state"].get("checkpoint", {})
+        # DE25c: a drained generation waits on its run-end tasks, which the
+        # agent's afterRun hooks asked for; they are of any extension kind.
+        run_end = (
+            set(checkpoint.get("tasks", ()))
+            if checkpoint.get("phase") == "drain"
+            else set()
+        )
+        if run_end:
+            allowed.update(run_end)
+        elif (
             live_children
             or root["state"]["status"] == "waiting"
-            or root["state"].get("checkpoint", {}).get("phase") in ("tools", "blocked")
+            or checkpoint.get("phase") in ("tools", "blocked")
         ):
             doc, _, _, _ = round_facts(storage, root, rows)
             allowed.update(doc["value"]["tools"])
@@ -1113,7 +1134,9 @@ class DurableProductSession:
             ):
                 raise DurableProductError("foreign_live_task")
             if row["id"] != root["id"] and (
-                row.get("owner") != root["id"] or row["kind"] != self._tool.name
+                row.get("owner") != root["id"]
+                or row["kind"] != self._tool.name
+                and row["id"] not in run_end
             ):
                 raise DurableProductError("foreign_live_task")
 
@@ -1697,6 +1720,12 @@ def _options(unsupported: dict[str, object]) -> None:
         raise UnsupportedDurableCapability
 
 
+def _agent_option(agent: object) -> None:
+    """DE25c: an exact agent source or none, refused before any store."""
+    if agent is not None and type(agent) is not AgentSource:
+        raise UnsupportedDurableCapability
+
+
 async def _acquire(
     opener: Callable[[], Storage], setup: Callable[[Session], T]
 ) -> tuple[Session, T]:
@@ -1808,9 +1837,11 @@ async def create_durable_product_session(
     request_template: AgentProviderRequestSnapshot | None = None,
     tools: Mapping[str, ToolRegistration] | None = None,
     restart_limit: object = 5,
+    agent: AgentSource | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
+    _agent_option(agent)
     path, workspace, tool, definition, template = _binding_inputs(
         path, workspace, profile, request_template, tools
     )
@@ -1836,6 +1867,7 @@ async def create_durable_product_session(
         None,
         restart_limit,
         conversation_id=conversation_id,
+        agent=agent,
     )
 
 
@@ -1847,9 +1879,11 @@ async def open_durable_product_session(
     tools: Mapping[str, ToolRegistration] | None = None,
     selection: DurableRunSelection | None = None,
     restart_limit: object = 5,
+    agent: AgentSource | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
+    _agent_option(agent)
     if (
         profile is not None
         and type(profile) is not DurableProviderProfile
@@ -1900,6 +1934,7 @@ async def open_durable_product_session(
         selection,
         restart_limit,
         conversation_id=conversation_id,
+        agent=agent,
     )
     for found in seeding:
         product._adopt_seeding(found)

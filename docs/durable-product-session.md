@@ -445,8 +445,9 @@ All admitted native families remain supported, including their actual replay API
 identities. An injected HTTP client is an explicit host transport boundary.
 
 Compaction/automatic overflow, tree/fork/clone/reset/handoff, steer/follow-up,
-busy second input, abort/reconfiguration and extension/MCP/codemode injection
-are not admitted. An idle input is queued only behind items a failed run kept. Unknown options and unsupported control methods use fixed,
+busy second input, abort/reconfiguration and MCP/codemode injection
+are not admitted; extension registries enter only as an agent source
+([DE25c1](#agent-source-de25c1)). An idle input is queued only behind items a failed run kept. Unknown options and unsupported control methods use fixed,
 payload-free refusals. The legacy synchronous SDK retains its existing behavior.
 
 `create_durable_sync_session` / `open_durable_sync_session` (DE43a) wrap
@@ -456,6 +457,37 @@ coroutine there. They add no state, queue or second writer, so every rule
 above holds unchanged; a call on that loop thread refuses `reentrant`, and
 after `close()` every call refuses `closed`. See the
 [SDK guide](sdk.md#opt-in-synchronous-durable-session).
+
+## Agent source (DE25c1)
+
+Both factories (and the sync variants) take `agent=AgentSource(registry,
+settings=..., report=...)`. It is captured like the profile and never
+stored; anything else refuses `UnsupportedDurableCapability` before a
+store exists. With an agent source the product's scheduler runs with it
+(its registry supplies the extension tasks) and the generation reads the
+conversation's `pi.agent` (DE21c): its sections become `pi.system`
+entries, which `completed()` does not project as messages, and the request
+offers the agent's tools in the agent's order, limited to the tools the
+store's catalog saved with the same declaration. A registry tool outside
+the catalog is never offered (product tools execute only through the
+catalog). After a narrowed recovery resume the agent offers only what the
+current catalog still supports. `maxTurns` ends a run `turn_limit` under
+`afterFailedRun`.
+
+An answer, or a round whose every result terminates, whose agent selects
+`afterRun` holds its run (Pi `holdRun`): the run's inputs settle `done`
+with the answer in that commit, the run's `pipy.run` document stays active
+with `afterRun` (and records `end`), and nothing queued is placed, so the
+conversation stays busy. The commit that ends the generation after the
+hooks' tasks applies the final boundary and starts the next run with what
+it selects; `resume()` follows it as usual. A held run ended by the restart
+limit, an abort or a fault ends without the boundary and without
+`runFailure`; its inputs stay `done`. A reopened product resumes a held run
+from its stored phase and never asks the hooks again once their tasks
+exist; `inspect()` knows the registry's task kinds. Busy admission is still
+refused while the run is held. A linked retry generation that was handed an
+active run does not hold it yet (it faults, DE25c2). See the
+[DE25c design](specs/2026-12-02-durable-de25-slices.md#de25c-design-agent-tools-and-the-recovery-catalog-in-product-runs).
 
 ## Evidence and deferred ownership
 

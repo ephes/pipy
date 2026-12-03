@@ -19,6 +19,7 @@ from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 from .canonical_codec import decode_canonical
 from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
+from .context import SYSTEM_KIND
 from .documents import Token, check_scope, resolve
 from .generation import ROUND_DOC, USAGE_DOC
 from .generation_tasks import (
@@ -515,7 +516,10 @@ def capture(storage: Storage, cid: int) -> CompletedSnapshot:
         for entry in ordered:
             # Imported native history (DE41) is context, not a committed
             # row of this conversation's runs; it projects nothing.
-            if entry.to_tree()["kind"] == SEED_KIND:
+            if entry.to_tree()["kind"] in (SEED_KIND, SYSTEM_KIND):
+                # An agent's ``pi.system`` entries (DE21c) are prompt
+                # state; a product run with an agent source writes them
+                # (DE25c). Neither projects a message.
                 continue
             message = _message(storage, cid, entry)
             if message is not None:

@@ -44,6 +44,7 @@ from pipy_harness.native.durable.completed_projection import (
     ProjectionClosed,
 )
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
+from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.inspection_values import (
     InspectionPage,
     TaskInspection,
@@ -395,6 +396,7 @@ def create_durable_sync_session(
     request_template: AgentProviderRequestSnapshot | None = None,
     tools: Mapping[str, ToolRegistration] | None = None,
     restart_limit: object = 5,
+    agent: AgentSource | None = None,
     **unsupported: object,
 ) -> DurableSyncSession:
     """Create a new durable store, as ``create_durable_product_session``."""
@@ -406,6 +408,7 @@ def create_durable_sync_session(
             request_template=request_template,
             tools=tools,
             restart_limit=restart_limit,
+            agent=agent,
             **unsupported,
         )
     )
@@ -419,6 +422,7 @@ def open_durable_sync_session(
     tools: Mapping[str, ToolRegistration] | None = None,
     selection: DurableRunSelection | None = None,
     restart_limit: object = 5,
+    agent: AgentSource | None = None,
     **unsupported: object,
 ) -> DurableSyncSession:
     """Open one exact existing store, as ``open_durable_product_session``.
@@ -434,6 +438,7 @@ def open_durable_sync_session(
             tools=tools,
             selection=selection,
             restart_limit=restart_limit,
+            agent=agent,
             **unsupported,
         )
     )
