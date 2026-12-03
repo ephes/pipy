@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "0365f4d64abeab925eb6f89f2c02663c775a8493c455083b1541da8c5813b664"
+    "documents": "ecf79904e9613d6e9ffa7d394a3476d789bb9c993a862759d8ed758f4b3ebdec"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -36,13 +36,13 @@
     "src/pipy_harness/native/durable/ownership.py": "7d47eada65480d43fcb1f421885ede755c413c970338f46de669b965bd9a5ea9",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
     "src/pipy_harness/native/durable/session.py": "0ea78993c620fea9e677c06d175588c96de1b9ff1ef73d1c920b3317ddf15c9c",
-    "src/pipy_harness/native/durable/session_core.py": "ae73b2699fff8e3a34ae86dc2f91b9319b0e4a85c0517a2c52a0b0a6c12d2483",
+    "src/pipy_harness/native/durable/session_core.py": "d897c14a08e78b6a1473f578d56068ebc5b4e698cd9f80ea3ced791a8bee5b2e",
     "src/pipy_harness/native/durable/sqlite.py": "2882ab7ab3d55fb1d3de2d6e25e408f19c1a5eeb0a5d4405f9e9121ccb3a2568",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
     "src/pipy_harness/native/durable/storage.py": "d92b0ecce31ccca8229a98bf324b996f52da32dc852e9bf79fb9f1bc701a0429",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
-    "src/pipy_harness/native/durable/tx.py": "e89933a94439044746bf66d181edea1b1f92636d9291afd94d87a5720ea3fbfb",
+    "src/pipy_harness/native/durable/tx.py": "4452997d943d5397391d955f9f790cb188142569861b5083505753cc9d19a3e3",
     "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
     "tests/durable/storage_contract_cases.py": "b85f8b103754f5da70d8a5532111734963ee4fd27ebca6e5cf438d6ba34ad284",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",

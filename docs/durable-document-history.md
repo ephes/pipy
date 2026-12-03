@@ -5,13 +5,15 @@ and deltas. A conversation document defined with `history="rewindable"`
 keeps every revision; session, task and `history="latest"` conversation
 documents keep only their newest base and the deltas after it. This page
 describes what the Storage backends serve at a point, how they copy a
-document and how a Session reads a document as of an entry. Forks are a
-later DE27 slice; see the [work orders](specs/2026-12-03-durable-de27-slices.md).
+document, how a Session reads a document as of an entry and how a
+transaction forks a conversation. Cache and context retention are later
+DE27 slices; see the [work orders](specs/2026-12-03-durable-de27-slices.md).
 
-Code: `src/pipy_harness/native/durable/{memory,sqlite,history_reads}.py`.
+Code: `src/pipy_harness/native/durable/{memory,sqlite,history_reads,forks}.py`.
 Pi reference: durable 1.5.0, `storage/memory.ts`,
-`storage/store/{documents,commit}.ts` and `session/session.ts`
-(`snapshotAsOf`).
+`storage/store/{documents,commit}.ts`, `session/session.ts`
+(`snapshotAsOf`), `session/forks.ts` and `session/transaction.ts`
+(`forkConversation`).
 
 ## Reads at a point (DE27a)
 
@@ -96,6 +98,52 @@ Native difference: Pi passes a non-positive ID to Storage, which finds no
 entry; native refuses it as not visible without a Storage call, with the
 same message.
 
+## Conversation forks (DE27c)
+
+`tx.fork_conversation(parent, at, ownership)` (Pi `forkConversation`) is
+a table write like `create_conversation`. It stages the child record
+`{"id", "parent": {"conversationId": parent, "at": at}[, "owner"]}` and one
+definition-free copy per selected conversation document:
+
+- `fork="asOf"`: every document alive at the entry's commit seq in the
+  conversation that owns the entry (an inherited entry selects the
+  ancestor's documents), copied at that seq;
+- `fork="current"`: every current document of `parent`, copied at
+  `current`;
+- `fork="initial"`: nothing; the child creates its own on first access.
+
+The selection reads only records (`scan_documents` in pages of 256), never
+a value, and mints one ID per copy. Each copy has the source's kind, key,
+history and fork in the child's scope, and is written as `document.copy`,
+so Storage gives it the source's stored value and version as its first
+base; unknown kinds and versions copy unchanged. The entry must be visible
+from `parent` (`RuntimeError: Entry <at> is not visible from conversation
+<parent>`; a non-positive ID is no entry, an unknown parent is Storage's
+call-only `StorageRequestError`). Two sources for one child address refuse
+the fork (`Fork selects multiple source documents for <kind>[/<key>]`).
+
+In the same transaction:
+
+- `tx.doc()` of a copied address reads the source once, checks it against
+  the copied record, checks and migrates it with the token, and turns the
+  copy into an ordinary creation (`document.create` base at the token's
+  version with the transaction's edits, published as `DocumentChanged`); a
+  token whose scope, history or fork differs raises `TypeError`, as
+  `retire_doc()` of a copy does. `retire_doc()` of an untouched copy writes
+  the copy and its retirement (an empty lifetime); a later `doc()` creates
+  a fresh document.
+- Writing a copied source, or any `current` document of the forked parent,
+  refuses the commit before Storage (`Cannot change fork source document
+  <id> in the fork transaction`, `Cannot fork conversation <id> while
+  changing its current-policy documents`).
+
+Commit observers get a `DocumentCopied` change per untouched copy (`kind`
+`"copy"`, the committed record, the child's ID and the `{"id", "at"}`
+source), as Pi publishes `document.copy`; it carries no value, so a
+consumer reads the child's document. A refused fork stores and publishes
+nothing; a Storage failure of the batch fails the Session, as any commit
+does.
+
 ## Evidence
 
 - `tests/durable/test_document_history.py`: Pi's storage conformance
@@ -115,3 +163,9 @@ same message.
   reopened after every commit, sync and async; and a Session reopened over
   one SQLite file reading every entry through bases, a migration and a
   child conversation.
+- `tests/durable/test_session_forks.py`: Pi's Session fork cases (policies,
+  fork point and ancestry, definition-free and migrated copies, typed access
+  in the fork transaction, refusals before admission, the Storage refusal,
+  retirement and recreation, scope and scan pages) plus argument, unknown
+  kind and version, typed-access and reopened-Session checks, over Memory,
+  SQLite and SQLite reopened after every commit, sync and async.

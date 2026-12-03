@@ -108,6 +108,7 @@ from .documents import resolve as _resolve
 from .draft_tracker import Tracker, TrackerRevoked
 from .draft_tracker import _List as _TrackedList
 from .draft_tracker import _Map as _TrackedMap
+from .forks import ForkCopy, prepare_copies, read_source, reject_source_writes
 from .records import (
     OMITTED,
     SAFE_INTEGER,
@@ -391,7 +392,21 @@ class DocumentRetired:
     kind: Literal["retire"] = field(default="retire", init=False)
 
 
-DocumentCommitChange = DocumentChanged | DocumentRetired
+@dataclass(frozen=True, slots=True)
+class DocumentCopied:
+    """Pi ``document.copy`` publication: a definition-free fork copy (DE27c).
+
+    ``source`` is the copy's ``{"id", "at"}`` source; consumers read the
+    value through the child conversation.
+    """
+
+    record: DocumentRecord
+    conversation_id: int
+    source: dict[str, Any]
+    kind: Literal["copy"] = field(default="copy", init=False)
+
+
+DocumentCommitChange = DocumentChanged | DocumentRetired | DocumentCopied
 
 # Held operations past which a store writes the whole value (Chord's
 # ``MAX_PENDING_OPS``), so a long-held document has a bounded store.
@@ -894,11 +909,11 @@ class _Created:
 class _DocEntry:
     key: _Key
     address: DocumentAddress
-    raw: Token
+    raw: Token | None  # None for a fork copy until typed access
     retiring: bool
     seed: object = OMITTED
     handle: _Handle[Draft] | None = None
-    target: CommittedDocument | _Created | DocumentRecord | None = None
+    target: CommittedDocument | _Created | DocumentRecord | ForkCopy | None = None
     change: _DraftChange | None = None
     prepared: _Prepared | None = None
     checkpoint_when: CheckpointWhen | None = None
@@ -931,9 +946,11 @@ def _plan(document: _DocEntry) -> _Plan | None:
         return None
     if type(target) is DocumentRecord:
         return _Plan(document.key, target, document.retiring)
-    prepared, change = document.prepared, document.change
-    assert prepared is not None and change is not None
-    version = document.raw.version
+    if type(target) is ForkCopy:
+        return _Plan(document.key, target.record, document.retiring, target.write())
+    prepared, change, raw = document.prepared, document.change, document.raw
+    assert prepared is not None and change is not None and raw is not None
+    version = raw.version
     if type(target) is _Created:
         content = {"version": version, "kind": "base", "value": prepared.value.thaw()}
         write = {"type": "document.create", "record": target.record.to_tree()}
@@ -977,7 +994,7 @@ def _plan(document: _DocEntry) -> _Plan | None:
         loaded,
         checkpoint_when=document.checkpoint_when,
         checkpoint=migration,
-        deferrable=cast(Doc[Any], document.raw).deferrable,
+        deferrable=cast(Doc[Any], raw).deferrable,
     )
 
 
@@ -995,6 +1012,27 @@ def _publishes(plan: _Plan) -> bool:
         or (plan.change is not None and plan.loaded is None)
         or plan.content is not None
     )
+
+
+def _copy_address(copy: ForkCopy) -> DocumentAddress:
+    tree = cast(Tree, copy.record.to_tree())
+    address = {"kind": tree["kind"], "scope": tree["scope"]}
+    if "key" in tree:
+        address["key"] = tree["key"]
+    return DocumentAddress(address)
+
+
+def _described(
+    plan: _Plan, document: DocumentRecord
+) -> DocumentRetired | DocumentCopied | None:
+    """Pi ``describe`` for a retirement or an untouched fork copy."""
+    if plan.retiring:
+        return DocumentRetired(document, plan.conversation_id)
+    content = None if plan.content is None else cast(Tree, plan.content.to_tree())
+    if content is not None and content["type"] == "document.copy":
+        conversation = cast(int, plan.conversation_id)
+        return DocumentCopied(document, conversation, content["source"])
+    return None
 
 
 def _apply_submission(current: SubmissionRecord, change: Tree) -> SubmissionRecord:
@@ -1088,6 +1126,9 @@ class _TxCore:
         # Conversations and entries stage eagerly, in staging order.
         self._writes: list[tuple[str, ConversationRecord | EntryRecord]] = []
         self._created_conversations: set[int] = set()
+        # Fork sources and forked parents this transaction may not write (DE27c).
+        self._fork_sources: set[int] = set()
+        self._fork_parents: set[int] = set()
         self._tasks: dict[int, _TaskEntry] = {}
         self._submissions: dict[int, SubmissionRecord] = {}
         self._submission_changes: list[tuple[int, Tree]] = []
@@ -1230,7 +1271,23 @@ class _TxCore:
         owner = _ownership(ownership, {"ownerless", "task"})
         return self._run(self._stage_conversation(owner))
 
-    async def _stage_conversation(self, owner_task: int | None) -> ConversationRecord:
+    def fork_conversation(
+        self, parent_conversation_id: int, at: int, ownership: object
+    ) -> _Handle[ConversationRecord]:
+        """Pi ``forkConversation``: a child of ``parent`` at entry ``at``.
+
+        Copies the parent's ``asOf`` and ``current`` documents (``forks``).
+        """
+        self._writing()
+        parent = _id(parent_conversation_id, "conversation")
+        if type(at) is not int or not -SAFE_INTEGER <= at <= SAFE_INTEGER:
+            raise TypeError("Expected an entry ID")
+        owner = _ownership(ownership, {"ownerless", "task"})
+        return self._run(self._stage_conversation(owner, (parent, at)))
+
+    async def _stage_conversation(
+        self, owner_task: int | None, parent: tuple[int, int] | None = None
+    ) -> ConversationRecord:
         id = await _Io(self._storage.mint_id)
         self._recheck()
         tree: Tree = {"id": id}
@@ -1245,7 +1302,21 @@ class _TxCore:
                 "conversationId": _tree(task)["conversationId"],
                 "taskId": owner_task,
             }
+        copies: list[ForkCopy] = []
+        if parent is not None:
+            tree["parent"] = {"conversationId": parent[0], "at": parent[1]}
+            copies = await prepare_copies(
+                _Io, self._storage, *parent, id, self._recheck
+            )
         record = ConversationRecord(tree)
+        for copy in copies:
+            self._fork_sources.add(copy.source["id"])
+            entry = _DocEntry(copy.key, _copy_address(copy), None, False)
+            entry.target = copy
+            self._documents.append(entry)
+            self._latest[entry.key] = entry
+        if parent is not None:
+            self._fork_parents.add(parent[0])
         self._created_conversations.add(id)
         self._writes.append(("conversation", record))
         return record
@@ -1493,6 +1564,10 @@ class _TxCore:
         latest = self._latest.get(identity)
         if latest is not None and not latest.retiring and latest.handle is not None:
             return latest.handle
+        if latest is not None and not latest.retiring and latest.raw is None:
+            latest.raw, latest.checkpoint_when = raw, raw.checkpoint_when
+            latest.handle = self._run(self._acquire_copy(latest, raw))
+            return latest.handle
         copied_seed: object = OMITTED
         if type(raw) is DocFamily:
             if seed is OMITTED:
@@ -1527,6 +1602,11 @@ class _TxCore:
         latest = self._latest.get(identity)
         if latest is not None and latest.retiring:
             return self._driver.ready(None)
+        if latest is not None and type(latest.target) is ForkCopy:
+            _check_scope(raw, latest.target.record)
+            if latest.handle is None:
+                latest.retiring = True
+                return self._driver.ready(None)
         if latest is not None and latest.handle is not None:
             # Retiring an acquired draft persists its final content first.
             latest.retiring = True
@@ -1537,7 +1617,7 @@ class _TxCore:
         return self._track(self._driver.spawn(self._find_retirement(entry)))
 
     async def _acquire(self, entry: _DocEntry, skip_load: bool) -> Draft:
-        raw = entry.raw
+        raw = cast(Token, entry.raw)
         loaded = None if skip_load else await self._load(raw, entry.key, entry.address)
         self._recheck()
         if loaded is not None:
@@ -1579,6 +1659,22 @@ class _TxCore:
         entry.change = _DraftChange(OwnedJson(initial), True, self._driver.check)
         return entry.change.root
 
+    async def _acquire_copy(self, entry: _DocEntry, raw: Token) -> Draft:
+        """Pi ``#acquireForkCopy``: typed access turns a copy into a
+        creation of the source's (migrated) value."""
+        copy = cast(ForkCopy, entry.target)
+        stored = await read_source(_Io, self._storage, copy)
+        self._recheck()
+        version = stored["version"]
+        _check_scope(raw, copy.record)
+        _check_version(raw, cast(DocumentRecord, copy.record), version)
+        value = OwnedJson(stored["value"])
+        if version != raw.version:
+            value = _migrated(raw, value, version)
+        entry.target = _Created(copy.record, raw.version)
+        entry.change = _DraftChange(value, True, self._driver.check)
+        return entry.change.root
+
     async def _load(
         self, raw: Token, key: _Key, address: DocumentAddress
     ) -> CommittedDocument | None:
@@ -1596,7 +1692,7 @@ class _TxCore:
         self._recheck()
         if record is None:
             return
-        _check_scope(entry.raw, record)
+        _check_scope(cast(Token, entry.raw), record)
         entry.target = record
 
     # -- settlement (Pi X689–782) ------------------------------------------
@@ -1839,11 +1935,10 @@ class _TxCore:
             elif loaded is None and adopted:
                 new = CommittedDocument(document, plan.version, prepared.value, 0)
                 self._cache.install(plan.key, new)
-        if plan.retiring:
-            if committed:
-                self._cache.evict(plan.key, document.id)
-            return DocumentRetired(document, plan.conversation_id)
-        if prepared is not None and _publishes(plan):
+        if plan.retiring and committed:
+            self._cache.evict(plan.key, document.id)
+        described = _described(plan, document)
+        if described is None and prepared is not None and _publishes(plan):
             return DocumentChanged(
                 document,
                 plan.conversation_id,
@@ -1851,11 +1946,14 @@ class _TxCore:
                 prepared.value,
                 prepared.ops,
             )
-        return None
+        return described
 
     async def _assemble(self) -> tuple[StorageWrite, ...]:
         plans = [plan for d in self._documents if (plan := _plan(d)) is not None]
         self._plans = plans
+        if self._fork_parents:
+            written = (p.record for p in plans if p.content is not None or p.retiring)
+            reject_source_writes(written, self._fork_sources, self._fork_parents)
         await self._validate_owners()
         await self._validate_replacements()
         await self._retire_terminal_documents(plans)

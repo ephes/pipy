@@ -101,9 +101,8 @@ from functools import partial
 from typing import Any, Generic, Literal, Protocol, TypeVar, cast, final
 
 from .documents import Token
-from .documents import check_scope as _check_scope
 from .documents import resolve as _resolve
-from .history_reads import as_of_read
+from .history_reads import as_of_read, checked
 from .records import (
     OMITTED,
     ConversationRecord,
@@ -143,7 +142,6 @@ from .tx import (
     HeldDocument,
     PendingTxOperations,
     TxAffinityError,
-    _check_version,
     _clock,
     _DocumentCache,
     _Done,
@@ -785,6 +783,11 @@ class SyncTx(_Tx):
     def create_conversation(self, ownership: object) -> ConversationRecord:
         return _value(self._core.create_conversation(ownership))
 
+    def fork_conversation(
+        self, parent: int, at: int, ownership: object
+    ) -> ConversationRecord:
+        return _value(self._core.fork_conversation(parent, at, ownership))
+
     def append_entry(self, conversation_id: int, draft: object) -> EntryRecord:
         return _value(self._core.append_entry(conversation_id, draft))
 
@@ -900,6 +903,11 @@ class AsyncTx(_Tx):
 
     def create_conversation(self, ownership: object) -> TxOp[ConversationRecord]:
         return _op(self._core.create_conversation(ownership))
+
+    def fork_conversation(
+        self, parent: int, at: int, ownership: object
+    ) -> TxOp[ConversationRecord]:
+        return _op(self._core.fork_conversation(parent, at, ownership))
 
     def append_entry(self, conversation_id: int, draft: object) -> TxOp[EntryRecord]:
         return _op(self._core.append_entry(conversation_id, draft))
@@ -1982,7 +1990,7 @@ class Session:
                 "snapshot",
                 lambda: _drive(_load_document(storage, cache, raw, key, address)),
             )
-        return _checked(raw, loaded)
+        return checked(raw, loaded)
 
     async def asnapshot(
         self,
@@ -2003,7 +2011,7 @@ class Session:
                 "asnapshot",
                 lambda: driver.run(_load_document(storage, cache, raw, key, address)),
             )
-        return _checked(raw, loaded)
+        return checked(raw, loaded)
 
     def snapshot_as_of(
         self, raw: Token, *, conversation_id: int, at: int, key: object = OMITTED
@@ -2355,14 +2363,6 @@ class Session:
                 await done
             finally:
                 self._owner._forget_closed(wake)
-
-
-def _checked(raw: Token, loaded: CommittedDocument | None) -> CommittedDocument | None:
-    if loaded is None:
-        return None
-    _check_scope(raw, loaded.record)
-    _check_version(raw, loaded.record, loaded.stored_version)
-    return loaded
 
 
 def _future_outcome(

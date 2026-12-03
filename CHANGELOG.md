@@ -44,6 +44,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   also after a reopen. The agent's `pi.system` entries project no message
   in `completed()`.
 
+- Durable conversation forks (DE27c): `tx.fork_conversation(parent, at,
+  ownership)` creates a child conversation at a visible entry, as Pi 1.5.0
+  `forkConversation` does. The child gets a definition-free `document.copy`
+  of every `asOf` document alive at the entry's commit in the conversation
+  that owns the entry and of every `current` document of the parent, keeping
+  the stored value and version of unknown kinds and versions; `initial`
+  documents start fresh. Commit observers see a `DocumentCopied` change per
+  copy. Typed access to a copy in the same transaction turns it into a
+  creation of the (migrated) value; the transaction may not change a copied
+  source or a `current` document of the parent.
+
 - Durable historical document reads (DE27b): `Session.snapshot_as_of()`
   and `asnapshot_as_of()` read a rewindable conversation document as of an
   entry, as Pi 1.5.0 `snapshotAsOf` does. The entry may come from fork

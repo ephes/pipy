@@ -30,7 +30,7 @@
     "packages/durable/src/testing/commit-writes.ts": "ca57f56d3e26e9d572095d2c574a127db8f34ad5c2f7f62f310b6c4d10174715"
   },
   "closure": {
-    "docs/durable-current-deltas.md": "c43e97cf2663d0281300842cb8d7c47835ee554bcaad2305f482a157079662b5",
+    "docs/durable-current-deltas.md": "48251950ef05dd9985b48e6deda20620af2b47ab41cbc94c45813c976bb11f3d",
     "scripts/durable_current_deltas_comparison.py": "1b02c93e3ba8312e01ed3d0b85754a7d9186e310037b9e5e7106ba8f7f12699e",
     "scripts/durable_delta_ops_comparison.py": "d9856dbd713b17551a653c282e4ff61087729fe9b3c07d65b86b30c474735a41",
     "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",

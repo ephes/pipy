@@ -45,7 +45,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- |
 | DE27a | Storage history and copy on Memory and SQLite: numeric points for `document`, `find_document` and `scan_documents`; current-only documents refuse historical content; Memory keeps rewindable revisions; `document.copy` resolved inside its batch. | Implemented |
 | DE27b | Session typed reads: `snapshot` and `snapshot_as_of` (rewindable conversation documents, entry visible through ancestry, incarnation alive at the entry's commit, migration after replay and in memory only, never a creation). | Implemented |
-| DE27c | Conversation forks: `fork_conversation` at a visible entry, `document.copy` staged per fork policy, definition-free copies of unknown kinds and versions, the parent-write refusal, lazy typed access to a copy in the creating transaction and `document.copy` publications. | Open |
+| DE27c | Conversation forks: `fork_conversation` at a visible entry, `document.copy` staged per fork policy, definition-free copies of unknown kinds and versions, the parent-write refusal, lazy typed access to a copy in the creating transaction and `document.copy` publications. | Implemented |
 | DE27d | Session-level history invariants: as-of/base/delta equivalence at every commit through real Session commits under checkpoint policies and version transitions, a failed migration and a no-op migrated base, unknown definitions and versions preserved through retirement, migration and forks. | Open |
 | DE27e | Bounded document cache: `document_retention_ms` eviction of idle documents on the Session line, pinned (held, attached, in-transaction) documents, reload after eviction with the same value, deltas and migrations. | Open |
 | DE27f | Context retention and documents/performance: `context_retention_ms` for kept scheduler contexts, historical-read and long-tail budgets, and the document/version/performance docs the plan row names. | Open |
@@ -145,3 +145,52 @@ snapshots") and `harness-storage-failure.test.ts`:
 
 Without the change every case fails (`snapshot_as_of` is missing). No SIGKILL
 cut: the read writes nothing.
+
+## DE27c acceptance
+
+`tests/durable/test_session_forks.py` over Memory, SQLite and the
+reopening SQLite backend, sync and async, ported from Pi
+`session-forks.test.ts`:
+
+- **Policies** ("copies as-of and current singleton and family bases while
+  leaving initial documents absent"): the fork commit reads no document
+  value; the child holds the `asOf` values at the fork entry and the
+  `current` values when copied, singletons and family members; `initial`
+  documents are absent until the child creates them. Every copy is a
+  `document.copy` write in the child's scope and publishes a
+  `DocumentCopied` change (`createdAt` = the commit seq, the child's ID, the
+  write's source). Child and parent change independently.
+- **Fork point** ("uses final document state from the fork entry commit
+  while excluding later same-commit entries", "selects the entry-owning
+  ancestor for as-of copies and the immediate parent for current copies",
+  "copies the incarnation alive at the fork point across retirement and
+  recreation").
+- **Definition-free copies** ("copies the stored value and version without
+  consulting migration definitions or migrated caches"): the copy keeps the
+  stored version 1 while the parent's cache holds a migrated value; native
+  adds an unknown kind and versions newer than any token.
+- **Typed access in the creating transaction** ("coalesces a typed
+  migration and override into the copied creation base"): one source read,
+  one `document.create` base at the token's version with the edit, no
+  checkpoint call, a `DocumentChanged` publication; native adds the
+  memoized draft, an unchanged read and a token whose policy differs
+  (`TypeError` from `doc()` and `retire_doc()`).
+- **Refusals before admission** ("rejects invisible fork points",
+  "rejects duplicate as-of and current selections for one child address",
+  "rejects current and as-of source writes in the fork transaction", "rolls
+  every copied base back when later pre-admission assembly fails"): nothing
+  is stored or published and the Session stays usable; native adds a write
+  of a new `current` document of the parent.
+- **Storage refusal** ("fails the Session on a rejected fork commit, which
+  leaves no effect").
+- **Batch shape** ("retires a copied document and can recreate the address
+  in the fork transaction", "copies only conversation documents",
+  "copies every family member across storage scan pages", 260 members).
+- Native: argument errors, the table-write phase, task ownership, an
+  unknown parent as a call-only Storage refusal, and a Session over one
+  SQLite file reading the child, current and as of inherited entries, after
+  a reopen.
+
+Without the change every case fails (`fork_conversation` is missing). No
+SIGKILL cut: a fork is one Storage batch, and DE27a's cuts before and
+after `COMMIT` of a copy batch cover it.

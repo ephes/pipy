@@ -10,8 +10,8 @@ callbacks, cache and publications. The default delta join is DE04b1b3a; real
 [default Session join](durable-session-deltas.md) activates tracking, count adoption
 and linked operations publication through the existing authority.
 Copy and numeric historical reads landed with
-[DE27a](durable-document-history.md); Session as-of reads, forks and the
-rest of the history policy remain DE27. No product factory or default persistence path changes.
+[DE27a](durable-document-history.md), Session as-of reads with DE27b and
+forks with DE27c; the rest of the history policy remains DE27. No product factory or default persistence path changes.
 
 A base creates or replaces an object and resets `deltasSinceBase` to zero.
 A delta requires an existing unretired document with a numerically matching

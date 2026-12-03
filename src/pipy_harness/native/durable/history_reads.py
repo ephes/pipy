@@ -110,3 +110,12 @@ async def _read(
     return CommittedDocument(
         record, raw.version, document, value["deltasSinceBase"], version
     )
+
+
+def checked(raw: Token, loaded: CommittedDocument | None) -> CommittedDocument | None:
+    """A cached or loaded current snapshot, checked against ``raw``."""
+    if loaded is None:
+        return None
+    _check_scope(raw, loaded.record)
+    _check_version(raw, loaded.record, loaded.stored_version)
+    return loaded
