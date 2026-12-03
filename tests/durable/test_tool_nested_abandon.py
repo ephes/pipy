@@ -326,16 +326,22 @@ def test_a_cancelled_signal_admits_nothing(tmp_path, monkeypatch):
         session.close(timeout=10)
 
 
-@pytest.mark.parametrize("cut", ["nested-terminal", "nested-intent"])
+@pytest.mark.parametrize("cut", ["nested-terminal", "nested-intent", "unsafe-effect"])
 def test_read_only_recovery_reads_a_caller_and_its_nested_call(
     tmp_path, monkeypatch, cut
 ):
     isolated(monkeypatch, tmp_path)
     # Killed right after the nested call settled (the replay-safe caller is
     # still in its execute phase and owns the ended call), or right after
-    # the nested call's intent (both are live).
-    killed_once(tmp_path, cut, "first")
-    generation, tool, _ = nested_definitions(tmp_path, "one")
+    # the nested call's intent (both are live), or, for a caller that cannot
+    # rerun, in the flagged nested call's effect.
+    options = {}
+    if cut == "unsafe-effect":
+        options = {"caller": "unsafe", "nested": "safe"}
+        killed(tmp_path, "effect", "first", plan="one", **options)
+    else:
+        killed_once(tmp_path, cut, "first")
+    generation, tool, _ = nested_definitions(tmp_path, "one", **options)
     session = Session(
         open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
     )
@@ -345,6 +351,7 @@ def test_read_only_recovery_reads_a_caller_and_its_nested_call(
         assert caller["state"]["checkpoint"]["phase"] == "execute"
         (nested,) = nested_rows(rows)
         assert (nested["state"]["status"] == "terminal") == (cut == "nested-terminal")
+        assert nested.get("abandonOnRestart", False) == (cut == "unsafe-effect")
         support = InspectionSupport((generation, tool))
         for row in (caller, nested):
             report = inspect_task(session, row["id"], support=support)

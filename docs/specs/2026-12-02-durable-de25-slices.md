@@ -169,10 +169,10 @@ stored results. Each case against the pinned Pi test it follows:
 | `test_an_open_that_never_schedules_marks_nothing` (SQLite) | "marks nothing when the reopened Harness never starts scheduling" | Same. |
 | `test_a_caller_marked_during_a_nested_call_ends_it_with_an_aborted_result` | `harness-nested-tools`: "aborts nested calls with their caller", "rejects a nested call of an aborted caller" | Nested call: same (`aborted`, result in the caller document, code `aborted`); a later call is refused and admits nothing. Caller: native holds a marked model-issued call until its generation's abort closes the round (DE22d2), Pi settles it `aborted` at once. |
 | `test_a_cancelled_wait_leaves_the_call_running_and_its_key_returns_its_result`, `test_a_cancelled_signal_admits_nothing` | "stops only the wait when a caller cancels it; the call runs on and its key returns its result" | Same (`NestedWaitCancelled` for Pi's rejected promise). |
-| `test_read_only_recovery_reads_a_caller_and_its_nested_call` (SQLite, after the nested call settled or after its intent) | `harness.inspect()` over the same states | Caller and live nested call are read as recoverable instead of `incompatible`. |
+| `test_read_only_recovery_reads_a_caller_and_its_nested_call` (SQLite, after the nested call settled or after its intent; an unsafe caller's flagged call cut in its effect) | `harness.inspect()` over the same states | Caller and live nested call are read as recoverable instead of `incompatible`. |
 | `test_a_held_caller_owning_an_ended_nested_call_is_resolved` (product session: adjudicate `interrupted`, operator retry) | none (native adjudication) | The held caller is decided; the retry makes its nested call again under the new caller. |
 
-Fourteen of the sixteen cases fail without the change (the import of
+Fifteen of the seventeen cases fail without the change (the import of
 `NestedWaitCancelled` aside); the two safe-caller flag cases pin the
 unchanged default.
 
@@ -193,6 +193,16 @@ accepts a caller's own nested calls and reads a nested call against its
 caller (`_committed_nested`); `inspection_support.matches` accepts a
 nested call in its `call` phase; `adjudication_policy.decide` accepts a
 held caller whose owned work is only ended nested calls.
+
+## DE25d review round 1
+
+The Opus review harness found one Warning: inspection still refused a
+live nested call of a caller that cannot rerun, because `classify` refuses
+any `abandonOnRestart` row, so a product resume of such a store could
+report the run held. `_committed_nested` now reads a flagged, unmarked call
+as the call its abandonment will end (case `unsafe-effect`, fails without
+the fix). A call a scheduler has marked is reported `abort_requested` until
+its abort ends it, as any marked task; the docs say so.
 
 ## Not adapted in DE25d
 

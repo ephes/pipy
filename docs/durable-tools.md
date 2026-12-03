@@ -297,8 +297,11 @@ key (bridge U06 counts them below); any other caller never runs again.
 - **Read-only recovery and adjudication.** Inspection reads a caller that
   owns its nested calls (live or ended) and a live nested call itself,
   checked against its caller and the current registration as its `execute`
-  recovery would; before, both were reported `incompatible`, so a product
-  resume reported a run with a live nested call as held. A held caller that
+  recovery would (a flagged call of a caller that cannot rerun as the call
+  its abandonment will end); before, both were reported `incompatible`, so
+  a product resume reported a run with a live nested call as held. Once a
+  scheduler has marked a call, inspection reports it `abort_requested`, as
+  any marked task, until its abort ends it. A held caller that
   owns only ended nested calls can be adjudicated (`interrupted`) or
   retried; the retried call makes its nested calls again.
 

@@ -253,8 +253,11 @@ def _committed_nested(
         if type(raw_saved) is dict and not raw_saved
         else None
     )
+    # A flagged call is abandoned when a scheduler next reserves (DE25d); it
+    # is read as the call recovery would end, not refused as foreign work.
+    unflagged = {k: v for k, v in row.items() if k != "abandonOnRestart"}
     return classify(
-        row,
+        unflagged,
         nested_agent_call(row["input"]),
         None,
         current,

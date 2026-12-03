@@ -17,8 +17,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   instead of leaving them `running`; `nested_tools.execute(...,
   signal=event)` stops only the wait (`NestedWaitCancelled`) and the key
   returns the call's result later. Inspection no longer reports a caller
-  that owns nested calls, or a live nested call, as `incompatible` (a
-  product resume called such a run held), and a held caller owning ended
+  that owns nested calls, or a live unmarked nested call, as `incompatible`
+  (a product resume called such a run held), and a held caller owning ended
   nested calls can be adjudicated or retried.
 
 - Durable tool rounds (DE25a): every call of a model's tool round gets a
