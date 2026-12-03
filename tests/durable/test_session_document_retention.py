@@ -368,6 +368,36 @@ def test_a_stale_idle_entry_never_evicts_an_attached_incarnation(make):
     run(r, body)
 
 
+def test_a_late_use_of_an_older_incarnation_never_evicts_an_attached_one(make):
+    r = make(0)
+
+    async def body():
+        await bump(r)
+        key = resolve_address(COUNTER, PARENT)[0]
+        retention = r.session._cache.retention
+        old_id = (await snapshot_record(r)).record.id
+
+        async def retire(tx):
+            await tx.retire_doc(COUNTER, conversation_id=PARENT)
+
+        await commit(r, retire)
+        await bump(r, 5)
+        new_id = (await snapshot_record(r)).record.id
+        assert new_id != old_id and cached(r, COUNTER) is None
+        release = retention.attach(key, new_id)
+        assert await snapshot(r, COUNTER) == {"count": 5}  # attached reload
+        # A use of the old incarnation reported late, off the line.
+        retention.used(key, old_id, False)
+        r.clock.now += 1_000_000
+        await on_line(r)
+        assert cached(r, COUNTER) is not None
+        release()
+        await on_line(r)
+        assert cached(r, COUNTER) is None
+
+    run(r, body)
+
+
 async def snapshot_record(r):
     if r.mode.sync:
         return r.session.snapshot(COUNTER, conversation_id=PARENT)

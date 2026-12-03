@@ -251,9 +251,12 @@ class DocumentRetention:
                 gone.append(key)
             for key in gone:
                 del self._idle[key]
+            if gone and self._cache is not None:
+                # Under both locks (this order only): the incarnation cached
+                # now decides, so a late use of an older one never evicts an
+                # attached one.
+                self._cache.expire(gone, self._attached.__contains__)
             at = self._next(retention)
-        if gone and self._cache is not None:
-            self._cache.expire(gone)
         self._schedule(at, now)
 
     def _schedule(self, at: float | None, now: float) -> None:

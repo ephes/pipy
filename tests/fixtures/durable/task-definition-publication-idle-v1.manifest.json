@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "f52c36f008a0d5e3107a760ba94fd3f7f43550a2ec21f3399551a637d35d0d78"
+    "restart_policy_live": "c2682462f560e92023afe457079889044f35f215ccd4f297e87208cf5f47a25b"
   },
   "closure": {
     "CHANGELOG.md": "fa3e920663c596d2e652fd8fd0b7cb0a99c957126766c4182e8fcf2e8dbd9c19",
@@ -270,7 +270,7 @@
     "src/pipy_harness/native/durable/tool_progress_values.py": "9243935fc73b42b6bbd557c9a64b28fb589b18265b05904f6fa33973b461ebfc",
     "src/pipy_harness/native/durable/tool_recovery.py": "394d79d1c65cab146d76ceb57c9c55beac58ff9a41988a103683a23b337004a9",
     "src/pipy_harness/native/durable/tool_values.py": "7cb8ecc1b8561251a6aece5767fb8fea9d8a51ae5ffc6cd044eeb3cca8918816",
-    "src/pipy_harness/native/durable/tx.py": "e8d465cd71f2c33cbe8deb4268cf660f7ab5e6fa922a06567c00e0bf20d122cc",
+    "src/pipy_harness/native/durable/tx.py": "706d002586867e7598f4c14d79aff81030a203036ecb31928cf4937065448d5f",
     "src/pipy_harness/native/editor_completion.py": "15748f68ba929af74f42953908328365bdb9d2491857b2f576f9e29fc9f60780",
     "src/pipy_harness/native/editor_state.py": "ae4b3988468d4e596bfe15e363d95a00c46be9569bb9a47e17f407548d171d41",
     "src/pipy_harness/native/export_distribution.py": "3a304e6d41e8738019fbac88a9627daff110714f0ca620e518b562509e95a8fc",
@@ -786,7 +786,7 @@
     "src/pipy_harness/native/durable/generation_yield.py": "ea78e8ff02f533e161118b3d82bf5ab222b43121d9d1d9bff0250a235ba3840a",
     "src/pipy_harness/native/durable/history_reads.py": "7099ef144fca7af64673fe6807345f0d52c060ce48c4c39d74b799becf5eb79c",
     "src/pipy_harness/native/durable/forks.py": "50278ee9fa03de1ccada3772e14163aa099c2516233ab1b78ee8a48c253a0af5",
-    "src/pipy_harness/native/durable/document_retention.py": "e35799c9badd18b4d13e4ab4b4a87dec6514ec8636c21be388c97a30eff90f49"
+    "src/pipy_harness/native/durable/document_retention.py": "e054209066e8db84b3839e526928053cd7fd45192278144b06433d353929fd0b"
   },
   "reference_sources": {
     "packages/durable/src/harness/agent.ts": "0f725e7f1d6ea98edf7f7f2f891b46e46491d87f7cc98aa0e129c473830da014",

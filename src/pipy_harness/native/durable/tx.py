@@ -577,12 +577,14 @@ class _DocumentCache:
         with self._lock:
             return key in self._pinned
 
-    def expire(self, keys: list[_Key]) -> None:
-        """Drop the idle ``keys`` that are not pinned (a retention sweep)."""
+    def expire(self, keys: list[_Key], kept: Callable[[int], bool]) -> None:
+        """Drop the idle ``keys`` unless pinned or ``kept`` (a retention sweep)."""
         with self._lock:
             for key in keys:
-                if key not in self._pinned:
-                    self._documents.pop(key, None)
+                cached = self._documents.get(key)
+                if cached is None or key in self._pinned or kept(cached.record.id):
+                    continue
+                del self._documents[key]
 
     def clear(self) -> None:
         with self._lock:

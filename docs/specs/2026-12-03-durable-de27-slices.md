@@ -264,9 +264,10 @@ line job leaves the line.
   it"): an attached incarnation stays until its last release (a release
   counts once) and a new incarnation at the address is not pinned; a sweep
   timer firing while a commit holds the line waits behind it. Native adds
-  held changes of a deferred commit, pinned until stored, and an order
-  entry a use off the line left behind, which never evicts an attached
-  incarnation.
+  held changes of a deferred commit, pinned until stored, and a use
+  reported late off the line (after an eviction, or of an older
+  incarnation), which never evicts an attached incarnation: the sweep
+  checks the incarnation cached at eviction.
 - **Reload continues storage** ("writes after a reload continue the stored
   deltas and bases", "keeps history and forks of rewindable documents
   after eviction", "migrates a document again after its eviction"): the
@@ -292,7 +293,7 @@ line job leaves the line.
   documents evicted right after use as with documents kept").
 
 Without the change every case fails (the module and the Session argument
-are missing; 180 cases). The stale-entry case fails without its review fix.
+are missing; 186 cases). The two late-use cases fail without their review fixes.
 No SIGKILL cut: eviction writes nothing.
 Existing hold-timer tests pass `document_retention_ms=math.inf`: they
 count host timers, and sweep timers use the same `set_timer`, as in Pi.

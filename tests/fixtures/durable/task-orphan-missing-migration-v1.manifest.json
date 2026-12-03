@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "7d0d946e0170d6d135c1e3ef1cf68de4959ad3825e1d1e63365dba734ff94169"
+    "orphan_failed_migration": "412a72ddd6a12d13876fbac4610575111c663564316e091c785e21802bc6d063"
   },
   "closure": {
     "CHANGELOG.md": "fa3e920663c596d2e652fd8fd0b7cb0a99c957126766c4182e8fcf2e8dbd9c19",
@@ -300,7 +300,7 @@
     "src/pipy_harness/native/durable/tool_progress_values.py": "9243935fc73b42b6bbd557c9a64b28fb589b18265b05904f6fa33973b461ebfc",
     "src/pipy_harness/native/durable/tool_recovery.py": "394d79d1c65cab146d76ceb57c9c55beac58ff9a41988a103683a23b337004a9",
     "src/pipy_harness/native/durable/tool_values.py": "7cb8ecc1b8561251a6aece5767fb8fea9d8a51ae5ffc6cd044eeb3cca8918816",
-    "src/pipy_harness/native/durable/tx.py": "e8d465cd71f2c33cbe8deb4268cf660f7ab5e6fa922a06567c00e0bf20d122cc",
+    "src/pipy_harness/native/durable/tx.py": "706d002586867e7598f4c14d79aff81030a203036ecb31928cf4937065448d5f",
     "src/pipy_harness/native/editor_completion.py": "15748f68ba929af74f42953908328365bdb9d2491857b2f576f9e29fc9f60780",
     "src/pipy_harness/native/editor_state.py": "ae4b3988468d4e596bfe15e363d95a00c46be9569bb9a47e17f407548d171d41",
     "src/pipy_harness/native/export_distribution.py": "3a304e6d41e8738019fbac88a9627daff110714f0ca620e518b562509e95a8fc",
@@ -841,7 +841,7 @@
     "src/pipy_harness/native/durable/generation_yield.py": "ea78e8ff02f533e161118b3d82bf5ab222b43121d9d1d9bff0250a235ba3840a",
     "src/pipy_harness/native/durable/history_reads.py": "7099ef144fca7af64673fe6807345f0d52c060ce48c4c39d74b799becf5eb79c",
     "src/pipy_harness/native/durable/forks.py": "50278ee9fa03de1ccada3772e14163aa099c2516233ab1b78ee8a48c253a0af5",
-    "src/pipy_harness/native/durable/document_retention.py": "e35799c9badd18b4d13e4ab4b4a87dec6514ec8636c21be388c97a30eff90f49"
+    "src/pipy_harness/native/durable/document_retention.py": "e054209066e8db84b3839e526928053cd7fd45192278144b06433d353929fd0b"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",
