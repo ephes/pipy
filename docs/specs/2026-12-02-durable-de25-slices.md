@@ -237,3 +237,8 @@ order.
 - **B:** a per-round worker pool in the scheduler now (bounded, call-order
   view), as its own reviewed slice with SIGKILL cases for every
   interleaving.
+
+Coordinator decision (2026-12-03, owner question from DE25d): a marked task
+reports `abort_requested` at inspection, so a product resume that checks
+between the mark and the abort can briefly report `held`. This is settled
+in the product API with DE25c, not in DE25d.
