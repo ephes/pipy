@@ -345,6 +345,35 @@ def test_an_attached_pin_is_per_incarnation_not_per_address(make):
     run(r, body)
 
 
+def test_a_stale_idle_entry_never_evicts_an_attached_incarnation(make):
+    r = make(0)
+
+    async def body():
+        await bump(r)
+        key = resolve_address(COUNTER, PARENT)[0]
+        retention = r.session._cache.retention
+        assert cached(r, COUNTER) is None
+        record_id = (await snapshot_record(r)).record.id
+        # A use reported off the line after the sweep evicted the document.
+        retention.used(key, record_id, False)
+        release = retention.attach(key, record_id)
+        assert await snapshot(r, COUNTER) == {"count": 1}  # loads and installs
+        r.clock.now += 1_000_000
+        await on_line(r)
+        assert cached(r, COUNTER) is not None
+        release()
+        await on_line(r)
+        assert cached(r, COUNTER) is None
+
+    run(r, body)
+
+
+async def snapshot_record(r):
+    if r.mode.sync:
+        return r.session.snapshot(COUNTER, conversation_id=PARENT)
+    return await r.session.asnapshot(COUNTER, conversation_id=PARENT)
+
+
 def test_a_transaction_never_loses_a_document_it_holds(make):
     r = make(0)
 

@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "979f9c44387d1573b8236ebc8655d338faa977a2913e70a24fde23589c4163c5"
+    "orphan_missing_migration": "7634102d60a2c87d806792445a6fcbd3249ac8334973a2634f445d10c93706b1"
   },
   "closure": {
     "CHANGELOG.md": "fa3e920663c596d2e652fd8fd0b7cb0a99c957126766c4182e8fcf2e8dbd9c19",
@@ -854,7 +854,7 @@
     "src/pipy_harness/native/durable/generation_yield.py": "ea78e8ff02f533e161118b3d82bf5ab222b43121d9d1d9bff0250a235ba3840a",
     "src/pipy_harness/native/durable/history_reads.py": "7099ef144fca7af64673fe6807345f0d52c060ce48c4c39d74b799becf5eb79c",
     "src/pipy_harness/native/durable/forks.py": "50278ee9fa03de1ccada3772e14163aa099c2516233ab1b78ee8a48c253a0af5",
-    "src/pipy_harness/native/durable/document_retention.py": "909e479c4dc74518866bc39b743cb4e8cfe20832d7f17f0b0e399ac6c1836050"
+    "src/pipy_harness/native/durable/document_retention.py": "e35799c9badd18b4d13e4ab4b4a87dec6514ec8636c21be388c97a30eff90f49"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

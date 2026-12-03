@@ -213,6 +213,8 @@ class DocumentRetention:
     ) -> float | None:
         """Under the lock: note a use; the time to arm a sweep for, if any."""
         if record_id in self._attached:
+            # Also drop an order entry a use off the line left behind.
+            self._idle.pop(key, None)
             return None
         since = self._idle.get(key)
         if since is not None and now - since < min(1_000.0, retention / 10):
