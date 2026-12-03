@@ -4,7 +4,7 @@
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "baseline_manifest_sha256": "6c85fc1b91ae0516ef547d3cec6c44ef1d1f5236dcc5f720205f968fe9bd60c0",
   "a1_manifest_sha256": "cb1c3afc948d38b9aab2512d3ea78e6a6b4206d4c2533be0dc849bf3ca4567bb",
-  "a2b_manifest_sha256": "b2ecb26db9aed48bc21a531461b68c24d0719efca7dfd49f4888d43d6c29a22d",
+  "a2b_manifest_sha256": "b1dec3c1a07dabff2d4e480f3052581078e23efb353672e1eee96b9880502f7b",
   "scope": "Bounded guard/lifecycle comparison only: pinned SessionImpl GuardedStorage via a driver subclass (guarded getter, recorded report) versus private native SessionLifecycle/GuardedStorage, each over its real Memory backend. Not compared: the Pi window between session.close() and its later line-job guard seal (DE02b2 Session line), report versus outcome publication order for a healthy close failure, Python-only BaseException handling, non-Error JS throw values, Harness safeReport and close listeners. Node closes only through SessionImpl.close; Pi GuardedStorage.close is not close-once, so native facade close-once is the owner's role, not a Pi guard claim. No Session line, Tx, product or P closure.",
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
@@ -19,7 +19,7 @@
     "src/pipy_harness/native/durable/codec.py": "6ceedbcb552b811bda5cb6956a31ad32b7a0ff1d3ca2eaf6d11fe46a3f47be24",
     "src/pipy_harness/native/durable/delta_ops.py": "a372dfaef63ccfdb84d9ab28bcfdb73290205e198255e47edd0db382da83d255",
     "src/pipy_harness/native/durable/documents.py": "bec1a005c2141783dfa30ac69fa76ad5500b1c70492b19933a7e16d3c505690f",
-    "src/pipy_harness/native/durable/memory.py": "c5d2db0a225c0718d48070a4daec9b74546fd4bd68825c31d990c9ce34bf874f",
+    "src/pipy_harness/native/durable/memory.py": "bd9a8e2c05624dca72951c80a99371907d90db3e2fbf7063ca7eaa1dd5c69ceb",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
     "src/pipy_harness/native/durable/session.py": "0ea78993c620fea9e677c06d175588c96de1b9ff1ef73d1c920b3317ddf15c9c",
     "src/pipy_harness/native/durable/storage.py": "d92b0ecce31ccca8229a98bf324b996f52da32dc852e9bf79fb9f1bc701a0429",

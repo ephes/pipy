@@ -14,7 +14,7 @@
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
     "src/pipy_harness/native/durable/codec.py": "6ceedbcb552b811bda5cb6956a31ad32b7a0ff1d3ca2eaf6d11fe46a3f47be24",
     "src/pipy_harness/native/durable/delta_ops.py": "a372dfaef63ccfdb84d9ab28bcfdb73290205e198255e47edd0db382da83d255",
-    "src/pipy_harness/native/durable/memory.py": "c5d2db0a225c0718d48070a4daec9b74546fd4bd68825c31d990c9ce34bf874f",
+    "src/pipy_harness/native/durable/memory.py": "bd9a8e2c05624dca72951c80a99371907d90db3e2fbf7063ca7eaa1dd5c69ceb",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
     "src/pipy_harness/native/durable/storage.py": "d92b0ecce31ccca8229a98bf324b996f52da32dc852e9bf79fb9f1bc701a0429",
     "tests/durable/test_json_codec.py": "988762824fa53bc2c742ab3a679422d75b5c764c61e28d5f8d9334c783f88d12",

@@ -58,8 +58,9 @@ lifetime), and the address may hold only one current incarnation.
 
 Native differences: Pi SQLite reports a source the batch changes with that
 check's own message (`Document copy <id> source is changed in the copy
-batch`); native, like Pi Memory, wraps it. SQLite damage found while
-reading a copy's source raises `StorageCorruption` instead of refusing.
+batch`); native, like Pi Memory, wraps it. On SQLite, damage found while
+reading a copy's source raises `StorageCorruption`, and a failed database
+read raises its own error; neither is a refusal.
 
 ## Evidence
 

@@ -450,6 +450,10 @@ def _stored_at(state: _State, id: int, at: int | None) -> StoredDocument | None:
 Read: TypeAlias = Callable[[int, int | None], StoredDocument | None]
 
 
+class CopyRejected(RuntimeError):
+    """A ``document.copy`` refused by its batch's checks; the cause says why."""
+
+
 def _resolve_copies(
     trees: list[dict[str, object]], read: Read
 ) -> list[dict[str, object]]:
@@ -502,7 +506,7 @@ def _copied(
                 f"Fork source document {source['id']} does not match the copied record"
             )
     except Exception as error:
-        raise RuntimeError(f"Document copy {record['id']} was rejected") from error
+        raise CopyRejected(f"Document copy {record['id']} was rejected") from error
     content = {"kind": "base", "version": found["version"], "value": found["value"]}
     return {"type": "document.create", "record": record, "content": content}
 

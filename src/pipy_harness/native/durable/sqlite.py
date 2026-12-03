@@ -3,8 +3,8 @@
 ``open_sqlite_storage`` opens an owned schema-v2 store and wraps it in
 ``SqliteStorage``. It implements MemoryStorage's sixteen signatures, batches
 of atomic mixed table/base/delta document commits, current reads, indexed scans
-and immutable global IDs. Numeric history and copies remain unsupported
-(DE04/DE27). There is no product factory (DE11).
+and immutable global IDs, document history at a point and ``document.copy``
+(DE27a). There is no product factory (DE11).
 
 Where Pi's SQLite backend differs from Pi's Memory, this backend follows
 MemoryStorage (Root decision D2): the last writer of a request ID wins without
@@ -897,11 +897,15 @@ class SqliteStorage:
             if any(count > 1 for count in counts.values()):
                 raise RuntimeError("Document address already has a current incarnation")
         except Exception as error:  # noqa: BLE001 - only Durable's own checks refuse
-            # Damage found reading a copy's source raises too, not a refusal.
-            if watched.failed or any(
-                issubclass(type(found), StorageCorruption)
-                for found in (error, error.__cause__)
+            # A copy's source read that failed in the database or found damage
+            # raises that failure itself: nothing was refused.
+            cause = error.__cause__
+            if type(error) is reference.CopyRejected and (
+                watched.failed or issubclass(type(cause), StorageCorruption)
             ):
+                assert cause is not None
+                raise cause from None
+            if watched.failed or issubclass(type(error), StorageCorruption):
                 raise
             return error
         return _Checked(actions, prepared, trees)

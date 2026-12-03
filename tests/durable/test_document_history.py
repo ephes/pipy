@@ -27,6 +27,7 @@ from storage_contract_cases import ALL, _batches, _commit_batches, root
 from test_memory_storage import address, commit, entry, task
 
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from pipy_harness.native.durable.sqlite_schema import StorageCorruption
 from pipy_harness.native.durable.storage import (
     CommitResult,
     DocumentQuery,
@@ -626,3 +627,38 @@ def test_process_death_around_a_copy_commit_keeps_it_atomic(tmp_path, cut):
         assert value(store, 3) == {"n": 2} and value(store, 41) == {"n": 5}
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("damage", ["revision", "database"])
+def test_a_damaged_copy_source_raises_instead_of_refusing(tmp_path, damage):
+    """SQLite: damage or a failed read in a copy's source is not a refusal."""
+
+    path = str(tmp_path / "damaged.sqlite")
+    store = open_sqlite_storage(path, mode="create")
+    try:
+        commit(store, conversation(1))
+        source = store.mint_id()
+        commit(store, create(rewindable(source, "damaged"), {"n": 1}))
+        connection = store._database.connection()
+        if damage == "revision":
+            connection.execute(
+                "UPDATE document_revisions SET content = ? WHERE document_id = ?",
+                (b"not json", source),
+            )
+            expected: type[BaseException] = StorageCorruption
+        else:
+            connection.execute("ALTER TABLE document_revisions RENAME TO moved")
+            expected = sqlite3.DatabaseError
+        target = rewindable(9_001, "damaged")
+        with pytest.raises(expected) as raised:
+            _commit_batches(
+                store,
+                _batches([conversation(9_002), copy_of(target, source, "current")]),
+            )
+        assert "was rejected" not in str(raised.value)
+        if damage == "revision":
+            assert store.conversation(9_002) is None
+    finally:
+        store.close()
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("SELECT count(*) FROM conversations").fetchone() == (1,)
