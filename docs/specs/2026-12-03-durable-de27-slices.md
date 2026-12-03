@@ -48,7 +48,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE27c | Conversation forks: `fork_conversation` at a visible entry, `document.copy` staged per fork policy, definition-free copies of unknown kinds and versions, the parent-write refusal, lazy typed access to a copy in the creating transaction and `document.copy` publications. | Implemented |
 | DE27d | Session-level history invariants: as-of/base/delta equivalence at every commit through real Session commits under checkpoint policies and version transitions, a failed migration and a no-op migrated base, unknown definitions and versions preserved through retirement, migration and forks. | Implemented |
 | DE27e | Bounded document cache: `document_retention_ms` eviction of idle documents on the Session line, pinned (held, attached, in-transaction) documents, reload after eviction with the same value, deltas and migrations. | Implemented |
-| DE27f | Context retention and documents/performance: `context_retention_ms` for kept scheduler contexts, historical-read and long-tail budgets, and the document/version/performance docs the plan row names. | Open |
+| DE27f | Context retention and documents/performance: `context_retention_ms` for kept scheduler contexts, historical-read and long-tail budgets, and the document/version/performance docs the plan row names. | Implemented |
 
 Order: DE27a first (every later slice reads history or copies through
 Storage). DE27b before DE27c (a fork's inherited entries read the parent's
@@ -301,3 +301,97 @@ Native differences: no document watches exist before DE28, so the attached
 pin is an internal hook (`DocumentRetention.attach`); where the host declines
 a timer, native falls back to its own daemon timer (Pi then evicts only at
 commits); a use off the line may arm the timer from the reading thread.
+
+## DE27f acceptance
+
+Pi keeps, per conversation, the last context range a task read through
+`runtime.context()` (`harness/scheduler.ts` `#contexts`, `#settleIdle`,
+`#expireContexts`, `#scheduleExpiry`; `harness/context.ts`
+`readContextFrom`), and pins its read budgets in
+`testing/storage-benchmark.ts`. Native had neither `runtime.context()` nor
+kept ranges ([context](../durable-context.md#reading): "native derives each
+read in full"). The kept contexts live in `context_retention.py`
+(`KeptContexts`); the scheduler only constructs it and delegates
+`TaskRuntime.context()`.
+
+`tests/durable/test_context_retention.py` over Memory and SQLite, ported from
+Pi `harness-context.test.ts` (retention cases), with a test clock, a counting
+`scan_entries` and host timers:
+
+- **Reuse** (Pi "reads only entries committed since"): a second read with the
+  same head marker scans only the entries after the kept tail, a read at the
+  kept tail scans none, a read at an earlier entry scans none, and a new head
+  marker scans its range again. Every view equals `read_session_context`.
+- **Retention** ("drops a conversation's context read once idle with zero
+  retention", "drops an idle conversation's context read on a timer when
+  nothing else runs"): with `0` an idle conversation keeps nothing; with
+  1 s one timer is armed, and once it fires the next read scans in full. A
+  busy conversation keeps its range past the retention; a task change after
+  the retention expires an idle range without a timer.
+- **Ended reads** ("does not keep a read that finishes after its task
+  ended"): a range is kept only while its invocation runs. Native reads on
+  the line, so the task's terminal commit waits behind the read and Pi's
+  race cannot be built; the check stays for aborts and is not separately
+  tested.
+- **Settings**: a getter is read at every use; `None`, NaN, a negative
+  number, a bool or a non-number mean ten minutes; a raising getter means
+  `0` and is reported (Pi `#contextRetentionMs`); without the argument the
+  agent source's `context_retention_ms` applies.
+- **Close and reopen**: close drops every kept range; a scheduler over the
+  reopened SQLite file starts with none and reads the same view.
+- **Clock**: a clock that goes back keeps an idle range until the clock
+  passes its retention (the timer re-arms for the rest).
+- **Equivalence**: a seeded workload of appends, resets, edits and `at`
+  reads gives the same views with retention `0`, 1 s and `math.inf`.
+
+Without the change every scheduler case fails (`TaskScheduler` takes no
+`context_retention_ms`, `TaskRuntime.context` is missing; 17 cases).
+
+`tests/durable/test_read_budgets.py` over Memory and SQLite ports the read
+cases of Pi `storage-benchmark.ts` as budgets: document replay tails of 0, 16,
+128 and 1024 deltas (SQLite seeds 512, see below), an ancient historical
+read before a newer base and a recent one after it, a fork-depth entry scan
+and head lookup, plus a native long-tail context read (2,000 entries read
+once and then incrementally). Each case checks its value and stays under a
+generous wall bound (5 s per read, against well under 0.1 s quiet), so a
+loaded machine passes; the incremental context read is pinned by rows
+scanned, which is deterministic. The document budgets pin behaviour main
+already has; the context case needs `read_range`.
+
+Decisions (native, recorded here):
+
+- `TaskRuntime.context(conversation_id, *, at=None)` reads any visible
+  conversation, as Pi. Generation keeps deriving its context inside its own
+  transaction; moving it onto the kept ranges changes no view and is left
+  open.
+- The bounds and the incremental scan both run on the Session line, so a
+  kept range is never advanced from publications (Pi `advanceRange`): the
+  next read scans what was committed after its tail. Entries at or below a
+  kept tail never change.
+- The view is derived in full over the kept entries (the same pure
+  derivation); only Storage scans are saved. A read at the kept tail reuses
+  the kept view. Views are immutable tuples of immutable records, so no
+  copy is needed.
+- Idle means no live ordinary foreground task below the conversation, the
+  `await_idle` predicate. Every publication that writes a task or a
+  conversation checks all kept conversations with one task graph; Pi's
+  scoped checks and the forgotten task-chain index stay with DE31 (P29).
+  A read's idle check and its store run under the kept contexts' lock, as
+  does a publication's settle (lock order: that lock, then the scheduler
+  guard; close and publications call in without the guard), so a task that
+  ends between a read's idle check and its store cannot leave the range
+  marked busy.
+- Retention: the scheduler argument `context_retention_ms` (milliseconds or
+  a getter), else the agent source's settings, else ten minutes. Expiry uses
+  the retention at the time of the check; a clock that goes back keeps an
+  idle range until the clock passes its retention (with `0` it is dropped).
+- The expiry timer goes through the scheduler's foreground timers (host
+  `set_timer`, else the phase loop); the phase thread is a daemon, so it
+  keeps no process alive. Pi keeps no timer where the host declines one.
+- No SIGKILL cut: kept ranges are never persisted.
+- Open (named rest): a SQLite delta write materializes the document by
+  replaying the tail since its base (`sqlite.py` `_document_candidate`),
+  so a long uncheckpointed tail costs quadratic write time (1,024
+  single-delta commits seed in about 16 s). Sessions bound tails with
+  checkpoint policies; a write-side budget, generation reading through kept
+  ranges, and Pi's scoped idle checks (DE31) remain.

@@ -44,6 +44,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   also after a reopen. The agent's `pi.system` entries project no message
   in `completed()`.
 
+- Durable kept contexts and read budgets (DE27f), as Pi 1.5.0:
+  `TaskRuntime.context(conversation_id, at=None)` reads a conversation's
+  committed context and keeps its range per conversation, so a later read
+  by any task with the same head marker scans only the entries committed
+  since. A conversation keeps it while busy and for
+  `context_retention_ms` once idle (`TaskScheduler(...,
+  context_retention_ms=...)`, milliseconds or a getter, else the agent
+  settings, default ten minutes; `0` drops it once idle). New budget tests
+  port Pi's storage-benchmark reads (replay tails, historical reads around
+  a newer base, fork depth) and a long-tail context read.
 - Durable document cache retention (DE27e), as Pi 1.5.0: a Session's
   cached documents leave memory once unused for `document_retention_ms`
   (a number of milliseconds or a getter read at every use; default ten

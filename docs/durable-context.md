@@ -199,6 +199,9 @@ scan. This matters because a commit may store an entry ID minted before the
 tail. `read_context(storage, conversation_id, at=None)` performs the same read
 on an open Storage that receives no writes during the read, such as a
 store reopened after its Session closed.
-`derive_context(bounds, entries)` is the pure derivation. Pi's incremental
-range reuse (`readContextFrom`, `advanceRange`) is a cache with the same
-result; native derives each read in full.
+`derive_context(bounds, entries)` is the pure derivation. A task reads
+through `TaskRuntime.context(conversation_id, at=None)`, which keeps the
+range per conversation and scans only newer entries on the next read
+(DE27f, Pi `readContextFrom`); see
+[kept contexts](durable-document-history.md#kept-contexts-de27f). Pi's
+`advanceRange` from publications has no native counterpart.

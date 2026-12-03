@@ -7,10 +7,11 @@ documents keep only their newest base and the deltas after it. This page
 describes what the Storage backends serve at a point, how they copy a
 document, how a Session reads a document as of an entry and how a
 transaction forks a conversation, and how long a Session keeps a document in
-memory. Context retention is a later DE27 slice; see the
+memory, how long the scheduler keeps a conversation's context read
+(DE27f) and the read budgets; see the
 [work orders](specs/2026-12-03-durable-de27-slices.md).
 
-Code: `src/pipy_harness/native/durable/{memory,sqlite,history_reads,forks,document_retention}.py`.
+Code: `src/pipy_harness/native/durable/{memory,sqlite,history_reads,forks,document_retention,context_retention}.py`.
 Pi reference: durable 1.5.0, `storage/memory.ts`,
 `storage/store/{documents,commit}.ts`, `session/session.ts`
 (`snapshotAsOf`, the document cache and its sweep), `session/forks.ts` and
@@ -208,6 +209,52 @@ unchanged for every Session that does not pass a retention.
   changes the outcome of the operation it follows.
   `unload_documents()` and close clear the cache and disarm the timer.
 
+## Kept contexts (DE27f)
+
+`TaskRuntime.context(conversation_id, at=None)` (Pi `runtime.context()`)
+returns the committed context view of any conversation visible to the
+task, at its newest entry or at `at`. The scheduler keeps the last range it
+read per conversation (bounds, visible entries, view; `context_retention.py`):
+
+- A later read, by any task, with the same head marker scans only the
+  entries committed after the kept tail; a read at or below the tail scans
+  none; a new head marker scans its range again. The bounds and the scan
+  run on the Session line, so the kept range is not advanced from
+  publications as in Pi (there, such a read scans nothing). The view is
+  derived in full over the kept entries and equals a whole read.
+- A busy conversation (a live ordinary foreground task below it, the
+  `await_idle` predicate) keeps its range. Once idle it keeps it for
+  `context_retention_ms`; `0` drops it once idle. Expiry is checked at
+  every publication that writes a task or a conversation and by one timer
+  for the earliest expiry (host `set_timer`, else the phase loop).
+- The retention is `TaskScheduler(..., context_retention_ms=...)`,
+  milliseconds or a getter read at every check, else the agent source's
+  `HarnessSettings.context_retention_ms`, else ten minutes
+  (`DEFAULT_CONTEXT_RETENTION_MS`). `None`, NaN, negative numbers, bools
+  and non-numbers mean the default; a getter that raises means `0` and is
+  reported, as in Pi. Expiry uses the retention of the check; after a clock
+  goes back, an idle range stays until the clock passes its retention.
+- Kept ranges are never persisted: close drops them and a reopened
+  scheduler starts with none.
+- Generation still derives its context inside its own transaction; moving
+  it onto kept ranges is open. Pi's scoped idle checks and its forgotten
+  task-chain index belong to DE31 (P29): native checks every kept
+  conversation against one task graph per such publication.
+
+## Read budgets (DE27f)
+
+`tests/durable/test_read_budgets.py` ports the read cases of Pi
+`storage-benchmark.ts` as budgets over Memory and SQLite: a current read
+over 0, 16, 128 and 1,024 deltas since the base (SQLite seeds 512), an
+ancient historical read before a newer base and a recent one after it
+(every point of both segments), a scan of 100 entries and a head lookup
+eight forks deep, and a 2,000-entry context read once whole and then
+incrementally (one row per new entry). Wall bounds are seconds, far above a
+quiet run, so they hold on a loaded machine; rows are exact. Open: a SQLite
+delta write replays the tail since its base, so long uncheckpointed tails
+cost quadratic write time (seeding 1,024 single-delta commits takes about
+16 s); checkpoint policies bound it in Sessions.
+
 ## Evidence
 
 - `tests/durable/test_document_history.py`: Pi's storage conformance
@@ -249,3 +296,11 @@ unchanged for every Session that does not pass a retention.
   sweep job per burst and a seeded workload whose values and stored writes
   are the same with documents evicted at once, after 1 s and kept, over
   Memory, SQLite and SQLite reopened after every commit, sync and async.
+- `tests/durable/test_context_retention.py`: Pi's kept-context cases
+  (reads extended with newer entries, a range kept across tasks and for the
+  retention once idle, zero retention, the timer) plus a busy conversation
+  past the retention, a clock going back, invalid, raising and agent-sourced
+  retentions, close and reopen, and a seeded workload whose views equal
+  whole reads with retention `0`, 1 s and `math.inf`, over Memory and
+  SQLite.
+- `tests/durable/test_read_budgets.py`: the read budgets above.

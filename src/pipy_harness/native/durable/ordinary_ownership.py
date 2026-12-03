@@ -704,3 +704,17 @@ async def _capture_async(
         MappingProxyType(all_waits),
         MappingProxyType(wait_facts),
     )
+
+
+def idle_conversations(
+    records: tuple[TaskRecord, ...],
+    conversations: Mapping[int, _Conversation],
+    ids: set[int],
+) -> set[int]:
+    """The conversations of ``ids`` that :func:`ordinary_idle` finds idle,
+    against one task graph (DE27f kept contexts)."""
+    tasks = {row.id: _task(row) for row in records}
+    children = _graph(tasks, conversations)
+    return {
+        id for id in ids if not _live_below(tasks, children, [("conversation", id)])
+    }

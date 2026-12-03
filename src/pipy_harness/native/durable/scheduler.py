@@ -20,6 +20,8 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from .codec import OwnedJson
+from .context_retention import ContextView as View
+from .context_retention import KeptContexts
 from .definition_generation import (
     DefinitionBinding,
     DefinitionGeneration,
@@ -353,6 +355,10 @@ class TaskRuntime:
     @property
     def signal(self) -> TaskSignal:
         return self._invocation.context.signal
+
+    async def context(self, conversation_id: int, *, at: int | None = None) -> View:
+        """Pi ``TaskRuntime.context``, from its kept range (DE27f)."""
+        return await self._scheduler._kept.read(self._invocation, conversation_id, at)
 
     async def entries(
         self, query: object, limit: int, cursor: Cursor | None = None
@@ -758,6 +764,7 @@ class TaskScheduler:
         set_timer: SetTimer | None = None,
         on_wake: Callable[[Wake], None] | None = None,
         agent: AgentSource | None = None,
+        context_retention_ms: object = None,
     ) -> None:
         generation = DefinitionGeneration(
             DefinitionBinding.own(raw) for raw in definitions
@@ -795,6 +802,7 @@ class TaskScheduler:
         self._loop = asyncio.new_event_loop()
         self._now = now if now is not None else lambda: time.time_ns() // 1_000_000
         self._timers = ForegroundTimers(self._loop, set_timer, session._listener_error)
+        self._kept = KeptContexts(self, context_retention_ms)
         self._on_wake = on_wake
         self._resume_requested = False
         self._last_wake: Wake | None = None  # phase-loop owned
