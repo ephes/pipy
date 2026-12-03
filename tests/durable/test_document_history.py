@@ -657,6 +657,9 @@ def test_a_damaged_copy_source_raises_instead_of_refusing(tmp_path, damage):
             )
         assert "was rejected" not in str(raised.value)
         if damage == "revision":
+            # The damage keeps its own cause, as outside a copy.
+            assert raised.value.__cause__ is not None
+        if damage == "revision":
             assert store.conversation(9_002) is None
     finally:
         store.close()

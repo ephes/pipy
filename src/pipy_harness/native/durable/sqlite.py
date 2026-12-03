@@ -904,7 +904,9 @@ class SqliteStorage:
                 watched.failed or issubclass(type(cause), StorageCorruption)
             ):
                 assert cause is not None
-                raise cause from None
+                # Hide the wrapper, keep the failure's own cause chain.
+                cause.__suppress_context__ = True
+                raise cause
             if watched.failed or issubclass(type(error), StorageCorruption):
                 raise
             return error

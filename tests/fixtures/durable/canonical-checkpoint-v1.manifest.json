@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "56d08a7a1939993597227e23ebe92d551fa25e59c27c8664e7df3cf307b1d137"
+    "task-runtime": "25a4315c44d0755dc1cb48c9bef6e5dd3a50b042561cbc2b610636c0af3913f9"
   },
   "closure": {
     "CHANGELOG.md": "3fbabd57407d5bb3bfb9e22bf5f154415d569aea779be01a72c4d5b41658bbc6",
@@ -192,7 +192,7 @@
     "src/pipy_harness/native/durable/scheduler.py": "dd5b999a240402fe811bf7087b4423aa966601eab00d86e66ecb875841c74a9c",
     "src/pipy_harness/native/durable/session.py": "0ea78993c620fea9e677c06d175588c96de1b9ff1ef73d1c920b3317ddf15c9c",
     "src/pipy_harness/native/durable/session_core.py": "f68823781aefad41985dcf5d356a6d8f15c469ebec3acd653e9ad1e1804b4600",
-    "src/pipy_harness/native/durable/sqlite.py": "73cf929fa460b2391c996d119591fb65df3dcde12cf4ecab53df29e6e8f152c1",
+    "src/pipy_harness/native/durable/sqlite.py": "2882ab7ab3d55fb1d3de2d6e25e408f19c1a5eeb0a5d4405f9e9121ccb3a2568",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
     "src/pipy_harness/native/durable/storage.py": "d92b0ecce31ccca8229a98bf324b996f52da32dc852e9bf79fb9f1bc701a0429",
