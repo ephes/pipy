@@ -144,6 +144,31 @@ consumer reads the child's document. A refused fork stores and publishes
 nothing; a Storage failure of the batch fails the Session, as any commit
 does.
 
+## Session-level invariants (DE27d)
+
+These hold through real Session commits; DE27d pins them without changing
+behaviour.
+
+- After every commit, Storage at the commit seq, `snapshot_as_of` at the
+  commit's entry and the current `snapshot` show the same value, stored
+  version and deltas since base, under any checkpoint policy and across
+  root replacements, unloads and version transitions.
+- A version transition stores a base at the token's version on the first
+  transaction that touches the document, even when the migration changes
+  no value, and never asks `checkpoint_when`; before a retirement in the
+  same transaction, the base comes first. Earlier entries keep their
+  stored version and migrate on each as-of read; an older token reads
+  them and refuses entries after the transition.
+- A raising migration fails only the call (a read, an as-of read at an
+  entry whose value it cannot migrate, or the transaction, which stores
+  nothing); the Session stays healthy and the history unchanged.
+- The Session never rewrites a document it cannot read: an unknown kind or
+  a newer stored version keeps its value and version at every point
+  through other documents' migrations, through forks (copied unchanged)
+  and through a retirement by an older token, which does not read it.
+- A process killed around the `COMMIT` of a migration base leaves either
+  the old history without the commit's entry or the base with it.
+
 ## Evidence
 
 - `tests/durable/test_document_history.py`: Pi's storage conformance
@@ -169,3 +194,9 @@ does.
   retirement and recreation, scope and scan pages) plus argument, unknown
   kind and version, typed-access and reopened-Session checks, over Memory,
   SQLite and SQLite reopened after every commit, sync and async.
+- `tests/durable/test_session_history_invariants.py`: the Session-level
+  invariants above over Memory, SQLite and SQLite reopened after every
+  commit, sync and async: a seeded three-way equivalence at every commit
+  per checkpoint policy, failed and no-op migrations, unreadable documents
+  through retirement, migration and forks, a child's own and inherited
+  history, and SIGKILL cuts before and after `COMMIT` of a migration base.

@@ -46,7 +46,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE27a | Storage history and copy on Memory and SQLite: numeric points for `document`, `find_document` and `scan_documents`; current-only documents refuse historical content; Memory keeps rewindable revisions; `document.copy` resolved inside its batch. | Implemented |
 | DE27b | Session typed reads: `snapshot` and `snapshot_as_of` (rewindable conversation documents, entry visible through ancestry, incarnation alive at the entry's commit, migration after replay and in memory only, never a creation). | Implemented |
 | DE27c | Conversation forks: `fork_conversation` at a visible entry, `document.copy` staged per fork policy, definition-free copies of unknown kinds and versions, the parent-write refusal, lazy typed access to a copy in the creating transaction and `document.copy` publications. | Implemented |
-| DE27d | Session-level history invariants: as-of/base/delta equivalence at every commit through real Session commits under checkpoint policies and version transitions, a failed migration and a no-op migrated base, unknown definitions and versions preserved through retirement, migration and forks. | Open |
+| DE27d | Session-level history invariants: as-of/base/delta equivalence at every commit through real Session commits under checkpoint policies and version transitions, a failed migration and a no-op migrated base, unknown definitions and versions preserved through retirement, migration and forks. | Implemented |
 | DE27e | Bounded document cache: `document_retention_ms` eviction of idle documents on the Session line, pinned (held, attached, in-transaction) documents, reload after eviction with the same value, deltas and migrations. | Open |
 | DE27f | Context retention and documents/performance: `context_retention_ms` for kept scheduler contexts, historical-read and long-tail budgets, and the document/version/performance docs the plan row names. | Open |
 
@@ -194,3 +194,54 @@ reopening SQLite backend, sync and async, ported from Pi
 Without the change every case fails (`fork_conversation` is missing). No
 SIGKILL cut: a fork is one Storage batch, and DE27a's cuts before and
 after `COMMIT` of a copy batch cover it.
+
+## DE27d acceptance
+
+`tests/durable/test_session_history_invariants.py` over Memory, SQLite and
+the reopening SQLite backend, sync and async, through real Session commits
+that each append an entry, so every commit point reads back three ways:
+Storage at the entry's commit seq, `snapshot_as_of` at the entry and,
+right after the commit, `snapshot`. Native; Pi pins the pieces in
+`session-checkpoints-migrations.test.ts` and `session-forks.test.ts`.
+
+- **Equivalence at every commit**: a seeded run per checkpoint policy
+  (never, always, every third delta, by value) of edits, root
+  replacements, untouched entries, unloads and two version transitions
+  (migration only and with an edit). After every commit the three reads
+  agree with the tracked value, stored version and deltas since base; the
+  predicate is asked once per ordinary edit and never for a version
+  transition. At the end every entry reads back again with each token that
+  can read it. An older token reads the entries before a transition and
+  refuses later ones (`newer version`).
+- **Failed migration**: a migration raising for some stored values fails
+  the current read and every transaction touching it, with nothing stored
+  (also another document's edit in the same transaction), and fails as-of
+  reads exactly at the entries whose value it cannot migrate. The Session
+  stays healthy and unreported, the stored history is unchanged, and a
+  working migration later writes its base.
+- **No-op migrated base**: a migration that returns the same value still
+  writes a base at the new version on the first transaction that touches
+  the document, without asking the predicate; it reads back with zero
+  deltas, earlier entries keep version 1, and a later untouched
+  transaction writes nothing. Retired in the same transaction, the base
+  precedes the retirement and the entry reads `None`.
+- **Unreadable documents**: a document of an unknown kind and one stored
+  at a version newer than every token keep their stored value and version
+  at every point while the Session migrates another document, forks (the
+  child copies both unchanged) and retires the newer one through an older
+  token, which never reads it. Reads through the older token refuse it.
+- **Forks**: the child's own entries read its copy at the parent's version,
+  inherited entries read the parent, a version transition in the child
+  writes the child's base only, and a migration failing inside the fork
+  transaction refuses the fork with nothing stored.
+- **SIGKILL** (SQLite, a Session in a child process, the hook blocks after
+  the kill): a cut before `COMMIT` of a migration base leaves the version 1
+  history and no entry, and the next Session writes the base; a cut after
+  it leaves the base and its entry. Every earlier entry reads back
+  unchanged through both tokens.
+
+The invariants already held on the DE27c base: DE27d adds evidence, no
+product change. Each test was shown to catch a mutant: an as-of read that
+skips its migration (44 of 62 cases fail), a version base that asks the
+predicate (36), a retirement that checks the stored version (6), and
+SQLite reclaiming a rewindable document's revisions at a base (42).

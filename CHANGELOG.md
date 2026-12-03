@@ -44,6 +44,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   also after a reopen. The agent's `pi.system` entries project no message
   in `completed()`.
 
+- Durable document history invariants (DE27d): new tests pin, through real
+  Session commits on Memory and SQLite, that Storage at a commit, the
+  Session's as-of read of the commit's entry and its current snapshot agree
+  under every checkpoint policy and version transition; that a version base
+  is written even for a migration that changes no value and never asks
+  `checkpoint_when`; that a failing migration fails only the call; and that
+  documents of unknown kinds or newer versions keep their stored value
+  through retirement, migration and forks. Behaviour is unchanged.
+
 - Durable conversation forks (DE27c): `tx.fork_conversation(parent, at,
   ownership)` creates a child conversation at a visible entry, as Pi 1.5.0
   `forkConversation` does. The child gets a definition-free `document.copy`
