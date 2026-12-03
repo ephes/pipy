@@ -549,6 +549,32 @@ def test_a_migration_that_changes_no_value_still_writes_its_version_base(rig, re
     r.mode.run(run)
 
 
+def points_of(store, doc_ids, seqs):
+    """``(version, value)`` of each document at each seq, or ``None``."""
+    found = {}
+    for doc_id in doc_ids:
+        points = [stored(store, doc_id, seq) for seq in seqs]
+        found[doc_id] = [
+            None if point is None else (point["version"], point["value"])
+            for point in points
+        ]
+    return found
+
+
+def unreadable_history(unknown_id, newer_id, seqs, retired_at=None):
+    """The seeded history: created at ``seqs[0]``, changed at ``seqs[1]``
+    and never written again, the newer one retired at ``retired_at``."""
+    later = seqs[1:]
+    return {
+        unknown_id: [(4, {"opaque": 1})] + [(4, {"opaque": 2})] * len(later),
+        newer_id: [(9, {"future": 1})]
+        + [
+            None if retired_at is not None and seq >= retired_at else (9, {"future": 2})
+            for seq in later
+        ],
+    }
+
+
 @BACKENDS
 def test_unreadable_documents_survive_retirement_migration_and_forks(rig):
     """Documents no token can read (an unknown kind, a version newer than
@@ -593,25 +619,13 @@ def test_unreadable_documents_survive_retirement_migration_and_forks(rig):
     Known1 = rewindable("invariants.known")
     Known2 = rewindable("invariants.known", 2)
 
-    def history_of(store):
-        return {
-            doc_id: [
-                stored(store, doc_id, seq) and stored(store, doc_id, seq)["value"]
-                for seq in (created, changed)
-            ]
-            for doc_id in (unknown_id, newer_id)
-        }
-
-    expected = {
-        unknown_id: [{"opaque": 1}, {"opaque": 2}],
-        newer_id: [{"future": 1}, {"future": 2}],
-    }
-
     async def known(tx):
         (await tx.doc(Known1, conversation_id=PARENT))["count"] = 1
 
     async def migrate(tx):
         (await tx.doc(Known2, conversation_id=PARENT))["count"] = 2
+
+    ids = (unknown_id, newer_id)
 
     async def run():
         first = await entry(r, known)
@@ -631,7 +645,9 @@ def test_unreadable_documents_survive_retirement_migration_and_forks(rig):
         assert {w["id"] for w in writes if "id" in w} == {
             record_of(r.inner, "invariants.known")["id"]
         }
-        assert history_of(r.inner) == expected
+        seqs = [created, changed]
+        seqs += [commit_seq(r.inner, at) for at in (first, migrated)]
+        assert points_of(r.inner, ids, seqs) == unreadable_history(*ids, seqs)
 
         async def fork(tx):
             return (await tx.fork_conversation(PARENT, migrated, OWNERLESS)).id
@@ -647,6 +663,8 @@ def test_unreadable_documents_survive_retirement_migration_and_forks(rig):
             content = stored(r.inner, copy["id"])
             assert (content["version"], content["value"]) == (version, value)
             assert content["deltasSinceBase"] == 0
+        seqs.append(record_of(r.inner, "invariants.unknown", child)["createdAt"])
+        assert points_of(r.inner, ids, seqs) == unreadable_history(*ids, seqs)
 
         # An older token retires the newer document without reading it.
         async def retire(tx):
@@ -658,8 +676,19 @@ def test_unreadable_documents_survive_retirement_migration_and_forks(rig):
         assert stored(r.inner, newer_id, retired_seq) is None
         before = stored(r.inner, newer_id, retired_seq - 1)
         assert (before["version"], before["value"]) == (9, {"future": 2})
-        assert history_of(r.inner) == expected
-        assert stored(r.inner, unknown_id)["value"] == {"opaque": 2}
+        seqs.append(retired_seq)
+        assert points_of(r.inner, ids, seqs) == unreadable_history(
+            *ids, seqs, retired_seq
+        )
+        assert record_of(r.inner, "invariants.unknown")["id"] == unknown_id
+        # The Session never wrote the unreadable documents but to retire one.
+        touched = [
+            (w["type"], w.get("id"))
+            for w in writes_since(r, 0)
+            if w.get("id") in (unknown_id, newer_id)
+            or w.get("record", {}).get("id") in (unknown_id, newer_id)
+        ]
+        assert touched == [("document.retire", newer_id)]
         # The child's copy is independent of the parent's retirement.
         copy = record_of(r.inner, "invariants.newer", child)
         assert stored(r.inner, copy["id"])["value"] == {"future": 2}
