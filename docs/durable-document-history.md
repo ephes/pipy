@@ -226,7 +226,8 @@ read per conversation (bounds, visible entries, view; `context_retention.py`):
   `await_idle` predicate) keeps its range. Once idle it keeps it for
   `context_retention_ms`; `0` drops it once idle. Expiry is checked at
   every publication that writes a task or a conversation and by one timer
-  for the earliest expiry (host `set_timer`, else the phase loop).
+  for the earliest expiry (host `set_timer`, else the phase loop), armed
+  only on the phase loop; a host-thread commit posts the re-arm there.
 - The retention is `TaskScheduler(..., context_retention_ms=...)`,
   milliseconds or a getter read at every check, else the agent source's
   `HarnessSettings.context_retention_ms`, else ten minutes

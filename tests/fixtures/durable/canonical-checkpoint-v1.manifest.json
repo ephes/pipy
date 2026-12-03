@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "92058b0b1a571a233ffb8b5452c618527c795bb8581834062bb3717c3c6f872f"
+    "task-runtime": "8940bc4d2d4ea8920fb617f3941ff4619b9df9f37c740a67b3744691ef7a4f82"
   },
   "closure": {
     "CHANGELOG.md": "b822eb44c613e0c2bd37980068121b23c130e208446586ff70765c19a5c69c1f",
@@ -597,7 +597,7 @@
     "src/pipy_harness/native/durable/history_reads.py": "7099ef144fca7af64673fe6807345f0d52c060ce48c4c39d74b799becf5eb79c",
     "src/pipy_harness/native/durable/forks.py": "50278ee9fa03de1ccada3772e14163aa099c2516233ab1b78ee8a48c253a0af5",
     "src/pipy_harness/native/durable/document_retention.py": "e054209066e8db84b3839e526928053cd7fd45192278144b06433d353929fd0b",
-    "src/pipy_harness/native/durable/context_retention.py": "f38a9d0f08b29cf366e4b38301a666cbca915924435c47253bbd2f5df7f64fb6"
+    "src/pipy_harness/native/durable/context_retention.py": "491de7d39ccddb2f72bb9760af703b0162e96bc22cfe8a54796c412c85ac4552"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

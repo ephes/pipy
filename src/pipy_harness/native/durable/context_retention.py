@@ -34,11 +34,14 @@ Python spelling, documented decisions (see the DE27f work order):
   number, a bool, a non-number) means the default; a getter that raises
   means ``0`` and is reported (Pi). Expiry uses the retention of the check.
 * The expiry timer goes through the scheduler's foreground timers (host
-  ``set_timer``, else the phase loop, whose thread is a daemon).
+  ``set_timer``, else the phase loop, whose thread is a daemon). It is armed
+  and disarmed only on the phase loop: a settle or close on another thread
+  posts the re-arm there.
 """
 
 from __future__ import annotations
 
+import asyncio
 import math
 import threading
 from collections.abc import Callable
@@ -170,6 +173,7 @@ class KeptContexts:
         self._observer = self._observe
         self._subscribed = False
         self._closed = False
+        self._rearm_posted = False
 
     def retention(self) -> float:
         """The current retention; a raising source means 0 (Pi), reported."""
@@ -287,8 +291,24 @@ class KeptContexts:
             if since is not None and (retention <= 0 or now - since >= retention):
                 del self._kept[cid]
 
+    def _on_loop(self) -> bool:
+        try:
+            return asyncio.get_running_loop() is self._scheduler._loop
+        except RuntimeError:
+            return False
+
     def _schedule(self, now: float, retention: float) -> None:
-        """Arm one timer for the earliest expiry (under the lock)."""
+        """Arm one timer for the earliest expiry (under the lock).
+
+        Timers are armed and disarmed only on the phase loop (its fallback
+        ``call_later`` is not thread-safe); a settle from a host-thread
+        commit posts the re-arm there.
+        """
+        if not self._on_loop():
+            if not self._rearm_posted:
+                self._rearm_posted = True
+                self._scheduler._post(self._rearm)
+            return
         idle = [k.idle_since for k in self._kept.values() if k.idle_since is not None]
         at = min(idle) + retention if idle and not self._closed else math.inf
         if self._timer is not None and self._timer[0] == at:
@@ -299,6 +319,12 @@ class KeptContexts:
         if math.isfinite(at):
             disarm = self._scheduler._timers.arm(self._fire, at - now)
             self._timer = (at, disarm)
+
+    def _rearm(self) -> None:
+        now, retention = self._scheduler._now(), self.retention()
+        with self._lock:
+            self._rearm_posted = False
+            self._schedule(now, retention)
 
     def _fire(self) -> None:
         now, retention = self._scheduler._now(), self.retention()
@@ -311,6 +337,20 @@ class KeptContexts:
         with self._lock:
             self._closed = True
             self._kept.clear()
-            timer, self._timer = self._timer, None
+            on_loop = self._on_loop()
+            timer = self._timer
+            if on_loop:
+                self._timer = None
         if timer is not None:
-            timer[1]()
+            if on_loop:
+                timer[1]()
+            else:
+                self._post_rearm()
+
+    def _post_rearm(self) -> None:
+        """Disarm on the phase loop; a stopped loop has no timer left."""
+        with self._lock:
+            if self._rearm_posted:
+                return
+            self._rearm_posted = True
+        self._scheduler._post(self._rearm)

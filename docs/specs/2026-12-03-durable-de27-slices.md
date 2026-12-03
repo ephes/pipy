@@ -388,6 +388,10 @@ Decisions (native, recorded here):
 - The expiry timer goes through the scheduler's foreground timers (host
   `set_timer`, else the phase loop); the phase thread is a daemon, so it
   keeps no process alive. Pi keeps no timer where the host declines one.
+  The timer is armed and disarmed only on the phase loop (its fallback
+  `call_later` is not thread-safe): a settle from a host-thread commit, or a
+  close off the loop, posts the re-arm there (review round 1; tested with
+  a debug phase loop and no host timers).
 - No SIGKILL cut: kept ranges are never persisted.
 - Open (named rest): a SQLite delta write materializes the document by
   replaying the tail since its base (`sqlite.py` `_document_candidate`),

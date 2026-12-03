@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import math
 import random
+import threading
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -113,6 +114,7 @@ class Rig:
         entries: int = 20,
         tasks: tuple[Any, ...] = (),
         conversation: int | None = None,
+        host_timers: bool = True,
     ) -> None:
         self.rows = 0
         self.clock = 1_000.0
@@ -147,7 +149,7 @@ class Rig:
             self.session,
             [] if agent is not None else [self.probe, *tasks],
             now=lambda: self.clock,
-            set_timer=self.timers.set_timer,
+            set_timer=self.timers.set_timer if host_timers else None,
             agent=agent,
             **kwargs,
         )
@@ -348,6 +350,34 @@ def test_a_clock_that_goes_back_keeps_an_idle_range_until_it_passes() -> None:
     rig.clock = 2_000.0
     rig.timers.fire()
     assert rig.kept() == ()
+    rig.session.close()
+
+
+def test_without_host_timers_a_host_commit_arms_the_expiry_on_the_phase_loop() -> None:
+    """A settle from a host-thread commit re-arms the phase-loop fallback timer
+    on the phase loop (``call_later`` is not thread-safe; a debug loop raises
+    and would fail the Session)."""
+    retention: list[object] = [600_000]
+    rig = Rig(MemoryStorage(), retention=lambda: retention[0], host_timers=False)
+    scheduler = rig.scheduler
+    scheduler._loop.call_soon_threadsafe(scheduler._loop.set_debug, True)
+    threads: list[threading.Thread] = []
+    arm = scheduler._timers.arm
+
+    def recording(callback: Callable[[], None], delay: float) -> Any:
+        threads.append(threading.current_thread())
+        return arm(callback, delay)
+
+    scheduler._timers.arm = recording  # type: ignore[method-assign]
+    rig.run(rig.probe, "first")
+    assert rig.kept() == (rig.cid,)
+    retention[0] = 500_000  # a new expiry, armed again at the next settle
+    armed = len(threads)
+    rig.session.commit(lambda tx: tx.create_conversation({"kind": "ownerless"}))
+    assert rig.kept() == (rig.cid,)
+    assert len(threads) > armed
+    assert set(threads) == {scheduler._thread}, threads
+    assert rig.session._owner._failure is None
     rig.session.close()
 
 
