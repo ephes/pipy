@@ -17,7 +17,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE25a | `tool_rounds.py`: every call of a round gets a `pi.tool` task in call order; unoffered calls are flagged and settle `tool_unavailable` in their own task through `afterTool` (U46); sequential rounds (host `tool_execution`, or an offered call whose agent tool declares `execution_mode="sequential"`) start one call at a time; an abort writes results for calls never started. `pi.tool` version 3, migrating stored version 2 records; sequential tools no longer held. | Implemented |
 | DE25b1 | `round_settlement.py`: round settlement in call order (`finishToolRound`) without new tool controls: only an all-terminate round ends the run (product run `done` at the round's answer and its final boundary; `afterRun` held with reason `terminate`); the retained-terminate hold is gone (later and unoffered calls run, no `blocked` generation phase); `maxTurns`/`turn_limit` under `afterFailedRun` (U44). | Implemented |
 | DE25b2 | Native tool control surface (`add_tools`, `handoff` on a tool result, stored on the result entry), `addTools` applied in call order, the last handoff's `pi.reset` continuing the run (U42). | Implemented |
-| DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). | Open |
+| DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). Design below. | DE25c1 in progress; DE25c2 open |
 | DE25d | Nested abandonment left by DE24: the `abandonOnRestart` flag on nested tasks, nested results of ended calls into the caller document, a caller aborted during a nested call, the per-call signal, read-only recovery and adjudication of a caller owning ended nested calls. | Implemented |
 | DE25e | Concurrent execution of a parallel round's tasks (out-of-order completions). | Deferred: option A, revisit after DE26 |
 
@@ -77,6 +77,84 @@ the wait is the same), because round validation pins the wait to the
 round's task list. Pi's generation hands its run to a new generation at
 each round end; native continues the same generation (see
 [Logical round](../durable-tools.md#logical-round-and-graph-boundary)).
+
+## DE25c design: agent tools and the recovery catalog in product runs
+
+Coordinator decision (2026-12-03): design first. Pi 1.5.0 (`f9a26365`)
+has one Harness with one registry; every generation reads `pi.agent`
+through it, and `generation.ts` `answer`/`finishToolRound` call `holdRun`
+(settle `run.inputs` `done`, keep `pi.live.run` with `afterRun: {}`),
+`finish` stores `afterRun.tasks`, and `endAnsweredRun` applies the final
+boundary, `endRun` and `startRun` in one commit. `endAnsweredCutOff` and
+the abort handler end the run without the boundary and without a run
+failure (`endRun` skips `runFailure` while `afterRun` is set). Native
+product sessions have no agent source today: their offer is the seed's,
+narrowed by the [recovery catalog](../durable-product-session.md#noninvoking-recovered-tool-resume-de13c1),
+and `hold_run` refuses a product run.
+
+**Agent source.** `create_durable_product_session` and
+`open_durable_product_session` take `agent: AgentSource | None`, captured
+like the profile and never persisted. With one, the product's scheduler
+runs with it (DE23b: its registry supplies the extension tasks, which
+`afterRun` creates) and the bound `pi.generation` reads the agent
+(`agent=True`). Without one, nothing changes. A store whose run is held
+reopens without an agent: its `finish` then asks no hook and ends the run
+(Pi resuming with an empty registry); a `drain` waits for its tasks,
+which then need a scheduler whose registry installs them.
+
+**Tools: the catalog bounds the agent.** Product tool execution stays the
+catalog's `pi.tool` (the saved, receipt-backed registrations); registry
+tools are model declarations only (DE21c `DurableTool`). So the offer is
+the agent's resolved tools, in the agent's order, that the authority
+authorizes with the same declaration (DE21c `_offered`). For a product
+generation the authority is the task seed narrowed by the current
+recovery catalog (`RecoveryCatalog.next_snapshot` applied to the seed):
+on an unchanged catalog that is the seed; on a narrowed one the agent can
+never re-offer a tool the current catalog withdrew. A registry tool
+outside the catalog is never offered (native deviation: Pi offers every
+registry tool; widening the product catalog through the registry would
+need receipts for unbound tools and is not planned). `add_tools` and
+handoff (DE25b2) apply unchanged; `add_tools` naming a non-catalog tool
+offers nothing.
+
+**maxTurns.** Read from the phase's agent at the round end (DE25b1); a
+product run at the limit ends `turn_limit` through its run failure
+(`afterFailedRun` applies). Nothing product-specific.
+
+**Hold (`hold_run` for product runs).** A product generation holds only
+the run it controls (Pi `run.taskId === runtime.taskId`): the active
+`pipy.run` keyed by its own ID. A generation that controls no active run
+answers without holding, as Pi's `holdRun` returns `undefined`. In the
+answer's (or the terminating round's) commit, read before the first
+write: the placed inputs settle `done` with the answer (the round's
+tool-calling assistant for `terminate`), `pipy.run` stays `active` with
+`afterRun: {}` and `end` = the summary's `last` (DE19c boundary), and no
+inbox boundary is applied, so queued items stay queued and the
+conversation stays busy. The generation moves to `finish` as today.
+`finish` stores `afterRun.tasks` with the created tasks (Pi). The ending
+commit of `finish` without tasks and of `drain` (`_end_answered`) reads
+the held run, prepares the final boundary (only with the saved catalog
+unchanged, as every product boundary), sets `active: False`, applies the
+boundary and starts the successor for the selected users. The cut-off
+ending and the abort handler in `finish`/`drain` set `active: False`
+without a boundary and without `runFailure`; the inputs stay `done`.
+
+**Readers of a held run.** `active_run` (placed inputs) is not used for
+a held run; a separate reader checks `afterRun`, `taskId` and inputs
+settled `done`. Busy checks see `active` and so stay busy until the end,
+as in Pi. The stranded-run repair never sees a held run: its generation
+is not terminal. The product preflight admits the `drain` generation's
+run-end children (owned, listed in its checkpoint) as live tasks of the
+run. A linked retry generation that was handed an active run
+(Pi `handOver`) would hold in Pi; native keeps refusing that hold
+(fault, as before DE25c) until DE25c2.
+
+**Slices.** DE25c1: the agent parameter, the catalog-narrowed authority,
+the product hold for answers and terminate rounds, its ending, cut-off
+and abort, and the preflight; product stores are SQLite only, so the
+cases run on SQLite with reopen and one SIGKILL cut in `drain`. DE25c2:
+a handed-over retry's hold, `onYield` continuations on product runs, and
+public inspection support for run-end task kinds.
 
 ## Coordinator decisions (2026-12-02)
 
