@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "4ddfb8f9f83644e770a9bc92ccb5d65b52f163c7d1dea9055189cce4b9d72b01"
+    "task-runtime": "d347173829db2d4d4950fc7d5f7a657ba722c6576d1a6c414076363877b7cc26"
   },
   "closure": {
     "CHANGELOG.md": "da24d80786c55649635a9e67f972eb8f38c79548265e07ef06bbb0c826c4169d",
@@ -594,7 +594,7 @@
     "src/pipy_harness/native/legacy_export.py": "24bd9e3b9fd5c8a2880580d40eec07acb3c0dd6f2fdc5af0b8aa949784e83982",
     "src/pipy_harness/native/durable/product_hold.py": "e56089182504a7d4abdace7f22df37511cc1f041cdce1e589f708bcb8f3a9664",
     "src/pipy_harness/native/durable/generation_yield.py": "ea78e8ff02f533e161118b3d82bf5ab222b43121d9d1d9bff0250a235ba3840a",
-    "src/pipy_harness/native/durable/history_reads.py": "005e4a8d1beec9b2667b99b282c9e4893fd4638119df96cb80044d0103348f03"
+    "src/pipy_harness/native/durable/history_reads.py": "4ccce4f8290ecf170371b236d1fce2d02a78194faf50a1962c9eaedf55b08556"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

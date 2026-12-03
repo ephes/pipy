@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "acb5873cb8d14e06425d9a3fa4ff0a4cf21fb1975be95ea26fab3bd52bcb627a"
+    "headless": "1aef43f658296d801264ef2ea4855aff7cb5cee2064ba68603191a2b0b0beee2"
   },
   "closure": {
     "CHANGELOG.md": "da24d80786c55649635a9e67f972eb8f38c79548265e07ef06bbb0c826c4169d",
@@ -725,7 +725,7 @@
     "src/pipy_harness/native/legacy_export.py": "24bd9e3b9fd5c8a2880580d40eec07acb3c0dd6f2fdc5af0b8aa949784e83982",
     "src/pipy_harness/native/durable/product_hold.py": "e56089182504a7d4abdace7f22df37511cc1f041cdce1e589f708bcb8f3a9664",
     "src/pipy_harness/native/durable/generation_yield.py": "ea78e8ff02f533e161118b3d82bf5ab222b43121d9d1d9bff0250a235ba3840a",
-    "src/pipy_harness/native/durable/history_reads.py": "005e4a8d1beec9b2667b99b282c9e4893fd4638119df96cb80044d0103348f03"
+    "src/pipy_harness/native/durable/history_reads.py": "4ccce4f8290ecf170371b236d1fce2d02a78194faf50a1962c9eaedf55b08556"
   },
   "reference_sources": {
     "packages/ai/src/api/openai-codex-responses.ts": "2c9c21a87387e3547ab1095eed73ff3b8cfe43fc26c5964128eb65de9162fdc5",

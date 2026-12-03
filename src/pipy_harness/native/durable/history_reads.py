@@ -46,8 +46,11 @@ def as_of_read(
 ) -> Read:
     """Check the arguments off the line; the returned body reads on it.
 
-    Pi's order: usable, the address, a conversation document, then the entry
-    ID. A non-positive ID is no entry of any conversation.
+    Order: usable, a conversation document, the address, then the entry ID.
+    Pi resolves the address first, but a session or task token takes no
+    conversation ID there, so Pi refuses it as not a conversation document;
+    native does so before its stricter address check. A non-positive ID is
+    no entry of any conversation.
     """
     owner._assert_usable()
     if type(raw) in (Doc, DocFamily) and raw.scope != "conversation":
