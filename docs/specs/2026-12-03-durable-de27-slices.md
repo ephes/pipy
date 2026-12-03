@@ -44,7 +44,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE27a | Storage history and copy on Memory and SQLite: numeric points for `document`, `find_document` and `scan_documents`; current-only documents refuse historical content; Memory keeps rewindable revisions; `document.copy` resolved inside its batch. | Implemented |
-| DE27b | Session typed reads: `snapshot` and `snapshot_as_of` (rewindable conversation documents, entry visible through ancestry, incarnation alive at the entry's commit, migration after replay and in memory only, never a creation). | Open |
+| DE27b | Session typed reads: `snapshot` and `snapshot_as_of` (rewindable conversation documents, entry visible through ancestry, incarnation alive at the entry's commit, migration after replay and in memory only, never a creation). | Implemented |
 | DE27c | Conversation forks: `fork_conversation` at a visible entry, `document.copy` staged per fork policy, definition-free copies of unknown kinds and versions, the parent-write refusal, lazy typed access to a copy in the creating transaction and `document.copy` publications. | Open |
 | DE27d | Session-level history invariants: as-of/base/delta equivalence at every commit through real Session commits under checkpoint policies and version transitions, a failed migration and a no-op migrated base, unknown definitions and versions preserved through retirement, migration and forks. | Open |
 | DE27e | Bounded document cache: `document_retention_ms` eviction of idle documents on the Session line, pinned (held, attached, in-transaction) documents, reload after eviction with the same value, deltas and migrations. | Open |
@@ -112,3 +112,36 @@ Native differences: Pi Memory wraps every copy failure as `Document copy
 <id> was rejected`, Pi SQLite raises the same-batch source change
 unwrapped; native wraps all of them as Pi Memory does. The Session sends
 no copies until DE27c.
+
+## DE27b acceptance
+
+`tests/durable/test_session_history_reads.py` over Memory, SQLite and the
+reopening SQLite backend, sync and async, ported from Pi
+`session-checkpoints-migrations.test.ts` ("Session historical document
+snapshots") and `harness-storage-failure.test.ts`:
+
+- **Migration and ancestry** ("migrates current and historical rewindable
+  values independently and follows fork ancestry"): a current read migrates
+  once and stores nothing; after the migration base, reads at the first,
+  second and third entry return the migrated values, migrating the stored
+  version 1 revisions each time; a family member reads its seed; a child
+  conversation (staged in Storage until DE27c) reads inherited entries
+  from the parent's documents and refuses an entry after its fork point as
+  not visible. The current cache and the stored commits are unchanged.
+- **Incarnation** ("selects the incarnation alive at the entry commit
+  across retirement and recreation"): before creation and at the
+  retirement read `None`; the old and new incarnations read at their own
+  entries; a closed Session refuses.
+- **Call-only refusals** ("fails only the call for an invalid request"): a
+  `latest` document and an unknown conversation raise
+  `StorageRequestError`; the Session stays healthy and unreported.
+- Native: argument errors before the line, a non-positive or unrelated
+  entry refused as not visible, newer and unmigratable versions, a raising
+  migration, a mismatched record, re-entry from a transaction, and an
+  absent document that never initializes, mints or caches.
+- Reopen: a Session reopened over one SQLite file reads every entry of a
+  history with bases, a migrated token and a child conversation; the
+  stored document keeps version 1.
+
+Without the change every case fails (`snapshot_as_of` is missing). No SIGKILL
+cut: the read writes nothing.

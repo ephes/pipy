@@ -3,10 +3,10 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "04a0379898248d0762b7a474059e564d5d8914a70a270010427f86a2f110de61"
+    "orphan_task_too_old": "d2c225507209608d0172f3a4913d91baa1dcaba183d0224bd1210916832fd313"
   },
   "closure": {
-    "CHANGELOG.md": "3fbabd57407d5bb3bfb9e22bf5f154415d569aea779be01a72c4d5b41658bbc6",
+    "CHANGELOG.md": "da24d80786c55649635a9e67f972eb8f38c79548265e07ef06bbb0c826c4169d",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -278,7 +278,7 @@
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
     "src/pipy_harness/native/durable/scheduler.py": "dd5b999a240402fe811bf7087b4423aa966601eab00d86e66ecb875841c74a9c",
     "src/pipy_harness/native/durable/session.py": "0ea78993c620fea9e677c06d175588c96de1b9ff1ef73d1c920b3317ddf15c9c",
-    "src/pipy_harness/native/durable/session_core.py": "f68823781aefad41985dcf5d356a6d8f15c469ebec3acd653e9ad1e1804b4600",
+    "src/pipy_harness/native/durable/session_core.py": "ae73b2699fff8e3a34ae86dc2f91b9319b0e4a85c0517a2c52a0b0a6c12d2483",
     "src/pipy_harness/native/durable/sqlite.py": "2882ab7ab3d55fb1d3de2d6e25e408f19c1a5eeb0a5d4405f9e9121ccb3a2568",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
@@ -825,7 +825,8 @@
     "src/pipy_harness/native/durable/round_settlement.py": "9d575f486fdcc565301d49673547b635761a1d516e1b075a4b1c38a84e9c78a0",
     "src/pipy_harness/native/legacy_export.py": "24bd9e3b9fd5c8a2880580d40eec07acb3c0dd6f2fdc5af0b8aa949784e83982",
     "src/pipy_harness/native/durable/product_hold.py": "e56089182504a7d4abdace7f22df37511cc1f041cdce1e589f708bcb8f3a9664",
-    "src/pipy_harness/native/durable/generation_yield.py": "ea78e8ff02f533e161118b3d82bf5ab222b43121d9d1d9bff0250a235ba3840a"
+    "src/pipy_harness/native/durable/generation_yield.py": "ea78e8ff02f533e161118b3d82bf5ab222b43121d9d1d9bff0250a235ba3840a",
+    "src/pipy_harness/native/durable/history_reads.py": "005e4a8d1beec9b2667b99b282c9e4893fd4638119df96cb80044d0103348f03"
   },
   "reference_sources": {
     "packages/durable/src/harness/scheduler.ts": "2742e3a645aed8064d8073b5a1921c4b8c39bad7b41271bf2ffb3471bfe66678",

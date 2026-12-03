@@ -44,6 +44,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   also after a reopen. The agent's `pi.system` entries project no message
   in `completed()`.
 
+- Durable historical document reads (DE27b): `Session.snapshot_as_of()`
+  and `asnapshot_as_of()` read a rewindable conversation document as of an
+  entry, as Pi 1.5.0 `snapshotAsOf` does. The entry may come from fork
+  ancestry; the read takes the incarnation alive at the entry's commit in
+  the conversation that owns the entry, replays it in Storage and migrates
+  an older version in memory. Nothing is cached, stored or created: an
+  absent document reads `None`. An entry not visible from the conversation
+  is refused; a `latest` document fails only the call with Storage's
+  historical-content refusal.
+
 - Durable document history and copy in Storage (DE27a): Memory and SQLite
   read a document at a commit seq as Pi 1.5.0 does. A rewindable
   conversation document replays its newest base at or below the point and

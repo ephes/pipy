@@ -103,6 +103,7 @@ from typing import Any, Generic, Literal, Protocol, TypeVar, cast, final
 from .documents import Token
 from .documents import check_scope as _check_scope
 from .documents import resolve as _resolve
+from .history_reads import as_of_read
 from .records import (
     OMITTED,
     ConversationRecord,
@@ -2003,6 +2004,21 @@ class Session:
                 lambda: driver.run(_load_document(storage, cache, raw, key, address)),
             )
         return _checked(raw, loaded)
+
+    def snapshot_as_of(
+        self, raw: Token, *, conversation_id: int, at: int, key: object = OMITTED
+    ) -> CommittedDocument | None:
+        """Pi ``snapshotAsOf``: ``raw`` as of entry ``at``; never cached (DE27b)."""
+        read = as_of_read(self._owner, raw, conversation_id, at, key)
+        return self._on_line_sync("snapshot_as_of", lambda: _drive(read()))
+
+    async def asnapshot_as_of(
+        self, raw: Token, *, conversation_id: int, at: int, key: object = OMITTED
+    ) -> CommittedDocument | None:
+        """``snapshot_as_of()`` from this task; the read runs on the line."""
+        read = as_of_read(self._owner, raw, conversation_id, at, key)
+        run = _AsyncDriver(asyncio.get_running_loop()).run
+        return await self._on_line_async("asnapshot_as_of", lambda: run(read()))
 
     def _hit(self, raw: Token, key: Any) -> CommittedDocument | None:
         cached = self._cache.get(key)
