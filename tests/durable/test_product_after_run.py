@@ -32,7 +32,9 @@ from pipy_harness.native.tools.base import ToolDefinition
 from pipy_harness.sdk import UnsupportedDurableCapability
 
 
-def agent_source(registry_tools, probe=None, order=("keyed", "later"), extra=()):
+def agent_source(
+    registry_tools, probe=None, order=("keyed", "later"), extra=(), hook=None
+):
     """The coding extension offering ``order`` (and ``extra`` registry-only
     tools), and with ``probe`` an ``afterRun`` hook asking for one task."""
     registry: Registry[DurableTool] = Registry()
@@ -47,10 +49,13 @@ def agent_source(registry_tools, probe=None, order=("keyed", "later"), extra=())
     if probe is not None:
         task = after_run_task(probe)
 
-        async def hook(run, api, context):
+        async def asks(run, api, context):
             probe.asked.append(run)
             label = f"run {len(probe.asked)}"
             return {"tasks": [run_end_task(task, {"label": label})]}
+
+        if hook is None:
+            hook = asks
 
         registry.install(
             Extension(
@@ -319,3 +324,87 @@ def test_a_held_product_run_ends_at_its_boundary_after_a_reopen(tmp_path):
         assert probe.asked and len(probe.asked) == 1
 
     asyncio.run(asyncio.wait_for(second(), 20))
+
+
+def live_failure(seen):
+    return None if seen["live"] is None else seen["live"].get("runFailure")
+
+
+CHILD = r"""
+import asyncio, os, signal, sys, threading
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+root = Path(sys.argv[2])
+from test_product_after_run import agent_source
+from test_product_session import profile, tools
+from tool_support import CountedWire
+from pipy_harness import durable_product_api as api
+
+async def crash(run, api_, context):
+    os.kill(os.getpid(), signal.SIGKILL)
+    threading.Event().wait(30)
+    raise AssertionError("SIGKILL was not delivered")
+
+async def main():
+    registry = tools(root)
+    p = await api.create_durable_product_session(
+        root / "product.sqlite",
+        workspace=root,
+        profile=profile(root, CountedWire(root, ())),
+        tools=registry,
+        agent=agent_source(registry, object(), hook=crash),
+    )
+    await p.submit("input")
+    await p.resume()
+
+asyncio.run(main())
+raise AssertionError("the hook did not run")
+"""
+
+
+def test_sigkill_in_finish_at_the_limit_ends_the_held_run_answered(tmp_path):
+    """Killed inside the ``afterRun`` hook; reopened with restart limit 1 the
+    cut-off ends the run answered: input done, no failure, queue kept."""
+    import os
+    import signal
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    result = subprocess.run(
+        [sys.executable, "-c", CHILD, str(Path(__file__).parent), str(tmp_path)],
+        timeout=60,
+        env={**os.environ},
+        check=False,
+    )
+    assert result.returncode == -signal.SIGKILL
+    registry = tools(tmp_path)
+    probe = Probe()
+
+    async def scenario():
+        async with await api.open_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path, ())),
+            tools=registry,
+            agent=agent_source(registry, probe),
+            restart_limit=1,
+        ) as p:
+            seen = await state(p)
+            (generation,) = seen["runs"]
+            (sid,) = seen["submissions"]
+            assert seen["runs"][generation]["active"] is True
+            assert seen["submissions"][sid]["status"] == "done"
+            follow = await queue(p, "followUp", "f1")
+            result = await p.resume()
+            assert result.status == "terminal"
+            assert result.inspection.outcome == "completed"
+            seen = await state(p)
+            assert seen["runs"][generation]["active"] is False
+            assert seen["submissions"][sid]["status"] == "done"
+            assert seen["submissions"][follow]["status"] == "queued"
+            assert live_failure(seen) is None
+        assert probe.asked == [] and probe.runs == []
+        assert counts(tmp_path)["providers"] == 1
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))

@@ -152,9 +152,10 @@ run. A linked retry generation that was handed an active run
 **Slices.** DE25c1: the agent parameter, the catalog-narrowed authority,
 the product hold for answers and terminate rounds, its ending, cut-off
 and abort, and the preflight; product stores are SQLite only, so the
-cases run on SQLite with reopen and one SIGKILL cut in `drain`. DE25c2:
+cases run on SQLite with a reopen and one SIGKILL cut in `finish`. DE25c2:
 a handed-over retry's hold, `onYield` continuations on product runs, and
-public inspection support for run-end task kinds.
+busy product admission during a hold. (Inspection support for the
+registry's run-end task kinds landed in DE25c1.)
 
 ## DE25c1 acceptance
 
@@ -180,8 +181,13 @@ source:
 - **Reopen.** Closed while the run-end task runs, with a follow-up queued:
   the reopened product (same agent) runs the task again, never asks the
   first run's hooks again, then places the follow-up.
+- **SIGKILL at the limit** (child process, killed inside the `afterRun`
+  hook): reopened with restart limit 1, the `finish` cut-off ends the held
+  run answered without asking the hooks: the input stays `done`, no
+  `runFailure`, a follow-up queued before the resume stays queued, no
+  second provider request.
 
-Without the change six of the seven cases fail (the agent option is
+Without the change seven of the eight cases fail (the agent option is
 refused); the refusal case passes on the old code. With only the option
 wired, the hold cases faulted (`hold_run` refused product runs, then a
 fault ending read the settled inputs as invalid placed inputs).
@@ -194,10 +200,12 @@ refused the run-end children as foreign live tasks; and a fault ending of
 a held run must end it without a run failure (Pi `endRun` with
 `afterRun`).
 
-Not covered by a case yet: the narrowed-catalog authority (a fresh run
+Not covered by a case: the narrowed-catalog authority (a fresh run
 under a changed catalog is refused, so only the subprocess recovery
-harness reaches it), the cut-off and abort endings of a held run, and a
-SIGKILL cut in `drain` (the reopen case closes instead). Open for DE25c2:
+harness reaches it); the abort ending of a held run (native has no abort
+of a generation waiting in `drain`, public or internal, as in DE22d2);
+and the fault ending (`prepare_failure` on a held run), which no fixture
+can provoke once the hold works. Open for DE25c2:
 a linked retry handed an active run holds it (Pi `handOver`), `onYield`
 continuations on product runs, and busy product admission during a hold.
 
