@@ -44,6 +44,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   also after a reopen. The agent's `pi.system` entries project no message
   in `completed()`.
 
+- Durable document cache retention (DE27e), as Pi 1.5.0: a Session's
+  cached documents leave memory once unused for `document_retention_ms`
+  (a number of milliseconds or a getter read at every use; default ten
+  minutes, `math.inf` keeps them) and load again from Storage with the
+  same value, continuing the stored deltas and bases and migrating again.
+  Documents with held changes or an attached observer, and documents a
+  running transaction holds, never leave; eviction runs on the Session line
+  and writes nothing.
+
 - Durable document history invariants (DE27d): new tests pin, through real
   Session commits on Memory and SQLite, that Storage at a commit, the
   Session's as-of read of the commit's entry and its current snapshot agree

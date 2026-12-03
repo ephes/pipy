@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+from .document_retention import DEFAULT_DOCUMENT_RETENTION_MS, document_retention
 from .session_core import persist_within
 
 DEFAULT_RETRY = MappingProxyType(
@@ -30,7 +31,6 @@ DEFAULT_COMPACTION = MappingProxyType(
 DEFAULT_PARTIAL_INTERVAL_MS = 100
 DEFAULT_OUTPUT_INTERVAL_MS = 100
 DEFAULT_CONTEXT_RETENTION_MS = 600_000
-DEFAULT_DOCUMENT_RETENTION_MS = 600_000
 DEFAULT_RESTART_LIMIT = 5
 
 
@@ -88,12 +88,6 @@ def _restart_limit(limit: object) -> float:
     return DEFAULT_RESTART_LIMIT
 
 
-def _document_retention(ms: object) -> float:
-    if type(ms) in (int, float) and not math.isnan(ms) and ms >= 0:  # type: ignore[arg-type,operator]
-        return ms  # type: ignore[return-value]
-    return DEFAULT_DOCUMENT_RETENTION_MS
-
-
 def resolve_settings(settings: HarnessSettings | None) -> Settings:
     """Every field over its built-in default, object fields merged."""
 
@@ -123,7 +117,7 @@ def resolve_settings(settings: HarnessSettings | None) -> Settings:
         context_retention_ms=given.context_retention_ms
         if given.context_retention_ms is not None
         else DEFAULT_CONTEXT_RETENTION_MS,
-        document_retention_ms=_document_retention(given.document_retention_ms),
+        document_retention_ms=document_retention(given.document_retention_ms),
         after_failed_run=given.after_failed_run or "keep",
         restart_limit=_restart_limit(given.restart_limit),
     )

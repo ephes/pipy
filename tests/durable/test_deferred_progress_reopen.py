@@ -68,7 +68,13 @@ class Host:
     def __init__(self, store: Any, now: list[float]) -> None:
         self.store = store
         self.timers: list[dict[str, Any]] = []
-        self.session = Session(store, now=lambda: now[0], set_timer=self.set_timer)
+        # Retention keeps documents: these timers are the held changes'.
+        self.session = Session(
+            store,
+            now=lambda: now[0],
+            set_timer=self.set_timer,
+            document_retention_ms=float("inf"),
+        )
         self.published: list[list[str]] = []
         self.session.observe_commits(
             CommitCallback(lambda p: self.published.append(labels(p)))

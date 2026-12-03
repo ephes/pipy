@@ -490,20 +490,32 @@ def _migrated(raw: Token, value: OwnedJson, version: int | float) -> OwnedJson:
 
 @final
 class _DocumentCache:
-    """Session cache of committed incarnations by address; never a candidate."""
+    """Session cache of committed incarnations by address; never a candidate.
 
-    __slots__ = ("_documents", "_lock", "_pinned")
+    A Session passes its ``retention`` (DE27e ``document_retention``): it is
+    told of every use and removal, outside the cache lock, and evicts idle
+    addresses through ``expire``.
+    """
 
-    def __init__(self) -> None:
+    __slots__ = ("_documents", "_lock", "_pinned", "retention")
+
+    def __init__(self, retention: Any = None) -> None:
         self._lock = threading.Lock()
         self._documents: dict[_Key, CommittedDocument] = {}
         # Addresses with held changes (deferred commits): memory is ahead of
         # Storage there, so a reload must never replace the cached revision.
         self._pinned: set[_Key] = set()
+        self.retention = retention
+        if retention is not None:
+            retention.bind(self)
 
     def get(self, key: _Key) -> CommittedDocument | None:
         with self._lock:
-            return self._documents.get(key)
+            document = self._documents.get(key)
+            pinned = key in self._pinned
+        if document is not None and self.retention is not None:
+            self.retention.used(key, document.record.id, pinned)
+        return document
 
     def peek(
         self,
@@ -519,39 +531,65 @@ class _DocumentCache:
     def install(self, key: _Key, document: CommittedDocument) -> None:
         with self._lock:
             self._documents[key] = document
+            pinned = key in self._pinned
+        if self.retention is not None:
+            self.retention.used(key, document.record.id, pinned)
 
     def swap(self, key: _Key, old: CommittedDocument, new: CommittedDocument) -> None:
         """Pointer swap: replace ``old`` only while it is still the occupant."""
         with self._lock:
-            if self._documents.get(key) is old:
+            swapped = self._documents.get(key) is old
+            if swapped:
                 self._documents[key] = new
+            pinned = key in self._pinned
+        if swapped and self.retention is not None:
+            self.retention.used(key, new.record.id, pinned)
 
     def evict(self, key: _Key, record_id: int) -> None:
         with self._lock:
             cached = self._documents.get(key)
-            if cached is not None and cached.record.id == record_id:
+            evicted = cached is not None and cached.record.id == record_id
+            if evicted:
                 del self._documents[key]
+        if evicted and self.retention is not None:
+            self.retention.forget(key)
 
     def drop(self, key: _Key) -> None:
         with self._lock:
             self._documents.pop(key, None)
+        if self.retention is not None:
+            self.retention.forget(key)
 
     def pin(self, key: _Key) -> None:
         with self._lock:
             self._pinned.add(key)
+        if self.retention is not None:
+            self.retention.forget(key)
 
     def unpin(self, key: _Key) -> None:
         with self._lock:
             self._pinned.discard(key)
+            cached = self._documents.get(key)
+        if cached is not None and self.retention is not None:
+            self.retention.used(key, cached.record.id, False)
 
     def pinned(self, key: _Key) -> bool:
         with self._lock:
             return key in self._pinned
 
+    def expire(self, keys: list[_Key]) -> None:
+        """Drop the idle ``keys`` that are not pinned (a retention sweep)."""
+        with self._lock:
+            for key in keys:
+                if key not in self._pinned:
+                    self._documents.pop(key, None)
+
     def clear(self) -> None:
         with self._lock:
             self._documents.clear()
             self._pinned.clear()
+        if self.retention is not None:
+            self.retention.reset()
 
 
 async def _load_document(

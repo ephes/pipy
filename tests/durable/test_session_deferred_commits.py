@@ -159,6 +159,7 @@ class Rig:
             now=lambda: self.clock,
             set_timer=self.set_timer,
             persist_within_ms=persist_within_ms,
+            document_retention_ms=math.inf,  # these timers are the held changes'
         )
         self.stored: list[Any] = []
         self.session.observe_commits(CommitCallback(self.stored.append))
@@ -791,7 +792,8 @@ TEXT = define_doc("test.deferred.text", 1, "conversation", lambda: {"text": ""},
                   "latest", "initial", checkpoint_when=lambda *_: False)
 timers = []
 session = Session(open_sqlite_storage(path, mode="create"),
-                  set_timer=lambda callback, delay: timers.append(callback) or (lambda: None))
+                  set_timer=lambda callback, delay: timers.append(callback) or (lambda: None),
+                  document_retention_ms=float("inf"))
 cid = session.commit(lambda tx: tx.create_conversation({"kind": "ownerless"})).id
 say("ids", cid=cid)
 

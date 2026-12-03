@@ -104,7 +104,10 @@ class Owners:
 
     def open(self, task):
         session = Session(
-            self.store(), set_timer=self.set_timer, persist_within_ms=1000
+            self.store(),
+            set_timer=self.set_timer,
+            persist_within_ms=1000,
+            document_retention_ms=float("inf"),  # these timers are the held changes'
         )
         self.opened.append(session)
         scheduler = TaskScheduler(
@@ -314,7 +317,8 @@ from pathlib import Path
 root, cut = Path(sys.argv[1]), sys.argv[2]
 timers = []
 session = Session(open_sqlite_storage(str(root / "store.sqlite"), mode="create"),
-                  set_timer=lambda cb, delay: timers.append(cb) or (lambda: None))
+                  set_timer=lambda cb, delay: timers.append(cb) or (lambda: None),
+                  document_retention_ms=float("inf"))
 
 def held(texts):
     deadline = time.monotonic() + 10

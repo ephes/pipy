@@ -47,7 +47,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE27b | Session typed reads: `snapshot` and `snapshot_as_of` (rewindable conversation documents, entry visible through ancestry, incarnation alive at the entry's commit, migration after replay and in memory only, never a creation). | Implemented |
 | DE27c | Conversation forks: `fork_conversation` at a visible entry, `document.copy` staged per fork policy, definition-free copies of unknown kinds and versions, the parent-write refusal, lazy typed access to a copy in the creating transaction and `document.copy` publications. | Implemented |
 | DE27d | Session-level history invariants: as-of/base/delta equivalence at every commit through real Session commits under checkpoint policies and version transitions, a failed migration and a no-op migrated base, unknown definitions and versions preserved through retirement, migration and forks. | Implemented |
-| DE27e | Bounded document cache: `document_retention_ms` eviction of idle documents on the Session line, pinned (held, attached, in-transaction) documents, reload after eviction with the same value, deltas and migrations. | Open |
+| DE27e | Bounded document cache: `document_retention_ms` eviction of idle documents on the Session line, pinned (held, attached, in-transaction) documents, reload after eviction with the same value, deltas and migrations. | Implemented |
 | DE27f | Context retention and documents/performance: `context_retention_ms` for kept scheduler contexts, historical-read and long-tail budgets, and the document/version/performance docs the plan row names. | Open |
 
 Order: DE27a first (every later slice reads history or copies through
@@ -245,3 +245,53 @@ product change. Each test was shown to catch a mutant: an as-of read that
 skips its migration (44 of 62 cases fail), a version base that asks the
 predicate (36), a retirement that checks the stored version (6), and
 SQLite reclaiming a rewindable document's revisions at a base (42).
+
+## DE27e acceptance
+
+`tests/durable/test_session_document_retention.py` over Memory, SQLite and
+the reopening SQLite backend, sync and async, ported from Pi
+`session-document-retention.test.ts`, with a test clock and host timers.
+The cache lives in `document_retention.py` (`DocumentRetention`, the hook of the Session's `tx._DocumentCache`); the Session
+takes `document_retention_ms` (milliseconds or a getter) and sweeps when a
+line job leaves the line.
+
+- **Eviction and reload** ("evicts an unattached document once its
+  retention passed", "evicts with retention 0 right after use, on the
+  line"): inside the retention the document stays; past it the next line
+  exit evicts it and a snapshot reads the same value from Storage.
+- **Pins** ("never evicts a document a watch observes", "pins only what is
+  at the address", "never takes a tracker from a transaction that holds
+  it"): an attached incarnation stays until its last release (a release
+  counts once) and a new incarnation at the address is not pinned; a sweep
+  timer firing while a commit holds the line waits behind it. Native adds
+  held changes of a deferred commit, pinned until stored.
+- **Reload continues storage** ("writes after a reload continue the stored
+  deltas and bases", "keeps history and forks of rewindable documents
+  after eviction", "migrates a document again after its eviction"): the
+  stored writes with retention `0` equal those with documents kept (one
+  creation, the same bases); as-of reads and a fork after eviction; a cold
+  load migrates again and stores nothing.
+- **Bounds** ("bounds a third-party family", "keeps the cache of a
+  long-lived Session bounded", "queues one sweep job"): a family member per
+  commit leaves nothing cached at `0`; a 10 s retention keeps about the
+  last ten uses.
+- **Never changes an outcome** ("never changes the outcome of a commit when
+  the clock throws", "evicts after a commit whose settlement fails").
+- **Settings** ("evicts promptly once the retention is shortened", "treats a
+  retention that is not a number of milliseconds as the default, and
+  Infinity as never", "follows a Harness settings change at the next use",
+  "evicts on its timer without a commit"): a getter is read at every use;
+  `None`, NaN, negative numbers, bools and non-numbers mean ten minutes; a
+  raising getter means the default; `math.inf` arms no timer.
+- Native: `unload_documents()` and close clear the order and disarm the
+  timer; a seeded workload of edits, family members, snapshots, as-of
+  reads and clock jumps gives the same values and the same stored writes
+  with retention `0`, 1 s and `math.inf` (Pi: "gives the same views with
+  documents evicted right after use as with documents kept").
+
+Without the change every case fails (174 of 174: the module and the
+Session argument are missing). No SIGKILL cut: eviction writes nothing.
+Native differences: no document watches exist before DE28, so the attached
+pin is an internal hook (`DocumentRetention.attach`); where the host declines
+a timer, native falls back to its own daemon timer (Pi then evicts only at
+commits); a use off the line may arm the timer from the reading thread.

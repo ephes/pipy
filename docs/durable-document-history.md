@@ -6,14 +6,15 @@ keeps every revision; session, task and `history="latest"` conversation
 documents keep only their newest base and the deltas after it. This page
 describes what the Storage backends serve at a point, how they copy a
 document, how a Session reads a document as of an entry and how a
-transaction forks a conversation. Cache and context retention are later
-DE27 slices; see the [work orders](specs/2026-12-03-durable-de27-slices.md).
+transaction forks a conversation, and how long a Session keeps a document in
+memory. Context retention is a later DE27 slice; see the
+[work orders](specs/2026-12-03-durable-de27-slices.md).
 
-Code: `src/pipy_harness/native/durable/{memory,sqlite,history_reads,forks}.py`.
+Code: `src/pipy_harness/native/durable/{memory,sqlite,history_reads,forks,document_retention}.py`.
 Pi reference: durable 1.5.0, `storage/memory.ts`,
 `storage/store/{documents,commit}.ts`, `session/session.ts`
-(`snapshotAsOf`), `session/forks.ts` and `session/transaction.ts`
-(`forkConversation`).
+(`snapshotAsOf`, the document cache and its sweep), `session/forks.ts` and
+`session/transaction.ts` (`forkConversation`).
 
 ## Reads at a point (DE27a)
 
@@ -169,6 +170,44 @@ behaviour.
 - A process killed around the `COMMIT` of a migration base leaves either
   the old history without the commit's entry or the base with it.
 
+## Document cache retention (DE27e)
+
+The Session keeps the documents it reads and writes in memory, bounded by
+use, as Pi 1.5.0 does. `Session(storage, document_retention_ms=...)` takes
+a number of milliseconds, `0` or more (`math.inf` keeps documents), or a
+getter that returns one and is read at every use, so a host settings
+change applies at the next use. Anything else, also a getter that raises,
+means the default of ten minutes (`DEFAULT_DOCUMENT_RETENTION_MS`, the same
+value `HarnessSettings.document_retention_ms` resolves to). The default is
+unchanged for every Session that does not pass a retention.
+
+- A cached document leaves the cache once it was not used for the
+  retention: not read (also a snapshot hit), loaded or adopted after a
+  commit. A hot document is moved to the back of the idle order at most
+  once per granule, a tenth of the retention up to 1 s, so it may leave up
+  to a granule early.
+- The next access loads it from Storage with the same value: a write after
+  the reload continues the stored deltas and bases (one incarnation, the
+  same checkpoints as with the document kept), a document stored at an
+  older version migrates again in memory, and history, as-of reads and
+  forks read Storage as before. Eviction writes nothing.
+- Pinned documents never leave: a document with held changes (a deferred
+  commit) until they are stored, and an incarnation an observer attached
+  (an internal hook for the DE28 watches; a new incarnation at the same
+  address is not pinned by it).
+- Eviction runs only on the Session line, right before a line job (a
+  commit, also a failed one, a snapshot load, `read_on_line`) passes the
+  line on, so a transaction never loses a document it holds. One timer for
+  the oldest idle document queues an empty line job when no other job
+  comes; with retention `0` documents leave at the end of the job that used
+  them. The timer goes through `set_timer` and otherwise a daemon timer
+  thread; a use off the line (a snapshot hit) may arm it from the reading
+  thread. Pi keeps no timer where the host declines one; native falls back
+  to its own, as for held changes.
+- A clock that raises counts as the wall clock: cache bookkeeping never
+  changes the outcome of the operation it follows.
+  `unload_documents()` and close clear the cache and disarm the timer.
+
 ## Evidence
 
 - `tests/durable/test_document_history.py`: Pi's storage conformance
@@ -200,3 +239,13 @@ behaviour.
   per checkpoint policy, failed and no-op migrations, unreadable documents
   through retirement, migration and forks, a child's own and inherited
   history, and SIGKILL cuts before and after `COMMIT` of a migration base.
+- `tests/durable/test_session_document_retention.py`: Pi's
+  `session-document-retention` cases (eviction after the retention and at
+  `0`, attached and in-transaction documents, reload continuing deltas and
+  bases, history and forks after eviction, a bounded family and a
+  long-lived Session, a raising clock, a failed settlement, a shortened
+  retention, the own timer, migration after eviction, invalid and infinite
+  retentions, a settings getter) plus held changes, unload, close, one
+  sweep job per burst and a seeded workload whose values and stored writes
+  are the same with documents evicted at once, after 1 s and kept, over
+  Memory, SQLite and SQLite reopened after every commit, sync and async.

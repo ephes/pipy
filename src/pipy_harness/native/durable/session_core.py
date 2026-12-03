@@ -100,6 +100,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Generic, Literal, Protocol, TypeVar, cast, final
 
+from .document_retention import DocumentRetention, RetentionSource
 from .documents import Token
 from .documents import resolve as _resolve
 from .history_reads import as_of_read, checked
@@ -1107,6 +1108,7 @@ class Session:
         now: Callable[[], float] = _clock,
         set_timer: SetTimer | None = None,
         persist_within_ms: float | None = None,
+        document_retention_ms: RetentionSource = None,
     ) -> None:
         if not callable(now):
             raise TypeError("Session now must be a millisecond clock")
@@ -1121,7 +1123,9 @@ class Session:
         self._phase_loop: asyncio.AbstractEventLoop | None = None
         self._now = now
         self._owner = SessionLifecycle(storage, reporter)
-        self._cache = _DocumentCache()
+        self._cache = _DocumentCache(
+            DocumentRetention(self, now, document_retention_ms)
+        )
         self._commit_listeners: dict[CommitObservation, None] = {}
         self._internal_listeners = _Listeners()
         self._close_listeners = _Listeners()
@@ -1914,7 +1918,10 @@ class Session:
             raise SessionFailed(failure) from failure
 
     def _leave(self, ticket: _LineTicket, *, raising: bool) -> None:
-        pending = self._owner._line_leave(ticket)
+        try:
+            self._cache.retention.sweep()  # DE27e: evict idle documents first
+        finally:
+            pending = self._owner._line_leave(ticket)
         if pending is not None and not raising:
             raise pending
 
