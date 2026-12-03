@@ -342,7 +342,9 @@ Pi `harness-context.test.ts` (retention cases), with a test clock, a counting
 - **Clock**: a clock that goes back keeps an idle range until the clock
   passes its retention (the timer re-arms for the rest).
 - **Equivalence**: a seeded workload of appends, resets, edits and `at`
-  reads gives the same views with retention `0`, 1 s and `math.inf`.
+  reads gives the same views with retention `0`, 1 s and `math.inf`, then
+  reads from separate tasks with clock steps between them, so ranges are
+  kept, expire or are dropped (review round 2).
 
 Without the change every scheduler case fails (`TaskScheduler` takes no
 `context_retention_ms`, `TaskRuntime.context` is missing; 17 cases).

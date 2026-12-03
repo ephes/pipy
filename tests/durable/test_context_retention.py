@@ -490,9 +490,14 @@ def _plan(generator: random.Random) -> list[tuple[str, Any]]:
     return plan
 
 
+@KINDS
 @pytest.mark.parametrize("retention", [0, 1_000, math.inf])
-def test_kept_reads_give_the_same_views_as_whole_reads(retention: float) -> None:
-    """Pi "derives the same view from extended reads as from whole reads"."""
+def test_kept_reads_give_the_same_views_as_whole_reads(
+    kind: str, tmp_path: Path, retention: float
+) -> None:
+    """Pi "derives the same view from extended reads as from whole reads";
+    later reads from separate tasks with clock steps between them see their
+    range kept, expired or dropped by the retention."""
 
     plan = _plan(random.Random(27))
     holder: list[Rig] = []
@@ -522,9 +527,21 @@ def test_kept_reads_give_the_same_views_as_whole_reads(retention: float) -> None
         await runtime.commit(lambda tx, row: DONE)
 
     task = definition("test.context-workload", workload)
-    rig = Rig(MemoryStorage(), retention=retention, tasks=(task,))
-    holder.append(rig)
-    rig.run(task, None)
-    assert rig.views
-    rig.check_views()
-    rig.session.close()
+    with closing(store(kind, tmp_path)) as backing:
+        rig = Rig(backing, retention=retention, tasks=(task,))
+        holder.append(rig)
+        rig.run(task, None)
+        assert rig.views
+        for step in range(4):
+            rig.clock += 700
+            rig.append(assistant(f"later {step}"))
+            rig.run(rig.probe, f"later-{step}")
+        rig.check_views()
+        later = [rig.read_rows[f"later-{step}"] for step in range(4)]
+        if retention == 0:
+            assert min(later) > 1  # dropped once idle: every read is whole
+        elif retention == math.inf:
+            assert later[1:] == [1, 1, 1]  # kept: only the new entry
+        else:
+            assert later[1] == 1 and max(later) > 1  # kept, then expired
+        rig.session.close()

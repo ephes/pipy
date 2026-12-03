@@ -257,8 +257,9 @@ class KeptContexts:
         return idle_conversations(records, conversations, ids)
 
     def _observe(self, publication: CommitPublication) -> Callable[[], None] | None:
-        if not self._kept:
-            return None
+        with self._lock:  # a read storing its first range races this check
+            if not self._kept:
+                return None
         for change in publication.changes:
             if type(change) is StorageWrite and change.to_tree()["type"] in (
                 "task",
