@@ -491,7 +491,7 @@ and extension tools (`extension_types.ToolExecutionResult`) cannot return
 (`{kind, entryId, control}`); native reads it from the stored result
 entry, which the same commit writes.
 
-Still open: the product agent source for catalog runs (DE25c).
+Product runs take an agent source (DE25c1); still open: the hold of a handed-over retry (DE25c2).
 [Work orders](specs/2026-12-02-durable-de25-slices.md)
 
 ## Explicit operator new-attempt authorization (DE10)
