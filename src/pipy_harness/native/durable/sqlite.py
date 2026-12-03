@@ -569,6 +569,8 @@ class _Checked(NamedTuple):
 
     actions: dict[int, dict[str, object]]
     prepared: dict[int, StoredDocument]
+    # The batch with each ``document.copy`` resolved to its creation (DE27a).
+    trees: list[dict[str, object]]
 
 
 class _Watched:
@@ -858,6 +860,7 @@ class SqliteStorage:
             checked = self._checked(connection, trees, seq)
             if isinstance(checked, Exception):
                 return seqs, checked, next_id
+            trees = checked.trees
             for tree in trees:
                 if not cast(str, tree["type"]).startswith("document."):
                     _write(connection, tree, seq)
@@ -884,16 +887,24 @@ class SqliteStorage:
         try:
             if seq > SAFE_INTEGER:
                 raise RuntimeError(f"Commit sequence {seq} does not strictly increase")
+            # Copies read the state the batches before this one left.
+            trees = reference._resolve_copies(
+                trees, lambda id, at: self._stored_at(reads, id, at)
+            )
             _claim(reads, trees, self._label)
             actions = reference._document_actions(trees)
             prepared, counts = self._document_candidate(reads, actions, seq)
             if any(count > 1 for count in counts.values()):
                 raise RuntimeError("Document address already has a current incarnation")
         except Exception as error:  # noqa: BLE001 - only Durable's own checks refuse
-            if watched.failed or issubclass(type(error), StorageCorruption):
+            # Damage found reading a copy's source raises too, not a refusal.
+            if watched.failed or any(
+                issubclass(type(found), StorageCorruption)
+                for found in (error, error.__cause__)
+            ):
                 raise
             return error
-        return _Checked(actions, prepared)
+        return _Checked(actions, prepared, trees)
 
     def mint_id(self) -> int:
         with self._authority():
@@ -1144,17 +1155,38 @@ class SqliteStorage:
             else cast(DocumentRecord, _record("document", row, self._label))
         )
 
+    def _stored_at(
+        self, connection: sqlite3.Connection, id: int, at: int | None
+    ) -> StoredDocument | None:
+        """Document ``id`` at ``at`` (``None``: current), as Pi ``readAt``.
+
+        A current-only document refuses a numeric point before its lifetime
+        is checked; one not alive at the point reads ``None``.
+        """
+        record = self._document_record(connection, id)
+        if record is None:
+            return None
+        tree = record.to_tree()
+        if at is not None:
+            reference._current_only(id, tree)
+        if not reference._alive_at(tree, at):
+            return None
+        return self._materialized(connection, record, at)
+
     def _materialized(
-        self, connection: sqlite3.Connection, record: DocumentRecord
+        self,
+        connection: sqlite3.Connection,
+        record: DocumentRecord,
+        at: int | None = None,
     ) -> StoredDocument:
-        # DESC stops at the newest base. Do not fetchall: rewindable documents
-        # may retain arbitrarily many older revisions unrelated to current state.
+        # DESC stops at the newest base at or below the point. Do not fetchall:
+        # rewindable documents may retain arbitrarily many unrelated revisions.
         created = cast(int, record.to_tree()["createdAt"])
         upper = read_metadata(connection)[1]
         tail: list[tuple[object, ...]] = []
         cursor = connection.execute(
-            _REVISION_SELECT + " WHERE document_id = ? ORDER BY seq DESC",
-            (record.id,),
+            _REVISION_SELECT + " WHERE document_id = ? AND seq <= ? ORDER BY seq DESC",
+            (record.id, SAFE_INTEGER if at is None else at),
         )
         try:
             for row in cursor:
@@ -1185,46 +1217,44 @@ class SqliteStorage:
                 )
         finally:
             cursor.close()
-        stored: StoredDocument | None = None
         try:
-            for _, seq, kind, version, content in reversed(tail):
+            contents: list[dict[str, object]] = []
+            for _, _, kind, version, content in reversed(tail):
                 payload = {
                     "kind": kind,
                     "version": _decode(version),
                     "value" if kind == "base" else "ops": _decode(content),
                 }
-                if stored is None:
-                    stored = StoredDocument(
-                        {
-                            "record": record.to_tree(),
-                            "version": payload["version"],
-                            "value": payload["value"],
-                            "deltasSinceBase": 0,
-                        }
-                    )
-                else:
-                    # Reuse caller ingress as well as the current materializer:
-                    # stored ops need shape/domain checks before sequential replay.
-                    write = StorageWrite(
-                        {"type": "document.change", "id": record.id, "content": payload}
-                    ).to_tree()
-                    stored = reference._materialize_current(
-                        stored, record.id, {"content": write["content"]}, cast(int, seq)
-                    )
-        except (ValueError, TypeError, IndexError) as error:
+                # Reuse caller ingress: stored content needs the shape and
+                # domain checks of a write before the replay applies it.
+                write = StorageWrite(
+                    {"type": "document.change", "id": record.id, "content": payload}
+                ).to_tree()
+                contents.append(cast(dict[str, object], write["content"]))
+            return reference._replay(record.to_tree(), contents)
+        except (ValueError, TypeError, IndexError, RuntimeError) as error:
             raise StorageCorruption(
                 f"The {self._label} holds an unreadable document revision"
             ) from error
-        assert stored is not None
-        return stored
 
     def _find_document(
-        self, connection: sqlite3.Connection, address: dict[str, object]
+        self,
+        connection: sqlite3.Connection,
+        address: dict[str, object],
+        at: int | None = None,
     ) -> DocumentRecord | None:
+        # The half-open lifetimes at one address never overlap.
+        alive = (
+            "retired_at IS NULL"
+            if at is None
+            else "created_at <= ? AND (retired_at IS NULL OR retired_at > ?)"
+        )
         rows = connection.execute(
             _SELECT["document"]
-            + " WHERE kind = ? AND family = ? AND key_value = ? AND scope_kind = ? AND owner_id = ? AND retired_at IS NULL ORDER BY created_at DESC",
-            _address_parts(address),
+            + " WHERE kind = ? AND family = ? AND key_value = ? AND scope_kind = ? AND owner_id = ? AND "
+            + alive
+            + " ORDER BY created_at DESC",
+            (*_address_parts(address), *(() if at is None else (at, at))),
         ).fetchall()
         records = [
             cast(DocumentRecord, _record("document", row, self._label)) for row in rows
@@ -1313,40 +1343,40 @@ class SqliteStorage:
     ) -> StoredDocument | None:
         with self._authority() as connection:
             safe_integer(id)
-            reference._current(at)
-
-            def read() -> StoredDocument | None:
-                record = self._document_record(connection, id)
-                return (
-                    None
-                    if record is None or "retiredAt" in record.to_tree()
-                    else self._materialized(connection, record)
-                )
-
+            seq = reference._point(at)
             with damage_as_corruption(self._label):
-                return self._read(connection, read)
+                return self._read(
+                    connection, lambda: self._stored_at(connection, id, seq)
+                )
 
     def find_document(
         self, address: DocumentAddress, at: DocumentPoint = "current"
     ) -> DocumentRecord | None:
         with self._authority() as connection:
-            reference._current(at)
+            seq = reference._point(at)
             if type(address) is not DocumentAddress:
                 raise StorageRequestError("Expected owned document address")
             with damage_as_corruption(self._label):
-                return self._find_document(connection, address.to_tree())
+                return self._find_document(connection, address.to_tree(), seq)
 
     def scan_documents(
         self, query: DocumentQuery, limit: int, cursor: Cursor | None = None
     ) -> Page[DocumentRecord]:
         with self._authority() as connection:
             value = reference._query(query, DocumentQuery, limit)
-            reference._current(cast(DocumentPoint, value["at"]))
+            seq = reference._point(value["at"])
             if cursor is not None and type(cursor) is not Cursor:
                 raise StorageRequestError("Invalid storage cursor")
             scope, owner = _scope_parts(cast(dict[str, object], value["scope"]))
-            clauses = ["scope_kind = ?", "owner_id = ?", "retired_at IS NULL"]
+            clauses = ["scope_kind = ?", "owner_id = ?"]
             params: list[object] = [scope, owner]
+            if seq is None:
+                clauses.append("retired_at IS NULL")
+            else:
+                clauses.append(
+                    "created_at <= ? AND (retired_at IS NULL OR retired_at > ?)"
+                )
+                params += [seq, seq]
             if cursor is not None:
                 clauses.append("id > ?")
                 params.append(cursor.after)

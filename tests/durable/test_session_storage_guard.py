@@ -35,7 +35,6 @@ from pipy_harness.native.durable.storage import (
     StorageWrite,
     SubmissionQuery,
     TaskQuery,
-    UnsupportedStorageOperation,
     commit_writes,
 )
 
@@ -960,17 +959,22 @@ def _pi301(S: types.ModuleType) -> None:
         requests: list[Callable[[], Any]] = [
             lambda: rig.guard.scan_entries(descending, 10, page.next),  # wrong order
             lambda: rig.guard.scan_entries(EntryQuery({"conversationId": 999}), 10),
-            lambda: rig.guard.document(7, 1),  # a2b numeric history unsupported
-            lambda: rig.guard.find_document(ADDRESS, 1),
-            lambda: rig.guard.scan_documents(
-                DocumentQuery({"scope": SESSION, "at": 1}), 1
-            ),
+            # DE27a: a session document keeps no historical content.
+            lambda: rig.guard.document(7, 2),
         ]
         for request in requests:
             with pytest.raises(StorageRequestError):
                 request()
-        with pytest.raises(UnsupportedStorageOperation):
-            rig.guard.document(7, 1)
+        with pytest.raises(StorageRequestError, match="historical content"):
+            rig.guard.document(7, 2)
+        # Its record is addressable at a point: no request error.
+        assert rig.guard.find_document(ADDRESS, 1) is None
+        assert (
+            rig.guard.scan_documents(DocumentQuery({"scope": SESSION, "at": 2}), 1)
+            .items[0]
+            .id
+            == 7
+        )
         assert commit_writes(rig.guard, note(40)) == 3
         assert rig.owner.failure is None and rig.owner.end is None
         assert not rig.reports

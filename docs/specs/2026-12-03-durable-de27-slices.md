@@ -13,7 +13,7 @@ fork staging, the document cache and its sweep) and `harness/scheduler.ts`
 Plan row
 [DE27 / DE26](2026-10-19-durable-execution-plan.md#milestone-b-complete-scheduling-queues-policies-and-observation),
 parity rows P02, P04, P05, P29 and P31, which stay OPEN until the pinned
-comparison closes them.
+comparison closes them. Docs: [Document history](../durable-document-history.md).
 
 Paths below are relative to `src/pipy_harness/native/durable/`.
 
@@ -43,7 +43,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 
 | Slice | Scope | Status |
 | --- | --- | --- |
-| DE27a | Storage history and copy on Memory and SQLite: numeric points for `document`, `find_document` and `scan_documents`; current-only documents refuse historical content; Memory keeps rewindable revisions; `document.copy` resolved inside its batch. | Open |
+| DE27a | Storage history and copy on Memory and SQLite: numeric points for `document`, `find_document` and `scan_documents`; current-only documents refuse historical content; Memory keeps rewindable revisions; `document.copy` resolved inside its batch. | Implemented |
 | DE27b | Session typed reads: `snapshot` and `snapshot_as_of` (rewindable conversation documents, entry visible through ancestry, incarnation alive at the entry's commit, migration after replay and in memory only, never a creation). | Open |
 | DE27c | Conversation forks: `fork_conversation` at a visible entry, `document.copy` staged per fork policy, definition-free copies of unknown kinds and versions, the parent-write refusal, lazy typed access to a copy in the creating transaction and `document.copy` publications. | Open |
 | DE27d | Session-level history invariants: as-of/base/delta equivalence at every commit through real Session commits under checkpoint policies and version transitions, a failed migration and a no-op migrated base, unknown definitions and versions preserved through retirement, migration and forks. | Open |

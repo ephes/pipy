@@ -1,7 +1,7 @@
 """Synchronous Storage port and owned DTOs for detached backend ingress.
 
-Memory and SQLite implement supplied current base/delta writes. The port
-retains copy/history roles for later implementations.
+Memory and SQLite implement supplied base/delta writes, document history at
+a point and ``document.copy`` (DE27a).
 Accepting a DTO is not a capability claim: a bounded backend refuses a whole
 commit call that holds an unsupported write. Session admission/cancellation
 belongs to DE02b.

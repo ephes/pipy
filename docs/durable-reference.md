@@ -801,8 +801,9 @@ At the A2b delivery, delta/copy/numeric historical/fork materialization rejected
 whole requests/batches; A2b landed at `72253352`, completing a2/a while Session
 DE02b and DE03 were then gated. This comparison retains that raw-base measured
 lane. Current backends additionally accept [supplied current deltas and semantic
-schema2](durable-current-deltas.md) through independent S (DE04b1b2); copy/numeric
-history/fork remain DE27 and the actual Draft/Tx/checkpoint join remains J.
+schema2](durable-current-deltas.md) through independent S (DE04b1b2); copy and
+numeric history landed with DE27a ([document history](durable-document-history.md)),
+forks remain DE27 and the actual Draft/Tx/checkpoint join remains J.
 All43 P remain OPEN. Original six DE01 fixtures, eight-adapter closure,
 hosted CI/collector and permanent Node codec remain unchanged; this local
 comparison is separate from that hosted job.

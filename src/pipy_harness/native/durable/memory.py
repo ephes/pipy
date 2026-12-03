@@ -2,16 +2,17 @@
 
 Source-derived Pi durable 1.3.0 memory.ts/scan.ts, MIT (c)2025 Mario Zechner;
 notice: tests/fixtures/durable/UPSTREAM-LICENSE.txt. The batch ``commit`` follows
-release 1.5.0 memory.ts. Copy/historical/fork materialization remain later
-capabilities; Session authority is not implemented.
+release 1.5.0 memory.ts, and so do document history at a point and
+``document.copy`` (DE27a: ``materializeDocument``, ``resolveDocumentCopies``).
+Session authority is not implemented.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from threading import Lock
-from typing import TypeVar, cast
+from typing import TypeAlias, TypeVar, cast
 
 from .codec import OwnedJson
 from .delta_ops import apply_operations
@@ -51,7 +52,6 @@ from .storage import (
     StoredDocument,
     SubmissionQuery,
     TaskQuery,
-    UnsupportedStorageOperation,
 )
 
 T = TypeVar("T", bound=Record)
@@ -59,6 +59,18 @@ T = TypeVar("T", bound=Record)
 
 def _units(value: str) -> bytes:
     return value.encode("utf-16-be", "surrogatepass")
+
+
+@dataclass(frozen=True, slots=True)
+class _Revision:
+    """One stored base or delta of a rewindable document, linked to the one before.
+
+    Appending shares the older chain, so a commit copies nothing of it.
+    """
+
+    seq: int
+    content: OwnedJson
+    previous: _Revision | None
 
 
 @dataclass(frozen=True)
@@ -79,6 +91,12 @@ class _State:
     documents: dict[int, StoredDocument] = field(default_factory=dict)
     addresses: dict[tuple[object, ...], int] = field(default_factory=dict)
     scopes: dict[tuple[object, ...], tuple[int, ...]] = field(default_factory=dict)
+    # Every incarnation at an address, ascending (Pi ``DocumentAddressIndex.ids``).
+    incarnations: dict[tuple[object, ...], tuple[int, ...]] = field(
+        default_factory=dict
+    )
+    # The revisions of each rewindable document, newest first (DE27a).
+    history: dict[int, _Revision] = field(default_factory=dict)
     next_id: int = 2
     next_seq: int = 1
 
@@ -131,9 +149,9 @@ def _request(value: dict[str, object]) -> tuple[int, bytes] | None:
 def _admit(batches: object, receive: object) -> list[list[dict[str, object]]]:
     """One commit call's exact ingress, for the whole call before any batch.
 
-    A non-empty tuple of tuples of owned writes and a receipt callable; a
-    document copy in any batch refuses the whole call (DE27). The Session never
-    sends an empty batch; like Pi's backends, this one stores it as a commit.
+    A non-empty tuple of tuples of owned writes and a receipt callable. The
+    Session never sends an empty batch; like Pi's backends, this one stores it
+    as a commit.
     """
     if type(batches) is not tuple or any(
         type(batch) is not tuple or any(type(w) is not StorageWrite for w in batch)
@@ -144,13 +162,10 @@ def _admit(batches: object, receive: object) -> list[list[dict[str, object]]]:
         raise StorageRequestError("A commit call needs at least one batch")
     if not callable(receive):
         raise StorageRequestError("Expected a receipt callable")
-    trees = [
+    return [
         [write.to_tree() for write in batch]
         for batch in cast(tuple[tuple[StorageWrite, ...], ...], batches)
     ]
-    if any(value["type"] == "document.copy" for batch in trees for value in batch):
-        raise UnsupportedStorageOperation("Document copy requires DE27")
-    return trees
 
 
 def _receive(receive: Receive, seqs: list[Seq], failure: BaseException | None) -> None:
@@ -173,6 +188,7 @@ def _prepare(state: _State, trees: list[dict[str, object]]) -> _State:
         raise RuntimeError(
             f"Commit sequence {state.next_seq} does not strictly increase"
         )
+    trees = _resolve_copies(trees, lambda id, at: _stored_at(state, id, at))
     _claims(state, trees)
     actions = _document_actions(trees)
     candidate = replace(
@@ -183,6 +199,8 @@ def _prepare(state: _State, trees: list[dict[str, object]]) -> _State:
         requests=dict(state.requests),
         documents=dict(state.documents),
         addresses=dict(state.addresses),
+        incarnations=dict(state.incarnations),
+        history=dict(state.history),
         next_seq=state.next_seq + 1,
     )
     for write in trees:
@@ -320,7 +338,14 @@ def _prepare_documents(
             count += 1
         live_counts[key] = count
         candidate.documents[id] = document
+        if record.get("history") == "rewindable" and "content" in action:
+            # Rewindable history keeps every revision (Pi spec 3.5); a
+            # current-only document keeps just the materialized current value.
+            candidate.history[id] = _Revision(
+                seq, OwnedJson(action["content"]), previous.history.get(id)
+            )
         if "create" in action:
+            candidate.incarnations[key] = candidate.incarnations.get(key, ()) + (id,)
             candidate.roles[id] = "document"
             candidate = replace(candidate, next_id=max(candidate.next_id, id + 1))
         # Source order can create a replacement before the old retirement.
@@ -346,6 +371,140 @@ def _validate_document_candidate(
     if any(count > 1 for count in live_counts.values()):
         raise RuntimeError("Document address already has a current incarnation")
     return candidate
+
+
+def _point(at: object) -> int | None:
+    """An admitted document point: ``None`` for ``"current"``, else its seq."""
+    # Admit exact built-ins before comparison/coercion/repr: invalid Python
+    # objects must never execute caller hooks under the non-reentrant authority.
+    if type(at) is str and at == "current":
+        return None
+    safe_integer(at)
+    return cast(int, at)
+
+
+def _alive_at(record: dict[str, object], at: int | None) -> bool:
+    """The half-open lifetime ``createdAt <= at < retiredAt`` (Pi ``isAliveAt``)."""
+    retired = cast(int | None, record.get("retiredAt"))
+    if at is None:
+        return retired is None
+    return cast(int, record["createdAt"]) <= at and (retired is None or at < retired)
+
+
+def _current_only(id: int, record: dict[str, object]) -> None:
+    if record.get("history") != "rewindable":
+        raise StorageRequestError(f"Document {id} does not retain historical content")
+
+
+def _replay(
+    record: dict[str, object], revisions: list[dict[str, object]]
+) -> StoredDocument:
+    """A base and the deltas after it, oldest first, as one stored document."""
+    id = record["id"]
+    if not revisions or revisions[0]["kind"] != "base":
+        raise RuntimeError(f"Document {id} is missing a required base")
+    base = revisions[0]
+    value = OwnedJson(base["value"])
+    for content in revisions[1:]:
+        if content["kind"] != "delta" or content["version"] != base["version"]:
+            raise RuntimeError(
+                f"Document {id} crosses a stored version boundary without a base"
+            )
+        value = apply_operations(value, OwnedJson(content["ops"]))
+    return StoredDocument(
+        {
+            "record": record,
+            "version": base["version"],
+            "value": value.thaw(),
+            "deltasSinceBase": len(revisions) - 1,
+        }
+    )
+
+
+def _stored_at(state: _State, id: int, at: int | None) -> StoredDocument | None:
+    """Document ``id`` at ``at``; a current-only one refuses a numeric point."""
+    stored = state.documents.get(id)
+    if stored is None:
+        return None
+    tree = stored.to_tree()
+    record = cast(dict[str, object], tree["record"])
+    if at is not None:
+        _current_only(id, record)
+    if not _alive_at(record, at):
+        return None
+    if at is None:
+        return stored
+    revisions: list[dict[str, object]] = []
+    revision = state.history.get(id)
+    while revision is not None:
+        if revision.seq <= at:
+            content = cast(dict[str, object], revision.content.thaw())
+            revisions.append(content)
+            if content["kind"] == "base":
+                break
+        revision = revision.previous
+    revisions.reverse()
+    return _replay(record, revisions)
+
+
+Read: TypeAlias = Callable[[int, int | None], StoredDocument | None]
+
+
+def _resolve_copies(
+    trees: list[dict[str, object]], read: Read
+) -> list[dict[str, object]]:
+    """Each ``document.copy`` as a creation with its source's stored base.
+
+    Pi ``resolveDocumentCopies``: the source is read as the batches before this
+    one left it, must not be created, changed or retired by this batch and must
+    match the copy's conversation record; any failure refuses the batch.
+    """
+    if not any(write["type"] == "document.copy" for write in trees):
+        return trees
+    changed: set[object] = set()
+    for write in trees:
+        if write["type"] in {"document.create", "document.copy"}:
+            changed.add(cast(dict[str, object], write["record"])["id"])
+        elif write["type"] in {"document.change", "document.retire"}:
+            changed.add(write["id"])
+    return [
+        _copied(write, changed, read) if write["type"] == "document.copy" else write
+        for write in trees
+    ]
+
+
+def _copied(
+    write: dict[str, object], changed: set[object], read: Read
+) -> dict[str, object]:
+    record = cast(dict[str, object], write["record"])
+    source = cast(dict[str, object], write["source"])
+    try:
+        if source["id"] in changed:
+            raise RuntimeError(
+                f"Fork source document {source['id']} is changed in the copy batch"
+            )
+        at = source["at"]
+        stored = read(
+            cast(int, source["id"]), None if at == "current" else cast(int, at)
+        )
+        if stored is None:
+            raise RuntimeError(f"Fork source document {source['id']} cannot be read")
+        found = stored.to_tree()
+        original = cast(dict[str, object], found["record"])
+        if any(
+            cast(dict[str, object], tree["scope"])["kind"] != "conversation"
+            for tree in (original, record)
+        ) or any(
+            (name in original, original.get(name)) != (name in record, record.get(name))
+            for name in ("kind", "key", "history", "fork")
+        ):
+            raise RuntimeError(
+                f"Fork source document {source['id']} does not match the copied record"
+            )
+    except Exception as error:
+        raise RuntimeError(f"Document copy {record['id']} was rejected") from error
+    content = {"kind": "base", "version": found["version"], "value": found["value"]}
+    return {"type": "document.create", "record": record, "content": content}
 
 
 def _write(state: _State, write: dict[str, object], seq: int) -> _State:
@@ -663,28 +822,30 @@ class MemoryStorage:
         with self._lock:
             self._open()
             safe_integer(id)
-            _current(at)
-            stored = self._state.documents.get(id)
-            if stored is None or "retiredAt" in cast(
-                dict[str, object], stored.to_tree()["record"]
-            ):
-                return None
-            return StoredDocument(stored.to_tree())
+            stored = _stored_at(self._state, id, _point(at))
+            return None if stored is None else StoredDocument(stored.to_tree())
 
     def find_document(
         self, address: DocumentAddress, at: DocumentPoint = "current"
     ) -> DocumentRecord | None:
         with self._lock:
             self._open()
-            _current(at)
+            seq = _point(at)
             if type(address) is not DocumentAddress:
                 raise StorageRequestError("Expected owned document address")
-            id = self._state.addresses.get(_address_key(address.to_tree()))
-            return (
-                None
-                if id is None
-                else DocumentRecord(self._state.documents[id].to_tree()["record"])
-            )
+            key = _address_key(address.to_tree())
+            if seq is None:
+                id = self._state.addresses.get(key)
+                return (
+                    None
+                    if id is None
+                    else DocumentRecord(self._state.documents[id].to_tree()["record"])
+                )
+            for id in self._state.incarnations.get(key, ()):
+                record = self._state.documents[id].to_tree()["record"]
+                if _alive_at(cast(dict[str, object], record), seq):
+                    return DocumentRecord(record)
+            return None
 
     def scan_documents(
         self, query: DocumentQuery, limit: int, cursor: Cursor | None = None
@@ -692,7 +853,7 @@ class MemoryStorage:
         with self._lock:
             self._open()
             value = _query(query, DocumentQuery, limit)
-            _current(cast(DocumentPoint, value["at"]))
+            seq = _point(value["at"])
             if cursor is not None and type(cursor) is not Cursor:
                 raise StorageRequestError("Invalid storage cursor")
             after = None if cursor is None else cursor.after
@@ -707,7 +868,7 @@ class MemoryStorage:
                 record = cast(
                     dict[str, object], self._state.documents[id].to_tree()["record"]
                 )
-                if "retiredAt" in record or (
+                if not _alive_at(record, seq) or (
                     "kind" in value
                     and _units(cast(str, record["kind"]))
                     != _units(cast(str, value["kind"]))
@@ -739,12 +900,3 @@ def _matches(record: dict[str, object], query: dict[str, object]) -> bool:
         elif actual != expected:
             return False
     return True
-
-
-def _current(at: DocumentPoint) -> None:
-    # Admit exact built-ins before comparison/coercion/repr: invalid Python
-    # objects must never execute caller hooks under the non-reentrant authority.
-    if type(at) is str and at == "current":
-        return
-    safe_integer(at)
-    raise UnsupportedStorageOperation("Numeric document history requires DE04/DE27")

@@ -454,14 +454,14 @@ TABLE_BODIES = (
 )
 DOCUMENT_BODIES = (
     # Its table and close half also runs as the variants below.
-    "test_unsupported_document_commands_refuse_whole_batch_and_all_method_close",
+    "test_a_refused_copy_writes_nothing_and_all_method_close",
     "test_document_current_base_replaces_value_version_and_keeps_old_snapshots",
     "test_document_retired_and_global_cross_kind_ids_never_recycle",
     "test_document_scope_address_utf16_and_singleton_empty_family_identity",
     "test_document_cursor_ignores_order_and_always_resumes_ascending",
     "test_document_raw_page_limit_boundary_keeps_source_cut",
     "test_document_live_aliases_inputs_pages_records_materializations_and_old_snapshots",
-    "test_document_point_exact_builtin_controls_keep_numeric_history_unsupported",
+    "test_document_point_exact_builtin_controls_read_numeric_points",
     "test_raw_document_content_version_is_separate_from_point_and_definition_domain",
 )
 
@@ -562,9 +562,9 @@ def test_late_candidate_failure_is_reached_after_preparation_and_is_atomic(backe
 
 
 @ALL
-def test_unsupported_document_commands_refuse_whole_batch(backend):
+def test_a_copy_of_an_unknown_source_refuses_its_whole_batch(backend):
     store = root(backend)
-    with pytest.raises(UnsupportedStorageOperation):
+    with pytest.raises(RuntimeError, match="Document copy 3 was rejected"):
         commit(
             store,
             entry(2),
@@ -701,8 +701,8 @@ VARIANTS = {
 }
 # Also run as a document body: these carry its table and close halves everywhere.
 SPLIT = {
-    "test_unsupported_document_commands_refuse_whole_batch_and_all_method_close": (
-        "test_unsupported_document_commands_refuse_whole_batch",
+    "test_a_refused_copy_writes_nothing_and_all_method_close": (
+        "test_a_copy_of_an_unknown_source_refuses_its_whole_batch",
         "test_close_is_idempotent_and_seals_every_method",
     ),
 }
@@ -714,7 +714,7 @@ VARIANTS.update(
             "test_document_supported_failures_are_atomic_and_ordinary_errors",
             "test_document_late_candidate_failure_rolls_back_tables_docs_indexes_and_counters",
             "test_mixed_document_candidate_uses_same_contended_authority",
-            "test_unsupported_document_batch_does_not_publish_supported_mixed_prefix",
+            "test_a_refused_copy_does_not_publish_the_rest_of_its_batch",
             "test_document_point_ingress_rejects_foreign_without_any_hook",
             "test_document_point_reentry_child_is_bounded_and_never_runs_hook",
         )
@@ -994,7 +994,7 @@ def test_document_supported_failures_are_atomic_and_ordinary_errors(
 
 
 @ALL
-def test_unsupported_document_batch_does_not_publish_supported_mixed_prefix(
+def test_a_refused_copy_does_not_publish_the_rest_of_its_batch(
     backend,
 ):
     store = root(backend)
@@ -1005,7 +1005,7 @@ def test_unsupported_document_batch_does_not_publish_supported_mixed_prefix(
         "record": {"id": 101, "kind": "copy", "scope": SESSION},
         "source": {"id": 2, "at": "current"},
     }
-    with pytest.raises(UnsupportedStorageOperation, match="DE27"):
+    with pytest.raises(RuntimeError, match="Document copy 101 was rejected"):
         commit(store, entry(100), create_document(102, key="supported"), final)
     assert (
         backend.state(store) == before
@@ -1388,7 +1388,7 @@ def test_a_later_malformed_batch_is_refused_keeping_the_ones_before_it(backend):
 
 
 @ALL
-def test_a_copy_in_any_batch_refuses_the_whole_call_before_any_check(backend):
+def test_a_refused_copy_in_a_later_batch_keeps_the_batches_before_it(backend):
     store = root(backend)
     id = store.mint_id()
     copy = {
@@ -1396,11 +1396,10 @@ def test_a_copy_in_any_batch_refuses_the_whole_call_before_any_check(backend):
         "record": {"id": 99, "kind": "copy", "scope": SESSION},
         "source": {"id": 4, "at": "current"},
     }
-    receipts = _Receipts()
-    with pytest.raises(UnsupportedStorageOperation, match="DE27"):
-        store.commit(_batches([entry(id)], [copy]), receipts)
-    assert receipts.seqs == [] and store.entry(id) is None
-    assert commit(store, entry(id)) == 2
+    result, seqs = _commit_batches(store, _batches([entry(id)], [copy]))
+    assert result.stored == 1 and seqs == [2]
+    assert str(result.refused) == "Document copy 99 was rejected"
+    assert store.entry(id) is not None and store.document(99) is None
 
 
 @ALL

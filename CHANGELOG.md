@@ -44,6 +44,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   also after a reopen. The agent's `pi.system` entries project no message
   in `completed()`.
 
+- Durable document history and copy in Storage (DE27a): Memory and SQLite
+  read a document at a commit seq as Pi 1.5.0 does. A rewindable
+  conversation document replays its newest base at or below the point and
+  the deltas up to it, also after its retirement; session, task and
+  `latest` documents refuse historical content, while their records are
+  still found and scanned alive at a point. A `document.copy` write creates
+  a conversation document from its source's stored value and version,
+  resolved against the batches before it; a source the batch changes, an
+  unreadable or mismatched source refuses the batch. Before, both refused
+  the whole commit call as unsupported. No store format change.
+
 - Durable tool rounds (DE25a): every call of a model's tool round gets a
   `pi.tool` task in call order. A call to a tool the request did not offer
   settles `Tool <name> is not available` in its own task, through

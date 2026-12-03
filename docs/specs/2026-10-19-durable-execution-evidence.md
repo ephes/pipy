@@ -9782,10 +9782,12 @@ indexes 0, 1, 2 at sequences 2, 3, 4. The copy read count 2 after the delta.
 The source read count 1 at sequence 2 and still read 2 after a same-batch
 change/copy was refused with zero receipts. The fixture retains each backend's
 refusal message. The upstream case also checks that the refused conversation
-is absent. Native Memory and SQLite still refuse copy before any batch is
-stored (`test_a_copy_in_any_batch_refuses_the_whole_call_before_any_check`
-in `tests/durable/storage_contract_cases.py`). DE27 owns native copy and
-history. This exercises storage only for P02, P03, P05 and P31.
+is absent. Native Memory and SQLite refused copy before any batch was
+stored until DE27a; since DE27a they replay this trace
+(`test_native_replays_the_pinned_trace` in
+`tests/durable/test_storage_batch_copy_vectors.py`), with SQLite's refusal
+message as the one declared difference
+([document history](../durable-document-history.md#copies-de27a)). This exercises storage only for P02, P03, P05 and P31.
 
 The working Pi checkout was at `8a35b0d4`. The [reference runner](../durable-reference.md)
 archived v1.5.0 (`f9a26365`) and installed its locked dependencies into a

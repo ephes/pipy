@@ -1,4 +1,4 @@
-"""Bounded tables/current raw-base acceptance; Session/history belong later slices."""
+"""Bounded tables/current raw-base acceptance; history at a point is DE27a's own test."""
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -330,9 +330,9 @@ def operations(store):
     ]
 
 
-def test_unsupported_document_commands_refuse_whole_batch_and_all_method_close():
+def test_a_refused_copy_writes_nothing_and_all_method_close():
     store = _as_storage(root())
-    with pytest.raises(UnsupportedStorageOperation):
+    with pytest.raises(RuntimeError, match="Document copy 3 was rejected"):
         commit(
             store,
             entry(2),
@@ -705,12 +705,14 @@ def test_document_current_base_replaces_value_version_and_keeps_old_snapshots():
         store.scan_documents(document_query(), 10).items[0].to_tree()
         == old.to_tree()["record"]
     )
-    with pytest.raises(UnsupportedStorageOperation, match="history"):
+    # DE27a: a session document's content is current-only; its record is not.
+    with pytest.raises(StorageRequestError, match="historical content"):
         store.document(2, 2)
-    with pytest.raises(UnsupportedStorageOperation):
-        store.find_document(address(), 2)
-    with pytest.raises(UnsupportedStorageOperation):
+    assert store.find_document(address(), 2).to_tree() == old.to_tree()["record"]
+    assert ids(
         store.scan_documents(DocumentQuery({"scope": SESSION, "at": 2}), 10)
+    ) == [2]
+    assert store.find_document(address(), 1) is None
     store.close()
 
 
@@ -1060,16 +1062,17 @@ def test_mixed_document_candidate_uses_same_contended_authority(monkeypatch, con
     ]
 
 
-def test_unsupported_document_batch_does_not_publish_supported_mixed_prefix():
+def test_a_refused_copy_does_not_publish_the_rest_of_its_batch():
     store = root()
     commit(store, create_document(2))
     before = store._state
+    # Only conversation documents copy (Pi ``resolveDocumentCopies``).
     final = {
         "type": "document.copy",
         "record": {"id": 101, "kind": "copy", "scope": SESSION},
         "source": {"id": 2, "at": "current"},
     }
-    with pytest.raises(UnsupportedStorageOperation, match="DE27"):
+    with pytest.raises(RuntimeError, match="Document copy 101 was rejected"):
         commit(store, entry(100), create_document(102, key="supported"), final)
     assert (
         store._state is before
@@ -1191,15 +1194,21 @@ def test_closed_document_ingress_refuses_before_foreign_admission(kind, method):
 
 
 @pytest.mark.parametrize("method", ["document", "find", "query-point"])
-def test_document_point_exact_builtin_controls_keep_numeric_history_unsupported(method):
+def test_document_point_exact_builtin_controls_read_numeric_points(method):
     store = root()
     commit(store, create_document(2))
     try:
         assert _point_call(store, method, "current") is not None
-        with pytest.raises(
-            UnsupportedStorageOperation, match="Numeric document history"
-        ):
-            _point_call(store, method, 1)
+        if method == "document":
+            # A session document refuses historical content at any point.
+            with pytest.raises(StorageRequestError, match="historical content"):
+                _point_call(store, method, 1)
+        elif method == "find":
+            assert _point_call(store, method, 1) is None
+            assert _point_call(store, method, 2).id == 2
+        else:
+            assert ids(_point_call(store, method, 1)) == []
+            assert ids(_point_call(store, method, 2)) == [2]
     finally:
         store.close()
 
