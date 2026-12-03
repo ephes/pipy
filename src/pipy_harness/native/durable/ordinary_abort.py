@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import inspect
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .codec import OwnedJson
@@ -353,6 +353,7 @@ def reconcile(tx: AsyncTx, rows: list[Tree], ownership: _AsyncOwnedLive) -> None
     restart = [id for id, intent in intents.items() if intent == "restart"]
     owners = [id for id, intent in intents.items() if intent == "cascade"]
     siblings = ownership.fail_fast_targets()
+    _mark_nested(tx, rows, intents)
     if not (restart or owners or siblings):
         return
     requested = siblings.union(ownership.cascade_targets([*owners, *siblings]))
@@ -471,6 +472,36 @@ def _healthy_close(scheduler: TaskScheduler) -> None:
         raise SessionFailed(failure) from failure
 
 
+def _mark_nested(
+    tx: AsyncTx, rows: list[Tree], intents: Mapping[int, str | None]
+) -> None:
+    """A tool task with cancellation intent never resumes the nested calls it
+    awaited in memory: they are marked with it, deepest last, so they end
+    with an ``aborted`` result before it does (Pi's cascade, DE25d)."""
+    from .tool_graph import nested_child
+
+    marked = {id for id, intent in intents.items() if intent is not None}
+    for row in sorted(rows, key=lambda row: cast(int, row["id"])):
+        owner = row.get("owner")
+        if owner in marked and nested_child(row, cast(int, owner)):
+            marked.add(row["id"])
+            if row["state"]["status"] != "terminal" and not row["abortRequested"]:
+                _mark_row(tx, row)
+
+
+def _nested_marked(row: Tree, ownership: _AsyncOwnedLive) -> bool:
+    """A marked nested call whose caller has cancellation intent (DE25d)."""
+    from .tool_graph import nested_child
+
+    owner = row.get("owner")
+    return (
+        row["abortRequested"]
+        and type(owner) is int
+        and nested_child(row, owner)
+        and ownership.intentions.get(owner) is not None
+    )
+
+
 def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
     from .scheduler import _ordinary
 
@@ -480,6 +511,7 @@ def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
         _ordinary(row)
         or row.get("abortReason") == "restart"
         or row.get("abandonOnRestart")
+        or _nested_marked(row, ownership)
         or ownership.refuses(row["id"], cascade_only=True)
     )
 

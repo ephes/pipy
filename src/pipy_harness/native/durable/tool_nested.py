@@ -39,6 +39,9 @@ from .tool_values import read_native_tool_output
 
 Tree = dict[str, Any]
 
+# How often a waiting caller looks at its call's ``signal``.
+_SIGNAL_POLL_SECONDS = 0.02
+
 NESTED_CALL_DOC: DocFamily[None, Tree] = define_doc_family(
     "pi.tool.nested-call",
     1,
@@ -50,6 +53,12 @@ NESTED_CALL_DOC: DocFamily[None, Tree] = define_doc_family(
 
 class NestedCallRefused(ValueError):
     """A key reused for another call, or an unusable key or arguments."""
+
+
+class NestedWaitCancelled(RuntimeError):
+    """The call's ``signal`` stopped the wait; the call itself runs on, and
+    its key returns its result (Pi ``executeTool`` with an aborted context,
+    DE25d)."""
 
 
 def explicit_key(key: object) -> str:
@@ -133,6 +142,23 @@ async def _settled_or_held(scheduler: Any, task_id: int, owner: Any) -> Tree:
     return result
 
 
+def _waited(
+    future: concurrent.futures.Future[NestedToolResult],
+    signal: threading.Event | None,
+    call_id: str,
+) -> NestedToolResult:
+    """The call's result; its ``signal`` stops only this wait (``join``
+    still waits for the call, DE25d)."""
+    if signal is None:
+        return future.result()
+    while True:
+        try:
+            return future.result(timeout=_SIGNAL_POLL_SECONDS)
+        except concurrent.futures.TimeoutError:
+            if signal.is_set():
+                raise NestedWaitCancelled(f"Nested call {call_id}") from None
+
+
 @dataclass(eq=False)
 class DurableNestedCalls:
     """``NestedToolCalls`` of one durable tool invocation (Pi ``executeTool``).
@@ -147,6 +173,9 @@ class DurableNestedCalls:
     loop: asyncio.AbstractEventLoop
     call_id: str
     callable: tuple[ToolInfo, ...]
+    # The caller cannot rerun (its stored policy is not replay-safe), so its
+    # calls are abandoned after a restart (Pi ``abandonOnRestart``, DE25d).
+    abandon: bool = False
     _sequence: int = 0
     _ended: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -205,11 +234,14 @@ class DurableNestedCalls:
         with self._lock:
             if self._ended:
                 raise RuntimeError(f"Tool call {self.call_id} has settled")
+            if signal is not None and signal.is_set():
+                # Already cancelled: nothing is admitted.
+                raise NestedWaitCancelled(f"Nested call {self.call_id}/{chosen}")
             future = asyncio.run_coroutine_threadsafe(
                 self._call(tool_name, cast(Tree, owned), chosen), self.loop
             )
             self._pending.append(future)
-        return future.result()
+        return _waited(future, signal, f"{self.call_id}/{chosen}")
 
     async def _call(self, name: str, arguments: Tree, key: str) -> NestedToolResult:
         runtime = self.runtime
@@ -246,7 +278,13 @@ class DurableNestedCalls:
                 "key": key,
                 "call": {"id": call_id, "name": name, "arguments": arguments},
             }
-            created = tx.create_task(TOOL_TASK, task_input)
+            created = raw.create_task(
+                TOOL_TASK,
+                task_input,
+                ownership={"kind": "task", "taskId": runtime.task_id},
+                conversation_id=runtime.conversation_id,
+                abandon_on_restart=self.abandon,
+            )
             if inspect.isawaitable(created):
                 created = await created
             document.update({"taskId": created})
@@ -343,9 +381,11 @@ async def end_nested(
 
 
 def bound(
-    runtime: Any, call_id: str, callable: tuple[ToolInfo, ...]
+    runtime: Any, call_id: str, callable: tuple[ToolInfo, ...], *, abandon: bool
 ) -> DurableNestedCalls:
-    return DurableNestedCalls(runtime, runtime._scheduler._loop, call_id, callable)
+    return DurableNestedCalls(
+        runtime, runtime._scheduler._loop, call_id, callable, abandon
+    )
 
 
 def infos(definitions: Any) -> tuple[ToolInfo, ...]:

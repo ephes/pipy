@@ -22,7 +22,7 @@ from .resolution_read import capture_facts
 from .resolution_values import ResolutionError
 from .storage import Storage
 from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
-from .tool_graph import _parent_leaf_round
+from .tool_graph import _parent_leaf_round, nested_child
 from .tool_progress_values import detail_value
 from .tool_recovery import classify, committed
 from .tool_values import checkpoint, match_result, native_tool_output, receipt
@@ -155,7 +155,13 @@ def decide(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -> Decision:
     final = frame["intent"]
     if final is None:
         raise ResolutionError("not_supported")
-    if any(r.get("owner") == row["id"] for r in facts["tasks"]) or any(
+    # Its ended nested calls stay owned by it; the interrupted result settles
+    # without them (DE25d). Any other owned work is refused.
+    if any(
+        r.get("owner") == row["id"]
+        and not (nested_child(r, row["id"]) and r["state"]["status"] == "terminal")
+        for r in facts["tasks"]
+    ) or any(
         c.get("owner", {}).get("taskId") == row["id"] for c in facts["conversations"]
     ):
         raise ResolutionError("incompatible")

@@ -18,7 +18,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE25b1 | `round_settlement.py`: round settlement in call order (`finishToolRound`) without new tool controls: only an all-terminate round ends the run (product run `done` at the round's answer and its final boundary; `afterRun` held with reason `terminate`); the retained-terminate hold is gone (later and unoffered calls run, no `blocked` generation phase); `maxTurns`/`turn_limit` under `afterFailedRun` (U44). | Implemented |
 | DE25b2 | Native tool control surface (`add_tools`, `handoff` on a tool result, stored on the result entry), `addTools` applied in call order, the last handoff's `pi.reset` continuing the run (U42). | Implemented |
 | DE25c | The product agent source for catalog runs: `hold_run` for product runs (inputs `done` at the answer, `pipy.run` held for `afterRun`, the final boundary in `drain`'s ending commit). | Open |
-| DE25d | Nested abandonment left by DE24: the `abandonOnRestart` flag on nested tasks, nested results of ended calls into the caller document, a caller aborted during a nested call, the per-call signal, read-only recovery and adjudication of a caller owning ended nested calls. | Open |
+| DE25d | Nested abandonment left by DE24: the `abandonOnRestart` flag on nested tasks, nested results of ended calls into the caller document, a caller aborted during a nested call, the per-call signal, read-only recovery and adjudication of a caller owning ended nested calls. | Implemented |
 | DE25e | Concurrent execution of a parallel round's tasks (out-of-order completions). | Deferred: option A, revisit after DE26 |
 
 ## DE25a acceptance
@@ -153,6 +153,60 @@ Without the change every case fails (26 collected; 23 before the bound
 cases were added, all shown failing). Open (recorded in
 [Tools](../durable-tools.md#round-controls-de25b2)): controls set by an
 `afterTool` hook and returned by extension tools.
+
+## DE25d acceptance
+
+`tests/durable/test_tool_nested_abandon.py` (Memory and SQLite; the
+restart cases kill a real process with SIGKILL from a commit hook that
+blocks after the kill), with the DE24c cases in
+`test_tool_nested_restart.py` and `test_tool_nested.py` updated for the
+stored results. Each case against the pinned Pi test it follows:
+
+| Native case | Pi 1.5.0 (`f9a26365`) | Result |
+| --- | --- | --- |
+| `test_a_restart_abandons_an_unsafe_callers_calls_and_stores_their_results` (SQLite, cut at the nested call's admission or in its effect) | `harness-nested-tools-restart`: "abandons a replay-unsafe caller's unfinished nested calls before they run again" | Same: flag set at creation, `abortRequested` with `abortReason: "restart"`, outcome `aborted` with `result: {kind: "nested"}`, codes `abandoned` / `interrupted`, details `{step: 1}` kept, no output value, the safe nested tool not rerun, the caller's interrupted error. |
+| `test_only_the_calls_of_a_caller_that_cannot_rerun_are_flagged` | same file, "lets a replay-safe caller's … reattaches" (`abandonOnRestart` absent) | Same. |
+| `test_an_open_that_never_schedules_marks_nothing` (SQLite) | "marks nothing when the reopened Harness never starts scheduling" | Same. |
+| `test_a_caller_marked_during_a_nested_call_ends_it_with_an_aborted_result` | `harness-nested-tools`: "aborts nested calls with their caller", "rejects a nested call of an aborted caller" | Nested call: same (`aborted`, result in the caller document, code `aborted`); a later call is refused and admits nothing. Caller: native holds a marked model-issued call until its generation's abort closes the round (DE22d2), Pi settles it `aborted` at once. |
+| `test_a_cancelled_wait_leaves_the_call_running_and_its_key_returns_its_result`, `test_a_cancelled_signal_admits_nothing` | "stops only the wait when a caller cancels it; the call runs on and its key returns its result" | Same (`NestedWaitCancelled` for Pi's rejected promise). |
+| `test_read_only_recovery_reads_a_caller_and_its_nested_call` (SQLite, after the nested call settled or after its intent) | `harness.inspect()` over the same states | Caller and live nested call are read as recoverable instead of `incompatible`. |
+| `test_a_held_caller_owning_an_ended_nested_call_is_resolved` (product session: adjudicate `interrupted`, operator retry) | none (native adjudication) | The held caller is decided; the retry makes its nested call again under the new caller. |
+
+Fourteen of the sixteen cases fail without the change (the import of
+`NestedWaitCancelled` aside); the two safe-caller flag cases pin the
+unchanged default.
+
+### How it runs
+
+`DurableNestedCalls` gets `abandon` from the caller's stored intent policy
+and creates each nested task with `abandon_on_restart`. The scheduler's
+existing reopen mark (`_abandoned_at_open`, DE16) marks such calls on the
+first reservation pass; a marked nested call's owner is a tool, so
+`ordinary_abort._drained` and `scheduler._ordinary_capture`
+(`scheduler_nested.marked_callers`) now admit a nested call under a caller
+with cancellation intent, `ordinary_abort.reconcile` marks the nested calls
+of a marked tool task (`_mark_nested`), and the wake projection counts
+them as cascade work. `settle_aborted_tool` writes a nested call's result
+into its caller's document also without a receipt (`_store_ended`).
+`execute` polls the call's `signal` while it waits. `tool_recovery.committed`
+accepts a caller's own nested calls and reads a nested call against its
+caller (`_committed_nested`); `inspection_support.matches` accepts a
+nested call in its `call` phase; `adjudication_policy.decide` accepts a
+held caller whose owned work is only ended nested calls.
+
+## Not adapted in DE25d
+
+- The abort handler of an ended nested call runs no `afterTool` hooks; a
+  caller that ends its calls in its own commit (restart limit, policy
+  drift, settlement) builds their results without hooks.
+- A caller whose wait was cancelled still waits for that call before it
+  settles (Pi aborts left-running calls at settlement); native keeps the
+  DE24c join.
+- A marked model-issued caller is held until its generation's abort, as
+  any marked model-issued call (no public abort of a waiting generation,
+  DE22d2).
+- A nested call marked directly while its caller runs unmarked (no public
+  path: native's public abort takes ordinary leaves) is not drained.
 
 ## Owner decision: concurrent parallel rounds (DE25e)
 

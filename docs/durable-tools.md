@@ -211,8 +211,8 @@ this order:
    settles `interrupted` without running; its `afterTool` hooks see the
    stored final arguments.
 
-Nested calls are DE24b and DE24c, structured output DE24d; pi-schema
-coercion and the extension/MCP adapters are open.
+Nested calls are DE24b, DE24c and DE25d, structured output DE24d;
+pi-schema coercion and the extension/MCP adapters are open.
 [Work orders](specs/2026-12-02-durable-de24-slices.md)
 
 ## Nested keyed calls (DE24b)
@@ -245,17 +245,20 @@ A nested call runs only while its caller runs. After a restart the caller
 decides first: a replay-safe caller reruns and reattaches to its calls by
 key (bridge U06 counts them below); any other caller never runs again.
 
-- **Abandonment.** A caller that ends without running again (it is not
-  replay-safe, or its stored and current policies disagree, or it reached
-  the restart limit) first ends every live nested call below it in the same
-  commit, deepest first, as the tool abort handler would: a call with a
-  stored receipt keeps that result, one that may have run ends
-  `{"status": "aborted", "reason": "interrupted"}` (Pi's `interrupted`
-  code) and one that never reached its intent ends `{"status": "aborted"}`
-  (Pi's `abandoned`). The calls of a caller whose stored policy is not
-  replay-safe are marked `abortReason: "restart"`, as Pi's
-  `abandonOnRestart` marks them; the caller then stores its own
-  `interrupted` or `restart_limit` result. Such a caller is no longer held.
+- **Abandonment.** A caller that is not replay-safe creates its nested
+  calls with `abandonOnRestart` (DE25d), as Pi does. When a later scheduler
+  starts reserving (an open that only inspects marks nothing), its first
+  pass marks every such live call `abortReason: "restart"` and reserves
+  nothing; each marked call then ends through its abort handler, or in its
+  caller's recovery commit when the caller is reserved first, with the
+  same result. A caller that ends without running again for another
+  reason (its stored and current policies disagree, or it reached the
+  restart limit) first ends every live nested call below it in the same
+  commit, deepest first, as the tool abort handler would. Either way a call
+  with a stored receipt keeps that result, one that may have run ends
+  `{"status": "aborted", "reason": "interrupted"}` and one that never
+  reached its intent ends `{"status": "aborted"}`; the caller then stores
+  its own `interrupted` or `restart_limit` result.
 - **Calls a rerun did not make again.** A caller that settles first ends
   the live nested calls an earlier attempt made and this one did not call
   again (plain abort, no `abortReason`), so no nested task outlives its
@@ -268,13 +271,42 @@ key (bridge U06 counts them below); any other caller never runs again.
   later than its nested calls, and at the limit the model sees the caller's
   own `restart_limit` result.
 
-Deviations from Pi: native stores no `abandonOnRestart` flag on nested
-tasks (the caller's stored policy decides when it ends them), and an ended
-call without a receipt stores no result in its caller's document, because
-the native stored tool output has no `aborted` or `abandoned` ending; the
-caller that ends them never reads them. A caller aborted while a nested
-call runs, the per-call `signal`, and inspection/adjudication of a held
-caller that owns ended nested calls stay DE25.
+## Ended nested calls, aborts and the per-call signal (DE25d)
+
+- **Results of ended calls.** A nested call that ends without a receipt
+  still writes its result into its caller's `pi.tool.nested-call` document,
+  and its task's outcome carries `result: {"kind": "nested"}` (Pi's tool
+  `abort` handler and `fromSlot`). The result is an error with the details
+  and diagnostics the call reported so far and the Harness's diagnostic:
+  `aborted` (`Tool <name> was aborted`), `interrupted` (abandoned after a
+  restart once it may have run: `… was interrupted by a restart and may
+  have partially run`) or `abandoned` (`… was not started: its caller ended
+  with a restart`). Its output is not kept; only the model reads output.
+- **A caller marked while a nested call runs.** A tool task with an abort
+  mark never resumes the nested calls it awaited in memory: they are marked
+  with it, stop before their next phase, and end deepest first with an
+  `aborted` result before their caller. A model-issued caller with a mark
+  stays held as any marked model-issued call does until its generation's
+  abort closes the round; a call it tries to make after the mark is
+  refused, and nothing is left `running`.
+- **The per-call signal.** `execute(..., signal=event)` stops only the
+  caller's wait when the event is set: it raises `NestedWaitCancelled`, the
+  call runs on, and the same key later returns its result. A signal set
+  before the call admits nothing. The caller still settles only after the
+  calls a thread of it has under way (Pi aborts them at settlement).
+- **Read-only recovery and adjudication.** Inspection reads a caller that
+  owns its nested calls (live or ended) and a live nested call itself,
+  checked against its caller and the current registration as its `execute`
+  recovery would; before, both were reported `incompatible`, so a product
+  resume reported a run with a live nested call as held. A held caller that
+  owns only ended nested calls can be adjudicated (`interrupted`) or
+  retried; the retried call makes its nested calls again.
+
+Deviations from Pi: the abort handler of an ended nested call runs no
+`afterTool` hooks (Pi's does, below the restart limit), and a caller that
+ends it in its own commit (restart limit, policy drift, settlement) does
+not wait for it; a caller whose wait was cancelled still waits for that
+call before it settles instead of aborting it.
 
 ## Structured output and bounded text (DE24d)
 
@@ -456,8 +488,7 @@ and extension tools (`extension_types.ToolExecutionResult`) cannot return
 (`{kind, entryId, control}`); native reads it from the stored result
 entry, which the same commit writes.
 
-Still open: the product agent source for catalog runs (DE25c) and nested
-abandonment (DE25d).
+Still open: the product agent source for catalog runs (DE25c).
 [Work orders](specs/2026-12-02-durable-de25-slices.md)
 
 ## Explicit operator new-attempt authorization (DE10)

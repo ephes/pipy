@@ -122,7 +122,29 @@ def _held_subtrees(
             targets.update(
                 _owned_targets(children, tasks, ("task", id), walked[intent])
             )
+    # A marked tool task's nested calls are marked with it (DE25d).
+    cascade.update(_nested_below_intent(records))
+    held.difference_update(cascade)
     return held, cascade
+
+
+def _nested_below_intent(records: Mapping[int, TaskRecord]) -> set[int]:
+    from .tool_graph import nested_child
+
+    rows = [cast(dict[str, Any], records[id].to_tree()) for id in sorted(records)]
+    marked = {
+        row["id"]
+        for row in rows
+        if _cancellation_intent(records[row["id"]]) is not None
+    }
+    found: set[int] = set()
+    for row in rows:
+        owner = row.get("owner")
+        if owner in marked and nested_child(row, cast(int, owner)):
+            marked.add(row["id"])
+            if row["state"]["status"] != "terminal":
+                found.add(row["id"])
+    return found
 
 
 def _has_handler(

@@ -85,7 +85,7 @@ def contract_error(name: str, schema: Tree | None, result: Any) -> str | None:
     return None
 
 
-def _diagnostic(code: str, message: str, earlier: list[Tree]) -> Tree | None:
+def harness_diagnostic(code: str, message: str, earlier: list[Tree]) -> Tree | None:
     """An error diagnostic of the Harness, shortened to the room the
     diagnostics budget has left after ``earlier`` (the tool's own and any
     Harness diagnostic already there, such as a retained-output
@@ -142,7 +142,7 @@ def final(
         result = replace(result, structured_content=NO_STRUCTURED_CONTENT)
         if nested:
             result = replace(result, is_error=True)
-            added = _diagnostic("invalid_structured_output", broken, reported)
+            added = harness_diagnostic("invalid_structured_output", broken, reported)
             if added is not None:
                 harness.append(added)
     if nested and schema is None:
@@ -160,7 +160,11 @@ def final(
         text = truncate_tail(
             result.content.value, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES
         ).content
-        added = _diagnostic("tool_error", text, [*reported, *harness]) if text else None
+        added = (
+            harness_diagnostic("tool_error", text, [*reported, *harness])
+            if text
+            else None
+        )
         if added is not None:
             harness.append(added)
     if result is not outcome.result:

@@ -10,11 +10,18 @@ from .canonical_codec import decode_canonical
 from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
 from .generation_run_end import RUN_END_PHASES, read_run_end
-from .generation_tasks import GENERATION_NAME, TOOL_NAME, frame_version
+from .generation_tasks import (
+    GENERATION_NAME,
+    TOOL_NAME,
+    frame_version,
+    is_nested,
+    tool_row,
+)
 from .inspection_read import round_facts, tasks
 from .inspection_values import InspectionSupport
 from .resolution_policy import _registration
 from .storage import Storage
+from .tool_graph import nested_child
 
 Tree = dict[str, Any]
 
@@ -41,6 +48,10 @@ def matches(
         parent = next((r for r in rows if r["id"] == row.get("owner")), None)
         if parent is None:
             return False
+        if is_nested(row):
+            # Resolved among the tool task's supported registrations when it
+            # runs; a tool it cannot call settles ``tool_unavailable`` (DE25d).
+            return nested_child(row, parent["id"]) and tool_row(parent)
         _, assistant, snapshot, _ = round_facts(storage, parent, rows)
         call = next(
             (

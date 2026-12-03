@@ -8,6 +8,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable nested abandonment (DE25d), as Pi 1.5.0: the nested calls of a
+  tool that is not replay-safe are created with `abandonOnRestart`, so a
+  reopened scheduler marks them `abortReason: "restart"` before they run
+  again. A nested call that ends without a result of its own now leaves its
+  caller one (`aborted`, `interrupted` or `abandoned`, with the details it
+  reported). A caller with an abort mark ends its running nested calls
+  instead of leaving them `running`; `nested_tools.execute(...,
+  signal=event)` stops only the wait (`NestedWaitCancelled`) and the key
+  returns the call's result later. Inspection no longer reports a caller
+  that owns nested calls, or a live nested call, as `incompatible` (a
+  product resume called such a run held), and a held caller owning ended
+  nested calls can be adjudicated or retried.
+
 - Durable tool rounds (DE25a): every call of a model's tool round gets a
   `pi.tool` task in call order. A call to a tool the request did not offer
   settles `Tool <name> is not available` in its own task, through

@@ -122,3 +122,17 @@ async def nested_candidate(
             settled | (requested - {r["id"] for r in rows})
         )
     return None
+
+
+def marked_callers(rows: list[Tree]) -> bool:
+    """A marked tool task owns a live nested call, which the abort
+    cascade marks too (DE25d)."""
+    from .generation_tasks import is_nested
+
+    marked = {row["id"] for row in rows if row["abortRequested"]}
+    return bool(marked) and any(
+        is_nested(row)
+        and row.get("owner") in marked
+        and row["state"]["status"] != "terminal"
+        for row in rows
+    )

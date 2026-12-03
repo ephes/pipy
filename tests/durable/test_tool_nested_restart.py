@@ -112,7 +112,8 @@ def resumed(root, *, limit=5, plan="one", **options):
 
         async def reserve(owner=None):
             result = await original(owner)
-            if owner is None and result is None:
+            # The first pass after a reopen only marks abandoned calls.
+            if owner is None and result is None and not scheduler.wake()["active"]:
                 idle.set()
             return result
 
@@ -160,11 +161,17 @@ def test_an_unsafe_callers_unfinished_nested_calls_are_abandoned(tmp_path, monke
         assert nested["abortRequested"] is True
         assert nested["abortReason"] == "restart"
         # Pi's "interrupted" (it may have run) and "abandoned" (not started).
+        # Its result went to the caller's document (DE25d).
         assert nested["state"]["outcome"] == (
-            {"status": "aborted"}
+            {"status": "aborted", "result": {"kind": "nested"}}
             if cut == "nested-call"
-            else {"status": "aborted", "reason": "interrupted"}
+            else {
+                "status": "aborted",
+                "reason": "interrupted",
+                "result": {"kind": "nested"},
+            }
         )
+        assert nested["abandonOnRestart"] is True
         # The caller reports its own interruption to the model.
         assert result.is_error is True
         assert "interrupted" in result.content.value
@@ -218,6 +225,10 @@ def test_a_crash_counts_the_caller_and_its_nested_call_and_the_caller_ends_at_th
     caller = next(r for r in rows if r["input"].get("kind") == "model")
     assert caller["state"]["outcome"]["error"]["detail"] == {"reason": "restart_limit"}
     (nested,) = nested_rows(rows)
-    assert nested["state"]["outcome"] == {"status": "aborted", "reason": "interrupted"}
+    assert nested["state"]["outcome"] == {
+        "status": "aborted",
+        "reason": "interrupted",
+        "result": {"kind": "nested"},
+    }
     assert "abortReason" not in nested
     assert completed(rows)

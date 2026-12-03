@@ -39,7 +39,12 @@ from .ordinary_ownership import (
 )
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
 from .restart_policy import RestartPolicy
-from .scheduler_nested import nested_candidate, nested_tool_call, tool_authority
+from .scheduler_nested import (
+    marked_callers,
+    nested_candidate,
+    nested_tool_call,
+    tool_authority,
+)
 from .scheduler_registry import (
     Outdated,
     check_agent,
@@ -247,11 +252,12 @@ async def _run_ending(tx: AsyncTx, row: Tree) -> Any:
 
 
 async def _ordinary_capture(tx: AsyncTx, rows: list[Tree]) -> _AsyncOwnedLive | None:
-    # Restart abandonment also needs ownership when only reserved tasks remain.
+    # Restart abandonment also needs ownership when only reserved tasks remain,
+    # and so does a marked caller's cascade to its nested calls (DE25d).
     if any(
         _ordinary(row) or row.get("abandonOnRestart") or row.get("abortReason")
         for row in rows
-    ):
+    ) or marked_callers(rows):
         return await _capture_async(tx)
     return None
 

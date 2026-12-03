@@ -10,7 +10,7 @@ from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
 from .canonical_codec import _schema_lists, decode_canonical, encode_canonical
 from .codec import OwnedJson
-from .generation_tasks import tool_row
+from .generation_tasks import is_nested, tool_row
 from .records import safe_integer
 from .tool_progress_values import initial_progress, progress
 from .tool_values import _model_declaration, checkpoint, match_result, receipt, refuse
@@ -130,10 +130,17 @@ def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
         tasks,
     )
     from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
-    from .tool_graph import _parent_leaf_round, child_result_id, result_value
+    from .tool_graph import (
+        _parent_leaf_round,
+        child_result_id,
+        nested_child,
+        result_value,
+    )
 
     rows = tasks(storage)
     parent = next((r for r in rows if r["id"] == row.get("owner")), None)
+    if is_nested(row):
+        return _committed_nested(storage, row, parent, rows, current)
     if parent is None or parent["state"]["status"] != "waiting":
         refuse()
     doc, assistant, snapshot, entries = round_facts(storage, parent, rows)
@@ -141,7 +148,11 @@ def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
     owners = conversations(storage)
     if (
         not _parent_leaf_round(parent, value, rows, owners)
-        or any(r.get("owner") == row["id"] for r in rows)
+        # Its own nested calls, live or ended, are the only work it may own:
+        # recovery reattaches to or ends them (DE24c, DE25d).
+        or any(
+            r.get("owner") == row["id"] and not nested_child(r, row["id"]) for r in rows
+        )
         or any(c.get("owner", {}).get("taskId") == row["id"] for c in owners)
     ):
         refuse()
@@ -208,3 +219,45 @@ def _nested(
         and final["definition"]["replay"] == "safe"
     )
     return Recovery("replay" if replay else "interrupted", None, retained, restarts)
+
+
+def _committed_nested(
+    storage: Any, row: Tree, parent: Tree | None, rows: list[Tree], current: Tree
+) -> Recovery:
+    """Read-only recovery of a nested call (DE25d): owned by the live tool
+    task that made it, owning nothing but its own nested calls, and checked
+    against the current registration alone, as ``execute`` recovers it."""
+    from .inspection_read import conversations, peek_document
+    from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
+    from .tool_graph import nested_agent_call, nested_child
+
+    if (
+        parent is None
+        or not tool_row(parent)
+        or parent["state"]["status"] == "terminal"
+        or not nested_child(row, parent["id"])
+        or parent["conversationId"] != row["conversationId"]
+        or any(
+            r.get("owner") == row["id"] and not nested_child(r, row["id"]) for r in rows
+        )
+        or any(
+            c.get("owner", {}).get("taskId") == row["id"]
+            for c in conversations(storage)
+        )
+    ):
+        refuse()
+    saved = peek_document(storage, RECEIPT_DOC, row["conversationId"], row["id"])
+    raw_saved = {} if saved is None else saved["value"]
+    retained = (
+        peek_document(storage, PROGRESS_DOC, row["conversationId"], row["id"])
+        if type(raw_saved) is dict and not raw_saved
+        else None
+    )
+    return classify(
+        row,
+        nested_agent_call(row["input"]),
+        None,
+        current,
+        raw_saved,
+        {} if retained is None else retained["value"],
+    )

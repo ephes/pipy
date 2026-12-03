@@ -79,6 +79,8 @@ PLANS = {
         refused(lambda: nested.execute("keyed", {"x": 2}, key=bad))
         for bad in ("", "a/b", "__proto__", "7")
     ],
+    # A call that reports details before its effect (DE25d).
+    "detailed": lambda nested: [nested.execute("detailed", {"x": 1})],
 }
 
 
@@ -128,11 +130,28 @@ class Caller:
         )
 
 
+class Detailed(Keyed):
+    """Reports ``{"step": 1}`` as its details, then reaches its effect."""
+
+    def invoke(self, request, context):
+        context.report_details({"step": 1})
+        return super().invoke(request, context)
+
+
 def nested_definitions(
-    root, plan, *, caller="safe", nested="unsafe", barrier=None, cut="", hooks=()
+    root,
+    plan,
+    *,
+    caller="safe",
+    nested="unsafe",
+    barrier=None,
+    cut="",
+    hooks=(),
+    extra=(),
 ):
     database(root)
     keyed = Keyed(root, "keyed", barrier, cut)
+    detailed = Detailed(root, "detailed", barrier, cut)
     later = Keyed(root, "later")
     stopper = Keyed(root, "stopper", terminate=True)
     port = Caller(root, plan)
@@ -145,6 +164,13 @@ def nested_definitions(
             "later": ToolRegistration(later, "fixture.later", "1", nested),
             "stopper": ToolRegistration(stopper, "fixture.stopper", "1", nested),
             "inner": ToolRegistration(inner, "fixture.inner", "1", nested),
+            "detailed": ToolRegistration(detailed, "fixture.detailed", "1", nested),
+            **{
+                port.definition.name: ToolRegistration(
+                    port, "fixture." + port.definition.name, "1", policy
+                )
+                for port, policy in extra
+            },
         },
         workspace_root=root,
     )
@@ -170,7 +196,8 @@ def drain(session, definitions):
 
     async def reserve(owner=None):
         result = await original(owner)
-        if owner is None and result is None:
+        # The first pass after a reopen only marks abandoned calls (DE25d).
+        if owner is None and result is None and not scheduler.wake()["active"]:
             idle.set()
         return result
 
@@ -477,6 +504,8 @@ def test_an_unsafe_nested_caller_abandons_its_own_nested_call(tmp_path, monkeypa
     assert by_name["keyed"]["state"]["outcome"] == {
         "status": "aborted",
         "reason": "interrupted",
+        # Its result went to inner's document (DE25d).
+        "result": {"kind": "nested"},
     }
     assert ":True:" in result.content.value
     assert "interrupted" in result.content.value
