@@ -19,6 +19,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   product session, RPC and TUI still refuse reset. The DE30 work orders
   split forks, context at an entry, reset races, the conversation tree and
   the product surface into DE30a–f.
+- Durable task graph view (DE28e), as Pi 1.5.0 `observeTaskGraph` and
+  `watchTaskGraph`: `TaskScheduler.observe_task_graph(observer)`,
+  `aobserve_task_graph`, `watch_task_graph()` and `awatch_task_graph` show
+  every live task as a node (kind, conversation, owner task, `background`,
+  `abortRequested`, Pi's state without payloads, owned conversations in ID
+  order, and `blocked` when no definition can take it). One mount advances
+  at each stored commit that changes a node, in the same publication as the
+  conversation views; a registry change, `install_definition`/
+  `remove_definition` or a failed migration refreshes `blocked` without a
+  commit. Close ends an observer `failed`, a watch `ended`.
 - Extension and MCP tools in the durable hosts (DE24e2c). `pipy durable
   start`, a profiled `resume`, `pipy durable tui` and `pipy durable rpc`
   activate the workspace's extensions and start its MCP servers as an

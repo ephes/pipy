@@ -49,7 +49,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE28b | Document watches: `watch_doc`/`awatch_doc` over a DE28a observer, `WatchHandle` (`value`, `start`, `stop`, `closed`), one serialized listener, Chord `PendingOps` folding with the 10,000-operation root replacement, retirement folding, the five tagged ends and the task-document last call; `TaskRuntime` access for tasks, hooks and tools (§9.2). | Implemented |
 | DE28c | Conversation view mount and `observe_conversation`: one mount per conversation built on the line, `ConversationView` (`conversation`, `entries`, `before`, `docs`), `ConversationWindow` (`from`, `min`, `max`), per-observer entry splices, mounted document operations, held commits, the mount dropped with its last observer. | Implemented |
 | DE28d | Conversation watch and `ConversationTranscript`: `watch_conversation` through the DE28b watch with the window-bounded overflow replacement; the pure client transcript (`merge`, `load_earlier`, `fill_gap`, `newest`, `resume`) over an entry loader. | Implemented |
-| DE28e | Task graph view: `observe_task_graph`/`watch_task_graph`, nodes of every live task with Pi's states, owner edges and owned conversations, `blocked` derived from the registry and refreshed outside any commit on a registry change or failed migration, one mount advancing with the conversation views. | Planned |
+| DE28e | Task graph view: `observe_task_graph`/`watch_task_graph`, nodes of every live task with Pi's states, owner edges and owned conversations, `blocked` derived from the registry and refreshed outside any commit on a registry change or failed migration, one mount advancing with the conversation views. | Implemented |
 | DE28f | Evidence and budgets: the pinned Pi comparison phase for P28 (observer, watch, view and graph traces), DE09 projection lifecycle on the DE28 ends, publication cost budgets for W watches and H publication bytes (the DE09 cost debt), the `pi.live` run cases once a native `pi.live` exists. | Planned |
 
 Order: DE28a first (every watch, view and graph is built on an observer, and
@@ -483,6 +483,77 @@ changes no node, one mount shared; advancing with the conversation view in
 one step; a blocked refresh (registry change, failed migration) outside any
 commit. SIGKILL: a cut after a task's terminal `COMMIT` reopens with the
 node gone, before it with the node `pending`.
+
+Implemented in `tests/durable/test_task_graph_view.py` (Memory, SQLite and
+reopen; every case of Pi's `harness-task-graph.test.ts` and the graph cases
+of `harness-observers.test.ts`, sync and async spellings): Pi's parent and
+child family through `pending`, `waiting` (`on`, `policy`), `running`,
+`completing` with the held outcome and empty again, two owned conversations
+in one commit, every revision equal to a fresh build once the last observer
+left; a reopened SQLite file with both tasks `pending`, the owned
+conversation and `background`, exact frames that replay from the
+acquisition value, the abort mark as a node set and the end as a delete;
+a fork and a fresh conversation in one commit listed in ID order; a
+cancelled acquisition (all four spellings) registering nothing; a memo
+commit giving no revision and two watches sharing one value; one commit
+advancing the conversation view and the graph in its publication, after
+Storage stored it; close (`failed` "session closed" for an observer,
+`ended` for a watch), a Session failure, a throwing observer, closed
+refusals, no detached observer kept; a registry install, a definition
+publication and removal and a failed migration refreshing `blocked` on the
+line with no commit; the pure blocked reasons and Pi shapes; SIGKILL in a
+child process before or after the `COMMIT` of a task's terminal commit: the
+graph saw only the reservation, and the reopened graph shows the node
+`pending` (and `missing_task` without its definition) or no node.
+`tests/durable/test_definition_reinstall.py` now reads `blocked` from a
+graph observer, so the native graph matches the pinned Pi capture of
+`definition-reinstall` (which came from Pi's task graph) and the inspection
+reason agrees with it. Without the change the new file fails at import
+(`task_graph` missing) and the reinstall cases fail
+(`observe_task_graph` missing); with `blocked_changed` disabled the refresh
+cases fail.
+
+### Decisions (native, recorded here)
+
+- **Owner and spelling.** Pi's graph is the Harness's, built with the
+  scheduler's `blockedReason`; native's is the `TaskScheduler`'s:
+  `task_graph.py` holds `TaskGraphViewing`, the scheduler's base, with
+  `observe_task_graph(observer, *, cancel=None)`, `aobserve_task_graph`,
+  `watch_task_graph(*, cancel=None)` and `awatch_task_graph`.
+  `scheduler.py` keeps 2,451 lines (base class and one import, a comment
+  shortened); `session_core.py` is untouched.
+- **Values.** `TaskGraph` (`tasks`: a read-only mapping of decimal ID →
+  node, in ID order as a JavaScript object orders integer keys),
+  `TaskGraphNode` and `TaskGraphState` are frozen records with `thaw()` to
+  Pi's JSON; nodes compare by value, so "no revision for an unchanged node"
+  is record equality (Pi compares `JSON.stringify`). A call is
+  `TaskGraphValue(value, ops, retired=False)`, a watch
+  `Watch[TaskGraph, TaskGraphValue]`. A checkpoint without a string
+  `phase` shows `None` (Pi assumes one).
+- **Blocked.** `blocked_reason` is Pi's `blockedReason` over the
+  scheduler's current `DefinitionGeneration` (synced from the agent
+  source's registry first) and `_migration_failures`; the mount keeps Pi's
+  `BlockedSubject` per node. Native's built-in kinds migrate only through
+  their own handlers (`generation_migrates`), so another stored version of
+  one is `migration_failed`, as reservation refuses it; built-in bindings
+  never change with the registry, so that bit is taken when the node is
+  recorded.
+- **Refresh.** Pi's `subscribeBlocked` listeners are three native call
+  sites outside `scheduler.py`: `scheduler_registry._registry_published`
+  (after the registry sync on the phase loop), `migration_failed` (when a
+  failure is newly remembered for that binding) and
+  `definition_publication.publish` (a changed definition, after its line
+  job). Each calls `task_graph.blocked_changed`, which queues one line job
+  on its own thread (as the held documents' deadline does), so a caller on
+  the line or on the phase loop never waits; one refresh is queued at a
+  time, and a change after it started queues the next. A closed or failed
+  Session drops it (Pi's `.catch`), any other error fails the Session.
+- **Publication.** The graph is an internal commit follower, as the
+  conversation views, so one commit advances both in its publication
+  (order unspecified, as in Pi). A held commit is not published to it
+  (Pi: "a commit held in memory changes documents only"). Conversation
+  writes count only for an owner task with a node; a conversation already
+  listed is not added again.
 
 ## DE28f — evidence and budgets
 

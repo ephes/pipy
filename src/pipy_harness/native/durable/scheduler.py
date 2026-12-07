@@ -80,6 +80,7 @@ from .storage import (
     StorageWrite,
     TaskQuery,
 )
+from .task_graph import TaskGraphViewing
 from .task_values import identity, json_equal
 from .tasks import Task, migrate
 
@@ -750,7 +751,7 @@ class TaskTx:
         )
 
 
-class TaskScheduler:
+class TaskScheduler(TaskGraphViewing):
     """One private execution owner; open recovers, explicit resume dispatches."""
 
     def __init__(
@@ -809,9 +810,8 @@ class TaskScheduler:
         self._wake_changed = asyncio.Event()
         self._sleep_timer: tuple[float, Disarm] | None = None  # phase-loop owned
         self._wake = asyncio.Event()
-        # Only the host operates this event. Activity itself uses the same
-        # lifecycle guard as reservation/enable/close; event completion is
-        # deliberately outside that guard.
+        # Only the host operates this event; activity uses the lifecycle guard
+        # (reservation/enable/close), event completion deliberately not.
         self._quiescent = asyncio.Event()
         self._quiescent.set()
         self._ready = threading.Event()

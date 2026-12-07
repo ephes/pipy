@@ -15,6 +15,7 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 from .definition_generation import RESERVED, DefinitionBinding, DefinitionGeneration
+from .task_graph import blocked_changed
 from .task_values import identity
 
 if TYPE_CHECKING:
@@ -79,6 +80,9 @@ def migration_failed(
     with scheduler._guard:
         previous = scheduler._migration_failures.get(row["id"])
         scheduler._migration_failures[row["id"]] = binding
+    if previous is not binding:
+        # Blocked now without a commit: the task graph must hear it (Pi).
+        blocked_changed(scheduler)
     if previous is binding or scheduler._agent is None:
         return
     del previous
@@ -145,6 +149,7 @@ def _registry_published(scheduler: TaskScheduler) -> None:
     except BaseException as error:  # noqa: BLE001 - the sync runs no extension code
         scheduler._session.fail(error)
         return
+    blocked_changed(scheduler)
     scheduler._kick()
 
 

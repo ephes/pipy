@@ -2,8 +2,8 @@
 
 A durable Session shows committed state to code that follows it: an
 observer or a watch of one document, an observer or a watch of a
-conversation view with a client transcript over it, and, in a later slice,
-the task graph. They show committed state only, including a
+conversation view with a client transcript over it, and an observer or a
+watch of the task graph. They show committed state only, including a
 deferred commit once memory adopted it and before Storage has it. This page
 describes what is implemented; see the
 [work orders](specs/2026-12-07-durable-de28-slices.md).
@@ -11,12 +11,12 @@ describes what is implemented; see the
 Code: `src/pipy_harness/native/durable/document_observers.py` (observers),
 `document_watches.py`, `watches.py` and `pending_ops.py` (watches),
 `conversation_views.py` (conversation views), `conversation_watches.py`
-(conversation watches) and `conversation_transcript.py` (the client
-transcript).
-Pi reference: durable 1.5.0, spec §9.1 to §9.3, `session/session.ts`
+(conversation watches), `conversation_transcript.py` (the client
+transcript) and `task_graph.py` (the task graph view).
+Pi reference: durable 1.5.0, spec §9.1 to §9.4, `session/session.ts`
 (`observeDoc`, `watchDoc`, `#observeDocument`, `#attachDocument`, `#hold`),
 `harness/view.ts` (`ConversationViews`), `harness/transcript.ts`
-(`ConversationTranscript`), Chord `watch.ts` (`WatchHandle`,
+(`ConversationTranscript`), `harness/task-graph.ts` (`TaskGraphView`), Chord `watch.ts` (`WatchHandle`,
 `Watch`) and `delta/pending.ts` (`PendingOps`).
 
 ## Document observers (DE28a)
@@ -220,7 +220,7 @@ first `value` and `detach()`. A conversation that does not exist raises
 
 Native differences: there is no `pi.live` document (the `pi.live` run cases
 wait for one, bridge U33); `from` is spelled `from_`; Pi's `RangeError` is
-`ValueError`. The task graph view is DE28e.
+`ValueError`.
 
 ## Conversation watches and the client transcript (DE28d)
 
@@ -299,3 +299,75 @@ one conversation: pure (no Session, no thread), owned by one event loop.
 Native differences: Pi's `Context` argument is the `CancelView` (passed to
 the loader); Pi's promises are `asyncio.Future`s; `upTo` is spelled
 `up_to`. The `pi.live` run cases wait for a native `pi.live` (bridge U33).
+
+## The task graph view (DE28e)
+
+```python
+class Graph:
+    def advance(self, call, context):  # call: TaskGraphValue, context: None
+        render(call.value)
+
+    def end(self, end):  # end: WatchEnd
+        ...
+
+observation = scheduler.observe_task_graph(Graph())
+render(observation.value)
+...
+watch = await scheduler.awatch_task_graph()
+watch.start(lambda call, context: render(call.value))
+```
+
+`TaskScheduler.observe_task_graph(observer, *, cancel=None)` and
+`aobserve_task_graph(...)` attach a synchronous observer to the Session's
+task graph and return a `TaskGraphObservation` (`value`, `detach()`);
+`watch_task_graph(*, cancel=None)` and `awatch_task_graph(...)` return a
+`TaskGraphWatch`, the DE28b `Watch` over a graph observer. The graph lives
+on the scheduler because its `blocked` reasons follow the scheduler's
+definitions (Pi's graph is the Harness's).
+
+- **The graph.** A `TaskGraph` holds every live task (`pending`,
+  `running`, `waiting`, `sleeping`, `completing`) in `tasks`, keyed by its
+  decimal ID in ID order. A `TaskGraphNode` has `id`, `kind`,
+  `conversation_id`, `owner` (the owner task, `None` for a
+  conversation-owned task), `background`, `abort_requested`, `state` and
+  `conversations` (the conversations the task owns, in ID order), and
+  `blocked` when no definition can take the task: `missing_task`,
+  `task_too_old` or `migration_failed`. A `TaskGraphState` is Pi's state
+  without payloads: `status` and the checkpoint's `phase`, `on` and
+  `policy` while `waiting`, `until` while `sleeping`, and only the held
+  outcome's status (`outcome`) while `completing`. `thaw()` gives Pi's
+  JSON shape (`conversationId`, `abortRequested`; `owner` and `blocked`
+  only when set), which the operations apply to.
+- **One mount.** The scheduler keeps at most one mount, built on the line by
+  its first observer or watch from the stored live tasks and their owned
+  conversations, and dropped with its last. Unchanged nodes are shared
+  between revisions and observers.
+- **When and what.** A stored commit at its publication, in the same
+  publication as the conversation views (a held commit changes documents
+  only, which the graph does not show). A commit that changes a node gives
+  one call: `["s", ["tasks", id], node]` for a new or changed node,
+  `["d", ["tasks", id]]` when the task ends, `["s", ["tasks", id,
+  "conversations"], ids]` for conversations the commit created for a live
+  owner. A commit that changes no node (a memo, an entry) gives nothing.
+- **Blocked.** `blocked` is derived from the scheduler's definitions and
+  its remembered failed migrations, as reservation decides: a running task,
+  one holding its outcome and an explicitly abort-marked one are never
+  blocked; a `restart` mark waits for its definition. A registry change,
+  `install_definition`/`remove_definition` or a newly failed migration
+  changes it without a commit: the graph derives every reason again on the
+  line, outside any commit, and publishes the nodes that changed
+  (`["s"|"d", ["tasks", id, "blocked"]]`).
+- **Ends, faults, cancellation, reopen.** As for conversation views: an
+  observer ends `failed` with `RuntimeError("session closed")` at close, a
+  watch `ended`; both `failed` with the error that failed the Session;
+  `listener_error` for a fault; a cancelled `cancel` view raises
+  `WaitCancelled` and attaches nothing, a later one ends a watch `aborted`.
+  A Session over a reopened store builds the graph from the stored tasks,
+  after `open()` reconciled surviving `running` tasks to `pending`.
+
+Native differences: the graph is the scheduler's, not a Harness's; a
+checkpoint without a string `phase` shows `phase` `None`; native's built-in
+kinds (`pi.generation`, `pi.tool`) migrate only through their own handlers,
+so another stored version of one is `migration_failed`. Subagent routes
+(DE31) add nothing here: a node lists the conversations its task owns,
+whatever created them.

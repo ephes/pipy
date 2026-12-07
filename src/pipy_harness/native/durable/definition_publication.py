@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from .definition_generation import DefinitionBinding, DefinitionGeneration
 from .session import SessionClosedError, SessionFailed
+from .task_graph import blocked_changed
 from .task_values import identity
 
 if TYPE_CHECKING:
@@ -40,7 +41,20 @@ def _busy(
 def publish(
     scheduler: TaskScheduler, key: bytes, incoming: DefinitionBinding | None
 ) -> bool:
-    """Incoming data is already detached; no source Task is reread on the line."""
+    """Incoming data is already detached; no source Task is reread on the line.
+
+    A change may block or unblock live tasks: a mounted task graph refreshes
+    its blocked reasons after it (Pi ``subscribeBlocked``).
+    """
+    changed = _publish(scheduler, key, incoming)
+    if changed:
+        blocked_changed(scheduler)
+    return changed
+
+
+def _publish(
+    scheduler: TaskScheduler, key: bytes, incoming: DefinitionBinding | None
+) -> bool:
 
     def change() -> bool:
         with scheduler._guard:

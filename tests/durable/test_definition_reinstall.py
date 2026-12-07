@@ -7,9 +7,10 @@ Each scenario runs on Memory and SQLite. Where Pi closes and reopens, a fresh
 Session opens the same store: SQLite reopens its file, Memory keeps its last
 committed image.
 
-Pi's task graph names why a task is blocked; native shows it as the
-inspection reason. ``BLOCKED`` maps native's vocabulary onto Pi's, and a
-reason that is not a blocked definition (an abort mark) is no block.
+Pi's task graph names why a task is blocked; so does native's (DE28e), and
+``view`` reads it from a graph observer. The inspection reason, which
+``BLOCKED`` maps onto Pi's vocabulary (a reason that is not a blocked
+definition, an abort mark, is no block), must agree with it.
 
 Pi's reports are compared by kind: native reports ``MigrationFailed`` to the
 scheduler's ``AgentSource.report``.
@@ -74,6 +75,19 @@ class Store:
         return Session(storage)
 
 
+class Latest:
+    """A task graph observer keeping the newest revision."""
+
+    def __init__(self):
+        self.value = None
+
+    def advance(self, call, context):
+        self.value = call.value
+
+    def end(self, end):
+        pass
+
+
 class Host:
     """A Session with a registry-bound scheduler, as Pi's Harness."""
 
@@ -89,6 +103,8 @@ class Host:
             self.session, [], agent=source, on_wake=self.wakes.append
         )
         self.scheduler.open()
+        self.graph = Latest()
+        self.graph.value = self.scheduler.observe_task_graph(self.graph).value
 
     def create(self, definition):
         def write(tx):
@@ -106,7 +122,17 @@ class Host:
         inspection = self.scheduler.inspect_task(task_id)
         return BLOCKED.get(inspection.reason) if inspection else None
 
+    def graph_blocked(self, task_id):
+        """The graph's reason once a queued blocked refresh has run."""
+        graph = self.scheduler._task_graph
+        until(lambda: not graph._refresh_queued, "a blocked refresh")
+        self.session.read_on_line(lambda: None)
+        node = self.graph.value.tasks.get(str(task_id))
+        return None if node is None else node.blocked
+
     def view(self, task_id):
+        blocked = self.graph_blocked(task_id)
+        assert blocked == self.blocked(task_id)
         row = next(
             r.to_tree()
             for r in self.scheduler.inspect()
@@ -116,7 +142,7 @@ class Host:
             "version": row["version"],
             "state": row["state"],
             "abortRequested": row["abortRequested"],
-            "blocked": self.blocked(task_id),
+            "blocked": blocked,
         }
 
     def wake(self):
