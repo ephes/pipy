@@ -99,7 +99,10 @@ async def before_tool(
             return
         try:
             seen = ToolHookCall(
-                call.provider_correlation_id, call.tool_name, copy_json(current)
+                call.provider_correlation_id,
+                call.tool_name,
+                copy_json(current),
+                parent=hooks.parent,
             )
             reason, replaced = _decision(await hooks.call(handler, seen))
         except asyncio.CancelledError as cancelled:
@@ -196,7 +199,11 @@ async def after_tool(
         nonlocal current
         # Detached copies: a handler changes the result only by returning.
         seen = ToolHookCall(
-            call.provider_correlation_id, call.tool_name, arguments(), code
+            call.provider_correlation_id,
+            call.tool_name,
+            arguments(),
+            code,
+            hooks.parent,
         )
         value = await hooks.call(handler, seen, _view(current[0].result))
         if value is None:

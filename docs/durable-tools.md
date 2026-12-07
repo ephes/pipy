@@ -211,9 +211,51 @@ this order:
    settles `interrupted` without running; its `afterTool` hooks see the
    stored final arguments.
 
-Nested calls are DE24b, DE24c and DE25d, structured output DE24d;
-pi-schema coercion and the extension/MCP adapters are open.
+Nested calls are DE24b, DE24c and DE25d, structured output DE24d, and
+execute-time resolution and executable registry tools DE24e1; pi-schema
+coercion (U49) and the MCP and extension-loader mappings (DE24e2) are open.
+With an agent source, step 4 compares the stored intent with the
+registration the call resolves to now (see
+[resolution](#execute-time-resolution-and-registry-tools-de24e1)); a tool
+that no longer resolves ends `interrupted`.
 [Work orders](specs/2026-12-02-durable-de24-slices.md)
+
+## Execute-time resolution and registry tools (DE24e1)
+
+On a scheduler with an agent source the tool task resolves the called tool
+against the agent its phase resolves for its hooks, as Pi's `resolveTool`
+does: a model-issued call among the tools the model is offered
+(`agent.tools`), a nested call among the tools other tools may call
+(`agent.callable`, decided by each tool's `callers`, `tools` and the
+selected extensions). A tool not listed there settles `tool_unavailable`
+through `afterTool`, without running and without a hold. Without an agent
+source the tool task's construction-time registrations resolve as before.
+
+A registry tool can run itself: `executable_tool(ToolRegistration(port,
+implementation, revision, replay), callers=..., deferred=...)` (module
+`tool_resolution`) makes a `DurableTool` whose declaration is the port's
+definition. Any native `ToolPort`, which extension and MCP tools are, fits.
+A declaration-only `DurableTool` keeps running the construction-time
+registration of its name when that registration's model declaration equals
+the registry tool's; otherwise a nested call settles `tool_unavailable` and a
+model-issued call is held `incompatible`, as a missing registration was
+before. The model is still offered a registry tool only when the
+generation's seed authorizes its declaration (DE21c); nested calls are not
+limited by the seed. `nested_tools.tools()` lists the agent's callable
+tools that resolve to something executable, in agent order.
+
+Registry registrations are captured per phase, so a reinstall applies from
+the next phase. `execute` recovery resolves again: it replays only when the
+stored intent's descriptor (implementation, revision, schema, replay) equals
+the current registration's and both policies say `safe`; a tool that no
+longer resolves, or whose revision changed, ends `interrupted`. SQLite
+process cuts after the intent cover all four cases.
+
+Limits: the read-only predictions (inspection, adjudication) still read the
+construction-time catalog, so they may predict `interrupted` for a registry
+tool that replays when the run resumes. A tool task with a product recovery
+catalog (headless CLI, product sessions) never runs a registry tool's own
+registration. Per-tool output limits are not adapted (DE24e2).
 
 ## Nested keyed calls (DE24b)
 

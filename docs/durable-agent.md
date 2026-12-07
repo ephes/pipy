@@ -106,6 +106,9 @@ a draft of it:
    cannot bring back a tool `tools` disabled. Deferred tools are not offered
    until loaded; loaded ones follow in load order. The model-callable deferred
    tools not offered (by object identity) are listed as `deferred`.
+   Tool tasks resolve each call against the same lists at execute time
+   (DE24e1): a model-issued call among the offered tools, a nested call
+   among `callable` ([Tools](durable-tools.md#execute-time-resolution-and-registry-tools-de24e1)).
 5. **Instructions.** Rendered last as the `instructions` section, never
    wrapped.
 

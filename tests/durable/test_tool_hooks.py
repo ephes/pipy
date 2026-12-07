@@ -288,10 +288,15 @@ def test_interrupted_result_passes_after_tool(tmp_path, monkeypatch):
         seen.append(("b", call.code, result.is_error))
         return ProductContent("audited: " + result.content.value)
 
+    # The cut round also holds a call of ``later``. Declared without a
+    # registration, it stays held as before; a registry that does not list
+    # it would settle it ``tool_unavailable`` through the hooks (DE24e1).
+    later = Keyed(tmp_path, "later").definition
     generation, tool, _ = hooked(
         tmp_path,
         tool_hooks("a", afterTool=clears_error),
         tool_hooks("b", afterTool=annotate),
+        Extension("later", tools=(DurableTool(later),)),
         replay="unsafe",
         reports=reports,
     )

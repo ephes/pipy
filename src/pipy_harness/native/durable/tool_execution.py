@@ -19,6 +19,7 @@ from pipy_harness.native.tools.base import (
     ToolArgumentError,
     ToolContext,
     ToolDefinition,
+    ToolInfo,
     ToolPort,
 )
 
@@ -37,7 +38,13 @@ from .generation_tasks import (
     unoffered,
 )
 from .generation_transport import owned_call
-from .hooks import HookRunner, UnadaptedHook, phase_hooks, scheduler_source
+from .hooks import (
+    HookRunner,
+    ToolHookParent,
+    UnadaptedHook,
+    phase_hooks,
+    scheduler_source,
+)
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .tasks import Task, define_task
@@ -47,7 +54,7 @@ from .tool_hooks import (
     raw_arguments,
     stored_arguments,
 )
-from .tool_nested import NESTED_CALL_DOC, bound, end_nested, infos, nested_result
+from .tool_nested import NESTED_CALL_DOC, bound, end_nested, nested_result
 from .tool_output_values import ending_error, project_tool_output
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
@@ -56,6 +63,7 @@ from .tool_progress_values import (
     initial_progress,
     progress,
 )
+from .tool_resolution import Unavailable, callable_infos, current_support, resolve
 from .tool_structured import StructuredOutputBroken, final
 from .tool_values import (
     _model_declaration,
@@ -347,6 +355,23 @@ async def _transport(
     return outcome, retained
 
 
+def support_tree(workspace: Path, registrations: Mapping[str, _Registration]) -> Tree:
+    """A tool task's support descriptor over ``registrations``."""
+    return {
+        "family": "model_tool",
+        "version": 1,
+        "workspace": str(workspace),
+        "tools": {
+            name: {
+                "descriptor": value.descriptor.thaw(),
+                "advertised": encode_canonical(value.port.definition),
+                "supported": value.supported,
+            }
+            for name, value in registrations.items()
+        },
+    }
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class _Tool:
     registrations: Mapping[str, _Registration]
@@ -359,22 +384,14 @@ class _Tool:
         source = scheduler_source(runtime)
         return await phase_hooks(source, runtime, context, TOOL_NAME)
 
+    def _parent(self, hooks: HookRunner, record: Tree) -> None:
+        """A nested call's hooks see its caller's call (Pi ``readCall``)."""
+        if is_nested(record):
+            value = record["input"]
+            hooks.parent = ToolHookParent(value["parent"], value["parentCallId"])
+
     def support(self) -> ExecutionSupport:
-        return ExecutionSupport(
-            {
-                "family": "model_tool",
-                "version": 1,
-                "workspace": str(self.workspace),
-                "tools": {
-                    name: {
-                        "descriptor": value.descriptor.thaw(),
-                        "advertised": encode_canonical(value.port.definition),
-                        "supported": value.supported,
-                    }
-                    for name, value in self.registrations.items()
-                },
-            }
-        )
+        return ExecutionSupport(support_tree(self.workspace, self.registrations))
 
     async def call(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
@@ -394,6 +411,7 @@ class _Tool:
         # One restart-limit decision per phase (ending and hook salvage).
         ending = runtime.restart_ending(record)
         hooks = await self._hooks(runtime, context)
+        self._parent(hooks, record)
         if ending is not None:
             await self.end_cut_off(
                 record, runtime, previous, model.call, hooks, ending == "salvage"
@@ -404,7 +422,12 @@ class _Tool:
             # its name and settles ``tool_unavailable`` through afterTool.
             await self._unavailable(runtime, previous, record, hooks, model.call)
             return
-        registration = self.registrations.get(model.call.tool_name)
+        registration = resolve(self, hooks.agent, model.call.tool_name, nested=nested)
+        if isinstance(registration, Unavailable):
+            # Not among the tools the agent lets this caller call (Pi 1.5
+            # ``resolveTool``, DE24e1).
+            await self._unavailable(runtime, previous, record, hooks, model.call)
+            return
         if nested:
             if registration is None or not registration.supported:
                 await self._unavailable(runtime, previous, record, hooks, model.call)
@@ -567,8 +590,11 @@ class _Tool:
         limited = sampled is not None
         salvage = sampled != "end"
         hooks = await self._hooks(runtime, context)
+        self._parent(hooks, record)
 
         nested = is_nested(record)
+        # What a replay runs: the registration the call resolves to now.
+        resolved: list[_Registration | None] = []
 
         async def recover(tx: TaskTx, current: Tree) -> Tree | None:
             _same(current, previous)
@@ -588,12 +614,16 @@ class _Tool:
             )
             if type(raw_saved) is dict and not raw_saved and "restarts" in current:
                 counter(current["restarts"])
+            support, registration = current_support(
+                self, hooks.agent, model.call.tool_name, nested=nested
+            )
+            resolved[:] = [registration]
             try:
                 decision = classify(
                     current,
                     model.call,
                     None if nested else model.snapshot,
-                    self.support().to_tree(),
+                    support,
                     raw_saved,
                     retained,
                 )
@@ -665,7 +695,15 @@ class _Tool:
 
         await runtime.commit(recover)
         await self._recovered(
-            runtime, context, record, previous, ending, replay, salvage, hooks
+            runtime,
+            context,
+            record,
+            previous,
+            ending,
+            replay,
+            salvage,
+            hooks,
+            resolved[0] if resolved else None,
         )
 
     async def _recovered(
@@ -678,6 +716,7 @@ class _Tool:
         replay: list[Any],
         salvage: bool,
         hooks: HookRunner,
+        registration: _Registration | None,
     ) -> None:
         """Store an interrupted result, or run the call again, after recovery."""
         for call, retained, restarts, cut_off in ending:
@@ -692,13 +731,15 @@ class _Tool:
                 hooks if salvage else None,
             )
         for call in replay:
+            # A replay decision needs the resolved registration (classify).
+            assert registration is not None
             await self.run(
                 record,
                 runtime,
                 context,
                 previous,
                 call,
-                self.registrations[call.tool_name],
+                registration,
                 hooks=hooks,
             )
 
@@ -781,7 +822,7 @@ class _Tool:
         nested = nested_calls(
             runtime,
             call,
-            self.registrations,
+            callable_infos(self, None if hooks is None else hooks.agent),
             abandon=final["definition"]["replay"] != "safe",
         )
         try:
@@ -1288,20 +1329,14 @@ async def _store_nested(tx: TaskTx, current: Tree, saved: Tree) -> Tree:
 def nested_calls(
     runtime: TaskRuntime,
     call: Any,
-    registrations: Mapping[str, _Registration],
+    callable: tuple[ToolInfo, ...],
     *,
     abandon: bool,
 ) -> Any:
-    """The running call's ``ToolContext.nested_tools`` (DE24b); a caller that
-    cannot rerun flags its calls ``abandonOnRestart`` (DE25d)."""
-    return bound(
-        runtime,
-        call.provider_correlation_id,
-        infos(
-            value.port.definition for value in registrations.values() if value.supported
-        ),
-        abandon=abandon,
-    )
+    """The running call's ``ToolContext.nested_tools`` (DE24b) listing
+    ``callable`` (DE24e1); a caller that cannot rerun flags its calls
+    ``abandonOnRestart`` (DE25d)."""
+    return bound(runtime, call.provider_correlation_id, callable, abandon=abandon)
 
 
 def _capture_tool(

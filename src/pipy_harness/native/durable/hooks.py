@@ -129,6 +129,15 @@ def select_hooks(agent: Agent[Any], task_name: str) -> tuple[SelectedHooks, ...]
 
 
 @dataclass(frozen=True, slots=True)
+class ToolHookParent:
+    """The call that made a nested call (Pi ``ToolHookCall.parent``): the
+    calling tool task and its call ID (DE24e1)."""
+
+    task_id: int
+    call_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class ToolHookCall:
     """A model call as tool hooks see it (Pi ``ToolHookCall``).
 
@@ -138,13 +147,15 @@ class ToolHookCall:
     ``afterTool`` the results the Harness wrote itself apart (native: Pi
     carries the code in the result): ``invalid_arguments``, ``blocked``,
     ``interrupted`` or ``restart_limit``; ``None`` for a result the tool
-    returned, its failures included.
+    returned, its failures included. ``parent`` is the calling tool's call
+    for a nested call, ``None`` for a model-issued one.
     """
 
     id: str
     name: str
     arguments: object
     code: str | None = None
+    parent: ToolHookParent | None = None
 
 
 class HookCancelled(RuntimeError):
@@ -212,6 +223,7 @@ class HookRunner:
         selected: tuple[SelectedHooks, ...],
         report: Report,
         registry: Any = None,
+        agent: Agent[Any] | None = None,
     ) -> None:
         self._context = context
         self._selected = selected
@@ -219,6 +231,11 @@ class HookRunner:
         self.api = HookApi(runtime)
         # The phase's registry snapshot (``afterRun`` creates its tasks from it).
         self.registry = registry
+        # The phase's resolved agent, which a tool task resolves its call
+        # against (DE24e1); ``None`` without an agent source.
+        self.agent = agent
+        # The calling tool's call, which a nested call's hooks see (DE24e1).
+        self.parent: ToolHookParent | None = None
 
     def __bool__(self) -> bool:
         return bool(self._selected)
@@ -286,7 +303,12 @@ async def phase_hooks(
         return HookRunner(runtime, context, (), _ignore)
     agent, inputs, report = await _resolve(source, runtime)
     return HookRunner(
-        runtime, context, select_hooks(agent, task_name), report, inputs.registry
+        runtime,
+        context,
+        select_hooks(agent, task_name),
+        report,
+        inputs.registry,
+        agent,
     )
 
 

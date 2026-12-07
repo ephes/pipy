@@ -20,7 +20,8 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE24b | Nested keyed calls: a running durable tool calls another tool through `ToolContext.nested_tools`; each call is a `pi.tool` task (input `kind: "nested"`) owned by the caller, admitted under its key in the caller's `pi.tool.nested-call` document family, run by the caller's phase host, and its result stored in that document. Key reuse with another tool or other arguments is refused before any effect; an unsafe nested call interrupted after its intent settles a stored `interrupted` error that the caller receives, without running again. | Implemented |
 | DE24c | Nested restart counting and abandonment (U06): a caller that ends without running again abandons its live nested calls (an unsafe caller's with `abortReason: "restart"`); a settling caller ends the calls a rerun did not make again; a crash counts the caller and its nested calls; a replay-safe caller reattaches by key. | Implemented |
 | DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), bounding after the hooks; nested usage has nothing to record natively. | Implemented |
-| DE24e | The extension/MCP tool adapters for the durable tool task. The pi-schema coercion and error-text port (U49) is its own later slice for both loops (coordinator decision, 2026-12-02). | Open; scoped below for DE25 |
+| DE24e1 | Executable registry tools and execute-time resolution (Pi `resolveTool`): a registry tool may carry its own `ToolRegistration` (`executable_tool`, the adapter for any native `ToolPort`, which extension and MCP tools are); with an agent source the tool task resolves a model-issued call among the phase agent's offered tools and a nested call among its `callable` tools, recovery resolves again, and hooks see a nested call's `parent`. | Implemented |
+| DE24e2 | The MCP and extension-loader mappings onto registry tools (exposure to `callers`/`deferred`, implementation and revision identity), registry tools under a product catalog (headless CLI, product sessions), per-tool output limits, and the Pi 1.5 comparison case over `harness-callers`, `tool-args-typebox` and `harness-structured-output`. The pi-schema coercion and error-text port (U49) stays its own later slice for both loops (coordinator decision, 2026-12-02). | Open |
 
 ## DE24a acceptance
 
@@ -312,32 +313,128 @@ closures, and the manifests are rehashed.
 - Native tool results carry no usage, so nested usage has nothing to
   record (DE25).
 
-## DE24e scope (not started, for DE25 or its own slice)
+## DE24e scope
 
-Not reached in this worker run; what it needs, from the pin:
+DE24e was split (worker run 2026-12-07): DE24e1 lands execute-time
+resolution and executable registry tools; DE24e2 takes what is left.
+From the pin:
 
-- **pi-schema coercion (U49).** `packages/schema/src/coerce.ts` runs three
-  passes: optional nulls dropped, TypeBox 1.3.27 `Value.Convert` rules keyed
-  on JSON Schema structure (`null` to `"null"` for a string, `"3.5"` to 3 for
-  an integer, a single value to a one-item array, the first union branch
-  whose conversion passes, through `$ref`), then Ajv-style primitive
-  coercion by `type`. Native `tools/foreign_schema.py` ports only the first
-  and third passes (the 1.4 `coerceWithJsonSchema`, not through `$ref`).
-- **Error wording.** `packages/ai/src/utils/validation.ts` reports
-  `Validation failed for tool "<name>":` with one `  - <dotted path or
-  root>: <pi-schema message>` line per error and the received arguments;
-  messages come from pi-schema's `explain.ts`. Native wording is pipy's.
-- **Shared with the ordinary loop.** pi-ai's `validateToolArguments` is the
-  ordinary loop's validator too, so porting U49 changes the non-durable
-  loop's coercion and error text as well. Coordinator decision
-  (2026-12-02): the U49 port (coercion and error text) is its own later
-  slice that changes the durable and the ordinary loop together; DE24e
-  does not take it. The DE24d structured-output check then uses the same
-  validator and wording.
-- **Extension/MCP adapters** for the durable tool task (registrations from
-  extensions and MCP servers, their `callable` set, `parent` on hook
-  calls), and a Pi 1.5 comparison case over `tool-args-typebox` and
-  `harness-structured-output`.
+- **Resolution.** Pi `resolveTool` finds the called tool among the phase
+  agent's `tools` (model-issued call) or `callable` tools (nested call); a
+  tool that does not resolve settles `tool_unavailable` through
+  `afterTool`. `execute` recovery resolves again and reruns only when the
+  stored and the current replay policy are both `safe`. Hook calls of a
+  nested call carry `parent: {taskId, callId}`
+  (`harness-nested-tools`, `harness-tool-hooks`).
+- **Adapters.** Pi registry tools are executable (`ToolRegistration.execute`);
+  MCP tools are ordinary registrations an extension installs, typically
+  `callers: ["tools"]` behind code mode or `deferred` (`types.ts`,
+  `tool-search`). Native extension and MCP tools are `ToolPort`s.
+- **pi-schema coercion and error wording (U49)** stay their own later slice
+  for both loops (coordinator decision, 2026-12-02): `coerce.ts`'s three
+  passes and `validation.ts`'s `Validation failed for tool "<name>":` text.
+  The DE24d structured-output check then uses the same validator.
+
+## DE24e1 decisions
+
+Decided by the worker (2026-12-07):
+
+1. **Executable registry tools.** `DurableTool` takes an optional
+   `registration` (a `ToolRegistration`: port, implementation, revision,
+   replay). `executable_tool(registration, callers=..., deferred=...)`
+   builds one from a native `ToolPort` registration and is the adapter for
+   extension and MCP tool ports. A declaration-only `DurableTool` (the DE21c
+   form) keeps running the construction-time registration of its name,
+   when that registration's model declaration equals the registry tool's.
+2. **Resolution needs an agent source.** On a scheduler with an agent
+   source the tool task resolves the call against the agent its phase
+   resolves for its hooks (one `pi.agent` read and one registry snapshot
+   per phase): a model-issued call among `agent.tools`, a nested call among
+   `agent.callable`. A tool not listed there settles `tool_unavailable`
+   (Pi). A listed tool without anything executable (no own registration,
+   no matching supported construction registration) keeps the native
+   rules: a model-issued call is held `incompatible`, a nested call settles
+   `tool_unavailable`. Without an agent source nothing changes.
+3. **The seed stays the model's authority** (DE21c): the model is offered a
+   registry tool only when the generation's seed authorizes its
+   declaration, and a model-issued call is still checked against its
+   request snapshot. Nested calls are not limited by the seed, as in Pi.
+4. **Recovery resolves again.** The `execute` phase decides replay against
+   the registration it resolves now (its descriptor: implementation,
+   revision, schema, replay); a tool that no longer resolves, or whose
+   descriptor changed, ends `interrupted`. The read-only predictions
+   (`tool_recovery.committed`, adjudication) still read the
+   construction-time catalog, so they may predict `interrupted` for a
+   registry tool that resumes and replays.
+5. **Registry tools are captured per phase**, so a reinstall applies from
+   the next phase; the intent's descriptor keeps recovery honest.
+6. **Product catalogs bind construction tools only.** A tool task with a
+   recovery catalog (headless CLI, product sessions) does not run a
+   registry tool's own registration (DE24e2).
+7. `ToolContext.nested_tools.tools()` lists the agent's callable tools
+   that resolve to something executable, in agent order.
+
+## DE24e1 acceptance
+
+`tests/durable/test_tool_adapters.py`, Memory and SQLite unless noted.
+Every tool below is a registry tool built with `executable_tool`; the
+tool task's construction-time registrations hold none of them:
+
+- **A registry tool runs.** A model-issued call to a registry tool the seed
+  authorizes runs it once with its repaired arguments; its result is in the
+  transcript.
+- **Callers** (Pi `harness-callers`). With `script` (`callers` model),
+  `hidden` (tools) and `both`, the model is offered `script`, `both` and
+  `probe`; `probe`'s nested calls get `tool_unavailable` for `script` and
+  results from `hidden` and `both`. `probe` sees `hidden`, `both` and
+  `probe` in `nested_tools.tools()`.
+- **Enabled tools.** `tools: {remove: [bash]}` makes a nested call to `bash`
+  `tool_unavailable`; `modelTools: [probe]` leaves `read` callable by tools.
+- **`parent` on hook calls.** `beforeTool` and `afterTool` of a nested
+  call see `parent` with the caller's task ID and call ID; a model-issued
+  call's hooks see `None`.
+- **Declaration-only registry tools** still run their construction-time
+  registration (the DE24b hook case, whose registry now lists the nested
+  fixture tools); one whose declaration differs settles
+  `tool_unavailable` for a nested call.
+- **Recovery after the intent** (SQLite, a real process SIGKILLed right
+  after the intent commit). On reopen a `safe` registry tool runs again
+  from the registry (one effect); an `unsafe` one ends `interrupted`
+  without running; a `safe` one whose registry now has revision `2`, or
+  that is no longer installed, ends `interrupted` without running.
+
+All fourteen cases fail without the change, shown both with the module
+missing (import error) and with resolution through the agent and `parent`
+switched off: the model-issued call is held `incompatible`, the nested
+call resolves among the construction-time registrations (so a
+declaration-only tool with another declaration still runs), and the hooks
+see no `parent`.
+
+### How it runs
+
+`hooks.phase_hooks` keeps the resolved agent on the `HookRunner`
+(`agent`), so the tool task resolves against the same `pi.agent` read and
+registry snapshot its hooks use. `tool_resolution.resolve` returns the
+registration, `UNAVAILABLE` (not listed) or `None` (nothing executable);
+`current_support` builds the support descriptor `tool_recovery.classify`
+compares in the `execute` recovery commit from the resolved registration
+alone, and the replay runs that registration. `callable_infos` is what
+`nested_tools.tools()` lists. The DE24b hook case's registry now lists the
+nested fixture tools as declaration-only `DurableTool`s, because nested
+calls resolve among `callable`.
+
+## DE24e2 scope (open)
+
+- MCP tools: `McpToolPort` exposure `deferred` to a deferred registry tool,
+  `hidden` to `callers: ("tools",)` (native durable support refuses
+  `hidden` and `codemode` exposure today), implementation `mcp.<server>.<tool>`
+  and a revision derived from the server's declaration.
+- Tools pipy extensions register (`extension_loader`) as registry tools.
+- Registry tools under a product recovery catalog (headless CLI, product
+  sessions): catalog identity, public resume.
+- Per-tool output limits (Pi `outputLimits`) when bounding a result.
+- The Pi 1.5 comparison case over `harness-callers`, `tool-args-typebox`
+  and `harness-structured-output`.
 
 ## DE24d review round 1
 

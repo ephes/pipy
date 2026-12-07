@@ -24,11 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from pipy_harness.native.agent.content import ToolPartialResult
-from pipy_harness.native.tools.base import (
-    NestedToolResult,
-    ToolInfo,
-    tool_info,
-)
+from pipy_harness.native.tools.base import NestedToolResult, ToolInfo
 
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
@@ -386,7 +382,3 @@ def bound(
     return DurableNestedCalls(
         runtime, runtime._scheduler._loop, call_id, callable, abandon
     )
-
-
-def infos(definitions: Any) -> tuple[ToolInfo, ...]:
-    return tuple(tool_info(definition) for definition in definitions)

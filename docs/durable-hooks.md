@@ -114,8 +114,11 @@ call (failures included) and the error results for `invalid_arguments`,
 values the durable JSON domain refuses, such as an integer beyond 2⁵³; for
 `invalid_arguments` from the model, its arguments parsed again or its raw
 text when they are not JSON or nest beyond the parser; for refused
-`beforeTool` replacements, the replacement) and `code`, which names the Harness's result
-(`None` for one the tool returned). A handler returns `None`, a
+`beforeTool` replacements, the replacement), `code`, which names the Harness's result
+(`None` for one the tool returned), and `parent`: for a nested call a
+`ToolHookParent` with the calling tool task's ID (`task_id`) and call ID
+(`call_id`), `None` for a model-issued call (Pi `ToolHookCall.parent`,
+DE24e1). `beforeTool` gets the same `parent`. A handler returns `None`, a
 `ProductContent` or an `AgentToolResultTransform`, applied as the ordinary
 loop's `transform_tool_result` applies a policy's. Every handler (of both
 tool hooks) gets detached copies of the call and the result, so it changes

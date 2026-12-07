@@ -124,7 +124,13 @@ def definitions(root, called, *, nested=(), hooks=(), reports=None):
     )
     declared = (ports[called].definition,)
     registry = Registry()
-    registry.install(Extension("coding", tools=(DurableTool(declared[0]),)))
+    # Nested calls resolve among the agent's callable tools (DE24e1): the
+    # registry declares the nested fixture tools, which run their
+    # construction-time registrations.
+    others = tuple(
+        DurableTool(ports[name].definition) for name in nested if name != called
+    )
+    registry.install(Extension("coding", tools=(DurableTool(declared[0]), *others)))
     if hooks:
         registry.install(Extension("audit", hooks=(Hook("pi.tool", dict(hooks)),)))
     source = AgentSource(

@@ -56,12 +56,20 @@ def _ignore(_error: BaseException, _extension: str | None) -> None:
 
 @dataclass(frozen=True, slots=True)
 class DurableTool:
-    """A registry tool for native generation: its model declaration and who
-    may call it. Execution stays with the construction-time tool task."""
+    """A registry tool: its model declaration, who may call it and, when it
+    runs itself, its ``registration`` (a ``ToolRegistration``; see
+    ``tool_resolution.executable_tool``, DE24e1). Without one the tool
+    task's construction-time registration of its name runs it."""
 
     definition: ToolDefinition
     callers: tuple[Caller, ...] | None = None
     deferred: bool = False
+    registration: Any = None
+
+    def __post_init__(self) -> None:
+        from .tool_resolution import check_executable
+
+        check_executable(self)
 
     @property
     def name(self) -> str:

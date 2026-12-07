@@ -8,6 +8,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable tool tasks resolve calls through the agent (DE24e1), as Pi 1.5.0
+  `resolveTool`: on a scheduler with an agent source a model-issued call
+  resolves among the agent's offered tools and a nested call among its
+  `callable` tools (`callers`, enabled `tools`); a tool not listed settles
+  `tool_unavailable`. A registry tool built with
+  `tool_resolution.executable_tool(ToolRegistration(...))` runs itself, so
+  extension and MCP tool ports run durably without a construction-time
+  registration; `execute` recovery resolves again and ends `interrupted`
+  when the tool is gone or its revision changed. `nested_tools.tools()`
+  lists the callable tools, and `beforeTool`/`afterTool` of a nested call
+  see `parent` (`ToolHookParent`). Schedulers without an agent source are
+  unchanged.
+
 - Durable nested abandonment (DE25d), as Pi 1.5.0: the nested calls of a
   tool that is not replay-safe are created with `abandonOnRestart`, so a
   reopened scheduler marks them `abortReason: "restart"` before they run

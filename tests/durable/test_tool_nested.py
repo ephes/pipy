@@ -178,7 +178,16 @@ def nested_definitions(
     source = None
     if hooks:
         registry = Registry()
-        registry.install(Extension("coding", tools=(DurableTool(declared[0]),)))
+        # Nested calls resolve among the agent's callable tools (DE24e1):
+        # the registry declares the nested fixture tools too, which run
+        # their construction-time registrations.
+        nested_tools = tuple(
+            DurableTool(each.definition)
+            for each in (keyed, later, stopper, inner, detailed)
+        )
+        registry.install(
+            Extension("coding", tools=(DurableTool(declared[0]), *nested_tools))
+        )
         registry.install(Extension("audit", hooks=(Hook("pi.tool", dict(hooks)),)))
         source = AgentSource(registry)
     generation = definition(root, CountedWire(root, ("caller",)), agent=source)
