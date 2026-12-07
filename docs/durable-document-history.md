@@ -146,6 +146,9 @@ consumer reads the child's document. A refused fork stores and publishes
 nothing; a Storage failure of the batch fails the Session, as any commit
 does.
 
+Conversation-level reset and the later fork slices (Harness creation,
+context at a fork entry, tree) are DE30: [forks, reset and handoff](durable-forks.md).
+
 ## Session-level invariants (DE27d)
 
 These hold through real Session commits; DE27d pins them without changing

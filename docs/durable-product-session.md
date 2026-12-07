@@ -262,8 +262,9 @@ without model messages contributes nothing, and a single model message projects
 with `application=True`. A tool result whose call lies before the active range
 is dropped from the request, as Pi's `orderToolResults` drops unmatched
 results. Admission accepts writes with an application kind and at most one
-user model message or assistant message without tool calls, and queued input as
-text. A numeric head must name a committed `pi.user` entry of the conversation,
+user model message or assistant message without tool calls, Pi's `pi.reset`
+write (`head: "self"`, no model or exactly one user message; [reset](durable-forks.md),
+DE30a), and queued input as text. A numeric head must name a committed `pi.user` entry of the conversation,
 so a range opens with a user message. A boundary settles an item queued earlier
 in another shape `unanswered` with reason `not_supported` before it selects
 users, so such an item takes no slot and such a reset does not end the run. The

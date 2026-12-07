@@ -8,6 +8,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Public conversation reset on durable stores (DE30a).
+  `conversation_reset.reset(session, conversation_id, handoff=None)`
+  admits Pi 1.5's `pi.reset` write: an idle conversation starts a new
+  context at once (empty, or opened by the handoff text); a busy one queues
+  the reset, which ends the run `unanswered`/`reset` after a tool round or
+  lands after the answer, with queued follow-ups running in the new context.
+  A request ID makes a retry after a crash return the stored reset. The
+  inbox now accepts exactly that `pi.reset` shape as a write; the durable
+  product session, RPC and TUI still refuse reset. The DE30 work orders
+  split forks, context at an entry, reset races, the conversation tree and
+  the product surface into DE30a–f.
 - Extension and MCP tools in the durable hosts (DE24e2c). `pipy durable
   start`, a profiled `resume`, `pipy durable tui` and `pipy durable rpc`
   activate the workspace's extensions and start its MCP servers as an

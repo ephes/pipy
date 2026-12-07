@@ -360,6 +360,16 @@ def _builtin(tree: Tree, id: int, kinds: dict[str, type[Any]]) -> None:
         refuse()
 
 
+def _plain_reset(tree: Tree, id: int) -> bool:
+    """A reset without a handoff (DE30a): a head of itself, no message, so it
+    projects nothing, as a display-only entry."""
+    if tree["kind"] != "pi.reset" or "model" in tree:
+        return False
+    if tree.get("head") != id or "edits" in tree:
+        refuse()
+    return True
+
+
 def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage | None:
     tree = cast(Tree, entry.to_tree())
     kinds = {
@@ -369,7 +379,7 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
     }
     model = tree.get("model")
     application = not tree["kind"].startswith("pi.")
-    if application:
+    if application or _plain_reset(tree, entry.id):
         # A placed write or input entry: display-only data projects nothing;
         # context edits and multi-message entries await DE20/DE27.
         if tree.get("edits"):

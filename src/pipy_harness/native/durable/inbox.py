@@ -204,9 +204,12 @@ def supported_write(entry: dict[str, Any]) -> bool:
     projection reads none before DE27. Assistant tool calls need their
     results in the same round; built-in kinds and multi-message entries need
     DE20/DE27 projection. The imported-history seed kind (DE41) is reserved:
-    generation and the projection give it its own meaning.
+    generation and the projection give it its own meaning. The one built-in
+    write is Pi's reset (DE30a, ``_reset_write``).
     """
     kind = entry.get("kind")
+    if kind == "pi.reset":
+        return _reset_write(entry)
     if (
         type(kind) is not str
         or kind.startswith("pi.")
@@ -227,6 +230,24 @@ def supported_write(entry: dict[str, Any]) -> bool:
         or (type(message) is AgentAssistantMessage and not message.tool_calls)
         for message in decoded
     )
+
+
+def _reset_write(entry: dict[str, Any]) -> bool:
+    """Pi's ``ResetEntry`` exactly as ``Conversation.reset`` writes it
+    (DE30a): ``head: "self"`` and no model or exactly one user message,
+    nothing else.
+    Every other ``pi.*`` write stays refused."""
+    if entry.get("head") != "self" or not entry.keys() <= {"kind", "head", "model"}:
+        return False
+    if "model" not in entry:
+        return True
+    model = entry["model"]
+    if type(model) is not list or len(model) != 1:
+        return False
+    try:
+        return type(decode_canonical(model[0])) is AgentUserMessage
+    except (ValueError, TypeError, KeyError, IndexError, RecursionError):
+        return False
 
 
 def user_message(content: object) -> AgentUserMessage:
