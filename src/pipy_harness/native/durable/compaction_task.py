@@ -314,7 +314,7 @@ def _decision(value: object, first_kept: int, reason: CompactionReason) -> Tree 
     and is reported like a throw."""
     if value is None:
         return None
-    if value == {"decline": True} and type(value) is dict:
+    if type(value) is dict and set(value) == {"decline"} and value["decline"] is True:
         return {"decline": True}
     if type(value) is dict and set(value) == {"summary"}:
         summary = value["summary"]

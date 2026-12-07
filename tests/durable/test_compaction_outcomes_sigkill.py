@@ -1,4 +1,4 @@
-"""DE29d: SIGKILL around a retried summarization request (spec decision 8).
+"""DE29d: SIGKILL around a retried summarization request (DE29d decision 7).
 
 A child process owns the SQLite store; the summarizer answers the first
 attempt with a retryable error (503 ``overloaded``) and the second with a

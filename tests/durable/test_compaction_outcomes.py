@@ -242,13 +242,14 @@ def test_a_declining_hook_completes_without_a_summary_or_spend(rig: Rig) -> None
 def test_an_invalid_or_oversized_hook_value_is_reported_and_skipped(rig: Rig) -> None:
     rig.install("long", beforeCompact=lambda *_: {"summary": "x" * (300 * 1024)})
     rig.install("odd", beforeCompact=lambda *_: {"decline": False})
+    rig.install("truthy", beforeCompact=lambda *_: {"decline": 1})
     rig.install("none", beforeCompact=lambda *_: None)
     wire = Summarizer()
     task = definition(rig.tmp_path, wire)
     cid = conversation(rig.session, "1", "2", "3")
     rig.run(task, agent=True)
     assert outcome(rig, compact(rig.session, task, cid))["status"] == "completed"
-    assert [extension for _, extension in rig.reports] == ["long", "odd"]
+    assert [extension for _, extension in rig.reports] == ["long", "odd", "truthy"]
     # No hook decided: the summarizer wrote the summary.
     assert len(wire.calls) == 1
     assert last_text(rig, cid) == f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
