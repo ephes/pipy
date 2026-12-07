@@ -12,10 +12,14 @@ text as a user message. It is admitted through the inbox like every write
 settles it ``done``; otherwise it queues, and the ``postTools`` and
 ``final`` boundaries place it ahead of the user items queued with it. The
 entries before it stay in history and stay readable at their entries.
+
+``areset`` (DE30b) is the async spelling: the inbox admits in a synchronous
+transaction, so it runs ``reset`` on a worker thread.
 """
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from pipy_harness.native.agent.content import ProductContent
@@ -70,4 +74,24 @@ def reset(
     reset_entry(handoff)  # argument errors before the line
     return session.commit(
         lambda tx: admit_reset(tx, conversation_id, handoff, request_id=request_id)
+    )
+
+
+async def areset(
+    session: Session,
+    conversation_id: int,
+    handoff: str | None = None,
+    *,
+    request_id: str | None = None,
+) -> SubmissionRecord:
+    """:func:`reset` from a task (DE30b).
+
+    The commit runs on a worker thread; cancelling the await does not cancel
+    a commit already started, so a caller retries with its ``request_id``.
+    A call from the transaction holding the Session line is refused at once.
+    """
+    reset_entry(handoff)  # argument errors before the line
+    session._refuse_reentry("reset")
+    return await asyncio.to_thread(
+        reset, session, conversation_id, handoff, request_id=request_id
     )

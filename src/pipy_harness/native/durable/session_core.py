@@ -782,12 +782,12 @@ class SyncTx(_Tx):
         return _value(self._core.scan_tasks(query, limit, cursor))
 
     def create_conversation(self, ownership: object) -> ConversationRecord:
-        return _value(self._core.create_conversation(ownership))
+        return _value(self._core.create_conversation(ownership, self))
 
     def fork_conversation(
         self, parent: int, at: int, ownership: object
     ) -> ConversationRecord:
-        return _value(self._core.fork_conversation(parent, at, ownership))
+        return _value(self._core.fork_conversation(parent, at, ownership, self))
 
     def append_entry(self, conversation_id: int, draft: object) -> EntryRecord:
         return _value(self._core.append_entry(conversation_id, draft))
@@ -903,12 +903,12 @@ class AsyncTx(_Tx):
         return _op(self._core.scan_tasks(query, limit, cursor))
 
     def create_conversation(self, ownership: object) -> TxOp[ConversationRecord]:
-        return _op(self._core.create_conversation(ownership))
+        return _op(self._core.create_conversation(ownership, self))
 
     def fork_conversation(
         self, parent: int, at: int, ownership: object
     ) -> TxOp[ConversationRecord]:
-        return _op(self._core.fork_conversation(parent, at, ownership))
+        return _op(self._core.fork_conversation(parent, at, ownership, self))
 
     def append_entry(self, conversation_id: int, draft: object) -> TxOp[EntryRecord]:
         return _op(self._core.append_entry(conversation_id, draft))

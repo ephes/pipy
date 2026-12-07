@@ -66,10 +66,12 @@ Python spelling, documented decisions:
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import threading
 import time
 from collections.abc import (
+    Awaitable,
     Callable,
     Coroutine,
     Generator,
@@ -166,6 +168,13 @@ class AdmissionInterrupted(RuntimeError):
 
     def __init__(self) -> None:
         super().__init__("An admission failed after writing; the commit is refused")
+
+
+class CreationInterrupted(RuntimeError):
+    """A conversation creation hook failed after staging (DE30b)."""
+
+    def __init__(self) -> None:
+        super().__init__("A conversation creation hook failed; the commit is refused")
 
 
 class AdmissionPending(RuntimeError):
@@ -411,6 +420,8 @@ DocumentCommitChange = DocumentChanged | DocumentRetired | DocumentCopied
 # Held operations past which a store writes the whole value (Chord's
 # ``MAX_PENDING_OPS``), so a long-held document has a bounded store.
 MAX_PENDING_OPS: Final = 10_000
+# Pi ``ROOT_CONVERSATION_ID``: Storage mints IDs from 2, so 1 stays the root's.
+ROOT_CONVERSATION_ID: Final = 1
 
 
 @dataclass(slots=True)
@@ -497,9 +508,13 @@ class _DocumentCache:
     addresses through ``expire``.
     """
 
-    __slots__ = ("_documents", "_lock", "_pinned", "retention")
+    __slots__ = ("_documents", "_lock", "_pinned", "conversation_created", "retention")
 
     def __init__(self, retention: Any = None) -> None:
+        # The Session's conversation creation hook (DE30b ``conversations``):
+        # set once per Session, run by every creating transaction.
+        self.conversation_created: Callable[[Any, ConversationRecord], object] | None
+        self.conversation_created = None
         self._lock = threading.Lock()
         self._documents: dict[_Key, CommittedDocument] = {}
         # Addresses with held changes (deferred commits): memory is ahead of
@@ -1161,7 +1176,7 @@ class _TxCore:
         self._aborted = False
         self._has_table_write = False
         self._admitting = False
-        self._broken: AdmissionInterrupted | None = None
+        self._broken: AdmissionInterrupted | CreationInterrupted | None = None
         self._pending: set[_Handle[object]] = set()
         # Conversations and entries stage eagerly, in staging order.
         self._writes: list[tuple[str, ConversationRecord | EntryRecord]] = []
@@ -1306,13 +1321,24 @@ class _TxCore:
 
     # -- table writes (Pi X284–499) ----------------------------------------
 
-    def create_conversation(self, ownership: object) -> _Handle[ConversationRecord]:
+    def create_conversation(
+        self, ownership: object, tx: object = None
+    ) -> _Handle[ConversationRecord]:
         self._writing()
         owner = _ownership(ownership, {"ownerless", "task"})
-        return self._run(self._stage_conversation(owner))
+        return self._created(self._run(self._stage_conversation(owner)), tx)
+
+    def create_root_conversation(
+        self, tx: object = None
+    ) -> _Handle[ConversationRecord]:
+        """Pi ``createRootConversation``: the ownerless root at the reserved
+        ID 1, which Storage never mints (DE30b)."""
+        self._writing()
+        staged = self._stage_conversation(None, reserved=ROOT_CONVERSATION_ID)
+        return self._created(self._run(staged), tx)
 
     def fork_conversation(
-        self, parent_conversation_id: int, at: int, ownership: object
+        self, parent_conversation_id: int, at: int, ownership: object, tx: object = None
     ) -> _Handle[ConversationRecord]:
         """Pi ``forkConversation``: a child of ``parent`` at entry ``at``.
 
@@ -1323,12 +1349,72 @@ class _TxCore:
         if type(at) is not int or not -SAFE_INTEGER <= at <= SAFE_INTEGER:
             raise TypeError("Expected an entry ID")
         owner = _ownership(ownership, {"ownerless", "task"})
-        return self._run(self._stage_conversation(owner, (parent, at)))
+        return self._created(
+            self._run(self._stage_conversation(owner, (parent, at))), tx
+        )
+
+    def _created(
+        self, staged: _Handle[ConversationRecord], tx: object
+    ) -> _Handle[ConversationRecord]:
+        """Pi ``Session.conversationCreated``: after a conversation is staged,
+        run the Session's creation hook (DE30b) in this transaction through
+        ``tx``, the commit's own view. The hook's outcome is the operation's.
+        A raise leaves the conversation staged without all of its documents,
+        so, unlike Pi, the transaction can then no longer commit, also when
+        the callback catches it. The async hook runs as a task of the line
+        holder, so a Session call from it is refused as reentrant. Without a
+        hook (a plain Session) or a view (an internal caller) nothing runs."""
+        hook = self._cache.conversation_created
+        if hook is None or tx is None:
+            return staged
+        if type(self._driver) is _SyncDriver:
+            try:
+                record = staged.result()
+            except Exception:  # noqa: BLE001 - the staging outcome, unchanged
+                return staged
+            try:
+                if inspect.isawaitable(outcome := hook(tx, record)):
+                    cast(Coroutine[Any, Any, object], outcome).close()
+                    raise TypeError("A sync commit's creation hook must not await")
+            except Exception as error:  # noqa: BLE001 - the operation's outcome
+                self._creation_failed(error)
+                return _Done(None, error)
+            return _Done(record)
+        from .session_core import TxOp
+
+        holder = self._storage._owner._line_holder()
+
+        async def chain() -> ConversationRecord:
+            # Before any hook code: a hook calling the Session is reentrant.
+            current = asyncio.current_task()
+            if holder is not None and not any(t is current for t in holder.tasks):
+                holder.tasks = (*holder.tasks, current)
+            record = await cast(Awaitable[ConversationRecord], staged)
+            try:
+                if inspect.isawaitable(outcome := hook(tx, record)):
+                    await outcome
+            except BaseException as error:
+                self._creation_failed(error)
+                raise
+            return record
+
+        task = asyncio.get_running_loop().create_task(chain())
+        task.add_done_callback(lambda done: done.cancelled() or done.exception())
+        return self._track(TxOp(task))
+
+    def _creation_failed(self, error: BaseException) -> None:
+        if self._broken is None:
+            self._broken = CreationInterrupted()
+            self._broken.__cause__ = error
 
     async def _stage_conversation(
-        self, owner_task: int | None, parent: tuple[int, int] | None = None
+        self,
+        owner_task: int | None,
+        parent: tuple[int, int] | None = None,
+        *,
+        reserved: int | None = None,
     ) -> ConversationRecord:
-        id = await _Io(self._storage.mint_id)
+        id = reserved if reserved is not None else await _Io(self._storage.mint_id)
         self._recheck()
         tree: Tree = {"id": id}
         if owner_task is not None:
@@ -1764,7 +1850,8 @@ class _TxCore:
             self._abort()
             raise AdmissionPending()
         if self._broken is not None:
-            # A callback caught the failure of an admission that had written.
+            # A callback caught the failure of an admission that had written,
+            # or of a conversation creation hook (DE30b).
             self._abort()
             raise self._broken
         try:

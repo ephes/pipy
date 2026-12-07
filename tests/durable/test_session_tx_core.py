@@ -2223,9 +2223,9 @@ MUTANTS: dict[str, list[tuple[str, str]]] = {
             "        self._enter()\n",
         ),
         (
-            "        return self._run(self._stage_conversation(owner))\n",
+            "        return self._created(self._run(self._stage_conversation(owner)), tx)\n",
             "        self._has_table_write = True\n"
-            "        return self._run(self._stage_conversation(owner))\n",
+            "        return self._created(self._run(self._stage_conversation(owner)), tx)\n",
         ),
         (
             "        return self._run(self._append_entry(key, dict(draft)))\n",

@@ -8,6 +8,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Harness conversation creation on durable stores (DE30b).
+  `conversations.Conversations(session)` gives a Session Pi 1.5's
+  creation hook: every commit that creates or forks a conversation also
+  writes its inbox, usage, provider identity (a fresh session ID, also for
+  a fork) and agent (empty, the owner's copy for a task-owned conversation,
+  the fork's as-of copy), then runs the host's `conversation_created`.
+  `root()` keeps Pi's root conversation at ID 1; `create_conversation` and
+  a handle's `fork` apply an agent change and an `init` callback in the
+  same commit. The `Conversation` handle commits, reads context and entry
+  pages, forks and resets, with async spellings, including
+  `conversation_reset.areset`. The durable product session is unchanged.
 - Public conversation reset on durable stores (DE30a).
   `conversation_reset.reset(session, conversation_id, handoff=None)`
   admits Pi 1.5's `pi.reset` write: an idle conversation starts a new

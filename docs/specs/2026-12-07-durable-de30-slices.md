@@ -60,7 +60,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE30a | Public conversation reset: `reset(session, conversation_id, handoff=None, *, request_id=None)` admits Pi's `pi.reset` write (`head: "self"`, the handoff as one user message, else no model) through the inbox in one commit; idle → appended and `done`, busy → queued and placed by the existing boundaries; the inbox accepts exactly that `pi.reset` shape; the completed projection reads a plain reset as nothing; request-ID replay. | main | Implemented |
-| DE30b | Harness conversation creation: built-in creation hook in every creating commit (`pi.inbox`, `pi.usage`, `pi.provider` with a fresh session ID, `pi.agent` per `createAgent`: empty when ownerless, an owner copy when task-owned, the fork's as-of copy kept), then the host `conversation_created` hook; `create_conversation`/`fork`/root conveniences with `agent` and `init` applied in the creating commit; a conversation handle (`commit`, `context`, `entries`, `fork`, `reset`, sync and async). | DE30a | Open |
+| DE30b | Harness conversation creation: built-in creation hook in every creating commit (`pi.inbox`, `pi.usage`, `pi.provider` with a fresh session ID, `pi.agent` per `createAgent`: empty when ownerless, an owner copy when task-owned, the fork's as-of copy kept), then the host `conversation_created` hook; `create_conversation`/`fork`/root conveniences with `agent` and `init` applied in the creating commit; a conversation handle (`commit`, `context`, `entries`, `fork`, `reset`, sync and async). | DE30a | Implemented |
 | DE30c | Context and history at a fork entry: a fork's first generation sends the parent's context at the fork entry plus its own input, resets before and after the fork point (a parent reset after the point never reaches the child; a child reset cuts inherited entries; a fork at an entry before a parent reset reads the cut history without resurrecting it in the parent), fork-aware entry pages through deep ancestor caps and same-commit prefixes, a fork of a fork. | DE30b | Open |
 | DE30d | Reset races: a reset an idle conversation with kept items admits (Pi queues it and runs a final boundary at once), a reset a failed run kept (`harness-continue`), a reset that cut the run kept by the run its queued input starts (`harness-run-failure`), a reset queued while after-run tasks run (when native has them), an `onYield` continuation dropped for a queued reset, and the public reset against compaction summaries (stale while summarizing, in a fork, queued before and after a summary). | DE30c, DE29d | Open |
 | DE30e | Conversation tree: a read of a conversation's children with their fork entries and ownership, its ancestry chain to the root, and the active range of each branch (where its newest head marker cuts), over Memory and SQLite, page-bounded; the data a `/tree` view and a fork picker render. | DE30c | Open |
@@ -120,6 +120,32 @@ records why.
 7. **Product defaults unchanged until DE30f.** The durable product session,
    RPC and TUI keep refusing reset, fork and tree until DE30f; the ordinary
    (non-durable) loop is untouched.
+8. **Pi's root conversation is in Storage (DE30b, decides DE30a's open
+   question).** `root()` creates an ownerless conversation record at the
+   reserved ID 1 (`ROOT_CONVERSATION_ID`) through the transaction core's
+   `create_root_conversation`, as Pi's `createRootConversation` does; both
+   native Storages already mint IDs from 2, so no other record takes it.
+   The alternative, a host-side pointer to some minted conversation, would
+   diverge from Pi's IDs and need its own durable record. The durable
+   product session keeps creating its conversation with a minted ID until
+   DE30f decides whether its bound conversation becomes the root.
+9. **The creation hook is installed on a Session (DE30b).** Native has no
+   Harness subclass of the Session. `conversations.Conversations(session)`
+   installs the built-in hook on that Session's document cache, which every
+   transaction core of the Session reads; `SyncTx`/`AsyncTx`
+   `create_conversation`/`fork_conversation` pass their own view to the
+   core, which runs the hook after staging (sync inline, async as a tracked
+   operation registered as a task of the line holder, so a Session call from
+   it is refused as reentrant). A raising hook refuses the whole commit
+   (`CreationInterrupted`), also when the callback catches it, as a failed
+   in-commit admission does; Pi would commit the half-built conversation. So a raw creation in any commit gets the documents, as in a
+   Harness, and a plain Session (the product session's) creates bare
+   conversations, as Pi's `Session`. `session_core.py` keeps its 2451
+   lines: only four call sites gained an argument.
+10. **Async reset on a worker thread (DE30b).** `inbox.admit` is
+    synchronous, so `areset` runs `reset` through `asyncio.to_thread` after
+    refusing a call from the line holder; an async port of the admission
+    would duplicate the DE19 rules.
 
 ## DE30a acceptance
 
@@ -165,3 +191,54 @@ fresh Session and owner over the same state), ported from Pi
   handoff message.
 
 Without the change every case fails (`conversation_reset` is missing).
+
+## DE30b acceptance
+
+`tests/durable/test_conversations.py` over Memory, SQLite and a reopened
+SQLite Session (a fresh Session over the same file), ported from Pi
+`harness-conversations.test.ts`:
+
+- **Root** ("creates the root lazily with its agent change and init in one
+  commit"): one commit with the conversation at ID 1, `pi.inbox`,
+  `pi.usage`, `pi.provider` (a session ID), `pi.agent` (the change) and the
+  init note, the change visible to `init`; a second `root()` returns ID 1
+  without a commit or `init`.
+- **Identity across reopen**: root, an independent conversation and a fork
+  keep their IDs, agents, entries and three distinct provider session IDs
+  (Pi #10424); a reopened `root()` runs no `init`; an unknown ID reads
+  `None`.
+- **Atomic creation**: `init` writes in the creating commit; a raising
+  `init` (with an agent change) stores nothing; a non-`AgentChange` agent,
+  a non-callable `init` and a wrong ownership raise `TypeError` before the
+  line.
+- **Fork**: the as-of agent, `agent` applied before `init`, the root's
+  agent unchanged, an entry not visible from the conversation refused.
+- **Handle**: fork-aware entry pages in both orders and a bounded query
+  that ignores `conversationId`; a handle commit binds `create_task` to
+  its conversation, a plain commit still requires `conversation_id`.
+- **Hook** ("runs conversationCreated in every creating commit…"): order
+  root hook, `init`, a raw `tx.create_conversation`, a fork (seeing its
+  `asOf` agent); a raising hook fails the creating commit, also when the
+  callback catches it or never awaits the async operation; an async hook's
+  `acommit`, `areset` or `aread_on_line` raises `ReentrantSessionCall`; a
+  sync commit refuses an async hook; a second installation is refused.
+- **Through Tx** ("gives conversations created through Tx their
+  documents…"): ownerless empty agent, task-owned owner copy overridable in
+  the same callback and not following later owner changes, a task-owned
+  fork with its parent's `asOf` copy, four distinct provider session IDs.
+- **Plain Session**: a bare conversation (only its record) and no built-in
+  documents; a later `Conversations` handle reads and configures it
+  without adding them.
+- **Reset and context**: the handle's idle reset and request-ID replay,
+  handoff context and a context at an earlier entry, across reopen.
+- **Async**: `aroot`, `acreate_conversation`, a raw `acommit` creation,
+  `afork`, `aentries`, `aconversation`, `aconfigure`, `areset` (replay),
+  `acontext`, with an async host hook and an async `init`; `areset` from the
+  line holder is refused.
+- **SIGKILL** (SQLite, child process, the hook blocks after the kill): a cut
+  before and after `COMMIT` of a fork with an agent change; two reopens
+  read the same state; before, only the root; after, the whole fork; a
+  retry creates a whole fork.
+
+Without the change every case fails (`conversations` and `areset` are
+missing).

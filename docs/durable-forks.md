@@ -1,9 +1,9 @@
 # Durable forks, reset and handoff
 
-Status: DE30a (public conversation reset) is implemented. Harness
-conversation creation, context at a fork entry, reset races, the
-conversation tree and the product surface follow in DE30b–f
-([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
+Status: DE30a (public conversation reset) and DE30b (Harness conversation
+creation and the conversation handle) are implemented. Context at a fork
+entry, reset races, the conversation tree and the product surface follow in
+DE30c–f ([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
 store itself (document copies, as-of reads) are DE27c:
 [document history](durable-document-history.md#conversation-forks-de27c).
 The ordinary (non-durable) `pipy` loop, the durable product session, RPC
@@ -45,8 +45,13 @@ an assistant message, stays `not_supported`. A tool's `handoff` control
 (DE25b2) writes the same entry with its text. The completed projection
 reads a plain reset as a head without a message.
 
-`reset` is a synchronous module function, like `compact()` (DE29b). An
-async spelling and a conversation handle method come with DE30b.
+`reset` is a synchronous module function, like `compact()` (DE29b).
+`conversation_reset.areset(...)` (DE30b) is the async spelling: the inbox
+admits in a synchronous transaction, so it runs `reset` on a worker thread.
+Cancelling its await does not cancel a commit already started (retry with
+the request ID); a call from the transaction holding the Session line raises
+`ReentrantSessionCall`. The conversation handle's `reset`/`areset` call
+these two.
 
 ### Crash evidence
 
@@ -63,11 +68,82 @@ SQLite SIGKILL cuts in a child process, before and after `COMMIT`:
 Tests: `tests/durable/test_conversation_reset.py` (Memory and SQLite, each
 reopen with a fresh Session and owner).
 
+## Conversation creation (DE30b)
+
+`conversations.Conversations(session, *, conversation_created=None)` is
+the creation half of Pi 1.5's `Harness` over a native Session. Native has
+no Harness subclass of the Session, so constructing it installs Pi's
+built-in creation hook on that Session (once; a second installation raises
+`RuntimeError`). From then on every transaction of the Session that creates
+or forks a conversation, also a raw `tx.create_conversation` or
+`tx.fork_conversation` inside a tool or host commit, runs the hook in the
+creating commit, right after the conversation is staged:
+
+| Document | Written as |
+| --- | --- |
+| `pi.inbox` | empty (`{"items": []}`) |
+| `pi.usage` | empty |
+| `pi.provider` | a fresh `sessionId` (32 hex digits, the format generation mints; Pi mints a UUIDv7). A fork gets its own: the document's fork policy is `initial`. |
+| `pi.agent` | Pi `createAgent`: empty for an ownerless conversation, a copy of the owner conversation's agent for a task-owned one, and a fork keeps its `asOf` copy |
+
+Then the host's `conversation_created(tx, record)` runs. Native defines no
+`pi.live`. The hook gets the commit's own view: a `SyncTx` in `commit()`
+(an awaitable return raises `TypeError`) and an `AsyncTx` in `acommit()`
+(an awaitable is awaited). A raise rejects the creating operation and,
+unlike Pi, refuses the whole commit (`CreationInterrupted`) even when the
+callback catches it, because the conversation is already staged without all
+of its documents. The async hook runs as a task of the commit holding the
+Session line, so a Session call from it (`acommit`, `aread_on_line`,
+`areset`) raises `ReentrantSessionCall` instead of waiting for itself. A plain Session, such
+as the durable product session's, still creates bare conversations, as
+Pi's plain `Session` does.
+
+The conveniences create in one commit, in Pi's order: the conversation and
+its hook, then `agent` (an `AgentChange`, applied with `configure`), then
+`init(tx, conversation_id)`. A raise anywhere stores nothing. Every method
+has an `a`-prefixed async spelling.
+
+- `root(agent=None, init=None)`: Pi's root conversation at the reserved
+  ID 1 (`ROOT_CONVERSATION_ID`; Storage mints IDs from 2). The first call
+  creates it; later calls, also after a reopen, return it without a commit
+  and ignore `agent` and `init`.
+- `create_conversation(ownership, agent=None, init=None)`: `ownership` is
+  `{"kind": "ownerless"}` or `{"kind": "task", "taskId": n}`.
+- `conversation(id)`: a handle when the conversation exists, else `None`.
+
+A `Conversation` handle is stateless (two handles of one conversation are
+interchangeable) and has:
+
+- `commit(change)`/`acommit`: a Session commit whose `create_task`
+  defaults to this conversation (Pi `Conversation.commit`).
+- `configure(change)`: one agent change in its own commit.
+- `context(at=None)`: `read_context` on the Session line.
+- `entries(query, limit, cursor=None)`: one page of the fork-aware entries;
+  `query` keeps `minEntryId`, `maxEntryId` and `order` and ignores other
+  keys, as Pi's `conversationEntries` does.
+- `fork(at, ownership, agent=None, init=None)`: a child at the visible
+  entry `at`, created as above.
+- `reset(handoff=None, request_id=None)`: DE30a's reset.
+
+After the Session closed every call raises `SessionClosedError`.
+
+### Crash evidence (DE30b)
+
+A SQLite SIGKILL cut before and after `COMMIT` of a fork created with an
+agent change: two reopens read the same state; before, only the root
+exists; after, the fork has every built-in document, its `asOf` agent with
+the change applied and its own provider session ID. A retry then creates a
+whole fork.
+
+Tests: `tests/durable/test_conversations.py` (Memory, SQLite and a
+reopened SQLite Session).
+
 ## Not yet
 
 - Pi's immediate final boundary when an idle conversation holds items a
   failed run kept (native queues the reset; DE30d).
-- Harness conversation creation and the built-in documents of a fork
-  (DE30b); a fork's first request and resets around a fork point (DE30c).
+- A fork's first request and resets around a fork point (DE30c).
+- The handle's other Pi methods (`agent`, `submit`, `compact`, `abort`,
+  `wait_for_idle`, `watch`) and the invocation-bound handle (DE31).
 - The conversation tree (DE30e) and product, RPC and TUI fork/reset/tree
   (DE30f, DE42, DE43).
