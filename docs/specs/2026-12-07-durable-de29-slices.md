@@ -1,0 +1,177 @@
+# DE29 — durable compaction tasks
+
+Target: Pi durable `v1.5.0` (`f9a26365568127461c47a07a37dcb42c140a3ac5`),
+spec §8.7 (Compaction), §8.3 (generation thresholds and overflow), §8.2
+(`pi.live` compaction status and failure), §6 (write submissions and stale
+heads) and §5.4/§5.6 (restart limit, sleeps); code `harness/compaction.ts`,
+the compaction parts of `harness/generation.ts`, `harness/live.ts` and
+`harness/harness.ts` (`Conversation.compact`), and pi-ai
+`utils/estimate.ts`. Tests: `test/harness-compaction.test.ts` (Memory and
+SQLite), `test/examples/24-compaction.ts`. Plan row
+[DE29 / DE28](2026-10-19-durable-execution-plan.md#milestone-b-complete-scheduling-queues-policies-and-observation),
+parity rows P30 (compaction), P18 (overflow compaction) and the compaction
+part of P19 (compaction spend), which stay OPEN until the pinned comparison
+closes them ([parity gap](2026-11-30-durable-parity-gap.md)). Release 1.5
+bridge rows U01 (restart-limit failure into `compactionFailure`) and U51
+(the `trigger` field and placement while a run waits for after-run tasks).
+Docs: `durable-compaction.md` (with DE29a).
+
+Paths below are relative to `src/pipy_harness/native/durable/`.
+
+## What main already has
+
+- Context derivation at a cutoff with head markers, edits (also those an
+  older in-range marker carries), excluded stop reasons and call-order tool
+  results (`context.py`, DE20). A compaction summary is already an ordinary
+  head marker there: any entry whose `head` is an earlier entry ID.
+- Raw history reads that compaction never changes (`entry_reads.py`, DE20d).
+- `pi.compaction` is a reserved built-in task name (`registry.py`,
+  `definition_generation.py`) and `beforeCompact` is the only hook a
+  compaction may select (`hooks.py`); nothing executes the task.
+- Resolved host settings carry `compaction` with Pi's defaults
+  (`enabled`, `reserveTokens` 16384, `keepRecentTokens` 20000,
+  `backgroundTokens` 32768) and pass `modelOverrides` through unchanged
+  (`agent_settings.py`, DE21b). Nothing reads them.
+- Write submissions with a `head`, placed at the `postTools` and `final`
+  boundaries; a write whose head is older than the newest placed head
+  settles `unanswered`/`stale` (`inbox.py`, DE19a/b). The inbox refuses
+  `pi.*` kinds for host writes (`supported_write`).
+- Generation retry and backoff on a stored deadline and the
+  `pipy.usage` ledger (`generation.py`, `generation_backoff.py`, DE17).
+- `pipy.live` with `runFailure` (`submissions.py`).
+- The ordinary (non-durable) loop has its own mechanical compaction
+  (`native/agent/history.py`: drop whole user groups by count and bytes,
+  4 characters per token). It is not Pi 1.5 durable compaction: it writes
+  no summary and estimates with an older pi-ai rule.
+
+## Slices
+
+| Slice | Scope | Depends on | Status |
+| --- | --- | --- | --- |
+| DE29a | Pure compaction core: the per-model policy, the Pi 1.5 token estimate, range selection, the summarized messages, the serialized transcript and summarization prompt, the context estimate and the summary entry draft. No task, no request. | main | Open |
+| DE29b | Manual compaction when idle: `pi.compaction` version 1 definition and checkpoint codec with the pinned `SummaryRequest`, `compact(instructions)` admission in one commit, `pipy.live` compaction status with `trigger`, `select` → `summarize` → place through a `compaction:<taskId>` write, usage in the classifying commit, provider session ID before the request, `no_model` and nothing-to-compact outcomes. | DE29a | Open |
+| DE29c | Placement while busy and competing summaries: queued summary at the next `postTools`/`final` boundary and while a run waits for after-run tasks (U51), stale on a reset or a newer cut, furthest cut wins, two summaries in one boundary, follow-ups of a failed run, conversation abort vs. a queued summary, idle waits include the task, inbox ordering. | DE29b | Open |
+| DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Open |
+| DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Open |
+| DE29f1 | Blocking threshold compaction: the generation owns and waits for its compaction, which appends directly; the request is sent once afterwards (also after a decline or nothing found under a changed policy); failure, direct abort and fault fail the run with `model_error`; Esc aborts both, the compaction first; a blocking summary wins over a background one. Generation checkpoint gains `compacted`/`threshold`. | DE29e | Open |
+| DE29f2 | Overflow compaction: an overflow error starts a blocking compaction and retries the same attempt without the error entry; a second overflow, a disabled policy, a failed or aborted compaction fail the run with the overflow text; silent overflow and a `length` stop are ordinary answers; the retry budget is kept; estimates ignore usage measured before a summary placed mid-run. | DE29f1 | Open |
+| DE29g | Observation (needs DE28): compaction status in document watches and windowed conversation views, a late joiner sees a summarizing compaction and its retry backoff, the summary appended to the conversation view in place, the preparation commit listing a background compaction; product/RPC/TUI surfacing of `/compact` on a durable store; P30 pinned comparison phase. | DE28, DE29f2 | Open |
+
+Order: DE29a first (every later slice selects and serializes through it).
+DE29b before DE29c and DE29d (both need the task). DE29e needs DE29c's busy
+placement and DE29d's failure record. DE29f1/f2 change the generation and
+come after the conversation-owned paths. Only DE29g depends on DE28
+(views/watches, built in parallel); every earlier slice reads committed
+documents through `Session.snapshot`, inspection or Storage, never through a
+watch or view. Each slice is sized for about three hours; DE29c and DE29f1
+may split again at their natural seams (busy placement / abort, threshold /
+Esc) if the review finds them larger.
+
+## Design decisions
+
+Decided here, without an owner question, and to be revisited only with a
+reason recorded in the slice that changes them.
+
+1. **Own modules.** `scheduler.py` (2451 lines) and `session_core.py` (2450)
+   stay strictly below 2452 lines and `generation.py` takes no compaction
+   logic: DE29a adds `compaction.py` (pure functions only); the task
+   (DE29b–d) goes into `compaction_task.py`, the generation hooks
+   (DE29e/f) into `generation_compaction.py`. Each touches the existing
+   modules only at a call site.
+2. **The Pi 1.5 estimate, not the ordinary loop's.** Range selection and
+   thresholds use pi-ai 1.5 `estimateMessageTokens` (3.5 characters per
+   token, rounded up, UTF-16 code units as JavaScript counts `length`,
+   4800 characters per image, tool calls as name plus compact
+   `JSON.stringify` of their arguments, system messages as their text and
+   sections joined by blank lines plus the JSON of added and removed
+   tools). The ordinary loop's `history.estimate_message_tokens` (4
+   characters per token) is unchanged: changing it would move the
+   ordinary loop's defaults. Native system tool declarations stringify as
+   `{name, description, parameters}`; native carries no other tool fields.
+3. **Reuse the native policy values.** The durable policy is the resolved
+   host setting `compaction` (DE21b), whose names and defaults equal the
+   ordinary `settings.json` `compaction` keys. `modelOverrides` keyed
+   `provider/modelId` override field by field, as Pi `compactionPolicy`.
+   Bridging a user's `settings.json` into the durable host settings belongs
+   to the product surfaces (DE42/DE43), not to DE29.
+4. **Selection is ported, not extracted.** The ordinary loop's selection
+   (`compact_agent_history`) cuts at user-group boundaries by count and
+   bytes and has a different contract; DE29 ports Pi `selectCut` as a pure
+   function over the native `ContextView`, so both loops keep their
+   behaviour. Extracting a shared kernel is left to the DE44 default switch.
+5. **Summarized messages use Pi's ordering.** `summarized_messages` orders
+   the contributions before the cut with `order_tool_results`, as Pi does,
+   not with the native DE08 round index that generation may use; a round
+   whose results moved is still summarized in call order.
+6. **Serialization of native messages.** User text is the message text;
+   assistant text is its ordered text blocks joined by newlines (an
+   assistant with an empty default layout has no text block, as Pi); tool
+   calls print `name(key=<JSON.stringify(value)>, …)` from the parsed
+   argument object in key order. Arguments that do not parse as a JSON
+   object print their raw text inside the parentheses (Pi arguments are
+   always objects; native stores the text). JSON follows `JSON.stringify`:
+   compact separators, non-ASCII kept, integral floats without a fraction,
+   lone surrogates escaped. A tool result's text is its text blocks joined
+   by newlines and is truncated to 2000 UTF-16 code units with Pi's
+   `[... N more characters truncated]` note; where the 2000th unit would
+   split a surrogate pair, native cuts before the pair (one unit shorter,
+   `N` one larger), because a lone surrogate cannot reach a provider.
+7. **Summary entry.** `pi.compaction`, `head` = the first kept entry,
+   one user message with Pi's wrapper text and `data.reason`. Native user
+   messages carry no timestamp. A summary longer than the native user
+   message limit (256 KiB) cannot be a native message; the draft refuses it
+   with `ValueError` and DE29d decides how a hook-supplied summary that long
+   fails the task (a summarizer answer is bounded by `maxTokens`).
+8. **Paid request accounting (DE29b).** As Pi: a summarization attempt cut
+   off by a crash or abort has no committed response, so it adds no usage;
+   recovery resends the pinned request once per cut until the restart
+   limit. The SIGKILL cuts in DE29b–d pin exactly one resend per cut, never
+   two, and no request after the classifying commit.
+9. **Host writes stay refused.** The inbox keeps refusing `pi.*` kinds
+   from hosts; DE29b admits the compaction's own write through an internal
+   path that only `compaction_task.py` calls.
+
+## DE29a acceptance
+
+`tests/durable/test_compaction_core.py`, ported from Pi
+`harness-compaction.test.ts` with native canonical messages:
+
+- **Range selection** ("range selection", ten cases, pure, over views built
+  as the Pi helper builds them, `order_tool_results` included): the §8.7
+  example cuts at index 3; a cut at a user entry; an assistant in the middle
+  of one long tool run, never a tool result; never at a display-only entry
+  where the budget is reached (#10407), both budgets; a huge last tool result
+  kept with its assistant; never at a system entry or an excluded error or
+  aborted answer; edited contributions (an omitted entry adds nothing and is
+  no candidate); not at a user entry that a result of the preceding call
+  still follows; nothing when the budget is never reached or only the marker
+  precedes the cut; an earlier summary marker summarized first.
+- **Serialization** ("writes a transcript, truncates tool results, and omits
+  system messages and thinking"), plus native: arguments in key order with
+  `JSON.stringify` numbers, unparseable arguments, the surrogate-pair cut,
+  the summarization prompt with and without instructions.
+- **Estimate** (native, pi-ai 1.5 values): user, assistant with thinking and
+  a tool call, tool result with an image, system message with sections and
+  tools, UTF-16 counting; `estimate_context` uses the newest measured
+  assistant after the head marker plus estimates after it, ignores usage
+  measured before the marker, and adds the planned messages.
+- **Policy**: defaults, harness-wide settings, a `modelOverrides` entry over
+  them field by field, an override for another model ignored; `max_tokens`
+  is `min(floor(0.8 * reserveTokens), model maxTokens)` with the model value
+  only when positive ("caps maxTokens at the model's output limit").
+- **Stored contexts** over Memory, SQLite and the reopened SQLite store:
+  - "context contributions — apply edits carried by an older head marker in
+    the range": the selection with `keepRecentTokens` 1 summarizes
+    `[User]: H` and `[User]: a`, never the omitted entry;
+  - a summary entry drafted from a selection and appended through a Session
+    commit becomes the head marker, the next context starts with the
+    wrapped summary followed by the kept entries from `firstKept` on, and
+    raw history still holds every entry;
+  - "summarizes the previous summary in a second compaction": a second
+    selection over that context summarizes the wrapped first summary first;
+  - the reopen leg derives every view again from the reopened store and
+    selects and serializes the same cut and text.
+
+No paid request exists in DE29a, so it has no SIGKILL cut; DE29b owns the
+first one. Without the change every case fails at import (the module does
+not exist). Defaults are unchanged: nothing calls the core yet.
