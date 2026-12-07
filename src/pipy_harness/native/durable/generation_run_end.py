@@ -367,10 +367,17 @@ def run_end_wait(
     staged_conversations: list[Tree],
 ) -> bool:
     """Admit ``finish`` → ``drain``: the generation waits on new run-end
-    children it owns. ``False`` for any other transition."""
+    children it owns; and ``prepare`` → its blocking compaction (DE29f1).
+    ``False`` for any other transition."""
     if type(state) is not dict or state.get("status") != "waiting":
         return False
     checkpoint = state.get("checkpoint")
+    if type(checkpoint) is dict and checkpoint.get("phase") == "prepare":
+        from .generation_compaction import blocking_wait
+
+        return blocking_wait(
+            current, state, tasks, conversations, staged, staged_conversations
+        )
     if type(checkpoint) is not dict or checkpoint.get("phase") != DRAIN:
         return False
     from .scheduler import UnsupportedTaskExecution, _owned
@@ -415,7 +422,8 @@ def run_end_wait(
 
 
 def reconcile_run_end(tx: Any, rows: list[Tree]) -> list[Tree]:
-    """Wake each drained generation whose run-end tasks are all terminal."""
+    """Wake each drained generation whose run-end tasks are all terminal,
+    and each one whose blocking compaction is (DE29f1)."""
     from .tool_graph import overlay
 
     rows = overlay(rows, tx)
@@ -429,8 +437,17 @@ def reconcile_run_end(tx: Any, rows: list[Tree]) -> list[Tree]:
             or row["abortRequested"]
             or state["status"] != "waiting"
             or type(checkpoint) is not dict
-            or checkpoint.get("phase") != DRAIN
         ):
+            continue
+        if checkpoint.get("phase") == "prepare" and "compacted" in checkpoint:
+            from .generation_compaction import wake_blocked
+
+            woken = wake_blocked(row, by_id)
+            if woken is not None:
+                tx.set_task({**row, "state": woken})
+                rows = overlay(rows, tx)
+            continue
+        if checkpoint.get("phase") != DRAIN:
             continue
         try:
             _, ids = read_drain(checkpoint)

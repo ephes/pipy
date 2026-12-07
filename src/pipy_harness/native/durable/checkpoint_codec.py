@@ -78,6 +78,16 @@ def _fields(tree: dict[str, Any], name: str, role: str, phase: str) -> None:
     ):
         if "execution" in tree or phase != "request":
             fields.add("execution")
+    if name == "pi.generation" and role == "prepare" and "compacted" in tree:
+        # DE29f1: the blocking compaction preparation waited for.
+        fields.update(("compacted", "threshold"))
+        compacted = tree["compacted"]
+        if (
+            type(compacted) is not int
+            or not 1 <= compacted <= 2**53 - 1
+            or tree.get("threshold") is not True
+        ):
+            _fail()
     if set(tree) != fields:
         _fail()
     if "execution" in fields:

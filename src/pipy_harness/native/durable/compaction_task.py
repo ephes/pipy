@@ -17,7 +17,9 @@ Placement while busy and the idle drain of a non-empty inbox (DE29c) live in
 (``retry``), the restart limit of every phase, and, in
 ``compaction_recovery.py``, the cleanup of a faulted or orphaned compaction.
 The generation's background threshold (DE29e) lives in
-``generation_compaction.py``; the blocking and overflow ones are DE29f. The pure selection,
+``generation_compaction.py``, as is the blocking one (DE29f1), whose
+generation owns the compaction and waits for it: its summary is appended
+directly. The overflow one is DE29f2. The pure selection,
 serialization and estimate live in ``compaction.py`` (DE29a).
 """
 
@@ -430,15 +432,25 @@ class _Compaction:
         async def placed(tx: TaskTx, current: Tree) -> Tree:
             if current["state"] != record["state"]:
                 _fail()
-            return await self._placed(tx, runtime, entry)
+            return await self._placed(tx, runtime, entry, current)
 
         await runtime.commit(placed)
 
-    async def _placed(self, tx: TaskTx, runtime: TaskRuntime, entry: Tree) -> Tree:
-        """Pi ``placeSummary`` for a conversation-owned compaction."""
+    async def _placed(
+        self, tx: TaskTx, runtime: TaskRuntime, entry: Tree, current: Tree
+    ) -> Tree:
+        """Pi ``placeSummary``: a blocking compaction, owned by the generation
+        that waits for it (DE29f1), appends the summary; a conversation-owned
+        one admits it as a write submission."""
         live = await tx.doc(LIVE)
         remove_compaction_status(live, runtime.task_id)
         live.pop("compactionFailure", None)
+        if "owner" in current:
+            placed = await tx.append_entry(entry)
+            return {
+                "status": "terminal",
+                "outcome": {"status": "completed", "result": {"entryId": placed.id}},
+            }
         submission = await admit_summary(
             tx._tx, runtime.conversation_id, runtime.task_id, entry, self.queue_modes
         )
@@ -632,7 +644,7 @@ class _Compaction:
             if usage is not None:
                 _add_usage(await tx.doc(USAGE_DOC), key, usage)
             if entry is not None:
-                return await self._placed(tx, runtime, entry)
+                return await self._placed(tx, runtime, entry, current)
             live = await tx.doc(LIVE)
             if until is not None:
                 # Pi: the status shows the backoff; the task sleeps durably.

@@ -11,14 +11,15 @@ with the kept entries. The port follows Pi 1.5.0 `harness/compaction.ts`
 **Status.** DE29a (the pure core, `compaction.py`), DE29b (manual
 compaction when idle, `compaction_task.py`), DE29c (placement while the
 conversation is busy, `compaction_placement.py`), DE29d (hooks, retries,
-the restart limit and recovery, `compaction_recovery.py`) and DE29e (the
-background threshold, `generation_compaction.py`) have landed. A host defines
+the restart limit and recovery, `compaction_recovery.py`), DE29e (the
+background threshold, `generation_compaction.py`) and DE29f1 (the blocking
+threshold, same module) have landed. A host defines
 the `pi.compaction` task with `define_compaction(...)`, registers it with
 its scheduler and calls `compact(session, definition, conversation_id,
 instructions)`; a registered definition also enables the background
-threshold of every generation that scheduler runs. Durable product sessions
-do not register it yet and still refuse compaction. The blocking and
-overflow thresholds (DE29f1/f2) follow; views and watches of compaction
+and blocking thresholds of every generation that scheduler runs. Durable
+product sessions do not register it yet and still refuse compaction. The
+overflow compaction (DE29f2) follows; views and watches of compaction
 status follow DE28 (DE29g).
 
 ## Policy
@@ -298,12 +299,65 @@ when that definition summarizes with the generation's model, so threshold
 and selection use the same policy; a definition without a model, or for
 another model, starts nothing (it would fail `no_model` or select under
 another model's `modelOverrides` on every turn). Without a registered
-definition nothing is estimated and generation behaves as before. Until DE29f1 adds the blocking threshold, a context above
-`contextWindow - reserveTokens` also starts a background compaction and the
-request is sent as it is.
+definition nothing is estimated and generation behaves as before. Above
+`contextWindow - reserveTokens` the blocking threshold applies instead
+(below), and no background compaction starts.
 
 A crash before the preparation commit prepares again and creates the
 compaction then; one after it finds the compaction and does not create
 another. Each paid request (the generation's and the summarizer's) is sent
 once per cut before its classifying commit, as above.
 
+## Blocking threshold (DE29f1)
+
+Above
+
+```text
+contextWindow - reserveTokens
+```
+
+of the generation's model, with a cut, preparation compacts before it
+requests. The estimate covers the context the request would send plus the
+`pi.system` entries the agent would append (Pi estimates the view plus the
+planned entries); the policy is read once when `prepare` starts, as Pi
+reads its settings there. In one commit, instead of appending anything,
+preparation creates a `pi.compaction` with reason `threshold` that the
+generation owns (not `background`), lists
+`{taskId, trigger: "threshold", blocking: true, attempt: 1}` and moves the
+generation to `waiting` on it, its `prepare` checkpoint carrying
+`compacted` (the task ID) and `threshold: true`. Without an agent the check
+runs in the commit that reads the context; with one, in the commit that
+would append its system entries, so those entries follow the summary.
+
+The compaction runs as any other, but appends its summary directly (Pi
+`placeSummary` for an owned compaction): no write submission, the outcome
+`{"entryId": …}`. Once it is terminal, the generation runs `prepare` again:
+
+| The compaction | The generation |
+| --- | --- |
+| completed with a summary | prepares on the compacted context and sends the request once, even when the kept part is still above the threshold |
+| completed without one (a `beforeCompact` decline, nothing to compact under a policy changed meanwhile) | sends the request once on the unchanged context |
+| failed or faulted | fails `model_error` with `Compaction failed: <error>` before any request; its run's inputs settle `unanswered`/`model_error` with that detail, and `compactionFailure` (`trigger: "threshold"`) stays |
+| orphaned | fails `model_error` with `Compaction failed: <reason>` |
+| aborted (`aabort_task` on the compaction) | fails `model_error` with `Compaction was aborted`; no `compactionFailure` |
+
+A generation that compacted starts no other threshold compaction, blocking
+or background. A background compaction selected before the blocking one
+cuts no further than its summary; its write, admitted later, settles
+`stale` (the furthest cut wins, DE29c).
+
+The native generation waits only on graphs the scheduler admits; the
+blocking wait is admitted and woken next to the after-run drain in
+`generation_run_end.py` (one new `pi.compaction` the generation owns,
+created in the waiting commit). Esc does not reach it yet: a conversation
+abort refuses every generation root (DE16l; the product has no abort,
+DE43c), so the refusal rolls back and the compaction keeps running. Pi
+aborts the compaction first, then the generation; native gets that once the
+conversation abort admits generation roots.
+
+A crash before the waiting commit prepares again and creates the
+compaction then; after it, the generation keeps waiting across reopen and
+the compaction recovers as usual: a cut while it summarizes, or before the
+commit that appends the summary, resends the pinned request once; after
+that commit nothing. The generation's request is sent once in total, after
+the summary.

@@ -282,12 +282,17 @@ def declarations(tools: Sequence[ToolDefinition]) -> list[Any]:
     return [tool_declaration(tool) for tool in tools]
 
 
+def system_drafts(view: Any, prepared: PreparedAgent) -> list[dict[str, object]]:
+    """The ``pi.system`` entry drafts planned on ``view`` (Pi
+    ``planSystemEntries``)."""
+    from .prompt import plan_system_entries
+
+    sections = prepared.sections_on(view.messages)
+    return plan_system_entries(view, sections, declarations(prepared.tools))
+
+
 async def append_system_entries(
     tx: TaskTx, view: Any, prepared: PreparedAgent
 ) -> list[Any]:
     """Append the ``pi.system`` entries planned on ``view``; their records."""
-    from .prompt import plan_system_entries
-
-    sections = prepared.sections_on(view.messages)
-    drafts = plan_system_entries(view, sections, declarations(prepared.tools))
-    return [await tx.append_entry(draft) for draft in drafts]
+    return [await tx.append_entry(draft) for draft in system_drafts(view, prepared)]

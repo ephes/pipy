@@ -53,7 +53,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE29c | Placement while busy and competing summaries: queued summary at the next `postTools`/`final` boundary and while a run waits for after-run tasks (U51), stale on a reset or a newer cut, furthest cut wins, two summaries in one boundary, follow-ups of a failed run, conversation abort vs. a queued summary, idle waits include the task, inbox ordering. | DE29b | Implemented |
 | DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Implemented |
 | DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Implemented |
-| DE29f1 | Blocking threshold compaction: the generation owns and waits for its compaction, which appends directly; the request is sent once afterwards (also after a decline or nothing found under a changed policy); failure, direct abort and fault fail the run with `model_error`; Esc aborts both, the compaction first; a blocking summary wins over a background one. Generation checkpoint gains `compacted`/`threshold`. | DE29e | Open |
+| DE29f1 | Blocking threshold compaction: the generation owns and waits for its compaction, which appends directly; the request is sent once afterwards (also after a decline or nothing found under a changed policy); failure, direct abort and fault fail the run with `model_error`; Esc aborts both, the compaction first; a blocking summary wins over a background one. Generation checkpoint gains `compacted`/`threshold`. | DE29e | Implemented (Esc open, see notes) |
 | DE29f2 | Overflow compaction: an overflow error starts a blocking compaction and retries the same attempt without the error entry; a second overflow, a disabled policy, a failed or aborted compaction fail the run with the overflow text; silent overflow and a `length` stop are ordinary answers; the retry budget is kept; estimates ignore usage measured before a summary placed mid-run. | DE29f1 | Open |
 | DE29g | Observation (needs DE28): compaction status in document watches and windowed conversation views, a late joiner sees a summarizing compaction and its retry backoff, the summary appended to the conversation view in place, the preparation commit listing a background compaction; product/RPC/TUI surfacing of `/compact` on a durable store; P30 pinned comparison phase. | DE28, DE29f2 | Open |
 
@@ -382,8 +382,8 @@ semantics of the scheduler) pass either way. Decided here:
    suppresses the background one.
 4. **Above the blocking threshold.** Until DE29f1, a context above
    `contextWindow - reserveTokens` starts a background compaction too and
-   the request is sent unchanged; DE29f1 replaces that branch with the
-   blocking compaction.
+   the request is sent unchanged; DE29f1 replaced that branch with the
+   blocking compaction (the background check now starts nothing above it).
 5. **Sequential scheduler.** The run never waits for the compaction, but
    one phase runs at a time (DE29c decision 4): the generation's request is
    sent first and the compaction summarizes after it, before later phases.
@@ -396,3 +396,80 @@ semantics of the scheduler) pass either way. Decided here:
    the reopen finishes the cut compaction in a plain scheduler first, as
    the DE29c cuts do (DE29g/DE42 register compaction in the product).
 
+## DE29f1 notes
+
+Landed in `generation_compaction.py` (threshold, wait admission, wake,
+outcome text); `generation.py` changes at its call sites (`prepare` reads the
+waited outcome and the policy at its start, the capture or system-entry
+commit may wait instead), `generation_run_end.py` routes the new wait and
+wake next to the after-run drain, `checkpoint_codec.py` admits the two
+checkpoint fields, `generation_agent.py` exposes the planned system drafts
+and `compaction_task.py` appends an owned compaction's summary directly.
+Scheduler and Session modules are untouched. Tests in
+`tests/durable/test_compaction_blocking.py` (product runs over Memory and
+SQLite with dispatch-free reopens; direct abort, conversation abort, the
+competing background compaction and an in-process close and reopen on a
+plain store) and `tests/durable/test_compaction_blocking_sigkill.py` (SQLite
+child killed before and after the waiting commit, while the summarizer
+answers, and before and after the commit that appends the summary). Without
+the change 24 of 26 in-process cases fail; the controls (an override for
+another model) pass either way. Decided here:
+
+1. **Where the threshold is checked.** Pi estimates the view plus the
+   planned `pi.system` entries before appending them. Native appends them
+   in their own commit (DE29e decision 2), so the blocking check runs in
+   that commit, over the context read there plus the drafts, and waits
+   instead of appending; without an agent it runs in the capture commit.
+   The system entries therefore follow the summary, as in Pi, and the
+   prepare after the wait renders against the compacted context (a section
+   whose earlier entry was summarized is shown again in full). The policy
+   is read once when `prepare` starts (Pi reads `runtime.settings` there),
+   so a policy changed while sections render reaches only the compaction's
+   selection ("finds nothing under a policy changed after preparation").
+   The background check of DE29e is unchanged except that it starts
+   nothing above the blocking threshold or after a blocking compaction.
+2. **Checkpoint.** The `prepare` frame gains the optional top-level fields
+   `compacted` (the task ID) and `threshold: true`, always together; the
+   generation version stays 2 (no stored record had them, and an older
+   pipy reading one fails closed on the strict envelope). The request
+   frame does not carry `compacted` yet: native never returns from
+   `request` to `prepare` within a generation (a retry resends the request),
+   so only DE29f2's overflow needs it there and adds it then.
+3. **Waiting.** The native scheduler admits a generation's wait only for its
+   tool round and its after-run drain (`scheduler.py` is at its line
+   limit). The blocking wait joins them in `generation_run_end.py`:
+   `run_end_wait` admits `prepare` → `waiting` with exactly one new pending
+   `pi.compaction`, owned by the generation, `{reason: "threshold"}`, not
+   background, and `on` = `[it]`, `allSettled`; `reconcile_run_end` sets the
+   generation `pending` at the same checkpoint once that compaction is
+   terminal. The compaction is ordinary work otherwise (DE29d decision 4).
+4. **Outcomes.** As Pi `compactionFailure`: `failed`/`faulted` →
+   `Compaction failed: <error.message>` (a faulted phase carries the
+   payload-free fault text, DE29d decision 5), `orphaned` → `Compaction
+   failed: <reason>`, `aborted` → `Compaction was aborted`; each ends the
+   run through the failed-run path with `model_error` and that detail
+   before any request. A completed compaction, with or without an entry,
+   lets the generation prepare and send once.
+5. **Esc is open.** Pi aborts the blocking compaction and then its
+   generation on `Conversation.abort()`. Native conversation abort refuses
+   every generation root (DE16l, `test_unsupported_scope_rolls_back_siblings`;
+   the product exposes no abort, DE43c), in `prepare` as in any other
+   phase, so the refusal rolls back and the compaction is not marked. The
+   test pins that. Admitting a generation root waiting on its compaction
+   into the ordinary owner cascade (owned children first, then the
+   generation's abort handler, which already ends a `prepare` run
+   `aborted`) belongs to the slice that makes conversation abort accept
+   generation roots, not to compaction.
+6. **Competing background summary.** On the sequential scheduler a
+   background compaction cannot be in flight while the blocking one
+   summarizes; the port holds it in its retry backoff instead (Pi "keeps a
+   background summary queued through a retry backoff while a blocking
+   compaction wins"), its cut earlier than the blocking one's, and its
+   write settles `stale` when admitted after the blocking summary.
+7. **SIGKILL.** A cut before the waiting commit prepares again and creates
+   the compaction once; after it the generation stays waiting and the
+   compaction recovers; the summarizer request is resent once after a cut
+   while it answers or before the appending commit, never after it, and
+   the generation's request is sent once in total, after the summary. The
+   reopen finishes a live cut compaction in a plain scheduler first, as the
+   DE29e cuts do (the product refuses one it does not register).

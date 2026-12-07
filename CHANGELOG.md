@@ -149,6 +149,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   watches, conversation views, the client transcript and the task graph
   into DE28b–f.
 
+- Durable blocking threshold compaction (DE29f1), as Pi 1.5.0: above
+  `contextWindow - reserveTokens` with something to compact, generation
+  preparation appends nothing, creates a `pi.compaction` the generation owns
+  and waits for it; the compaction appends its summary directly and the
+  request is sent once afterwards (also after a decline or when nothing was
+  found). A failed, faulted, orphaned or directly aborted compaction fails
+  the run with `model_error` before any request. A generation that compacted
+  starts no other threshold compaction. Esc while it waits is still refused
+  (no conversation abort of a generation yet). See
+  `docs/durable-compaction.md`.
+
 - Durable background threshold compaction (DE29e), as Pi 1.5.0: when a
   `pi.compaction` definition is registered on the scheduler, generation
   preparation estimates the context and, above `contextWindow -

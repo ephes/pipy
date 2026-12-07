@@ -106,6 +106,7 @@ from .generation_agent import (
     phase_snapshot,
     prepare_agent,
     project_history,
+    system_drafts,
 )
 from .generation_backoff import (
     DEFAULT_RETRY,
@@ -1065,23 +1066,27 @@ class _Generation:
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
     ) -> None:
         frame = _read(record, "prepare", "prepare")
-        if runtime.cut_off_too_often(record):
-            await _end_cut_off(self, record, runtime, frame)
+        ended, blocking = await self._thresholds(record, runtime, frame)
+        if ended:
             return
         source = self._source(runtime)
         initial_seed = _seed(record["input"])
         chosen: list[Any] = []
         # The registry snapshot of this phase, taken once at its start (Pi).
         registry = None if source is None else phase_snapshot(source, runtime)
+        # Without an agent, the blocking threshold is checked in capture.
+        seed_blocking = blocking if registry is None else None
 
         async def capture(tx: TaskTx, current: Tree) -> Tree | None:
             _current(current, frame)
             seed, history, anchors, cutoff, view = await _context(
                 tx, initial_seed, current, product=self.catalog is not None
             )
-            if not _answerable(history):
-                # As for a continue after an answer or in an empty context.
-                return await self._nothing_to_answer(tx, current)
+            stop = await self._before_request(
+                tx, current, frame, history, view, seed_blocking
+            )
+            if stop is not None:
+                return stop
             session_id = await _provider_session(tx, seed)
             state = await agent_state(tx, source)
             authority = await self._authority(tx, current, initial_seed, source)
@@ -1104,7 +1109,7 @@ class _Generation:
                 seed,
                 view,
                 state,
-                (source, registry),
+                (source, registry, blocking),
                 context,
             )
             if agent_context is None:
@@ -1147,8 +1152,9 @@ class _Generation:
             "request", "request", {**frame.identity, "cutoff": cutoff}, snapshot, saved
         )
         # DE29e: above the background threshold, start a compaction in the
-        # commit that ends preparation, unless one is listed then.
-        background = await _background_compaction(runtime, self.spec, cutoff)
+        # commit that ends preparation, unless one is listed then; none
+        # after a blocking one (DE29f1).
+        background = await _background_compaction(runtime, self.spec, cutoff, frame)
 
         async def prepared(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
@@ -1185,7 +1191,7 @@ class _Generation:
         seed: AgentProviderRequestSnapshot,
         view: ContextView,
         state: Any,
-        inputs: tuple[AgentSource, Any],
+        inputs: tuple[AgentSource, Any, Any],
         context: TaskContext,
     ) -> (
         tuple[
@@ -1203,7 +1209,7 @@ class _Generation:
         so a commit landing after the first read cannot leave it stale.
         """
 
-        source, registry = inputs
+        source, registry, blocking = inputs
         result: list[Any] = []
         for attempt in range(RENDER_ATTEMPTS):
             prepared = await prepare_agent(
@@ -1226,9 +1232,11 @@ class _Generation:
                     prepared,
                     attempt == RENDER_ATTEMPTS - 1,
                     result,
+                    blocking,
                 )
             )
-            if not result:
+            if not result or result[0] is None:
+                # Ended, or waiting for a blocking compaction (DE29f1).
                 return None
             if type(result[0]) is ContextView:
                 # The context moved while the sections rendered.
@@ -1246,6 +1254,7 @@ class _Generation:
         prepared: Any,
         last: bool,
         result: list[Any],
+        blocking: Any,
         tx: TaskTx,
         current: Tree,
     ) -> Tree | None:
@@ -1271,12 +1280,77 @@ class _Generation:
                 return await self._context_changed(tx, current)
             result.append(fresh)
             return None
+        if blocking is not None:
+            # DE29f1: above the blocking threshold nothing is appended.
+            planned = system_drafts(fresh, prepared)
+            waiting = await _wait_blocking(
+                tx, frame, fresh, planned, self.spec, blocking
+            )
+            if waiting is not None:
+                result.append(None)
+                return waiting
         appended = await append_system_entries(tx, fresh, prepared)
         # The appended entries carry this generation's task ID, which the
         # retry chain (and so ``cut``) always admits.
         history, anchors, cutoff, _ = _history((*entries, *appended), head, rounds, cut)
         result.extend((history, anchors, cutoff, prepared))
         return None
+
+    async def _before_request(
+        self,
+        tx: TaskTx,
+        current: Tree,
+        frame: CanonicalCheckpoint,
+        history: tuple[AgentMessage, ...],
+        view: ContextView,
+        blocking: Any,
+    ) -> Tree | None:
+        """In the capture commit: end a run with nothing to answer (as for a
+        continue after an answer or in an empty context), or wait for a
+        blocking compaction (DE29f1) when ``blocking`` is given."""
+        if not _answerable(history):
+            return await self._nothing_to_answer(tx, current)
+        return await _wait_blocking(tx, frame, view, (), self.spec, blocking)
+
+    async def _thresholds(
+        self, record: Tree, runtime: TaskRuntime, frame: CanonicalCheckpoint
+    ) -> tuple[bool, Any]:
+        """Whether ``prepare`` ended at once (cut off too often, Pi 1.5
+        endCutOff), and the blocking threshold's inputs (DE29f1).
+
+        After the blocking compaction this generation waited for, no other
+        threshold compaction starts. One that did not complete fails the run
+        with ``model_error`` before any request (Pi ``compactionFailure``);
+        one that completed, with or without a summary, lets ``prepare`` go
+        on."""
+        if runtime.cut_off_too_often(record):
+            await _end_cut_off(self, record, runtime, frame)
+            return True, None
+        compacted = frame.to_tree().get("compacted")
+        if compacted is None:
+            return False, _blocking(runtime, self.spec)
+        from .generation_compaction import compaction_failure
+
+        [outcome] = await runtime.outcomes([compacted])
+        text = compaction_failure(outcome)
+        if text is None:
+            return False, None
+
+        async def failed(tx: TaskTx, current: Tree) -> Tree:
+            _current(current, frame)
+            ending = await self._failure(tx, current)
+            if ending is not None:
+                from .submissions import end_failed_run
+
+                await end_failed_run(tx._tx, ending, "model_error", detail=text)
+            error = {"message": text, "detail": {"reason": "model_error"}}
+            return {
+                "status": "terminal",
+                "outcome": {"status": "failed", "error": error},
+            }
+
+        await runtime.commit(failed)
+        return True, None
 
     async def _nothing_to_answer(self, tx: TaskTx, current: Tree) -> Tree:
         """Pi failNothingToAnswer: end the run before any provider request.
@@ -1988,12 +2062,15 @@ async def _end_cut_off(
 
 
 async def _background_compaction(
-    runtime: TaskRuntime, spec: NativeModelSpec, cutoff: int
+    runtime: TaskRuntime, spec: NativeModelSpec, cutoff: int, frame: CanonicalCheckpoint
 ) -> Task[Any, Any, Any] | None:
     """The compaction to start in the preparation commit (DE29e), only with
     a ``pi.compaction`` definition registered on this scheduler; without
-    one no compaction module is loaded."""
+    one no compaction module is loaded. None after a blocking one (DE29f1)."""
     from .task_values import identity
+
+    if "compacted" in frame.to_tree():
+        return None
 
     scheduler = runtime._scheduler
     with scheduler._guard:
@@ -2003,6 +2080,41 @@ async def _background_compaction(
     from .generation_compaction import background_threshold
 
     return await background_threshold(runtime, spec, cutoff)
+
+
+def _blocking(runtime: TaskRuntime, spec: NativeModelSpec) -> Any:
+    """The blocking threshold's inputs (DE29f1), read when ``prepare``
+    starts; ``None`` without a registered ``pi.compaction`` definition."""
+    from .task_values import identity
+
+    scheduler = runtime._scheduler
+    with scheduler._guard:
+        bindings = scheduler._definition_generation.bindings
+    if identity("pi.compaction") not in bindings:
+        return None
+    from .generation_compaction import blocking_inputs
+
+    return blocking_inputs(runtime, spec)
+
+
+async def _wait_blocking(
+    tx: TaskTx,
+    frame: CanonicalCheckpoint,
+    view: ContextView,
+    planned: Any,
+    spec: NativeModelSpec,
+    inputs: Any,
+) -> Tree | None:
+    """Above the blocking threshold, the state that waits for a new blocking
+    compaction (DE29f1); else ``None``."""
+    if inputs is None:
+        return None
+    from .generation_compaction import blocks, wait_blocking
+
+    definition, policy = inputs
+    if not blocks(view, planned, spec, policy):
+        return None
+    return await wait_blocking(tx, definition, frame.to_tree())
 
 
 async def _start_background(tx: TaskTx, definition: Task[Any, Any, Any] | None) -> None:
