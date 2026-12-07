@@ -19,8 +19,10 @@ commits are in ``test_compaction_busy_sigkill.py``.
 from __future__ import annotations
 
 import asyncio
+import sys
 import threading
 from pathlib import Path
+from types import FrameType
 from typing import Any, cast
 
 import pytest
@@ -53,13 +55,25 @@ SUMMARY = f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
 class Policy:
     """A settings getter whose ``keepRecentTokens`` a test changes (Pi
     ``chat.setup.settings.compaction = …``); queued values are read by the
-    selections in order, the last one stays."""
+    selections in order, the last one stays. A generation's threshold check
+    (DE29e) reads the same source and only peeks."""
 
     def __init__(self, *keeps: int) -> None:
         self.keeps = list(keeps) or [150]
 
     def __call__(self) -> HarnessSettings:
-        keep = self.keeps.pop(0) if len(self.keeps) > 1 else self.keeps[0]
+        frame: FrameType | None = sys._getframe(1)
+        selecting = False
+        while frame is not None and not selecting:
+            code = frame.f_code
+            selecting = code.co_name == "select" and code.co_filename.endswith(
+                "compaction_task.py"
+            )
+            frame = frame.f_back
+        if selecting and len(self.keeps) > 1:
+            keep = self.keeps.pop(0)
+        else:
+            keep = self.keeps[0]
         return HarnessSettings(compaction={**MANUAL, "keepRecentTokens": keep})
 
 

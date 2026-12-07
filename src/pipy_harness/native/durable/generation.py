@@ -1146,9 +1146,13 @@ class _Generation:
         request = _frame(
             "request", "request", {**frame.identity, "cutoff": cutoff}, snapshot, saved
         )
+        # DE29e: above the background threshold, start a compaction in the
+        # commit that ends preparation, unless one is listed then.
+        background = await _background_compaction(runtime, self.spec, cutoff)
 
-        def prepared(tx: TaskTx, current: Tree) -> Tree:
+        async def prepared(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
+            await _start_background(tx, background)
             checkpoint = request.to_tree()
             if self.deferred_binding is not None:
                 checkpoint = _continuation(
@@ -1981,6 +1985,31 @@ async def _end_cut_off(
         }
 
     await runtime.commit(ended)
+
+
+async def _background_compaction(
+    runtime: TaskRuntime, spec: NativeModelSpec, cutoff: int
+) -> Task[Any, Any, Any] | None:
+    """The compaction to start in the preparation commit (DE29e), only with
+    a ``pi.compaction`` definition registered on this scheduler; without
+    one no compaction module is loaded."""
+    from .task_values import identity
+
+    scheduler = runtime._scheduler
+    with scheduler._guard:
+        bindings = scheduler._definition_generation.bindings
+    if identity("pi.compaction") not in bindings:
+        return None
+    from .generation_compaction import background_threshold
+
+    return await background_threshold(runtime, spec, cutoff)
+
+
+async def _start_background(tx: TaskTx, definition: Task[Any, Any, Any] | None) -> None:
+    if definition is not None:
+        from .generation_compaction import start_background
+
+        await start_background(tx, definition)
 
 
 def _safe(

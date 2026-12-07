@@ -52,7 +52,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE29b | Manual compaction when idle: `pi.compaction` version 1 definition and checkpoint codec with the pinned `SummaryRequest`, `compact(instructions)` admission in one commit, `pipy.live` compaction status with `trigger`, `select` → `summarize` → place through a `compaction:<taskId>` write, usage in the classifying commit, provider session ID before the request, `no_model` and nothing-to-compact outcomes. | DE29a | Implemented |
 | DE29c | Placement while busy and competing summaries: queued summary at the next `postTools`/`final` boundary and while a run waits for after-run tasks (U51), stale on a reset or a newer cut, furthest cut wins, two summaries in one boundary, follow-ups of a failed run, conversation abort vs. a queued summary, idle waits include the task, inbox ordering. | DE29b | Implemented |
 | DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Implemented |
-| DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Open |
+| DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Implemented |
 | DE29f1 | Blocking threshold compaction: the generation owns and waits for its compaction, which appends directly; the request is sent once afterwards (also after a decline or nothing found under a changed policy); failure, direct abort and fault fail the run with `model_error`; Esc aborts both, the compaction first; a blocking summary wins over a background one. Generation checkpoint gains `compacted`/`threshold`. | DE29e | Open |
 | DE29f2 | Overflow compaction: an overflow error starts a blocking compaction and retries the same attempt without the error entry; a second overflow, a disabled policy, a failed or aborted compaction fail the run with the overflow text; silent overflow and a `length` stop are ordinary answers; the retry budget is kept; estimates ignore usage measured before a summary placed mid-run. | DE29f1 | Open |
 | DE29g | Observation (needs DE28): compaction status in document watches and windowed conversation views, a late joiner sees a summarizing compaction and its retry backoff, the summary appended to the conversation view in place, the preparation commit listing a background compaction; product/RPC/TUI surfacing of `/compact` on a durable store; P30 pinned comparison phase. | DE28, DE29f2 | Open |
@@ -340,4 +340,55 @@ the limit) pass either way. Decided here:
 7. **SIGKILL.** Each attempt's paid request is resent once per cut before
    the commit that classifies it and never after; a retry's sleep is
    durable, and at the limit a cut compaction sends nothing.
+
+## DE29e notes
+
+Landed in `generation_compaction.py`; `generation.py` changes only at its
+call site (the estimate before, and the creation inside, the commit that
+moves preparation to `request`), and `compaction_task.py` exposes the
+settings source of a definition it built (`compaction_settings`). Session
+and scheduler modules are untouched. Tests in
+`tests/durable/test_compaction_threshold.py` (product runs over Memory and
+SQLite with dispatch-free reopens; the idle wait and the aborts on a plain
+store) and `tests/durable/test_compaction_threshold_sigkill.py` (SQLite
+child killed at the preparation commit, before and after COMMIT, and while
+the background summarizer answers). Without the call site the ten
+threshold cases and all three SIGKILL cuts fail; the controls (nothing
+starts when disabled, at `backgroundTokens` 0, without a cut, below the
+threshold or for another model's override, and the background abort
+semantics of the scheduler) pass either way. Decided here:
+
+1. **Which definition and policy.** A generation has no compaction input of
+   its own: it looks up the `pi.compaction` definition registered on its
+   scheduler and reads the policy from that definition's `settings` source
+   (Pi has one `runtime.settings` for both), for the generation's
+   `NativeModelSpec` (native has no per-conversation model getter, see
+   DE29b decision 1). Without a registered definition, or with one
+   `define_compaction` did not build, nothing is estimated: defaults are
+   unchanged, and product sessions, which register none, behave as before.
+2. **What is estimated.** `estimate_context` over `runtime.context(cid,
+   at=cutoff)`, the committed context of the request. On an agent's
+   generation the `pi.system` entries are already appended at that point
+   (native appends them in their own commit), so the view holds what Pi
+   adds as planned entries; a seed's fixed system prompt is not an entry
+   and is not counted, as in Pi.
+3. **The preparation commit.** Native ends preparation with the commit that
+   moves the checkpoint to `request`; the listing check and the creation
+   happen there. A compaction admitted between the estimate and that commit
+   suppresses the background one.
+4. **Above the blocking threshold.** Until DE29f1, a context above
+   `contextWindow - reserveTokens` starts a background compaction too and
+   the request is sent unchanged; DE29f1 replaces that branch with the
+   blocking compaction.
+5. **Sequential scheduler.** The run never waits for the compaction, but
+   one phase runs at a time (DE29c decision 4): the generation's request is
+   sent first and the compaction summarizes after it, before later phases.
+   A product `resume()` drains the compaction before it returns.
+6. **SIGKILL.** A cut before the preparation commit prepares again and
+   creates exactly one compaction; a cut after it finds the compaction and
+   creates none; a cut while the summarizer answers resends its pinned
+   request once. The generation's request is sent once in total. The
+   product refuses to reopen around a live compaction it does not own, so
+   the reopen finishes the cut compaction in a plain scheduler first, as
+   the DE29c cuts do (DE29g/DE42 register compaction in the product).
 

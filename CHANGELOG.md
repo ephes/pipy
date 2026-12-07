@@ -141,6 +141,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   watches, conversation views, the client transcript and the task graph
   into DE28b–f.
 
+- Durable background threshold compaction (DE29e), as Pi 1.5.0: when a
+  `pi.compaction` definition is registered on the scheduler, generation
+  preparation estimates the context and, above `contextWindow -
+  reserveTokens - backgroundTokens` (per-model `modelOverrides` apply) with
+  something to compact, starts a conversation-owned background compaction
+  with reason `threshold` in the commit that ends preparation, unless one is
+  listed then. The run does not wait for it; idle waits and a conversation
+  abort ignore it, an abort with `background` or of the task stops it.
+  Nothing changes without a registered definition. See
+  `docs/durable-compaction.md`.
+
 - Durable compaction core (DE29a), as Pi 1.5.0: pure range selection,
   the pi-ai 1.5 token estimate, the per-model `compaction` policy with
   `modelOverrides`, the summarized messages and serialized summarization

@@ -16,7 +16,8 @@ Placement while busy and the idle drain of a non-empty inbox (DE29c) live in
 ``select``, the retry of a retryable summarizer error after a durable backoff
 (``retry``), the restart limit of every phase, and, in
 ``compaction_recovery.py``, the cleanup of a faulted or orphaned compaction.
-Later slices add the generation's thresholds (DE29e/f). The pure selection,
+The generation's background threshold (DE29e) lives in
+``generation_compaction.py``; the blocking and overflow ones are DE29f. The pure selection,
 serialization and estimate live in ``compaction.py`` (DE29a).
 """
 
@@ -30,6 +31,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, NoReturn
 from uuid import uuid4
+from weakref import WeakKeyDictionary
 
 from pipy_harness.native.agent.content import TextContent
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentStopReason
@@ -744,6 +746,8 @@ def define_compaction(
         current_settings(settings),
         checked_modes(queue_modes),
     )
+    abort = _safe(driver.abort)
+    _SETTINGS[abort] = driver.settings
     return define_task(
         COMPACTION_NAME,
         COMPACTION_VERSION,
@@ -753,5 +757,19 @@ def define_compaction(
             "summarize": _safe(driver.summarize),
             "retry": _safe(driver.retry),
         },
-        _safe(driver.abort),
+        abort,
     )
+
+
+# The settings getter of each definition, keyed by its abort handler, whose
+# identity a scheduler's captured definition keeps.
+_SETTINGS: WeakKeyDictionary[Callable[..., Any], Callable[[], Any]] = (
+    WeakKeyDictionary()
+)
+
+
+def compaction_settings(definition: Task[Any, Any, Any]) -> Callable[[], Any] | None:
+    """The settings getter a ``pi.compaction`` definition selects with, so
+    a generation's threshold reads the same policy (DE29e); ``None`` for a
+    definition :func:`define_compaction` did not build."""
+    return _SETTINGS.get(definition.abort)
