@@ -2,7 +2,8 @@
 // See tests/fixtures/durable/UPSTREAM-LICENSE.txt.
 // P28 traces (DE28f): a document observer, a folded document watch, a
 // windowed conversation view and the task graph, each on MemoryStorage and on
-// Node SQLite; on SQLite every scenario also attaches again after a reopen.
+// Node SQLite, and a document observer and a conversation view attached to a
+// reopened SQLite file.
 // Every call is recorded as Pi gives it, except pi.provider's random
 // sessionId. Pi's Harness creates its built-in documents with a conversation.
 import { mkdtemp, rm } from "node:fs/promises";
@@ -174,8 +175,7 @@ async function sqlite(body: (open: Open) => Promise<{ trace: unknown[] }>) {
   const dir = await mkdtemp(join(tmpdir(), "pi-p28-"));
   try {
     const path = join(dir, "p28.sqlite");
-    const first = await body(() => openNodeSqliteStorage(path));
-    return first;
+    return await body(() => openNodeSqliteStorage(path));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

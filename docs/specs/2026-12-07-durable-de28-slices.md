@@ -653,3 +653,12 @@ Implemented:
   so Pi's `harness-view-run.test.ts` cases still wait for the slice that
   adds it. P28 stays OPEN for them; P29 stays OPEN for DE31's subagent
   routes.
+
+### DE28f review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `41a8b202`): round 1 was INVALID (a reviewer search outside the
+review copy, no items); the rerun gave one Suggestion, the case file's header
+claiming every SQLite scenario reattaches after a reopen, which only the
+observer and view reopen case does. The comment is corrected; the capture is
+unchanged.
