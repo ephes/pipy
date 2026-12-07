@@ -212,8 +212,9 @@ this order:
    stored final arguments.
 
 Nested calls are DE24b, DE24c and DE25d, structured output DE24d, and
-execute-time resolution and executable registry tools DE24e1; pi-schema
-coercion (U49) and the MCP and extension-loader mappings (DE24e2) are open.
+execute-time resolution and executable registry tools DE24e1, the MCP and
+extension mappings and output limits DE24e2a; pi-schema coercion (U49),
+product catalogs and the comparison case (DE24e2b) are open.
 With an agent source, step 4 compares the stored intent with the
 registration the call resolves to now (see
 [resolution](#execute-time-resolution-and-registry-tools-de24e1)); a tool
@@ -255,7 +256,52 @@ Limits: the read-only predictions (inspection, adjudication) still read the
 construction-time catalog, so they may predict `interrupted` for a registry
 tool that replays when the run resumes. A tool task with a product recovery
 catalog (headless CLI, product sessions) never runs a registry tool's own
-registration. Per-tool output limits are not adapted (DE24e2).
+registration (DE24e2b).
+
+## MCP and extension tools, output limits (DE24e2a)
+
+Pi has no MCP or extension tool type: an extension installs executable
+registrations, MCP tools behind code mode are `callers: ["tools"]` and
+loaded tools are `deferred`. Module `tool_adapters` maps native ports onto
+registry tools the same way:
+
+| Exposure | Registry tool |
+| --- | --- |
+| `direct` | callable by the model and by tools |
+| `model-only` (extensions) | `callers=("model",)` |
+| `codemode` | `callers=("tools",)` |
+| `deferred` | `deferred=True`: offered once loaded, callable by tools |
+| `hidden` | none (`None`): it cannot be called |
+
+`mcp_tool(port, exposure)` takes the MCP exposure from the server
+configuration (`get_mcp_tool_exposure`); without it the port's declared
+exposure is used, which reads `codemode` as `deferred`.
+`extension_tool(registered, port)` takes the loader's `RegisteredTool` and
+the port the host built for it. Implementations are `mcp.<server>.<tool>`
+and `extension.<extension>.<tool>`; the revision defaults to a SHA-256
+digest of the description and the input and output schemas, so a server
+that redeclares a tool makes an interrupted call end `interrupted` instead
+of replaying. Both default to `replay="unsafe"`: annotations such as
+`idempotentHint` are hints, never a replay contract. The registry tool's
+declaration is the port's with `direct` exposure, because who may call it is
+now its `callers` and `deferred`. A tool that reaches other tools
+(`reaches_tools`, `prepare_loadout`) stays unsupported, as before.
+
+**Output limits.** `ToolRegistration(..., output_limits=OutputLimits(
+max_bytes, max_lines, retain))` (Pi `outputLimits`) bounds what the model
+and a calling tool read of an executed call's text, and the schema-less
+value a nested call returns. An unset field keeps the native bound (50 KiB,
+2000 lines, the tail); `retain="head"` keeps whole leading lines. Limits may
+only lower the bound, since the stored-progress and diagnostic budgets are
+sized to it. The full text stays the stored fact: a registration with
+limits stores version 2 output carrying `limits`, so the bound holds after
+a reopen without the registration; limits equal to the native bound are no
+limits, and a tool without limits stores what it did before. Not adapted:
+the reported-output window while the tool runs, and Harness results
+(`blocked`, `invalid_arguments`, `interrupted`, `restart_limit`), keep the
+native bound; Pi's `truncated` diagnostic stays native's
+`[tool output truncated]`. Tests: `tests/durable/test_tool_mcp_extension.py`,
+`tests/durable/test_tool_output_limits.py`.
 
 ## Nested keyed calls (DE24b)
 

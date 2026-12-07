@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-from typing import Any
+from dataclasses import dataclass, replace
+from typing import Any, Literal, cast
 
 from pipy_harness.native.agent.content import ProductContent, TextContent
 from pipy_harness.native.agent.messages import AgentToolResultMessage
@@ -11,7 +11,11 @@ from pipy_harness.native.agent.tools import (
     ToolExecutionInterruption,
     ToolExecutionOutcome,
 )
-from pipy_harness.native.tools.truncate import truncate_tail
+from pipy_harness.native.tools.truncate import (
+    TruncationResult,
+    truncate_head,
+    truncate_tail,
+)
 
 from .records import safe_integer, shape
 from .restart_policy import cut_off_count
@@ -21,6 +25,61 @@ from .tool_progress_values import (
     OUTPUT_LINES,
     diagnostics,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class OutputLimits:
+    """A tool's own output limits (Pi ``ToolRegistration.outputLimits``,
+    DE24e2): what the model and a calling tool read of a result's text. An
+    unset field keeps the native bound (50 KiB, 2000 lines, the tail).
+    Limits may lower the bound, not raise it: the stored-progress and
+    diagnostic budgets are sized to it."""
+
+    max_bytes: int | None = None
+    max_lines: int | None = None
+    retain: Literal["head", "tail"] | None = None
+
+    def __post_init__(self) -> None:
+        for value, top in (
+            (self.max_bytes, OUTPUT_BYTES),
+            (self.max_lines, OUTPUT_LINES),
+        ):
+            if value is not None and (type(value) is not int or not 0 < value <= top):
+                raise ValueError(f"Tool output limits are 1 to {top}")
+        if self.retain not in (None, "head", "tail"):
+            raise ValueError("Tool output limits retain 'head' or 'tail'")
+
+    def tree(self) -> dict[str, Any] | None:
+        """The stored limits; ``None`` when they are the native bound."""
+        tree = {
+            "maxBytes": OUTPUT_BYTES if self.max_bytes is None else self.max_bytes,
+            "maxLines": OUTPUT_LINES if self.max_lines is None else self.max_lines,
+            "retain": self.retain or "tail",
+        }
+        return None if tree == DEFAULT_LIMITS else tree
+
+
+DEFAULT_LIMITS: dict[str, Any] = {
+    "maxBytes": OUTPUT_BYTES,
+    "maxLines": OUTPUT_LINES,
+    "retain": "tail",
+}
+
+
+def check_limits(value: object) -> dict[str, Any]:
+    """Stored limits, refused unless ``OutputLimits`` could have made them."""
+    tree = cast(dict[str, Any], shape(value, {"maxBytes", "maxLines", "retain"}))
+    limits = OutputLimits(tree["maxBytes"], tree["maxLines"], tree["retain"])
+    if limits.tree() != tree:
+        raise ValueError("Unsupported durable tool output limits")
+    return tree
+
+
+def bound_text(text: str, limits: dict[str, Any] | None) -> TruncationResult:
+    """The text a reader sees under ``limits`` (``None``: the native bound)."""
+    limits = DEFAULT_LIMITS if limits is None else limits
+    window = truncate_head if limits["retain"] == "head" else truncate_tail
+    return window(text, max_bytes=limits["maxBytes"], max_lines=limits["maxLines"])
 
 
 def failure_text(category: object) -> str:
@@ -106,15 +165,18 @@ def _interrupted(recovery: object, outcome: ToolExecutionOutcome) -> None:
 
 
 def _projected_blocks(
-    message: AgentToolResultMessage, retained: str, suffix: str
+    message: AgentToolResultMessage, retained: str, suffix: str, head: bool = False
 ) -> tuple[Any, ...]:
     if not message.blocks:
         return ()
-    start = (
-        message.content.value.rfind(retained)
-        if retained
-        else len(message.content.value)
-    )
+    if head:
+        start = 0
+    else:
+        start = (
+            message.content.value.rfind(retained)
+            if retained
+            else len(message.content.value)
+        )
     if start < 0:
         raise ValueError("Invalid durable output projection")
     end, position, seen_text = start + len(retained), 0, False
@@ -149,9 +211,8 @@ def project_tool_output(
         return outcome.result
     check_ending(tree, outcome)
     notices = [item.render() for item in diagnostics(tree["diagnostics"], harness=True)]
-    tail = truncate_tail(
-        outcome.result.content.value, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES
-    )
+    limits = check_limits(tree["limits"]) if "limits" in tree else None
+    tail = bound_text(outcome.result.content.value, limits)
     if tail.truncated:
         notices.insert(0, "[tool output truncated]")
     if tree["ending"] in ("failed", "interrupted"):
@@ -161,5 +222,10 @@ def project_tool_output(
     return replace(
         outcome.result,
         content=ProductContent(text),
-        blocks=_projected_blocks(outcome.result, tail.content, suffix),
+        blocks=_projected_blocks(
+            outcome.result,
+            tail.content,
+            suffix,
+            limits is not None and limits["retain"] == "head",
+        ),
     )

@@ -34,13 +34,11 @@ from pipy_harness.native.agent.content import (
 from pipy_harness.native.agent.tools import ToolExecutionOutcome
 from pipy_harness.native.tools.base import ToolArgumentError
 from pipy_harness.native.tools.foreign_schema import _Validator
-from pipy_harness.native.tools.truncate import truncate_tail
 
+from .tool_output_values import bound_text
 from .tool_progress_values import (
     DIAGNOSTIC_CHARACTERS,
     HARNESS_DIAGNOSTIC_CHARACTERS,
-    OUTPUT_BYTES,
-    OUTPUT_LINES,
     Diagnostic,
 )
 
@@ -101,14 +99,12 @@ def harness_diagnostic(code: str, message: str, earlier: list[Tree]) -> Tree | N
     return Diagnostic("error", message, code).tree()
 
 
-def output_value(result: Any) -> object:
+def output_value(result: Any, limits: Tree | None = None) -> object:
     """Pi ``outputValue``: the bounded text, or for a result with blocks the
     one image or text, or the list of its items. Block texts are not bounded
     (Pi bounds the whole content; DE25)."""
     if not result.blocks:
-        return truncate_tail(
-            result.content.value, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES
-        ).content
+        return bound_text(result.content.value, limits).content
     items: list[object] = []
     for block in result.blocks:
         if type(block) is TextContent:
@@ -131,6 +127,7 @@ def final(
     reported: list[Tree],
     *,
     nested: bool,
+    limits: Tree | None = None,
 ) -> tuple[ToolExecutionOutcome, list[Tree], str | None]:
     """Pi ``finalResult`` after the hooks: the outcome, the Harness's own
     diagnostics to add after ``reported``, and the host report of a
@@ -146,7 +143,7 @@ def final(
             if added is not None:
                 harness.append(added)
     if nested and schema is None:
-        result = replace(result, structured_content=output_value(result))
+        result = replace(result, structured_content=output_value(result, limits))
     if (
         nested
         and schema is not None
@@ -157,9 +154,7 @@ def final(
             for row in (*reported, *harness)
         )
     ):
-        text = truncate_tail(
-            result.content.value, max_bytes=OUTPUT_BYTES, max_lines=OUTPUT_LINES
-        ).content
+        text = bound_text(result.content.value, limits).content
         added = (
             harness_diagnostic("tool_error", text, [*reported, *harness])
             if text

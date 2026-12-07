@@ -148,6 +148,7 @@ def native_tool_output(
     diagnostics: list[Tree] | None = None,
     failure: str | None = None,
     interrupted: Tree | None = None,
+    limits: Tree | None = None,
 ) -> Tree:
     tree: Tree = {
         "version": 1,
@@ -158,11 +159,13 @@ def native_tool_output(
         refuse()
     # Text beyond the output bound (a hook's, or the tool's own) is stored
     # whole as version 2, whose projection bounds it: Pi bounds every result
-    # after the hooks (DE24d).
+    # after the hooks (DE24d). A tool's own output limits are stored with
+    # it, so the bound holds without the registration (DE24e2).
     if (
         diagnostics
         or failure is not None
         or interrupted is not None
+        or limits is not None
         or _beyond_bound(outcome.result.content.value)
     ):
         tree.update(
@@ -175,6 +178,8 @@ def native_tool_output(
         )
         if interrupted is not None:
             tree.update(ending="interrupted", recovery=interrupted)
+        if limits is not None:
+            tree["limits"] = limits
     return read_native_tool_output(tree)[0]
 
 
@@ -197,6 +202,7 @@ def read_native_tool_output(value: object) -> tuple[Tree, ToolExecutionOutcome]:
             | (
                 {"ending", "diagnostics", "recovery"} if tree["version"] == 2 else set()
             ),
+            {"limits"} if tree["version"] == 2 else set(),
         )
         outcome = decode_canonical(tree["outcome"])
         if (

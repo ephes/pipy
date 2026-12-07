@@ -1,0 +1,190 @@
+"""MCP and extension tools as durable registry tools (DE24e2).
+
+Adapted from Pi durable 1.5.0 (pin ``f9a26365``): ``harness/types.ts``
+(``ToolRegistration.callers``, ``deferred``) and ``harness-callers``. Pi has
+no separate MCP or extension tool type: an extension installs ordinary
+executable registrations, and MCP tools behind code mode are
+``callers: ["tools"]``. Native MCP and extension tools are ``ToolPort``\\ s;
+these functions map their exposure onto a registry tool's ``callers`` and
+``deferred`` and give each a trusted implementation and revision identity,
+which ``execute`` recovery compares (DE24e1).
+
+Exposure mapping (a tool that cannot be called maps to no registry tool):
+
+========================  =====================================
+exposure                  registry tool
+========================  =====================================
+``direct``                callers model and tools
+``model-only``            ``callers=("model",)`` (extensions)
+``codemode``              ``callers=("tools",)``
+``deferred``              ``deferred=True`` (model after loading)
+``hidden``                none (``None``)
+========================  =====================================
+
+Both default to ``replay="unsafe"``: annotations such as
+``idempotentHint`` are hints, never a replay contract (DE08). The revision
+is a digest of the declaration the host sees (description, input and
+output schema), so a server or extension that changes a tool's declaration
+changes its revision and an interrupted call ends ``interrupted`` instead
+of replaying against the new declaration.
+
+This module is a host-side constructor: the tool task reaches these tools
+only through ``DurableTool.registration``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any
+
+from pipy_harness.native.tools.base import ToolContext, ToolDefinition, ToolRequest
+
+from .tool_execution import ToolRegistration
+from .tool_output_values import OutputLimits
+from .tool_resolution import executable_tool
+
+if TYPE_CHECKING:
+    from pipy_harness.native.extension_types import RegisteredTool
+    from pipy_harness.native.mcp.tools import McpToolPort
+    from pipy_harness.native.tools.base import ToolExecutionResult, ToolPort
+
+    from .generation_agent import DurableTool
+    from .registry import Caller
+
+_MCP_EXPOSURES = ("direct", "codemode", "deferred", "hidden")
+
+
+def declaration_revision(definition: ToolDefinition) -> str:
+    """A digest of the declaration a host sees: description, input schema
+    and output schema (not the name, which the implementation carries)."""
+    body = json.dumps(
+        {
+            "description": definition.description,
+            "input": definition.input_schema,
+            "output": definition.output_schema,
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        default=_refuse,
+    )
+    return "sha256:" + hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def _refuse(value: object) -> Any:
+    raise ValueError("A tool declaration is not JSON")
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class _RegistryPort:
+    """The port as a registry tool runs it: reachability is the registry
+    tool's ``callers`` and ``deferred``, so the declaration is ``direct``."""
+
+    port: ToolPort
+    definition: ToolDefinition
+
+    def invoke(self, request: ToolRequest, context: ToolContext) -> ToolExecutionResult:
+        return self.port.invoke(request, context)
+
+    def prepare_arguments(self, arguments: object) -> object:
+        prepare = getattr(self.port, "prepare_arguments", None)
+        return arguments if prepare is None else prepare(arguments)
+
+
+def _reach(exposure: str) -> tuple[tuple[Caller, ...] | None, bool] | None:
+    if exposure == "direct":
+        return None, False
+    if exposure == "model-only":
+        return ("model",), False
+    if exposure == "codemode":
+        return ("tools",), False
+    if exposure == "deferred":
+        return None, True
+    if exposure == "hidden":
+        return None
+    raise ValueError(f"Unknown tool exposure: {exposure!r}")
+
+
+def _registry_tool(
+    port: ToolPort,
+    exposure: str,
+    implementation: str,
+    revision: str | None,
+    replay: str,
+    output_limits: OutputLimits | None,
+) -> DurableTool | None:
+    if replay not in ("safe", "unsafe"):
+        raise ValueError("replay is 'safe' or 'unsafe'")
+    reach = _reach(exposure)
+    if reach is None:
+        return None
+    callers, deferred = reach
+    definition = port.definition
+    shown = _RegistryPort(port, replace(definition, exposure="direct"))
+    registration = ToolRegistration(
+        shown,
+        implementation,
+        declaration_revision(definition) if revision is None else revision,
+        replay,
+        output_limits,
+    )
+    return executable_tool(registration, callers=callers, deferred=deferred)
+
+
+def mcp_tool(
+    port: McpToolPort,
+    exposure: str | None = None,
+    *,
+    revision: str | None = None,
+    replay: str = "unsafe",
+    output_limits: OutputLimits | None = None,
+) -> DurableTool | None:
+    """The registry tool of one MCP tool port (implementation
+    ``mcp.<server>.<tool>``).
+
+    ``exposure`` is the tool's MCP exposure (``get_mcp_tool_exposure``);
+    without it the port's declared exposure is used, which cannot tell
+    ``codemode`` from ``deferred`` and so maps both to ``deferred``. A
+    ``hidden`` tool cannot be called and gives ``None``.
+    """
+    if exposure is None:
+        exposure = port.definition.exposure
+    if exposure not in _MCP_EXPOSURES:
+        raise ValueError(f"Unknown MCP exposure: {exposure!r}")
+    return _registry_tool(
+        port,
+        exposure,
+        f"mcp.{port.server}.{port.tool}",
+        revision,
+        replay,
+        output_limits,
+    )
+
+
+def extension_tool(
+    registered: RegisteredTool,
+    port: ToolPort,
+    *,
+    revision: str | None = None,
+    replay: str = "unsafe",
+    output_limits: OutputLimits | None = None,
+) -> DurableTool | None:
+    """The registry tool of one tool an extension registered (the
+    extension loader's ``RegisteredTool``) and the port the host built for
+    it (implementation ``extension.<extension>.<tool>``). A ``hidden``
+    tool is withdrawn and gives ``None``."""
+    tool = registered.tool
+    if port.definition.name != tool.name:
+        raise ValueError(
+            f"The port of extension tool {tool.name} declares another tool"
+        )
+    return _registry_tool(
+        port,
+        tool.exposure,
+        f"extension.{registered.extension}.{tool.name}",
+        revision,
+        replay,
+        output_limits,
+    )

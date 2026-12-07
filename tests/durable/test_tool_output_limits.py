@@ -1,0 +1,167 @@
+"""DE24e2: per-tool output limits (Pi ``ToolRegistration.outputLimits``).
+
+Pi durable 1.5.0 (pin ``f9a26365``, ``harness/tool.ts`` ``outputLimits``,
+``boundContent``) bounds a settled result with the tool's own limits. Native
+keeps the full text as the stored fact (DE13b) and bounds what the model and
+a calling tool read; a registration's ``output_limits`` is stored with a
+version 2 output so the bound survives a reopen without the registration.
+A tool without limits stores exactly what it did before.
+"""
+
+from __future__ import annotations
+
+import pytest
+from test_tool_adapters import (
+    Probe,
+    completed,
+    lines,
+    run,
+    session_fixture,  # noqa: F401 - the Memory and SQLite session fixture
+    tool_results,
+)
+
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.durable.tool_output_values import OutputLimits
+from pipy_harness.native.durable.tool_resolution import executable_tool
+from pipy_harness.native.durable.tool_values import read_native_tool_output
+from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
+
+SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}}
+TEXT = "\n".join(f"line {n}" for n in range(1, 11))
+
+
+class Lines:
+    def __init__(self, name="lines"):
+        self.definition = ToolDefinition(name, name, SCHEMA)
+
+    def invoke(self, request, context):
+        return ToolExecutionResult(
+            request.tool_request_id,
+            TEXT,
+            provider_correlation_id=request.provider_correlation_id,
+        )
+
+
+def lines_tool(limits, name="lines"):
+    return executable_tool(
+        ToolRegistration(Lines(name), "fixture." + name, "1", "unsafe", limits)
+    )
+
+
+def stored_outputs(session, conversation):
+    """Each tool result entry's stored output, read again from storage."""
+    from pipy_harness.native.durable.storage import EntryQuery
+
+    found = session.commit(
+        lambda tx: tx.scan_entries(EntryQuery({"conversationId": conversation}), 100)
+    ).items
+    trees = []
+    for entry in sorted(found, key=lambda e: e.id):
+        tree = entry.to_tree()
+        if tree["kind"] != "pi.tool-result":
+            continue
+        data = tree["data"]
+        raw = (
+            data["nativeToolReceipt"]["nativeToolOutput"]
+            if "nativeToolReceipt" in data
+            else data["nativeToolOutput"]
+        )
+        trees.append(read_native_tool_output(raw)[0])
+    return trees
+
+
+@pytest.mark.parametrize(
+    ("limits", "shown"),
+    [
+        (OutputLimits(max_lines=3, retain="head"), ["line 1", "line 2", "line 3"]),
+        (OutputLimits(max_lines=3), ["line 8", "line 9", "line 10"]),
+        (OutputLimits(max_bytes=14, retain="tail"), ["line 9", "line 10"]),
+    ],
+    ids=["head", "tail", "bytes"],
+)
+def test_a_tool_s_own_limits_bound_what_the_model_reads(
+    session, tmp_path, limits, shown
+):
+    conversation, rows = run(session, tmp_path, [lines_tool(limits)], calls=("lines",))
+    assert completed(rows)
+    (result,) = tool_results(session, conversation)
+    assert result.content.value.splitlines() == [
+        *shown,
+        "<harness>",
+        "[tool output truncated]",
+        "</harness>",
+    ]
+    (stored,) = stored_outputs(session, conversation)
+    # The full text stays the stored fact, with the limits it was bounded by.
+    assert stored["version"] == 2
+    assert stored["limits"] == {
+        "maxBytes": limits.max_bytes or 50 * 1024,
+        "maxLines": limits.max_lines or 2000,
+        "retain": limits.retain or "tail",
+    }
+
+
+def test_limits_survive_a_reopen(tmp_path, monkeypatch):
+    from test_tool_boundaries import isolated
+
+    isolated(monkeypatch, tmp_path)
+    path = str(tmp_path / "session.sqlite")
+    session = Session(open_sqlite_storage(path, mode="create"))
+    try:
+        tool = lines_tool(OutputLimits(max_lines=2, retain="head"))
+        conversation, rows = run(session, tmp_path, [tool], calls=("lines",))
+        assert completed(rows)
+    finally:
+        session.close(timeout=10)
+    reopened = Session(open_sqlite_storage(path, mode="open"))
+    try:
+        (result,) = tool_results(reopened, conversation)
+        (stored,) = stored_outputs(reopened, conversation)
+    finally:
+        reopened.close(timeout=10)
+    assert result.content.value.startswith("line 1\nline 2\n<harness>")
+    assert stored["limits"]["retain"] == "head"
+
+
+def test_a_tool_without_limits_stores_what_it_did_before(session, tmp_path):
+    same = OutputLimits(max_bytes=50 * 1024, max_lines=2000, retain="tail")
+    tools = [lines_tool(None, "plain"), lines_tool(same, "same")]
+    conversation, rows = run(session, tmp_path, tools, calls=("plain", "same"))
+    assert completed(rows)
+    assert [r.content.value for r in tool_results(session, conversation)] == [
+        TEXT,
+        TEXT,
+    ]
+    # Limits equal to the defaults are no limits: version 1, no limits key.
+    assert [t["version"] for t in stored_outputs(session, conversation)] == [1, 1]
+
+
+def test_a_calling_tool_reads_the_nested_tool_s_bounded_output(session, tmp_path):
+    tools = [
+        lines_tool(OutputLimits(max_lines=2, retain="head")),
+        executable_tool(
+            ToolRegistration(Probe(tmp_path, ("lines",)), "fixture.probe", "1")
+        ),
+    ]
+    conversation, rows = run(session, tmp_path, tools, calls=("probe",))
+    assert completed(rows)
+    assert "\n".join(lines(tmp_path)[1:]) == (
+        "lines:False:line 1\nline 2\n<harness>\n[tool output truncated]\n</harness>"
+    )
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"max_bytes": 50 * 1024 + 1},
+        {"max_lines": 2001},
+        {"max_lines": 0},
+        {"max_bytes": True},
+        {"retain": "middle"},
+    ],
+)
+def test_limits_only_lower_the_native_bound(limits):
+    with pytest.raises(ValueError, match="output limits"):
+        OutputLimits(**limits)

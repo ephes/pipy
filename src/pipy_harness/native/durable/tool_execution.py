@@ -55,7 +55,7 @@ from .tool_hooks import (
     stored_arguments,
 )
 from .tool_nested import NESTED_CALL_DOC, bound, end_nested, nested_result
-from .tool_output_values import ending_error, project_tool_output
+from .tool_output_values import OutputLimits, ending_error, project_tool_output
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
     FailureCategory,
@@ -142,6 +142,9 @@ class ToolRegistration:
     implementation: str
     revision: str
     replay: str = "unsafe"
+    # The tool's own output limits (Pi ``outputLimits``, DE24e2); not part
+    # of the descriptor recovery compares.
+    output_limits: OutputLimits | None = None
 
 
 def builtin_registrations() -> Mapping[str, ToolRegistration]:
@@ -183,6 +186,8 @@ class _Registration:
     port: _PinnedPort
     descriptor: OwnedJson
     supported: bool
+    # Stored output limits, ``None`` for the native bound.
+    limits: Tree | None = None
 
 
 def _capture(name: str, raw: ToolRegistration) -> _Registration:
@@ -219,12 +224,16 @@ def _capture(name: str, raw: ToolRegistration) -> _Registration:
     prepare = getattr(raw.port, "prepare_arguments", None)
     if prepare is not None and not callable(prepare):
         refuse()
+    limits = raw.output_limits
+    if limits is not None and type(limits) is not OutputLimits:
+        refuse()
     return _Registration(
         _PinnedPort(definition, raw.port.invoke, prepare),
         OwnedJson(descriptor),
         source.exposure not in ("hidden", "codemode")
         and source.reaches_tools is None
         and source.prepare_loadout is None,
+        None if limits is None else limits.tree(),
     )
 
 
@@ -1084,6 +1093,7 @@ def _structured(
         outcome,
         reported,
         nested=is_nested(record),
+        limits=registration.limits,
     )
     if broken is not None:
         # The model never reads structured output, so a model-issued call
@@ -1094,13 +1104,14 @@ def _structured(
                 source.report(StructuredOutputBroken(broken), None)
             except Exception:  # noqa: BLE001 - a failing report sink never fails the task
                 pass
-    if checked is outcome and not harness:
+    if checked is outcome and not harness and registration.limits is None:
         return outcome, output
     return checked, native_tool_output(
         checked,
         datetime.now(timezone.utc),
         diagnostics=[*reported, *harness],
         failure=failure,
+        limits=registration.limits,
     )
 
 

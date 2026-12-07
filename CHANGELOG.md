@@ -8,6 +8,21 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- MCP and extension tools as durable registry tools and per-tool output
+  limits (DE24e2a). `tool_adapters.mcp_tool(port, exposure)` and
+  `extension_tool(registered, port)` map an MCP or extension tool port onto
+  a registry tool: `direct` is callable by the model and other tools,
+  `model-only` by the model, `codemode` by tools only (`callers:
+  ("tools",)`), `deferred` is a deferred tool, and `hidden` gives no tool.
+  Their implementation is `mcp.<server>.<tool>` or
+  `extension.<extension>.<tool>`, their revision a digest of the declaration
+  (description, input and output schema), and they replay only when the host
+  passes `replay="safe"`. `ToolRegistration(..., output_limits=OutputLimits(
+  max_bytes, max_lines, retain))` lowers the bound of what the model and a
+  calling tool read of a result (`retain="head"` keeps the beginning); the
+  limits are stored with the result, which keeps its full text. Tools
+  without limits store what they did before.
+
 - Durable tool tasks resolve calls through the agent (DE24e1), as Pi 1.5.0
   `resolveTool`: on a scheduler with an agent source a model-issued call
   resolves among the agent's offered tools and a nested call among its

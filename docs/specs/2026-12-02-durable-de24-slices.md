@@ -21,7 +21,8 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE24c | Nested restart counting and abandonment (U06): a caller that ends without running again abandons its live nested calls (an unsafe caller's with `abortReason: "restart"`); a settling caller ends the calls a rerun did not make again; a crash counts the caller and its nested calls; a replay-safe caller reattaches by key. | Implemented |
 | DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), bounding after the hooks; nested usage has nothing to record natively. | Implemented |
 | DE24e1 | Executable registry tools and execute-time resolution (Pi `resolveTool`): a registry tool may carry its own `ToolRegistration` (`executable_tool`, the adapter for any native `ToolPort`, which extension and MCP tools are); with an agent source the tool task resolves a model-issued call among the phase agent's offered tools and a nested call among its `callable` tools, recovery resolves again, and hooks see a nested call's `parent`. | Implemented |
-| DE24e2 | The MCP and extension-loader mappings onto registry tools (exposure to `callers`/`deferred`, implementation and revision identity), registry tools under a product catalog (headless CLI, product sessions), per-tool output limits, and the Pi 1.5 comparison case over `harness-callers`, `tool-args-typebox` and `harness-structured-output`. The pi-schema coercion and error-text port (U49) stays its own later slice for both loops (coordinator decision, 2026-12-02). | Open |
+| DE24e2a | The MCP and extension-loader mappings onto registry tools (exposure to `callers`/`deferred`, implementation and revision identity) and per-tool output limits. | Implemented |
+| DE24e2b | Registry tools under a product catalog (headless CLI, product sessions) and the Pi 1.5 comparison case over `harness-callers`, `tool-args-typebox` and `harness-structured-output`. The pi-schema coercion and error-text port (U49) stays its own later slice for both loops (coordinator decision, 2026-12-02). | Open |
 
 ## DE24a acceptance
 
@@ -430,7 +431,11 @@ baseline `6799a4a1`) read the slice on studio: CLEAN, no findings. Two of
 its shell commands were refused by its permission mode; it read the code
 otherwise.
 
-## DE24e2 scope (open)
+## DE24e2 scope
+
+Split (worker run 2026-12-07): DE24e2a lands the first two items and the
+output limits; the product catalog item and the comparison case are
+DE24e2b.
 
 - MCP tools: `McpToolPort` exposure `deferred` to a deferred registry tool,
   `hidden` to `callers: ("tools",)` (native durable support refuses
@@ -465,3 +470,84 @@ A value nested deeper than the recursion limit under a recursive
 the tool task. It is now a contract error (`root: nested too deeply`), as
 for the ordinary loop's argument validator; model-issued and nested cases
 on Memory and SQLite fail without the fix.
+
+## DE24e2a decisions
+
+Decided by the worker (2026-12-07):
+
+1. **Exposure mapping.** `tool_adapters.mcp_tool` and `extension_tool`
+   map `direct` to a tool both callers may call, `model-only` to
+   `callers=("model",)`, `codemode` to `callers=("tools",)` (Pi: tools
+   behind code mode), `deferred` to `deferred=True`, and `hidden` to no
+   registry tool. This deviates from the scope note above (`hidden` to
+   `callers: ("tools",)`): in pipy an MCP `hidden` tool is "registered, and
+   cannot be called" (docs/mcp.md), and an extension's `hidden` withdraws
+   the tool; `codemode` is the exposure scripts reach.
+2. **The MCP exposure comes from the configuration.** `McpToolPort`'s
+   declaration reads `codemode` as `deferred`, so `mcp_tool` takes the MCP
+   exposure (`get_mcp_tool_exposure`) and falls back to the declared one.
+   `McpToolPort` itself is unchanged (its file is pinned by the tool-details
+   ABI inventory).
+3. **Identity.** Implementation `mcp.<server>.<tool>` and
+   `extension.<extension>.<tool>`; revision `sha256:` of the description,
+   input and output schema (not annotations), overridable by the host.
+   `replay` defaults to `unsafe` (annotations are hints, DE08).
+4. **Declaration.** The registry tool runs a port whose declaration is the
+   original with `direct` exposure: reachability lives in `callers` and
+   `deferred`, and the durable capture refuses `hidden`/`codemode`
+   declarations. Tools with `reaches_tools` or `prepare_loadout` stay
+   unsupported.
+5. **Output limits** are a `ToolRegistration` field (`OutputLimits`), not
+   part of the descriptor recovery compares. They may only lower the native
+   bound (the progress and diagnostic budgets are sized to it); an unset
+   field keeps native's value, including `retain="tail"` (Pi's default is
+   `head`, a declared raw difference since DE13b). A registration with
+   limits stores version 2 output with `limits`; the projection, the nested
+   result and the schema-less nested value use them. Limits equal to the
+   native bound store nothing, so defaults and pinned fixtures are
+   unchanged.
+
+## DE24e2a acceptance
+
+`tests/durable/test_tool_mcp_extension.py` (Memory and SQLite unless
+noted), every tool built by the adapters with no construction-time
+registration:
+
+- **An MCP tool runs** through a stand-in server connection (one effect),
+  with implementation `mcp.srv.echo`, a declaration-digest revision and
+  `unsafe` replay.
+- **MCP exposures.** Ports built with their real exposure: the model is
+  offered the `direct` tool and the probe; the probe's nested calls reach
+  `direct`, `codemode` and `deferred`, and `hidden` is `tool_unavailable`
+  (no registry tool); without the configured exposure `codemode` reads as
+  `deferred`.
+- **Extension exposures.** Real extension ports
+  (`build_projected_extension_tool_port`): the model is offered `direct`,
+  `model_only` and the probe; the probe (`ctx.tools`, `ctx.execute_tool`)
+  reaches `direct`, `codemode` and `deferred`; `model_only` and `hidden` are
+  unavailable. Fails without the exposure rewrite (the `codemode` port is
+  refused as unsupported).
+- **Recovery after the intent** (SQLite, SIGKILL right after the intent
+  commit): a `safe` MCP tool runs again once, an `unsafe` one ends
+  `interrupted` without an effect, and a `safe` one the server redeclared
+  (other description, so another revision) ends `interrupted`.
+
+`tests/durable/test_tool_output_limits.py` (Memory and SQLite): head, tail
+and byte limits bound the model's text and store the full text as version 2
+with `limits`; the bound holds after a SQLite reopen; a nested caller reads
+the bounded text; limits equal to the defaults store version 1; limits above
+the native bound, zero, a bool or another `retain` are refused. Nine of the
+sixteen cases fail with the limits not passed to the stored output (the
+others are the unchanged-default and validation cases); the adapter cases
+fail without the module (import error).
+
+## Not adapted in DE24e2a
+
+- The reported-output window while a tool runs (`RETAINED_OUTPUT`) and
+  Harness results (`blocked`, `invalid_arguments`, `interrupted`,
+  `restart_limit`) keep the native bound; Pi bounds them with the resolved
+  tool's limits.
+- Pi's `truncated` diagnostic stays native's `[tool output truncated]`
+  notice; head truncation keeps whole lines (`truncate_head`).
+- No host wiring: the product sessions and the headless CLI still bind
+  construction-time tools only (DE24e2b).
