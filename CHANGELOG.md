@@ -36,6 +36,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   watches, conversation views, the client transcript and the task graph
   into DE28b–f.
 
+- Durable compaction core (DE29a), as Pi 1.5.0: pure range selection,
+  the pi-ai 1.5 token estimate, the per-model `compaction` policy with
+  `modelOverrides`, the summarized messages and serialized summarization
+  prompt, the context estimate and the `pi.compaction` summary entry
+  (`native/durable/compaction.py`). Nothing calls it yet: durable sessions
+  still refuse compaction and the ordinary loop is unchanged. See
+  `docs/durable-compaction.md` and the DE29 work orders.
+
 - Durable nested abandonment (DE25d), as Pi 1.5.0: the nested calls of a
   tool that is not replay-safe are created with `abandonOnRestart`, so a
   reopened scheduler marks them `abortReason: "restart"` before they run

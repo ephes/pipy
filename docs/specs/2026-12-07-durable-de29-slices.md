@@ -14,7 +14,7 @@ part of P19 (compaction spend), which stay OPEN until the pinned comparison
 closes them ([parity gap](2026-11-30-durable-parity-gap.md)). Release 1.5
 bridge rows U01 (restart-limit failure into `compactionFailure`) and U51
 (the `trigger` field and placement while a run waits for after-run tasks).
-Docs: `durable-compaction.md` (with DE29a).
+Docs: [Durable compaction](../durable-compaction.md).
 
 Paths below are relative to `src/pipy_harness/native/durable/`.
 
@@ -48,7 +48,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE29a | Pure compaction core: the per-model policy, the Pi 1.5 token estimate, range selection, the summarized messages, the serialized transcript and summarization prompt, the context estimate and the summary entry draft. No task, no request. | main | Open |
+| DE29a | Pure compaction core: the per-model policy, the Pi 1.5 token estimate, range selection, the summarized messages, the serialized transcript and summarization prompt, the context estimate and the summary entry draft. No task, no request. | main | Implemented |
 | DE29b | Manual compaction when idle: `pi.compaction` version 1 definition and checkpoint codec with the pinned `SummaryRequest`, `compact(instructions)` admission in one commit, `pipy.live` compaction status with `trigger`, `select` → `summarize` → place through a `compaction:<taskId>` write, usage in the classifying commit, provider session ID before the request, `no_model` and nothing-to-compact outcomes. | DE29a | Open |
 | DE29c | Placement while busy and competing summaries: queued summary at the next `postTools`/`final` boundary and while a run waits for after-run tasks (U51), stale on a reset or a newer cut, furthest cut wins, two summaries in one boundary, follow-ups of a failed run, conversation abort vs. a queued summary, idle waits include the task, inbox ordering. | DE29b | Open |
 | DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Open |
