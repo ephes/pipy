@@ -1,18 +1,22 @@
 # Durable watches and views (DE28)
 
 A durable Session shows committed state to code that follows it: an
-observer or a watch of one document, an observer of a conversation view,
-and, in later slices, a conversation watch and the task graph. They show committed state only, including a
+observer or a watch of one document, an observer or a watch of a
+conversation view with a client transcript over it, and, in a later slice,
+the task graph. They show committed state only, including a
 deferred commit once memory adopted it and before Storage has it. This page
 describes what is implemented; see the
 [work orders](specs/2026-12-07-durable-de28-slices.md).
 
 Code: `src/pipy_harness/native/durable/document_observers.py` (observers),
 `document_watches.py`, `watches.py` and `pending_ops.py` (watches),
-`conversation_views.py` (conversation views).
+`conversation_views.py` (conversation views), `conversation_watches.py`
+(conversation watches) and `conversation_transcript.py` (the client
+transcript).
 Pi reference: durable 1.5.0, spec §9.1 to §9.3, `session/session.ts`
 (`observeDoc`, `watchDoc`, `#observeDocument`, `#attachDocument`, `#hold`),
-`harness/view.ts` (`ConversationViews`), Chord `watch.ts` (`WatchHandle`,
+`harness/view.ts` (`ConversationViews`), `harness/transcript.ts`
+(`ConversationTranscript`), Chord `watch.ts` (`WatchHandle`,
 `Watch`) and `delta/pending.ts` (`PendingOps`).
 
 ## Document observers (DE28a)
@@ -216,5 +220,82 @@ first `value` and `detach()`. A conversation that does not exist raises
 
 Native differences: there is no `pi.live` document (the `pi.live` run cases
 wait for one, bridge U33); `from` is spelled `from_`; Pi's `RangeError` is
-`ValueError`. The serialized conversation watch and the client transcript
-are DE28d, the task graph view DE28e.
+`ValueError`. The task graph view is DE28e.
+
+## Conversation watches and the client transcript (DE28d)
+
+```python
+transcript = ConversationTranscript(entry_loader(session, conversation_id))
+watch = await session.awatch_conversation(
+    conversation_id, window=ConversationWindow(min=20)
+)
+render(transcript.merge(watch.value))
+watch.start(lambda call, context: render(transcript.merge(call.value)))
+...
+view = await transcript.fill_gap(gap)  # a gap item of view.items
+view = await transcript.load_earlier()  # while items[0] is EARLIER
+...
+watch.stop()  # a drop; later, reconnect where the client left off:
+resume = transcript.resume
+watch = await session.awatch_conversation(
+    conversation_id,
+    window=dataclasses.replace(ConversationWindow(min=20), from_=resume.from_),
+)
+render(transcript.merge(watch.value))
+```
+
+`Session.watch_conversation(conversation_id, *, window=None, cancel=None)`
+and `awatch_conversation(...)` return a `ConversationWatch`: the DE28b
+`Watch` (`value`, `start`, `stop`, `end`, `wait_closed`, `await_closed`)
+over a view observer of the conversation's mount. It is attached as an
+observer is (atomic on the line, the same refusals), shares the mount with
+the conversation's observers and other watches, and has its own window.
+
+- **Delivery.** `value` is the window at acquisition until `start()`; then
+  one listener call at a time, never inline, each a `ViewValue` whose
+  operations turn the previous value given into the next. The commits made
+  before `start()` or while a call runs arrive folded in the next call, and
+  past 10,000 pending operations as one root replacement `[["r", value]]`
+  by the newest window, so a replacement holds at most `max` entries, never
+  the whole transcript. A deferred commit arrives when memory adopts it.
+- **Ends.** `stopped` by `stop()`, `aborted` when the acquisition's
+  `cancel` view is cancelled later, `ended` at a clean close, `failed` with
+  the error that failed the Session, `listener_error` when the listener
+  raises (reported; other watches and observers go on). The watch's end
+  drops its observer, and the mount with its last one; a watch keeps no
+  entry that left its window.
+
+`ConversationTranscript(loader, *, page_size=50)` is what a client has of
+one conversation: pure (no Session, no thread), owned by one event loop.
+
+- **`merge(view)`** takes every value of a view (a watch's or an
+  observer's) and returns a `TranscriptView` (`conversation`, `docs`,
+  `items`). `items` is the whole transcript the client has, in entry ID
+  order: `TranscriptEntry(entry)` items, a `TranscriptGap(after, up_to)`
+  where a window did not continue the transcript (after a stall, an
+  overflow or a reconnect: the entries strictly between are missing), and
+  `EARLIER` first while older entries exist. Entries a window dropped stay;
+  a merge that adds nothing returns the previous `items` (and the previous
+  view when `docs` did not change either).
+- **`load_earlier(cancel=None)`** and **`fill_gap(gap, cancel=None)`** load
+  one page through the loader and return an `asyncio.Future` of the next
+  view; concurrent calls (for one gap, also through a stale gap item that
+  shrank since) share one load. A gap shrinks from its start while more
+  than a page is missing. A failed load fails that future and the next
+  call retries. Both need a running event loop; before the first merge they
+  fail with `RuntimeError`.
+- **`newest`** is the newest entry ID the transcript reaches; **`resume`**
+  the window that continues it after a drop (`ConversationWindow(from_=
+  newest + 1)`, an empty window for an empty transcript, `None` before a
+  merge): a new watch with it returns only what was missed when that fits
+  its `max`, otherwise its newest entries and a gap that `fill_gap` closes.
+- **The loader** is `loader(query, limit, cancel)` with `query` a dict of
+  `minEntryId`, `maxEntryId` and `order`; it returns a page (`items` in
+  query order, `next` set when more follow) or an awaitable of one.
+  `entry_loader(session, conversation_id)` reads a Session's committed
+  entries on its line. A client keeps its transcript across a reconnect,
+  also to a Session over the reopened store, and points its loader there.
+
+Native differences: Pi's `Context` argument is the `CancelView` (passed to
+the loader); Pi's promises are `asyncio.Future`s; `upTo` is spelled
+`up_to`. The `pi.live` run cases wait for a native `pi.live` (bridge U33).

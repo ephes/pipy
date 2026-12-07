@@ -41,7 +41,7 @@ import concurrent.futures
 import inspect
 import threading
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, final
 
 from ..agent.json_values import OwnedJson
 from .document_observers import WatchEnd, WatchValue
@@ -50,7 +50,27 @@ from .pending_ops import REPLACE, PendingOps
 if TYPE_CHECKING:
     from .session import CancelLatch, CancelView
 
-WatchListener = Callable[[WatchValue, None], Awaitable[object] | object]
+
+class _Value(Protocol):
+    def thaw(self) -> Any: ...
+
+
+V = TypeVar("V", bound=_Value)
+_V_co = TypeVar("_V_co", bound=_Value, covariant=True)
+
+
+class _Call(Protocol[_V_co]):
+    @property
+    def value(self) -> _V_co: ...
+    @property
+    def ops(self) -> OwnedJson: ...
+    @property
+    def retired(self) -> bool: ...
+
+
+C = TypeVar("C", bound=_Call[Any])
+
+WatchListener = Callable[[C, None], Awaitable[object] | object]
 
 _STOPPED = WatchEnd("stopped")
 _ABORTED = WatchEnd("aborted")
@@ -58,8 +78,14 @@ _ENDED = WatchEnd("ended")
 
 
 @final
-class Watch:
-    """Pi ``WatchHandle`` of a JSON value (``DocumentWatch`` for a document)."""
+class Watch(Generic[V, C]):
+    """Pi ``WatchHandle`` of a value ``V`` given in calls ``C``.
+
+    ``DocumentWatch`` watches an ``OwnedJson`` document with ``WatchValue``
+    calls, ``ConversationWatch`` a ``ConversationView`` with ``ViewValue``
+    calls; ``call`` builds a folded call, whose root replacement is the
+    newest value's ``thaw()``.
+    """
 
     __slots__ = (
         "__weakref__",
@@ -70,6 +96,7 @@ class Watch:
         "_ending",
         "_listener",
         "_lock",
+        "_make_call",
         "_lone",
         "_loop",
         "_newest",
@@ -86,18 +113,20 @@ class Watch:
 
     def __init__(
         self,
-        value: OwnedJson,
+        value: V,
         detach: Callable[[], None],
         report: Callable[[BaseException], None],
         loop: asyncio.AbstractEventLoop | None,
+        call: Callable[[V, OwnedJson, bool], C],
     ) -> None:
         self._lock = threading.Lock()
         self._value = value
+        self._make_call = call
         self._detach: Callable[[], None] | None = detach
         self._report: Callable[[BaseException], None] | None = report
         self._loop = loop
         self._closed: concurrent.futures.Future[WatchEnd] = concurrent.futures.Future()
-        self._listener: WatchListener | None = None
+        self._listener: WatchListener[C] | None = None
         self._started = self._scheduled = self._running = self._ending = False
         self._end: WatchEnd | None = None
         self._cancel: tuple[CancelLatch, Callable[[], None]] | None = None
@@ -105,15 +134,15 @@ class Watch:
         # Pending: one queue of operations, the source's call while it is the
         # only frame, the newest value, and whether a frame was a retirement.
         self._ops = PendingOps()
-        self._lone: WatchValue | None = None
-        self._newest: OwnedJson | None = None
+        self._lone: C | None = None
+        self._newest: V | None = None
         self._pending = False
         self._retired = False
 
     # -- the handle ---------------------------------------------------------------
 
     @property
-    def value(self) -> OwnedJson:
+    def value(self) -> V:
         """The acquisition value before start, then the last value delivered."""
         return self._value
 
@@ -122,7 +151,7 @@ class Watch:
         """The watch's end once it ended, else ``None`` (Pi ``closed``)."""
         return self._end
 
-    def start(self, listener: WatchListener) -> None:
+    def start(self, listener: WatchListener[C]) -> None:
         """Install the sole listener; it is never called inline."""
         if not callable(listener):
             raise TypeError("Expected a watch listener")
@@ -155,7 +184,7 @@ class Watch:
 
     # -- the source side ----------------------------------------------------------
 
-    def _advance(self, call: WatchValue) -> None:
+    def _advance(self, call: C) -> None:
         """Queue the source's frame ``call``; it runs on the Session line."""
         with self._lock:
             if self._end is not None or self._ending:
@@ -285,7 +314,7 @@ class Watch:
         if ending:
             self._terminate(_ENDED)
 
-    def _next(self) -> WatchValue:
+    def _next(self) -> C:
         """Under the lock, while something is pending: the next call."""
         lone, value, retired = self._lone, self._newest, self._retired
         batch = self._ops.take()
@@ -296,7 +325,7 @@ class Watch:
         assert value is not None
         ops = OwnedJson([["r", value.thaw()]]) if batch is REPLACE else batch
         assert type(ops) is OwnedJson
-        return WatchValue(value, ops, retired)
+        return self._make_call(value, ops, retired)
 
     def _failed(self, error: BaseException) -> None:
         """The listener raised (or its delivery could not run): report, then end."""
@@ -308,3 +337,6 @@ class Watch:
             report(error)
         finally:
             self._terminate(WatchEnd("listener_error", error))
+
+
+DocumentWatch = Watch[OwnedJson, WatchValue]

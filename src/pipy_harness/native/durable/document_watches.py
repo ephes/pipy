@@ -37,14 +37,12 @@ from .documents import resolve as _resolve
 from .records import OMITTED
 from .session import CancelView, WaitCancelled
 from .session import _view as _cancel_view
-from .watches import Watch
+from .watches import DocumentWatch
 
 if TYPE_CHECKING:
     from .scheduler import TaskRuntime, _Invocation
     from .session_core import Session
     from .tx import CommittedDocument
-
-DocumentWatch = Watch
 
 
 class _WatchFeed:
@@ -53,7 +51,7 @@ class _WatchFeed:
     __slots__ = ("watch",)
 
     def __init__(self) -> None:
-        self.watch: Watch | None = None
+        self.watch: DocumentWatch | None = None
 
     def advance(self, call: WatchValue, _context: object, /) -> None:
         watch = self.watch
@@ -84,7 +82,7 @@ class DocumentWatching(DocumentObserving):
         task_id: int | None = None,
         key: object = OMITTED,
         cancel: CancelView | None = None,
-    ) -> Watch | None:
+    ) -> DocumentWatch | None:
         """A watch of ``raw``'s address from its committed value; None when absent.
 
         Its listener runs on the private observer loop. Cancelling ``cancel``
@@ -96,7 +94,7 @@ class DocumentWatching(DocumentObserving):
         found, address = _resolve(raw, conversation_id, task_id, key)
         view = _cancel_view(cancel)
 
-        def attach(loaded: CommittedDocument | None) -> Watch | None:
+        def attach(loaded: CommittedDocument | None) -> DocumentWatch | None:
             return self._attach_watch(raw, found, task_id, view, loaded)
 
         return self._acquire("watch_doc", raw, found, address, view, attach)
@@ -109,14 +107,14 @@ class DocumentWatching(DocumentObserving):
         task_id: int | None = None,
         key: object = OMITTED,
         cancel: CancelView | None = None,
-    ) -> Watch | None:
+    ) -> DocumentWatch | None:
         """``watch_doc()`` from this task; its listener runs on this loop."""
         session = cast("Session", self)
         session._owner._assert_usable()
         found, address = _resolve(raw, conversation_id, task_id, key)
         view = _cancel_view(cancel)
 
-        def attach(loaded: CommittedDocument | None) -> Watch | None:
+        def attach(loaded: CommittedDocument | None) -> DocumentWatch | None:
             return self._attach_watch(raw, found, task_id, view, loaded)
 
         return await self._aacquire("awatch_doc", raw, found, address, view, attach)
@@ -128,7 +126,7 @@ class DocumentWatching(DocumentObserving):
         task_id: int | None,
         view: CancelView | None,
         loaded: CommittedDocument | None,
-    ) -> Watch | None:
+    ) -> DocumentWatch | None:
         """On the line, after the load: a watch over a DE28a follower."""
         session = cast("Session", self)
         feed = _WatchFeed()
@@ -137,11 +135,12 @@ class DocumentWatching(DocumentObserving):
         )
         if observation is None:
             return None
-        watch = Watch(
+        watch = DocumentWatch(
             observation.value,
             observation.detach,
             session._listener_error,
             _attach_loop(session),
+            WatchValue,
         )
         feed.watch = watch
         watch._observe_cancel(view)
@@ -154,7 +153,7 @@ class DocumentWatching(DocumentObserving):
 
 _lock = threading.Lock()
 # The watches of each live invocation; an entry goes when the invocation ends.
-_invocations: dict[_Invocation, dict[Watch, None]] = {}
+_invocations: dict[_Invocation, dict[DocumentWatch, None]] = {}
 
 
 class TaskWatching:
@@ -169,7 +168,7 @@ class TaskWatching:
         conversation_id: int | None = None,
         task_id: int | None = None,
         key: object = OMITTED,
-    ) -> Watch | None:
+    ) -> DocumentWatch | None:
         """``Session.awatch_doc()``, stopped when this invocation ends.
 
         Raises ``InvocationEnded`` once the invocation has ended, also when it

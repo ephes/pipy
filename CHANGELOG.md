@@ -52,6 +52,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
   see `parent` (`ToolHookParent`). Schedulers without an agent source are
   unchanged.
 
+- Durable conversation watches and the client transcript (DE28d), as Pi
+  1.5.0 `conversation.watch` and `ConversationTranscript`:
+  `Session.watch_conversation(conversation_id, window=...)` and
+  `awatch_conversation` return a `ConversationWatch` (the document watch's
+  `value`, `start`, `stop`, `end`) over the conversation's view mount: one
+  listener call at a time, commits made meanwhile folded, past 10,000
+  operations one root replacement by the newest window; it ends `ended` at
+  close. `ConversationTranscript(loader)` merges every view value into the
+  client's whole transcript (`items`: entries, `TranscriptGap`s where a
+  window did not continue it, `EARLIER` first), `load_earlier()` and
+  `fill_gap()` load pages through the loader (`entry_loader(session, id)`
+  for a Session) with concurrent calls sharing one load, and `resume` is the
+  window that continues it after a drop or a reconnect.
+
 - Durable conversation views (DE28c), as Pi 1.5.0 `observeConversation`:
   `Session.observe_conversation(conversation_id, observer, window=...)` and
   `aobserve_conversation` attach an observer to the conversation's view, a

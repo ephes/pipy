@@ -40,15 +40,15 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
   document mount or folding.
 - Not on main before DE28: document observers and watches, Chord's
   pending-operation folding, the conversation view and its window, the
-  client transcript, the task graph view, and any publication of a held
-  commit.
+  conversation watch, the client transcript, the task graph view, and any
+  publication of a held commit.
 
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE28a | Session document observers: `observe_doc`/`aobserve_doc` attach a synchronous observer atomically on the line; it follows its address through stored commits at publication and held commits when memory adopts them; retirement, recreation, version replacement, the task-document `ended`, close/failure ends, contained observer faults; the observed incarnation is pinned through the DE27e attach hook. | Implemented |
 | DE28b | Document watches: `watch_doc`/`awatch_doc` over a DE28a observer, `WatchHandle` (`value`, `start`, `stop`, `closed`), one serialized listener, Chord `PendingOps` folding with the 10,000-operation root replacement, retirement folding, the five tagged ends and the task-document last call; `TaskRuntime` access for tasks, hooks and tools (§9.2). | Implemented |
 | DE28c | Conversation view mount and `observe_conversation`: one mount per conversation built on the line, `ConversationView` (`conversation`, `entries`, `before`, `docs`), `ConversationWindow` (`from`, `min`, `max`), per-observer entry splices, mounted document operations, held commits, the mount dropped with its last observer. | Implemented |
-| DE28d | Conversation watch and `ConversationTranscript`: `watch_conversation` through the DE28b watch with the window-bounded overflow replacement; the pure client transcript (`merge`, `load_earlier`, `fill_gap`, `newest`, `resume`) over an entry loader. | Planned |
+| DE28d | Conversation watch and `ConversationTranscript`: `watch_conversation` through the DE28b watch with the window-bounded overflow replacement; the pure client transcript (`merge`, `load_earlier`, `fill_gap`, `newest`, `resume`) over an entry loader. | Implemented |
 | DE28e | Task graph view: `observe_task_graph`/`watch_task_graph`, nodes of every live task with Pi's states, owner edges and owned conversations, `blocked` derived from the registry and refreshed outside any commit on a registry change or failed migration, one mount advancing with the conversation views. | Planned |
 | DE28f | Evidence and budgets: the pinned Pi comparison phase for P28 (observer, watch, view and graph traces), DE09 projection lifecycle on the DE28 ends, publication cost budgets for W watches and H publication bytes (the DE09 cost debt), the `pi.live` run cases once a native `pi.live` exists. | Planned |
 
@@ -393,6 +393,77 @@ cases over Memory, SQLite and reopen (folded undelivered commits, an overflow
 replacement bounded by `max`, a long-lived watch dropping entries that left
 its window, reconnect with `resume` after a reopen showing a gap that
 `fill_gap` closes).
+
+Implemented in `tests/durable/test_conversation_transcript.py` (pure, every
+case of Pi's two pure `describe` blocks, plus native spelling: page-size
+refusal, the `CancelView` passed to the loader, a loader returning its page
+directly, entries a window repeats in other record objects) and
+`tests/durable/test_conversation_watch.py` (Memory, SQLite and reopen, sync
+and async): 101 folded commits in one call that replays from the acquisition
+value and equals the committed newest 50; serialized calls never folding the
+frame in flight; past 10,000 pending operations one `[["r", value]]` with at
+most `max` entries (6,000 commits over Memory only: folding is the watch's,
+SQLite and reopen take minutes there and fold the 101 commits); a long-lived
+watch keeps no entry that left its window (`gc.get_referrers`; `EntryRecord`
+takes no weak reference); the mount shared with observers and other watches,
+dropped with the last; held commits; refusals; ends `ended` at close (also
+never started, and without joining a running call), `failed` with the
+Session's failure, `listener_error` for its listener only, `aborted` by a
+later cancellation, nothing registered by a cancelled acquisition; a stopped
+watch keeps no Session or listener; Pi's transcript walkthrough over a
+Session (keep-up, drop, `resume`, `fill_gap`, `load_earlier`, a short drop
+without a gap); a client that falls behind its window gets a gap that
+`fill_gap` closes; a reconnect to a Session over the reopened SQLite file
+with a gap that `fill_gap` closes; SIGKILL before or after the `COMMIT` of an
+entry append after the watch delivered a stored one: the watch saw nothing of
+the cut commit, and the transcript resumed over the reopened file gets the
+entry exactly when it was stored, with no gap. Without the change both files
+fail at import (`conversation_transcript` missing).
+
+### Decisions (native, recorded here)
+
+- **Modules and spelling.** `conversation_watches.py` holds
+  `ConversationWatching`, a slotted `Session` base between
+  `ConversationViewing` and `Session` (`session_core.py` keeps 2,451 lines:
+  one import and the base class changed). `Session.watch_conversation(
+  conversation_id, *, window=None, cancel=None)` and `awatch_conversation`
+  return a `ConversationWatch`; Pi's `Conversation.watch(context, window)`
+  has no native `Conversation` handle, so the Session carries it, as
+  `observe_conversation`. `conversation_transcript.py` holds the pure
+  transcript and `entry_loader`.
+- **The watch.** DE28b's `Watch` is now generic over its value and call
+  (`Watch[V, C]`, built with a call factory): `DocumentWatch` is
+  `Watch[OwnedJson, WatchValue]`, `ConversationWatch`
+  `Watch[ConversationView, ViewValue]`. The root replacement is
+  `[["r", value.thaw()]]` of the newest window, which is what bounds it by
+  `max` (Pi's watch holds the newest value too); no separate bound exists.
+  A view observer `_ViewFeed` feeds the watch, as DE28b's `_WatchFeed`.
+- **Close ends.** The mount's close ends an observer that declares
+  `ends_ended_at_close` (the watch's feed) `ended` on a clean close, as Pi
+  `closeEnds` gives a `Watch`; a failure ends both `failed` with its error.
+- **Transcript async shape.** One event loop owns a transcript; `merge` is
+  synchronous; `load_earlier(cancel=None)` and `fill_gap(gap, cancel=None)`
+  return the shared `asyncio.Future` of their load (identity as Pi's shared
+  promise) and need a running loop; before the first merge they return a
+  failed future (`RuntimeError`, Pi's rejection). A loader that raises
+  before returning an awaitable runs inside the shared task, so it fails
+  the future and the next call retries (Pi: "even its synchronous throw
+  settles a promise that is already shared").
+- **Loader.** `loader(query, limit, cancel)`: `query` is the `EntryQuery`
+  tree without `conversationId` (`minEntryId`, `maxEntryId`, `order`),
+  `cancel` the caller's `CancelView` (Pi's `Context`); it returns a page
+  (`items` of `EntryRecord`, `next` truthy when more follow) or an awaitable
+  of one; items of another type raise `TypeError`. `entry_loader(session,
+  id)` reads committed entries with `scan_entries` through `aread_on_line`
+  (async only; a sync caller drives it in its own loop).
+- **Items.** Frozen records `TranscriptEntry`, `TranscriptGap(after,
+  up_to)` and `EARLIER` (`TranscriptEarlier`) with Pi's `kind`; `items` is a
+  tuple, kept by identity when nothing changes. Entries are known by ID, so
+  a reopened store's other record objects for held IDs add nothing.
+- **Not ported.** Pi's GC check uses `WeakRef`; `EntryRecord` takes no weak
+  reference, so the native check is that nothing but the test refers to the
+  entry. `resume` is a `ConversationWindow`; Pi spreads it into a window,
+  native combines it with `dataclasses.replace`.
 
 ## DE28e — task graph view
 

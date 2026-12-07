@@ -384,7 +384,11 @@ class _Views:
             loop = windowed.loop
             observer = windowed.leave()
             if observer is not None:
-                self._end(observer, end, loop)
+                # A watch (DE28d) ends ``ended`` at a clean close (Pi ``closeEnds``).
+                clean = failure is None and getattr(
+                    observer, "ends_ended_at_close", False
+                )
+                self._end(observer, WatchEnd("ended") if clean else end, loop)
 
 
 def _document_ops(
