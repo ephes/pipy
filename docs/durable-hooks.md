@@ -46,7 +46,7 @@ or skipped silently, in a fresh run or in recovery.
 | --- | --- | --- |
 | `pi.generation` | `beforeProviderRequest`, `onYield`, `afterRun` | `beforeRequest`, `afterResponse`, `afterTools` |
 | `pi.tool` | `beforeTool`, `afterTool` | none |
-| `pi.compaction` | none | `beforeCompact` |
+| `pi.compaction` | `beforeCompact` (DE29d, see [compaction](durable-compaction.md#hooks-retries-and-recovery-de29d)) | none |
 
 A generation with an agent source checks the `pi.generation` and `pi.tool`
 hooks in prepare, so the run faults before any provider request, and
@@ -56,7 +56,8 @@ is dispatched. A tool task checks its hooks at the start of its `call` and
 a result the hooks already shaped (the receipt committed before it), so it
 neither runs nor checks hooks. A registry change before recovery therefore
 cannot slip an unadapted hook into a phase that runs hooks. A refused poll
-first cancels its remote job.
+first cancels its remote job. A compaction checks its hooks at the start of `select`, the
+only phase that runs them, through the scheduler's agent source.
 
 A tool task reads its hooks from the agent source of the scheduler that
 runs it: `TaskScheduler(..., agent=source)`, one source per scheduler, as

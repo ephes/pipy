@@ -8,6 +8,7 @@ from typing import Any, NotRequired, TypedDict, cast
 from .definition_generation import DefinitionBinding, DefinitionGeneration
 from .generation_tasks import (
     LIMITS_RESTARTS,
+    RUN_GRAPH_KINDS,
     TOOL_NAME,
     generation_migrates,
     provider_phase,
@@ -67,7 +68,7 @@ def project(
             continue
         if status == "terminal" or wake["active"] or id in refused_rounds:
             continue
-        ordinary = row["kind"] not in LIMITS_RESTARTS
+        ordinary = row["kind"] not in RUN_GRAPH_KINDS
         if status == "completing" or row["abortRequested"]:
             if any(_owned_targets(children, tasks, ("task", id), set())):
                 continue
@@ -181,7 +182,7 @@ def _has_handler(
         migrates_marks
         and row["abortRequested"]
         and not restart
-        and row["kind"] not in LIMITS_RESTARTS
+        and row["kind"] not in RUN_GRAPH_KINDS
     ):
         # A registry-bound reservation settles an explicit mark on an
         # ordinary task: it migrates and runs the handler, or orphans it.
@@ -193,7 +194,7 @@ def _has_handler(
         or generation_migrates(row, definition)
         or (
             (not row["abortRequested"] or restart or migrates_marks)
-            and row["kind"] not in LIMITS_RESTARTS
+            and row["kind"] not in RUN_GRAPH_KINDS
             and definition.version > row["version"]
             and definition.migrate is not None
         )

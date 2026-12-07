@@ -117,6 +117,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   still refuse compaction and the ordinary loop is unchanged. See
   `docs/durable-compaction.md` and the DE29 work orders.
 
+- Durable compaction outcomes and recovery (DE29d), as Pi 1.5.0: the
+  `beforeCompact` hooks of the scheduler's agent are asked before the
+  request (the first decision wins; a decline completes without a summary,
+  a summary is placed without a request; a throw or an invalid value is
+  reported and skipped). A retryable summarizer error is retried with the
+  pinned request after a durable backoff from the host `retry` setting,
+  shown as `retry` in the `pipy.live` status. A compaction cut off
+  `restartLimit` times fails `restart_limit` (U01), and one the scheduler
+  faults or orphans records `compactionFailure`. See
+  `docs/durable-compaction.md`.
+
 - Durable compaction while the conversation is busy (DE29c), as Pi 1.5.0
   placement through `admitSubmission`: a summary ready while a run is busy
   (also while it waits for after-run tasks) queues in `pi.inbox` and the

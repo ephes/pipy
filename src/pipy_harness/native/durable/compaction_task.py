@@ -12,22 +12,28 @@ through a ``compaction:<taskId>`` write submission, or fails. A cut before
 that commit sends the pinned request again; a cut after it sends nothing.
 
 Placement while busy and the idle drain of a non-empty inbox (DE29c) live in
-``compaction_placement.py``. Later slices add hooks, retries and the restart
-limit (DE29d) and the generation's thresholds (DE29e/f). The pure
-selection, serialization and estimate live in ``compaction.py`` (DE29a).
+``compaction_placement.py``. DE29d adds the ``beforeCompact`` hooks of
+``select``, the retry of a retryable summarizer error after a durable backoff
+(``retry``), the restart limit of every phase, and, in
+``compaction_recovery.py``, the cleanup of a faulted or orphaned compaction.
+Later slices add the generation's thresholds (DE29e/f). The pure selection,
+serialization and estimate live in ``compaction.py`` (DE29a).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import math
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, NoReturn
 from uuid import uuid4
 
 from pipy_harness.native.agent.content import TextContent
-from pipy_harness.native.agent.messages import AgentAssistantMessage
+from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentStopReason
+from pipy_harness.native.agent.provider_retry import is_managed_retry_eligible
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.agent.usage import AgentTokenPricing
 from pipy_harness.native.auth_store import ProviderAuthRequestConfig
@@ -46,6 +52,7 @@ from .agent_settings import SettingsSource, current_settings
 from .compaction import (
     COMPACTION_REASONS,
     SUMMARIZATION_SYSTEM_PROMPT,
+    CompactionReason,
     compaction_policy,
     select_cut,
     summarized_messages,
@@ -63,6 +70,7 @@ from .generation import (
     _usage_tree,
 )
 from .generation_transport import execute_provider, owned_call
+from .hooks import HookRunner, phase_hooks, scheduler_source
 from .inbox import DEFAULT_QUEUE_MODES, QueueModes
 from .inbox import queue_modes as checked_modes
 from .provider_checkpoint import (
@@ -77,7 +85,8 @@ from .provider_settings import (
     encode_options,
     encode_pricing,
 )
-from .records import safe_integer
+from .records import SAFE_INTEGER, safe_integer
+from .restart_policy import cut_off_count
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .session_core import Session, SyncTx
 from .submissions import LIVE
@@ -191,19 +200,27 @@ def compact(
 # ─── The pinned request ───────────────────────────────────────────────────
 
 
-def _request(record: Tree) -> Tree:
+_REQUEST = frozenset(
+    {"phase", "attempt", "model", "maxTokens", "tail", "firstKept", "provider"}
+)
+
+
+def _request(record: Tree, phase: str) -> Tree:
     """The ``summarize`` checkpoint: Pi ``SummaryRequest`` with the prepared
-    provider settings in place of ``thinkingLevel``/``streamOptions``."""
+    provider settings in place of ``thinkingLevel``/``streamOptions``; the
+    ``retry`` checkpoint adds the backoff's ``until`` (DE29d)."""
     checkpoint = record["state"]["checkpoint"]
-    if type(checkpoint) is not dict or set(checkpoint) != {
-        "phase",
-        "attempt",
-        "model",
-        "maxTokens",
-        "tail",
-        "firstKept",
-        "provider",
-    }:
+    if type(checkpoint) is not dict or checkpoint.get("phase") != phase:
+        _fail()
+    if not (
+        (phase == "summarize" and set(checkpoint) == _REQUEST)
+        or (phase == "retry" and set(checkpoint) == _REQUEST | {"until"})
+    ):
+        _fail()
+    if phase == "retry" and (
+        type(checkpoint["until"]) not in (int, float)
+        or not math.isfinite(checkpoint["until"])
+    ):
         _fail()
     model = checkpoint["model"]
     if (
@@ -231,6 +248,38 @@ def _summary(message: AgentAssistantMessage) -> str | None:
     return text or None
 
 
+def _retry_at(now: float, policy: Mapping[str, Any], attempt: int) -> float:
+    """When the retry after ``attempt`` is due: pi-ai ``retryDelayMs``
+    (``baseDelayMs * 2^(attempt-1)``, an unsafe delay as MAX_SAFE_INTEGER,
+    capped at ``maxAgentDelayMs``, default 60 seconds) after ``now``."""
+    try:
+        delay = policy["baseDelayMs"] * 2.0 ** min(max(0, attempt - 1), 1023)
+    except (TypeError, OverflowError):
+        delay = math.inf
+    if not (
+        math.isfinite(delay) and delay == int(delay) and abs(delay) <= SAFE_INTEGER
+    ):
+        delay = SAFE_INTEGER
+    cap = policy.get("maxAgentDelayMs")
+    deadline = now + min(delay, 60_000 if cap is None else cap)
+    return int(deadline) if type(now) is int and deadline == int(deadline) else deadline
+
+
+def _retryable(
+    outcome: Any, assistant: AgentAssistantMessage, attempt: int, policy: Any
+) -> bool:
+    """Pi: a retryable error (``isRetryableAssistantError``; native, as the
+    generation, ``is_managed_retry_eligible``) while ``settings.retry``
+    allows another attempt."""
+    return bool(
+        assistant.stop_reason is AgentStopReason.ERROR
+        and outcome.result is not None
+        and is_managed_retry_eligible(outcome.result)
+        and policy["enabled"]
+        and attempt <= policy["maxRetries"]
+    )
+
+
 def _summary_failure(message: AgentAssistantMessage) -> str:
     """Pi ``summaryFailure``."""
     if message.stop_reason is not None:
@@ -253,6 +302,60 @@ def _add_usage(ledger: Any, key: str, usage: Tree) -> None:
                 total["cost"][component] += amount
         else:
             total[field] = total.get(field, 0) + value
+
+
+# ─── beforeCompact (Pi ``hooks.each("beforeCompact")``) ─────────────────────
+
+
+def _decision(value: object, first_kept: int, reason: CompactionReason) -> Tree | None:
+    """A ``beforeCompact`` value: ``None`` (no decision), ``{"decline":
+    True}``, or ``{"summary": str}``, returned as the summary entry draft.
+    Anything else, or a summary longer than a native user message, raises
+    and is reported like a throw."""
+    if value is None:
+        return None
+    if value == {"decline": True} and type(value) is dict:
+        return {"decline": True}
+    if type(value) is dict and set(value) == {"summary"}:
+        summary = value["summary"]
+        if type(summary) is str:
+            return {"entry": summary_entry(first_kept, summary, reason)}
+    raise TypeError("beforeCompact returns None, {'decline': True} or {'summary': str}")
+
+
+async def _before_compact(
+    hooks: HookRunner, input: Tree, view: Any, cut: int
+) -> Tree | None:
+    """Ask the ``beforeCompact`` hooks in order until one decides; a hook
+    that raises (or returns something else) is reported and the next one
+    is asked."""
+    if not hooks.has("beforeCompact"):
+        return None
+    first_kept = view.entries[cut].id
+    compaction = MappingProxyType(
+        {
+            "reason": input["reason"],
+            "entries": tuple(view.entries[:cut]),
+            "messages": tuple(summarized_messages(view, cut)),
+            "firstKept": first_kept,
+            **(
+                {}
+                if "instructions" not in input
+                else {"instructions": input["instructions"]}
+            ),
+        }
+    )
+    decision: Tree | None = None
+
+    async def ask(handler: Callable[..., Any]) -> None:
+        nonlocal decision
+        if decision is None:
+            decision = _decision(
+                await hooks.call(handler, compaction), first_kept, input["reason"]
+            )
+
+    await hooks.each("beforeCompact", ask)
+    return decision
 
 
 # ─── The task ─────────────────────────────────────────────────────────────
@@ -303,11 +406,56 @@ class _Compaction:
             message,
         )
 
+    async def _cut_off(self, record: Tree, runtime: TaskRuntime) -> bool:
+        """Pi ``failCutOff`` (U01): a compaction cut off ``restartLimit``
+        times in a row fails ``restart_limit`` instead of running again."""
+        if not runtime.cut_off_too_often(record):
+            return False
+        message = f"Compaction was interrupted {cut_off_count(record['restarts'])}"
+        await self._end(
+            runtime,
+            {
+                "status": "failed",
+                "error": {"message": message, "detail": {"reason": "restart_limit"}},
+            },
+            message,
+        )
+        return True
+
+    async def _place(self, runtime: TaskRuntime, record: Tree, entry: Tree) -> None:
+        """Place a summary a hook supplied in its own commit (Pi ``place``)."""
+
+        async def placed(tx: TaskTx, current: Tree) -> Tree:
+            if current["state"] != record["state"]:
+                _fail()
+            return await self._placed(tx, runtime, entry)
+
+        await runtime.commit(placed)
+
+    async def _placed(self, tx: TaskTx, runtime: TaskRuntime, entry: Tree) -> Tree:
+        """Pi ``placeSummary`` for a conversation-owned compaction."""
+        live = await tx.doc(LIVE)
+        remove_compaction_status(live, runtime.task_id)
+        live.pop("compactionFailure", None)
+        submission = await admit_summary(
+            tx._tx, runtime.conversation_id, runtime.task_id, entry, self.queue_modes
+        )
+        return {
+            "status": "terminal",
+            "outcome": {"status": "completed", "result": {"submissionId": submission}},
+        }
+
     async def select(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
     ) -> None:
         if record["state"]["checkpoint"] != {"phase": "select"}:
             _fail()
+        if await self._cut_off(record, runtime):
+            return
+        # Refuses an unadapted hook before the phase does anything else.
+        hooks = await phase_hooks(
+            scheduler_source(runtime), runtime, context, COMPACTION_NAME
+        )
         spec = self.spec
         if spec is None:
             await self._no_model(runtime, None)
@@ -320,6 +468,13 @@ class _Compaction:
             await self._end(runtime, {"status": "completed", "result": {}}, None)
             return
         first_kept = view.entries[cut].id
+        decision = await _before_compact(hooks, record["input"], view, cut)
+        if decision is not None:
+            if "entry" in decision:
+                await self._place(runtime, record, decision["entry"])
+            else:
+                await self._end(runtime, {"status": "completed", "result": {}}, None)
+            return
         tail = max(entry.id for entry in view.entries)
         material = await runtime.memo("pi.compaction.material", uuid4().hex)
         if type(material) is not str:
@@ -363,7 +518,9 @@ class _Compaction:
     async def summarize(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
     ) -> None:
-        request = _request(record)
+        request = _request(record, "summarize")
+        if await self._cut_off(record, runtime):
+            return
         ref = request["model"]
         spec = self.spec
         if spec is None or (spec.provider_name, spec.model_id) != (
@@ -435,7 +592,7 @@ class _Compaction:
             saved.pricing,
             buffered,
         )
-        await self._classify(runtime, record, request, assistant)
+        await self._classify(runtime, record, request, assistant, outcome)
 
     async def _classify(
         self,
@@ -443,6 +600,7 @@ class _Compaction:
         record: Tree,
         request: Tree,
         assistant: AgentAssistantMessage,
+        outcome: Any,
     ) -> None:
         summary = _summary(assistant)
         entry: Tree | None = None
@@ -456,43 +614,78 @@ class _Compaction:
                 failure = "Summarization produced a summary longer than a message"
         usage = None if assistant.usage is None else _usage_tree(assistant.usage)
         key = f"{assistant.provider}/{assistant.model}"
+        retry = self.settings().retry
+        until = (
+            _retry_at(runtime.now(), retry, request["attempt"])
+            if summary is None
+            and _retryable(outcome, assistant, request["attempt"], retry)
+            else None
+        )
 
         async def classify(tx: TaskTx, current: Tree) -> Tree:
             # The classifying commit (Pi: one commit records the spend and
             # places or fails), so a cut before it resends, after it nothing.
             if current["state"] != record["state"]:
                 _fail()
-            cid = runtime.conversation_id
             if usage is not None:
                 _add_usage(await tx.doc(USAGE_DOC), key, usage)
+            if entry is not None:
+                return await self._placed(tx, runtime, entry)
             live = await tx.doc(LIVE)
-            if entry is None:
-                assert failure is not None
-                fail_compaction_status(live, runtime.task_id, failure)
+            if until is not None:
+                # Pi: the status shows the backoff; the task sleeps durably.
+                status = _status(live, runtime.task_id)
+                if status is not None:
+                    status["retry"] = {
+                        "at": until,
+                        "error": assistant.error_message or "",
+                    }
+                pinned = {k: v for k, v in request.items() if k != "phase"}
                 return {
-                    "status": "terminal",
-                    "outcome": {
-                        "status": "failed",
-                        "error": {
-                            "message": failure,
-                            "detail": {"reason": "model_error"},
-                        },
-                    },
+                    "status": "sleeping",
+                    "until": until,
+                    "checkpoint": {"phase": "retry", **pinned, "until": until},
                 }
-            remove_compaction_status(live, runtime.task_id)
-            live.pop("compactionFailure", None)
-            submission = await admit_summary(
-                tx._tx, cid, runtime.task_id, entry, self.queue_modes
-            )
+            assert failure is not None
+            fail_compaction_status(live, runtime.task_id, failure)
             return {
                 "status": "terminal",
                 "outcome": {
-                    "status": "completed",
-                    "result": {"submissionId": submission},
+                    "status": "failed",
+                    "error": {"message": failure, "detail": {"reason": "model_error"}},
                 },
             }
 
         await runtime.commit(classify)
+
+    async def retry(
+        self, record: Tree, runtime: TaskRuntime, context: TaskContext
+    ) -> None:
+        """After the backoff's sleep; a run before ``until`` (an early wake)
+        sleeps again. The next attempt resends the pinned request."""
+        checkpoint = _request(record, "retry")
+        if await self._cut_off(record, runtime):
+            return
+        until = checkpoint["until"]
+        if until > runtime.now():
+            await runtime.sleep_until(until, checkpoint, context)
+            return
+        attempt = checkpoint["attempt"] + 1
+        pinned = {k: v for k, v in checkpoint.items() if k not in ("phase", "until")}
+
+        async def next_attempt(tx: TaskTx, current: Tree) -> Tree:
+            if current["state"] != record["state"]:
+                _fail()
+            status = _status(await tx.doc(LIVE), runtime.task_id)
+            if status is not None:
+                status["attempt"] = attempt
+                status.pop("retry", None)
+            return {
+                "status": "running",
+                "checkpoint": {"phase": "summarize", **pinned, "attempt": attempt},
+            }
+
+        await runtime.commit(next_attempt)
 
     async def abort(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
@@ -555,6 +748,10 @@ def define_compaction(
         COMPACTION_NAME,
         COMPACTION_VERSION,
         _initial,
-        {"select": _safe(driver.select), "summarize": _safe(driver.summarize)},
+        {
+            "select": _safe(driver.select),
+            "summarize": _safe(driver.summarize),
+            "retry": _safe(driver.retry),
+        },
         _safe(driver.abort),
     )

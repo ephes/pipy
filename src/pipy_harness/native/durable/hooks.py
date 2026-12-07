@@ -71,6 +71,7 @@ ADAPTED_HOOKS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
         "pi.generation": frozenset({"beforeProviderRequest", "onYield", "afterRun"}),
         "pi.tool": frozenset({"beforeTool", "afterTool"}),
+        "pi.compaction": frozenset({"beforeCompact"}),
     }
 )
 

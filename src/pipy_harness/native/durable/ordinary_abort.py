@@ -202,7 +202,7 @@ async def public_mark(
     if not descendants and active is None and row["state"]["status"] != "completing":
         resolved, reason = resolve_abort(scheduler, row)
         if reason is not None:
-            tx.set_task(_orphaned(row, reason))
+            await _orphan(tx, row, reason)
             return "marked", None
         if resolved is not row:
             tx.set_task(resolved)
@@ -524,7 +524,16 @@ def _orphaned(row: Tree, reason: str) -> Tree:
     )
 
 
-def _abort_definition(
+async def _orphan(tx: AsyncTx, row: Tree, reason: str) -> None:
+    """Orphan ``row``, with a compaction's status cleanup (DE29d)."""
+    from .compaction_recovery import settle_compaction_outcome
+
+    orphaned = _orphaned(row, reason)
+    tx.set_task(orphaned)
+    await settle_compaction_outcome(tx, row, orphaned["state"]["outcome"])
+
+
+async def _abort_definition(
     scheduler: TaskScheduler,
     tx: AsyncTx,
     row: Tree,
@@ -537,7 +546,7 @@ def _abort_definition(
     definition = generation.definitions.get(identity(row["kind"]))
     if definition is None:
         if not _restart_marked(row):
-            tx.set_task(_orphaned(row, "missing_task"))
+            await _orphan(tx, row, "missing_task")
         return None
     if definition.version == row["version"]:
         return definition, row
@@ -555,12 +564,12 @@ def _abort_definition(
     resolved, reason = resolve_abort(scheduler, row, generation)
     if reason is not None:
         if not _restart_marked(row):
-            tx.set_task(_orphaned(row, reason))
+            await _orphan(tx, row, reason)
         return None
     return definition, resolved
 
 
-def candidate(
+async def candidate(
     scheduler: TaskScheduler,
     tx: AsyncTx,
     row: Tree,
@@ -585,25 +594,20 @@ def candidate(
     if policy.reached(row):
         # The actual abort-attempt cutoff precedes code resolution. It grants
         # no termination authority while live children still hold this task.
+        from .compaction_recovery import settle_compaction_outcome
         from .restart_policy import number_text
 
-        tx.set_task(
-            _state(
-                row,
-                {
-                    "status": "terminal",
-                    "outcome": {
-                        "status": "faulted",
-                        "error": {
-                            "message": f"Abort handler of task {row['id']} ({row['kind']}) was cut off {number_text(row['restarts'])} times",
-                            "detail": {"reason": "restart_limit"},
-                        },
-                    },
-                },
-            )
-        )
+        outcome = {
+            "status": "faulted",
+            "error": {
+                "message": f"Abort handler of task {row['id']} ({row['kind']}) was cut off {number_text(row['restarts'])} times",
+                "detail": {"reason": "restart_limit"},
+            },
+        }
+        tx.set_task(_state(row, {"status": "terminal", "outcome": outcome}))
+        await settle_compaction_outcome(tx, row, outcome)
         return None
-    return _abort_definition(scheduler, tx, row, ownership, generation)
+    return await _abort_definition(scheduler, tx, row, ownership, generation)
 
 
 def running(
@@ -698,7 +702,7 @@ async def _step(
             if failure is not None
             else f"Abort handler of task {row['id']} returned without a terminal outcome"
         )
-        ending = await _run_ending(tx, row)
+        ending = await _run_ending(tx, row, message)
         tx.set_task(
             _state(
                 row,

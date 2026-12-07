@@ -51,7 +51,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE29a | Pure compaction core: the per-model policy, the Pi 1.5 token estimate, range selection, the summarized messages, the serialized transcript and summarization prompt, the context estimate and the summary entry draft. No task, no request. | main | Implemented |
 | DE29b | Manual compaction when idle: `pi.compaction` version 1 definition and checkpoint codec with the pinned `SummaryRequest`, `compact(instructions)` admission in one commit, `pipy.live` compaction status with `trigger`, `select` → `summarize` → place through a `compaction:<taskId>` write, usage in the classifying commit, provider session ID before the request, `no_model` and nothing-to-compact outcomes. | DE29a | Implemented |
 | DE29c | Placement while busy and competing summaries: queued summary at the next `postTools`/`final` boundary and while a run waits for after-run tasks (U51), stale on a reset or a newer cut, furthest cut wins, two summaries in one boundary, follow-ups of a failed run, conversation abort vs. a queued summary, idle waits include the task, inbox ordering. | DE29b | Implemented |
-| DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Open |
+| DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Implemented |
 | DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Open |
 | DE29f1 | Blocking threshold compaction: the generation owns and waits for its compaction, which appends directly; the request is sent once afterwards (also after a decline or nothing found under a changed policy); failure, direct abort and fault fail the run with `model_error`; Esc aborts both, the compaction first; a blocking summary wins over a background one. Generation checkpoint gains `compacted`/`threshold`. | DE29e | Open |
 | DE29f2 | Overflow compaction: an overflow error starts a blocking compaction and retries the same attempt without the error entry; a second overflow, a disabled policy, a failed or aborted compaction fail the run with the overflow text; silent overflow and a `length` stop are ordinary answers; the retry budget is kept; estimates ignore usage measured before a summary placed mid-run. | DE29f1 | Open |
@@ -275,3 +275,69 @@ the change the product cases fail: the boundary settles each summary
 7. **SIGKILL.** The classifying commit now may queue or drain; a cut before
    it resends the pinned request once, after it nothing, and the drain's
    run exists once.
+
+## DE29d notes
+
+Landed in `compaction_task.py` (hooks, the `retry` phase, the restart limit)
+and `compaction_recovery.py` (the cleanup of a faulted or orphaned
+compaction). Session and generation modules are untouched; the scheduler
+changes only at call sites (`_run_ending` takes the fault message, the abort
+candidate is awaited). Tests in `tests/durable/test_compaction_outcomes.py`
+(Memory and SQLite, in-process close and reopen) and
+`tests/durable/test_compaction_outcomes_sigkill.py` (SQLite child killed
+while the first or second attempt is answered and before and after the
+commit that records a retryable error, and a cut at `restartLimit` 1).
+Without the change 24 of the 30 in-process cases and every SIGKILL case
+fail; the controls (a non-retryable error, retries disabled, a cut below
+the limit) pass either way. Decided here:
+
+1. **Hooks.** `beforeCompact` is adapted. The handlers come from the
+   scheduler's agent source (`scheduler_source`, as for tool tasks) and are
+   checked at the start of `select`, so an unadapted hook refuses before
+   anything else. They are asked after the cut is selected, before the
+   request is pinned, with a read-only mapping `{reason, entries,
+   messages, firstKept, instructions?}` (the entries before the cut and
+   their summarized messages), the `HookApi` and the context. The first
+   decision wins; later hooks are not asked. A decision is `None` (no
+   decision), `{"decline": True}` or `{"summary": str}`; any other value,
+   and a summary longer than a native user message (DE29a decision 7), is
+   reported like a throw and the next hook is asked. A hook summary is
+   placed in its own commit without usage and removes `compactionFailure`;
+   a decline completes `{}` and keeps it (Pi `complete`). Decisions are not
+   memoized: a cut before the consuming commit runs `select` and its hooks
+   again. A task a hook creates under the compaction holds it `completing`
+   after the placing commit.
+2. **Retries.** The policy is the host setting `retry`, read after the
+   answer (Pi `runtime.settings.retry`). Retryable means native
+   `is_managed_retry_eligible`, the generation's classification of Pi
+   `isRetryableAssistantError` (it also never retries an overflow or a
+   quota error). The delay is pi-ai `retryDelayMs`. The classifying commit
+   records the attempt's usage, adds `retry: {at, error}` to the status and
+   sleeps with the `retry` checkpoint (the pinned request plus `until`).
+   The `retry` phase sleeps again before `until`; otherwise it advances the
+   status `attempt`, removes `retry` and resends the same pinned request.
+3. **`model_error` variants.** Errors after the last retry, non-retryable
+   errors and errors with retries disabled fail `Summarization failed:
+   <error>`. Pi's `length` text has no native case: native answers carry no
+   `length` stop and the request sends no `maxTokens` (DE29b decision 3),
+   so a cut-short answer is a summary.
+4. **Restart limit (U01).** `pi.compaction` joins `LIMITS_RESTARTS`: each
+   phase fails `restart_limit` (`Compaction was interrupted once` or `N
+   times in a row`) with `compactionFailure` instead of running again. The
+   wake and migration rules that only the generation's run graph needs use
+   the new `RUN_GRAPH_KINDS`, so a compaction stays ordinary work there.
+5. **Scheduler outcomes.** Every site that writes `faulted` or `orphaned`
+   for a compaction removes its status and records `compactionFailure`
+   (Pi `settleSchedulerOutcome`): a phase or abort handler fault, and an
+   orphan on abort (public or at reservation). An abort handler faulted at
+   the restart limit only removes the status. A phase fault records the
+   payload-free `Durable compaction state is incompatible` that native
+   faults carry, not the raw exception text.
+6. **Blocked.** A compaction stored by a newer version stays pending across
+   reopen (inspection `unsupported`, `stored_version_newer`); aborting it
+   orphans it `task_too_old` with its status removed and the reason as the
+   failure.
+7. **SIGKILL.** Each attempt's paid request is resent once per cut before
+   the commit that classifies it and never after; a retry's sleep is
+   durable, and at the limit a cut compaction sends nothing.
+

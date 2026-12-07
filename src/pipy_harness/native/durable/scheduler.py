@@ -244,14 +244,12 @@ def _ordinary(record: Tree) -> bool:
     )
 
 
-async def _run_ending(tx: AsyncTx, row: Tree) -> Any:
-    """The product run a faulting generation controls, read before writes."""
-    from .generation_tasks import GENERATION_NAME
-    from .submissions import prepare_failure
+async def _run_ending(tx: AsyncTx, row: Tree, message: str) -> Any:
+    """The product run a faulting generation controls, read before writes; a
+    faulting compaction's status cleanup (DE29d)."""
+    from .compaction_recovery import fault_ending
 
-    if row["kind"] != GENERATION_NAME:
-        return None
-    return await prepare_failure(tx, row["conversationId"], row["id"])
+    return await fault_ending(tx, row, message)
 
 
 async def _ordinary_capture(tx: AsyncTx, rows: list[Tree]) -> _AsyncOwnedLive | None:
@@ -1745,7 +1743,7 @@ class TaskScheduler:
             await withdraw_inputs(tx, below)
             for row in owned:
                 if row["id"] not in occupied:
-                    selected = abort_candidate(
+                    selected = await abort_candidate(
                         self, tx, row, ownership, policy, generation, owner=owner
                     )
                     if selected is not None:
@@ -1965,7 +1963,7 @@ class TaskScheduler:
         if row["abortRequested"]:
             from .ordinary_abort import candidate
 
-            return candidate(self, tx, row, ownership, policy, generation)
+            return await candidate(self, tx, row, ownership, policy, generation)
         if not _ordinary(row) and row["state"]["status"] == "waiting":
             # Reconciliation has inspected this round on this revision.
             with self._guard:
@@ -2270,7 +2268,7 @@ class TaskScheduler:
                     if error is not None
                     else f"Task {current['kind']} phase {cast(Tree, previous).get('phase')} returned without durable progress"
                 )
-                ending = await _run_ending(tx, current)
+                ending = await _run_ending(tx, current, message)
                 tx.set_task(
                     _state(
                         current,

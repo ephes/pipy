@@ -32,9 +32,12 @@ TOOL_VERSION = 3
 # Tool versions whose stored records native reads.
 TOOL_VERSIONS = (2, 3)
 # Built-in kinds whose phases end the task themselves once it was cut off the
-# restart limit times in a row (Pi durable 1.5 LIMITS_RESTARTS); native durable
-# compaction does not exist yet.
-LIMITS_RESTARTS = frozenset({GENERATION_NAME, TOOL_NAME})
+# restart limit times in a row (Pi durable 1.5 LIMITS_RESTARTS, compaction
+# since DE29d, bridge U01); the scheduler faults any other kind instead.
+LIMITS_RESTARTS = frozenset({GENERATION_NAME, TOOL_NAME, "pi.compaction"})
+# The kinds of a generation's run graph, whose wake and migration rules differ
+# from ordinary tasks; ``pi.compaction`` is ordinary work in every other rule.
+RUN_GRAPH_KINDS = frozenset({GENERATION_NAME, TOOL_NAME})
 
 
 def generation_row(row: dict[str, Any]) -> bool:

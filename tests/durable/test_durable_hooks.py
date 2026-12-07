@@ -340,10 +340,11 @@ def noop(*args):
             {"beforeRequest": noop},
             "is not adapted to durable execution",
         ),
+        # beforeCompact is adapted since DE29d.
         (
             "pi.compaction",
-            {"beforeCompact": noop},
-            "is not adapted to durable execution",
+            {"afterCompact": noop},
+            "is not a hook of this task",
         ),
         ("pi.tool", {"after_tool": noop}, "is not a hook of this task"),
         ("pi.tool", object(), "must map hook names to callables"),

@@ -69,16 +69,17 @@ class Summarizer:
     """An OpenAI-compatible wire answering summary requests in order.
 
     ``effects`` (a path) appends each request durably, for a child process
-    the parent counts after a SIGKILL; ``on_request`` runs after it.
+    the parent counts after a SIGKILL; ``on_request`` runs after it. An
+    answer that is a ``JsonResponse`` (an HTTP error) is returned as it is.
     """
 
     def __init__(
         self,
-        *answers: dict[str, Any],
+        *answers: dict[str, Any] | JsonResponse,
         effects: Path | None = None,
         on_request: Callable[[], None] | None = None,
     ) -> None:
-        self.answers = list(answers) or [{"content": "SUMMARY"}]
+        self.answers: list[Any] = list(answers) or [{"content": "SUMMARY"}]
         self.calls: list[dict[str, Any]] = []
         self.effects = effects
         self.on_request = on_request
@@ -98,6 +99,8 @@ class Summarizer:
             self.on_request()
         assert self.release.wait(10)
         message = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if type(message) is JsonResponse:
+            return message
         finish = "tool_calls" if "tool_calls" in message else "stop"
         return JsonResponse(
             200,
@@ -108,14 +111,26 @@ class Summarizer:
         )
 
 
-def definition(tmp_path: Path, wire: Any, spec: Any = SPEC, **settings: Any) -> Any:
+def error(status: int, message: str) -> JsonResponse:
+    """An HTTP error answer: 503 ``overloaded`` is retryable, 400 is not."""
+    return JsonResponse(status, {"error": {"message": message}})
+
+
+def definition(
+    tmp_path: Path,
+    wire: Any,
+    spec: Any = SPEC,
+    *,
+    retry: dict[str, Any] | None = None,
+    **settings: Any,
+) -> Any:
     return define_compaction(
         spec,
         auth_path=tmp_path / "auth.json",
         env={},
         runtime_api_key="fixture-key",
         http_client=wire,
-        settings=HarnessSettings(compaction={**MANUAL, **settings}),
+        settings=HarnessSettings(compaction={**MANUAL, **settings}, retry=retry),
     )
 
 

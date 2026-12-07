@@ -9,14 +9,14 @@ with the kept entries. The port follows Pi 1.5.0 `harness/compaction.ts`
 [Work orders](specs/2026-12-07-durable-de29-slices.md)
 
 **Status.** DE29a (the pure core, `compaction.py`), DE29b (manual
-compaction when idle, `compaction_task.py`) and DE29c (placement while the
-conversation is busy, `compaction_placement.py`) have landed. A host defines
+compaction when idle, `compaction_task.py`), DE29c (placement while the
+conversation is busy, `compaction_placement.py`) and DE29d (hooks, retries,
+the restart limit and recovery, `compaction_recovery.py`) have landed. A host defines
 the `pi.compaction` task with `define_compaction(...)`, registers it with
 its scheduler and calls `compact(session, definition, conversation_id,
 instructions)`. Durable product sessions do not register it yet and still
-refuse compaction. Hooks, retries and the restart limit (DE29d) and the
-generation thresholds (DE29e/f) follow; views and watches of compaction
-status follow DE28 (DE29g).
+refuse compaction. The generation thresholds (DE29e/f) follow; views and
+watches of compaction status follow DE28 (DE29g).
 
 ## Policy
 
@@ -151,16 +151,17 @@ internal path (the host inbox keeps refusing `pi.*` kinds); see
 | --- | --- | --- |
 | Summary placed or settled stale | `completed`, `{submissionId}` | status and `compactionFailure` removed |
 | Nothing to compact | `completed`, `{}` | status removed |
+| A `beforeCompact` hook declines | `completed`, `{}` | status removed |
 | No model (`spec` is `None`, or the pinned model is not the definition's) | `failed`, `no_model` | `compactionFailure` |
-| Error, tool call, empty text, or a summary longer than a native message | `failed`, `model_error` | `compactionFailure` |
+| Error after any retries, tool call, empty text, or a summary longer than a native message | `failed`, `model_error` | `compactionFailure` |
+| Cut off `restartLimit` times in a row | `failed`, `restart_limit` | `compactionFailure` |
+| Faulted, or orphaned on abort | `faulted` / `orphaned` | `compactionFailure` with the fault message or orphan reason |
 | Aborted | `aborted` | status removed, no failure |
 
 The spend is recorded in the classifying commit, also for a failed or stale
 summary. A crash or close before that commit leaves no usage: the reopened
 owner sends the pinned request once more per cut. After it nothing is sent
-again. Retries with a durable backoff, `beforeCompact` and the restart
-limit follow in DE29d; until then a compaction cut off `restartLimit` times
-faults like any other task kind.
+again, so each attempt is paid once per cut at most.
 
 Native providers take no per-request output limit, so the pinned
 `maxTokens` (`min(floor(0.8 * reserveTokens), model maxTokens)`) is not
@@ -207,3 +208,54 @@ The completed projection treats a placed summary as context, like
 `pi.system`: it projects no message (conversation views show it from
 DE29g). The product binding accepts a run whose first input a compaction's
 idle boundary placed.
+
+## Hooks, retries and recovery (DE29d)
+
+**`beforeCompact`.** A scheduler with an agent source asks the selected
+extensions' `beforeCompact` hooks after `select` found a cut and before it
+pins the request:
+
+```python
+def before_compact(compaction, api, context):
+    # compaction: read-only {reason, entries, messages, firstKept,
+    #             instructions?} — the entries before the cut and their
+    #             summarized messages
+    return None | {"decline": True} | {"summary": "..."}
+```
+
+The first decision wins and later hooks are not asked. A decline completes
+the compaction with `{}`; a summary is placed like the summarizer's, without
+a request or usage. A hook that raises, returns anything else, or returns a
+summary longer than a native user message is reported with its extension
+and the next hook is asked. Hooks are not memoized: a crash before the
+commit that consumes the decision runs them again (see
+[durable hooks](durable-hooks.md)). Work a hook creates under the compaction
+holds it `completing` after the summary is placed.
+
+**Retries.** An error answer that is retryable (the generation's
+classification: overloaded, rate limits, 5xx, transport errors; never
+overflow or quota) is retried while the host setting `retry` allows:
+`enabled` and `attempt <= maxRetries`. The commit that classifies the answer
+records its usage and sleeps durably until `now + min(baseDelayMs *
+2^(attempt-1), maxAgentDelayMs)`; the status shows the backoff:
+
+```text
+compactions: [{taskId, trigger, blocking, attempt: 1,
+               retry: {at: <until>, error: "<provider error>"}}]
+```
+
+After the sleep (also across reopen) the `retry` phase advances `attempt`,
+removes `retry` and resends the same pinned request: model, provider
+settings and range do not change when the agent or settings do.
+
+**Restart limit.** A compaction cut off `restartLimit` times in a row (a
+crash while it runs) fails `restart_limit` with `Compaction was interrupted
+once` (or `N times in a row`) instead of sending its request again.
+
+**Scheduler outcomes.** A compaction the scheduler faults (a phase that
+throws) or orphans (aborted while no fitting definition is registered,
+such as one stored by a newer version, which otherwise stays pending
+across reopen) has its status removed and its failure recorded in the same
+commit. An abort handler cut off at the limit removes the status only: an
+aborted compaction is no failure.
+

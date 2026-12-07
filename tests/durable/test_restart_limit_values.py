@@ -81,8 +81,9 @@ def test_cut_off_count_wording():
 
 def test_built_in_kinds_end_themselves_and_the_policy_only_counts():
     # The built-in kinds end themselves in their phases; the scheduler faults
-    # any other kind at the limit (R15-2c). Nothing parks any more.
-    assert LIMITS_RESTARTS == {"pi.generation", "pi.tool"}
+    # any other kind at the limit (R15-2c). Nothing parks any more. Pi 1.5
+    # lists compaction too (DE29d, U01).
+    assert LIMITS_RESTARTS == {"pi.generation", "pi.tool", "pi.compaction"}
     assert not hasattr(RestartPolicy, "parked")
     policy = RestartPolicy(5)
     for kind in ("pi.tool", "pi.generation", "x"):
