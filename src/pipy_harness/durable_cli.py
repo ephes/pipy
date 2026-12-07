@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.messages import AgentUserMessage
@@ -41,6 +42,7 @@ from .native.automation.durable_lifetime import (
 from .native.automation.durable_output import final_text, json_output, run_output
 
 if TYPE_CHECKING:
+    from pipy_harness.durable_host_agent import HostAgent
     from pipy_harness.native.settings import SettingsManager
 
 
@@ -101,6 +103,22 @@ def workspace_settings(
     )
 
 
+def open_agent(
+    command: DurableCommand, notify: Callable[[str], None] | None = None
+) -> "HostAgent":
+    """The agent source of a profiled run (DE24e2c): the workspace's
+    extensions and MCP servers as an ordinary session loads them, none with
+    ``--no-tools``. Their diagnostics and notifications go to ``notify``
+    (default: stderr). The caller closes it after the product session."""
+    from pipy_harness.durable_host_agent import HostAgent, open_host_agent
+
+    if command.no_tools:
+        return HostAgent()
+    assert command.workspace is not None
+    settings = workspace_settings(command, dict(os.environ))
+    return open_host_agent(command.workspace.absolute(), settings, notify=notify)
+
+
 def inspect_metadata(command: DurableCommand) -> dict[str, Any]:
     path = str(command.store.absolute())
     if command.task_id is not None:
@@ -154,7 +172,12 @@ async def _content(
     return content
 
 
-async def _execute(command: DurableCommand, owner: CommandOwner, fd: int | None) -> int:
+async def _execute(
+    command: DurableCommand,
+    owner: CommandOwner,
+    fd: int | None,
+    hosts: list["HostAgent"],
+) -> int:
     owner.check()
     if command.action == "inspect":
         return await _inspect(command, owner)
@@ -166,6 +189,12 @@ async def _execute(command: DurableCommand, owner: CommandOwner, fd: int | None)
     tools: dict[str, ToolRegistration] | None = (
         {} if command.no_tools or profile is None else None
     )
+    agent = None
+    if profile is not None:
+        # Passive reopening (no profile) binds no tools and loads none.
+        hosts.append(open_agent(command))
+        agent = hosts[-1].agent
+        owner.check()
     if command.action == "start":
         assert profile is not None and content is not None
         offered = create_durable_product_session(
@@ -174,6 +203,7 @@ async def _execute(command: DurableCommand, owner: CommandOwner, fd: int | None)
             profile=profile,
             tools=tools,
             restart_limit=command.restart_limit,
+            agent=agent,
         )
     else:
         offered = open_durable_product_session(
@@ -182,6 +212,7 @@ async def _execute(command: DurableCommand, owner: CommandOwner, fd: int | None)
             profile=profile,
             tools=tools,
             restart_limit=command.restart_limit,
+            agent=agent,
         )
     owner.factory = owner.accept(offered)
     owner.product = await owner.stage(owner.factory)
@@ -271,10 +302,16 @@ async def _finish(owner: CommandOwner) -> None:
 
 
 async def _run(command: DurableCommand, owner: CommandOwner, fd: int | None) -> int:
+    hosts: list[HostAgent] = []
     try:
-        return await _execute(command, owner, fd)
+        return await _execute(command, owner, fd, hosts)
     finally:
-        await _finish(owner)
+        try:
+            await _finish(owner)
+        finally:
+            # After the product session closed: its tools stop with it.
+            for host in hosts:
+                host.close()
 
 
 def _drive(

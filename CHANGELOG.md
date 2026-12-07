@@ -8,6 +8,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Extension and MCP tools in the durable hosts (DE24e2c). `pipy durable
+  start`, a profiled `resume`, `pipy durable tui` and `pipy durable rpc`
+  activate the workspace's extensions and start its MCP servers as an
+  ordinary session does, and bind their tools in the store's tool catalog
+  (MCP exposures as for `mcp_tool`, so `codemode` tools only for other
+  tools). A server that redeclares a tool refuses a fresh run on reopen,
+  and an interrupted MCP or extension call settles `interrupted`. Only the
+  extensions' tools are used; `--no-tools` loads neither.
 - Durable registry tools under product sessions (DE24e2b). A product
   session created or opened with an agent source adds the registry's
   executable tools (for example `mcp_tool` and `extension_tool`) to the

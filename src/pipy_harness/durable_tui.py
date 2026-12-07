@@ -41,6 +41,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TypeVar
 
+from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
@@ -125,6 +126,7 @@ class DurableTerminalSession:
         )
         self._sink = DurableTranscriptSink(renderer, components.transcript)
         self._product: DurableProductSession | None = None
+        self._host: HostAgent | None = None
         self._feed: DurableTranscriptFeed | None = None
         self.read_only = False
         self._read_only_reason = VIEW_STOPPED
@@ -139,6 +141,11 @@ class DurableTerminalSession:
         command = self._command
         profile = durable_cli.build_profile(command)
         tools: dict[str, ToolRegistration] | None = {} if command.no_tools else None
+        # DE24e2c: the workspace's extension and MCP tools; closed by
+        # ``_disconnect`` after the product session.
+        # Their diagnostics and notifications are notices: stderr is the
+        # terminal this UI paints on.
+        self._host = durable_cli.open_agent(command, self._transcript.add_notice)
         factory = (
             create_durable_product_session if created else open_durable_product_session
         )
@@ -148,6 +155,7 @@ class DurableTerminalSession:
             profile=profile,
             tools=tools,
             restart_limit=command.restart_limit,
+            agent=self._host.agent,
         )
         watch = await self._product.observe_completed()
         self._feed = attach_transcript(watch, self._sink, self._transcript)
@@ -195,12 +203,16 @@ class DurableTerminalSession:
         return await self._resume()
 
     async def _disconnect(self) -> None:
-        feed, product = self._feed, self._product
-        self._feed = self._product = None
-        if feed is not None:
-            feed.stop()
-        if product is not None:
-            await product.close()
+        feed, product, host = self._feed, self._product, self._host
+        self._feed = self._product = self._host = None
+        try:
+            if feed is not None:
+                feed.stop()
+            if product is not None:
+                await product.close()
+        finally:
+            if host is not None:
+                host.close()
 
     # -- main-thread driver ---------------------------------------------------
 

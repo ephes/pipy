@@ -1769,13 +1769,16 @@ def test_production_projection_and_port_adapter_callers_are_exactly_bounded() ->
             )
         ],
         "build_projected_extension_tool_port": [
+            # DE24e2c: the durable hosts wrap each extension tool in a
+            # detached port of its own; no live session state is touched.
+            ("pipy_harness/durable_host_agent.py", ("function:_extension_tools",)),
             (
                 "pipy_harness/native/repl/execution_projections.py",
                 (
                     "function:build_candidate_extension_projection",
                     "function:build_tool_port",
                 ),
-            )
+            ),
         ],
     }
 

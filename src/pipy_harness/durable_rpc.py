@@ -56,6 +56,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, BinaryIO, TextIO, TypeVar
 
+from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_product_api import (
     DurableHostTransaction,
     DurableProductSession,
@@ -757,6 +758,13 @@ def run_durable_rpc(
     """Serve one durable store over the ordinary RPC framing until EOF."""
     assert command.workspace is not None
     workspace = command.workspace
+    hosts: list[HostAgent] = []
+    errors = sys.stderr if error_stream is None else error_stream
+
+    def notify(line: str) -> None:
+        # The host's diagnostics go where the server's own go.
+        errors.write(f"pipy: {line}\n")
+        errors.flush()
 
     async def open_product() -> DurableProductSession:
         # Imported lazily: the provider catalog is only built for a run.
@@ -764,6 +772,9 @@ def run_durable_rpc(
 
         profile = durable_cli.build_profile(command)
         tools: dict[str, ToolRegistration] | None = {} if command.no_tools else None
+        # DE24e2c: the workspace's extension and MCP tools, closed once the
+        # server closed the product session.
+        hosts.append(durable_cli.open_agent(command, notify))
         factory = (
             open_durable_product_session
             if command.store.exists()
@@ -775,6 +786,7 @@ def run_durable_rpc(
             profile=profile,
             tools=tools,
             restart_limit=command.restart_limit,
+            agent=hosts[-1].agent,
         )
 
     assert command.provider is not None and command.model is not None
@@ -786,9 +798,13 @@ def run_durable_rpc(
         thinking=command.thinking,
         stdin=sys.stdin if stdin is None else stdin,
         stdout_buffer=sys.stdout.buffer if stdout_buffer is None else stdout_buffer,
-        error_stream=sys.stderr if error_stream is None else error_stream,
+        error_stream=errors,
     )
-    return server.run()
+    try:
+        return server.run()
+    finally:
+        for host in hosts:
+            host.close()
 
 
 __all__ = ["DurableRpcServer", "run_durable_rpc"]

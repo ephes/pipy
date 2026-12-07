@@ -23,7 +23,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE24e1 | Executable registry tools and execute-time resolution (Pi `resolveTool`): a registry tool may carry its own `ToolRegistration` (`executable_tool`, the adapter for any native `ToolPort`, which extension and MCP tools are); with an agent source the tool task resolves a model-issued call among the phase agent's offered tools and a nested call among its `callable` tools, recovery resolves again, and hooks see a nested call's `parent`. | Implemented |
 | DE24e2a | The MCP and extension-loader mappings onto registry tools (exposure to `callers`/`deferred`, implementation and revision identity) and per-tool output limits. | Implemented |
 | DE24e2b | Registry tools under a product catalog (product sessions with an agent source: catalog identity, public resume, recovery) and the Pi 1.5 comparison case over `harness-callers`, `tool-args-typebox` and `harness-structured-output`. The pi-schema coercion and error-text port (U49) stays its own later slice for both loops (coordinator decision, 2026-12-02). | Implemented |
-| DE24e2c | Host wiring: the headless CLI, TUI and RPC hosts build an agent source from their MCP servers and extensions (`mcp_tool`, `extension_tool`), so their product sessions carry those tools. | Open |
+| DE24e2c | Host wiring: the headless CLI, TUI and RPC hosts build an agent source from their MCP servers and extensions (`mcp_tool`, `extension_tool`), so their product sessions carry those tools. | Implemented |
 | DE24e2d | Harness results (`tool_unavailable`, `invalid_arguments`, `blocked`, `aborted`) as Pi diagnostics: an empty output with a coded diagnostic, rendered for the model in a `<harness>` block and given to a nested caller with its code. Changes the stored output of every Harness result and the pinned fixtures. | Open |
 
 ## DE24a acceptance
@@ -676,7 +676,7 @@ uv run pytest -q tests/durable/test_tool_callers_structured.py \
 ## Not adapted in DE24e2b
 
 - Host wiring of MCP servers and extensions into the headless CLI, TUI and
-  RPC durable hosts (DE24e2c).
+  RPC durable hosts (DE24e2c, since implemented).
 - Harness results as Pi diagnostics (DE24e2d), see above.
 - The read-only predictions (inspection, adjudication) read the product
   catalog, which now holds the registry tools, so they predict as for any
@@ -687,3 +687,92 @@ uv run pytest -q tests/durable/test_tool_callers_structured.py \
 The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
 baseline `a0b9785a`) read the slice on atlas: CLEAN, no findings. One of
 its shell commands failed or was refused; it read the code otherwise.
+
+## DE24e2c decisions
+
+Decided by the worker (2026-12-07):
+
+1. **One host constructor.** `durable_host_agent.open_host_agent(workspace,
+   settings)` builds the agent source for all three hosts; `durable_cli.
+   open_agent(command)` reads the workspace settings as `build_profile` does
+   (global, plus the project's under saved or default trust) and returns an
+   empty host for `--no-tools`. Only profiled commands load it: a resume
+   without a profile (passive reopening) loads nothing.
+2. **As an ordinary session loads them.** Extensions are discovered with the
+   settings' patterns, package roots and project trust and activated with
+   the built-in tool names reserved. MCP runs while the `mcp` built-in
+   extension is on and no extension owns `/mcp`; the servers are those of
+   `mcp.json` and the ones extensions registered, the credentials, log and
+   provider tokens the defaults of the config home, and the host waits for
+   the startup attempts (`McpOptions.startup_wait_seconds`, 10 s).
+3. **Registry layout.** One registry extension per pipy extension with its
+   tools (`extension_tool`), then one `mcp` extension with the MCP tools
+   (`mcp_tool` with the exposure of the server's configuration, so
+   `codemode` is not read as `deferred`). A name an earlier tool has is
+   left out (extension tools before MCP tools), and the product catalog
+   keeps construction-time names (DE24e2b). MCP resource tools are left out:
+   they are not `McpToolPort`s.
+4. **Only tools.** The durable hosts do not take the extensions' commands,
+   hooks, providers, renderers or UI; an extension tool's port has no UI,
+   and extension flags keep their defaults. Activation and MCP diagnostics
+   and a tool's `ctx.ui.notify` are one line each: `pipy: <line>` on stderr
+   (headless), on the RPC's error stream, and a transcript notice in the TUI
+   (stderr is the terminal it paints on).
+5. **Lifetime.** The host owns the MCP manager and the activated extensions
+   and closes them after the product session closed: the CLI after its
+   cleanup, the TUI in `_disconnect`, the RPC after the server returned. A
+   failure while opening closes what was opened.
+6. **Captured at create and open** (DE24e2b decision 4): a server that
+   connects after the startup wait, or a tool added later, joins at the
+   next open, where it changes the catalog.
+
+## DE24e2c acceptance
+
+`tests/durable/test_host_agent.py` (SQLite; a fake stdio MCP server as a
+real child process and a global extension file, under a private HOME and
+config):
+
+- **Headless start** offers the extension tool and the `direct` MCP tool
+  (the `codemode` one is in the catalog but not offered), runs each once,
+  stores `extension.greet.greet` and `mcp.srv.echo`, and stops the server.
+- **Headless resume** under the same servers reopens without running again.
+- **`--no-tools`** starts no server and activates no extension;
+  **`-builtin:mcp`** starts no server but binds the extension tool.
+- **The constructor** maps exposures (`deferred`, `codemode`) and closes
+  idempotently.
+- **RPC** runs both tools and writes the extension's notification to its
+  error stream; a reopen with the same server runs a prompt, and
+  one after the server redeclared its tool refuses the run (`incompatible`)
+  before any provider call.
+- **TUI** in a real PTY runs both tools, shows the extension's
+  notification as a notice (no raw stderr line on the screen) and stops the
+  server on disconnect.
+- **SIGKILL right after the MCP tool's intent** in `pipy durable start`,
+  then a headless resume: the call settles `interrupted` and the server
+  never receives it.
+
+Seven of the nine cases fail with the hosts unchanged (the no-tools and
+constructor cases pass there: the first guards the opt-out, the second
+needs only the new module).
+
+## Not adapted in DE24e2c
+
+- Extension commands, hooks, providers, UI and command-line flags in the
+  durable hosts; `get_commands` stays empty in the RPC.
+- MCP tools published after the startup wait, `/mcp` changes and resource
+  tools.
+- Interactive MCP sign-in: a server that needs one is not connected.
+
+## DE24e2c review round 1
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `fff405a8`) found one Warning and one Suggestion, both taken: the
+host's diagnostics and extension notifications went to stderr, which in the
+TUI is the painted terminal (now transcript notices), and the RPC now
+writes them to its `error_stream`. The TUI and RPC cases fail without the
+routing.
+
+## DE24e2c review round 2
+
+The Opus review harness re-read the delta (baseline the round-1 state):
+CLEAN, no findings. One of its shell commands failed or was refused.

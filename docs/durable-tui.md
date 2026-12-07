@@ -11,7 +11,9 @@ pipy durable tui --store ./run.sqlite --workspace . \
 
 A missing store path creates a new store; an existing one is opened exactly,
 as `pipy durable resume` opens it. `--provider` and `--model` are required,
-`--thinking`, `--no-tools` and `--restart-limit` work as for `start`. The
+`--thinking`, `--no-tools` and `--restart-limit` work as for `start`, and
+the workspace's extension and MCP tools are bound as for `start`
+([host wiring](durable-tools.md#host-wiring-de24e2c)). The
 command needs a real terminal on stdin and stderr and refuses otherwise
 (`terminal_required`) before it touches the store.
 

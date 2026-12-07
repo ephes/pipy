@@ -214,8 +214,8 @@ this order:
 Nested calls are DE24b, DE24c and DE25d, structured output DE24d, and
 execute-time resolution and executable registry tools DE24e1, the MCP and
 extension mappings and output limits DE24e2a, product catalogs and the
-Pi comparison case DE24e2b; pi-schema coercion (U49), host wiring of MCP
-servers and extensions (DE24e2c) and Harness results as diagnostics
+Pi comparison case DE24e2b, host wiring of MCP servers and extensions
+DE24e2c; pi-schema coercion (U49) and Harness results as diagnostics
 (DE24e2d) are open.
 With an agent source, step 4 compares the stored intent with the
 registration the call resolves to now (see
@@ -269,12 +269,45 @@ settles a changed tool `interrupted` without running. The catalog-bound
 tool task runs a registry tool as the catalog captured it, and only while
 the registry tool still describes the same tool; one reinstalled with
 another revision is not run until the session is opened again. Without an
-agent source a product catalog is unchanged, and the headless CLI has no
-agent source yet (DE24e2c). Tests:
+agent source a product catalog is unchanged. Tests:
 `tests/durable/test_product_registry_tools.py`; the Pi comparison of
 callers, structured output and TypeBox-shaped arguments is
 `tests/durable/test_tool_callers_structured.py`
 ([work order](specs/2026-12-02-durable-de24-slices.md#de24e2b-acceptance)).
+
+### Host wiring (DE24e2c)
+
+The headless CLI (`start`, profiled `resume`), `pipy durable tui` and
+`pipy durable rpc` build their product session with an agent source
+(`durable_host_agent.open_host_agent`) made from what an ordinary session
+loads for the workspace: the extensions the settings and project trust
+admit are activated, and the servers of `mcp.json` and those the
+extensions registered are started while the `mcp` built-in extension is on
+and no extension replaced `/mcp`. Each extension tool becomes a registry
+tool in an extension of its extension's name (`extension_tool`), each MCP
+tool one in the `mcp` extension (`mcp_tool` with the configured exposure,
+so `codemode` is `callers=("tools",)`); a name an earlier tool has is left
+out (extension tools before MCP tools, as an ordinary session does), and
+built-in names stay the catalog's. The product session adds them to the
+catalog it binds, so a reopen with a redeclared MCP tool refuses a fresh
+run (`incompatible`) and recovery replays only an unchanged `safe` tool;
+MCP and extension tools default to `unsafe`, so a call cut after its
+intent settles `interrupted` on resume without reaching the server.
+
+What is bound is what exists at create or open: the servers get an ordinary
+session's startup wait (10 seconds by default), and a server that connects
+later or a tool added later joins at the next open. The extensions'
+commands, hooks, providers, flags from the command line and UI are not part
+of the durable hosts (a tool's `ctx` has no UI; its `ctx.ui.notify`, like
+the activation and MCP diagnostics, is a `pipy:` line on stderr, on the
+RPC's error stream, or a notice in the TUI transcript), and MCP resource
+tools are not registry tools. `--no-tools` and a resume without a profile load
+nothing. The host stops the servers and disposes the extensions after the
+product session closed. Tests: `tests/durable/test_host_agent.py`
+(headless start and resume, `--no-tools`, MCP turned off, the exposure
+mapping, RPC including a reopen under a redeclared tool, the TUI in a real
+PTY, and a SIGKILL right after an MCP tool's intent followed by a headless
+resume) ([work order](specs/2026-12-02-durable-de24-slices.md#de24e2c-decisions)).
 
 ## MCP and extension tools, output limits (DE24e2a)
 

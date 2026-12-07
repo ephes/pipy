@@ -33,7 +33,7 @@ For active resume, supply the same argument family as start: `--provider`,
 `--model`, optional `--thinking` and `--no-tools`. Authentication uses the normal
 existing environment/AuthStore authority. This command family has no credential
 flags; unsupported/invalid values receive a fixed error without token echoes.
-Unsupported Milestone A compaction, tree/fork/reset, queued input, extensions,
+Unsupported Milestone A compaction, tree/fork/reset, queued input, extension commands and hooks,
 RPC/streaming and full controls refuse before store creation/admission/effects.
 There is no implicit second input or new runtime host.
 
@@ -42,6 +42,17 @@ settings once per provider request, as the ordinary loop does: global
 settings, plus the project's `.pipy/settings.json` when the saved project
 trust or `defaultProjectTrust` admits it (nothing asks, so an undecided
 project stays untrusted). See [images in requests](durable-generation.md#images-in-requests).
+
+Extension and MCP tools (DE24e2c): a profiled `start` or `resume` (and
+`tui`, `rpc`) activates the workspace's extensions and starts its MCP
+servers as an ordinary session loads them (the same settings and project
+trust; MCP only while the `mcp` built-in extension is on and no extension
+replaced `/mcp`), waits for the servers as an ordinary session's first
+prompt does, and binds their tools in the store's tool catalog as registry
+tools ([product catalogs](durable-tools.md#host-wiring-de24e2c)). Only the
+extensions' tools take part; their commands, hooks, providers and UI do not.
+`--no-tools` and a resume without a profile load neither. The servers stop
+and the extensions are disposed when the command ends.
 
 Start accepts exactly one `--prompt` or `--stdin`. Stdin supports a UTF-8 pipe,
 FIFO or bounded regular file, preserves CRLF/content bytes after decoding, and

@@ -11,7 +11,9 @@ pipy durable rpc --store ./run.sqlite --workspace . \
 
 A missing store path creates a new store; an existing one is opened exactly,
 as `pipy durable resume` opens it. `--provider` and `--model` are required;
-`--thinking`, `--no-tools` and `--restart-limit` work as for `start`. A store
+`--thinking`, `--no-tools` and `--restart-limit` work as for `start`, and
+the workspace's extension and MCP tools are bound as for `start`
+([host wiring](durable-tools.md#host-wiring-de24e2c)). A store
 that refuses to open (for example a second writer, or a missing profile)
 ends the command with `Durable command unavailable: <code>` on stderr and
 exit code 1 before any line is read.
@@ -33,7 +35,7 @@ dying); the next mode opens the same path.
 | `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape, with each recorded bash execution as a `bashExecution` message (`command`, `output`, `exitCode`, `cancelled`, `truncated`, as Pi lists its bash executions) at its committed place. |
 | `get_last_assistant_text` | The last committed assistant text, or `null`. |
 | `get_session_stats` | Message counts from the committed entries (`totalMessages` includes recorded bash executions); tokens and cost from the committed usage settlements. |
-| `get_commands` | Empty: the durable path has no extensions or prompt templates yet. |
+| `get_commands` | Empty: the durable path takes only the extensions' tools, no commands or prompt templates yet. |
 | `steer`, `follow_up`, `abort`, `abort_retry`, `compact`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
 | everything else | The ordinary well-formed error response with `"error": "unsupported"`. |
 

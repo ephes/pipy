@@ -1,0 +1,430 @@
+"""DE24e2c: the durable hosts bind the workspace's extension and MCP tools.
+
+``pipy durable start``/``resume`` (headless), ``pipy durable tui`` and
+``pipy durable rpc`` build their product session with an agent source made
+from the extensions and MCP servers an ordinary session loads
+(``durable_host_agent``), so those tools are registry tools in the catalog
+the session binds (DE24e2b). The MCP server is the fake stdio server
+(``tests/fixtures/mcp_fake_server.py``) as a real child process; the
+extension is a global extension file. Product sessions are SQLite only.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import signal
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+from generation_support import SPEC
+from sqlite_child_support import Child
+from tool_support import CountedWire, database
+
+from pipy_harness import durable_cli
+from pipy_harness.durable_host_agent import open_host_agent
+from pipy_harness.native.automation.durable_args import parse_args
+from pipy_harness.native.settings import SettingsManager
+from pipy_harness.sdk import DurableProviderProfile, open_durable_product_session
+
+SUPPORT = Path(__file__).parent
+FAKE_SERVER = SUPPORT.parent / "fixtures" / "mcp_fake_server.py"
+SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}}
+FAMILY = ["--provider", "openai", "--model", "gpt-test"]
+
+
+def workspace(root: Path, *, exposure: str = "direct") -> dict[str, str]:
+    """A private HOME and config with one MCP server (``srv``: ``echo``
+    with ``exposure``, ``coded`` behind code mode) and one global extension
+    (``greet``). Returns the environment."""
+    env = {}
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        (root / name).mkdir(parents=True, exist_ok=True)
+        env[name] = str(root / name)
+    config = root / "PIPY_CONFIG_HOME"
+    scenario = root / "srv-scenario.json"
+    scenario.write_text(
+        json.dumps(
+            {
+                "record": str(root / "srv-record.jsonl"),
+                "tools": [
+                    {"name": "echo", "description": "Echo", "inputSchema": SCHEMA},
+                    {"name": "coded", "description": "Coded", "inputSchema": SCHEMA},
+                ],
+                "onStdinClose": [{"record": "stdin-closed"}, {"exit": 0}],
+            }
+        )
+    )
+    entry = {
+        "command": sys.executable,
+        "args": ["-I", str(FAKE_SERVER), "--scenario", str(scenario)],
+        "exposure": exposure,
+        "toolExposure": {"coded": "codemode"},
+    }
+    (config / "mcp.json").write_text(json.dumps({"mcpServers": {"srv": entry}}))
+    extensions = config / "extensions"
+    extensions.mkdir(exist_ok=True)
+    (extensions / "greet.py").write_text(
+        "import json\n"
+        "from pathlib import Path\n"
+        "from pipy_harness.extensions import ExtensionTool, ToolResult\n"
+        f"LOG = Path({str(root / 'greet.log')!r})\n"
+        "def greet(ctx, arguments):\n"
+        "    with LOG.open('a') as log:\n"
+        "        log.write(json.dumps(arguments) + '\\n')\n"
+        "    ctx.ui.notify('greet-notice', 'info')\n"
+        "    return ToolResult('greeted')\n"
+        "def activate(api):\n"
+        "    api.register_tool(ExtensionTool(name='greet', description='Greet',\n"
+        f"        input_schema={SCHEMA!r}, handler=greet))\n",
+        encoding="utf-8",
+    )
+    database(root)
+    return env
+
+
+@pytest.fixture
+def isolated(tmp_path, monkeypatch):
+    for name, value in workspace(tmp_path).items():
+        monkeypatch.setenv(name, value)
+    return tmp_path
+
+
+def records(root: Path) -> list[dict]:
+    path = root / "srv-record.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def server_calls(root: Path) -> list[tuple[str, dict]]:
+    return [
+        (r["received"]["params"]["name"], r["received"]["params"]["arguments"])
+        for r in records(root)
+        if r.get("received", {}).get("method") == "tools/call"
+    ]
+
+
+def server_closed(root: Path) -> bool:
+    return any(r.get("event") == "stdin-closed" for r in records(root))
+
+
+def greeted(root: Path) -> list[dict]:
+    path = root / "greet.log"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def offered(root: Path) -> list[list[str]]:
+    with closing(sqlite3.connect(root / "effects.sqlite")) as db:
+        bodies = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
+    return [[t["function"]["name"] for t in b.get("tools", [])] for b in bodies]
+
+
+def profile_with(root: Path, calls: tuple[str, ...]):
+    wire = CountedWire(root, calls)
+    return DurableProviderProfile(
+        SPEC,
+        auth_path=root / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=wire,
+    )
+
+
+def catalog(root: Path, store: str = "run.sqlite") -> dict:
+    """The stored catalog rows, read passively."""
+    import asyncio
+
+    async def read():
+        product = await open_durable_product_session(root / store, workspace=root)
+        try:
+            return product._header()["tools"]["tools"]
+        finally:
+            await product.close()
+
+    return asyncio.run(asyncio.wait_for(read(), 60))
+
+
+def start(root: Path, *extra: str) -> list[str]:
+    return [
+        "start",
+        "--store",
+        str(root / "run.sqlite"),
+        "--workspace",
+        str(root),
+        *FAMILY,
+        *extra,
+        "--prompt",
+        "input",
+        "--format",
+        "json",
+    ]
+
+
+def test_headless_start_binds_extension_and_mcp_tools(isolated, monkeypatch, capsys):
+    root = isolated
+    monkeypatch.setattr(
+        durable_cli,
+        "build_profile",
+        lambda _: profile_with(root, ("mcp__srv__echo", "greet")),
+    )
+    assert durable_cli.durable_main(start(root)) == 0, capsys.readouterr().err
+    # The model is offered the built-ins, the extension tool and the direct
+    # MCP tool (the code-mode one only to tools); both calls ran once.
+    tools = offered(root)[0]
+    assert tools[-2:] == ["greet", "mcp__srv__echo"]
+    assert "mcp__srv__coded" not in tools
+    assert server_calls(root) == [("echo", {"x": 1})]
+    assert greeted(root) == [{"x": 1}]
+    rows = catalog(root)
+    assert rows["mcp__srv__echo"]["descriptor"]["implementation"] == "mcp.srv.echo"
+    assert rows["mcp__srv__coded"]["descriptor"]["implementation"] == "mcp.srv.coded"
+    assert rows["greet"]["descriptor"]["implementation"] == "extension.greet.greet"
+    # The command stopped the server it started.
+    assert server_closed(root)
+
+
+def test_headless_resume_reopens_under_the_same_catalog(isolated, monkeypatch, capsys):
+    root = isolated
+    monkeypatch.setattr(
+        durable_cli, "build_profile", lambda _: profile_with(root, ("mcp__srv__echo",))
+    )
+    assert durable_cli.durable_main(start(root)) == 0, capsys.readouterr().err
+    resume = ["resume", "--store", str(root / "run.sqlite"), "--workspace", str(root)]
+    # A profiled reopen loads the same tools: the same catalog, nothing reruns.
+    assert durable_cli.durable_main([*resume, *FAMILY]) == 0, capsys.readouterr().err
+    assert server_calls(root) == [("echo", {"x": 1})]
+    assert len(offered(root)) == 2
+
+
+def test_no_tools_starts_no_server_and_activates_no_extension(
+    isolated, monkeypatch, capsys
+):
+    root = isolated
+    monkeypatch.setattr(durable_cli, "build_profile", lambda _: profile_with(root, ()))
+    marker = root / "PIPY_CONFIG_HOME" / "extensions" / "marker.py"
+    marker.write_text(
+        f"from pathlib import Path\ndef activate(api):\n"
+        f"    Path({str(root / 'activated')!r}).write_text('yes')\n"
+    )
+    assert durable_cli.durable_main(start(root, "--no-tools")) == 0
+    assert records(root) == []
+    assert not (root / "activated").exists()
+    assert offered(root) == [[]]
+
+
+def test_mcp_off_in_settings_starts_no_server(isolated, monkeypatch, capsys):
+    root = isolated
+    (root / "PIPY_CONFIG_HOME" / "settings.json").write_text(
+        json.dumps({"extensions": ["-builtin:mcp"]})
+    )
+    monkeypatch.setattr(
+        durable_cli, "build_profile", lambda _: profile_with(root, ("greet",))
+    )
+    assert durable_cli.durable_main(start(root)) == 0, capsys.readouterr().err
+    assert records(root) == []
+    assert greeted(root) == [{"x": 1}]
+    assert "mcp__srv__echo" not in catalog(root)
+
+
+def test_open_host_agent_maps_exposures_and_closes(tmp_path):
+    env = workspace(tmp_path, exposure="deferred")
+    settings = SettingsManager.for_workspace(tmp_path, env=env, project_trusted=False)
+    old = dict(os.environ)
+    os.environ.update(env)
+    try:
+        host = open_host_agent(tmp_path, settings, notify=[].append)
+    finally:
+        os.environ.clear()
+        os.environ.update(old)
+    try:
+        assert host.agent is not None
+        snapshot = host.agent.registry.snapshot()
+        tools = {tool.name: (ext.name, tool) for ext, tool in snapshot.tools()}
+        assert sorted(tools) == ["greet", "mcp__srv__coded", "mcp__srv__echo"]
+        assert tools["greet"][0] == "greet"
+        assert tools["mcp__srv__echo"][0] == "mcp"
+        assert tools["mcp__srv__echo"][1].deferred is True
+        assert tools["mcp__srv__coded"][1].callers == ("tools",)
+    finally:
+        host.close()
+        host.close()
+    assert server_closed(tmp_path)
+
+
+# -- RPC ------------------------------------------------------------------------
+
+
+def rpc(root: Path, *messages: str) -> tuple[int, list[dict], str]:
+    """One ``pipy durable rpc`` served in-process until EOF of ``messages``."""
+    from pipy_harness.durable_rpc import run_durable_rpc
+
+    command = parse_args(
+        ["rpc", "--store", str(root / "run.sqlite"), "--workspace", str(root), *FAMILY]
+    )
+    read, write = os.pipe()
+    for message in messages:
+        # The message is the request ID: an ID sent again is the same prompt.
+        line = {"id": message, "type": "prompt", "message": message}
+        os.write(write, (json.dumps(line) + "\n").encode())
+    os.close(write)
+    output, errors = io.BytesIO(), io.StringIO()
+    with os.fdopen(read, "r") as stdin:
+        code = run_durable_rpc(
+            command, stdin=stdin, stdout_buffer=output, error_stream=errors
+        )
+    lines = [json.loads(line) for line in output.getvalue().splitlines()]
+    return code, lines, errors.getvalue()
+
+
+def test_rpc_binds_extension_and_mcp_tools(isolated, monkeypatch):
+    root = isolated
+    monkeypatch.setattr(
+        durable_cli,
+        "build_profile",
+        lambda _: profile_with(root, ("mcp__srv__echo", "greet")),
+    )
+    code, _, errors = rpc(root, "go")
+    assert code == 0, errors
+    # The extension's notification goes to the RPC's error stream.
+    assert "pipy: greet-notice" in errors
+    assert server_calls(root) == [("echo", {"x": 1})]
+    assert greeted(root) == [{"x": 1}]
+    assert offered(root)[0][-2:] == ["greet", "mcp__srv__echo"]
+    assert server_closed(root)
+
+
+# -- TUI (real PTY) -------------------------------------------------------------
+
+TUI = r"""
+import json, os, sys
+root = __import__("pathlib").Path(sys.argv[1])
+sys.path[:0] = [sys.argv[2], str(__import__("pathlib").Path(sys.argv[2]).parent)]
+from generation_support import SPEC
+from tool_support import CountedWire
+from pipy_harness.sdk import DurableProviderProfile
+from pipy_harness import durable_cli
+from pipy_harness.cli import main
+profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
+    runtime_api_key="fixture-key", http_client=CountedWire(root, ("mcp__srv__echo", "greet")))
+durable_cli.build_profile = lambda _: profile
+raise SystemExit(main(["durable", "tui", "--store", str(root / "run.sqlite"),
+    "--workspace", str(root), "--provider", "openai", "--model", "gpt-test"]))
+"""
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX PTY")
+def test_tui_binds_extension_and_mcp_tools(tmp_path):
+    from test_tui_process import TuiChild
+
+    env = workspace(tmp_path)
+    child = TuiChild(
+        TUI,
+        tmp_path,
+        PIPY_CONFIG_HOME=env["PIPY_CONFIG_HOME"],
+        PIPY_AUTH_DIR=env["PIPY_AUTH_DIR"],
+        XDG_STATE_HOME=env["XDG_STATE_HOME"],
+        PYTHONPATH=str(SUPPORT.parents[1] / "src"),
+    )
+    try:
+        ready = child.wait_for(b"\x1b[?2004h")
+        child.type("go\r")
+        child.ready_after(b"done", after=ready)
+        child.type("\x04")
+        code = child.exited()
+        assert code == 0, child.captured()[-3000:]
+        # The extension's notification is a transcript notice, never a raw
+        # stderr line on the painted terminal.
+        assert "greet-notice" in child.screen_text()
+        assert b"pipy: greet-notice" not in child.captured()
+    finally:
+        child.close()
+    assert server_calls(tmp_path) == [("echo", {"x": 1})]
+    assert greeted(tmp_path) == [{"x": 1}]
+    assert server_closed(tmp_path)
+
+
+# -- SIGKILL after the MCP tool's intent, then a headless resume ------------------
+
+KILLED = r"""
+from pathlib import Path
+root = Path(sys.argv[1])
+sys.path[:0] = [sys.argv[2]]
+for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+    os.environ[name] = str(root / name)
+import signal, threading
+from generation_support import SPEC
+from tool_support import CountedWire
+from pipy_harness.native.durable import sqlite
+from pipy_harness.sdk import DurableProviderProfile
+from pipy_harness import durable_cli
+from pipy_harness.cli import main
+def at(connection):
+    for (raw,) in connection.execute("SELECT record FROM tasks"):
+        row = sqlite._decode(raw)
+        if row["kind"] == "pi.tool" and row["state"].get("checkpoint", {}).get("phase") == "execute":
+            say("intent")
+            os.kill(os.getpid(), signal.SIGKILL)
+            threading.Event().wait(30)
+            raise AssertionError("SIGKILL was not delivered")
+sqlite._after_commit = at
+profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
+    runtime_api_key="fixture-key", http_client=CountedWire(root, ("mcp__srv__echo",)))
+durable_cli.build_profile = lambda _: profile
+main(["durable", "start", "--store", str(root / "run.sqlite"), "--workspace", str(root),
+    "--provider", "openai", "--model", "gpt-test", "--prompt", "input", "--format", "json"])
+raise AssertionError("the kill did not happen")
+"""
+
+
+def test_sigkill_after_the_mcp_intent_settles_interrupted_on_resume(
+    isolated, monkeypatch, capsys
+):
+    root = isolated
+    with Child(KILLED, str(root), str(SUPPORT), home=root / "HOME") as child:
+        child.expect("intent")
+        assert child.process.wait(timeout=60) == -signal.SIGKILL
+    # The killed command's server sees its stdin end and exits.
+    assert server_calls(root) == []
+    monkeypatch.setattr(durable_cli, "build_profile", lambda _: profile_with(root, ()))
+    resume = ["resume", "--store", str(root / "run.sqlite"), "--workspace", str(root)]
+    code = durable_cli.durable_main([*resume, *FAMILY, "--format", "json"])
+    out = capsys.readouterr()
+    assert code == 0, out.err
+    # MCP tools replay unsafe: the reopened run settles the call interrupted
+    # under the same catalog and never sends it to the server.
+    assert server_calls(root) == []
+    rows = catalog(root)
+    assert rows["mcp__srv__echo"]["descriptor"]["replay"] == "unsafe"
+    assert "interrupted" in out.out
+
+
+def test_rpc_reopen_refuses_a_run_under_a_redeclared_mcp_tool(isolated, monkeypatch):
+    root = isolated
+    monkeypatch.setattr(
+        durable_cli, "build_profile", lambda _: profile_with(root, ("mcp__srv__echo",))
+    )
+    code, _, errors = rpc(root, "go")
+    assert code == 0, errors
+    assert server_calls(root) == [("echo", {"x": 1})]
+    assert len(offered(root)) == 2
+    # Reopened with the same server: the catalog is the same, a prompt runs
+    # (the fixture wire answers it without a tool call).
+    code, lines, errors = rpc(root, "again")
+    assert code == 0, errors
+    assert len(offered(root)) == 3, lines
+    # The server redeclares its tool: another revision, so another catalog.
+    scenario = root / "srv-scenario.json"
+    value = json.loads(scenario.read_text())
+    value["tools"][0]["description"] = "Echo, redeclared"
+    scenario.write_text(json.dumps(value))
+    _, _, errors = rpc(root, "third")
+    # The prompt is admitted; its run is refused before any provider call.
+    assert "run refused (incompatible)" in errors
+    assert len(offered(root)) == 3
