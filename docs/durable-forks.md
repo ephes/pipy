@@ -1,9 +1,9 @@
 # Durable forks, reset and handoff
 
-Status: DE30a (public conversation reset) and DE30b (Harness conversation
-creation and the conversation handle) are implemented. Context at a fork
-entry, reset races, the conversation tree and the product surface follow in
-DE30c–f ([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
+Status: DE30a (public conversation reset), DE30b (Harness conversation
+creation and the conversation handle) and DE30c (context at a fork entry)
+are implemented. Reset races, the conversation tree and the product surface
+follow in DE30d–f ([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
 store itself (document copies, as-of reads) are DE27c:
 [document history](durable-document-history.md#conversation-forks-de27c).
 The ordinary (non-durable) `pipy` loop, the durable product session, RPC
@@ -138,11 +138,50 @@ whole fork.
 Tests: `tests/durable/test_conversations.py` (Memory, SQLite and a
 reopened SQLite Session).
 
+## Context at a fork entry (DE30c)
+
+A fork sees its parent's entries through the fork entry, and each ancestor's
+through every earlier fork point. Everything that reads history follows that
+visibility: entry pages, `read_context`, the newest head marker and a
+generation's request. So:
+
+- Before its own input, a fork's context equals the parent's
+  `context(at=fork_entry)`; its first request is that context plus its
+  input. Its answers stay in the fork.
+- A fork at an assistant whose results came later gets Pi's synthesized
+  error results for the cut calls.
+- A parent reset before the fork point is the fork's head too. A parent
+  reset after the point never reaches the fork. A reset in the fork cuts
+  the inherited entries for the fork only; they stay in its history and in
+  the parent's context. A fork made after a parent reset, at an entry before
+  it, reads the cut history; the parent's own context stays reset.
+- A fork of a fork runs through both fork points.
+- A fork has its own inbox and runs: a reset or write in one conversation
+  never queues behind the other's run.
+- A numeric head write in a fork may start at an inherited `pi.user` input
+  (`fork_context.visible_input`); an entry past the fork point is
+  `invalid_request`. A compaction summary's head still has to be an entry of
+  the conversation itself (DE29, see DE30d).
+- The native tool-round index (`pi.tool.round-order`) is not copied into a
+  fork; inherited rounds order their results by call order, as Pi does.
+
+### Crash evidence (DE30c)
+
+A SQLite SIGKILL cut before and after `COMMIT` of the commit that forks,
+appends the fork's input and creates its generation: two reopens read the
+same state; before, only the root exists and a retry sends the parent
+context plus the input; after, the resumed generation sends that request
+exactly once.
+
+Tests: `tests/durable/test_fork_context.py` (Memory, SQLite and a reopened
+SQLite Session).
+
 ## Not yet
 
 - Pi's immediate final boundary when an idle conversation holds items a
   failed run kept (native queues the reset; DE30d).
-- A fork's first request and resets around a fork point (DE30c).
+- A compaction summary whose head is an inherited entry of a fork (DE30d,
+  with a DE29 follow-up).
 - The handle's other Pi methods (`agent`, `submit`, `compact`, `abort`,
   `wait_for_idle`, `watch`; DE31h). The invocation-bound handle has
   started: [conversation handles](durable-conversation-handles.md) (DE31a).

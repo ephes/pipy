@@ -61,7 +61,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- | --- |
 | DE30a | Public conversation reset: `reset(session, conversation_id, handoff=None, *, request_id=None)` admits Pi's `pi.reset` write (`head: "self"`, the handoff as one user message, else no model) through the inbox in one commit; idle → appended and `done`, busy → queued and placed by the existing boundaries; the inbox accepts exactly that `pi.reset` shape; the completed projection reads a plain reset as nothing; request-ID replay. | main | Implemented |
 | DE30b | Harness conversation creation: built-in creation hook in every creating commit (`pi.inbox`, `pi.usage`, `pi.provider` with a fresh session ID, `pi.agent` per `createAgent`: empty when ownerless, an owner copy when task-owned, the fork's as-of copy kept), then the host `conversation_created` hook; `create_conversation`/`fork`/root conveniences with `agent` and `init` applied in the creating commit; a conversation handle (`commit`, `context`, `entries`, `fork`, `reset`, sync and async). | DE30a | Implemented |
-| DE30c | Context and history at a fork entry: a fork's first generation sends the parent's context at the fork entry plus its own input, resets before and after the fork point (a parent reset after the point never reaches the child; a child reset cuts inherited entries; a fork at an entry before a parent reset reads the cut history without resurrecting it in the parent), fork-aware entry pages through deep ancestor caps and same-commit prefixes, a fork of a fork. | DE30b | Open |
+| DE30c | Context and history at a fork entry: a fork's first generation sends the parent's context at the fork entry plus its own input, resets before and after the fork point (a parent reset after the point never reaches the child; a child reset cuts inherited entries; a fork at an entry before a parent reset reads the cut history without resurrecting it in the parent), fork-aware entry pages through deep ancestor caps and same-commit prefixes, a fork of a fork. | DE30b | Implemented |
 | DE30d | Reset races: a reset an idle conversation with kept items admits (Pi queues it and runs a final boundary at once), a reset a failed run kept (`harness-continue`), a reset that cut the run kept by the run its queued input starts (`harness-run-failure`), a reset queued while after-run tasks run (when native has them), an `onYield` continuation dropped for a queued reset, and the public reset against compaction summaries (stale while summarizing, in a fork, queued before and after a summary). | DE30c, DE29d | Open |
 | DE30e | Conversation tree: a read of a conversation's children with their fork entries and ownership, its ancestry chain to the root, and the active range of each branch (where its newest head marker cuts), over Memory and SQLite, page-bounded; the data a `/tree` view and a fork picker render. | DE30c | Open |
 | DE30f | Product surface: the opt-in durable product session and the sync SDK replace the `reset`, `handoff`, `fork`, `clone` and `tree` refusals: `reset(handoff)` on the bound conversation, `fork(entry_id)` creating a DE30b fork and rebinding the session's conversation in the same commit, `tree()` from DE30e; busy and closed refusals as for `submit`. | DE30e | Open |
@@ -146,6 +146,37 @@ records why.
     synchronous, so `areset` runs `reset` through `asyncio.to_thread` after
     refusing a call from the line holder; an async port of the admission
     would duplicate the DE19 rules.
+11. **DE30c is evidence over existing visibility.** Storage scans,
+    `find_latest_head_marker`, `read_context` and a generation's
+    `TaskTx.entries()` already follow fork ancestry (DE20, DE27), so a fork's
+    first request, resets on either side of the fork point and fork-aware
+    pages needed no new derivation. The first generation is a
+    `pi.generation` task the test creates in the fork with its `pi.user`
+    input in one commit, as Pi's `submit` would: a handle `submit` is DE31's
+    and binding the product session to a fork is DE30f's.
+12. **A head write in a fork may start at an inherited input (DE30c).** The
+    native numeric-head rule (DE19b: the head names a committed `pi.user`,
+    so the next request opens with a user message) required an input the
+    conversation appended itself, which refused every head write in a fresh
+    fork. `fork_context.visible_input` asks for an input *visible* from the
+    conversation, at admission and at a boundary. It reads through the
+    transaction core's new `visible_entry(id, conversation_id)` (Storage
+    `entry(id, conversation_id=…)` behind the read-phase rule and, in an
+    `acommit()`, the backend driver), so `session_core.py` is unchanged; an entry past a fork point stays `invalid_request`
+    (`unusable` at a boundary). Pi checks no target. A compaction summary's
+    head (`compaction_placement.summary_head`) still needs an own entry:
+    that rule is DE29's, and Pi's "compacts a fork whose cut falls on a
+    parent entry" moves to DE30d with a DE29 follow-up.
+13. **The round index stays `initial` in a fork (DE30c).** Native's DE08
+    `pi.tool.round-order` index is not copied: inherited rounds order their
+    results by Pi's call-order window, so a fork's first request equals the
+    parent's `read_context` at the fork entry. An `asOf` copy could name a
+    result committed after the fork entry in the same commit, which the
+    index check refuses.
+14. **A fork has its own inbox, runs and busy state.** `pi.inbox` is
+    `initial` and the busy check reads the conversation's own generation
+    tasks, so a parent's run or queue never queues the fork's writes, and
+    the reverse.
 
 ## DE30a acceptance
 
@@ -242,3 +273,52 @@ SQLite Session (a fresh Session over the same file), ported from Pi
 
 Without the change every case fails (`conversations` and `areset` are
 missing).
+
+## DE30c acceptance
+
+`tests/durable/test_fork_context.py` over Memory, SQLite and a reopened
+SQLite Session (a fresh Session, `Conversations` and scheduler over the same
+file), with a fixed wire that records every provider request; ported from
+Pi `harness-context.test.ts` ("synthesizes missing tool results after a
+fork…", "reads the context as of an earlier entry, as a fork at that entry
+starts") and `harness-conversations.test.ts` ("paginates fork-aware history
+through deep ancestor caps and same-commit prefixes"):
+
+- **First request**: a fork at the parent's answer, made after the parent
+  went on, reads `root.context(at)` before its input; its first request is
+  the parent's context at the fork entry plus its input; its answer stays in
+  the fork; its second request carries its own history.
+- **A cut call**: a fork at an assistant with two calls sends synthesized
+  error results for both, not the parent's later result.
+- **Resets**: a parent reset before the fork point starts the fork's
+  request at the handoff; parent resets after the point never reach the
+  fork; a child reset (request-ID replay included) cuts the inherited
+  entries for the child only, and the parent's next request still carries
+  them; a fork made after a parent reset at an entry before it reads the
+  cut history, and the parent's next request stays in its reset context.
+- **Own inbox**: while the parent's generation runs and its reset queues,
+  the fork's reset appends at once; while the fork's generation runs, the
+  parent's reset appends at once.
+- **Head writes**: an idle fork's head write at an inherited input is
+  placed and starts the fork's context there; while the fork's own
+  generation runs it queues and the idle parent's reset still appends at
+  once; a head at a parent entry past the fork point is `invalid_request`.
+  Placing a queued head at a fork's boundary needs a product run in the
+  fork, so that evidence is DE30f's (the boundary calls the same
+  `visible_input`).
+- **Fork of a fork**: a grandchild's first request runs through both fork
+  points and ignores the child's later reset.
+- **Pages**: deep ancestor caps and a same-commit prefix in both orders, a
+  bounded query that ignores `conversationId`, equal contexts at an
+  inherited entry through every fork, and `not visible` past a fork point.
+- **Context equals fork**: at a user, a call, its result, a note, a reset
+  and the entry after it, a fork's context equals the parent's at the entry.
+- **SIGKILL** (SQLite, child process, the hook blocks after the kill): a
+  cut before and after `COMMIT` of the commit that forks, appends the
+  fork's input and creates its generation; two reopens read the same state;
+  before, only the root (a retry forks and sends parent context plus input);
+  after, the resumed generation sends that request exactly once.
+
+Only the two head-write cases fail without the change (`invalid_request` at
+an inherited input); the other cases pin behaviour that storage visibility
+already gave (decision 11).

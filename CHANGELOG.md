@@ -17,6 +17,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   task's `byTaskId`. After the invocation ends or its abort mark is
   published, every operation raises `InvocationEnded`. Inputs, waits and
   the subagent tool follow in DE31b–h; defaults are unchanged.
+- Context at a fork entry on durable stores (DE30c). A fork's first
+  provider request is its parent's context at the fork entry plus its own
+  input, through forks of forks; parent resets after the fork point stay in
+  the parent and a fork's reset cuts inherited history for the fork only.
+  A numeric head write in a fork may now start at an inherited input
+  instead of being refused. The durable product session is unchanged.
 - Harness conversation creation on durable stores (DE30b).
   `conversations.Conversations(session)` gives a Session Pi 1.5's
   creation hook: every commit that creates or forks a conversation also

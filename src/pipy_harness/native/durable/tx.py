@@ -1273,6 +1273,20 @@ class _TxCore:
         found = await _Io(partial(self._storage.entry, EntryId(id)))
         return None if found is None else found.entry
 
+    def visible_entry(
+        self, id: int, conversation_id: int
+    ) -> _Handle[EntryRecord | None]:
+        """``entry`` when visible from ``conversation_id``, its own or
+        inherited through fork ancestry (DE30c); a read like ``entry``."""
+        self._reading("entry")
+        key = ConversationId(_id(conversation_id, "conversation"))
+        lookup = partial(self._storage.entry, EntryId(_id(id, "entry")))
+        return self._run(self._visible_entry(partial(lookup, conversation_id=key)))
+
+    async def _visible_entry(self, lookup: Callable[[], Any]) -> EntryRecord | None:
+        found = await _Io(lookup)
+        return None if found is None else found.entry
+
     def task(self, id: int) -> _Handle[TaskRecord | None]:
         self._reading("task")
         return self._run(self._committed(_id(id, "task")))

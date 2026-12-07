@@ -7,7 +7,7 @@
     "a1": "7d087e06dbdda4f9c83c24fe91f2a08306c683f7d951f3f68ea5fdf75720083f",
     "a2b": "cbe52ad1334a43598c3040fa0ac074a4de40c4e682616d8d70c94831614a2ca5",
     "b1b": "839bea1524026575f7582c2692b50868fa4fdb648a4622ffd2289990d1144f13",
-    "b3": "16595bcc7745be45995a75053aa2e4c5ac0a09fee02ce6fdc0fa7aa26bb8d0e0"
+    "b3": "bc89574c362508ff9e8aab189cfe9193318b8816b57ffa1112a30b1a1acf0e76"
   },
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
@@ -40,7 +40,7 @@
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
-    "src/pipy_harness/native/durable/tx.py": "77934dd39c2979c458e3b8f5b7ca802da267b193f19b71d542ded940c20fa9d2",
+    "src/pipy_harness/native/durable/tx.py": "bda484e43993e35cf92182a3896f6561b301515da416bdde92f650e6bc4cf725",
     "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
     "tests/durable/storage_contract_cases.py": "b85f8b103754f5da70d8a5532111734963ee4fd27ebca6e5cf438d6ba34ad284",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",

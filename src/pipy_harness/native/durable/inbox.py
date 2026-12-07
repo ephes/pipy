@@ -17,6 +17,7 @@ from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserM
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
+from .fork_context import avisible_input, visible_input
 from .generation_tasks import GENERATION_NAME
 from .legacy_import import SEED_KIND
 from .product_values import DurableProductError
@@ -125,20 +126,11 @@ def _write_entry(tx: SyncTx, cid: int, payload: object) -> dict[str, object]:
     entry = entry_draft(payload)
     if not supported_write(entry):
         raise DurableProductError("not_supported")
-    if type(entry.get("head")) is int and not head_target(
-        tx.entry(cast(int, entry["head"])), cid
+    if type(entry.get("head")) is int and not visible_input(
+        tx, cast(int, entry["head"]), cid
     ):
         raise DurableProductError("invalid_request")
     return entry
-
-
-def head_target(found: Any, cid: int) -> bool:
-    """A numeric head starts the range at a committed input of this
-    conversation, so the next request opens with a user message."""
-    if found is None:
-        return False
-    tree = found.to_tree()
-    return bool(tree["conversationId"] == cid and tree["kind"] == "pi.user")
 
 
 def _append_write(
@@ -333,7 +325,7 @@ async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary
                 unusable.add(item["id"])
         elif not supported_write(item["entry"]):
             unusable.add(item["id"])
-        elif type(target) is int and not head_target(await tx.entry(target), cid):
+        elif type(target) is int and not await avisible_input(tx, target, cid):
             unusable.add(item["id"])
     return Boundary(cid, items, queued, steering, follow_up, head, frozenset(unusable))
 
