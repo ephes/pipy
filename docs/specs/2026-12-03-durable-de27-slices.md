@@ -297,8 +297,9 @@ are missing; 186 cases). The two late-use cases fail without their review fixes.
 No SIGKILL cut: eviction writes nothing.
 Existing hold-timer tests pass `document_retention_ms=math.inf`: they
 count host timers, and sweep timers use the same `set_timer`, as in Pi.
-Native differences: no document watches exist before DE28, so the attached
-pin is an internal hook (`DocumentRetention.attach`); where the host declines
+Native differences: no document watches existed before DE28, so the attached
+pin was an internal hook (`DocumentRetention.attach`; since DE28a every
+document observer holds it); where the host declines
 a timer, native falls back to its own daemon timer (Pi then evicts only at
 commits); a use off the line may arm the timer from the reading thread.
 

@@ -1,0 +1,303 @@
+# DE28 — convergent views, watches and the task graph
+
+Target: Pi durable `v1.5.0` (`f9a26365568127461c47a07a37dcb42c140a3ac5`),
+spec §9 (Document observation and Chord: §9.1 watches and observers, §9.2
+`watchDoc`, §9.3 conversation view and `ConversationTranscript`, §9.4 task
+graph view) and §4/§4.1 (publication of stored and held commits); code
+`session/session.ts` (`watchDoc`, `observeDoc`, `#observeDocument`,
+`#attachDocument`, `followCommits`, `#hold`, `#publish`),
+`harness/{view,task-graph,transcript}.ts` and Chord's `WatchHandle` and
+`PendingOps`. Tests: `session-observers`, `session-watches`,
+`session-deferred-commits` ("publications"), `session-document-retention`
+(watch pins), `harness-observers`, `harness-view`, `harness-view-run`,
+`harness-task-graph`, `conversation-transcript`.
+Plan row
+[DE28 / DE27](2026-10-19-durable-execution-plan.md#milestone-b-complete-scheduling-queues-policies-and-observation),
+bridge rows U25–U32, parity rows P28 and P29, which stay OPEN until the
+pinned comparison closes them. Docs: [Watches and views](../durable-watches.md).
+
+Paths below are relative to `src/pipy_harness/native/durable/`.
+
+## What main already has
+
+- Every stored commit is published on the Session line after adoption
+  (`session_core.py` `_publish`): internal followers (`_follow_commits`)
+  first, then host commit observers (`observe_commits`, R15-4) with the
+  tagged `listener_error`/`failed` ends. Document changes carry the adopted
+  `OwnedJson` value shared with snapshots and their exact operations
+  (`tx.py` `DocumentChanged`, `DocumentRetired`, `DocumentCopied`).
+- Deferred commits (DE26, `CommitPersistence`) are adopted in memory and
+  queued per incarnation; host commit observers see what Storage got, when it
+  got it. Nothing follows a held commit in memory: "Watches and views, which
+  would see it in Pi, belong to DE28" ([deferred
+  progress](../durable-deferred-progress.md)).
+- The bounded document cache (DE27e) has an attach pin per incarnation
+  (`DocumentRetention.attach`), "an internal hook for the DE28 watches".
+- The DE09 completed projection (`completed_projection.py`) is a bounded
+  conversation follower with its own end reasons (`ended`, `failed`,
+  `aborted`, `stopped`, `listener_error`, native `capture_error` and
+  `loop_closed`). It is not the Pi conversation view and has no window,
+  document mount or folding.
+- Not on main: document observers and watches, Chord's pending-operation
+  folding, the conversation view and its window, the client transcript, the
+  task graph view, and any publication of a held commit.
+
+| Slice | Scope | Status |
+| --- | --- | --- |
+| DE28a | Session document observers: `observe_doc`/`aobserve_doc` attach a synchronous observer atomically on the line; it follows its address through stored commits at publication and held commits when memory adopts them; retirement, recreation, version replacement, the task-document `ended`, close/failure ends, contained observer faults; the observed incarnation is pinned through the DE27e attach hook. | Implemented |
+| DE28b | Document watches: `watch_doc`/`awatch_doc` over a DE28a observer, `WatchHandle` (`value`, `start`, `stop`, `closed`), one serialized listener, Chord `PendingOps` folding with the 10,000-operation root replacement, retirement folding, the five tagged ends and the task-document last call; `TaskRuntime` access for tasks, hooks and tools (§9.2). | Planned |
+| DE28c | Conversation view mount and `observe_conversation`: one mount per conversation built on the line, `ConversationView` (`conversation`, `entries`, `before`, `docs`), `ConversationWindow` (`from`, `min`, `max`), per-observer entry splices, mounted document operations, held commits, the mount dropped with its last observer. | Planned |
+| DE28d | Conversation watch and `ConversationTranscript`: `watch_conversation` through the DE28b watch with the window-bounded overflow replacement; the pure client transcript (`merge`, `load_earlier`, `fill_gap`, `newest`, `resume`) over an entry loader. | Planned |
+| DE28e | Task graph view: `observe_task_graph`/`watch_task_graph`, nodes of every live task with Pi's states, owner edges and owned conversations, `blocked` derived from the registry and refreshed outside any commit on a registry change or failed migration, one mount advancing with the conversation views. | Planned |
+| DE28f | Evidence and budgets: the pinned Pi comparison phase for P28 (observer, watch, view and graph traces), DE09 projection lifecycle on the DE28 ends, publication cost budgets for W watches and H publication bytes (the DE09 cost debt), the `pi.live` run cases once a native `pi.live` exists. | Planned |
+
+Order: DE28a first (every watch, view and graph is built on an observer, and
+DE28a carries the held-commit publication every later slice needs). DE28b
+before DE28c/d (the conversation watch is the serialized watch over the
+view). DE28c before DE28d. DE28e after DE28c (a commit that touches a view
+and the graph advances both in one step). DE28f last.
+
+Each slice fits about three hours; DE28c is the largest and may split its
+window bounds (c1) from the document mount (c2) if review grows it.
+
+### Items earlier slices deferred to DE28
+
+| Deferred item | From | Taken by |
+| --- | --- | --- |
+| Publication of held commits to watches and views (Pi §4.1: "memory adopts it, before it is stored") | DE26, [deferred progress](../durable-deferred-progress.md) | DE28a for document observers, so every later watch and view inherits it; DE28c for the conversation mount. |
+| The DE27e attach pin becoming real watches ("an internal hook for the DE28 watches") | DE27e | DE28a: every observer pins its incarnation through `DocumentRetention.attach` and moves the pin with its address. |
+| Stronger abandoned-observer lifecycle for the completed projection | DE09, [completed projection](../durable-completed-projection.md) | DE28f maps the projection onto the DE28 ends where it can; the projection stays a bounded native adapter. |
+| Publication cost debt (O(W×H) thaws per publication) | DE09/DE27 | DE28f measures W document watches and views against declared history-byte workloads; DE45 enforces defaults. |
+| Exposed task ownership and graph semantics against the pinned reference | DE15, [tools](../durable-tools.md#logical-round-and-graph-boundary) | DE28e for the live graph; DE31 for subagent routes. |
+| Tree and fork in the TUI, held partials on screen | DE42, [TUI](../durable-tui.md) | Not DE28: DE28c/d provide the view and transcript; DE42 renders them. |
+
+### Overlaps with DE31 and DE43
+
+- **DE31 (subagents, P29, P32).** DE28e builds the graph from the live
+  tasks and the conversations their records own today (ordinary owned
+  tasks and conversations). DE31 takes subagent routes (foreground and
+  background owners of a child conversation, completed children that stay
+  queryable), Pi's forgotten task-chain index and its scoped idle checks
+  (already left to DE31 by DE27f). DE28e adds nothing DE31 must undo: a node
+  lists the conversations its task record owns, whatever created them.
+- **DE43 (ordinary JSON/RPC and the synchronous SDK).** DE28 delivers the
+  Session and scheduler APIs, sync and async spellings. Exposing watches
+  through the product SDKs, the RPC framing and the read-only viewer (a
+  lease-free reader without a Session) is DE43's; RPC events stay
+  projections of committed facts (DE43b) until DE43 switches them to the
+  view. DE28 changes no product, RPC or TUI default.
+- DE30 owns tree and fork semantics; the DE28c view shows head markers in
+  place and derives no active transcript, so nothing there depends on DE30.
+
+## DE28a — Session document observers
+
+Pi `Session.observeDoc()` (§9.1 "Observers") and the observer half of
+`#observeDocument`, `#attachDocument` and `#hold`. The registry lives in
+`document_observers.py` (`DocumentObserving`, the Session's base, and
+`_Observers`); `session_core.py` only names the base class and calls
+`_publish_held` when memory adopts a held commit.
+
+### Acceptance
+
+`tests/durable/test_document_observers.py` over Memory, SQLite and the
+reopening SQLite backend (closed and reopened after every commit), sync and
+async, ported from Pi `session-observers.test.ts`,
+`session-deferred-commits.test.ts` ("publications"),
+`session-document-retention.test.ts` (watch pins) and
+`harness-observers.test.ts` (task documents):
+
+- **Absent** ("returns undefined for an absent address and attaches
+  nothing"): `None`, no pin, no call after a later commit; acquisition never
+  creates the document.
+- **Stored commits** ("starts at the committed value and advances at the
+  publication of each stored commit with its ops"): `value` is the committed
+  revision (the cached `OwnedJson`); each later commit gives one call
+  `WatchValue(value, ops, retired=False)` with the commit's exact operations,
+  before host commit observers see the commit.
+- **Held commits** ("advances when memory adopts a held commit, before
+  anything is stored", "show every held commit to watches and the Session's
+  own observers, once"): a deferred commit advances the observer with its
+  own operations and stores nothing; the later store (a reading commit, the
+  deadline, close) gives the observer nothing more; a storing commit that
+  also stores held changes gives it the commit's own operations only, while
+  host commit observers get what Storage got.
+- **Address following** ("follows a conversation document's address: a
+  retirement with the last value, then the new incarnation", "reports a
+  change and a retirement in one commit as the retirement"): a retirement
+  gives `retired=True` with the last value given (the same object) and no
+  operations; a new incarnation at the address gives `[["r", value]]`; a
+  retirement and a recreation in one commit give two calls; another
+  conversation, family key or kind gives nothing. A new attachment to the
+  retired address finds nothing.
+- **Versions** (Pi `#observeDocument`): a change written by a token of
+  another version replaces the value whole; a migration-only base (no
+  operations) gives nothing.
+- **Detach** ("gets nothing after detach, which is idempotent and unpins the
+  document", "gets nothing more of the commit once it throws on the
+  retirement / detaches in the retirement call / another observer's call
+  detached it first, and pins nothing"): no call and no end after detach,
+  nothing more of the commit underway, and no pin left for a recreation.
+- **Ends** ("ends once when the Session closes", "ends each close's
+  observers with an error of that close", "ends with the error that failed
+  the Session"): close ends every observer once, at its seal, `failed` with a
+  fresh `RuntimeError("session closed")`; a Session failure ends it `failed`
+  with that error; no call follows.
+- **Faults** ("reports a throwing observer, detaches it and ends it with the
+  error; the commit and other observers go on", "reports an observer whose
+  call returns a rejected promise"): reported as `listener_error`, detached,
+  ended `listener_error` with the error, the Session healthy; an awaitable
+  that raises does the same once it settles. An `end` that raises is
+  reported. A process-control exception fails the Session and propagates.
+- **Atomic attachment** ("attaches atomically on the line: a commit queued
+  before the attachment is in its value", "rejects an attachment whose
+  context is cancelled, and attaches nothing"): a commit holding the line
+  when the attachment is requested is in its value and gives no call; a
+  cancelled `CancelView` (and, async, a cancelled task) attaches nothing.
+- **Refusals** ("rejects, never throws, on a closed Session or a missing
+  scope ID"): a missing scope ID raises `TypeError` before the line; a closed
+  Session raises `SessionClosedError`, a failed one `SessionFailed`.
+- **Task documents** ("an observer gets the retirement, then its end, at the
+  publication of the commit that ends the task"): the commit that makes the
+  task terminal gives the retirement call, then the end `ended`, and nothing
+  more; the address reads absent afterwards.
+- **Pins** (DE27e "never evicts a document a watch observes", "pins only what
+  is at the address a watch follows"): with retention `0` an observed
+  document stays cached until its observer detaches; while the address is
+  retired nothing is pinned; a recreation is pinned while observed.
+- **No retention** ("keeps no detached observer alive", "keeps no value of a
+  document retired for good, while still attached"): after detach the
+  Session holds no reference to the observer; after a retirement and an
+  unload the Session holds no reference to the last value.
+- **Reopen**: an observer attached to a Session over a reopened SQLite file
+  starts at the stored value.
+- **SIGKILL** (SQLite, a Session in a child process, the hook blocks after
+  the kill): an observer saw a held commit, and the store at its deadline is
+  cut before or after `COMMIT`; the reopened Session's observer starts at
+  the stored value: without the held text before `COMMIT`, with it after.
+  An immediate commit cut before or after `COMMIT` gives the observer no
+  call: observers see a stored commit only at its publication.
+
+Without the change every case fails (`observe_doc` is missing).
+
+### Decisions (native, recorded here)
+
+- **Spelling.** `Session.observe_doc(raw, observer, *, conversation_id=None,
+  task_id=None, key=OMITTED, cancel=None)` and `aobserve_doc(...)` with the
+  same arguments, returning a `DocumentObservation` (`value`, `detach()`) or
+  `None`. The observer has `advance(call, context)` and `end(end)`. A call is
+  `WatchValue(value, ops, retired)` with `kind == "value"` (Durable sends no
+  `failed` call); an end is `WatchEnd(kind, error)` with Pi's five kinds,
+  defined here for DE28b. `value` and `ops` are `OwnedJson`.
+- **Context.** Native commit contexts carry only cancellation, which Pi
+  says observers and watches must not inherit, so `context` is always
+  `None`. Attachment cancellation is the `cancel` view (sync and async) and,
+  async, cancelling the awaiting task: checked when the line is granted and
+  after the load; a cancelled view raises `WaitCancelled` and attaches
+  nothing. The attachment itself runs without a suspension point, so a task
+  cancellation either precedes it or reaches the caller after it returned.
+- **One follower per Session.** The registry subscribes once to
+  `_follow_commits` and `subscribe_close` and calls observers in attachment
+  order, each over the commit's changes in order (Pi's order: each observer
+  is its own follower). A document change's record and address are read once
+  per publication, not per observer; terminal task writes are read only when
+  a task-document observer is attached.
+- **Held commits.** `_hold` calls `_publish_held` with the commit's own
+  `DocumentChanged` after adoption, the hold record and the timer, as Pi's
+  `#hold` publishes `{ kind: "memory" }` after arming. Internal followers and
+  host commit observers still see nothing of a held commit: native internal
+  followers have no `memory` publication kind, and none of them needs one
+  until DE28c.
+- **Threads.** Publications run on the line; `detach()` may run on any
+  thread. The registry lock guards membership; an observer is checked right
+  before each call, so once `detach()` returns no call starts. A call already
+  running on the line thread completes.
+- **Awaitables.** An `advance` or `end` that returns an awaitable is run as
+  host observers' are (`session_core._observe_awaitable`: its own loop, the
+  attaching loop, or the private observer loop); a rejection is a fault.
+- **The DE27e pin.** Each observer holds `DocumentRetention.attach` for its
+  incarnation, released at a retirement, at detach and at the task end, and
+  taken for a recreation; a release counts once.
+- **Line budget.** `session_core.py` and `scheduler.py` stay strictly below
+  2,452 lines: the observer code is in `document_observers.py`, a slotted base
+  class of `Session`.
+
+## DE28b — document watches
+
+Acceptance: `tests/durable/test_document_watches.py` over Memory, SQLite and
+reopen, ported from Pi `session-watches.test.ts` and the watch cases of
+`harness-observers.test.ts`: acquisition never creates; the acquisition
+value until `start()`, then one call with the commits since; serialized
+callbacks folding the commits made while one runs (never the in-flight
+frame); 101 commits of one field fold to one set; past 10,000 pending
+operations one root replacement; a retirement folded into the pending call
+with the last value; structural no-op commits delivered; earlier revisions
+stable; a change and a retirement in one commit reported as the retirement;
+retirement and recreation in one commit in one call; close discards a
+retirement buffered before start or behind an in-flight callback; idempotent
+`stop`, a repeated or late `start` refused; cancelled acquisition registers
+nothing; later cancellation stops future delivery without aborting an
+in-flight callback; close stops without joining it; listener failure ends
+only that watch; migration hydrated without writing; every delivered batch
+replays from the acquisition value; delivery continues after
+`unload_documents()`; a newer-version recreation; no earlier incarnation, no
+Session and no listener kept after stop; a task document's watch delivers
+the retirement of its task's terminal commit and then ends `ended`, ends with
+the Session if never started, and fails with the Session before a pending
+retirement call. SIGKILL: none beyond DE28a (a watch adds no persistence).
+
+Decisions to make there: the listener runs on the acquiring loop (async) or
+the private observer loop (sync acquisition); folding is a pure module
+(`pending_ops.py`) also used by DE28d; `TaskRuntime.watch_doc` gives tasks,
+hooks and tools the same watch.
+
+## DE28c — conversation view mount
+
+Acceptance: `tests/durable/test_conversation_view.py` over Memory, SQLite and
+reopen, ported from Pi `harness-view.test.ts` and `harness-observers.test.ts`
+(view half): the newest `min` entries and the built-in documents at
+attachment; one call per touching commit whose operations rebuild every
+revision; unchanged parts shared and untouched commits skipped; head markers
+in place; a fork's inherited entries and only the fork's own commits; a
+retired document unmounted and its recreation mounted whole; independent
+observers sharing one mount, remounted after the last detaches; close and
+cancelled acquisition; one call for a commit that appends entries and edits
+a document; window bounds (`min`, `max`, `from`, `before`, a commit
+appending more than `max`, a `from` past the newest entry, invalid bounds
+refused with `ValueError`); each observer's own window over one mount; held
+commits advance the mount. The `pi.live` run cases of
+`harness-view-run.test.ts` wait for a native `pi.live` document (none exists,
+bridge U33) and move to DE28f or the slice that adds it.
+
+Decisions to make there: the mount is a Session-level module keyed by
+conversation (no scheduler needed); `docs` holds whichever of `pi.agent`,
+`pi.live`, `pi.inbox`, `pi.provider`, `pi.usage` exist natively; entries are
+read with bounded `scan_entries` on the line.
+
+## DE28d — conversation watch and client transcript
+
+Acceptance: `tests/durable/test_conversation_transcript.py` (pure, ported
+from Pi `conversation-transcript.test.ts`, every case) and conversation watch
+cases over Memory, SQLite and reopen (folded undelivered commits, an overflow
+replacement bounded by `max`, a long-lived watch dropping entries that left
+its window, reconnect with `resume` after a reopen showing a gap that
+`fill_gap` closes).
+
+## DE28e — task graph view
+
+Acceptance: `tests/durable/test_task_graph_view.py` over Memory, SQLite and
+reopen, ported from Pi `harness-task-graph.test.ts` and the graph half of
+`harness-observers.test.ts`: every live task through its statuses, owner
+edges and owned conversations; built from committed tasks, surviving tasks
+`pending` after reopen, aborts marked; owned conversations in ID order;
+cancelled acquisition registers nothing; no revision for a commit that
+changes no node, one mount shared; advancing with the conversation view in
+one step; a blocked refresh (registry change, failed migration) outside any
+commit. SIGKILL: a cut after a task's terminal `COMMIT` reopens with the
+node gone, before it with the node `pending`.
+
+## DE28f — evidence and budgets
+
+A pinned comparison phase over the observer, watch, view and graph traces
+(P28), the DE09 projection lifecycle on the DE28 ends, publication cost
+budgets (W watches, H bytes) and the `pi.live` run cases if a native
+`pi.live` exists by then. P28 and P29 stay OPEN until that phase passes.

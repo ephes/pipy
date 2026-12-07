@@ -10,8 +10,8 @@ The Session cache is bounded by use: a cached document that is not pinned
 leaves it once it was not used (read, loaded, adopted) for the retention
 period, and the next access loads it from Storage again, migrating in memory
 as a cold load does. Pinned documents never leave: those with held changes
-(deferred commits) and incarnations an observer attached (``attach``, the
-hook DE28 watches use). The Session's ``tx._DocumentCache`` reports each use
+(deferred commits) and incarnations an observer attached (``attach``, held
+by every DE28a document observer). The Session's ``tx._DocumentCache`` reports each use
 and removal to its ``DocumentRetention`` and drops what a sweep expires. Eviction runs only on the Session line, right before
 a line job passes the line on, so no transaction ever loses a document it
 holds. A timer for the oldest idle document queues an empty line job when

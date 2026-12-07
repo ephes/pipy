@@ -21,6 +21,21 @@ entries oldest-first, and a version bump shows the new entries at startup.
   see `parent` (`ToolHookParent`). Schedulers without an agent source are
   unchanged.
 
+- Durable document observers (DE28a), as Pi 1.5.0 `observeDoc`:
+  `Session.observe_doc(token, observer, ...)` and `aobserve_doc` attach an
+  observer (`advance(call, context)`, `end(end)`) to a document address on
+  the Session line and return its committed `value` and `detach()`, or
+  `None` when the document is absent. The observer gets each later change
+  as `WatchValue(value, ops, retired)`: stored commits at their
+  publication, before host commit observers, and deferred commits when
+  memory adopts them, before they are stored. It follows its address
+  through retirement and recreation, ends `ended` after the commit that
+  ends its task document's task, `failed` at close or when the Session
+  fails, and `listener_error` when it raises. The observed document stays
+  in the document cache while attached. The DE28 work orders split
+  watches, conversation views, the client transcript and the task graph
+  into DE28b–f.
+
 - Durable nested abandonment (DE25d), as Pi 1.5.0: the nested calls of a
   tool that is not replay-safe are created with `abandonOnRestart`, so a
   reopened scheduler marks them `abortReason: "restart"` before they run

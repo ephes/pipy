@@ -44,7 +44,9 @@ value. Its operations queue per incarnation, and the cached revision stays
 pinned until it is stored. A token of another version refuses as before and
 keeps the held revision. The commit gets no Storage call and no seq. Host
 commit observers (`observe_commits`) see nothing yet. Internal followers are not
-called. Watches and views, which would see it in Pi, belong to DE28.
+called. Document observers (`observe_doc`, DE28a) see it at once, as in Pi,
+and nothing more at its store ([watches](durable-watches.md#document-observers-de28a)).
+Watches and views built on them follow in DE28b–e.
 
 ## What stores it
 
@@ -162,8 +164,9 @@ without reading it in a writing commit.
   `running` status (U21) needs the DE25 tool slots.
 - The attempt presentation and slot status in `pi.live` (U21) and run/retry
   links need DE18d/DE19b–d.
-- Publication of held commits to watches and views is DE28. The opt-in TUI
-  is DE42. The ordinary TUI is unchanged.
+- Document observers see held commits (DE28a); watches, the conversation
+  view and the task graph are DE28b–e. The opt-in TUI is DE42. The
+  ordinary TUI is unchanged.
 - Product settings do not expose `persistWithinMs` or `partialIntervalMs`
   yet; the product uses the defaults.
 - Documented limit (coordinator decision, 2026-12-01): the close drain with

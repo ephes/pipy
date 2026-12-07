@@ -4,7 +4,8 @@ What a deferred commit holds in memory, what stores it (the next writing
 commit that reads or writes the document, the deadline, unload, close), what
 Storage and host commit observers then see, and what a crash loses. Ported
 from Pi 1.5.0 ``test/session-deferred-commits.test.ts`` (f9a26365) onto
-Memory and SQLite; native has no watches yet (DE28) and no migrations (DE27).
+Memory and SQLite; document observers seeing held commits are DE28a
+(``test_document_observers.py``), and native has no migrations (DE27).
 """
 
 from __future__ import annotations

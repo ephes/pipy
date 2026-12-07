@@ -1,0 +1,504 @@
+"""Session document observers (DE28a, Pi 1.5 ``observeDoc``).
+
+Semantics adapted from Pi durable 1.5.0 ``packages/durable/src/session/session.ts``
+(``observeDoc``, ``#observeDocument``, ``#attachDocument``, ``#hold``) and
+spec §9.1 at f9a26365568127461c47a07a37dcb42c140a3ac5, MIT Copyright (c) 2025
+Mario Zechner; notice: tests/fixtures/durable/UPSTREAM-LICENSE.txt.
+
+An observer attaches to a document address atomically on the Session line:
+its ``value`` includes every commit before it, and ``advance`` gets every
+later change at that address as memory adopts it, a stored commit at its
+publication and a deferred (held) one when memory adopts it, before it is
+stored. It follows the address: a retirement is a call with ``retired`` set,
+the last value it was given and no operations; a later incarnation (or a value
+of another definition version) arrives whole as ``[["r", value]]``; a
+migration-only base gives nothing. A task document's observer gets the
+retirement of the commit that ends its task, then the end ``ended``. Close
+ends every observer at its seal, ``failed`` with ``RuntimeError("session
+closed")``, and a Session failure ``failed`` with its error. An observer that
+raises (or whose returned awaitable raises) is reported as
+``listener_error``, detached and ended ``listener_error``; the commit and the
+other observers go on. The incarnation observed stays in the document cache
+(the DE27e attach pin) until it retires or the observer detaches.
+
+Python spelling, documented decisions (docs/specs/2026-12-07-durable-de28-slices.md):
+
+* ``DocumentObserving`` is a slotted base of ``Session``; the registry is
+  made on the line at the first attachment and follows the Session through
+  one ``_follow_commits`` and one ``subscribe_close`` subscription, calling
+  observers in attachment order, each over the commit's changes in order.
+* ``context`` is always ``None``: native commit contexts carry only
+  cancellation, which observers must not inherit (Pi §9.2). Attachment
+  cancellation is the ``cancel`` view, checked at the grant and after the
+  load (``WaitCancelled``), and, async, cancelling the awaiting task before
+  the attachment, which runs without a suspension point.
+* ``detach()`` may run on any thread; the registry lock guards membership and
+  pins, and an observer is checked right before each call, so once it returns
+  no call starts. A detached observer is referenced by nothing of the Session.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import inspect
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, final
+
+from ..agent.json_values import OwnedJson
+from .documents import Key, Token, address_key
+from .documents import resolve as _resolve
+from .history_reads import checked
+from .records import OMITTED
+from .session import CancelView, SessionClosedError, SessionFailed, WaitCancelled
+from .session import _view as _cancel_view
+from .storage import StorageWrite
+from .tx import (
+    CommittedDocument,
+    DocumentChanged,
+    DocumentCommitChange,
+    DocumentRetired,
+    _drive,
+    _load_document,
+)
+
+if TYPE_CHECKING:
+    from .session_core import CommitPublication, Session
+
+WatchEndKind = Literal["stopped", "aborted", "ended", "listener_error", "failed"]
+
+
+@dataclass(frozen=True, slots=True)
+class WatchValue:
+    """Chord ``WatchCall`` of kind ``value`` (Durable sends no ``failed`` call).
+
+    ``value`` is the newest immutable revision and ``ops`` turn the previous
+    value given into it; ``retired`` tells a retirement since the previous call.
+    """
+
+    value: OwnedJson
+    ops: OwnedJson
+    retired: bool
+    kind: Literal["value"] = field(default="value", init=False)
+
+
+@dataclass(frozen=True, slots=True)
+class WatchEnd:
+    """Chord ``WatchEnd``: ``error`` is set for ``listener_error`` and ``failed``."""
+
+    kind: WatchEndKind
+    error: BaseException | None = None
+
+
+class DocumentObserver(Protocol):
+    def advance(self, call: WatchValue, context: CancelView | None, /) -> object: ...
+    def end(self, end: WatchEnd, /) -> object: ...
+
+
+NO_OPS = OwnedJson([])
+_ENDED = WatchEnd("ended")
+_Change = tuple[int, Key, DocumentChanged | DocumentRetired]
+
+
+class _Followed:
+    """One observer's place: its address, incarnation, value and pin."""
+
+    __slots__ = (
+        "incarnation",
+        "key",
+        "lock",
+        "loop",
+        "observer",
+        "registry",
+        "task_id",
+        "unpin",
+        "value",
+        "version",
+    )
+
+    def __init__(
+        self,
+        registry: _Observers,
+        observer: DocumentObserver,
+        key: Key,
+        task_id: int | None,
+        loaded: CommittedDocument,
+        loop: asyncio.AbstractEventLoop | None,
+    ) -> None:
+        self.registry: _Observers | None = registry
+        self.lock = registry.lock
+        self.observer: DocumentObserver | None = observer
+        self.key = key
+        self.task_id = task_id
+        self.incarnation: int | None = _record_id(loaded)
+        # None while the address is absent: the Session keeps no retired value.
+        self.value: OwnedJson | None = loaded.value
+        self.version = loaded.version
+        self.unpin: Callable[[], None] | None = None
+        self.loop = loop
+
+    def pin(self, incarnation: int | None) -> None:
+        """Move the attach pin to ``incarnation`` (none while absent or detached)."""
+        with self.lock:
+            old, self.unpin = self.unpin, None
+            registry = self.registry
+            if registry is not None and incarnation is not None:
+                self.unpin = registry.retention().attach(self.key, incarnation)
+        if old is not None:
+            old()
+
+    def leave(self) -> DocumentObserver | None:
+        """Detach once: the observer to end, or None when already detached."""
+        with self.lock:
+            registry, observer = self.registry, self.observer
+            if registry is None:
+                return None
+            self.registry = self.observer = None
+            self.value = None
+            unpin, self.unpin = self.unpin, None
+            registry.forget(self)
+        if unpin is not None:
+            unpin()
+        return observer
+
+    def step(
+        self, record_id: int, change: DocumentChanged | DocumentRetired
+    ) -> WatchValue | None:
+        """The call one change gives (Pi ``#observeDocument``), on the line."""
+        if type(change) is DocumentRetired:
+            if record_id != self.incarnation:
+                return None
+            last = self.value
+            self.incarnation, self.value = None, None
+            self.pin(None)
+            assert last is not None
+            return WatchValue(last, NO_OPS, True)
+        assert type(change) is DocumentChanged
+        if record_id != self.incarnation or change.version != self.version:
+            if record_id != self.incarnation:
+                self.incarnation = record_id
+                self.pin(record_id)
+            self.version, self.value = change.version, change.value
+            return WatchValue(
+                change.value, OwnedJson([["r", change.value.thaw()]]), False
+            )
+        if change.ops == NO_OPS:
+            return None  # a migration-only base changes nothing for this version
+        self.value = change.value
+        return WatchValue(change.value, change.ops, False)
+
+
+@final
+class DocumentObservation:
+    """Pi ``Observation``: the attachment's ``value`` and an idempotent ``detach``."""
+
+    __slots__ = ("_followed", "value")
+
+    def __init__(self, value: OwnedJson, followed: _Followed) -> None:
+        self.value = value
+        self._followed: _Followed | None = followed
+
+    def detach(self) -> None:
+        """Nothing follows, not even the rest of a commit underway; no end."""
+        followed, self._followed = self._followed, None
+        if followed is not None:
+            followed.leave()
+
+
+class _Observers:
+    """The Session's document observers, in attachment order."""
+
+    __slots__ = (
+        "_closed",
+        "_followed",
+        "_following",
+        "_session",
+        "_subscribed",
+        "_tasks",
+        "lock",
+    )
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self.lock = threading.Lock()
+        self._followed: dict[_Followed, None] = {}
+        self._tasks = 0
+        self._following = self._subscribed = False
+        self._closed = False
+
+    def retention(self) -> Any:
+        return self._session._cache.retention
+
+    def add(self, followed: _Followed) -> None:
+        """On the line: register ``followed`` and pin its incarnation."""
+        session = self._session
+        # Each subscription once, also when the other was refused at a seal.
+        if not self._following:
+            session._follow_commits(self._stored)
+            self._following = True
+        if not self._subscribed:
+            session.subscribe_close(self._closing)
+            self._subscribed = True
+        with self.lock:
+            if self._closed:
+                failure = session.failure
+                if failure is not None:
+                    raise SessionFailed(failure) from failure
+                raise SessionClosedError()
+            self._followed[followed] = None
+            if followed.task_id is not None:
+                self._tasks += 1
+        followed.pin(followed.incarnation)
+
+    def forget(self, followed: _Followed) -> None:
+        """Under the lock: ``followed`` leaves the registry."""
+        if followed in self._followed:
+            del self._followed[followed]
+            if followed.task_id is not None:
+                self._tasks -= 1
+
+    def _stored(self, publication: CommitPublication) -> None:
+        with self.lock:
+            if not self._followed:
+                return
+            followed, tasks = tuple(self._followed), self._tasks
+        ended = _terminal_tasks(publication.changes) if tasks else frozenset()
+        self._dispatch(followed, _documents(publication.changes), ended)
+
+    def held(self, changes: tuple[DocumentCommitChange, ...]) -> None:
+        """Memory adopted a held commit: its own changes, nothing stored."""
+        with self.lock:
+            if not self._followed:
+                return
+            followed = tuple(self._followed)
+        self._dispatch(followed, _documents(changes), frozenset())
+
+    def _dispatch(
+        self,
+        followed: tuple[_Followed, ...],
+        changes: list[_Change],
+        ended: frozenset[int],
+    ) -> None:
+        for one in followed:
+            for record_id, key, change in changes:
+                if one.registry is None:
+                    break  # detached, also by an earlier observer's call
+                if record_id != one.incarnation and key != one.key:
+                    continue
+                call = one.step(record_id, change)
+                if call is not None:
+                    self._advance(one, call)
+            if one.task_id in ended:
+                observer = one.leave()
+                if observer is not None:
+                    self._end(observer, _ENDED, one.loop)
+
+    def _advance(self, followed: _Followed, call: WatchValue) -> None:
+        with followed.lock:
+            observer, loop = followed.observer, followed.loop
+        if observer is None:
+            return
+
+        def fault(error: BaseException) -> None:
+            try:
+                self._session._listener_error(error)
+            finally:
+                detached = followed.leave()
+                if detached is not None:
+                    self._end(detached, WatchEnd("listener_error", error), loop)
+
+        try:
+            result = observer.advance(call, None)
+            if inspect.isawaitable(result):
+                from .session_core import _observe_awaitable
+
+                _observe_awaitable(result, loop, fault)
+        except Exception as error:  # noqa: BLE001 - a host fault is contained
+            fault(error)
+
+    def _end(
+        self,
+        observer: DocumentObserver,
+        end: WatchEnd,
+        loop: asyncio.AbstractEventLoop | None,
+    ) -> None:
+        report = self._session._listener_error
+        try:
+            result = observer.end(end)
+            if inspect.isawaitable(result):
+                from .session_core import _observe_awaitable
+
+                _observe_awaitable(result, loop, report)
+        except Exception as error:  # noqa: BLE001 - an end cannot fail the Session
+            report(error)
+
+    def _closing(self) -> None:
+        """Close began (also on failure): end every observer once, at the seal."""
+        failure = self._session.failure
+        with self.lock:
+            self._closed = True
+            followed = tuple(self._followed)
+        end = WatchEnd(
+            "failed", failure if failure is not None else RuntimeError("session closed")
+        )
+        for one in followed:
+            loop = one.loop
+            observer = one.leave()
+            if observer is not None:
+                self._end(observer, end, loop)
+
+
+class DocumentObserving:
+    """``Session`` base: ``observe_doc``/``aobserve_doc`` (Pi ``observeDoc``)."""
+
+    __slots__ = ("_doc_observers",)
+    _doc_observers: _Observers
+
+    def observe_doc(
+        self,
+        raw: Token,
+        observer: DocumentObserver,
+        *,
+        conversation_id: int | None = None,
+        task_id: int | None = None,
+        key: object = OMITTED,
+        cancel: CancelView | None = None,
+    ) -> DocumentObservation | None:
+        """Attach ``observer`` to ``raw``'s address on the line; None when absent."""
+        session = cast("Session", self)
+        session._owner._assert_usable()
+        found, address = _resolve(raw, conversation_id, task_id, key)
+        view = _checked_arguments(observer, cancel)
+        storage, cache = session._owner.storage, session._cache
+
+        def job() -> DocumentObservation | None:
+            _not_cancelled(view)
+            loaded = _drive(_load_document(storage, cache, raw, found, address))
+            _not_cancelled(view)
+            return self._attach(raw, found, task_id, observer, loaded)
+
+        return session._on_line_sync("observe_doc", job)
+
+    async def aobserve_doc(
+        self,
+        raw: Token,
+        observer: DocumentObserver,
+        *,
+        conversation_id: int | None = None,
+        task_id: int | None = None,
+        key: object = OMITTED,
+        cancel: CancelView | None = None,
+    ) -> DocumentObservation | None:
+        """``observe_doc()`` from this task; the attachment runs on the line."""
+        from .session_core import _AsyncDriver
+
+        session = cast("Session", self)
+        session._owner._assert_usable()
+        found, address = _resolve(raw, conversation_id, task_id, key)
+        view = _checked_arguments(observer, cancel)
+        storage, cache = session._owner.storage, session._cache
+        driver = _AsyncDriver(asyncio.get_running_loop())
+
+        async def job() -> DocumentObservation | None:
+            _not_cancelled(view)
+            loaded = await driver.run(
+                _load_document(storage, cache, raw, found, address)
+            )
+            _not_cancelled(view)
+            return self._attach(raw, found, task_id, observer, loaded)
+
+        return await session._on_line_async("aobserve_doc", job)
+
+    def _attach(
+        self,
+        raw: Token,
+        found: Key,
+        task_id: int | None,
+        observer: DocumentObserver,
+        loaded: CommittedDocument | None,
+    ) -> DocumentObservation | None:
+        """On the line, after the load: follow the incarnation found."""
+        session = cast("Session", self)
+        document = checked(raw, loaded)
+        if document is None:
+            return None
+        registry = getattr(self, "_doc_observers", None)
+        if registry is None:
+            registry = self._doc_observers = _Observers(session)
+        loop = _attach_loop(session)
+        followed = _Followed(
+            registry,
+            observer,
+            found,
+            task_id if raw.scope == "task" else None,
+            document,
+            loop,
+        )
+        registry.add(followed)
+        return DocumentObservation(document.value, followed)
+
+    def _publish_held(self, changes: tuple[DocumentCommitChange, ...]) -> None:
+        """Memory adopted a held commit (Pi ``#hold`` ``{ kind: "memory" }``)."""
+        registry = getattr(self, "_doc_observers", None)
+        if registry is None:
+            return
+        try:
+            registry.held(changes)
+        except BaseException as error:
+            cast("Session", self)._owner.fail(error)
+            raise
+
+
+def _checked_arguments(observer: object, cancel: object) -> CancelView | None:
+    if not callable(getattr(observer, "advance", None)) or not callable(
+        getattr(observer, "end", None)
+    ):
+        raise TypeError("Expected a document observer with advance and end")
+    return _cancel_view(cast(CancelView | None, cancel))
+
+
+def _not_cancelled(view: CancelView | None) -> None:
+    if view is not None and view.cancelled:
+        raise WaitCancelled("document observer attachment was cancelled")
+
+
+def _attach_loop(session: Session) -> asyncio.AbstractEventLoop | None:
+    """The loop an observer's awaitables run on; never the private phase loop."""
+    try:
+        loop: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+    return None if loop is session._phase_loop else loop
+
+
+def _record_id(document: CommittedDocument) -> int:
+    return cast(int, document.record.to_tree()["id"])
+
+
+def _documents(
+    changes: tuple[StorageWrite | DocumentCommitChange, ...],
+) -> list[_Change]:
+    """Each document change once, with its record ID and address."""
+    found: list[_Change] = []
+    for change in changes:
+        if type(change) is DocumentChanged or type(change) is DocumentRetired:
+            tree = cast(dict[str, Any], change.record.to_tree())
+            found.append((tree["id"], address_key(tree), change))
+    return found
+
+
+def _terminal_tasks(
+    changes: tuple[StorageWrite | DocumentCommitChange, ...],
+) -> frozenset[int]:
+    """The tasks a commit makes terminal (Pi: a task document's owner ends)."""
+    ended = set()
+    for change in changes:
+        if type(change) is StorageWrite:
+            tree = cast(dict[str, Any], change.to_tree())
+            if (
+                tree["type"] == "task"
+                and tree["value"]["state"]["status"] == "terminal"
+            ):
+                ended.add(tree["value"]["id"])
+    return frozenset(ended)

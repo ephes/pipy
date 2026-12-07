@@ -73,13 +73,12 @@ Python spelling, documented decisions:
   changing an existing latest, initial-fork conversation document or a task
   document whose definition opts in (``deferrable``), and that makes no table
   writes and reads no other held document, is adopted in memory and not
-  stored; any other deferred commit stores at once (native rule). Its changes queue per incarnation, pinned in the cache, and are
-  stored with the next writing commit that reads or writes that incarnation,
-  at the earliest deadline (``persist_within_ms``, default 1,000 ms), before
-  ``unload_documents()`` and at close. Host commit observers see what Storage
-  got, when it got it; a crash loses what is held. Because the line is held
-  through storage (deviation D1), every hold and store is a line job.
-  Memory publication to watches waits for DE28; snapshots show held state.
+  stored (any other deferred commit stores at once, native rule). Its changes
+  queue per incarnation, pinned, and are stored with the next writing commit
+  that reads or writes it, at the earliest deadline (``persist_within_ms``,
+  default 1,000 ms), at unload and at close. Host commit observers see what
+  Storage got, when it got it; document observers (DE28a) see it when memory
+  adopts it; a crash loses it. Holds and stores are line jobs (deviation D1).
 * ``wait_closed``/``await_closed`` refuse the line holder, like ``close``,
   and a close listener (no end exists yet); a ``close``/``aclose`` from a
   close listener requests close and returns without waiting (Pi's nested
@@ -100,6 +99,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Generic, Literal, Protocol, TypeVar, cast, final
 
+from .document_observers import DocumentObserving
 from .document_retention import DocumentRetention, RetentionSource
 from .documents import Token
 from .documents import resolve as _resolve
@@ -1081,7 +1081,7 @@ class _CommitWait(Generic[T]):
 
 
 @final
-class Session:
+class Session(DocumentObserving):
     """Private first internal Session: one mutation line over one owner."""
 
     __slots__ = (
@@ -1608,7 +1608,7 @@ class Session:
             core.discard()
             raise
         try:
-            core.adopt_held()
+            changes = core.adopt_held()
             self._record_holds(plans, deadline)
         except BaseException as error:
             # As for a stored commit: memory could not adopt it, or adopted
@@ -1622,6 +1622,7 @@ class Session:
             # but the commit's outcome is not what its caller sees.
             self._owner.fail(error)
             raise
+        self._publish_held(changes)
         return True
 
     def _record_holds(self, plans: tuple[Any, ...], deadline: float) -> None:
