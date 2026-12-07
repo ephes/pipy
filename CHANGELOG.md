@@ -72,6 +72,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
   still refuse compaction and the ordinary loop is unchanged. See
   `docs/durable-compaction.md` and the DE29 work orders.
 
+- Durable manual compaction when idle (DE29b), as Pi 1.5.0
+  `Conversation.compact`: `compaction_task.compact(session, definition,
+  conversation_id, instructions)` admits a `pi.compaction` task
+  (`define_compaction(...)`, the generation's construction inputs) and its
+  `pipy.live` `compactions` status in one commit. The task pins its
+  summarization request, sends it once without tools or caching under the
+  conversation's provider session ID, and in one commit records the spend
+  in `pi.usage` and places the summary through the write submission
+  `compaction:<taskId>`, or fails `no_model`/`model_error` into
+  `compactionFailure`. A crash before that commit resends the pinned
+  request once; after it nothing is sent again. Durable product sessions
+  still refuse compaction. See `docs/durable-compaction.md`.
+
 - Durable nested abandonment (DE25d), as Pi 1.5.0: the nested calls of a
   tool that is not replay-safe are created with `abandonOnRestart`, so a
   reopened scheduler marks them `abortReason: "restart"` before they run

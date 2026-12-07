@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "4e1a3c6420619449701b16ce450320d46cd5adc952d1a24b70f2110ac968de59"
+    "definition_publication": "9dcbdb2d6a19eb0e2bd2547a7d812e9d94cc33402dccd9ee85b5a5af119ed59c"
   },
   "closure": {
-    "CHANGELOG.md": "4d21efc31ce73ea36ddffe865a02837d7f909e13c1cc53e6edd869781a2713cc",
+    "CHANGELOG.md": "9570fb38916812c9f7eaa1e3365f93b9337b1c30ab5a8483b8e160c03ac84ed7",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -810,7 +810,8 @@
     "src/pipy_harness/native/durable/document_watches.py": "3635f8f0061c55bf91e54051b91a2103fc454192035ddcf71f9041495f9f5c30",
     "src/pipy_harness/native/durable/pending_ops.py": "af6a6c8e7700a8e26f309a8fd1690d641bd4e9edde124b73e5a3ac211571c920",
     "src/pipy_harness/native/durable/watches.py": "81d31d2e6d6e9acacd492a39082eef6134eec417980b8e7ac502f9af9946fa4a",
-    "src/pipy_harness/native/durable/tool_adapters.py": "4f009b29308233009ccc8b4432d888cdead7e2b4275ec7faef4c5835439d926f"
+    "src/pipy_harness/native/durable/tool_adapters.py": "4f009b29308233009ccc8b4432d888cdead7e2b4275ec7faef4c5835439d926f",
+    "src/pipy_harness/native/durable/compaction_task.py": "344a52d74cf6031e48a1128bef6434dab10ff52019bc6f071fc633e1c882fa70"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",

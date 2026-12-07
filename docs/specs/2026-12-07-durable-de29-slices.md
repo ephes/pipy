@@ -49,7 +49,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE29a | Pure compaction core: the per-model policy, the Pi 1.5 token estimate, range selection, the summarized messages, the serialized transcript and summarization prompt, the context estimate and the summary entry draft. No task, no request. | main | Implemented |
-| DE29b | Manual compaction when idle: `pi.compaction` version 1 definition and checkpoint codec with the pinned `SummaryRequest`, `compact(instructions)` admission in one commit, `pipy.live` compaction status with `trigger`, `select` → `summarize` → place through a `compaction:<taskId>` write, usage in the classifying commit, provider session ID before the request, `no_model` and nothing-to-compact outcomes. | DE29a | Open |
+| DE29b | Manual compaction when idle: `pi.compaction` version 1 definition and checkpoint codec with the pinned `SummaryRequest`, `compact(instructions)` admission in one commit, `pipy.live` compaction status with `trigger`, `select` → `summarize` → place through a `compaction:<taskId>` write, usage in the classifying commit, provider session ID before the request, `no_model` and nothing-to-compact outcomes. | DE29a | Implemented |
 | DE29c | Placement while busy and competing summaries: queued summary at the next `postTools`/`final` boundary and while a run waits for after-run tasks (U51), stale on a reset or a newer cut, furthest cut wins, two summaries in one boundary, follow-ups of a failed run, conversation abort vs. a queued summary, idle waits include the task, inbox ordering. | DE29b | Open |
 | DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Open |
 | DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Open |
@@ -180,3 +180,46 @@ reason recorded in the slice that changes them.
 No paid request exists in DE29a, so it has no SIGKILL cut; DE29b owns the
 first one. Without the change every case fails at import (the module does
 not exist). Defaults are unchanged: nothing calls the core yet.
+
+## DE29b notes
+
+Landed in `compaction_task.py` (generation, scheduler and Session modules
+untouched); tests in `tests/durable/test_compaction_task.py` (Memory,
+SQLite, in-process close and reopen) and
+`tests/durable/test_compaction_task_sigkill.py` (SQLite child killed while
+the summarizer answers, and before and after the classifying COMMIT).
+Without the change both fail at import. Decided here:
+
+1. **Definition.** `define_compaction(spec, ...)` takes the generation's
+   construction inputs and a `settings` source for the policy. It
+   summarizes with its `spec`: native has no per-conversation model getter
+   (`generation_agent`), so the agent's model is not read. `spec=None`
+   fails every compaction `no_model` ("No model is configured"); a pinned
+   model that differs from the definition's after a reopen fails it with
+   "Model provider/id is not available".
+2. **The pinned request.** The `summarize` checkpoint holds Pi's
+   `attempt`, `model`, `maxTokens`, `tail` and `firstKept`, and `provider`,
+   the prepared provider settings of the generation (DE07). They carry
+   what Pi's `thinkingLevel` and `streamOptions` carry and the credential
+   material reference, whose ID a task memo fixes. The prompt is not
+   stored: `summarize` derives it again at `tail`.
+3. **Request shape.** The single-turn `system_prompt`/`user_prompt` form, so
+   no 256 KiB message limit applies to the serialized transcript. Native
+   adapters take no per-request output limit: `maxTokens` is pinned but not
+   sent (the ordinary loop's summaries are the same). The provider session
+   ID is created in its own commit before the request when absent.
+4. **Classification.** No retry yet: every answer that is not a summary
+   fails `model_error` with Pi's `summaryFailure` text; a summary longer than
+   a native user message fails `model_error` too. `compactionFailure` is
+   recorded and removed as in Pi. Usage goes to `pi.usage.models` only (no
+   generation settlement key).
+5. **Placement.** An internal admission mirrors Pi `admitSubmission` for
+   the write: idle with an empty inbox it places or settles `stale`;
+   otherwise it queues. DE29c owns queued summaries: until then
+   `prepare_boundary` settles one `unanswered`/`not_supported`, and an idle
+   admission does not drain an inbox with items.
+6. **Restart limit.** `pi.compaction` is not in `LIMITS_RESTARTS` yet, so a
+   compaction cut off `restartLimit` times faults through the generic rule
+   and its status stays listed; DE29d adds U01 and the faulted/orphaned
+   cleanup. Each cut before the limit resends the pinned request once.
+7. **Hooks.** `beforeCompact` is not run (DE29d).

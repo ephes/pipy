@@ -8,12 +8,14 @@ with the kept entries. The port follows Pi 1.5.0 `harness/compaction.ts`
 (pin `f9a26365`), spec §8.7.
 [Work orders](specs/2026-12-07-durable-de29-slices.md)
 
-**Status.** DE29a has landed: the pure core in
-`src/pipy_harness/native/durable/compaction.py`. Nothing calls it yet: no
-compaction task runs, no summarizer request is sent, and durable product
-sessions still refuse compaction. The task, its placement, retry and
-failure, and the generation thresholds follow in DE29b–f; views and watches
-of compaction status follow DE28 (DE29g).
+**Status.** DE29a (the pure core, `compaction.py`) and DE29b (manual
+compaction when idle, `compaction_task.py`) have landed. A host defines the
+`pi.compaction` task with `define_compaction(...)`, registers it with its
+scheduler and calls `compact(session, definition, conversation_id,
+instructions)`. Durable product sessions do not register it yet and still
+refuse compaction. Placement while busy (DE29c), hooks, retries and the
+restart limit (DE29d) and the generation thresholds (DE29e/f) follow; views
+and watches of compaction status follow DE28 (DE29g).
 
 ## Policy
 
@@ -100,3 +102,68 @@ pair, it moves before the pair.
 ```
 
 A summary longer than a native user message (256 KiB) cannot be drafted.
+
+## Manual compaction (DE29b)
+
+`compact(session, definition, conversation_id, instructions=None)` admits a
+manual compaction in one commit: a conversation-owned `pi.compaction` task
+(version 1, not background) and its status in `pipy.live`:
+
+```text
+compactions: [{taskId, trigger: "manual", blocking: false, attempt: 1}]
+```
+
+Statuses stay in task ID order; the list is removed once empty. The
+compaction does not make the conversation busy.
+
+`define_compaction(spec, *, auth_path, env, ...)` takes the same
+construction inputs as `define_generation` and a `settings` source (a value
+or a getter) whose `compaction` policy is read at selection. The task
+summarizes with `spec`, the model a native generation is bound to; native
+has no per-conversation model getter yet.
+
+The task runs two phases:
+
+1. `select` derives the committed context, selects the cut with the
+   model's `keepRecentTokens` and pins the summarization request in its
+   checkpoint: `attempt`, `model` (`provider`, `modelId`), `maxTokens`,
+   `tail` (the newest entry of the selected context), `firstKept` and
+   `provider`, the prepared provider settings (thinking level, options,
+   pricing and the credential material reference) the request is sent
+   with. Without a cut it completes with an empty result and removes its
+   status.
+2. `summarize` re-derives the context at `tail` (immutable), creates the
+   conversation's provider session ID in `pi.provider` when there is none,
+   and sends the request once: the system prompt and the serialized
+   transcript as a single-turn user prompt, no tools, no history messages,
+   `cacheRetention` `none`, the provider session ID. The commit that
+   classifies the answer records its usage in `pi.usage` and either
+   places the summary or fails the task.
+
+A summary is the trimmed text of a completed answer without tool calls. It
+is admitted as the write submission `compaction:<taskId>`, through an
+internal path (the host inbox keeps refusing `pi.*` kinds): idle with an
+empty inbox it is placed at once, or settles `unanswered`/`stale` when its
+head is older than the newest placed head. The task completes with
+`{submissionId}`, removes its status and the recorded `compactionFailure`.
+While a generation runs or the inbox holds items the write is queued; until
+DE29c a boundary settles a queued summary `unanswered`/`not_supported`.
+
+| Outcome | Result | `pipy.live` |
+| --- | --- | --- |
+| Summary placed or settled stale | `completed`, `{submissionId}` | status and `compactionFailure` removed |
+| Nothing to compact | `completed`, `{}` | status removed |
+| No model (`spec` is `None`, or the pinned model is not the definition's) | `failed`, `no_model` | `compactionFailure` |
+| Error, tool call, empty text, or a summary longer than a native message | `failed`, `model_error` | `compactionFailure` |
+| Aborted | `aborted` | status removed, no failure |
+
+The spend is recorded in the classifying commit, also for a failed or stale
+summary. A crash or close before that commit leaves no usage: the reopened
+owner sends the pinned request once more per cut. After it nothing is sent
+again. Retries with a durable backoff, `beforeCompact` and the restart
+limit follow in DE29d; until then a compaction cut off `restartLimit` times
+faults like any other task kind.
+
+Native providers take no per-request output limit, so the pinned
+`maxTokens` (`min(floor(0.8 * reserveTokens), model maxTokens)`) is not
+sent; the ordinary loop's summaries have the same limit.
