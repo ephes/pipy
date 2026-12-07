@@ -354,7 +354,7 @@ store) and `tests/durable/test_compaction_threshold_sigkill.py` (SQLite
 child killed at the preparation commit, before and after COMMIT, and while
 the background summarizer answers). Without the call site the ten
 threshold cases and all three SIGKILL cuts fail; the controls (nothing
-starts when disabled, at `backgroundTokens` 0, without a cut, below the
+starts when disabled, for a definition without a model or of another model, at `backgroundTokens` 0, without a cut, below the
 threshold or for another model's override, and the background abort
 semantics of the scheduler) pass either way. Decided here:
 
@@ -363,7 +363,11 @@ semantics of the scheduler) pass either way. Decided here:
    scheduler and reads the policy from that definition's `settings` source
    (Pi has one `runtime.settings` for both), for the generation's
    `NativeModelSpec` (native has no per-conversation model getter, see
-   DE29b decision 1). Without a registered definition, or with one
+   DE29b decision 1). The threshold runs only when that definition
+   summarizes with the generation's model (Pi uses one model for both): a
+   definition without a model would fail `no_model` and one for another
+   model would select under that model's policy, on every turn (review
+   round 1). Without a registered definition, or with one
    `define_compaction` did not build, nothing is estimated: defaults are
    unchanged, and product sessions, which register none, behave as before.
 2. **What is estimated.** `estimate_context` over `runtime.context(cid,

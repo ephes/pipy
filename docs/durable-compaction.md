@@ -293,9 +293,12 @@ it; a held summarizer request still occupies the phase host.
 
 The threshold needs a registered `pi.compaction` definition: the generation
 looks it up on its scheduler and reads the policy from that definition's
-`settings` source, the one its selection reads, so threshold and selection
-never disagree. Without one nothing is estimated and generation behaves as
-before. Until DE29f1 adds the blocking threshold, a context above
+`settings` source, the one its selection reads. It starts a compaction only
+when that definition summarizes with the generation's model, so threshold
+and selection use the same policy; a definition without a model, or for
+another model, starts nothing (it would fail `no_model` or select under
+another model's `modelOverrides` on every turn). Without a registered
+definition nothing is estimated and generation behaves as before. Until DE29f1 adds the blocking threshold, a context above
 `contextWindow - reserveTokens` also starts a background compaction and the
 request is sent as it is.
 

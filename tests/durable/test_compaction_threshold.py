@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -32,7 +33,7 @@ from compaction_task_support import (
     live,
     text,
 )
-from generation_support import Wire
+from generation_support import SPEC, Wire
 from test_compaction_busy import Product
 from test_inbox_boundaries import reopened_twice, state
 from test_initial_submission_identity import stores  # noqa: F401
@@ -40,7 +41,11 @@ from test_initial_submission_identity import stores  # noqa: F401
 from pipy_harness.native.durable import generation_compaction
 from pipy_harness.native.durable.agent_settings import HarnessSettings
 from pipy_harness.native.durable.compaction import SUMMARY_PREFIX, SUMMARY_SUFFIX
-from pipy_harness.native.durable.compaction_task import compact, create_compaction
+from pipy_harness.native.durable.compaction_task import (
+    compact,
+    create_compaction,
+    define_compaction,
+)
 from pipy_harness.native.durable.storage import TaskQuery
 
 SUMMARY = f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
@@ -230,6 +235,32 @@ def test_records_a_failure_until_a_summary_is_produced(product: Product) -> None
             assert failure["trigger"] == "threshold"
             assert failure["error"].startswith("Summarization failed:")
             assert "compactions" not in (await state(p))["live"]
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+@pytest.mark.parametrize("model", ["none", "other"])
+def test_does_not_start_for_a_definition_of_another_model(
+    product: Product, model: str
+) -> None:
+    """A compaction that would fail ``no_model``, or select under another
+    model's policy, is never started by a threshold."""
+
+    async def exercise() -> None:
+        spec = None if model == "none" else replace(SPEC, model_id="other")
+        product.task = define_compaction(
+            spec,
+            auth_path=product.tmp_path / "auth.json",
+            env={},
+            runtime_api_key="fixture-key",
+            http_client=product.summarizer,
+            settings=lambda: product.policy(),
+        )
+        async with await history(product, Wire()) as p:
+            await large_turn(product)
+            assert await compactions(product) == []
+            assert "compactionFailure" not in ((await state(p))["live"] or {})
+            assert product.summarizer.calls == []
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
 

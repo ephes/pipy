@@ -747,7 +747,7 @@ def define_compaction(
         checked_modes(queue_modes),
     )
     abort = _safe(driver.abort)
-    _SETTINGS[abort] = driver.settings
+    _DRIVERS[abort] = driver
     return define_task(
         COMPACTION_NAME,
         COMPACTION_VERSION,
@@ -761,15 +761,23 @@ def define_compaction(
     )
 
 
-# The settings getter of each definition, keyed by its abort handler, whose
-# identity a scheduler's captured definition keeps.
-_SETTINGS: WeakKeyDictionary[Callable[..., Any], Callable[[], Any]] = (
-    WeakKeyDictionary()
-)
+# The driver of each definition, keyed by its abort handler, whose identity
+# a scheduler's captured definition keeps.
+_DRIVERS: WeakKeyDictionary[Callable[..., Any], _Compaction] = WeakKeyDictionary()
 
 
-def compaction_settings(definition: Task[Any, Any, Any]) -> Callable[[], Any] | None:
+def compaction_settings(
+    definition: Task[Any, Any, Any], provider: str, model_id: str
+) -> Callable[[], Any] | None:
     """The settings getter a ``pi.compaction`` definition selects with, so
-    a generation's threshold reads the same policy (DE29e); ``None`` for a
-    definition :func:`define_compaction` did not build."""
-    return _SETTINGS.get(definition.abort)
+    a generation's threshold reads the same policy (DE29e), when the
+    definition summarizes with ``provider/model_id`` (Pi uses one model for
+    both); ``None`` otherwise, or for a definition :func:`define_compaction`
+    did not build."""
+    driver = _DRIVERS.get(definition.abort)
+    if driver is None or driver.spec is None:
+        return None
+    if (driver.spec.provider_name, driver.spec.model_id) != (provider, model_id):
+        return None
+    settings: Callable[[], Any] = driver.settings
+    return settings

@@ -18,7 +18,10 @@ The threshold needs a registered ``pi.compaction`` definition on the
 generation's scheduler; without one nothing is estimated (``generation.py``
 checks this before importing this module), which keeps the defaults
 unchanged. The policy is read from that definition's settings
-source (the one its selection reads), for the generation's model.
+source (the one its selection reads), for the generation's model. A
+definition without a model, or one that summarizes with another model,
+starts nothing: it would fail ``no_model`` or select under another
+model's policy on every turn.
 """
 
 from __future__ import annotations
@@ -36,8 +39,11 @@ from .tasks import Task
 THRESHOLD = "threshold"
 
 
-def _registered(runtime: TaskRuntime) -> tuple[Task[Any, Any, Any], Any] | None:
-    """The scheduler's ``pi.compaction`` definition and its settings getter."""
+def _registered(
+    runtime: TaskRuntime, spec: NativeModelSpec
+) -> tuple[Task[Any, Any, Any], Any] | None:
+    """The scheduler's ``pi.compaction`` definition and its settings getter,
+    when it summarizes with the generation's model."""
     from .compaction_task import COMPACTION_NAME, compaction_settings
 
     scheduler = runtime._scheduler
@@ -46,7 +52,7 @@ def _registered(runtime: TaskRuntime) -> tuple[Task[Any, Any, Any], Any] | None:
     binding = bindings.get(identity(COMPACTION_NAME))
     if binding is None:
         return None
-    settings = compaction_settings(binding.source)
+    settings = compaction_settings(binding.source, spec.provider_name, spec.model_id)
     if settings is None:
         return None
     return binding.source, settings
@@ -63,7 +69,7 @@ async def background_threshold(
     estimates the view plus the planned entries).
     """
 
-    registered = _registered(runtime)
+    registered = _registered(runtime, spec)
     if registered is None:
         return None
     definition, settings = registered
