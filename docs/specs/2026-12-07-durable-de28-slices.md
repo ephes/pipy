@@ -438,6 +438,12 @@ fail at import (`conversation_transcript` missing).
   `[["r", value.thaw()]]` of the newest window, which is what bounds it by
   `max` (Pi's watch holds the newest value too); no separate bound exists.
   A view observer `_ViewFeed` feeds the watch, as DE28b's `_WatchFeed`.
+- **Feeds and a close during acquisition** (review round 1). The watch's
+  feed (`watches.WatchFeed`, also DE28b's document feed now) is registered
+  on the line before the watch exists, and a close may begin on another
+  thread in that gap; the feed keeps an end that arrives before `bind()` and
+  ends the watch with it when bound, so the acquisition returns a watch
+  ended `ended` (or `failed`) instead of one that never ends.
 - **Close ends.** The mount's close ends an observer that declares
   `ends_ended_at_close` (the watch's feed) `ended` on a clean close, as Pi
   `closeEnds` gives a `Watch`; a failure ends both `failed` with its error.
@@ -452,7 +458,7 @@ fail at import (`conversation_transcript` missing).
 - **Loader.** `loader(query, limit, cancel)`: `query` is the `EntryQuery`
   tree without `conversationId` (`minEntryId`, `maxEntryId`, `order`),
   `cancel` the caller's `CancelView` (Pi's `Context`); it returns a page
-  (`items` of `EntryRecord`, `next` truthy when more follow) or an awaitable
+  (`items` of `EntryRecord`, `next` not `None` when more follow) or an awaitable
   of one; items of another type raise `TypeError`. `entry_loader(session,
   id)` reads committed entries with `scan_entries` through `aread_on_line`
   (async only; a sync caller drives it in its own loop).

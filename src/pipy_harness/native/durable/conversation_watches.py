@@ -43,11 +43,11 @@ from .conversation_views import (
     _hydrate,
     _Mount,
 )
-from .document_observers import WatchEnd, _attach_loop, _not_cancelled
+from .document_observers import _attach_loop, _not_cancelled
 from .records import EntryRecord
 from .session import CancelView, WaitCancelled
 from .tx import _drive
-from .watches import Watch
+from .watches import Watch, WatchFeed
 
 if TYPE_CHECKING:
     from .session_core import Session
@@ -55,26 +55,13 @@ if TYPE_CHECKING:
 ConversationWatch = Watch[ConversationView, ViewValue]
 
 
-class _ViewFeed:
-    """The mount's observer of one watch: it hands each revision to the watch."""
+class _ViewFeed(WatchFeed[ConversationView, ViewValue]):
+    """The mount's observer of one conversation watch."""
 
-    __slots__ = ("watch",)
+    __slots__ = ()
     # Read by the mount's close: a watch ends ``ended`` at a clean close
     # (Pi ``closeEnds``), an observer ``failed`` "session closed".
     ends_ended_at_close: ClassVar[bool] = True
-
-    def __init__(self) -> None:
-        self.watch: ConversationWatch | None = None
-
-    def advance(self, call: ViewValue, _context: object, /) -> None:
-        watch = self.watch
-        if watch is not None:
-            watch._advance(call)
-
-    def end(self, end: WatchEnd, /) -> None:
-        watch = self.watch
-        if watch is not None:
-            watch._terminate(end)
 
 
 class ConversationWatching(ConversationViewing):
@@ -152,7 +139,7 @@ class ConversationWatching(ConversationViewing):
             _attach_loop(session),
             ViewValue,
         )
-        feed.watch = watch
+        feed.bind(watch)
         watch._observe_cancel(view)
         if view is not None and view.cancelled:
             raise WaitCancelled("conversation watch acquisition was cancelled")

@@ -25,10 +25,10 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING, Any, cast
 
+from ..agent.json_values import OwnedJson
 from .document_observers import (
     DocumentObservation,
     DocumentObserving,
-    WatchEnd,
     WatchValue,
     _attach_loop,
 )
@@ -37,7 +37,7 @@ from .documents import resolve as _resolve
 from .records import OMITTED
 from .session import CancelView, WaitCancelled
 from .session import _view as _cancel_view
-from .watches import DocumentWatch
+from .watches import DocumentWatch, WatchFeed
 
 if TYPE_CHECKING:
     from .scheduler import TaskRuntime, _Invocation
@@ -45,23 +45,10 @@ if TYPE_CHECKING:
     from .tx import CommittedDocument
 
 
-class _WatchFeed:
-    """The Session's observer of one watch: it hands each frame to the watch."""
+class _WatchFeed(WatchFeed[OwnedJson, WatchValue]):
+    """The Session's observer of one document watch."""
 
-    __slots__ = ("watch",)
-
-    def __init__(self) -> None:
-        self.watch: DocumentWatch | None = None
-
-    def advance(self, call: WatchValue, _context: object, /) -> None:
-        watch = self.watch
-        if watch is not None:
-            watch._advance(call)
-
-    def end(self, end: WatchEnd, /) -> None:
-        watch = self.watch
-        if watch is not None:
-            watch._terminate(end)
+    __slots__ = ()
 
     def end_after_delivery(self) -> None:
         watch = self.watch
@@ -142,7 +129,7 @@ class DocumentWatching(DocumentObserving):
             _attach_loop(session),
             WatchValue,
         )
-        feed.watch = watch
+        feed.bind(watch)
         watch._observe_cancel(view)
         if view is not None and view.cancelled:
             raise WaitCancelled("document watch acquisition was cancelled")

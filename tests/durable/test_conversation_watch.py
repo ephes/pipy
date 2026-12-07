@@ -740,3 +740,52 @@ def test_sigkill_around_a_store_resumes_the_transcript_at_storage(tmp_path, at, 
 
 
 assert trees is not None and OTHER is not None and commit is not None
+
+
+@pytest.mark.parametrize("kind", ["conversation", "document"])
+def test_a_close_beginning_while_the_watch_attaches_ends_it_ended(mode, kind):
+    """Review round 1: close began between registration and the watch."""
+    from test_conversation_view import _memory
+
+    from pipy_harness.native.durable.conversation_watches import ConversationWatching
+    from pipy_harness.native.durable.document_watches import DocumentWatching
+
+    session = Session(_memory())
+    r = SimpleNamespace(session=session, mode=mode)
+
+    async def create(tx):
+        await tx.doc(INBOX, conversation_id=ROOT)
+
+    def close_now():
+        # Another thread begins close while the attachment holds the line.
+        closing = threading.Thread(target=session.request_close)
+        closing.start()
+        closing.join(WAIT)
+        assert not closing.is_alive()
+
+    owner: Any = ConversationWatching if kind == "conversation" else DocumentWatching
+    name = "_attach_view" if kind == "conversation" else "_attach"
+    original = getattr(owner, name)
+
+    def attach(self, *args, **kw):
+        observation = original(self, *args, **kw)
+        close_now()
+        return observation
+
+    async def body():
+        await commit(r, create)
+        setattr(owner, name, attach)
+        try:
+            if kind == "conversation":
+                watch = await acquire(r)
+            elif r.mode.sync:
+                watch = session.watch_doc(INBOX, conversation_id=ROOT)
+            else:
+                watch = await session.awatch_doc(INBOX, conversation_id=ROOT)
+        finally:
+            setattr(owner, name, original)
+        assert watch.end == ENDED
+        assert await closed(r, watch) == ENDED
+        await close(r)
+
+    run(r, body)

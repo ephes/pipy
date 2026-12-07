@@ -340,3 +340,43 @@ class Watch(Generic[V, C]):
 
 
 DocumentWatch = Watch[OwnedJson, WatchValue]
+
+
+class WatchFeed(Generic[V, C]):
+    """A source's observer of one watch: it hands each frame to the watch.
+
+    The source registers the feed before the watch exists (on the line), and
+    a close may begin on another thread in between: an end that arrives
+    before ``bind()`` is kept and ends the watch when it is bound (review
+    round 1 of DE28d). Frames never arrive before ``bind()``: the
+    acquisition holds the line.
+    """
+
+    __slots__ = ("_early", "_lock", "watch")
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.watch: Watch[V, C] | None = None
+        self._early: WatchEnd | None = None
+
+    def bind(self, watch: Watch[V, C]) -> None:
+        """Feed ``watch`` from now on; an end that came first ends it now."""
+        with self._lock:
+            self.watch = watch
+            early, self._early = self._early, None
+        if early is not None:
+            watch._terminate(early)
+
+    def advance(self, call: C, _context: object, /) -> None:
+        watch = self.watch
+        if watch is not None:
+            watch._advance(call)
+
+    def end(self, end: WatchEnd, /) -> None:
+        with self._lock:
+            watch = self.watch
+            if watch is None:
+                if self._early is None:
+                    self._early = end
+                return
+        watch._terminate(end)

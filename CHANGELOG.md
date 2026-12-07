@@ -64,7 +64,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   window did not continue it, `EARLIER` first), `load_earlier()` and
   `fill_gap()` load pages through the loader (`entry_loader(session, id)`
   for a Session) with concurrent calls sharing one load, and `resume` is the
-  window that continues it after a drop or a reconnect.
+  window that continues it after a drop or a reconnect. A document or
+  conversation watch whose acquisition races a close beginning on another
+  thread now ends with that close instead of never ending.
 
 - Durable conversation views (DE28c), as Pi 1.5.0 `observeConversation`:
   `Session.observe_conversation(conversation_id, observer, window=...)` and
