@@ -262,10 +262,14 @@ def _node(
 class _Mount:
     """The scheduler's graph, shared by its observers (changed on the line)."""
 
-    __slots__ = ("observers", "records", "value")
+    __slots__ = ("changes", "observers", "records", "value")
 
-    def __init__(self, value: TaskGraph, records: dict[str, _Subject]) -> None:
+    def __init__(
+        self, value: TaskGraph, records: dict[str, _Subject], changes: int
+    ) -> None:
         self.value = value
+        # The graph's change count when the build read the registry.
+        self.changes = changes
         # What the blocked reason reads of each live task, so a refresh can
         # derive it again without payloads.
         self.records = records
@@ -322,6 +326,7 @@ class _Graph:
     """The scheduler's task graph mount and its blocked refresh."""
 
     __slots__ = (
+        "_changes",
         "_closed",
         "_following",
         "_mount",
@@ -337,6 +342,9 @@ class _Graph:
         self.lock = threading.Lock()
         self._mount: _Mount | None = None
         self._following = self._closed = self._refresh_queued = False
+        # Counts every blocked change, also while no mount exists, so a mount
+        # built across one refreshes when it is installed (review round 1).
+        self._changes = 0
 
     @property
     def mount(self) -> _Mount | None:
@@ -357,8 +365,14 @@ class _Graph:
                     raise SessionFailed(failure) from failure
                 raise SessionClosedError()
             mount = attached.mount
+            installed = self._mount is not mount
             self._mount = mount
             mount.observers[attached] = None
+            stale = installed and mount.changes != self._changes
+        if stale:
+            # A registry change or failed migration came after the build read
+            # the registry, while no mount could hear it.
+            self._queue_refresh()
 
     def forget(self, attached: _Attached) -> None:
         """Under the lock: ``attached`` leaves; the mount goes with its last observer."""
@@ -491,6 +505,11 @@ class _Graph:
         waits; one refresh is queued at a time.
         """
         with self.lock:
+            self._changes += 1
+        self._queue_refresh()
+
+    def _queue_refresh(self) -> None:
+        with self.lock:
             if self._mount is None or self._closed or self._refresh_queued:
                 return
             self._refresh_queued = True
@@ -598,6 +617,8 @@ async def _build(graph: _Graph) -> _Mount:
         found = await _scan(storage.scan_tasks, TaskQuery({"status": status}))
         rows.extend(cast(dict[str, Any], record.to_tree()) for record in found)
     rows.sort(key=lambda row: cast(int, row["id"]))
+    with graph.lock:
+        changes = graph._changes
     generation, failures = graph._registry()
     tasks: dict[str, TaskGraphNode] = {}
     subjects: dict[str, _Subject] = {}
@@ -614,7 +635,7 @@ async def _build(graph: _Graph) -> _Mount:
         )
         subjects[key] = subject
     # A fresh revision per mount, even when empty (Pi builds a new object).
-    return _Mount(TaskGraph(MappingProxyType(tasks)), subjects)
+    return _Mount(TaskGraph(MappingProxyType(tasks)), subjects, changes)
 
 
 class _GraphFeed(WatchFeed[TaskGraph, TaskGraphValue]):

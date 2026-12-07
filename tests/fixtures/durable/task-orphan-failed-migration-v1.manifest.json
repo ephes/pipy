@@ -3,7 +3,7 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "764445277a72d6c820c13572831cc3937f8a4ee9c9774d9768db058c9da486c8"
+    "orphan_task_too_old": "a596ed32079d411e56dd1beb386ec2ac4890b29513c83178b95e68e07d4726ca"
   },
   "closure": {
     "CHANGELOG.md": "f59e0679a95dc9cba245e2fcee9f9506622535aeb66fc01cb6918241b6cf6abc",
@@ -845,7 +845,7 @@
     "src/pipy_harness/native/durable/conversation_transcript.py": "e39516e6faaf6d13ab331b1914f6d7490c4851db0631f5e88327c1cb05360b51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
     "src/pipy_harness/native/durable/conversation_reset.py": "ab5fadb916fc8bd1f31dbea22798c5079bf091d59e8ceb6dc910b7129facd857",
-    "src/pipy_harness/native/durable/task_graph.py": "f0ab7547bc3b75fe6a070f9260db5972478289a7530ecf859fdd3c04f5583344"
+    "src/pipy_harness/native/durable/task_graph.py": "4d401048846855129db3cbd53bfe7b45d1f4c77e9d6532c0075dc81ea8bac66f"
   },
   "reference_sources": {
     "packages/durable/src/harness/scheduler.ts": "2742e3a645aed8064d8073b5a1921c4b8c39bad7b41271bf2ffb3471bfe66678",

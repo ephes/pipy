@@ -548,6 +548,12 @@ cases fail.
   the line or on the phase loop never waits; one refresh is queued at a
   time, and a change after it started queues the next. A closed or failed
   Session drops it (Pi's `.catch`), any other error fails the Session.
+  The graph counts every change, also while no mount exists; a build
+  records the count before it reads the registry, and installing that
+  mount queues a refresh when the count moved meanwhile (review round 1:
+  a registry change between the build's registry read and the mount's
+  installation was otherwise lost, as the phase loop syncs the registry
+  without the line).
 - **Publication.** The graph is an internal commit follower, as the
   conversation views, so one commit advances both in its publication
   (order unspecified, as in Pi). A held commit is not published to it

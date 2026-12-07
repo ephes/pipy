@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "b7817c753b921065f36cce4964fd254019136a17ec7e47162c6012dec1f5ca61"
+    "orphan_missing_definition": "61bcc1f184bbed0bc887675591b53848fe97d4afede7d8a408619f0fda4e5213"
   },
   "closure": {
     "CHANGELOG.md": "f59e0679a95dc9cba245e2fcee9f9506622535aeb66fc01cb6918241b6cf6abc",
@@ -832,7 +832,7 @@
     "src/pipy_harness/native/durable/conversation_transcript.py": "e39516e6faaf6d13ab331b1914f6d7490c4851db0631f5e88327c1cb05360b51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
     "src/pipy_harness/native/durable/conversation_reset.py": "ab5fadb916fc8bd1f31dbea22798c5079bf091d59e8ceb6dc910b7129facd857",
-    "src/pipy_harness/native/durable/task_graph.py": "f0ab7547bc3b75fe6a070f9260db5972478289a7530ecf859fdd3c04f5583344"
+    "src/pipy_harness/native/durable/task_graph.py": "4d401048846855129db3cbd53bfe7b45d1f4c77e9d6532c0075dc81ea8bac66f"
   },
   "reference_sources": {
     "packages/agent/src/types.ts": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1",

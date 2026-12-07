@@ -3,7 +3,7 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "a4f09889e76da6e5ae3495170930e857d5fd4d7a6282e41fa0aba0d6266f1b82"
+    "interrupted": "821920706ee1f41fa69c3b554c205e197575b333ad216954d5d638fdae6d1091"
   },
   "closure": {
     "CHANGELOG.md": "f59e0679a95dc9cba245e2fcee9f9506622535aeb66fc01cb6918241b6cf6abc",
@@ -784,7 +784,7 @@
     "src/pipy_harness/native/durable/conversation_transcript.py": "e39516e6faaf6d13ab331b1914f6d7490c4851db0631f5e88327c1cb05360b51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
     "src/pipy_harness/native/durable/conversation_reset.py": "ab5fadb916fc8bd1f31dbea22798c5079bf091d59e8ceb6dc910b7129facd857",
-    "src/pipy_harness/native/durable/task_graph.py": "f0ab7547bc3b75fe6a070f9260db5972478289a7530ecf859fdd3c04f5583344"
+    "src/pipy_harness/native/durable/task_graph.py": "4d401048846855129db3cbd53bfe7b45d1f4c77e9d6532c0075dc81ea8bac66f"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",

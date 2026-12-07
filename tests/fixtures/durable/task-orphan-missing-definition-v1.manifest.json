@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "eae88b65ccdea9049e490f35c3bb67ece473cf6f4e5e2108991acda78ae6635b"
+    "definition_publication": "948eab1968f50458252607e2223e2cc546ddb2d8c0b1aa9eb6f27b729700e708"
   },
   "closure": {
     "CHANGELOG.md": "f59e0679a95dc9cba245e2fcee9f9506622535aeb66fc01cb6918241b6cf6abc",
@@ -819,7 +819,7 @@
     "src/pipy_harness/native/durable/conversation_transcript.py": "e39516e6faaf6d13ab331b1914f6d7490c4851db0631f5e88327c1cb05360b51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
     "src/pipy_harness/native/durable/conversation_reset.py": "ab5fadb916fc8bd1f31dbea22798c5079bf091d59e8ceb6dc910b7129facd857",
-    "src/pipy_harness/native/durable/task_graph.py": "f0ab7547bc3b75fe6a070f9260db5972478289a7530ecf859fdd3c04f5583344"
+    "src/pipy_harness/native/durable/task_graph.py": "4d401048846855129db3cbd53bfe7b45d1f4c77e9d6532c0075dc81ea8bac66f"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",

@@ -741,6 +741,45 @@ def test_advances_a_graph_observer_with_a_blocked_refresh_outside_any_commit(mak
 
 
 @BACKENDS
+def test_a_registry_change_while_the_first_mount_builds_refreshes_it(make, monkeypatch):
+    """Review round 1: the change lands after the build read the registry and
+    before the mount is installed, when no mount can hear it."""
+    from pipy_harness.native.durable import scheduler_registry, task_graph
+
+    missing = _missing()
+    registry = Registry()
+    registry.install(Extension("jobs", tasks=(missing,)))
+    r = make(agent=AgentSource(registry, report=lambda *_: None))
+    id = r.create(missing)
+    key = str(id)
+    heard = threading.Event()
+    notify = scheduler_registry.blocked_changed
+
+    def heard_change(scheduler):
+        notify(scheduler)
+        heard.set()
+
+    monkeypatch.setattr(scheduler_registry, "blocked_changed", heard_change)
+    read = task_graph._Graph._registry
+
+    def read_then_uninstall(graph):
+        value = read(graph)
+        registry.uninstall("jobs")
+        # The phase loop syncs and announces it without the line.
+        assert heard.wait(WAIT)
+        return value
+
+    monkeypatch.setattr(task_graph._Graph, "_registry", read_then_uninstall)
+    graph = Recorder()
+    observation = r.scheduler.observe_task_graph(graph)
+    monkeypatch.setattr(task_graph._Graph, "_registry", read)
+    assert observation.value.tasks[key].blocked is None
+    until(lambda: graph.calls, "the refresh")
+    assert graph.calls[0][2] == [["s", ["tasks", key, "blocked"], "missing_task"]]
+    observation.detach()
+
+
+@BACKENDS
 def test_a_definition_publication_and_a_failed_migration_refresh_blocked(make):
     old = define_task(
         "test.graph-migrating",
