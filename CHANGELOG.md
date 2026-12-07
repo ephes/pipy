@@ -21,6 +21,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
   see `parent` (`ToolHookParent`). Schedulers without an agent source are
   unchanged.
 
+- Durable document watches (DE28b), as Pi 1.5.0 `watchDoc`:
+  `Session.watch_doc(token, ...)`/`awatch_doc` return a `Watch` with the
+  committed `value`, `start(listener)`, `stop()`, `end`, `wait_closed()`
+  and `await_closed()`, or `None` when the document is absent. One listener
+  call runs at a time, never inline; commits made before `start()` or while
+  a call runs arrive folded in the next call (Chord `PendingOps`: sets of
+  one field fold, appends join, past 10,000 operations one root
+  replacement), a retirement with the last value. A watch ends `stopped`,
+  `aborted` (its `cancel` view), `ended` at close or after delivering its
+  task document's task end, `failed` with the Session's failure, or
+  `listener_error`. `TaskRuntime.watch_doc` gives a task's phase the same
+  watch, stopped when its invocation ends.
+
 - Durable document observers (DE28a), as Pi 1.5.0 `observeDoc`:
   `Session.observe_doc(token, observer, ...)` and `aobserve_doc` attach an
   observer (`advance(call, context)`, `end(end)`) to a document address on

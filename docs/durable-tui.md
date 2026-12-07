@@ -83,8 +83,8 @@ Each item names the durable capability it waits for.
   Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
   since the store keeps the profile it was started with.
 - Streamed partials and tool progress on screen: rows appear when they
-  commit. Held partials reach document observers (DE28a) but no
-  watch or conversation view yet (DE28b–c), and tool
+  commit. Held partials reach document observers and watches
+  (DE28a–b) but no conversation view yet (DE28c), and tool
   output progress is DE25/DE26.
 - Painting the imported history of a migrated store (DE41). Its first
   prompt runs on the imported branch, seeded as the model context exactly

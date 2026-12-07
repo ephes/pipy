@@ -99,8 +99,8 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Generic, Literal, Protocol, TypeVar, cast, final
 
-from .document_observers import DocumentObserving
 from .document_retention import DocumentRetention, RetentionSource
+from .document_watches import DocumentWatching
 from .documents import Token
 from .documents import resolve as _resolve
 from .history_reads import as_of_read, checked
@@ -1081,7 +1081,7 @@ class _CommitWait(Generic[T]):
 
 
 @final
-class Session(DocumentObserving):
+class Session(DocumentWatching):
     """Private first internal Session: one mutation line over one owner."""
 
     __slots__ = (

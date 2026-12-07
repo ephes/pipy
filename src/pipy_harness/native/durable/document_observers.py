@@ -44,7 +44,7 @@ import inspect
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal, Protocol, cast, final
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar, cast, final
 
 from ..agent.json_values import OwnedJson
 from .documents import Key, Token, address_key
@@ -53,7 +53,7 @@ from .history_reads import checked
 from .records import OMITTED
 from .session import CancelView, SessionClosedError, SessionFailed, WaitCancelled
 from .session import _view as _cancel_view
-from .storage import StorageWrite
+from .storage import DocumentAddress, StorageWrite
 from .tx import (
     CommittedDocument,
     DocumentChanged,
@@ -65,6 +65,8 @@ from .tx import (
 
 if TYPE_CHECKING:
     from .session_core import CommitPublication, Session
+
+_A = TypeVar("_A")
 
 WatchEndKind = Literal["stopped", "aborted", "ended", "listener_error", "failed"]
 
@@ -110,11 +112,13 @@ class _Followed:
         "lock",
         "loop",
         "observer",
+        "owner_ended",
         "registry",
         "task_id",
         "unpin",
         "value",
         "version",
+        "watch",
     )
 
     def __init__(
@@ -125,6 +129,7 @@ class _Followed:
         task_id: int | None,
         loaded: CommittedDocument,
         loop: asyncio.AbstractEventLoop | None,
+        watch: bool,
     ) -> None:
         self.registry: _Observers | None = registry
         self.lock = registry.lock
@@ -137,6 +142,10 @@ class _Followed:
         self.version = loaded.version
         self.unpin: Callable[[], None] | None = None
         self.loop = loop
+        # A watch (DE28b) ends after delivering its task's end and at close
+        # ``ended``; an observer ends at once and at close ``failed``.
+        self.watch = watch
+        self.owner_ended = False
 
     def pin(self, incarnation: int | None) -> None:
         """Move the attach pin to ``incarnation`` (none while absent or detached)."""
@@ -158,6 +167,22 @@ class _Followed:
             self.value = None
             unpin, self.unpin = self.unpin, None
             registry.forget(self)
+        if unpin is not None:
+            unpin()
+        return observer
+
+    def end_owner(self) -> DocumentObserver | None:
+        """A watch's task ended: no commit follows, nothing stays pinned.
+
+        It stays registered for the close until it ends (its detach drops it).
+        """
+        with self.lock:
+            if self.registry is None:
+                return None
+            self.owner_ended = True
+            self.incarnation = self.value = None
+            unpin, self.unpin = self.unpin, None
+            observer = self.observer
         if unpin is not None:
             unpin()
         return observer
@@ -294,6 +319,8 @@ class _Observers:
         ended: frozenset[int],
     ) -> None:
         for one in followed:
+            if one.owner_ended:
+                continue
             for record_id, key, change in changes:
                 if one.registry is None:
                     break  # detached, also by an earlier observer's call
@@ -303,9 +330,21 @@ class _Observers:
                 if call is not None:
                     self._advance(one, call)
             if one.task_id in ended:
-                observer = one.leave()
-                if observer is not None:
-                    self._end(observer, _ENDED, one.loop)
+                self._owner_ended(one)
+
+    def _owner_ended(self, followed: _Followed) -> None:
+        """A task document's task ended (Pi ``ownerEnded``).
+
+        An observer ends now; a watch delivers what is pending first.
+        """
+        if followed.watch:
+            watch = followed.end_owner()
+            if watch is not None:
+                cast(Any, watch).end_after_delivery()
+            return
+        observer = followed.leave()
+        if observer is not None:
+            self._end(observer, _ENDED, followed.loop)
 
     def _advance(self, followed: _Followed, call: WatchValue) -> None:
         with followed.lock:
@@ -355,11 +394,13 @@ class _Observers:
         end = WatchEnd(
             "failed", failure if failure is not None else RuntimeError("session closed")
         )
+        # Pi ``closeEnds``: a watch ends ``ended`` at a clean close.
+        watch_end = _ENDED if failure is None else end
         for one in followed:
-            loop = one.loop
+            loop, watch = one.loop, one.watch
             observer = one.leave()
             if observer is not None:
-                self._end(observer, end, loop)
+                self._end(observer, watch_end if watch else end, loop)
 
 
 class DocumentObserving:
@@ -383,15 +424,11 @@ class DocumentObserving:
         session._owner._assert_usable()
         found, address = _resolve(raw, conversation_id, task_id, key)
         view = _checked_arguments(observer, cancel)
-        storage, cache = session._owner.storage, session._cache
 
-        def job() -> DocumentObservation | None:
-            _not_cancelled(view)
-            loaded = _drive(_load_document(storage, cache, raw, found, address))
-            _not_cancelled(view)
+        def attach(loaded: CommittedDocument | None) -> DocumentObservation | None:
             return self._attach(raw, found, task_id, observer, loaded)
 
-        return session._on_line_sync("observe_doc", job)
+        return self._acquire("observe_doc", raw, found, address, view, attach)
 
     async def aobserve_doc(
         self,
@@ -404,24 +441,62 @@ class DocumentObserving:
         cancel: CancelView | None = None,
     ) -> DocumentObservation | None:
         """``observe_doc()`` from this task; the attachment runs on the line."""
-        from .session_core import _AsyncDriver
-
         session = cast("Session", self)
         session._owner._assert_usable()
         found, address = _resolve(raw, conversation_id, task_id, key)
         view = _checked_arguments(observer, cancel)
+
+        def attach(loaded: CommittedDocument | None) -> DocumentObservation | None:
+            return self._attach(raw, found, task_id, observer, loaded)
+
+        return await self._aacquire("aobserve_doc", raw, found, address, view, attach)
+
+    def _acquire(
+        self,
+        method: str,
+        raw: Token,
+        found: Key,
+        address: DocumentAddress,
+        view: CancelView | None,
+        attach: Callable[[CommittedDocument | None], _A],
+    ) -> _A:
+        """On the line, as one job: load the document and ``attach`` to it."""
+        session = cast("Session", self)
+        storage, cache = session._owner.storage, session._cache
+
+        def job() -> _A:
+            _not_cancelled(view)
+            loaded = _drive(_load_document(storage, cache, raw, found, address))
+            _not_cancelled(view)
+            return attach(loaded)
+
+        return session._on_line_sync(method, job)
+
+    async def _aacquire(
+        self,
+        method: str,
+        raw: Token,
+        found: Key,
+        address: DocumentAddress,
+        view: CancelView | None,
+        attach: Callable[[CommittedDocument | None], _A],
+    ) -> _A:
+        """``_acquire()`` from this task: cancelling it before the attachment attaches nothing."""
+        from .session_core import _AsyncDriver
+
+        session = cast("Session", self)
         storage, cache = session._owner.storage, session._cache
         driver = _AsyncDriver(asyncio.get_running_loop())
 
-        async def job() -> DocumentObservation | None:
+        async def job() -> _A:
             _not_cancelled(view)
             loaded = await driver.run(
                 _load_document(storage, cache, raw, found, address)
             )
             _not_cancelled(view)
-            return self._attach(raw, found, task_id, observer, loaded)
+            return attach(loaded)
 
-        return await session._on_line_async("aobserve_doc", job)
+        return await session._on_line_async(method, job)
 
     def _attach(
         self,
@@ -430,6 +505,8 @@ class DocumentObserving:
         task_id: int | None,
         observer: DocumentObserver,
         loaded: CommittedDocument | None,
+        *,
+        watch: bool = False,
     ) -> DocumentObservation | None:
         """On the line, after the load: follow the incarnation found."""
         session = cast("Session", self)
@@ -447,6 +524,7 @@ class DocumentObserving:
             task_id if raw.scope == "task" else None,
             document,
             loop,
+            watch,
         )
         registry.add(followed)
         return DocumentObservation(document.value, followed)

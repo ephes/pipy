@@ -7,9 +7,12 @@ deferred commit once memory adopted it and before Storage has it. This page
 describes what is implemented; see the
 [work orders](specs/2026-12-07-durable-de28-slices.md).
 
-Code: `src/pipy_harness/native/durable/document_observers.py`.
-Pi reference: durable 1.5.0, spec §9.1, `session/session.ts`
-(`observeDoc`, `#observeDocument`, `#attachDocument`, `#hold`).
+Code: `src/pipy_harness/native/durable/document_observers.py` (observers),
+`document_watches.py`, `watches.py` and `pending_ops.py` (watches).
+Pi reference: durable 1.5.0, spec §9.1 and §9.2, `session/session.ts`
+(`observeDoc`, `watchDoc`, `#observeDocument`, `#attachDocument`, `#hold`),
+Chord `watch.ts` (`WatchHandle`, `Watch`) and `delta/pending.ts`
+(`PendingOps`).
 
 ## Document observers (DE28a)
 
@@ -80,5 +83,71 @@ Native differences: a `detach()` on another thread does not stop a call the
 line thread already started (Pi is single-threaded); attachment
 cancellation uses a `CancelView` instead of an aborted context.
 
-Watches (`watch_doc`, DE28b), the conversation view (DE28c/d) and the task
-graph view (DE28e) are not implemented yet.
+## Document watches (DE28b)
+
+```python
+watch = await session.awatch_doc(PROGRESS, task_id=task_id)
+if watch is not None:
+    render(watch.value.thaw())
+
+    async def listener(call, context):  # call: WatchValue, context: None
+        render(call.value.thaw())
+
+    watch.start(listener)
+    ...
+    watch.stop()
+```
+
+`Session.watch_doc(token, *, conversation_id=None, task_id=None,
+key=OMITTED, cancel=None)` and `awatch_doc(...)` return a `Watch` (Pi
+`DocumentWatch`) or `None` when no document is there; acquiring never
+creates one. A watch is an observer of the address (above) with serialized,
+folded delivery:
+
+- **Value.** `value` is the committed value at acquisition until `start()`,
+  then the last value delivered. Each value is an immutable `OwnedJson`.
+- **Start.** `start(listener)` installs the only listener; it is never
+  called inline, and a second or late `start()` raises `RuntimeError`.
+  The listener is `listener(call, context)` (a coroutine function or a plain
+  callable); `context` is always `None`. An async acquisition calls it on
+  the acquiring event loop while that loop runs, a sync one (or one from a
+  task's phase) on the private observer loop.
+- **Serialized and folded.** One call runs at a time. What commits while a
+  call runs, or before `start()`, waits and arrives folded in the next call:
+  the newest value, the folded operations since the previous call and
+  `retired=True` if any of them was a retirement. Sets of one field fold to
+  the last set and appends join; past 10,000 pending operations the call is
+  one root replacement `[["r", value]]`. A commit delivered alone arrives
+  with the operations it published. Replaying every call's operations from
+  the acquisition value gives every delivered value.
+- **Following.** A watch follows its address as an observer does: a
+  retirement folds in with the last value, a recreation arrives whole, a
+  retirement and recreation in one commit are one call.
+- **Ends.** `end` is `None` while the watch runs, then its `WatchEnd`;
+  `wait_closed(timeout=None)` and `await await_closed()` wait for it.
+  `stop()` ends it `stopped` (idempotent; it returns the first end). A
+  cancelled `cancel` view ends it `aborted`; a cancellation before the
+  attachment raises `WaitCancelled` and attaches nothing. A clean Session
+  close ends it `ended` and a Session failure `failed` with the error,
+  dropping what is pending. A listener that raises is reported as
+  `listener_error` and ends that watch only. A call already running is
+  never interrupted or joined.
+- **Task documents.** The watch of a task document delivers the retirement
+  of the commit that ends its task, then ends `ended` once that call
+  returned. A watch never started keeps that retirement pending until the
+  Session closes (`ended`) or fails (`failed`).
+- **Memory.** A watch pins the incarnation it follows, like an observer. A
+  stopped watch keeps only its last value: no Session, listener or pending
+  operations.
+
+`TaskRuntime.watch_doc(token, *, conversation_id=None, task_id=None,
+key=OMITTED)` gives a task's phase the same watch, stopped when the
+invocation ends; after that it raises `InvocationEnded`. Durable tools have
+no tool execution API yet (open); hooks have no watch, as in Pi.
+
+Native differences: Pi's `closed` promise is `end`, `wait_closed()` and
+`await_closed()`; `stop()` returns the end instead of a promise. Durable
+never sends a recoverable `failed` call, so Chord's `fail()` is not ported.
+
+The conversation view (DE28c/d) and the task graph view (DE28e) are not
+implemented yet.

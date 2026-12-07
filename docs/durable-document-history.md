@@ -193,10 +193,11 @@ unchanged for every Session that does not pass a retention.
   older version migrates again in memory, and history, as-of reads and
   forks read Storage as before. Eviction writes nothing.
 - Pinned documents never leave: a document with held changes (a deferred
-  commit) until they are stored, and an incarnation an observer attached
-  (`observe_doc`, [DE28a](durable-watches.md#document-observers-de28a); a
-  new incarnation at the same address is pinned only once the observer
-  follows it there).
+  commit) until they are stored, and an incarnation an observer or a watch
+  attached (`observe_doc`, [DE28a](durable-watches.md#document-observers-de28a);
+  `watch_doc`, [DE28b](durable-watches.md#document-watches-de28b); a new
+  incarnation at the same address is pinned only once the observer follows
+  it there).
 - Eviction runs only on the Session line, right before a line job (a
   commit, also a failed one, a snapshot load, `read_on_line`) passes the
   line on, so a transaction never loses a document it holds. One timer for

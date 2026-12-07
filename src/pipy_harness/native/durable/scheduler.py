@@ -27,6 +27,7 @@ from .definition_generation import (
     DefinitionGeneration,
     publication_name,
 )
+from .document_watches import TaskWatching, end_invocation
 from .documents import Doc, DocFamily, Token
 from .generation_run_end import reconcile_run_end, run_end_wait
 from .ordinary_ownership import (
@@ -337,7 +338,7 @@ def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -
     )
 
 
-class TaskRuntime:
+class TaskRuntime(TaskWatching):
     """Invocation-scoped async commits and first-writer memos."""
 
     def __init__(self, scheduler: TaskScheduler, invocation: _Invocation) -> None:
@@ -2141,8 +2142,7 @@ class TaskScheduler:
             cancel()
 
     def _end(self, invocation: _Invocation) -> None:
-        with self._guard:
-            invocation.ended = True
+        end_invocation(self._guard, invocation)  # its watches stop (DE28b)
 
     def _holds(self, invocation: _Invocation) -> bool:
         """Called under the lifecycle condition."""

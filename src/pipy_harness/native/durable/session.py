@@ -172,12 +172,13 @@ class WaitCancelled(Exception):
 class CancelLatch:
     """Trusted, owned one-way caller-cancellation latch (no provider hooks)."""
 
-    __slots__ = ("_cancelled", "_lock", "_waiters")
+    __slots__ = ("_callbacks", "_cancelled", "_lock", "_waiters")
 
     def __init__(self) -> None:
         self._lock = Lock()
         self._cancelled = False
         self._waiters: list[Condition] = []
+        self._callbacks: dict[Callable[[], None], None] = {}
 
     def cancel(self) -> None:
         with self._lock:
@@ -185,10 +186,14 @@ class CancelLatch:
                 return
             self._cancelled = True
             waiters = list(self._waiters)
+            callbacks = tuple(self._callbacks)
+            self._callbacks.clear()
         # Wake owner waiters outside this latch's lock; never under an owner lock.
         for waiter in waiters:
             with waiter:
                 waiter.notify_all()
+        for callback in callbacks:
+            callback()
 
     @property
     def cancelled(self) -> bool:
@@ -208,6 +213,22 @@ class CancelLatch:
     def _unwatch(self, waiter: Condition) -> None:
         with self._lock:
             self._waiters.remove(waiter)
+
+    def _on_cancel(self, callback: Callable[[], None]) -> bool:
+        """Call ``callback`` once at cancellation (DE28b watches); False when cancelled.
+
+        It runs on the cancelling thread, outside this latch's lock, and must
+        not raise.
+        """
+        with self._lock:
+            if self._cancelled:
+                return False
+            self._callbacks[callback] = None
+            return True
+
+    def _off_cancel(self, callback: Callable[[], None]) -> None:
+        with self._lock:
+            self._callbacks.pop(callback, None)
 
 
 @final

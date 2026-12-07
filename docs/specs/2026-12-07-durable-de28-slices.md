@@ -45,7 +45,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE28a | Session document observers: `observe_doc`/`aobserve_doc` attach a synchronous observer atomically on the line; it follows its address through stored commits at publication and held commits when memory adopts them; retirement, recreation, version replacement, the task-document `ended`, close/failure ends, contained observer faults; the observed incarnation is pinned through the DE27e attach hook. | Implemented |
-| DE28b | Document watches: `watch_doc`/`awatch_doc` over a DE28a observer, `WatchHandle` (`value`, `start`, `stop`, `closed`), one serialized listener, Chord `PendingOps` folding with the 10,000-operation root replacement, retirement folding, the five tagged ends and the task-document last call; `TaskRuntime` access for tasks, hooks and tools (§9.2). | Planned |
+| DE28b | Document watches: `watch_doc`/`awatch_doc` over a DE28a observer, `WatchHandle` (`value`, `start`, `stop`, `closed`), one serialized listener, Chord `PendingOps` folding with the 10,000-operation root replacement, retirement folding, the five tagged ends and the task-document last call; `TaskRuntime` access for tasks, hooks and tools (§9.2). | Implemented |
 | DE28c | Conversation view mount and `observe_conversation`: one mount per conversation built on the line, `ConversationView` (`conversation`, `entries`, `before`, `docs`), `ConversationWindow` (`from`, `min`, `max`), per-observer entry splices, mounted document operations, held commits, the mount dropped with its last observer. | Planned |
 | DE28d | Conversation watch and `ConversationTranscript`: `watch_conversation` through the DE28b watch with the window-bounded overflow replacement; the pure client transcript (`merge`, `load_earlier`, `fill_gap`, `newest`, `resume`) over an entry loader. | Planned |
 | DE28e | Task graph view: `observe_task_graph`/`watch_task_graph`, nodes of every live task with Pi's states, owner edges and owned conversations, `blocked` derived from the registry and refreshed outside any commit on a registry change or failed migration, one mount advancing with the conversation views. | Planned |
@@ -249,10 +249,59 @@ the retirement of its task's terminal commit and then ends `ended`, ends with
 the Session if never started, and fails with the Session before a pending
 retirement call. SIGKILL: none beyond DE28a (a watch adds no persistence).
 
-Decisions to make there: the listener runs on the acquiring loop (async) or
-the private observer loop (sync acquisition); folding is a pure module
-(`pending_ops.py`) also used by DE28d; `TaskRuntime.watch_doc` gives tasks,
-hooks and tools the same watch.
+Implemented in `tests/durable/test_document_watches.py` (Memory, SQLite and
+reopen, sync and async; pure `PendingOps` cases; `TaskRuntime.watch_doc`
+over Memory and SQLite). Without the change the file fails at import
+(`pending_ops`, `watch_doc` missing). Not ported: Pi's "preserves commit
+Context values" (native commit contexts carry no values; the listener's
+`context` is `None`, asserted on every call), the structural-sharing half of
+"keeps earlier immutable revisions stable" (`OwnedJson` shares no subtrees)
+and the GC check of "keeps no earlier incarnation alive" (`OwnedJson` takes
+no weak reference; DE28a checks the follower keeps no retired value).
+
+### Decisions (native, recorded here)
+
+- **Modules.** `pending_ops.py` is Chord's `PendingOps`, pure, for DE28d's
+  conversation watch too. `watches.py` is Chord's `Watch` lifecycle, generic
+  over `OwnedJson` values, for the DE28c–e watches. `document_watches.py`
+  holds `DocumentWatching` (the `Session` base that adds `watch_doc` and
+  `awatch_doc`; `DocumentObserving` stays its base) and `TaskWatching` (the
+  `TaskRuntime` base). `session_core.py` and `scheduler.py` keep 2,451 lines:
+  each changed its base class, `scheduler.py` its `_end` body for one import.
+- **Over DE28a.** A watch is a DE28a follower whose observer feeds the watch
+  (`_WatchFeed`), so atomic attachment, held commits, address following,
+  pins and cross-thread detach are DE28a's. A follower marked `watch` differs
+  in two places, as in Pi `#observeDocument`: at its task's end it drops its
+  pin and its commit following and calls `end_after_delivery()`, staying
+  registered for the close; at close it ends `ended` (clean) or `failed`
+  with the failure, where an observer ends `failed` "session closed".
+- **Listener and loop.** `listener(call, context)` may return an awaitable,
+  awaited before the next call; `context` is always `None`. Calls run on the
+  acquiring event loop while it runs (`awatch_doc`), else on the private
+  observer loop (`watch_doc`, or an acquisition from a task's phase loop,
+  which close joins), through `session_core._observe_awaitable`. The source
+  feeds the watch on the line thread; a lock guards the watch's state, and a
+  delivery clears `running` in the same locked step that finds nothing
+  pending, so a frame arriving then schedules the next delivery.
+- **Pi `closed` and `stop()`.** `end` (`None` while open), `wait_closed()`
+  and `await_closed()` (shielded: cancelling the wait ends nothing), as the
+  Session spells `closed`. Termination is synchronous, so `stop()` returns
+  the end at once (the first one if it had ended).
+- **Cancellation.** The acquisition's `CancelView` is checked as DE28a's,
+  and the watch subscribes to its latch (`CancelLatch._on_cancel`, a
+  one-shot callback list) to end `aborted` later; termination unsubscribes.
+- **No `failed` call.** Durable never sends one, so Chord's `fail()` and the
+  recoverable-failure state are not ported; DE28c–e add them if a view
+  needs them.
+- **Task access.** `TaskRuntime.watch_doc` checks the invocation, acquires
+  through `awatch_doc` and registers the watch under the invocation; the
+  scheduler's `_end` (`end_invocation`) marks the invocation ended and stops
+  its watches (Pi `#end`), and a watch acquired while the invocation ended
+  is stopped and raises `InvocationEnded`. The registry is a module dict
+  keyed by the invocation, emptied when the invocation ends or its watch
+  stops. Pi's `HookApi` has no `watchDoc`, so hooks get none; durable tools
+  have no tool execution API on main yet; `watch_doc` joins it with
+  the rest of Pi's `ToolExecutionApi` (open, with the tool adapters).
 
 ## DE28c — conversation view mount
 
