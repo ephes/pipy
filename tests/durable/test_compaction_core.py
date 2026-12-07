@@ -693,3 +693,44 @@ def test_a_second_compaction_summarizes_the_previous_summary(chat: Chat) -> None
     first_user = next(m for m in final.messages if type(m) is AgentUserMessage)
     assert "SECOND" in first_user.content.value
     assert first_message(final.entries[1]) == user(text("u5", 100))
+
+
+def test_hostile_arguments_never_raise() -> None:
+    """A model can store arguments Python cannot convert or recurse into."""
+
+    huge = "1" + "0" * 400
+    deep = "[" * 5000 + "]" * 5000
+    big = AgentAssistantMessage.from_blocks(
+        [
+            AgentToolCall("c1", "t", ProductContent(f'{{"n": {huge}}}')),
+            AgentToolCall("c2", "u", ProductContent(f'{{"d": {deep}}}')),
+        ]
+    )
+    assert js_json({"n": int(huge)}) == '{"n":null}'
+    # Deep arguments count and print their stored text.
+    deep_call = f'{{"d": {deep}}}'
+    assert estimate_message_tokens(big) == math.ceil(
+        (1 + len('{"n":null}') + 1 + len(deep_call)) / 3.5
+    )
+    assert serialize_conversation([big]) == (
+        f"[Assistant tool calls]: t(n=null); u({deep_call})"
+    )
+    schema = AgentSystemMessage(
+        tools_added=(AgentToolDeclaration("deep", "d", deep),),
+    )
+    assert estimate_message_tokens(schema) == math.ceil((4 + 1 + len(deep)) / 3.5)
+
+
+def test_object_keys_follow_javascript_property_order() -> None:
+    call = AgentAssistantMessage.from_blocks(
+        [AgentToolCall("c", "t", ProductContent('{"b": 1, "10": 2, "2": 3, "01": 4}'))]
+    )
+    assert serialize_conversation([call]) == (
+        "[Assistant tool calls]: t(2=3, 10=2, b=1, 01=4)"
+    )
+    assert js_json({"b": {"1": True, "a": 0, "0": False}}) == (
+        '{"b":{"0":false,"1":true,"a":0}}'
+    )
+    assert js_json({"4294967295": 1, "4294967294": 2}) == (
+        '{"4294967294":2,"4294967295":1}'
+    )

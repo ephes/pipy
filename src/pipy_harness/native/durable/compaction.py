@@ -216,8 +216,13 @@ def _system_tokens(message: AgentSystemMessage) -> int:
     ]
     return (
         _tokens(utf16_length(system_message_text(message)))
-        + _tools_tokens(added)
-        + _tools_tokens(list(message.tools_removed))
+        + _tools_tokens(
+            added,
+            "".join(
+                t.name + t.description + t.parameters_json for t in message.tools_added
+            ),
+        )
+        + _tools_tokens(list(message.tools_removed), "")
     )
 
 
@@ -232,8 +237,15 @@ def system_message_text(message: AgentSystemMessage) -> str:
     return "\n\n".join(part for part in parts if part)
 
 
-def _tools_tokens(tools: list[Any]) -> int:
-    return _tokens(utf16_length(js_json(tools))) if tools else 0
+def _tools_tokens(tools: list[Any], raw: str) -> int:
+    if not tools:
+        return 0
+    try:
+        return _tokens(utf16_length(js_json(tools)))
+    except (RecursionError, ValueError):
+        # A schema that does not parse, or nests deeper than Python
+        # recurses, counts its raw text.
+        return _tokens(utf16_length(raw))
 
 
 # ─── Range selection ──────────────────────────────────────────────────────
@@ -433,24 +445,39 @@ def truncate(text: str, max_units: int) -> str:
 
 
 def _call_arguments(call: AgentToolCall) -> str:
-    arguments = _parsed(call.arguments_json.value)
+    text = call.arguments_json.value
+    arguments = _parsed(text)
     if type(arguments) is not dict:
-        return call.arguments_json.value
-    return ", ".join(f"{key}={js_json(value)}" for key, value in arguments.items())
+        return text
+    try:
+        return ", ".join(
+            f"{key}={js_json(value)}" for key, value in _js_items(arguments)
+        )
+    except RecursionError:
+        return text
 
 
 def _arguments_json(call: AgentToolCall) -> str:
-    arguments = _parsed(call.arguments_json.value)
-    return call.arguments_json.value if arguments is _UNPARSED else js_json(arguments)
+    text = call.arguments_json.value
+    arguments = _parsed(text)
+    if arguments is _UNPARSED:
+        return text
+    try:
+        return js_json(arguments)
+    except RecursionError:
+        return text
 
 
 _UNPARSED = object()
 
 
 def _parsed(text: str) -> Any:
+    """Parsed JSON, or ``_UNPARSED`` for text that does not parse or nests
+    deeper than Python's recursion limit allows (callers use the raw text)."""
+
     try:
         return json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return _UNPARSED
 
 
@@ -462,9 +489,11 @@ _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 def js_json(value: Any) -> str:
     """Compact ``JSON.stringify`` of a parsed JSON value: no spaces,
     non-ASCII kept, numbers as JavaScript prints them, lone surrogates
-    escaped. An unparsed value stringifies as JSON ``null``."""
+    escaped. Raises ``ValueError`` for text that did not parse."""
 
-    if value is None or value is _UNPARSED:
+    if value is _UNPARSED:
+        raise ValueError("Unparsed JSON text")
+    if value is None:
         return "null"
     if value is True:
         return "true"
@@ -476,18 +505,44 @@ def js_json(value: Any) -> str:
             json.dumps(value, ensure_ascii=False),
         )
     if type(value) is int:
-        return _js_number(float(value)) if abs(value) >= 2**53 else str(value)
+        return _js_integer(value)
     if type(value) is float:
         return _js_number(value)
     if isinstance(value, Mapping):
         return (
             "{"
-            + ",".join(f"{js_json(str(k))}:{js_json(v)}" for k, v in value.items())
+            + ",".join(f"{js_json(k)}:{js_json(v)}" for k, v in _js_items(value))
             + "}"
         )
     if isinstance(value, (list, tuple)):
         return "[" + ",".join(js_json(item) for item in value) + "]"
     return "null"
+
+
+def _js_integer(value: int) -> str:
+    if abs(value) < 2**53:
+        return str(value)
+    try:
+        return _js_number(float(value))
+    except OverflowError:
+        # JavaScript parses such a literal as Infinity, which prints null.
+        return "null"
+
+
+_ARRAY_INDEX = re.compile(r"0|[1-9][0-9]*")
+
+
+def _js_items(mapping: Mapping[Any, Any]) -> list[tuple[str, Any]]:
+    """Object members in JavaScript property order: array-index keys first,
+    ascending, then the other keys in insertion order."""
+
+    items = [(str(key), value) for key, value in mapping.items()]
+
+    def index(key: str) -> bool:
+        return _ARRAY_INDEX.fullmatch(key) is not None and int(key) < 2**32 - 1
+
+    first = sorted((item for item in items if index(item[0])), key=lambda i: int(i[0]))
+    return first + [item for item in items if not index(item[0])] if first else items
 
 
 def _js_number(value: float) -> str:

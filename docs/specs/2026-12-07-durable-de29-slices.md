@@ -107,10 +107,13 @@ reason recorded in the slice that changes them.
    assistant text is its ordered text blocks joined by newlines (an
    assistant with an empty default layout has no text block, as Pi); tool
    calls print `name(key=<JSON.stringify(value)>, …)` from the parsed
-   argument object in key order. Arguments that do not parse as a JSON
-   object print their raw text inside the parentheses (Pi arguments are
-   always objects; native stores the text). JSON follows `JSON.stringify`:
-   compact separators, non-ASCII kept, integral floats without a fraction,
+   argument object in JavaScript property order (array-index keys first,
+   ascending, then insertion order). Arguments that do not parse as a JSON
+   object, or nest deeper than Python's recursion limit, print and count
+   their raw text (Pi arguments are always objects; native stores the
+   text); a tool schema likewise. JSON follows `JSON.stringify`: compact
+   separators, non-ASCII kept, numbers as JavaScript prints them (an
+   integer too large for a double is `null`, as JavaScript's `Infinity`),
    lone surrogates escaped. A tool result's text is its text blocks joined
    by newlines and is truncated to 2000 UTF-16 code units with Pi's
    `[... N more characters truncated]` note; where the 2000th unit would
@@ -148,7 +151,8 @@ reason recorded in the slice that changes them.
   precedes the cut; an earlier summary marker summarized first.
 - **Serialization** ("writes a transcript, truncates tool results, and omits
   system messages and thinking"), plus native: arguments in key order with
-  `JSON.stringify` numbers, unparseable arguments, the surrogate-pair cut,
+  `JSON.stringify` numbers and property order, unparseable, oversized and
+  deeply nested arguments (never an exception), the surrogate-pair cut,
   the summarization prompt with and without instructions.
 - **Estimate** (native, pi-ai 1.5 values): user, assistant with thinking and
   a tool call, tool result with an image, system message with sections and

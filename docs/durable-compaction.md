@@ -84,8 +84,10 @@ compaction has instructions, `Additional focus: <instructions>`. The
 transcript writes `[User]: …`, `[Assistant]: …` and
 `[Assistant tool calls]: name(key=<JSON>, …)` lines and `[Tool result]: …`
 truncated to 2000 UTF-16 units with a `[... N more characters truncated]`
-note. System messages and thinking are omitted. Arguments that are not a
-JSON object print their stored text. Where the cut would split a surrogate
+note. System messages and thinking are omitted. Argument keys follow
+JavaScript property order (integer-like keys first, ascending). Arguments
+that are not a JSON object, or nest too deeply for Python to walk, print
+their stored text and count its length. Where the cut would split a surrogate
 pair, it moves before the pair.
 
 ## Summary entry
