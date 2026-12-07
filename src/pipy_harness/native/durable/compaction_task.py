@@ -11,8 +11,9 @@ commit that classifies the answer, records its usage and places the summary
 through a ``compaction:<taskId>`` write submission, or fails. A cut before
 that commit sends the pinned request again; a cut after it sends nothing.
 
-Later slices add placement while busy (DE29c), hooks, retries and the
-restart limit (DE29d) and the generation's thresholds (DE29e/f). The pure
+Placement while busy and the idle drain of a non-empty inbox (DE29c) live in
+``compaction_placement.py``. Later slices add hooks, retries and the restart
+limit (DE29d) and the generation's thresholds (DE29e/f). The pure
 selection, serialization and estimate live in ``compaction.py`` (DE29a).
 """
 
@@ -22,7 +23,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any, NoReturn, cast
+from typing import Any, NoReturn
 from uuid import uuid4
 
 from pipy_harness.native.agent.content import TextContent
@@ -52,6 +53,7 @@ from .compaction import (
     summary_max_tokens,
     summary_prompt,
 )
+from .compaction_placement import admit_summary
 from .generation import (
     PROVIDER_DOC,
     USAGE_DOC,
@@ -60,9 +62,9 @@ from .generation import (
     _safe,
     _usage_tree,
 )
-from .generation_tasks import GENERATION_NAME
 from .generation_transport import execute_provider, owned_call
-from .inbox import INBOX
+from .inbox import DEFAULT_QUEUE_MODES, QueueModes
+from .inbox import queue_modes as checked_modes
 from .provider_checkpoint import (
     decode_provider_settings,
     prepare_provider_settings,
@@ -77,9 +79,8 @@ from .provider_settings import (
 )
 from .records import safe_integer
 from .scheduler import TaskContext, TaskRuntime, TaskTx
-from .session_core import AsyncTx, Session, SyncTx
-from .storage import TaskQuery
-from .submissions import LIVE, request_key, same_type
+from .session_core import Session, SyncTx
+from .submissions import LIVE
 from .tasks import Task, define_task
 
 Tree = dict[str, Any]
@@ -187,55 +188,6 @@ def compact(
     )
 
 
-# ─── Placement (Pi placeSummary through admitSubmission) ──────────────────
-
-
-async def _busy(tx: AsyncTx, cid: int) -> bool:
-    query = TaskQuery(
-        {"conversationId": cid, "kind": GENERATION_NAME, "order": "descending"}
-    )
-    cursor = None
-    while True:
-        page = await tx.scan_tasks(query, 64, cursor)
-        if any(
-            cast(Tree, row.to_tree()["state"])["status"] != "terminal"
-            for row in page.items
-        ):
-            return True
-        cursor = page.next
-        if cursor is None:
-            return False
-
-
-async def admit_summary(tx: AsyncTx, cid: int, task_id: int, entry: Tree) -> int:
-    """Admit the summary write ``compaction:<taskId>`` (Pi ``admitSubmission``).
-
-    The internal path design decision 9 names: the host inbox refuses
-    ``pi.*`` kinds. Every read precedes the first table write. Idle with an
-    empty inbox, the summary is placed at once, or settles ``stale`` when its
-    head is older than the newest placed head; otherwise it is queued (DE29c
-    places queued summaries at a boundary).
-    """
-    key = request_key(f"compaction:{task_id}")
-    known = same_type(await tx.submission_by_request(cid, cast(str, key)), "write")
-    if known is not None:
-        return known.id
-    items = (await tx.doc(INBOX, conversation_id=cid))["items"]
-    queue = bool(items) or await _busy(tx, cid)
-    marker = None if queue else await tx.latest_head_marker(cid)
-    fields = {"conversationId": cid, "type": "write", "requestId": key}
-    if queue:
-        row = await tx.create_submission({**fields, "status": "queued"})
-        items.append({"id": row.id, "mode": "write", "entry": entry})
-        return row.id
-    if marker is not None and entry["head"] < safe_integer(marker.to_tree()["head"]):
-        stale = {"status": "unanswered", "reason": "stale"}
-        return (await tx.create_submission({**fields, **stale})).id
-    written = await tx.append_entry(cid, entry)
-    done = {"status": "done", "entry": written.id}
-    return (await tx.create_submission({**fields, **done})).id
-
-
 # ─── The pinned request ───────────────────────────────────────────────────
 
 
@@ -319,6 +271,7 @@ class _Compaction:
     http_client: JsonHTTPClient | None
     identity: ClientIdentity | None
     settings: Any
+    queue_modes: QueueModes
 
     async def _end(
         self, runtime: TaskRuntime, outcome: Tree, failure: str | None
@@ -528,7 +481,9 @@ class _Compaction:
                 }
             remove_compaction_status(live, runtime.task_id)
             live.pop("compactionFailure", None)
-            submission = await admit_summary(tx._tx, cid, runtime.task_id, entry)
+            submission = await admit_summary(
+                tx._tx, cid, runtime.task_id, entry, self.queue_modes
+            )
             return {
                 "status": "terminal",
                 "outcome": {
@@ -565,6 +520,7 @@ def define_compaction(
     http_client: JsonHTTPClient | None = None,
     identity: ClientIdentity | None = None,
     settings: SettingsSource = None,
+    queue_modes: QueueModes = DEFAULT_QUEUE_MODES,
 ) -> Task[Any, Any, Any]:
     """The ``pi.compaction`` definition over the generation's construction.
 
@@ -572,6 +528,9 @@ def define_compaction(
     (native has no per-conversation model getter, see ``generation_agent``);
     without one every compaction fails ``no_model``. ``settings`` (a value
     or a getter) supplies the ``compaction`` policy, read at selection.
+    ``queue_modes`` (steering, follow-up) select the users a final boundary
+    places when an idle summary drains a non-empty inbox (DE29c); a product
+    passes its own.
     """
     validate_client_identity(identity)
     if spec is None:
@@ -590,6 +549,7 @@ def define_compaction(
         http_client,
         identity,
         current_settings(settings),
+        checked_modes(queue_modes),
     )
     return define_task(
         COMPACTION_NAME,

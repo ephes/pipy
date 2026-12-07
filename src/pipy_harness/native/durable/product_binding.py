@@ -654,10 +654,12 @@ def bound_seed(
     placed_by = entry.get("byTaskId")
     if placed_by is not None and boundary:
         owner = storage.task(TaskId(safe_integer(placed_by)))
-        if owner is None or (
-            owner.to_tree()["kind"],
-            owner.to_tree()["conversationId"],
-        ) != (GENERATION_NAME, value["conversation"]):
+        # A compaction's idle summary admission runs a boundary too (DE29c).
+        if (
+            owner is None
+            or owner.to_tree()["kind"] not in (GENERATION_NAME, "pi.compaction")
+            or owner.to_tree()["conversationId"] != value["conversation"]
+        ):
             raise DurableProductError("incompatible")
     elif placed_by is not None:
         raise DurableProductError("incompatible")

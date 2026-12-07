@@ -302,7 +302,15 @@ async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary
                 unusable.add(item["id"])
             continue
         target = item["entry"].get("head")
-        if not supported_write(item["entry"]):
+        if item["entry"].get("kind") == "pi.compaction":
+            # DE29c: a summary the compaction's internal admission queued.
+            from .compaction_placement import summary_head, summary_write
+
+            if not summary_write(item["entry"]) or not summary_head(
+                await tx.entry(target), cid
+            ):
+                unusable.add(item["id"])
+        elif not supported_write(item["entry"]):
             unusable.add(item["id"])
         elif type(target) is int and not head_target(await tx.entry(target), cid):
             unusable.add(item["id"])

@@ -8,14 +8,15 @@ with the kept entries. The port follows Pi 1.5.0 `harness/compaction.ts`
 (pin `f9a26365`), spec §8.7.
 [Work orders](specs/2026-12-07-durable-de29-slices.md)
 
-**Status.** DE29a (the pure core, `compaction.py`) and DE29b (manual
-compaction when idle, `compaction_task.py`) have landed. A host defines the
-`pi.compaction` task with `define_compaction(...)`, registers it with its
-scheduler and calls `compact(session, definition, conversation_id,
+**Status.** DE29a (the pure core, `compaction.py`), DE29b (manual
+compaction when idle, `compaction_task.py`) and DE29c (placement while the
+conversation is busy, `compaction_placement.py`) have landed. A host defines
+the `pi.compaction` task with `define_compaction(...)`, registers it with
+its scheduler and calls `compact(session, definition, conversation_id,
 instructions)`. Durable product sessions do not register it yet and still
-refuse compaction. Placement while busy (DE29c), hooks, retries and the
-restart limit (DE29d) and the generation thresholds (DE29e/f) follow; views
-and watches of compaction status follow DE28 (DE29g).
+refuse compaction. Hooks, retries and the restart limit (DE29d) and the
+generation thresholds (DE29e/f) follow; views and watches of compaction
+status follow DE28 (DE29g).
 
 ## Policy
 
@@ -142,12 +143,9 @@ The task runs two phases:
 
 A summary is the trimmed text of a completed answer without tool calls. It
 is admitted as the write submission `compaction:<taskId>`, through an
-internal path (the host inbox keeps refusing `pi.*` kinds): idle with an
-empty inbox it is placed at once, or settles `unanswered`/`stale` when its
-head is older than the newest placed head. The task completes with
+internal path (the host inbox keeps refusing `pi.*` kinds); see
+[placement](#placement-while-busy-de29c). The task completes with
 `{submissionId}`, removes its status and the recorded `compactionFailure`.
-While a generation runs or the inbox holds items the write is queued; until
-DE29c a boundary settles a queued summary `unanswered`/`not_supported`.
 
 | Outcome | Result | `pipy.live` |
 | --- | --- | --- |
@@ -167,3 +165,45 @@ faults like any other task kind.
 Native providers take no per-request output limit, so the pinned
 `maxTokens` (`min(floor(0.8 * reserveTokens), model maxTokens)`) is not
 sent; the ordinary loop's summaries have the same limit.
+
+## Placement while busy (DE29c)
+
+The commit that classifies the answer admits the summary as Pi
+`admitSubmission` admits a write:
+
+| Conversation | The summary write |
+| --- | --- |
+| Busy: a generation is live, or the product's latest run is still active (also while it waits for after-run tasks) | Queued in `pi.inbox`; the next `postTools` or `final` boundary places it. |
+| Idle, inbox with items, product conversation | Queued behind them; a `final` boundary runs in the same commit: writes first in ID order, then the users it selects (`queue_modes` of `define_compaction`, default one at a time each), which start one run. |
+| Idle, inbox with items, no product binding | Queued; nothing could start the run a boundary selects users for. |
+| Idle, empty inbox | Placed at once. |
+
+A boundary places queued writes, summaries included, in ID order. Each
+whose head is older than the start of the active range, including a range
+an earlier write of the same boundary started, settles
+`unanswered`/`stale`. So when two summaries land together, the one that
+cuts before the other's head is stale and an equal or later cut lands, and
+the context starts at the furthest head. A reset queued before a summary
+makes it stale; one queued after it lands last. A summary placed at
+`postTools` is the start of the context the run's next request is derived
+from. A `pi.compaction` write whose shape is not exactly a summary draft,
+or whose head is not an entry of its conversation, settles
+`unanswered`/`not_supported`.
+
+Conversation abort (`aabort_conversation`) aborts a summarizing
+compaction, which is foreground work: its status is removed and no failure
+recorded. It withdraws queued inputs and keeps queued writes, so a summary
+already queued survives it and lands at the next boundary; withdrawing the
+submission settles it `unanswered`/`aborted`. `await_idle` waits for a
+compaction like any foreground task.
+
+The native scheduler runs one phase at a time (DE05b): a compaction admitted
+while a request is in flight summarizes when that phase returns. It then
+runs before the tool calls or after-run tasks the phase created, while the
+run is still busy; a run that answers without them ends first, and the
+summary is placed idle.
+
+The completed projection treats a placed summary as context, like
+`pi.system`: it projects no message (conversation views show it from
+DE29g). The product binding accepts a run whose first input a compaction's
+idle boundary placed.

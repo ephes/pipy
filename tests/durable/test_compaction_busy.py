@@ -1,0 +1,509 @@
+"""DE29c: compaction while the conversation is busy (Pi ``harness-compaction.test.ts``).
+
+Ports the Pi 1.5 "manual compaction" busy cases and "compaction and the
+inbox" to native: a summary ready while a run is busy queues and is placed by
+the run's next ``postTools`` or ``final`` boundary (also the one that ends a
+run waiting for after-run tasks, U51); two summaries in one boundary land in
+ID order, the one cutting before an earlier placed head settling ``stale``;
+a reset queued before a summary makes it stale, one queued after it lands
+last; an idle summary drains queued items a failed run kept and starts their
+run; Conversation abort aborts a summarizing compaction and keeps a queued
+summary; idle waits include a compaction.
+
+The product drives the runs (its scheduler also runs ``pi.compaction``,
+which product sessions do not register yet); Memory and SQLite through the
+``stores`` fixture, with dispatch-free reopens. The SIGKILL cuts of the new
+commits are in ``test_compaction_busy_sigkill.py``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from compaction_task_support import (
+    MANUAL,
+    Summarizer,
+    Tracker,
+    conversation,
+    definition,
+    live,
+    text,
+)
+from generation_support import SPEC
+from test_inbox_boundaries import Script, queue, reopened_twice, state, user
+from test_initial_submission_identity import create, stores  # noqa: F401
+from test_product_session import profile, tools
+from tool_support import Keyed
+
+from pipy_harness import durable_product_api as api
+from pipy_harness.native.durable.agent_settings import HarnessSettings
+from pipy_harness.native.durable.compaction import SUMMARY_PREFIX, SUMMARY_SUFFIX
+from pipy_harness.native.durable.compaction_task import compact, define_compaction
+from pipy_harness.native.durable.inspection_values import InspectionSupport
+from pipy_harness.native.durable.scheduler import TaskScheduler
+from pipy_harness.native.durable.storage import EntryQuery
+
+SUMMARY = f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
+
+
+class Policy:
+    """A settings getter whose ``keepRecentTokens`` a test changes (Pi
+    ``chat.setup.settings.compaction = …``); queued values are read by the
+    selections in order, the last one stays."""
+
+    def __init__(self, *keeps: int) -> None:
+        self.keeps = list(keeps) or [150]
+
+    def __call__(self) -> HarnessSettings:
+        keep = self.keeps.pop(0) if len(self.keeps) > 1 else self.keeps[0]
+        return HarnessSettings(compaction={**MANUAL, "keepRecentTokens": keep})
+
+
+class Product:
+    """A product session whose scheduler also runs ``pi.compaction``.
+
+    The native scheduler runs one phase at a time (DE05b): a compaction
+    admitted while a run's request is in flight summarizes once that phase
+    returns. It runs before the round's tool calls (created later) and
+    before a held run's after-run tasks, while the run is still busy.
+    """
+
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.tmp_path = tmp_path
+        self.path = tmp_path / "session.sqlite"
+        self.summarizer = Summarizer()
+        self.policy = Policy()
+        self.task = define_compaction(
+            SPEC,
+            auth_path=tmp_path / "auth.json",
+            env={},
+            runtime_api_key="fixture-key",
+            http_client=self.summarizer,
+            settings=lambda: self.policy(),
+            queue_modes=("one-at-a-time", "one-at-a-time"),
+        )
+        real = TaskScheduler
+
+        def scheduler(session: Any, definitions: Any, **kwargs: Any) -> Any:
+            return real(session, (*definitions, self.task), **kwargs)
+
+        monkeypatch.setattr(api, "TaskScheduler", scheduler)
+        support = InspectionSupport
+
+        def inspection(definitions: Any) -> Any:
+            # Known to inspection, a compaction holds no product run.
+            return support((*definitions, self.task))
+
+        monkeypatch.setattr(api, "InspectionSupport", inspection)
+        self.p: Any = None
+        self.tracker: Tracker | None = None
+
+    async def open(self, wire: Any, registry: Any = None, agent: Any = None) -> Any:
+        if registry is None:
+            self.p = await create(self.path, wire)
+        else:
+            self.p = await api.create_durable_product_session(
+                self.path,
+                workspace=self.tmp_path,
+                profile=profile(self.tmp_path, wire),
+                tools=registry,
+                **({} if agent is None else {"agent": agent}),
+            )
+        self.tracker = Tracker(self.p._session)
+        return self.p
+
+    async def turns(self, *labels: str) -> None:
+        for label in labels:
+            await self.p.submit(text(f"u{label}", 100))
+            assert (await self.p.resume()).inspection.outcome == "completed"
+
+    async def admit(self) -> int:
+        cid = self.p._conversation_id
+        return int(await asyncio.to_thread(compact, self.p._session, self.task, cid))
+
+    async def outcome(self, task_id: int) -> dict[str, Any]:
+        assert self.tracker is not None
+        terminal = await asyncio.to_thread(self.tracker.wait, task_id)
+        return cast(dict[str, Any], terminal["outcome"])
+
+
+@pytest.fixture
+def product(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stores: Any,  # noqa: F811
+) -> Product:
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    return Product(tmp_path, monkeypatch)
+
+
+def kinds(seen: dict[str, Any]) -> list[str]:
+    return [kind for _, kind, _ in seen["trace"]]
+
+
+def summary_id(result: dict[str, Any]) -> int:
+    assert result["status"] == "completed", result
+    return int(result["result"]["submissionId"])
+
+
+class Barrier:
+    """Holds the round's tool call at its invocation until released."""
+
+    def __init__(self) -> None:
+        self.reached = threading.Event()
+        self.gate = threading.Event()
+
+    def __call__(self, _cut: str) -> None:
+        self.reached.set()
+        assert self.gate.wait(10)
+
+
+def held_tools(root: Path, barrier: Barrier | None = None) -> Any:
+    def port(root: Path, name: str, terminate: bool = False) -> Keyed:
+        if barrier is None or name != "keyed":
+            return Keyed(root, name, terminate=terminate)
+        return Keyed(root, name, barrier, "invoke-before-effect", terminate=terminate)
+
+    return tools(root, port_type=port)
+
+
+async def busy_round(
+    product: Product, wire: Script, compactions: int = 1
+) -> tuple[asyncio.Task[Any], list[int]]:
+    """A run whose request answers with a tool call; ``compactions`` are
+    admitted while that request is in flight."""
+    wire.gate.clear()
+    await product.p.submit("use a tool")
+    running = asyncio.create_task(product.p.resume())
+    assert await asyncio.to_thread(wire.reached.wait, 10)
+    try:
+        ids = [await product.admit() for _ in range(compactions)]
+    finally:
+        wire.gate.set()
+    return running, ids
+
+
+def test_places_a_summary_queued_while_busy_at_post_tools_and_continues_compacted(
+    product: Product,
+) -> None:
+    registry = held_tools(product.tmp_path)
+
+    async def exercise() -> None:
+        wire = Script(tool_at={3}, hold_at=3)
+        async with await product.open(wire, registry) as p:
+            await product.turns("1", "2", "3")
+            running, (task_id,) = await busy_round(product, wire)
+            assert (await running).inspection.outcome == "completed"
+            sid = summary_id(await product.outcome(task_id))
+            seen = await state(p)
+            row = seen["submissions"][sid]
+            assert row["status"] == "done"
+            # Placed by the postTools boundary: after the tool result, before
+            # the continuation's answer.
+            assert kinds(seen)[-3:] == [
+                "pi.tool-result",
+                "pi.compaction",
+                "pi.assistant",
+            ]
+            assert row["entry"] == seen["trace"][-2][0]
+            assert seen["trace"][-2][2] == (SUMMARY,)
+            assert seen["items"] == []
+            # The continuation request opens with the summary, ahead of the
+            # kept turn and its tool call (#10904).
+            texts = wire.texts(4)
+            assert texts[0] == ("user", SUMMARY)
+            assert ("user", "use a tool") in texts
+            assert all(text("u1", 100) != content for _, content in texts)
+            assert len(product.summarizer.calls) == 1
+        assert await reopened_twice(product.path, registry) == seen
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+@pytest.mark.parametrize(
+    ("order", "keeps", "stale"),
+    [
+        ("before", (150, 350), True),
+        ("at", (150, 150), False),
+        ("after", (350, 150), False),
+    ],
+)
+def test_places_two_queued_summaries_in_one_boundary(
+    product: Product, order: str, keeps: tuple[int, int], stale: bool
+) -> None:
+    registry = held_tools(product.tmp_path)
+
+    async def exercise() -> None:
+        wire = Script(tool_at={5}, hold_at=5)
+        async with await product.open(wire, registry) as p:
+            await product.turns("1", "2", "3", "4", "5")
+            product.policy.keeps = list(keeps)
+            running, task_ids = await busy_round(product, wire, 2)
+            await running
+            ids = [summary_id(await product.outcome(t)) for t in task_ids]
+            seen = await state(p)
+            rows = [seen["submissions"][sid] for sid in ids]
+            assert [r["status"] for r in rows] == [
+                "done",
+                "unanswered" if stale else "done",
+            ]
+            if stale:
+                assert rows[1]["reason"] == "stale"
+            # One postTools boundary placed them in ID order.
+            placed = [r["entry"] for r in rows if r["status"] == "done"]
+            trace = [eid for eid, _, _ in seen["trace"]]
+            start = trace.index(placed[0])
+            assert trace[start : start + len(placed)] == placed
+            assert kinds(seen)[start - 1] == "pi.tool-result"
+            # The context starts at the furthest head: the later summary.
+            assert seen["items"] == []
+            assert len(product.summarizer.calls) == 2
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+@pytest.mark.parametrize("order", ["summary first", "reset first"])
+def test_a_reset_queued_after_the_summary_lands_last_and_one_before_it_makes_it_stale(
+    product: Product, order: str
+) -> None:
+    reset = {"kind": "app.reset", "head": "self", "model": [user("ctx")]}
+    barrier = Barrier()
+    registry = held_tools(product.tmp_path, barrier)
+
+    async def exercise() -> None:
+        wire = Script(tool_at={3}, hold_at=3)
+        async with await product.open(wire, registry) as p:
+            await product.turns("1", "2", "3")
+            barrier.gate.set()
+            wire.gate.clear()
+            await p.submit("use a tool")
+            barrier.gate.clear()
+            running = asyncio.create_task(p.resume())
+            assert await asyncio.to_thread(wire.reached.wait, 10)
+            try:
+                if order == "reset first":
+                    rid = await queue(p, "write", reset)
+                task_id = await product.admit()
+                wire.gate.set()
+                # The compaction summarizes before the tool call runs.
+                sid = summary_id(await product.outcome(task_id))
+                assert await asyncio.to_thread(barrier.reached.wait, 10)
+                assert (await state(p))["submissions"][sid]["status"] == "queued"
+                if order == "summary first":
+                    rid = await queue(p, "write", reset)
+            finally:
+                wire.gate.set()
+                barrier.gate.set()
+            await running
+            seen = await state(p)
+            assert seen["submissions"][rid]["status"] == "done"
+            row = seen["submissions"][sid]
+            if order == "summary first":
+                assert row["status"] == "done"
+                assert kinds(seen)[-2:] == ["pi.compaction", "app.reset"]
+            else:
+                assert (row["status"], row["reason"]) == ("unanswered", "stale")
+                assert "pi.compaction" not in kinds(seen)
+                assert kinds(seen)[-1] == "app.reset"
+            assert seen["items"] == []
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_places_a_summary_at_the_boundary_ending_a_run_held_for_after_run_tasks(
+    product: Product,
+) -> None:
+    """U51: a summary that queued while the run waits for its after-run
+    tasks is placed by the final boundary that ends the run."""
+    from test_after_run import Probe
+    from test_product_after_run import agent_source
+    from tool_support import CountedWire
+
+    registry = tools(product.tmp_path)
+    probe = Probe()
+    gate = probe.gate = threading.Event()
+    agent = agent_source(registry, probe)
+    product.policy.keeps = [1]
+
+    async def exercise() -> None:
+        wire = CountedWire(product.tmp_path, ())
+        async with await product.open(wire, registry, agent) as p:
+            wire.release.clear()
+            await p.submit(text("input", 100))
+            running = asyncio.create_task(p.resume())
+            try:
+                assert await asyncio.to_thread(wire.entered.wait, 10)
+                task_id = await product.admit()
+                wire.release.set()
+                sid = summary_id(await product.outcome(task_id))
+                assert await asyncio.to_thread(probe.entered.wait, 10)
+                seen = await state(p)
+                assert seen["submissions"][sid]["status"] == "queued"
+                (run,) = seen["runs"].values()
+                assert run["active"] is True and "afterRun" in run
+            finally:
+                wire.release.set()
+                gate.set()
+            await running
+            seen = await state(p)
+            row = seen["submissions"][sid]
+            assert row["status"] == "done"
+            # After the after-run task's entry, by the run-ending boundary.
+            assert kinds(seen)[-2:] == ["test.tests", "pi.compaction"]
+            assert seen["items"] == []
+            (run,) = seen["runs"].values()
+            assert run["active"] is False
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_an_idle_summary_places_items_a_failed_run_kept_and_starts_their_run(
+    product: Product,
+) -> None:
+    """Pi "runs follow-ups left by a failed run after placing the summary"
+    and "places an older queued summary and the current one together when
+    idle admission drains the inbox"."""
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            p._after_failed_run = "keep"
+            await product.turns("1", "2", "3")
+            # A continue with nothing to answer fails; what was queued while
+            # it waited stays queued (keep).
+            failed = await p.submit_continue()
+            follow = await queue(p, "followUp", "follow-up")
+            note = await queue(p, "write", {"kind": "note", "model": [user("w1")]})
+            await p.resume()
+            seen = await state(p)
+            assert seen["live"]["runFailure"]["taskId"] == failed.generation_task_id
+            assert [i["id"] for i in seen["items"]] == [follow, note]
+            requests = len(wire.bodies)
+
+            # Idle: the scheduler runs the compaction outside a product run.
+            assert p._scheduler is not None
+            p._scheduler.resume()
+            task_id = await product.admit()
+            sid = summary_id(await product.outcome(task_id))
+            await p._scheduler.apause()
+            seen = await state(p)
+            assert seen["submissions"][sid]["status"] == "done"
+            assert seen["submissions"][note]["status"] == "done"
+            # Writes first in ID order, then the follow-up, which starts a run.
+            placed = [seen["submissions"][s]["entry"] for s in (note, sid)]
+            assert placed == sorted(placed)
+            successor = seen["submissions"][follow]["runId"]
+            assert successor != failed.generation_task_id
+            assert seen["latest"] == successor
+            assert seen["runs"][successor]["inputs"] == [follow]
+            assert seen["runs"][successor]["first"] == placed[0]
+            assert seen["submissions"][follow]["entry"] > placed[-1]
+            assert "runFailure" not in (seen["live"] or {})
+            assert seen["items"] == []
+
+            result = await p.resume()
+            assert result.task_id == successor
+            assert result.inspection.outcome == "completed"
+            assert (await state(p))["submissions"][follow]["status"] == "done"
+            # The run's request opens with the summary and carries the follow-up.
+            assert len(wire.bodies) == requests + 1
+            texts = wire.texts(requests)
+            assert texts[0] == ("user", SUMMARY)
+            assert ("user", "follow-up") in texts
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+# ─── Without a product run: abort and idle waits ──────────────────────────
+
+
+@pytest.fixture(params=["memory", "sqlite"])
+def rig(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Any:
+    from test_compaction_task import Rig
+
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    made = Rig(request.param, tmp_path)
+    yield made
+    made.session.close(timeout=10)
+
+
+def test_idle_waits_include_a_summarizing_compaction(rig: Any) -> None:
+    wire = Summarizer()
+    wire.release.clear()
+    task = definition(rig.tmp_path, wire)
+    cid = conversation(rig.session, "1", "2", "3")
+    rig.run(task)
+    task_id = compact(rig.session, task, cid)
+    assert wire.entered.wait(10)
+    idle = threading.Event()
+
+    def wait() -> None:
+        asyncio.run(rig.scheduler.await_idle(cid))
+        idle.set()
+
+    waiter = threading.Thread(target=wait)
+    waiter.start()
+    try:
+        assert not idle.wait(0.2)
+    finally:
+        wire.release.set()
+    waiter.join(10)
+    assert idle.is_set()
+    assert rig.tracker.wait(task_id)["outcome"]["status"] == "completed"
+
+
+def test_conversation_abort_aborts_a_summarizing_compaction_and_keeps_a_queued_summary(
+    rig: Any,
+) -> None:
+    from pipy_harness.native.durable import inbox
+
+    wire = Summarizer()
+    wire.release.clear()
+    task = definition(rig.tmp_path, wire)
+    cid = conversation(rig.session, "1", "2", "3")
+    rig.run(task)
+    task_id = compact(rig.session, task, cid)
+    assert wire.entered.wait(10)
+    try:
+        assert len(live(rig.session, cid)["compactions"]) == 1
+        asyncio.run(rig.scheduler.aabort_conversation(cid))
+    finally:
+        wire.release.set()
+    assert rig.tracker.wait(task_id)["outcome"] == {"status": "aborted"}
+    assert live(rig.session, cid) == {}
+    assert "pi.compaction" not in [e["kind"] for e in rig.entries(cid)]
+
+    # A summary queued behind an earlier write survives the abort; a
+    # withdrawal settles it aborted.
+    note = {"kind": "note", "model": [user("w1")]}
+
+    def queued_write(tx: Any) -> int:
+        row = tx.create_submission(
+            {"conversationId": cid, "type": "write", "status": "queued"}
+        )
+        tx.doc(inbox.INBOX, conversation_id=cid)["items"].append(
+            {"id": row.id, "mode": "write", "entry": note}
+        )
+        return int(row.id)
+
+    rig.session.commit(queued_write)
+    result = rig.tracker.wait(compact(rig.session, task, cid))["outcome"]
+    sid = summary_id(result)
+    assert rig.submission(sid)["status"] == "queued"
+    asyncio.run(rig.scheduler.aabort_conversation(cid))
+    assert rig.submission(sid)["status"] == "queued"
+    assert rig.session.commit(lambda tx: inbox.withdraw(tx, cid, sid)) == "aborted"
+    row = rig.submission(sid)
+    assert (row["status"], row["reason"]) == ("unanswered", "aborted")
+    page = rig.session.commit(
+        lambda tx: tx.scan_entries(EntryQuery({"conversationId": cid}), 100)
+    )
+    assert "pi.compaction" not in [r.to_tree()["kind"] for r in page.items]

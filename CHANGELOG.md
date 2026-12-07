@@ -93,6 +93,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   still refuse compaction and the ordinary loop is unchanged. See
   `docs/durable-compaction.md` and the DE29 work orders.
 
+- Durable compaction while the conversation is busy (DE29c), as Pi 1.5.0
+  placement through `admitSubmission`: a summary ready while a run is busy
+  (also while it waits for after-run tasks) queues in `pi.inbox` and the
+  next `postTools` or `final` boundary places it with the other queued
+  writes in ID order; one whose head is behind a further summary or a
+  queued reset settles `stale`. An idle summary behind items a failed run
+  kept places them and starts their run in the same commit
+  (`define_compaction(queue_modes=...)`). Conversation abort aborts a
+  summarizing compaction and keeps a queued summary. The completed
+  projection treats a placed summary as context. Product sessions still
+  refuse compaction. See `docs/durable-compaction.md`.
+
 - Durable manual compaction when idle (DE29b), as Pi 1.5.0
   `Conversation.compact`: `compaction_task.compact(session, definition,
   conversation_id, instructions)` admits a `pi.compaction` task

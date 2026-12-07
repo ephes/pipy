@@ -50,7 +50,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- | --- |
 | DE29a | Pure compaction core: the per-model policy, the Pi 1.5 token estimate, range selection, the summarized messages, the serialized transcript and summarization prompt, the context estimate and the summary entry draft. No task, no request. | main | Implemented |
 | DE29b | Manual compaction when idle: `pi.compaction` version 1 definition and checkpoint codec with the pinned `SummaryRequest`, `compact(instructions)` admission in one commit, `pipy.live` compaction status with `trigger`, `select` → `summarize` → place through a `compaction:<taskId>` write, usage in the classifying commit, provider session ID before the request, `no_model` and nothing-to-compact outcomes. | DE29a | Implemented |
-| DE29c | Placement while busy and competing summaries: queued summary at the next `postTools`/`final` boundary and while a run waits for after-run tasks (U51), stale on a reset or a newer cut, furthest cut wins, two summaries in one boundary, follow-ups of a failed run, conversation abort vs. a queued summary, idle waits include the task, inbox ordering. | DE29b | Open |
+| DE29c | Placement while busy and competing summaries: queued summary at the next `postTools`/`final` boundary and while a run waits for after-run tasks (U51), stale on a reset or a newer cut, furthest cut wins, two summaries in one boundary, follow-ups of a failed run, conversation abort vs. a queued summary, idle waits include the task, inbox ordering. | DE29b | Implemented |
 | DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Open |
 | DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Open |
 | DE29f1 | Blocking threshold compaction: the generation owns and waits for its compaction, which appends directly; the request is sent once afterwards (also after a decline or nothing found under a changed policy); failure, direct abort and fault fail the run with `model_error`; Esc aborts both, the compaction first; a blocking summary wins over a background one. Generation checkpoint gains `compacted`/`threshold`. | DE29e | Open |
@@ -223,3 +223,55 @@ Without the change both fail at import. Decided here:
    and its status stays listed; DE29d adds U01 and the faulted/orphaned
    cleanup. Each cut before the limit resends the pinned request once.
 7. **Hooks.** `beforeCompact` is not run (DE29d).
+
+## DE29c notes
+
+Landed in `compaction_placement.py` (the summary admission moved there from
+`compaction_task.py`); `inbox.prepare_boundary` accepts a queued summary at
+its call site, the completed projection skips a placed summary and the
+product binding accepts a compaction as the placer of a run's first input.
+Scheduler, Session and generation modules are untouched. Tests in
+`tests/durable/test_compaction_busy.py` (product runs over Memory and
+SQLite, dispatch-free reopen; abort and idle waits on a plain store) and
+`tests/durable/test_compaction_busy_sigkill.py` (a busy and a draining
+compaction killed while the summarizer answers and before and after the
+classifying COMMIT, then the reopened product places the summary). Without
+the change the product cases fail: the boundary settles each summary
+`not_supported` and an idle summary stays behind kept items. Decided here:
+
+1. **Busy.** As Pi `live.run`: a live generation, or (product conversation)
+   the latest run document still `active`, which covers a run held for
+   after-run tasks or an operator retry with no live generation.
+2. **Idle drain.** Pi's idle admission with queued items runs a `final`
+   boundary and starts a run with the users it selects. Native starts it
+   through `start_successor`, which needs the product's run template, so
+   the drain runs only in the product binding's conversation; elsewhere
+   the summary queues as in DE29b. A started run clears `runFailure`, as a
+   product admission behind kept items does. `define_compaction` takes the
+   host's `queue_modes` (default one at a time each); the product passes its
+   own once it registers compaction (DE29g/DE42).
+3. **Boundary check.** A queued `pi.compaction` write is usable only with
+   exactly the summary draft's shape and a head that is an entry of its
+   conversation (any kept entry, not only `pi.user` as for host writes: a
+   cut may fall on an assistant). Everything else about stale heads, ID
+   order and a queued reset is the existing boundary.
+4. **Sequential scheduler.** One phase runs at a time and one scheduler
+   owns a Session, so a compaction cannot summarize during an in-flight
+   request (Pi's tasks run concurrently). It summarizes between phases:
+   before the tool calls or after-run tasks the phase created, while the run
+   is still busy. Pi's "a submission during summarization starts its run at
+   once" therefore means admission at once and the request after the
+   summarize phase; ports that need a summary ready during an in-flight
+   request ("places the summary at the next final boundary" of a tool-free
+   answer, "summary left queued by a failed run") are covered through the
+   tool-round, after-run and kept-item windows instead. Concurrent
+   scheduling is not a DE29 slice.
+5. **Completed projection.** A placed summary projects nothing (as
+   `pi.system`), so a product run that places one keeps its completed watch;
+   DE29g appends it to conversation views in place.
+6. **Conversation abort** needs no change: the compaction is foreground
+   conversation work, and withdrawal keeps queued writes. The product has no
+   conversation abort yet, so the abort cases run on a plain store.
+7. **SIGKILL.** The classifying commit now may queue or drain; a cut before
+   it resends the pinned request once, after it nothing, and the drain's
+   run exists once.
