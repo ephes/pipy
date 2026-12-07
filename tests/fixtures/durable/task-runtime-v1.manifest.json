@@ -563,7 +563,7 @@
     "src/pipy_harness/native/durable/generation_yield.py": "ea78e8ff02f533e161118b3d82bf5ab222b43121d9d1d9bff0250a235ba3840a",
     "src/pipy_harness/native/durable/history_reads.py": "7099ef144fca7af64673fe6807345f0d52c060ce48c4c39d74b799becf5eb79c",
     "src/pipy_harness/native/durable/forks.py": "50278ee9fa03de1ccada3772e14163aa099c2516233ab1b78ee8a48c253a0af5",
-    "src/pipy_harness/native/durable/document_observers.py": "0901839021cd915c16a0b1865aaa4ef5b5cfd8d38229b0533073358bd25cf660",
+    "src/pipy_harness/native/durable/document_observers.py": "ccb0e3eb8ae3b3d97eaf61123361f4bfc0ad4b43506d9660c7ce731bfc41832e",
     "src/pipy_harness/native/durable/document_retention.py": "c40585924a5a1e8cc1c415d61673c991ef8a130ba7db1f41ed479dddfba92060",
     "src/pipy_harness/native/durable/context_retention.py": "6cd0bbff63eb64d345a3e04b95b697a1095108d1879d803a01306057096ac264"
   },

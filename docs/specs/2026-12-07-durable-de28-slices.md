@@ -168,6 +168,8 @@ async, ported from Pi `session-observers.test.ts`,
   document retired for good, while still attached"): after detach the
   Session holds no reference to the observer; after a retirement and an
   unload the Session holds no reference to the last value.
+- **Cross-thread detach** (native): a `detach()` on another thread between
+  the dispatch's check and the change gives no call, no pin and no failure.
 - **Reopen**: an observer attached to a Session over a reopened SQLite file
   starts at the stored value.
 - **SIGKILL** (SQLite, a Session in a child process, the hook blocks after
@@ -208,9 +210,11 @@ Without the change every case fails (`observe_doc` is missing).
   followers have no `memory` publication kind, and none of them needs one
   until DE28c.
 - **Threads.** Publications run on the line; `detach()` may run on any
-  thread. The registry lock guards membership; an observer is checked right
-  before each call, so once `detach()` returns no call starts. A call already
-  running on the line thread completes.
+  thread. The registry lock guards membership, pins and each observer's
+  state transition (incarnation, value, version), so a `detach()` on another
+  thread either precedes a change (no call, no pin) or follows it; once it
+  returns no call starts. A call already running on the line thread
+  completes (review round 1: an unlocked transition could fail the Session).
 - **Awaitables.** An `advance` or `end` that returns an awaitable is run as
   host observers' are (`session_core._observe_awaitable`: its own loop, the
   attaching loop, or the private observer loop); a rejection is a fault.

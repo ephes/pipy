@@ -165,28 +165,41 @@ class _Followed:
     def step(
         self, record_id: int, change: DocumentChanged | DocumentRetired
     ) -> WatchValue | None:
-        """The call one change gives (Pi ``#observeDocument``), on the line."""
-        if type(change) is DocumentRetired:
-            if record_id != self.incarnation:
+        """The call one change gives (Pi ``#observeDocument``), on the line.
+
+        The transition runs under the lock, so a ``detach()`` on another
+        thread either precedes it (no call) or follows it.
+        """
+        old: Callable[[], None] | None = None
+        with self.lock:
+            registry = self.registry
+            if registry is None:
                 return None
-            last = self.value
-            self.incarnation, self.value = None, None
-            self.pin(None)
-            assert last is not None
-            return WatchValue(last, NO_OPS, True)
-        assert type(change) is DocumentChanged
-        if record_id != self.incarnation or change.version != self.version:
-            if record_id != self.incarnation:
-                self.incarnation = record_id
-                self.pin(record_id)
-            self.version, self.value = change.version, change.value
-            return WatchValue(
-                change.value, OwnedJson([["r", change.value.thaw()]]), False
-            )
-        if change.ops == NO_OPS:
-            return None  # a migration-only base changes nothing for this version
-        self.value = change.value
-        return WatchValue(change.value, change.ops, False)
+            if type(change) is DocumentRetired:
+                last = self.value
+                if record_id != self.incarnation or last is None:
+                    return None
+                self.incarnation, self.value = None, None
+                old, self.unpin = self.unpin, None
+                call = WatchValue(last, NO_OPS, True)
+            else:
+                assert type(change) is DocumentChanged
+                if record_id != self.incarnation or change.version != self.version:
+                    if record_id != self.incarnation:
+                        self.incarnation = record_id
+                        old = self.unpin
+                        self.unpin = registry.retention().attach(self.key, record_id)
+                    ops = OwnedJson([["r", change.value.thaw()]])
+                    self.version = change.version
+                elif change.ops == NO_OPS:
+                    return None  # a migration-only base changes nothing here
+                else:
+                    ops = change.ops
+                self.value = change.value
+                call = WatchValue(change.value, ops, False)
+        if old is not None:
+            old()
+        return call
 
 
 @final

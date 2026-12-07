@@ -32,6 +32,7 @@ from test_session_documents import mode as mode
 from test_session_documents import seed, task
 from test_session_tx_core import Store, Worker
 
+from pipy_harness.native.durable import document_observers as observers_module
 from pipy_harness.native.durable.document_observers import WatchEnd, WatchValue
 from pipy_harness.native.durable.documents import define_doc, define_doc_family
 from pipy_harness.native.durable.documents import resolve as resolve_address
@@ -558,6 +559,39 @@ def test_gets_nothing_of_the_commit_when_another_observer_detached_it_first(make
         assert attached(r) == 1
         first.detach()
         assert attached(r) == 0
+
+    run(r, body)
+
+
+@BACKENDS
+def test_a_detach_on_another_thread_right_before_a_change_gives_no_call(
+    make, monkeypatch
+):
+    """Review round 1: the detach lands after the dispatch's attached check."""
+    r = make()
+
+    async def body():
+        await put(r, 1)
+        recorder = Recorder()
+        observation = await observe(r, COUNTER, recorder)
+        step = observers_module._Followed.step
+
+        def detached_first(followed, record_id, change):
+            other = threading.Thread(target=observation.detach)
+            other.start()
+            other.join(WAIT)
+            return step(followed, record_id, change)
+
+        monkeypatch.setattr(observers_module._Followed, "step", detached_first)
+
+        async def recreate(tx):
+            await tx.retire_doc(COUNTER, conversation_id=PARENT)
+            (await tx.doc(COUNTER, conversation_id=PARENT))["count"] = 2
+
+        await commit(r, recreate)
+        assert recorder.calls == [] and attached(r) == 0
+        assert r.session.failure is None and r.reports == []
+        assert (await snapshot(r)).value.thaw() == {"count": 2}
 
     run(r, body)
 
