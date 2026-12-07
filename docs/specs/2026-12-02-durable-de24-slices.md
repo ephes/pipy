@@ -423,6 +423,13 @@ alone, and the replay runs that registration. `callable_infos` is what
 nested fixture tools as declaration-only `DurableTool`s, because nested
 calls resolve among `callable`.
 
+## DE24e1 review round 1
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `6799a4a1`) read the slice on studio: CLEAN, no findings. Two of
+its shell commands were refused by its permission mode; it read the code
+otherwise.
+
 ## DE24e2 scope (open)
 
 - MCP tools: `McpToolPort` exposure `deferred` to a deferred registry tool,
