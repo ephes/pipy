@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "0de98408a795e1c529b08147f3f14d3783bf01a5a9472fd48c128fddd25e57a7"
+    "normal_details": "8075dafc1a27bc6d7a26427d27dc1d1607402582068e36b8024924e6a7a23ae9"
   },
   "closure": {
     "CHANGELOG.md": "075337d8450ec252df25f3648a2f2c6504392d42112fa7459115c6892ed3adbb",
@@ -751,7 +751,7 @@
     "src/pipy_harness/native/durable/document_retention.py": "c40585924a5a1e8cc1c415d61673c991ef8a130ba7db1f41ed479dddfba92060",
     "src/pipy_harness/native/durable/context_retention.py": "6cd0bbff63eb64d345a3e04b95b697a1095108d1879d803a01306057096ac264",
     "src/pipy_harness/native/durable/document_observers.py": "ccb0e3eb8ae3b3d97eaf61123361f4bfc0ad4b43506d9660c7ce731bfc41832e",
-    "src/pipy_harness/native/durable/compaction.py": "cf0dad2df280b197c63585a69d6c0d6497eff4c3e772fa292d580035110e0c4f"
+    "src/pipy_harness/native/durable/compaction.py": "6cda43c1c1f4801f380e8d1435b951de49219e0f2b74e87e80095d60463d485f"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

@@ -471,12 +471,20 @@ def _arguments_json(call: AgentToolCall) -> str:
 _UNPARSED = object()
 
 
+def _parse_int(text: str) -> int | float:
+    # An integer literal beyond any double is JavaScript's Infinity; this
+    # also stays clear of Python's limit on integer string conversion.
+    if len(text.lstrip("-")) > 400:
+        return -math.inf if text.startswith("-") else math.inf
+    return int(text)
+
+
 def _parsed(text: str) -> Any:
     """Parsed JSON, or ``_UNPARSED`` for text that does not parse or nests
     deeper than Python's recursion limit allows (callers use the raw text)."""
 
     try:
-        return json.loads(text)
+        return json.loads(text, parse_int=_parse_int)
     except (ValueError, RecursionError):
         return _UNPARSED
 
@@ -539,7 +547,13 @@ def _js_items(mapping: Mapping[Any, Any]) -> list[tuple[str, Any]]:
     items = [(str(key), value) for key, value in mapping.items()]
 
     def index(key: str) -> bool:
-        return _ARRAY_INDEX.fullmatch(key) is not None and int(key) < 2**32 - 1
+        # At most 10 digits: longer keys are never an index, and ``int``
+        # refuses digit strings beyond Python's conversion limit.
+        return (
+            len(key) <= 10
+            and _ARRAY_INDEX.fullmatch(key) is not None
+            and int(key) < 2**32 - 1
+        )
 
     first = sorted((item for item in items if index(item[0])), key=lambda i: int(i[0]))
     return first + [item for item in items if not index(item[0])] if first else items

@@ -734,3 +734,24 @@ def test_object_keys_follow_javascript_property_order() -> None:
     assert js_json({"4294967295": 1, "4294967294": 2}) == (
         '{"4294967294":2,"4294967295":1}'
     )
+
+
+def test_digit_keys_and_literals_beyond_the_conversion_limit() -> None:
+    """Python refuses ``int`` of more than 4300 digits; JavaScript does not."""
+
+    long_key = "1" + "0" * 5000
+    long_number = "-" + "9" * 5000
+    call = AgentAssistantMessage.from_blocks(
+        [
+            AgentToolCall(
+                "c",
+                "t",
+                ProductContent(f'{{"{long_key}": 1, "0": {long_number}, "a": 2}}'),
+            )
+        ]
+    )
+    assert serialize_conversation([call]) == (
+        f"[Assistant tool calls]: t(0=null, {long_key}=1, a=2)"
+    )
+    stringified = f'{{"0":null,"{long_key}":1,"a":2}}'
+    assert estimate_message_tokens(call) == math.ceil((1 + len(stringified)) / 3.5)

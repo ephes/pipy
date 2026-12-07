@@ -113,7 +113,8 @@ reason recorded in the slice that changes them.
    their raw text (Pi arguments are always objects; native stores the
    text); a tool schema likewise. JSON follows `JSON.stringify`: compact
    separators, non-ASCII kept, numbers as JavaScript prints them (an
-   integer too large for a double is `null`, as JavaScript's `Infinity`),
+   integer literal too large for a double is `null`, as JavaScript's
+   `Infinity`, also beyond Python's 4300-digit conversion limit),
    lone surrogates escaped. A tool result's text is its text blocks joined
    by newlines and is truncated to 2000 UTF-16 code units with Pi's
    `[... N more characters truncated]` note; where the 2000th unit would
