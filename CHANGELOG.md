@@ -36,6 +36,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
   see `parent` (`ToolHookParent`). Schedulers without an agent source are
   unchanged.
 
+- Durable conversation views (DE28c), as Pi 1.5.0 `observeConversation`:
+  `Session.observe_conversation(conversation_id, observer, window=...)` and
+  `aobserve_conversation` attach an observer to the conversation's view, a
+  `ConversationView` with the `conversation` record, a window of `entries`
+  over the fork-aware transcript (`ConversationWindow`: the newest `min`,
+  appends up to `max`, then one splice back down to `min`; `from_` to
+  resume), `before` and the built-in `docs`. The Session keeps one mount per
+  conversation, shared by its observers and dropped with the last; each
+  commit that appends entries or changes a mounted document, a deferred one
+  when memory adopts it, gives every observer one call whose operations
+  rebuild its next revision. Observers end `failed` at close or failure and
+  `listener_error` for a fault.
+
 - Durable document watches (DE28b), as Pi 1.5.0 `watchDoc`:
   `Session.watch_doc(token, ...)`/`awatch_doc` return a `Watch` with the
   committed `value`, `start(listener)`, `stop()`, `end`, `wait_closed()`

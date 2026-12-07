@@ -84,7 +84,7 @@ Each item names the durable capability it waits for.
   since the store keeps the profile it was started with.
 - Streamed partials and tool progress on screen: rows appear when they
   commit. Held partials reach document observers and watches
-  (DE28a–b) but no conversation view yet (DE28c), and tool
+  (DE28a–b); the conversation view (DE28c) mounts no task document, and tool
   output progress is DE25/DE26.
 - Painting the imported history of a migrated store (DE41). Its first
   prompt runs on the imported branch, seeded as the model context exactly

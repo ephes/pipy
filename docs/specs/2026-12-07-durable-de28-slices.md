@@ -38,15 +38,16 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
   `aborted`, `stopped`, `listener_error`, native `capture_error` and
   `loop_closed`). It is not the Pi conversation view and has no window,
   document mount or folding.
-- Not on main: document observers and watches, Chord's pending-operation
-  folding, the conversation view and its window, the client transcript, the
-  task graph view, and any publication of a held commit.
+- Not on main before DE28: document observers and watches, Chord's
+  pending-operation folding, the conversation view and its window, the
+  client transcript, the task graph view, and any publication of a held
+  commit.
 
 | Slice | Scope | Status |
 | --- | --- | --- |
 | DE28a | Session document observers: `observe_doc`/`aobserve_doc` attach a synchronous observer atomically on the line; it follows its address through stored commits at publication and held commits when memory adopts them; retirement, recreation, version replacement, the task-document `ended`, close/failure ends, contained observer faults; the observed incarnation is pinned through the DE27e attach hook. | Implemented |
 | DE28b | Document watches: `watch_doc`/`awatch_doc` over a DE28a observer, `WatchHandle` (`value`, `start`, `stop`, `closed`), one serialized listener, Chord `PendingOps` folding with the 10,000-operation root replacement, retirement folding, the five tagged ends and the task-document last call; `TaskRuntime` access for tasks, hooks and tools (§9.2). | Implemented |
-| DE28c | Conversation view mount and `observe_conversation`: one mount per conversation built on the line, `ConversationView` (`conversation`, `entries`, `before`, `docs`), `ConversationWindow` (`from`, `min`, `max`), per-observer entry splices, mounted document operations, held commits, the mount dropped with its last observer. | Planned |
+| DE28c | Conversation view mount and `observe_conversation`: one mount per conversation built on the line, `ConversationView` (`conversation`, `entries`, `before`, `docs`), `ConversationWindow` (`from`, `min`, `max`), per-observer entry splices, mounted document operations, held commits, the mount dropped with its last observer. | Implemented |
 | DE28d | Conversation watch and `ConversationTranscript`: `watch_conversation` through the DE28b watch with the window-bounded overflow replacement; the pure client transcript (`merge`, `load_earlier`, `fill_gap`, `newest`, `resume`) over an entry loader. | Planned |
 | DE28e | Task graph view: `observe_task_graph`/`watch_task_graph`, nodes of every live task with Pi's states, owner edges and owned conversations, `blocked` derived from the registry and refreshed outside any commit on a registry change or failed migration, one mount advancing with the conversation views. | Planned |
 | DE28f | Evidence and budgets: the pinned Pi comparison phase for P28 (observer, watch, view and graph traces), DE09 projection lifecycle on the DE28 ends, publication cost budgets for W watches and H publication bytes (the DE09 cost debt), the `pi.live` run cases once a native `pi.live` exists. | Planned |
@@ -321,10 +322,68 @@ commits advance the mount. The `pi.live` run cases of
 `harness-view-run.test.ts` wait for a native `pi.live` document (none exists,
 bridge U33) and move to DE28f or the slice that adds it.
 
-Decisions to make there: the mount is a Session-level module keyed by
-conversation (no scheduler needed); `docs` holds whichever of `pi.agent`,
-`pi.live`, `pi.inbox`, `pi.provider`, `pi.usage` exist natively; entries are
-read with bounded `scan_entries` on the line.
+Implemented in `tests/durable/test_conversation_view.py` (Memory, SQLite and
+reopen, sync and async; a reopened SQLite file; SIGKILL cuts in a child
+process: a held `pi.inbox` change the view saw, with the store at its
+deadline cut before or after `COMMIT`, and an immediate entry append cut
+before or after `COMMIT`, which the view never saw; the reopened view starts
+at what Storage has). Pi's cases go through `conversation.watch()`; the watch
+is DE28d, so they run through the observer it is built on, one call per
+touching commit, which is what a watch that keeps up delivers. Without the
+change the file fails at import (`conversation_views` missing). Not ported
+here: the folding cases ("folds undelivered commits", "bounds an overflow
+replacement by `max`", "lets a long-lived watch drop the entries") and the
+watch's own ends (`ended` at close, `stop()`), which are DE28d's; close,
+failure and cancelled acquisition run here for the observer. The `pi.live`
+cases wait as above.
+
+### Decisions (native, recorded here)
+
+- **Module and spelling.** `conversation_views.py` holds
+  `ConversationViewing`, a slotted `Session` base between
+  `DocumentWatching` and `Session`, so `session_core.py` keeps 2,451 lines
+  (one import and the base class changed). `Session.observe_conversation(
+  conversation_id, observer, *, window=None, cancel=None)` and
+  `aobserve_conversation(...)` return a `ConversationObservation` (`value`,
+  `detach()`); the observer has `advance(call, context)` and `end(end)` with
+  DE28a's `WatchEnd`. The mounts are Session-level, keyed by conversation;
+  no scheduler is needed.
+- **Value type.** `ConversationView` is a frozen record (`conversation`: the
+  `ConversationRecord` read at mount; `entries`: a tuple of `EntryRecord`;
+  `before`: an entry ID or `None`; `docs`: a read-only mapping kind →
+  `OwnedJson`) with `thaw()` giving the JSON tree the operations apply to
+  (`before` only when set, as Pi). Records and document values are shared,
+  not copied, so unchanged parts keep their identity across revisions and
+  observers, which an `OwnedJson` view could not. A call is
+  `ViewValue(value, ops, retired=False)`; `ops` is `OwnedJson`. DE28d's watch
+  reaches the value through `thaw()` for its root replacement.
+- **Window.** `ConversationWindow(from_, min, max)` (`from` is a Python
+  keyword). Bounds are checked before the line; a bound that is not an
+  integer (`bool` included), `min < 1`, `max < min` or `from_ < 1` raises
+  `ValueError` (Pi `RangeError`); a window of another type raises
+  `TypeError`. Entries are read on the line with bounded `scan_entries`
+  pages (256), fork-aware as the backends scan them.
+- **Documents.** `docs` holds whichever of `pi.agent`, `pi.inbox`,
+  `pi.provider` and `pi.usage` exist, in Pi's order (native has no
+  `pi.live`); keyed documents and other kinds are not mounted. The mount
+  loads them through the document cache without creating them and keeps the
+  values itself, so it takes no DE27e pin. Document operations are derived
+  from the commit's `DocumentChanged`/`DocumentRetired` (not by applying
+  them): the mounted value is the adopted `OwnedJson`.
+- **Held commits.** `ConversationViewing._publish_held` calls DE28a's first
+  (document observers), then advances the mounts with the held commit's
+  own changes; a later store gives nothing (internal followers see only a
+  commit's own changes). A fault there fails the Session, as DE28a's.
+- **Threads.** Publications run on the line; `detach()` may run on any
+  thread. The registry lock guards the mount table, each mount's observer
+  set and each window's transition (its value), so a `detach()` on another
+  thread either precedes a call (none is made) or follows the transition.
+  A mount's documents and incarnations change only on the line. A mount
+  dropped by a detach while an attachment holds the line is registered
+  again by that attachment: no commit ran in between.
+- **Conversation record.** `conversation` is the record read when the mount
+  is built and stays that object, as in Pi; a missing conversation raises
+  `ValueError("Conversation N does not exist")` on the line.
 
 ## DE28d — conversation watch and client transcript
 

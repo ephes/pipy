@@ -46,8 +46,9 @@ keeps the held revision. The commit gets no Storage call and no seq. Host
 commit observers (`observe_commits`) see nothing yet. Internal followers are not
 called. Document observers (`observe_doc`, DE28a) see it at once, as in Pi,
 and nothing more at its store ([watches](durable-watches.md#document-observers-de28a)),
-and so do document watches (`watch_doc`, DE28b). Views built on them follow
-in DE28c–e.
+and so do document watches (`watch_doc`, DE28b) and conversation views
+(`observe_conversation`, DE28c) of a conversation document they mount. The
+conversation watch and the task graph follow in DE28d–e.
 
 ## What stores it
 
@@ -165,8 +166,8 @@ without reading it in a writing commit.
   `running` status (U21) needs the DE25 tool slots.
 - The attempt presentation and slot status in `pi.live` (U21) and run/retry
   links need DE18d/DE19b–d.
-- Document observers and watches see held commits (DE28a–b); the
-  conversation view and the task graph are DE28c–e. The opt-in TUI is DE42. The
+- Document observers, watches and conversation views see held commits
+  (DE28a–c); the conversation watch and the task graph are DE28d–e. The opt-in TUI is DE42. The
   ordinary TUI is unchanged.
 - Product settings do not expose `persistWithinMs` or `partialIntervalMs`
   yet; the product uses the defaults.

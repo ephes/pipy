@@ -1,18 +1,19 @@
 # Durable watches and views (DE28)
 
 A durable Session shows committed state to code that follows it: an
-observer or a watch of one document, and, in later slices, a conversation
-view and the task graph. They show committed state only, including a
+observer or a watch of one document, an observer of a conversation view,
+and, in later slices, a conversation watch and the task graph. They show committed state only, including a
 deferred commit once memory adopted it and before Storage has it. This page
 describes what is implemented; see the
 [work orders](specs/2026-12-07-durable-de28-slices.md).
 
 Code: `src/pipy_harness/native/durable/document_observers.py` (observers),
-`document_watches.py`, `watches.py` and `pending_ops.py` (watches).
-Pi reference: durable 1.5.0, spec §9.1 and §9.2, `session/session.ts`
+`document_watches.py`, `watches.py` and `pending_ops.py` (watches),
+`conversation_views.py` (conversation views).
+Pi reference: durable 1.5.0, spec §9.1 to §9.3, `session/session.ts`
 (`observeDoc`, `watchDoc`, `#observeDocument`, `#attachDocument`, `#hold`),
-Chord `watch.ts` (`WatchHandle`, `Watch`) and `delta/pending.ts`
-(`PendingOps`).
+`harness/view.ts` (`ConversationViews`), Chord `watch.ts` (`WatchHandle`,
+`Watch`) and `delta/pending.ts` (`PendingOps`).
 
 ## Document observers (DE28a)
 
@@ -149,5 +150,71 @@ Native differences: Pi's `closed` promise is `end`, `wait_closed()` and
 `await_closed()`; `stop()` returns the end instead of a promise. Durable
 never sends a recoverable `failed` call, so Chord's `fail()` is not ported.
 
-The conversation view (DE28c/d) and the task graph view (DE28e) are not
-implemented yet.
+## Conversation views (DE28c)
+
+```python
+class Transcript:
+    def advance(self, call, context):  # call: ViewValue, context: None
+        render(call.value)
+
+    def end(self, end):  # end: WatchEnd
+        ...
+
+observation = session.observe_conversation(
+    conversation_id, Transcript(), window=ConversationWindow(min=20)
+)
+render(observation.value)
+...
+observation.detach()
+```
+
+`Session.observe_conversation(conversation_id, observer, *, window=None,
+cancel=None)` and `aobserve_conversation(...)` attach a synchronous observer
+to a conversation's view and return a `ConversationObservation` with the
+first `value` and `detach()`. A conversation that does not exist raises
+`ValueError`; bounds that are not integers, or a `max` below `min`, raise
+`ValueError` before the line.
+
+- **The view.** A `ConversationView` is an immutable revision:
+  `conversation` (the record), `entries` (a window over the fork-aware
+  transcript in entry ID order; a fork shows its inherited entries, and head
+  markers such as summaries sit where they were written), `before` (the ID
+  of the entry just before the window, `None` when the window starts the
+  transcript) and `docs` (the built-in documents `pi.agent`, `pi.inbox`,
+  `pi.provider` and `pi.usage` that exist, keyed by kind, as `OwnedJson`).
+  `thaw()` gives the plain tree the operations apply to.
+- **The window.** `ConversationWindow(from_=None, min=None, max=None)`:
+  the window starts with the newest `min` entries (default 50), takes
+  appends, and once it would hold more than `max` (default `2 * min`) drops
+  its oldest in one splice down to `min`. With `from_` it starts at that
+  entry ID instead when at most `max` entries are at or after it; a `from_`
+  past the newest entry starts empty with `before` the newest entry.
+  `from_` selects only the first value: every later append is taken.
+- **One mount.** The Session keeps at most one mount per conversation,
+  built on the line by its first observer and dropped with its last. Its
+  documents are shared between observers and revisions; each observer has
+  its own window.
+- **When and what.** As for document observers: atomic on the line, a
+  stored commit at its publication, a deferred one when memory adopts it.
+  A commit that appends entries of the conversation or changes a mounted
+  document gives every observer one call `ViewValue(value, ops, retired=False)`
+  whose operations turn its previous revision into the next: the document's
+  own operations under `["docs", kind]`, a retirement as a delete of the
+  kind, another incarnation or definition version as a set of the whole
+  value, then the appended entries as one splice at the end and, past `max`,
+  a splice dropping the oldest and a set of `before`. A commit that touches
+  nothing mounted gives nothing; unchanged parts keep their identity.
+  Another conversation's entries, a parent's later entries and keyed or
+  other documents are not shown.
+- **Ends, faults, cancellation.** As for document observers: `failed`
+  with `RuntimeError("session closed")` at close, `failed` with the error
+  that failed the Session, `listener_error` for a fault (reported, detached,
+  the others go on); a cancelled `cancel` view raises `WaitCancelled` and
+  attaches nothing. `detach()` is idempotent and nothing follows it.
+- **Reopen.** Views do not survive the process; a Session over a reopened
+  store builds its mounts from the stored state.
+
+Native differences: there is no `pi.live` document (the `pi.live` run cases
+wait for one, bridge U33); `from` is spelled `from_`; Pi's `RangeError` is
+`ValueError`. The serialized conversation watch and the client transcript
+are DE28d, the task graph view DE28e.
