@@ -22,7 +22,9 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE24d | Structured output against `output_schema` (Pi `structuredOutputError`, `finalResult`), nested result mapping (`structuredOutput`, diagnostics, no `control`), bounding after the hooks; nested usage has nothing to record natively. | Implemented |
 | DE24e1 | Executable registry tools and execute-time resolution (Pi `resolveTool`): a registry tool may carry its own `ToolRegistration` (`executable_tool`, the adapter for any native `ToolPort`, which extension and MCP tools are); with an agent source the tool task resolves a model-issued call among the phase agent's offered tools and a nested call among its `callable` tools, recovery resolves again, and hooks see a nested call's `parent`. | Implemented |
 | DE24e2a | The MCP and extension-loader mappings onto registry tools (exposure to `callers`/`deferred`, implementation and revision identity) and per-tool output limits. | Implemented |
-| DE24e2b | Registry tools under a product catalog (headless CLI, product sessions) and the Pi 1.5 comparison case over `harness-callers`, `tool-args-typebox` and `harness-structured-output`. The pi-schema coercion and error-text port (U49) stays its own later slice for both loops (coordinator decision, 2026-12-02). | Open |
+| DE24e2b | Registry tools under a product catalog (product sessions with an agent source: catalog identity, public resume, recovery) and the Pi 1.5 comparison case over `harness-callers`, `tool-args-typebox` and `harness-structured-output`. The pi-schema coercion and error-text port (U49) stays its own later slice for both loops (coordinator decision, 2026-12-02). | Implemented |
+| DE24e2c | Host wiring: the headless CLI, TUI and RPC hosts build an agent source from their MCP servers and extensions (`mcp_tool`, `extension_tool`), so their product sessions carry those tools. | Open |
+| DE24e2d | Harness results (`tool_unavailable`, `invalid_arguments`, `blocked`, `aborted`) as Pi diagnostics: an empty output with a coded diagnostic, rendered for the model in a `<harness>` block and given to a nested caller with its code. Changes the stored output of every Harness result and the pinned fixtures. | Open |
 
 ## DE24a acceptance
 
@@ -371,7 +373,8 @@ Decided by the worker (2026-12-07):
    the next phase; the intent's descriptor keeps recovery honest.
 6. **Product catalogs bind construction tools only.** A tool task with a
    recovery catalog (headless CLI, product sessions) does not run a
-   registry tool's own registration (DE24e2).
+   registry tool's own registration (DE24e2; DE24e2b adds them to the
+   product catalog instead, see its decisions).
 7. `ToolContext.nested_tools.tools()` lists the agent's callable tools
    that resolve to something executable, in agent order.
 
@@ -552,7 +555,8 @@ fail without the module (import error).
 - Pi's `truncated` diagnostic stays native's `[tool output truncated]`
   notice; head truncation keeps whole lines (`truncate_head`).
 - No host wiring: the product sessions and the headless CLI still bind
-  construction-time tools only (DE24e2b).
+  construction-time tools only (DE24e2b adds registry tools to product
+  catalogs; the CLI host wiring is DE24e2c).
 
 ## DE24e2a review round 1
 
@@ -562,3 +566,124 @@ taken: the reopen case now projects the reopened stored fact again without
 a registration, and the docs say that a failed tool's limits apply to the
 retained tail window. Two of its shell commands were refused by its
 permission mode.
+
+## DE24e2b decisions
+
+Decided by the worker (2026-12-07):
+
+1. **Registry tools join the product catalog.** A product session created
+   or opened with an agent source captures its tool catalog from the given
+   registrations (or the built-in ones) and then the registration of each
+   executable registry tool of the agent's registry whose name is not taken
+   yet, in registry order (`tool_resolution.catalog_registrations`). The
+   header's catalog identity therefore covers each registry tool's
+   implementation, revision, replay and schema, and the existing product
+   rules apply unchanged: the seed offers only catalog tools, a fresh run
+   under a changed catalog is refused (`incompatible`), and recovery under
+   a narrowed catalog settles a changed tool `interrupted` without running.
+2. **Construction-time registrations keep their name.** A registry tool
+   whose name the given registrations already hold does not replace it; it
+   runs only if it describes the same tool (decision 3), so a conflicting
+   one is held (model) or unavailable (nested).
+3. **The catalog-bound tool task runs what it captured.** With a product
+   recovery catalog a registry tool with its own registration resolves to
+   the catalog's registration of its name when the two have the same model
+   declaration, descriptor (implementation, revision, schema, replay) and
+   output limits; otherwise to nothing executable. A registry reinstalled
+   with another revision while the session is open is therefore not run
+   until the session is opened again (and then the catalog changed).
+4. **Captured at create and open.** An extension installed later is not in
+   the catalog until the next open; registrations the tool task cannot
+   capture are left out (the registry tool has nothing executable).
+5. **The headless CLI has no agent source.** It builds no MCP servers or
+   extensions on the durable path, so its catalog is unchanged; building
+   one from the host's MCP servers and extensions is DE24e2c (host wiring),
+   for the CLI, TUI and RPC alike. Defaults are unchanged: without an agent
+   source a product catalog is exactly the given or built-in registrations.
+6. **Comparison.** Native runs Pi's scenarios with executable registry
+   tools at scheduler level on Memory and SQLite (product sessions are
+   SQLite only, so the product cases are SQLite). A TypeBox-shaped schema
+   (`~kind`, `~optional` keys) is declared with `schema_mode="foreign"`, as
+   native declares MCP schemas; the strict mode refuses unknown keys.
+
+## DE24e2b acceptance
+
+`tests/durable/test_product_registry_tools.py` (SQLite, real product
+sessions with an agent source and no construction-time tools):
+
+- **A registry MCP tool runs** under a product catalog, once; the stored
+  header's catalog row names `mcp.srv.echo`, its digest revision and
+  `unsafe` replay.
+- **Exposures under a product catalog** (`harness-callers`): the probe's
+  nested calls reach `direct`, `codemode` and `deferred` MCP tools, `hidden`
+  is no tool and `tool_unavailable`; `nested_tools.tools()` lists them.
+- **Construction-time names win**: a registry tool with another
+  implementation under a taken name does not replace the catalog's, and
+  the model-issued call is held (passes on the old code too; it guards
+  decision 2).
+- **Catalog identity**: reopening with the server's tool redeclared refuses
+  a fresh run (`incompatible`); reopening with the same declaration runs it.
+- **SIGKILL right after the intent commit**, reopened with the agent: a
+  `safe` registry tool runs again once, an `unsafe` one and a `safe` one
+  the server redeclared settle `interrupted` without an effect.
+
+Six of the seven cases fail without the change (the model is not offered
+the registry tool, and the catalog-bound task never ran one).
+
+`tests/durable/test_tool_callers_structured.py` (Memory and SQLite, the
+SQLite transcript read again after a reopen) compares native with the Pi
+capture `tests/fixtures/durable/tool-callers-structured.expected.json` of
+`scripts/durable_reference/cases/tool-callers-structured.mts` (Pi runs it on
+MemoryStorage and Node SQLite with a reopen; both give the same
+observation). Scenarios: `callers` (model, tools and both), `enabled`
+(`tools: {remove: [bash]}` with `modelTools`), `unoffered` (a model-issued
+call of a tool not offered), the nested structured-output cases (schema-less
+text and empty output, a validated value, a wrong, missing and undeclared
+value, error results with and without a schema or value, output limits,
+an absent tool), the model's view of a value, a broken value (host report)
+and a failed schema tool, and a TypeBox-shaped schema reached by the model
+and by a caller (the arguments `execute` gets; missing `tags` is
+`invalid_arguments`). Declared differences, each masking one exact pair:
+
+- A Harness result (`tool_unavailable`, `invalid_arguments`) gives a nested
+  caller no diagnostic code, and the model reads its text without Pi's
+  `<harness>` block (DE24e2d).
+- Schema error wording (`expected number` against pi-schema's `expected
+  number, got string`, U49).
+- Head truncation keeps whole lines without the separator (`a` against
+  `a\n`) and native's truncation notice has no `truncated` code (DE24e2a).
+
+A fixture edit (`hidden ran!`) fails both cases, and so does a product
+mutation that resolves nested calls among the model's tools.
+
+The reference ran on Node 26.14.0 (the pinned 26.13.0 is not installed on
+the worker host); the same snapshot reproduced the existing
+`registry-agent-reopen` capture byte for byte.
+
+Reproduce from the pipy root, with `snapshot` the verified Pi 1.5.0
+snapshot ([reference runner](../durable-reference.md#reproduction)):
+
+```sh
+cp scripts/durable_reference/cases/tool-callers-structured.mts "$snapshot/"
+(cd "$snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+  tool-callers-structured.mts) > "$snapshot/tool-callers-structured.json"
+diff -u tests/fixtures/durable/tool-callers-structured.expected.json \
+  "$snapshot/tool-callers-structured.json"
+uv run pytest -q tests/durable/test_tool_callers_structured.py \
+  tests/durable/test_product_registry_tools.py
+```
+
+## Not adapted in DE24e2b
+
+- Host wiring of MCP servers and extensions into the headless CLI, TUI and
+  RPC durable hosts (DE24e2c).
+- Harness results as Pi diagnostics (DE24e2d), see above.
+- The read-only predictions (inspection, adjudication) read the product
+  catalog, which now holds the registry tools, so they predict as for any
+  catalog tool.
+
+## DE24e2b review round 1
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `a0b9785a`) read the slice on atlas: CLEAN, no findings. One of
+its shell commands failed or was refused; it read the code otherwise.

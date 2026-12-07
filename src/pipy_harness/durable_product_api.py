@@ -134,6 +134,7 @@ from .native.durable.tool_execution import (
     _tool_definition as _captured_tool_definition,
 )
 from .native.durable.tool_recovery import committed, counter
+from .native.durable.tool_resolution import catalog_registrations
 from .native.durable.tool_values import _model_declaration
 from .native.durable.tx import AdmissionPending, Draft, ReadAfterWrite
 
@@ -155,11 +156,16 @@ def _paths(path: Path, workspace: Path) -> tuple[Path, Path]:
 
 
 def _tool_definition(
-    tools: Mapping[str, ToolRegistration] | None, workspace: Path
+    tools: Mapping[str, ToolRegistration] | None,
+    workspace: Path,
+    agent: AgentSource | None = None,
 ) -> _Tool:
     try:
+        # DE24e2b: the agent registry's executable tools join the catalog.
         return _capture_tool(
-            builtin_registrations() if tools is None else tools,
+            catalog_registrations(
+                builtin_registrations() if tools is None else tools, agent
+            ),
             workspace_root=workspace,
         )
     except Exception:  # noqa: BLE001 - private registration payloads stay private
@@ -1783,11 +1789,12 @@ def _binding_inputs(
     profile: DurableProviderProfile,
     request_template: AgentProviderRequestSnapshot | None,
     tools: Mapping[str, ToolRegistration] | None,
+    agent: AgentSource | None = None,
 ) -> tuple[Path, Path, _Tool, Task[Any, Any, Any], AgentProviderRequestSnapshot]:
     if type(profile) is not DurableProviderProfile:
         raise UnsupportedDurableCapability
     path, workspace = _paths(path, workspace)
-    tool = _tool_definition(tools, workspace)
+    tool = _tool_definition(tools, workspace, agent)
     definition = _captured_tool_definition(tool)
     template = _template(profile, workspace, definition, request_template)
     return path, workspace, tool, definition, template
@@ -1850,7 +1857,7 @@ async def create_durable_product_session(
     _options(unsupported)
     _agent_option(agent)
     path, workspace, tool, definition, template = _binding_inputs(
-        path, workspace, profile, request_template, tools
+        path, workspace, profile, request_template, tools, agent
     )
     # A missing store a route still selects is recovered, not recreated.
     _refuse_routed_path(path)
@@ -1899,7 +1906,7 @@ async def open_durable_product_session(
     ):
         raise UnsupportedDurableCapability
     path, workspace = _paths(path, workspace)
-    tool = _tool_definition(tools, workspace)
+    tool = _tool_definition(tools, workspace, agent)
     seeding: list[Tree | str] = []
 
     def setup(session: Session) -> int:

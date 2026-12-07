@@ -8,6 +8,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable registry tools under product sessions (DE24e2b). A product
+  session created or opened with an agent source adds the registry's
+  executable tools (for example `mcp_tool` and `extension_tool`) to the
+  tool catalog it binds, so the model is offered them, a changed
+  declaration or revision refuses a fresh run, and recovery after a crash
+  replays only an unchanged `safe` tool. Sessions without an agent source
+  are unchanged. A Pi 1.5 comparison covers who may call a tool, the
+  structured output a calling tool gets and TypeBox-shaped arguments.
 - MCP and extension tools as durable registry tools and per-tool output
   limits (DE24e2a). `tool_adapters.mcp_tool(port, exposure)` and
   `extension_tool(registered, port)` map an MCP or extension tool port onto

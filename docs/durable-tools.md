@@ -213,8 +213,10 @@ this order:
 
 Nested calls are DE24b, DE24c and DE25d, structured output DE24d, and
 execute-time resolution and executable registry tools DE24e1, the MCP and
-extension mappings and output limits DE24e2a; pi-schema coercion (U49),
-product catalogs and the comparison case (DE24e2b) are open.
+extension mappings and output limits DE24e2a, product catalogs and the
+Pi comparison case DE24e2b; pi-schema coercion (U49), host wiring of MCP
+servers and extensions (DE24e2c) and Harness results as diagnostics
+(DE24e2d) are open.
 With an agent source, step 4 compares the stored intent with the
 registration the call resolves to now (see
 [resolution](#execute-time-resolution-and-registry-tools-de24e1)); a tool
@@ -254,9 +256,25 @@ process cuts after the intent cover all four cases.
 
 Limits: the read-only predictions (inspection, adjudication) still read the
 construction-time catalog, so they may predict `interrupted` for a registry
-tool that replays when the run resumes. A tool task with a product recovery
-catalog (headless CLI, product sessions) never runs a registry tool's own
-registration (DE24e2b).
+tool that replays when the run resumes.
+
+**Product catalogs (DE24e2b).** A product session created or opened with an
+agent source adds the agent registry's executable registry tools to the
+catalog it binds (after the given or built-in registrations, which keep
+their names; registry order). The stored catalog identity then covers each
+registry tool's implementation, revision, replay and schema: the seed
+offers them, a fresh run under a changed catalog (a redeclared MCP tool,
+another revision) is refused, and recovery under the narrowed catalog
+settles a changed tool `interrupted` without running. The catalog-bound
+tool task runs a registry tool as the catalog captured it, and only while
+the registry tool still describes the same tool; one reinstalled with
+another revision is not run until the session is opened again. Without an
+agent source a product catalog is unchanged, and the headless CLI has no
+agent source yet (DE24e2c). Tests:
+`tests/durable/test_product_registry_tools.py`; the Pi comparison of
+callers, structured output and TypeBox-shaped arguments is
+`tests/durable/test_tool_callers_structured.py`
+([work order](specs/2026-12-02-durable-de24-slices.md#de24e2b-acceptance)).
 
 ## MCP and extension tools, output limits (DE24e2a)
 

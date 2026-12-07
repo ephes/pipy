@@ -12,10 +12,15 @@ A listed registry tool runs its own registration when it has one
 (:func:`executable_tool`, the adapter for any native ``ToolPort``, which
 extension and MCP tools are), else the tool task's construction-time
 registration of its name, when that registration's model declaration equals
-the registry tool's. A tool task with a product recovery catalog binds
-construction-time tools only, so it never runs a registry tool's own
-registration (DE24e2). Without an agent source the construction-time
+the registry tool's. Without an agent source the construction-time
 registrations resolve as before.
+
+A product session binds its run to the catalog it captured (DE24e2b):
+:func:`catalog_registrations` adds the agent registry's executable tools to
+it when the session is created or opened, and a tool task with that
+recovery catalog runs a registry tool only as the catalog's registration of
+its name, when the two describe the same tool (declaration, implementation,
+revision, schema, replay and output limits).
 
 Registry registrations are captured per phase, so a reinstall applies from
 the next phase; the intent's descriptor (implementation, revision, schema,
@@ -24,6 +29,8 @@ replay) is what recovery compares.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 
 from pipy_harness.native.agent.system_messages import tool_declaration
@@ -33,7 +40,7 @@ from .registry import Caller
 
 if TYPE_CHECKING:
     from .agent import Agent
-    from .generation_agent import DurableTool
+    from .generation_agent import AgentSource, DurableTool
     from .tool_execution import ToolRegistration, _Registration, _Tool
 
 Tree = dict[str, Any]
@@ -89,6 +96,31 @@ def check_executable(tool: DurableTool) -> None:
         )
 
 
+def catalog_registrations(
+    construction: Mapping[str, ToolRegistration], agent: AgentSource | None
+) -> Mapping[str, ToolRegistration]:
+    """The registrations a product catalog binds (DE24e2b): the
+    construction-time ones, then the registration of each executable
+    registry tool of ``agent``'s registry whose name is not taken yet, in
+    registry order. A registration the tool task cannot capture is left out
+    (the registry tool then has nothing executable)."""
+    from .tool_execution import _capture
+
+    if agent is None:
+        return construction
+    merged = dict(construction)
+    for _extension, tool in agent.registry.snapshot().tools():
+        registration = tool.registration
+        if registration is None or tool.name in merged:
+            continue
+        try:
+            _capture(tool.name, registration)
+        except (TypeError, ValueError):
+            continue
+        merged[tool.name] = registration
+    return MappingProxyType(merged)
+
+
 def _listed(agent: Agent[Any], name: str, nested: bool) -> DurableTool | None:
     tools = agent.callable if nested else agent.tools
     return next((tool for tool in tools if tool.name == name), None)
@@ -99,14 +131,25 @@ def _executable(task: _Tool, tool: DurableTool) -> _Registration | None:
     from .tool_execution import _capture
 
     name = tool.definition.name
+    found = task.registrations.get(name)
     if tool.registration is not None:
-        if task.catalog is not None:
-            return None
         try:
-            return _capture(name, tool.registration)
+            own = _capture(name, tool.registration)
         except (TypeError, ValueError):
             return None
-    found = task.registrations.get(name)
+        if task.catalog is None:
+            return own
+        # A product catalog runs what it captured, never a registration that
+        # differs from it (another revision installed since the open).
+        if (
+            found is None
+            or found.descriptor != own.descriptor
+            or found.limits != own.limits
+            or tool_declaration(found.port.definition)
+            != tool_declaration(own.port.definition)
+        ):
+            return None
+        return found
     if found is None or tool_declaration(found.port.definition) != tool_declaration(
         tool.definition
     ):

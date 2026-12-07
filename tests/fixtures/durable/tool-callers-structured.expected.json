@@ -1,0 +1,359 @@
+{
+  "callers": {
+    "offered": [
+      "script",
+      "both",
+      "probe"
+    ],
+    "callable": [
+      "hidden",
+      "both",
+      "probe"
+    ],
+    "received": [
+      [
+        "script",
+        {
+          "isError": true,
+          "value": "absent",
+          "codes": [
+            "tool_unavailable"
+          ]
+        }
+      ],
+      [
+        "hidden",
+        {
+          "isError": false,
+          "value": "hidden ran",
+          "codes": []
+        }
+      ],
+      [
+        "both",
+        {
+          "isError": false,
+          "value": "both ran",
+          "codes": []
+        }
+      ]
+    ],
+    "model": [
+      {
+        "isError": false,
+        "text": ""
+      }
+    ],
+    "reports": []
+  },
+  "enabled": {
+    "offered": [
+      "probe"
+    ],
+    "callable": [
+      "read",
+      "probe"
+    ],
+    "received": [
+      [
+        "bash",
+        {
+          "isError": true,
+          "value": "absent",
+          "codes": [
+            "tool_unavailable"
+          ]
+        }
+      ],
+      [
+        "read",
+        {
+          "isError": false,
+          "value": "read ran",
+          "codes": []
+        }
+      ]
+    ],
+    "model": [
+      {
+        "isError": false,
+        "text": ""
+      }
+    ],
+    "reports": []
+  },
+  "unoffered": {
+    "offered": [
+      "read"
+    ],
+    "callable": [
+      "read",
+      "bash"
+    ],
+    "received": [],
+    "model": [
+      {
+        "isError": true,
+        "text": "<harness>\n[error] Tool bash is not available\n</harness>"
+      }
+    ],
+    "reports": []
+  },
+  "nested": {
+    "offered": [
+      "one",
+      "empty",
+      "counter",
+      "wrong",
+      "missing",
+      "undeclared",
+      "bad",
+      "fails",
+      "kept",
+      "long",
+      "probe"
+    ],
+    "callable": [
+      "one",
+      "empty",
+      "counter",
+      "wrong",
+      "missing",
+      "undeclared",
+      "bad",
+      "fails",
+      "kept",
+      "long",
+      "probe"
+    ],
+    "received": [
+      [
+        "one",
+        {
+          "isError": false,
+          "value": "one",
+          "codes": []
+        }
+      ],
+      [
+        "empty",
+        {
+          "isError": false,
+          "value": "",
+          "codes": []
+        }
+      ],
+      [
+        "counter",
+        {
+          "isError": false,
+          "value": {
+            "count": 3
+          },
+          "codes": []
+        }
+      ],
+      [
+        "wrong",
+        {
+          "isError": true,
+          "value": "absent",
+          "codes": [
+            "invalid_structured_output"
+          ]
+        }
+      ],
+      [
+        "missing",
+        {
+          "isError": true,
+          "value": "absent",
+          "codes": [
+            "invalid_structured_output"
+          ]
+        }
+      ],
+      [
+        "undeclared",
+        {
+          "isError": true,
+          "value": "",
+          "codes": [
+            "invalid_structured_output"
+          ]
+        }
+      ],
+      [
+        "bad",
+        {
+          "isError": true,
+          "value": "bad",
+          "codes": []
+        }
+      ],
+      [
+        "fails",
+        {
+          "isError": true,
+          "value": "absent",
+          "codes": [
+            "tool_error"
+          ]
+        }
+      ],
+      [
+        "kept",
+        {
+          "isError": true,
+          "value": {
+            "count": 0
+          },
+          "codes": []
+        }
+      ],
+      [
+        "long",
+        {
+          "isError": false,
+          "value": "a\n",
+          "codes": [
+            "truncated"
+          ]
+        }
+      ],
+      [
+        "absent",
+        {
+          "isError": true,
+          "value": "absent",
+          "codes": [
+            "tool_unavailable"
+          ]
+        }
+      ]
+    ],
+    "model": [
+      {
+        "isError": false,
+        "text": ""
+      }
+    ],
+    "reports": []
+  },
+  "modelCounter": {
+    "offered": [
+      "counter"
+    ],
+    "callable": [
+      "counter"
+    ],
+    "received": [],
+    "model": [
+      {
+        "isError": false,
+        "text": "3 things"
+      }
+    ],
+    "reports": []
+  },
+  "modelWrong": {
+    "offered": [
+      "wrong"
+    ],
+    "callable": [
+      "wrong"
+    ],
+    "received": [],
+    "model": [
+      {
+        "isError": false,
+        "text": "w"
+      }
+    ],
+    "reports": [
+      "Tool wrong returned structuredOutput that does not match its schema: count: expected number, got string"
+    ]
+  },
+  "modelFails": {
+    "offered": [
+      "fails"
+    ],
+    "callable": [
+      "fails"
+    ],
+    "received": [],
+    "model": [
+      {
+        "isError": true,
+        "text": "nope"
+      }
+    ],
+    "reports": []
+  },
+  "typebox": {
+    "offered": [
+      "read"
+    ],
+    "callable": [
+      "read"
+    ],
+    "received": [],
+    "model": [
+      {
+        "isError": false,
+        "text": "read ran"
+      }
+    ],
+    "reports": []
+  },
+  "typeboxNested": {
+    "offered": [
+      "read",
+      "probe"
+    ],
+    "callable": [
+      "read",
+      "probe"
+    ],
+    "received": [
+      [
+        "read",
+        {
+          "isError": false,
+          "value": "read ran",
+          "codes": []
+        }
+      ],
+      [
+        "read",
+        {
+          "isError": true,
+          "value": "absent",
+          "codes": [
+            "invalid_arguments"
+          ]
+        }
+      ]
+    ],
+    "model": [
+      {
+        "isError": false,
+        "text": ""
+      }
+    ],
+    "reports": []
+  },
+  "typeboxArguments": [
+    {
+      "path": "src/a.ts",
+      "tags": [
+        "x"
+      ]
+    },
+    {
+      "path": "b",
+      "offset": 2,
+      "tags": []
+    }
+  ]
+}
