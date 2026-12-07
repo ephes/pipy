@@ -18,7 +18,16 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import ClassVar, Generic, Literal, Protocol, TypeAlias, TypeVar, cast
+from typing import (
+    Any,
+    ClassVar,
+    Generic,
+    Literal,
+    Protocol,
+    TypeAlias,
+    TypeVar,
+    cast,
+)
 
 from .codec import OwnedJson
 from .records import (
@@ -210,14 +219,77 @@ def _content(value: object, *, base_only: bool = False) -> None:
         array(item["ops"])
 
 
+# -- write heads (DE28f) ------------------------------------------------------------
+# Publication filters (internal commit followers, host commit observers such
+# as the DE09 completed projection, line waits) ask the same few questions of
+# every write of a commit. Thawing the whole write to answer them cost every
+# watcher the write's full size, O(W x H) per publication (the DE09
+# publication cost debt, docs/durable-completed-projection.md). A write
+# derives its ``WriteHead`` once, from the tree it already thaws to validate
+# itself, and a filter thaws a write only when it needs the record.
+
+_RECORD_TABLES = frozenset({"conversation", "entry", "task", "submission"})
+
+
+@dataclass(frozen=True, slots=True)
+class WriteHead:
+    """``type`` is the write's (``entry``, ``document.change``, ...).
+
+    For a record write ``id`` is the record's and ``conversation_id`` its
+    ``conversationId`` (a conversation's own ID for a conversation without
+    one); document writes carry neither. ``terminal`` is set for a task write
+    whose state is terminal and ``owner_task_id`` for a conversation a task
+    owns.
+    """
+
+    type: str
+    id: int | None = None
+    conversation_id: int | None = None
+    terminal: bool = False
+    owner_task_id: int | None = None
+
+
+def write_head(tree: dict[str, Any]) -> WriteHead:
+    """The head of a validated write tree."""
+    kind = tree["type"]
+    if kind not in _RECORD_TABLES:
+        return WriteHead(kind)
+    row = tree["value"]
+    record_id = row["id"]
+    if kind == "conversation":
+        owner = row.get("owner")
+        return WriteHead(
+            kind,
+            record_id,
+            row.get("conversationId", record_id),
+            owner_task_id=owner.get("taskId") if isinstance(owner, dict) else None,
+        )
+    if kind == "task":
+        return WriteHead(
+            kind,
+            record_id,
+            row.get("conversationId"),
+            terminal=row["state"]["status"] == "terminal",
+        )
+    return WriteHead(kind, record_id, row.get("conversationId"))
+
+
 @dataclass(frozen=True, slots=True, init=False, repr=False)
 class StorageWrite:
     _value: OwnedJson = field(repr=False)
+    _head: WriteHead = field(repr=False, compare=False)
 
     def __init__(self, value: object) -> None:
         owned = OwnedJson(value)
-        _write(cast(dict[str, object], owned.thaw()))
+        tree = cast(dict[str, Any], owned.thaw())
+        _write(tree)
         object.__setattr__(self, "_value", owned)
+        object.__setattr__(self, "_head", write_head(tree))
+
+    @property
+    def head(self) -> WriteHead:
+        """Table, record, conversation and task state, without a thaw (DE28f)."""
+        return self._head
 
     def to_tree(self) -> dict[str, object]:
         return cast(dict[str, object], self._value.thaw())

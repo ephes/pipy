@@ -277,11 +277,13 @@ class _Views:
                 return
             mounts = tuple(self._mounts.values())
         entries: dict[int, list[EntryRecord]] = {}
+        mounted = {mount.id for mount in mounts}
         for change in changes:
+            # Only entries of a mounted conversation are thawed (DE28f).
             if type(change) is StorageWrite:
-                tree = cast(dict[str, Any], change.to_tree())
-                if tree["type"] == "entry":
-                    value = tree["value"]
+                head = change.head
+                if head.type == "entry" and head.conversation_id in mounted:
+                    value = cast(dict[str, Any], change.to_tree())["value"]
                     entries.setdefault(value["conversationId"], []).append(
                         EntryRecord(value)
                     )

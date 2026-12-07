@@ -87,8 +87,8 @@ detaches even for another conversation. This uses no foreign Task/Future access
 and does not advance the chosen conversation's sequence. A completely idle
 Session can retain the abandoned subscription until its next publication or
 Session close; this is a lazy fallback, not an idle-loop termination guarantee.
-DE28 retains stronger abandoned-observer lifecycle semantics if needed for full
-watch adoption. No timer, GC hook or second lifecycle owner is introduced.
+DE28f kept this fallback (see Publication cost debt below). No timer, GC hook
+or second lifecycle owner is introduced.
 
 Each message carries its actual entry ID and persisted `EntryLookup.commit_seq`.
 `publication_seq` is the most recent relevant public commit notification covered
@@ -145,23 +145,30 @@ the full P28 watch-end/event-stream API.
 
 ## Publication cost debt (DE27/28/41)
 
-The pending count is bounded; snapshot bytes and synchronous filter work are
-not constant. Each active watch currently thaws complete immutable table writes
-to inspect their identity, including task checkpoints on other conversations.
-For W watches and H publication payload bytes this costs O(W×H) copying on the
-post-adoption mutation-line publication path, outside both guards. Rich saved
-request history makes H grow with the existing DE27/28 retention debt. User
-callbacks and guarded snapshot reads still run off that path.
+The pending count is bounded; snapshot bytes are not constant. Until DE28f
+each active watch thawed complete immutable table writes to inspect their
+identity, including task checkpoints on other conversations: O(W×H) copying
+for W watches and H publication payload bytes on the post-adoption
+mutation-line publication path.
 
-Before enabling a default durable product path or accepting the full feature,
-DE28/DE41 must quantify and enforce allocation/latency budgets against declared
-history-byte and watcher-count workloads on supported platforms. If those
-budgets require a cheap immutable identity projection, refactor it at the
-existing publication DTO authority; test foreign/relevant filtering, sequence
-coverage, full canonical fidelity and shared-field synchronization. DE27/28
-must retain the original request-history format/migration and storage-byte
-budget obligations. This private unactivated foundation claims no completed
-performance parity or budget compliance.
+Since DE28f the filter reads each write's `StorageWrite.head` (table, record
+ID, conversation, terminal task state), which the write derives once when it
+is made, and thaws nothing. A watch adds a constant to a publication: the
+counted budgets in `tests/durable/test_publication_budgets.py` (thawed tokens
+on the publishing thread, W = 1 and 16, H = 6,146 tokens per value, Memory,
+SQLite and a reopened file) allow each watch at most 64 tokens of a
+publication on another conversation, where one watch used to add about
+20,000. A relevant publication still makes each watch capture its snapshot
+off the line (consumer work, O(conversation) per watch). See [watch
+evidence and budgets](durable-watches.md#evidence-and-publication-budgets-de28f).
+DE45 owns default limits on watcher counts and history bytes and any
+latency budget; DE27/28 keep the request-history format, migration and
+storage-byte obligations.
+
+DE28f also checked the end reasons against a DE28 conversation watch side by
+side: the five shared reasons arise from the same causes; ends stay
+payload-free and the abandoned-loop fallback (next publication or close)
+stays, because a DE28 watch has no consumer loop to lose.
 
 ## Acceptance and reference boundary
 

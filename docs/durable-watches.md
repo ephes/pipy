@@ -12,7 +12,8 @@ Code: `src/pipy_harness/native/durable/document_observers.py` (observers),
 `document_watches.py`, `watches.py` and `pending_ops.py` (watches),
 `conversation_views.py` (conversation views), `conversation_watches.py`
 (conversation watches), `conversation_transcript.py` (the client
-transcript) and `task_graph.py` (the task graph view).
+transcript), `task_graph.py` (the task graph view) and `storage.py`
+(`WriteHead`, the publication filters' write identity, DE28f).
 Pi reference: durable 1.5.0, spec §9.1 to §9.4, `session/session.ts`
 (`observeDoc`, `watchDoc`, `#observeDocument`, `#attachDocument`, `#hold`),
 `harness/view.ts` (`ConversationViews`), `harness/transcript.ts`
@@ -371,3 +372,37 @@ kinds (`pi.generation`, `pi.tool`) migrate only through their own handlers,
 so another stored version of one is `migration_failed`. Subagent routes
 (DE31) add nothing here: a node lists the conversations its task owns,
 whatever created them.
+
+## Evidence and publication budgets (DE28f)
+
+The pinned Pi 1.5.0 comparison phase for P28 is
+`scripts/durable_reference/cases/watches-views.mts`, captured in
+`tests/fixtures/durable/watches-views.expected.json` and compared by
+`tests/durable/test_watches_views_comparison.py` on Memory, SQLite and a
+reopened SQLite file: a document observer, a folded document watch, a
+windowed conversation view and the task graph give Pi's calls and ends.
+Declared differences: native mounts no `pi.live` (it has none) and its
+`pi.usage` carries a `settlements` ledger. Pi's `pi.live` run cases wait for
+a native `pi.live`.
+
+The DE09 completed projection ends as a DE28 watch does for the reasons
+they share (`stopped`, `ended`, `failed`, `aborted`, `listener_error`), with
+payload-free ends; `capture_error` and `loop_closed` stay its own.
+
+Publication filters read `StorageWrite.head` (table, record, conversation,
+terminal task state, owner task), which a write derives once when it is
+made, and thaw only the records they use. A watcher adds a constant to a
+publication, not a share of its size: counted on the publishing thread, a
+publication on another conversation costs each of 16 completed projections,
+document observers and view observers at most 64 thawed tokens, and one on
+the watched conversation costs the view mount its new entry once. Default
+limits on watcher counts and history bytes are DE45's. Reproduce the Pi
+capture from the pipy root, with `snapshot` the verified Pi 1.5.0 snapshot
+([reference runner](durable-reference.md#reproduction)):
+
+```sh
+cp scripts/durable_reference/cases/watches-views.mts "$snapshot/"
+(cd "$snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+  watches-views.mts) > "$snapshot/watches-views.json"
+diff -u tests/fixtures/durable/watches-views.expected.json "$snapshot/watches-views.json"
+```

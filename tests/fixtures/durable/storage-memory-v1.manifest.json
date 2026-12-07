@@ -3,7 +3,7 @@
   "phase": "memory-current-base-a2b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "baseline_manifest_sha256": "6c85fc1b91ae0516ef547d3cec6c44ef1d1f5236dcc5f720205f968fe9bd60c0",
-  "a1_manifest_sha256": "cb1c3afc948d38b9aab2512d3ea78e6a6b4206d4c2533be0dc849bf3ca4567bb",
+  "a1_manifest_sha256": "7d087e06dbdda4f9c83c24fe91f2a08306c683f7d951f3f68ea5fdf75720083f",
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
     "scripts/durable_reference/cases/storage-memory.mts": "98419e03157975c37cac3d84c91aaed11ef9bab789394e3269aba46e08a06207",
@@ -16,7 +16,7 @@
     "src/pipy_harness/native/durable/delta_ops.py": "a372dfaef63ccfdb84d9ab28bcfdb73290205e198255e47edd0db382da83d255",
     "src/pipy_harness/native/durable/memory.py": "bd9a8e2c05624dca72951c80a99371907d90db3e2fbf7063ca7eaa1dd5c69ceb",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
-    "src/pipy_harness/native/durable/storage.py": "d92b0ecce31ccca8229a98bf324b996f52da32dc852e9bf79fb9f1bc701a0429",
+    "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "tests/durable/test_json_codec.py": "988762824fa53bc2c742ab3a679422d75b5c764c61e28d5f8d9334c783f88d12",
     "tests/durable/test_memory_comparison.py": "eaaf0f55edf809ee4cd3a494fb95b0541a9d21e211cd126d8941850988c73177",
     "tests/durable/test_memory_storage.py": "91f3dccd5196a00dd52eb48206a6bc19243e04fa12f45b854781ea36fd31ce10",

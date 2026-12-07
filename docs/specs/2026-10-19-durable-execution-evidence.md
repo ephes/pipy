@@ -277,7 +277,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P25 | Hook composition and memos | DE22 | OPEN | None |
 | P26 | Reload and version transitions | DE23, DE32 | OPEN | None |
 | P27 | Committed live progress | DE26, DE32–33 | OPEN | None |
-| P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; full DE28 views/events remain · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
+| P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; DE28a–e views, watches and graph; DE28f pinned Pi trace comparison (`watches-views`, Memory/SQLite/reopen) passes and publication budgets hold; Pi's `pi.live` run cases wait for a native `pi.live` (U33) · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
 | P30 | Compaction | DE29 | OPEN | None |
 | P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) · [Fork usage after reopen](#fork-usage-after-reopen) |

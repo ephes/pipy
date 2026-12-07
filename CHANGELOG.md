@@ -19,6 +19,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   same commit. The `Conversation` handle commits, reads context and entry
   pages, forks and resets, with async spellings, including
   `conversation_reset.areset`. The durable product session is unchanged.
+- Pi 1.5 comparison of durable watches and views (DE28f):
+  `scripts/durable_reference/cases/watches-views.mts` captures a document
+  observer, a folded document watch, a windowed conversation view and the
+  task graph on Pi's Memory and SQLite storage, and native gives the same
+  calls and ends on Memory, SQLite and a reopened SQLite file (no `pi.live`
+  mount and native's usage `settlements` declared). The DE09 completed
+  projection is checked against a conversation watch for the end reasons
+  they share.
 - Public conversation reset on durable stores (DE30a).
   `conversation_reset.reset(session, conversation_id, handoff=None)`
   admits Pi 1.5's `pi.reset` write: an idle conversation starts a new
@@ -1440,6 +1448,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   Contributor instructions cover setup and local reproduction of the build.
 
 ### Changed
+
+- Publication filters no longer thaw whole table writes (DE28f).
+  `StorageWrite.head` gives a write's table, record, conversation, terminal
+  task state and owner task; the completed projection, document observers,
+  conversation views, the task graph, context retention and submission
+  waits read it, so a watcher adds a constant to a publication instead of a
+  copy of it (one completed projection used to add about 20,000 thawed
+  tokens to a 24 KB publication on another conversation).
 
 - Durable stores with tool tasks upgrade one way (DE25a): pipy migrates
   stored `pi.tool` version 2 tasks to version 3 when it opens them, and an

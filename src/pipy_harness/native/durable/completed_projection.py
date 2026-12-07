@@ -51,19 +51,15 @@ def _relevant(publication: CommitPublication, cid: int) -> bool:
             ):
                 return True
         elif type(change) is StorageWrite:
-            tree = change.to_tree()
-            if tree["type"] in ("entry", "task", "conversation"):
-                row = tree["value"]
-                assert type(row) is dict
-                if (
-                    row.get(
-                        "conversationId",
-                        row.get("id") if tree["type"] == "conversation" else None,
-                    )
-                    == cid
-                ):
-                    if tree["type"] != "task" or row["state"]["status"] == "terminal":
-                        return True
+            # The write's head, not a thaw of it: W watches must not each copy
+            # the publication (DE28f publication budgets).
+            head = change.head
+            if (
+                head.type in ("entry", "task", "conversation")
+                and head.conversation_id == cid
+                and (head.type != "task" or head.terminal)
+            ):
+                return True
     return False
 
 

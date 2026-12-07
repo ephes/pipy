@@ -50,7 +50,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE28c | Conversation view mount and `observe_conversation`: one mount per conversation built on the line, `ConversationView` (`conversation`, `entries`, `before`, `docs`), `ConversationWindow` (`from`, `min`, `max`), per-observer entry splices, mounted document operations, held commits, the mount dropped with its last observer. | Implemented |
 | DE28d | Conversation watch and `ConversationTranscript`: `watch_conversation` through the DE28b watch with the window-bounded overflow replacement; the pure client transcript (`merge`, `load_earlier`, `fill_gap`, `newest`, `resume`) over an entry loader. | Implemented |
 | DE28e | Task graph view: `observe_task_graph`/`watch_task_graph`, nodes of every live task with Pi's states, owner edges and owned conversations, `blocked` derived from the registry and refreshed outside any commit on a registry change or failed migration, one mount advancing with the conversation views. | Implemented |
-| DE28f | Evidence and budgets: the pinned Pi comparison phase for P28 (observer, watch, view and graph traces), DE09 projection lifecycle on the DE28 ends, publication cost budgets for W watches and H publication bytes (the DE09 cost debt), the `pi.live` run cases once a native `pi.live` exists. | Planned |
+| DE28f | Evidence and budgets: the pinned Pi comparison phase for P28 (observer, watch, view and graph traces), DE09 projection lifecycle on the DE28 ends, publication cost budgets for W watches and H publication bytes (the DE09 cost debt), the `pi.live` run cases once a native `pi.live` exists. | Implemented (the `pi.live` run cases wait for a native `pi.live`, U33) |
 
 Order: DE28a first (every watch, view and graph is built on an observer, and
 DE28a carries the held-commit publication every later slice needs). DE28b
@@ -567,3 +567,89 @@ A pinned comparison phase over the observer, watch, view and graph traces
 (P28), the DE09 projection lifecycle on the DE28 ends, publication cost
 budgets (W watches, H bytes) and the `pi.live` run cases if a native
 `pi.live` exists by then. P28 and P29 stay OPEN until that phase passes.
+
+Implemented:
+
+- **Comparison phase.** `scripts/durable_reference/cases/watches-views.mts`
+  runs four scenarios on Pi's MemoryStorage and Node SQLite and an observer
+  and a view attached to a reopened SQLite file; the capture is
+  `tests/fixtures/durable/watches-views.expected.json` (Memory and SQLite
+  give the same trace). `tests/durable/test_watches_views_comparison.py`
+  runs the same scenarios natively on Memory, SQLite and a reopened SQLite
+  file and compares every call and end: a session document observer
+  (absent address, change, two operations in one commit, an unrelated
+  commit, retirement with the last value, recreation as `[["r", value]]`,
+  detach, the close's `failed` "session closed"); a document watch whose
+  listener is held while three commits, a retirement and a recreation land
+  (one folded call `[["r", value]]` with `retired`, then `stopped`, and
+  `ended` at the close); a conversation view with `min=2, max=3` (attach
+  with `before`, an append, the drop to `min`, one call for an append and a
+  document edit, nothing for an unmounted kind); the task graph through a
+  missing definition, an owned conversation, the blocked refresh of an
+  install outside any commit, and the close.
+- **Projection lifecycle.** `tests/durable/test_projection_watch_ends.py`
+  runs a DE09 completed projection and a DE28d conversation watch side by
+  side on Memory and SQLite: `stop()`, a clean close, a Session failure, a
+  cancelled acquisition and a raising listener end both with the same kind
+  (`stopped`, `ended`, `failed`, `aborted`, `listener_error`); an abandoned
+  projection still detaches at the next publication of another
+  conversation, while the watch goes on delivering on the private observer
+  loop.
+- **Publication budgets.** `StorageWrite.head` (`storage.py` `WriteHead`) gives a
+  write's table, record ID, conversation, terminal task state and owner
+  task, derived once from the tree the write already thaws to validate
+  itself. The completed projection, the document observers, the
+  conversation views, the task graph, context retention and the submission
+  line wait filter by it and thaw only the records they use.
+  `tests/durable/test_publication_budgets.py` counts the tokens every
+  `OwnedJson.thaw` rebuilds on the publishing thread for the declared
+  workloads (W = 1 and 16 completed projections, document observers and
+  view observers on one conversation, plus a graph observer; H = 1,024
+  small objects, 6,146 tokens, about 24 KB of JSON per value): a
+  publication on another conversation (a task with an H input and
+  checkpoint, an H entry) costs no watcher more than 64 tokens; one on the
+  watched conversation (an H entry, an H document change) costs the view
+  mount its entry once and every further watcher at most 64 tokens; without
+  watchers a publication thaws at most 24 times what it writes (about 15
+  measured). Before the change one completed projection added about 20,000
+  tokens to the foreign publication and 16 added about 320,000 (six of the
+  eight cases fail on the old code). Memory, SQLite and a reopened SQLite
+  file.
+
+### Decisions (native, recorded here)
+
+- **Comparison shape.** Pi's views and graph belong to its Harness, whose
+  `createConversation` also creates the conversation's built-in documents;
+  native's Session leaves that to the product (DE30b). The native scenario
+  creates `pi.agent`, `pi.inbox`, `pi.provider`, `pi.usage` and a non-mounted
+  stand-in for `pi.live` in the conversation's creating commit, so record IDs
+  match Pi's. The random `pi.provider` `sessionId` is `"<uuid>"` on both
+  sides. Declared differences, masked by path: `pi.live` is not mounted
+  (native has none, U33) and `pi.usage` carries native's `settlements`
+  ledger. The graph's task blocks until the close aborts it, so no
+  run-timing frame enters the trace; the run cases of the graph are
+  DE28e's.
+- **Projection ends stay payload-free.** The projection keeps its own
+  `EndReason` strings; the five shared reasons have the DE28 causes (tested
+  above), and the DE28 watch's `error` is not added to the projection,
+  whose ends are payload-free by DE09's privacy contract.
+  `capture_error` and `loop_closed` stay native: a DE28 watch reads nothing
+  off the line after its acquisition and delivers on the private observer
+  loop once its own loop is gone. No timer, GC hook or second lifecycle
+  owner is added for an abandoned projection: it is bounded by one
+  subscription until the next publication or the close.
+- **Budgets are counted work.** Thawed tokens on the publishing thread,
+  not time or allocations: deterministic on a loaded host and independent
+  of the backend's own encoding. Strings are one token, so H is declared in
+  tokens. DE45 owns default limits (watcher counts, history bytes) and any
+  latency budget.
+- **What stays O(H) per publication.** Each internal follower that needs a
+  record thaws it once per publication, whatever W is: the scheduler's own
+  index (`scheduler.py`, which may not grow), the task graph's task rows,
+  the view mount's appended entries. A busy watch folds its pending
+  operations (`PendingOps`), which thaws them; a watch that keeps up keeps
+  the published batch by reference.
+- **`pi.live` run cases.** Native has no `pi.live` document (bridge U33),
+  so Pi's `harness-view-run.test.ts` cases still wait for the slice that
+  adds it. P28 stays OPEN for them; P29 stays OPEN for DE31's subagent
+  routes.

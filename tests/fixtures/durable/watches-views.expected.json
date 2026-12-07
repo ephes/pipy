@@ -1,0 +1,1160 @@
+{
+  "memory": {
+    "observer": [
+      {
+        "absent": true
+      },
+      {
+        "attached": {
+          "count": 1
+        }
+      },
+      {
+        "first": {
+          "value": {
+            "count": 3
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "count"
+              ],
+              3
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "first": {
+          "value": {
+            "count": 4,
+            "name": "n"
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "count"
+              ],
+              4
+            ],
+            [
+              "s",
+              [
+                "name"
+              ],
+              "n"
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "first": {
+          "value": {
+            "count": 4,
+            "name": "n"
+          },
+          "ops": [],
+          "retired": true
+        }
+      },
+      {
+        "first": {
+          "value": {
+            "count": 5
+          },
+          "ops": [
+            [
+              "r",
+              {
+                "count": 5
+              }
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "attached": {
+          "count": 5
+        }
+      },
+      {
+        "second": {
+          "value": {
+            "count": 6
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "count"
+              ],
+              6
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "second": {
+          "end": "failed",
+          "error": "session closed"
+        }
+      }
+    ],
+    "watch": [
+      {
+        "acquired": {
+          "lines": [
+            "a"
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "lines": [
+              "a",
+              "b"
+            ]
+          },
+          "ops": [
+            [
+              "p",
+              [
+                "lines"
+              ],
+              1,
+              0,
+              [
+                "b"
+              ]
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "lines": [
+              "e"
+            ]
+          },
+          "ops": [
+            [
+              "r",
+              {
+                "lines": [
+                  "e"
+                ]
+              }
+            ]
+          ],
+          "retired": true
+        }
+      },
+      {
+        "stop": {
+          "end": "stopped"
+        }
+      },
+      {
+        "close": {
+          "end": "ended"
+        }
+      }
+    ],
+    "view": [
+      {
+        "attached": {
+          "entries": [
+            {
+              "kind": "note",
+              "data": 1,
+              "id": 9,
+              "conversationId": 2
+            },
+            {
+              "kind": "note",
+              "data": 2,
+              "id": 10,
+              "conversationId": 2
+            }
+          ],
+          "before": 8,
+          "docs": {
+            "pi.agent": {},
+            "pi.live": {},
+            "pi.inbox": {
+              "items": []
+            },
+            "pi.provider": {
+              "sessionId": "<uuid>"
+            },
+            "pi.usage": {
+              "models": {},
+              "tools": {}
+            }
+          }
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "entries": [
+              {
+                "kind": "note",
+                "data": 1,
+                "id": 9,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 2,
+                "id": 10,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 3,
+                "id": 11,
+                "conversationId": 2
+              }
+            ],
+            "before": 8,
+            "docs": {
+              "pi.agent": {},
+              "pi.live": {},
+              "pi.inbox": {
+                "items": []
+              },
+              "pi.provider": {
+                "sessionId": "<uuid>"
+              },
+              "pi.usage": {
+                "models": {},
+                "tools": {}
+              }
+            }
+          },
+          "ops": [
+            [
+              "p",
+              [
+                "entries"
+              ],
+              2,
+              0,
+              [
+                {
+                  "kind": "note",
+                  "data": 3,
+                  "id": 11,
+                  "conversationId": 2
+                }
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "entries": [
+              {
+                "kind": "note",
+                "data": 3,
+                "id": 11,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 4,
+                "id": 12,
+                "conversationId": 2
+              }
+            ],
+            "before": 10,
+            "docs": {
+              "pi.agent": {},
+              "pi.live": {},
+              "pi.inbox": {
+                "items": []
+              },
+              "pi.provider": {
+                "sessionId": "<uuid>"
+              },
+              "pi.usage": {
+                "models": {},
+                "tools": {}
+              }
+            }
+          },
+          "ops": [
+            [
+              "p",
+              [
+                "entries"
+              ],
+              3,
+              0,
+              [
+                {
+                  "kind": "note",
+                  "data": 4,
+                  "id": 12,
+                  "conversationId": 2
+                }
+              ]
+            ],
+            [
+              "p",
+              [
+                "entries"
+              ],
+              0,
+              2,
+              []
+            ],
+            [
+              "s",
+              [
+                "before"
+              ],
+              10
+            ]
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "entries": [
+              {
+                "kind": "note",
+                "data": 3,
+                "id": 11,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 4,
+                "id": 12,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 5,
+                "id": 13,
+                "conversationId": 2
+              }
+            ],
+            "before": 10,
+            "docs": {
+              "pi.agent": {},
+              "pi.live": {},
+              "pi.inbox": {
+                "items": []
+              },
+              "pi.provider": {
+                "sessionId": "<uuid>"
+              },
+              "pi.usage": {
+                "models": {},
+                "tools": {
+                  "t": {
+                    "calls": 1
+                  }
+                }
+              }
+            }
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "docs",
+                "pi.usage",
+                "tools",
+                "t"
+              ],
+              {
+                "calls": 1
+              }
+            ],
+            [
+              "p",
+              [
+                "entries"
+              ],
+              2,
+              0,
+              [
+                {
+                  "kind": "note",
+                  "data": 5,
+                  "id": 13,
+                  "conversationId": 2
+                }
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "end": "failed",
+        "error": "session closed"
+      }
+    ],
+    "graph": [
+      {
+        "attached": {
+          "tasks": {}
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "tasks": {
+              "8": {
+                "id": 8,
+                "kind": "test.p28.step",
+                "conversationId": 2,
+                "background": false,
+                "abortRequested": false,
+                "state": {
+                  "status": "pending",
+                  "phase": "run"
+                },
+                "conversations": [],
+                "blocked": "missing_task"
+              }
+            }
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "tasks",
+                "8"
+              ],
+              {
+                "id": 8,
+                "kind": "test.p28.step",
+                "conversationId": 2,
+                "background": false,
+                "abortRequested": false,
+                "state": {
+                  "status": "pending",
+                  "phase": "run"
+                },
+                "conversations": [],
+                "blocked": "missing_task"
+              }
+            ]
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "tasks": {
+              "8": {
+                "id": 8,
+                "kind": "test.p28.step",
+                "conversationId": 2,
+                "background": false,
+                "abortRequested": false,
+                "state": {
+                  "status": "pending",
+                  "phase": "run"
+                },
+                "conversations": [
+                  9
+                ],
+                "blocked": "missing_task"
+              }
+            }
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "tasks",
+                "8",
+                "conversations"
+              ],
+              [
+                9
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "tasks": {
+              "8": {
+                "id": 8,
+                "kind": "test.p28.step",
+                "conversationId": 2,
+                "background": false,
+                "abortRequested": false,
+                "state": {
+                  "status": "pending",
+                  "phase": "run"
+                },
+                "conversations": [
+                  9
+                ]
+              }
+            }
+          },
+          "ops": [
+            [
+              "d",
+              [
+                "tasks",
+                "8",
+                "blocked"
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "end": "failed",
+        "error": "session closed"
+      }
+    ]
+  },
+  "sqlite": {
+    "observer": [
+      {
+        "absent": true
+      },
+      {
+        "attached": {
+          "count": 1
+        }
+      },
+      {
+        "first": {
+          "value": {
+            "count": 3
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "count"
+              ],
+              3
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "first": {
+          "value": {
+            "count": 4,
+            "name": "n"
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "count"
+              ],
+              4
+            ],
+            [
+              "s",
+              [
+                "name"
+              ],
+              "n"
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "first": {
+          "value": {
+            "count": 4,
+            "name": "n"
+          },
+          "ops": [],
+          "retired": true
+        }
+      },
+      {
+        "first": {
+          "value": {
+            "count": 5
+          },
+          "ops": [
+            [
+              "r",
+              {
+                "count": 5
+              }
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "attached": {
+          "count": 5
+        }
+      },
+      {
+        "second": {
+          "value": {
+            "count": 6
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "count"
+              ],
+              6
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "second": {
+          "end": "failed",
+          "error": "session closed"
+        }
+      }
+    ],
+    "watch": [
+      {
+        "acquired": {
+          "lines": [
+            "a"
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "lines": [
+              "a",
+              "b"
+            ]
+          },
+          "ops": [
+            [
+              "p",
+              [
+                "lines"
+              ],
+              1,
+              0,
+              [
+                "b"
+              ]
+            ]
+          ],
+          "retired": false
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "lines": [
+              "e"
+            ]
+          },
+          "ops": [
+            [
+              "r",
+              {
+                "lines": [
+                  "e"
+                ]
+              }
+            ]
+          ],
+          "retired": true
+        }
+      },
+      {
+        "stop": {
+          "end": "stopped"
+        }
+      },
+      {
+        "close": {
+          "end": "ended"
+        }
+      }
+    ],
+    "view": [
+      {
+        "attached": {
+          "entries": [
+            {
+              "kind": "note",
+              "data": 1,
+              "id": 9,
+              "conversationId": 2
+            },
+            {
+              "kind": "note",
+              "data": 2,
+              "id": 10,
+              "conversationId": 2
+            }
+          ],
+          "before": 8,
+          "docs": {
+            "pi.agent": {},
+            "pi.live": {},
+            "pi.inbox": {
+              "items": []
+            },
+            "pi.provider": {
+              "sessionId": "<uuid>"
+            },
+            "pi.usage": {
+              "models": {},
+              "tools": {}
+            }
+          }
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "entries": [
+              {
+                "kind": "note",
+                "data": 1,
+                "id": 9,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 2,
+                "id": 10,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 3,
+                "id": 11,
+                "conversationId": 2
+              }
+            ],
+            "before": 8,
+            "docs": {
+              "pi.agent": {},
+              "pi.live": {},
+              "pi.inbox": {
+                "items": []
+              },
+              "pi.provider": {
+                "sessionId": "<uuid>"
+              },
+              "pi.usage": {
+                "models": {},
+                "tools": {}
+              }
+            }
+          },
+          "ops": [
+            [
+              "p",
+              [
+                "entries"
+              ],
+              2,
+              0,
+              [
+                {
+                  "kind": "note",
+                  "data": 3,
+                  "id": 11,
+                  "conversationId": 2
+                }
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "entries": [
+              {
+                "kind": "note",
+                "data": 3,
+                "id": 11,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 4,
+                "id": 12,
+                "conversationId": 2
+              }
+            ],
+            "before": 10,
+            "docs": {
+              "pi.agent": {},
+              "pi.live": {},
+              "pi.inbox": {
+                "items": []
+              },
+              "pi.provider": {
+                "sessionId": "<uuid>"
+              },
+              "pi.usage": {
+                "models": {},
+                "tools": {}
+              }
+            }
+          },
+          "ops": [
+            [
+              "p",
+              [
+                "entries"
+              ],
+              3,
+              0,
+              [
+                {
+                  "kind": "note",
+                  "data": 4,
+                  "id": 12,
+                  "conversationId": 2
+                }
+              ]
+            ],
+            [
+              "p",
+              [
+                "entries"
+              ],
+              0,
+              2,
+              []
+            ],
+            [
+              "s",
+              [
+                "before"
+              ],
+              10
+            ]
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "entries": [
+              {
+                "kind": "note",
+                "data": 3,
+                "id": 11,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 4,
+                "id": 12,
+                "conversationId": 2
+              },
+              {
+                "kind": "note",
+                "data": 5,
+                "id": 13,
+                "conversationId": 2
+              }
+            ],
+            "before": 10,
+            "docs": {
+              "pi.agent": {},
+              "pi.live": {},
+              "pi.inbox": {
+                "items": []
+              },
+              "pi.provider": {
+                "sessionId": "<uuid>"
+              },
+              "pi.usage": {
+                "models": {},
+                "tools": {
+                  "t": {
+                    "calls": 1
+                  }
+                }
+              }
+            }
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "docs",
+                "pi.usage",
+                "tools",
+                "t"
+              ],
+              {
+                "calls": 1
+              }
+            ],
+            [
+              "p",
+              [
+                "entries"
+              ],
+              2,
+              0,
+              [
+                {
+                  "kind": "note",
+                  "data": 5,
+                  "id": 13,
+                  "conversationId": 2
+                }
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "end": "failed",
+        "error": "session closed"
+      }
+    ],
+    "graph": [
+      {
+        "attached": {
+          "tasks": {}
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "tasks": {
+              "8": {
+                "id": 8,
+                "kind": "test.p28.step",
+                "conversationId": 2,
+                "background": false,
+                "abortRequested": false,
+                "state": {
+                  "status": "pending",
+                  "phase": "run"
+                },
+                "conversations": [],
+                "blocked": "missing_task"
+              }
+            }
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "tasks",
+                "8"
+              ],
+              {
+                "id": 8,
+                "kind": "test.p28.step",
+                "conversationId": 2,
+                "background": false,
+                "abortRequested": false,
+                "state": {
+                  "status": "pending",
+                  "phase": "run"
+                },
+                "conversations": [],
+                "blocked": "missing_task"
+              }
+            ]
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "tasks": {
+              "8": {
+                "id": 8,
+                "kind": "test.p28.step",
+                "conversationId": 2,
+                "background": false,
+                "abortRequested": false,
+                "state": {
+                  "status": "pending",
+                  "phase": "run"
+                },
+                "conversations": [
+                  9
+                ],
+                "blocked": "missing_task"
+              }
+            }
+          },
+          "ops": [
+            [
+              "s",
+              [
+                "tasks",
+                "8",
+                "conversations"
+              ],
+              [
+                9
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "call": {
+          "value": {
+            "tasks": {
+              "8": {
+                "id": 8,
+                "kind": "test.p28.step",
+                "conversationId": 2,
+                "background": false,
+                "abortRequested": false,
+                "state": {
+                  "status": "pending",
+                  "phase": "run"
+                },
+                "conversations": [
+                  9
+                ]
+              }
+            }
+          },
+          "ops": [
+            [
+              "d",
+              [
+                "tasks",
+                "8",
+                "blocked"
+              ]
+            ]
+          ]
+        }
+      },
+      {
+        "end": "failed",
+        "error": "session closed"
+      }
+    ]
+  },
+  "reopen": [
+    {
+      "attached": {
+        "count": 3
+      }
+    },
+    {
+      "doc": {
+        "value": {
+          "count": 4
+        },
+        "ops": [
+          [
+            "s",
+            [
+              "count"
+            ],
+            4
+          ]
+        ],
+        "retired": false
+      }
+    },
+    {
+      "doc": {
+        "end": "failed",
+        "error": "session closed"
+      }
+    },
+    {
+      "view": {
+        "entries": [
+          {
+            "kind": "note",
+            "data": "stored",
+            "id": 4,
+            "conversationId": 2
+          }
+        ],
+        "docs": {}
+      }
+    },
+    {
+      "view": {
+        "value": {
+          "entries": [
+            {
+              "kind": "note",
+              "data": "stored",
+              "id": 4,
+              "conversationId": 2
+            },
+            {
+              "kind": "note",
+              "data": "after",
+              "id": 5,
+              "conversationId": 2
+            }
+          ],
+          "docs": {}
+        },
+        "ops": [
+          [
+            "p",
+            [
+              "entries"
+            ],
+            1,
+            0,
+            [
+              {
+                "kind": "note",
+                "data": "after",
+                "id": 5,
+                "conversationId": 2
+              }
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "view": {
+        "end": "failed",
+        "error": "session closed"
+      }
+    }
+  ]
+}

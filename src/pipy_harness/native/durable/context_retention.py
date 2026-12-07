@@ -261,7 +261,7 @@ class KeptContexts:
             if not self._kept:
                 return None
         for change in publication.changes:
-            if type(change) is StorageWrite and change.to_tree()["type"] in (
+            if type(change) is StorageWrite and change.head.type in (
                 "task",
                 "conversation",
             ):

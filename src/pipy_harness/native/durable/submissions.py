@@ -240,7 +240,12 @@ async def wait_submission(session: Session, cid: int, sid: int) -> SubmissionRec
 
     def settled(publication: CommitPublication) -> SubmissionRecord | None:
         for change in publication.changes:
-            if isinstance(change, StorageWrite):
+            # Each waiter checks the head; it thaws only its own submission.
+            if (
+                isinstance(change, StorageWrite)
+                and change.head.type == "submission"
+                and change.head.id == sid
+            ):
                 write = change.to_tree()
                 if write["type"] == "submission":
                     value = write["value"]

@@ -586,10 +586,7 @@ def _terminal_tasks(
     ended = set()
     for change in changes:
         if type(change) is StorageWrite:
-            tree = cast(dict[str, Any], change.to_tree())
-            if (
-                tree["type"] == "task"
-                and tree["value"]["state"]["status"] == "terminal"
-            ):
-                ended.add(tree["value"]["id"])
+            head = change.head
+            if head.type == "task" and head.terminal:
+                ended.add(cast(int, head.id))
     return frozenset(ended)

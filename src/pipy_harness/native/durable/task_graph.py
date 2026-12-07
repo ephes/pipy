@@ -557,13 +557,12 @@ def _changes(
     for change in publication.changes:
         if type(change) is not StorageWrite:
             continue
-        tree = cast(dict[str, Any], change.to_tree())
-        if tree["type"] == "task":
-            rows.append(tree["value"])
-        elif tree["type"] == "conversation":
-            owner = tree["value"].get("owner", {}).get("taskId")
-            if owner is not None:
-                owned.append((owner, tree["value"]["id"]))
+        # Only task rows are thawed; an owned conversation is in the head.
+        head = change.head
+        if head.type == "task":
+            rows.append(cast(dict[str, Any], change.to_tree())["value"])
+        elif head.type == "conversation" and head.owner_task_id is not None:
+            owned.append((head.owner_task_id, cast(int, head.id)))
     return rows, owned
 
 
