@@ -10,9 +10,10 @@ reserveTokens`` with a cut, preparation appends nothing, creates a
 ``pi.compaction`` its generation owns and waits for it in one commit; the
 compaction appends its summary directly and the request is sent once
 afterwards, also when the compaction declines or finds nothing; a failed,
-faulted or directly aborted compaction fails the run ``model_error``;
-Esc aborts both, the compaction first; a blocking summary wins over a
-background one.
+faulted or directly aborted compaction fails the run ``model_error``; a
+blocking summary wins over a background one. Esc (Pi: aborts both, the
+compaction first) is refused while native conversation abort refuses
+generation roots (DE16l); the test pins the refusal.
 
 The product drives the runs (``Product`` of the DE29c tests, its scheduler
 also running ``pi.compaction``) over Memory and SQLite through the
@@ -323,7 +324,7 @@ def test_fails_the_run_without_a_request_when_its_compaction_fails(
 
             def breaking() -> HarnessSettings:
                 reads.append(True)
-                if len(reads) > 1 and Changing.__call__ is not None:
+                if len(reads) > 1:
                     frame: FrameType | None = sys._getframe(1)
                     while frame is not None:
                         if frame.f_code.co_name == "select":

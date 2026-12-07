@@ -1,4 +1,5 @@
-"""DE29f1: SIGKILL around the blocking threshold compaction (spec decision 8).
+"""DE29f1: SIGKILL around the blocking threshold compaction (design
+decision 8, DE29f1 note 7).
 
 A product store holds three turns and a pending large input above the
 blocking threshold. A child process owns the SQLite store, resumes the
