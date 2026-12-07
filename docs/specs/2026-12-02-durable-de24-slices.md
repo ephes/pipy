@@ -546,8 +546,19 @@ fail without the module (import error).
 - The reported-output window while a tool runs (`RETAINED_OUTPUT`) and
   Harness results (`blocked`, `invalid_arguments`, `interrupted`,
   `restart_limit`) keep the native bound; Pi bounds them with the resolved
-  tool's limits.
+  tool's limits. A failed tool's result (`tool_error`) is built from that
+  retained window, so its limits apply to the native tail: with
+  `retain="head"` the model sees the head of that tail.
 - Pi's `truncated` diagnostic stays native's `[tool output truncated]`
   notice; head truncation keeps whole lines (`truncate_head`).
 - No host wiring: the product sessions and the headless CLI still bind
   construction-time tools only (DE24e2b).
+
+## DE24e2a review round 1
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `a37c72c8`) found no Critical or Warning, two Suggestions, both
+taken: the reopen case now projects the reopened stored fact again without
+a registration, and the docs say that a failed tool's limits apply to the
+retained tail window. Two of its shell commands were refused by its
+permission mode.

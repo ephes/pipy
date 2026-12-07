@@ -3,7 +3,7 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "648dfb8827d0eaad2385f411b36444e3b7bb03d990e46b89c15dae057459920c"
+    "orphan_task_too_old": "27e05201a985e85868aeff6b1716421a013de0a163f67f1b9a5eaefabe036bf9"
   },
   "closure": {
     "CHANGELOG.md": "4d21efc31ce73ea36ddffe865a02837d7f909e13c1cc53e6edd869781a2713cc",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "e388221308362bdbaf3bf81512ed764c6cfa79abbe022a4d29c435003ffb8a38",
-    "docs/durable-tools.md": "fe7e8dd5094e2451931d3fd1d2680d670c5cd06cc083b71f529034c59f90d219",
+    "docs/durable-tools.md": "f13cf8862c4ae6258414357f247fe09c12cb66147c62e1b11a8c5b740bf22eca",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",

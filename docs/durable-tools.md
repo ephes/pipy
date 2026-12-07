@@ -299,7 +299,9 @@ a reopen without the registration; limits equal to the native bound are no
 limits, and a tool without limits stores what it did before. Not adapted:
 the reported-output window while the tool runs, and Harness results
 (`blocked`, `invalid_arguments`, `interrupted`, `restart_limit`), keep the
-native bound; Pi's `truncated` diagnostic stays native's
+native bound; a tool that fails (`tool_error`) gets the limits applied to
+that window, so with `retain="head"` the model sees the head of the
+retained tail, not of everything the tool wrote; Pi's `truncated` diagnostic stays native's
 `[tool output truncated]`. Tests: `tests/durable/test_tool_mcp_extension.py`,
 `tests/durable/test_tool_output_limits.py`.
 

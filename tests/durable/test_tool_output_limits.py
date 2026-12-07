@@ -23,7 +23,10 @@ from test_tool_adapters import (
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tool_execution import ToolRegistration
-from pipy_harness.native.durable.tool_output_values import OutputLimits
+from pipy_harness.native.durable.tool_output_values import (
+    OutputLimits,
+    project_tool_output,
+)
 from pipy_harness.native.durable.tool_resolution import executable_tool
 from pipy_harness.native.durable.tool_values import read_native_tool_output
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
@@ -52,6 +55,11 @@ def lines_tool(limits, name="lines"):
 
 def stored_outputs(session, conversation):
     """Each tool result entry's stored output, read again from storage."""
+    return [tree for tree, _ in stored_facts(session, conversation)]
+
+
+def stored_facts(session, conversation):
+    """Each tool result entry's stored output and outcome."""
     from pipy_harness.native.durable.storage import EntryQuery
 
     found = session.commit(
@@ -68,7 +76,7 @@ def stored_outputs(session, conversation):
             if "nativeToolReceipt" in data
             else data["nativeToolOutput"]
         )
-        trees.append(read_native_tool_output(raw)[0])
+        trees.append(read_native_tool_output(raw))
     return trees
 
 
@@ -118,11 +126,15 @@ def test_limits_survive_a_reopen(tmp_path, monkeypatch):
     reopened = Session(open_sqlite_storage(path, mode="open"))
     try:
         (result,) = tool_results(reopened, conversation)
-        (stored,) = stored_outputs(reopened, conversation)
+        ((stored, outcome),) = stored_facts(reopened, conversation)
     finally:
         reopened.close(timeout=10)
     assert result.content.value.startswith("line 1\nline 2\n<harness>")
     assert stored["limits"]["retain"] == "head"
+    # Projected again from the reopened full fact, without any registration.
+    assert outcome.result.content.value == TEXT
+    again = project_tool_output(stored, outcome)
+    assert again.content.value == result.content.value
 
 
 def test_a_tool_without_limits_stores_what_it_did_before(session, tmp_path):
