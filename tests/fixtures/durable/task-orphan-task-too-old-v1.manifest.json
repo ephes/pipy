@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "ae091602f83b1ca23b1894b61a43ae028d5e6ce28557da93a0111a2003d043ff"
+    "orphan_missing_definition": "a024dac23b63d60e98fff945626585d960cff97f90004a77209086c518e2df44"
   },
   "closure": {
     "CHANGELOG.md": "b3f0ded25d16cc4f869673e42a8926493779680b4063003fa9f9160454f1be35",
@@ -876,7 +876,7 @@
     "src/pipy_harness/native/durable/coding_tools/file_tools.py": "2d5d0166d43b1ffd1c14b7c13a8ea7b67c2d2084a2628cbe730da3596f709864",
     "src/pipy_harness/native/durable/coding_tools/mutation_queue.py": "d6d213c5a8e295748b7a3aa9714f16e7ae697a00c99e9ff46d36d890efcf214d",
     "src/pipy_harness/native/durable/env/launch.py": "b02a5045bdff8edb869191b6c43ee7692fed877047d0bcbf69276fcf9d6533b4",
-    "src/pipy_harness/native/durable/coding_tools/bash.py": "720326980cddd02410f6b24852e262e03841176e51dc17949ae3b89cfec1cafb"
+    "src/pipy_harness/native/durable/coding_tools/bash.py": "5c50b1b2ae1641fb7274890682308d8079bf6e9de258a9e82d7621a223782269"
   },
   "reference_sources": {
     "packages/agent/src/types.ts": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1",

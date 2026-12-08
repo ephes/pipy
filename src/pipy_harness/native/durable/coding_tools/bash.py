@@ -49,6 +49,7 @@ from pipy_harness.native.tools.base import (
 from pipy_harness.native.tools.truncate import DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES
 
 from ..call_env import require_env
+from ..compaction import _js_number
 from ..env.launch import guarded_launches
 from ..env.results import Err, ExecutionError, Ok
 from ..env.types import (
@@ -155,14 +156,6 @@ BashPrepare = Callable[[BashExecution, ToolContext], None]
 
 class _Thrown(Exception):
     """What Pi's tool throws and its Harness turns into ``tool_error``."""
-
-
-def _js_number(value: float) -> str:
-    """A number as JavaScript prints it in a template string."""
-
-    if isinstance(value, int) or value.is_integer():
-        return str(int(value))
-    return repr(value)
 
 
 def validate_timeout(timeout: object) -> float | None:

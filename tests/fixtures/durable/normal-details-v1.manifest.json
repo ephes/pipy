@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "525c7205c66237a2411c514364505a851a20f49692e1c1b9faab35bac9496bcd"
+    "headless": "15f505be9f8a84e3c57d00591a47e15bf42e1e6cdec513d235bf55590fea634a"
   },
   "closure": {
     "CHANGELOG.md": "b3f0ded25d16cc4f869673e42a8926493779680b4063003fa9f9160454f1be35",
@@ -788,7 +788,7 @@
     "src/pipy_harness/native/durable/coding_tools/file_tools.py": "2d5d0166d43b1ffd1c14b7c13a8ea7b67c2d2084a2628cbe730da3596f709864",
     "src/pipy_harness/native/durable/coding_tools/mutation_queue.py": "d6d213c5a8e295748b7a3aa9714f16e7ae697a00c99e9ff46d36d890efcf214d",
     "src/pipy_harness/native/durable/env/launch.py": "b02a5045bdff8edb869191b6c43ee7692fed877047d0bcbf69276fcf9d6533b4",
-    "src/pipy_harness/native/durable/coding_tools/bash.py": "720326980cddd02410f6b24852e262e03841176e51dc17949ae3b89cfec1cafb"
+    "src/pipy_harness/native/durable/coding_tools/bash.py": "5c50b1b2ae1641fb7274890682308d8079bf6e9de258a9e82d7621a223782269"
   },
   "reference_sources": {
     "packages/ai/src/api/openai-codex-responses.ts": "2c9c21a87387e3547ab1095eed73ff3b8cfe43fc26c5964128eb65de9162fdc5",

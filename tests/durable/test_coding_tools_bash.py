@@ -279,6 +279,24 @@ def test_bash_answers_a_nonzero_exit_and_a_timeout_after_streaming(tmp_path):
     )
 
 
+@pytest.mark.parametrize(
+    ("timeout", "shown"),
+    [(5, "5"), (0.00001, "0.00001"), (1e-7, "1e-7"), (2.5, "2.5")],
+)
+def test_a_timeout_message_prints_the_seconds_as_javascript_does(
+    tmp_path, timeout, shown
+):
+    env = Recording(
+        tmp_path,
+        lambda command, options: Err(ExecutionError("timeout", "timeout:x")),
+    )
+    result, api = run(create_bash_tool(), {"command": "x", "timeout": timeout}, env)
+    assert result.is_error
+    assert harness(api) == [
+        ("error", "tool_error", f"Command timed out after {shown} seconds")
+    ]
+
+
 def test_bash_reports_the_spill_of_a_command_that_times_out(tmp_path):
     def answer(command, options):
         env = cast(Recording, holder["env"])
