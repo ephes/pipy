@@ -170,3 +170,75 @@ Tests: `tests/durable/test_coding_tools_write_edit.py` (Pi `tools.test.ts`
 concurrent promises) and `tests/durable/test_coding_tools_write_edit_receipt.py`
 (Memory and SQLite, reopen, a Session close while a write holds its slot,
 SIGKILL before and after the write of both tools).
+## Shell tools (DE33e)
+
+`bash.create_bash_tool(command_prefix=None, prepare=None)` and
+`bash.create_powershell_tool(command_prefix=None, prepare=None,
+programs=("pwsh", "powershell"))` are Pi's `createBashTool` and
+`createPowerShellTool`: native tool ports that run a command through the
+call's environment (`env.exec`, [execution environment](durable-env.md)).
+Installing them in an agent or a catalog is DE33g; until then a host
+wraps a port with `executable_tool(ToolRegistration(...))` itself.
+
+- **Arguments.** `command` (a string) and an optional `timeout` in
+  seconds; the schemas are Pi's open objects. A timeout must be finite,
+  positive and at most 2147483.647 s, else nothing runs and the call is
+  an error (`Invalid timeout: must be a finite number of seconds`,
+  `Invalid timeout: maximum is 2147483.647 seconds`).
+- **The command.** `command_prefix` goes before the command on its own
+  line. The working directory is the environment's `cwd`, the variables
+  the environment's; `prepare(execution, context)` may change
+  `execution.command`, `cwd`, `env` and `inherit_env` (a `BashExecution`)
+  before it runs, and gets the call's context (its `env`). `bash` runs
+  the command through the environment's shell; `powershell` runs
+  `[program, "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+  "Bypass", "-Command", script]` for each program in turn, skipping one
+  that cannot start (`spawn_error`), where the script is the UTF-8 output
+  prelude and the command.
+- **Output.** Every decoded chunk of both streams goes to the call's
+  retained output as it arrives (`context.output(text, skipped)`). The
+  call passes its window to the environment (`context.output_window`: the
+  last 50 KB or 2000 lines, sampled every 200 ms at 128 KiB/s); an
+  environment that omits what the window drops reports it, and the
+  retained output counts it as dropped, exactly as if it had kept it. The
+  result is the retained output, followed by the diagnostics:
+
+  ```text
+  line-1001
+  …
+  line-3000
+  <harness>
+  [info (full_output)] Full output: /tmp/tmp-…/pi-output-….log
+  [error (exit_code)] Command exited with code 7
+  [warning (truncated)] Output truncated to its end: 1000 lines, 8894 bytes dropped
+  </harness>
+  ```
+
+  Past 50 KB or 2000 lines the complete output is spilled to a file the
+  `full_output` diagnostic names. A nonzero exit makes an error result
+  with the `exit_code` diagnostic. The structured output, which a calling
+  tool gets, is `{"output", "truncated", "fullOutputPath"?, "exitCode"}`
+  (the retained output again).
+- **Failures.** A timeout (`Command timed out after <n> seconds`), an
+  abort the call did not ask for (`Command aborted`), a call without an
+  environment, a program that cannot start and any other environment
+  error are error results with the retained output and a `tool_error`
+  diagnostic carrying the message, which is what Pi's Harness makes of
+  the tool's throw. The call's own cancellation (the Session closes) stops
+  the command and the call does not settle; after the reopen it ends
+  interrupted, as every unsafe call does. A `prepare` that raises fails
+  the call with the fixed cause, as any raising tool.
+- **Host death.** On a SQLite store a `bash` or `powershell` call
+  launches through the store's guard (DE16i): a command that outlives a
+  killed host keeps the store from reopening, and the refusal names the
+  call and the command's process group, until that group is gone; see
+  [execution environment](durable-env.md#commands-and-durable-calls).
+
+Tests: `tests/durable/test_coding_tools_bash.py` (Pi's `tools.test.ts`
+cases over a minimal call context, the timeout rules, the skip
+accounting, the launch seam) and
+`tests/durable/test_coding_tools_bash_receipt.py` (Memory and SQLite: the
+failing command with its tail and diagnostics in order, nested callers'
+structured output, the window and a skip through the real reporter, a
+Session close, and a SIGKILL of the host with a writing and a silent
+command).

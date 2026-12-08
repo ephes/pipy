@@ -413,3 +413,34 @@ class Tail(OutputTail):
             return cast(Tail, OutputTail.append(self, value))
         except OutputTailRefused:
             raise ProgressRefused("invalid_progress") from None
+
+    def skip(self, size: object, newlines: object, ends_with_newline: object) -> Tail:
+        """The window after output an environment omitted (Pi
+        ``OutputBuffer.push`` with ``skipped``, DE33e): ``size`` UTF-8
+        bytes with ``newlines`` newlines, ending with one or not. The
+        omission is never in the kept tail (the chunk after it exceeds the
+        window), so everything kept so far is dropped with it and the
+        counts grow by exactly what was omitted."""
+        if (
+            type(size) is not int
+            or type(newlines) is not int
+            or type(ends_with_newline) is not bool
+            or not 0 <= newlines <= size
+            or (size == 0 and ends_with_newline)
+        ):
+            raise ProgressRefused("invalid_progress")
+        if size == 0:
+            return self
+        total = self._total_bytes + size
+        completed = self._completed_lines + newlines
+        opened = not ends_with_newline
+        return type(self)(
+            "",
+            total,
+            completed + int(opened),
+            "",
+            total,
+            completed,
+            opened,
+            ends_with_newline,
+        )

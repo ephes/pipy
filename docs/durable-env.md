@@ -200,6 +200,8 @@ result = env.exec(
   is the exception's text), kills the command, and gets nothing more. The
   local environment delivers everything: it ignores `window`, and
   `info.skipped` is always `None` (the fake remote of DE32b4 omits).
+  The durable `bash` tool passes its call's window and counts a skip as
+  dropped output (DE33e, [coding tools](durable-coding-tools.md)).
 - **Exit.** A non-zero exit is a result, not an error; a command killed
   by a signal exits with 128 + the signal's number. After the command
   exits, a descendant that keeps stdout or stderr open is read until the
@@ -241,8 +243,20 @@ anything: the call is `running` on reopen and settles as any cut call
 does (an unsafe call ends interrupted without running again), but the
 command's group outlives its host. A command that writes ends at its
 next write (its pipe has no reader: SIGPIPE); a silent one keeps running.
-Reporting such a group after a restart is the durable `bash` tool's
-launch guard (DE16i, carried to the environment by DE33e).
+
+The durable coding tools `bash` and `powershell` (DE33e) report such a
+group through the store's launch guard (DE16i): on a SQLite store the
+call runs `exec` inside `env.launch.guarded_launches(guard, call_id)`,
+and the local environment starts its process through `env.launch.launch`,
+which records the launch in the store owner's lock file and gives the
+shell a copy of the store's guard descriptor. While a command that
+outlived its host is alive, every reopen of the store is refused with
+`StoreGuardHeld`, naming the call, the shell's process and group ids and
+"no recorded completion"; once the group is gone the store opens and the
+call settles interrupted. The guard belongs to the calling thread, so it
+reaches exactly the commands of that call; an environment that does not
+start local processes never uses it. A Session close still kills the
+command's group, so a closed store reopens at once.
 
 ## The fake remote environment (DE32b4)
 

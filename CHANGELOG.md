@@ -33,6 +33,19 @@ entries oldest-first, and a version bump shows the new entries at startup.
   are `unsafe`: a cut around the write settles `interrupted` without a
   second write. Nothing installs them; defaults are unchanged. See
   `docs/durable-coding-tools.md`.
+- The `bash` and `powershell` tools of Pi durable's coding tools (DE33e),
+  opt-in: `coding_tools.bash.create_bash_tool()` and
+  `create_powershell_tool()` run a command through the call's execution
+  environment with Pi's command prefix, `prepare` hook and timeout rules
+  (PowerShell tries `pwsh`, then `powershell`, with UTF-8 output), stream
+  the output to the call's retained output (passing the call's window to
+  the environment and counting what it skipped), report a spill as a
+  `full_output` diagnostic and a nonzero exit as an `exit_code` error
+  result, and return Pi's structured output. On a SQLite store the
+  store's launch guard reaches these commands, so a command that
+  outlives a killed host keeps the store from reopening and the refusal
+  names it. Nothing installs the tools; defaults are unchanged. See
+  `docs/durable-coding-tools.md`.
 - The local shell of Pi durable's execution environment (DE32b3),
   opt-in: `LocalExecutionEnv.exec` runs a string through the shell
   (`shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`) or an argv without

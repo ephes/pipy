@@ -211,6 +211,32 @@ class RetainedToolProgress(_InvocationOutputGate):
         self._schedule()
         return accepted
 
+    def report_skipped_output(self, text: str, skipped: Any) -> None:
+        """Pi ``api.output(chunk, skipped)``: output an environment omitted
+        (a ``ShellOutputSkip``), then the chunk that followed it (DE33e). A
+        void callback, as every live output is."""
+
+        def capture() -> _PreparedProgress:
+            def change(tree: dict[str, Any], tail: Tail) -> Tail:
+                tail = tail.skip(
+                    getattr(skipped, "bytes", None),
+                    getattr(skipped, "newlines", None),
+                    getattr(skipped, "ends_with_newline", None),
+                ).append(text)
+                tree["output"] = tail.text
+                tree["droppedBytes"] = tail.dropped_bytes
+                tree["droppedLines"] = tail.dropped_lines
+                return tail
+
+            return self._capture_update(change)
+
+        try:
+            self._run_admitted(
+                lambda sink: self._prepare(lambda: self._install(capture()))
+            )
+        except Exception as error:  # noqa: BLE001 - output is a void callback
+            self._capture_failure(error)
+
     def _capture_output(self, output: ToolOutput) -> _PreparedProgress:
         def change(tree: dict[str, Any], tail: Tail) -> Tail:
             if type(output) is ToolPartialResult:

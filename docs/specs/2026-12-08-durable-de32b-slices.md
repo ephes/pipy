@@ -142,7 +142,7 @@ Each slice is sized for about one worker run; b3 may split the spill
 | `env.exec` with window and spill for `bash` | DE33e | b3 (exec), b4 (window) |
 | File-system id for the mutation queue | DE33d | b1 (local id), b4 (a second id) |
 | Per-conversation environments | DE31 (P32), DE33 | b2, b7 |
-| DE16i's bash guard on `env.exec` | DE33e | Stays DE33e; b3 gives `exec` its own process group per command |
+| DE16i's bash guard on `env.exec` | DE33e | Done in DE33e (the `env/launch.py` seam, DE33 decision 20); b3 gives `exec` its own process group per command |
 
 ### Overlaps
 
@@ -484,7 +484,9 @@ product passes no environment.
     command that writes after the host died ends with SIGPIPE, a silent one
     keeps running. Recording the group so a reopened host can report it is
     the durable `bash` tool's launch guard (DE16i), which DE33e carries to
-    `env.exec`; b3 does not add a second record.
+    `env.exec`; b3 does not add a second record. (DE33e: a silent command
+    that outlives its host now keeps the store from reopening and the
+    refusal names it; DE33 decision 20.)
 30. **The context types widen.** `DurableToolContext.env`,
     `PromptInput.env` and `require_env` are typed `ExecutionEnv` (the
     file system and the shell), closing decision 22's interim

@@ -99,7 +99,10 @@ def setup(root, tools, *, calls=("probe",), hooks=None, construction=None):
     # The seed authorizes every tool's declaration (DE21c); the agent narrows.
     declared = tuple(
         ToolDefinition(
-            t.definition.name, t.definition.description, t.definition.input_schema
+            t.definition.name,
+            t.definition.description,
+            t.definition.input_schema,
+            schema_mode=t.definition.schema_mode,
         )
         for t in tools
     )

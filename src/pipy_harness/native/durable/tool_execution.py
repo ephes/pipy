@@ -22,12 +22,13 @@ from pipy_harness.native.tools.base import (
     ToolInfo,
     ToolPort,
 )
+from pipy_harness.native.tools.truncate import DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES
 
 from .call_env import NO_ENV, tool_env
 from .canonical_codec import _schema_lists, decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
-from .env.types import ExecutionEnv
+from .env.types import ExecutionEnv, ShellOutputSkip, ShellOutputWindow
 from .execution_support import ExecutionSupport
 from .generation import message_entry
 from .generation_tasks import (
@@ -61,6 +62,8 @@ from .tool_nested import NESTED_CALL_DOC, bound, end_nested, nested_result
 from .tool_output_values import OutputLimits, ending_error, project_tool_output
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
+    PERIOD_BYTES_PER_SECOND,
+    PERIOD_SECONDS,
     FailureCategory,
     detail_value,
     initial_progress,
@@ -94,6 +97,22 @@ PROGRESS_DOC: Doc[Tree] = define_doc(
     dict,
     checkpoint_when=lambda value, operations, info: True,
 )
+
+
+# The window of every durable call's retained output (the native tail,
+# 50 KB or 2000 lines) and the reporter's pacing (DE33e; DE33f makes the
+# window follow each tool's ``outputLimits``).
+RETAINED_WINDOW = ShellOutputWindow(
+    DEFAULT_MAX_BYTES,
+    DEFAULT_MAX_LINES,
+    PERIOD_SECONDS * 1000,
+    PERIOD_BYTES_PER_SECOND,
+)
+
+
+# Tools that launch through the store's DE16i guard: the ordinary ``bash``
+# and the durable coding tools ``bash`` and ``powershell`` (DE33e).
+SHELL_TOOLS = frozenset({"bash", "powershell"})
 
 
 class _InvocationFailure(RuntimeError):
@@ -143,6 +162,23 @@ class DurableToolContext(ToolContext):
             self._reporter.report_diagnostic(
                 severity=severity, message=message, code=code
             )
+
+    def output(self, text: str, skipped: ShellOutputSkip | None = None) -> None:
+        """Pi ``api.output(chunk, skipped)``: stream ``text`` to the
+        retained output, after output the environment omitted (DE33e)."""
+        if skipped is not None and self._reporter is not None:
+            self._reporter.report_skipped_output(text, skipped)
+        elif self.output_sink is not None:
+            self.output_sink(text)
+
+    @property
+    def output_window(self) -> ShellOutputWindow | None:
+        """Pi ``api.outputWindow``: the tail the retained output keeps and
+        how this host samples it, for an environment that may omit output
+        outside it (DE33e); ``None`` outside a durable invocation."""
+        if self._reporter is None:
+            return None
+        return RETAINED_WINDOW
 
 
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
@@ -375,7 +411,7 @@ async def _transport(
                 call_key=key,
                 _reporter=reporter,
                 _bash_guard=runtime._scheduler._owner.bash_invocation()
-                if call.tool_name == "bash"
+                if call.tool_name in SHELL_TOOLS
                 else None,
                 nested_tools=nested,
                 api=api,

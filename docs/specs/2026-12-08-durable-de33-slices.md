@@ -83,7 +83,7 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
 | DE33b | Edit core without an environment: Pi `edit-diff.ts` at 1.5 against native `tools/edit_diff.py` (fuzzy match, overlap and uniqueness errors, BOM, CRLF, diff and unified patch, `firstChangedLine`), `prepareEditArguments` (JSON-string, single-object and top-level `oldText`/`newText` repair on a copy), `validateEditInput`, the edit and write result shapes and `EditToolDetails`. A differential test drives both implementations over Pi's `tools.test.ts` edit cases; differences are fixed in a durable module, never in the shared native one. | main | Implemented |
 | DE33c | Durable `read` on the DE32b environment: path resolution (`resolveReadToolPath`: Unicode spaces, `@`, AM/PM narrow space, NFD, curly apostrophe), the binary reader with DE32a's scan (`readText`/`readHead`, Pi `tools-read-differential`: exactly what decoding the whole file gives, fractional and negative offsets/limits, the BOM), the `truncated` diagnostics (`info`; `warn` with the `sed` hint for a first line over the byte limit), offset past the end, a growing log, the image branch of DE33a with the reread-once rule (`changed while it was read`), the model's image input from the call's agent, U53 `structuredOutputSchema`, `requireEnv`. | DE32b, DE33a | Open |
 | DE33d | Durable `write` and `edit` on the environment with Pi's mutation queue: key = file-system id + canonical path (a missing file: canonical parent + name), shared across environment objects of one file system, never across file systems; the slot taken before awaiting; aborted calls keep the slot until they settle; symlinks; BOM/CRLF kept; DE33b's edit core. Restart: both `unsafe`; SIGKILL after the intent and after the file write but before the receipt settles `interrupted` without a second write, the file holds the whole old or whole new content (the environment's write), and the queue is process-local (empty after reopen). | DE32b, DE33b | Implemented |
-| DE33e | Durable `bash` and `powershell` on `env.exec`: `commandPrefix`, `prepare(execution, api)`, timeout validation (finite, positive, at most 2147483.647 s), the program fallback on `spawn_error` (`pwsh`, then `powershell`, UTF-8 output prelude, one argv), streaming to the retained output with the window passed to the environment and its skipped counts, spill and the `full_output` diagnostic, `exit_code` error result, timeout and abort as thrown errors that keep the output, structured output. The DE16i guard (close stops the process group, SIGKILL takeover refusal) carries over to `env.exec`. | DE32b, DE33a | Open |
+| DE33e | Durable `bash` and `powershell` on `env.exec`: `commandPrefix`, `prepare(execution, api)`, timeout validation (finite, positive, at most 2147483.647 s), the program fallback on `spawn_error` (`pwsh`, then `powershell`, UTF-8 output prelude, one argv), streaming to the retained output with the window passed to the environment and its skipped counts, spill and the `full_output` diagnostic, `exit_code` error result, timeout and abort as thrown errors that keep the output, structured output. The DE16i guard (close stops the process group, SIGKILL takeover refusal) carries over to `env.exec`. | DE32b, DE33a | Implemented |
 | DE33f | Per-tool live output windows: the retained window while a tool runs follows the registration's `outputLimits` (Pi's default keeps the head, `bash`/`powershell` declare `tail`), Pi's `truncated` diagnostic replaces native's `[tool output truncated]` notice for the durable coding tools, and the declared raw differences of `retained-tool-reporting-v1` that name DE33 are removed. | DE33e | Open |
 | DE33g | The extension and the comparison: `create_coding_tools(images=None)` (`coding-tools`, implementations `pi.coding.<tool>`, declaration-digest revisions, all `unsafe`), `create_powershell_tool`, installation through an agent registry (DE24e1) and a product catalog (DE24e2b), recovery under a changed revision; the pinned reference phase `coding-tools-v1` (Pi's tools and native over the same fake environment and image fixtures); tool and image docs; P34, U53 and the P15 image cell. | DE33c–f | Open |
 
@@ -415,3 +415,106 @@ native tool or provider changes; nothing installs the tools (DE33g).
 Review (Opus 5.5, high, baseline `94010bb5`): round 1 converged with two
 suggestions (the pre-start abort message pinned and documented, a DE33a
 note moved back under its section); no Critical or Warning.
+
+## DE33e acceptance
+
+`tests/durable/test_coding_tools_bash.py` (Pi `tools.test.ts` "powershell"
+and "bash" over a minimal call context, Pi's `fakeApi`) and
+`tests/durable/test_coding_tools_bash_receipt.py` (Memory and SQLite):
+
+- **PowerShell** ("runs the command with pwsh as one argument, forcing
+  UTF-8 output", "falls back to Windows PowerShell and reports the last
+  start failure", "answers a nonzero exit with an error result carrying
+  the exit code"): the argv, the prelude and the prefix; the fallback's
+  order; the last `spawn_error`'s message as the `tool_error`; chosen
+  `programs`.
+- **Bash** ("passes the retained window to the environment and forwards
+  what it skipped", "streams combined stdout and stderr, returns no output
+  of its own, and repeats it with the exit code", "answers a nonzero exit
+  with an error result, and throws on a timeout, after streaming the
+  output", "reports the spill of a command that times out", "prepares
+  command, cwd, and an explicit environment with the call's api",
+  "supports command prefixes", "streams every byte and spills complete
+  output beyond the default limits", "does not spill output within the
+  limits"); the environment's `cwd` and variables by default; Pi's
+  descriptions and schemas.
+- **Timeouts and failures**: 0, negative, NaN, ±infinity, a 400-digit
+  integer (Infinity in Pi) and values above 2147483.647 refused before
+  anything runs, the largest accepted; no environment; an abort the call
+  did not ask for (`Command aborted`); the call's own abort raising;
+  another execution error's message; a raising `prepare`.
+- **Skips on the retained tail**: a skip followed by a chunk larger than
+  the window leaves exactly the text and counts the omitted text itself
+  would have (lines, one long line, an open line, multi-byte text); an
+  impossible skip is `invalid_progress`.
+- **Durable** (Pi `harness-tools` "answers a failing command with its
+  retained tail and diagnostics in order", `harness-structured-output`
+  "gives callers of bash its retained output and exit code, also for a
+  nonzero exit", `harness-tools-recovery` "answers a real bash command
+  interrupted by close and reopen"): the stored result starts at
+  `line-1001`, its diagnostics are `full_output`, `exit_code`, `truncated`
+  in that order and the spill holds every line; nested callers get
+  `{output, truncated, exitCode}` for a zero and a nonzero exit; the
+  environment receives the call's window and a skip is counted as dropped
+  in the stored result; a Session close kills the command's group, the
+  store reopens (SQLite: no copy of the guard survives) and the call ends
+  interrupted, run once; a completed guarded call leaves no guard behind.
+- **Host death** (SQLite, a child process, the output hook blocks after
+  the kill): a writing command dies of SIGPIPE and the store reopens; a
+  silent one outlives the host, and every reopen is refused with
+  `StoreGuardHeld` naming the call (`invocation=pipy-tool-…`), the shell's
+  pid and group and "no recorded completion" (decision 29 of the DE32b
+  work order). Once the test kills that group by its exact id, two
+  reopens read the same running call and the call settles interrupted
+  without a second run.
+- **The seam**: launches nest and restore, belong to the calling thread
+  only, and a program that cannot start releases its reserved record.
+
+Without the change both files fail at import (no `coding_tools.bash`, no
+`env.launch`). Defaults unchanged: no product catalog, native tool or
+provider changes; nothing installs the tools.
+
+### DE33e decisions (2026-12-08)
+
+18. **A thrown error is returned.** As DE33b decision 14, every case Pi's
+    tool throws becomes the error result Pi's Harness stores: no output of
+    its own (`RETAINED_OUTPUT`, so the streamed output stays) and a
+    `tool_error` diagnostic with Pi's message. The tool task then ends
+    `completed`, where Pi's ends `failed` (`Tool bash threw`); DE33d
+    decides that ending for all coding tools. Two cases raise instead: the
+    call's own abort (Pi rethrows it; the call does not settle) and a
+    raising `prepare`, whose host text stays out of the store (the fixed
+    `invocation_exception` cause).
+19. **`prepare` is synchronous** and takes `(execution, context)`: the
+    tool runs on a worker thread (decision 5), and the context is Pi's
+    `api` (its `env`, `cancel_event`, task API); Pi's `Context` argument
+    has no native use.
+20. **The guard reaches `exec` through a thread-local seam.** DE16i's
+    guard needs the shell to inherit the store's guard descriptor, which
+    only the code that starts the process can pass. `env/launch.py` holds
+    the calling thread's guard (`guarded_launches`), and the local
+    environment's `_spawn` starts through `launch(popen)`; no environment
+    method or option is added, and the Shell protocol is unchanged. The
+    tools are `bash` and `powershell` (`tool_execution.SHELL_TOOLS`): the
+    executor gives both the store's `BashInvocation` and marks completion
+    after a normal return, as for the ordinary `bash`. A remote
+    environment's commands do not die with the host and never launch
+    through the seam. This touches the local adapter by one call; the
+    DE32b overlap rule ("DE33 never adds an environment method") holds.
+21. **The window is the host's.** `DurableToolContext.output_window` is
+    the native retained tail (50 KB, 2000 lines) with the reporter's own
+    pacing (200 ms, 128 KiB/s; Pi passes its `outputIntervalMs` setting,
+    which the native reporter does not read). DE33f makes the window
+    follow each tool's `outputLimits`.
+22. **A skip is counted, not replayed.** `Tail.skip(bytes, newlines,
+    ends_with_newline)` adds the omitted bytes and lines to the dropped
+    counts and empties the window, which the environment's contract
+    (the chunk after a skip exceeds the window) makes exact; a test pins
+    it against appending the omitted text. `DurableToolContext.output(text,
+    skipped)` is Pi's `api.output`.
+23. **Structured output keys are Pi's** (`fullOutputPath`, `exitCode`),
+    not the ordinary `bash`'s snake case; the declared schema is Pi's
+    `shellStructuredOutputSchema`. The input schemas are foreign-mode JSON
+    Schema (Pi's open objects with a `number` timeout, which the native
+    strict subset cannot express).
+

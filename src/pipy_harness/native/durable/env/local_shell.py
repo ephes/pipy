@@ -22,6 +22,8 @@ the command settled:
   time spent waiting for output.
 * After the command exits, output from a descendant that keeps its stdio
   is read until the pipes close or stay idle for the grace period.
+* The process starts through ``env.launch.launch``, so a durable shell
+  call's launch guard (DE16i, DE33e) reaches it.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import BinaryIO
 
 from pipy_harness.native.durable.env.decode import StreamDecoder
+from pipy_harness.native.durable.env.launch import launch
 from pipy_harness.native.durable.env.results import (
     Err,
     ExecutionError,
@@ -419,18 +422,22 @@ def _spawn(
                 "Cannot execute bash commands.",
             )
         )
-    try:
-        return Ok(
-            subprocess.Popen(  # noqa: S603 - the caller's command, Pi parity
-                argv,
-                cwd=directory,
-                env=env,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                start_new_session=True,
-            )
+
+    def popen(pass_fds: tuple[int, ...]) -> subprocess.Popen[bytes]:
+        return subprocess.Popen(  # noqa: S603 - the caller's command, Pi parity
+            argv,
+            cwd=directory,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+            pass_fds=pass_fds,
         )
+
+    try:
+        # A durable shell call's launch guard, if any (DE33e, DE16i).
+        return Ok(launch(popen))
     except (OSError, ValueError) as exc:
         message = (
             exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
