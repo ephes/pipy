@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "04e9e0f2c044fd1c025c244fadd59f77d4081d04d1e4441d38295b4f87d1105d"
+    "normal_details": "400b259a948120081351755d83b4512abf26d8535f2d00970145a0580cb1f8aa"
   },
   "closure": {
     "CHANGELOG.md": "00303f4ae35292ceeda0ae0b904e06f756fb98d3908bd93789fbf3fe9ca2ae29",
@@ -799,7 +799,7 @@
     "src/pipy_harness/native/durable/subagent_background.py": "c746382a660f1822b33724d0cd250540adca751a0ad0fcb8655d1587778fc29b",
     "src/pipy_harness/native/durable/background_lane.py": "1dd445af19ec796e06b8ac28a057c4b611af7989ca49e64fb55c3bb289f931aa",
     "src/pipy_harness/native/durable/live_tools.py": "0a032b6e998b98b8fced352b056faa0e68126e892fdb1ab0ac680b85082738ae",
-    "src/pipy_harness/native/durable/env/local_shell.py": "29256c506bf20215d0d845ad0ac6c71967b2f37e32ad452df95b2cf850a9db8c"
+    "src/pipy_harness/native/durable/env/local_shell.py": "f63bc493c4363d411a1930664a998524d39af9730d0653e8b91b8f7951fe55d2"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

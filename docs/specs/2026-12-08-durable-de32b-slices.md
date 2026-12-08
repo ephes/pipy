@@ -392,7 +392,7 @@ writes, and the native rules) and `tests/durable/test_env_exec_call.py`:
   chunks (no partial character emitted), a missing working directory,
   non-zero exits as results, signal exits as 128 + n, `timeout` with
   `timeout:<seconds>`, invalid timeouts (0, negative, NaN, ±infinity,
-  2147484, a bool, a string) before spawning, the largest accepted,
+  2147484, 10**400, a bool, a string) before spawning, the largest accepted,
   `callback_error` (and that it kills the command and delivers nothing
   more), `shell_unavailable` and `spawn_error`, a NUL byte in an argv,
   pre-set and later `cancel`, a relative `cwd`, `window` ignored.
@@ -420,6 +420,9 @@ writes, and the native rules) and `tests/durable/test_env_exec_call.py`:
   `running` call, the call then settles interrupted without a second run;
   a writing command's group is gone (SIGPIPE), a silent one is still alive
   (the test kills it by its exact group id).
+- **Without `os.waitid`** (the attribute removed): exits, signal exits,
+  both streams, a timeout killing a descendant and `cleanup` still work,
+  and no group is left tracked.
 
 Without the change the shell and local tests fail at import (no
 `env.local_shell`, no `exec`) and the durable cuts fail (`exec` missing:
@@ -439,6 +442,11 @@ product passes no environment.
     leader is reaped, and `cleanup` signals only groups not yet forgotten.
     No group id is signalled after the system could reuse it. A command
     `cleanup` kills returns its exit code (137), not `aborted`, as in Pi.
+    Where Python has no `os.waitid` (macOS before 3.13, review round 1)
+    the loop reaps the leader as it sees the exit and forgets its group in
+    the same locked step; a timeout, abort or `cleanup` after the exit then
+    no longer kills a descendant that keeps the pipes open (it is not
+    killed on a normal exit either).
 25. **Spill files belong to the caller.** A spill is `pi-output-<uuid>.log`
     in its own `tmp-` directory (the environment's `create_temp_file`, so
     an adapter decides where); neither the call nor `cleanup` removes it,

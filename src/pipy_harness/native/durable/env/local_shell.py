@@ -83,7 +83,8 @@ def resolve_timeout(timeout: object) -> Ok[float | None] | Err[ExecutionError]:
     if (
         isinstance(timeout, bool)
         or not isinstance(timeout, (int, float))
-        or not math.isfinite(timeout)
+        # An int is finite; math.isfinite would overflow on a huge one.
+        or (isinstance(timeout, float) and not math.isfinite(timeout))
         or timeout <= 0
     ):
         return Err(
@@ -162,6 +163,16 @@ class CommandGroups:
         with self._lock:
             self._live.discard(pgid)
 
+    def reap_if_exited(self, proc: subprocess.Popen[bytes]) -> bool:
+        """Reap ``proc`` if it exited, forgetting its group in the same step
+        under the lock, so no kill follows the reaping."""
+
+        with self._lock:
+            if proc.poll() is None:
+                return False
+            self._live.discard(proc.pid)
+            return True
+
     def kill_all(self) -> None:
         with self._lock:
             for pgid in self._live:
@@ -176,11 +187,16 @@ def _killpg(pgid: int) -> None:
         pass  # Already gone.
 
 
-def _exited(pid: int) -> bool:
-    """Whether the leader exited, leaving it unreaped (its id stays ours)."""
+def _exited(proc: subprocess.Popen[bytes], groups: CommandGroups) -> bool:
+    """Whether the leader exited. Where Python has ``os.waitid`` the leader
+    stays unreaped (its id stays reserved while the group may be killed).
+    Without it (macOS before Python 3.13) the leader is reaped and its group
+    forgotten in one step, so the group is not killed after the exit."""
 
+    if not hasattr(os, "waitid"):
+        return groups.reap_if_exited(proc)
     try:
-        found = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        found = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
     except ChildProcessError:
         return True
     return found is not None and found.si_pid != 0
@@ -350,7 +366,7 @@ class _Run:
                 selector.register(fd, selectors.EVENT_READ)
             while True:
                 self.check_stop()
-                if idle_since is None and _exited(self.proc.pid):
+                if idle_since is None and _exited(self.proc, self.groups):
                     idle_since = time.monotonic()
                 if idle_since is not None and (
                     not streams or time.monotonic() - idle_since >= EXIT_STDIO_GRACE

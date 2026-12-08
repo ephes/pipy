@@ -154,7 +154,7 @@
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/env/decode.py": "46f8881fc588d52f08daca093e3c2c960b689efbf609be5d285b4e3f2f223136",
     "src/pipy_harness/native/durable/env/local.py": "69f1f8511a4e0322eee4a8c7aa3ae449af70ad1c91c02a01ef99dee353d60b68",
-    "src/pipy_harness/native/durable/env/local_shell.py": "29256c506bf20215d0d845ad0ac6c71967b2f37e32ad452df95b2cf850a9db8c",
+    "src/pipy_harness/native/durable/env/local_shell.py": "f63bc493c4363d411a1930664a998524d39af9730d0653e8b91b8f7951fe55d2",
     "src/pipy_harness/native/durable/env/results.py": "245ead967000fdd91fd43721dc11a7230a4fa2cd9b4d2513adb419a1373bdddd",
     "src/pipy_harness/native/durable/env/types.py": "a96aa66305384dd5faacec4703013cab945f8ca6dea89991c079222114ed5850",
     "src/pipy_harness/native/durable/call_env.py": "f712730f747007abd41dd23fb1e791078744d26620afd68166c23ad54ae12f57",

@@ -214,6 +214,9 @@ result = env.exec(
   commands of the same environment keep running. `cleanup()` kills every
   group still running (their calls return exit code 137); it is for the
   environment's owner at shutdown, never for one request.
+  On Python without `os.waitid` (macOS before 3.13) the command's group
+  is forgotten as soon as its shell exits, so a timeout or abort after
+  that exit no longer kills a descendant that keeps the pipes open.
 - **Spill.** With `spill`, once the output passes `after_bytes` bytes or
   `after_lines` lines (a partial last line counts), the exact raw bytes
   of both streams, from the first byte, go to a new `pi-output-*.log`

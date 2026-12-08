@@ -248,7 +248,8 @@ def test_returns_timeout_errors_for_commands_exceeding_the_timeout(
 
 
 @pytest.mark.parametrize(
-    "timeout", [0, -1, math.nan, math.inf, -math.inf, 2_147_484, True, "1"]
+    "timeout",
+    [0, -1, math.nan, math.inf, -math.inf, 2_147_484, 10**400, True, "1"],
 )
 def test_rejects_invalid_timeouts_before_spawning(
     env: LocalExecutionEnv, root: Path, timeout: object
@@ -687,3 +688,34 @@ def test_keeps_inherited_stdio_open_past_the_exit_grace_while_a_spill_write_is_s
     )
     assert len(output.text) == 1020
     assert get_or_throw(env.read_text_file(spill_of(result))) == "a" * 20 + "b" * 1000
+
+
+# Python without os.waitid (macOS before 3.13)
+
+
+def test_without_waitid_the_exit_is_observed_by_reaping(
+    env: LocalExecutionEnv, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without ``os.waitid`` the leader is reaped as its exit is seen, with
+    its group forgotten in the same step; commands still settle, time out,
+    abort and are killed by ``cleanup``."""
+    monkeypatch.delattr(os, "waitid")
+    assert get_or_throw(env.exec("exit 7")).exit_code == 7
+    assert get_or_throw(env.exec("kill -9 $$")).exit_code == 128 + 9
+    result, output = collect(env, "printf out; printf err >&2")
+    assert get_or_throw(result).exit_code == 0 and sorted(output) == sorted("outerr")
+    assert error(
+        env.exec("sleep 60 & echo $! > child.pid; wait", timeout=0.3)
+    ).code == ("timeout")
+    wait_for(gone(read_pid(root / "child.pid")))
+    outcome: list[object] = []
+    runner = threading.Thread(
+        target=lambda: outcome.append(env.exec("touch started; sleep 60"))
+    )
+    runner.start()
+    wait_for(lambda: (root / "started").exists())
+    env.cleanup()
+    runner.join(5)
+    assert outcome == [Ok(ShellExecResult(exit_code=137))]
+    # The exit was seen by reaping: no group is left to kill.
+    assert env._groups._live == set()
