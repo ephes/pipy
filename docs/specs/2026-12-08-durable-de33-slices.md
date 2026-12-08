@@ -82,7 +82,7 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
 | DE33a | Image semantics without an environment: Pi `image.ts` (streamed detection over a byte source with the 64 KiB APNG chunk walk, header dimensions for PNG/GIF/WebP VP8/VP8L/VP8X/JPEG SOF), `image-processor.ts` (`ImageLimits`, `DEFAULT_IMAGE_LIMITS`, `PreparedImage`, the `ImageProcessor` protocol, inline types, base64 length), `exif.ts` (orientation of JPEG APP1 and WebP EXIF), an optional Pillow `ImageProcessor` with Pi's `createPhotonImages` algorithm, and `read`'s image result (`readImage`: pass-through, refusals, processor notes, the model-without-images note) as a native tool result with diagnostics; the result round-trips through a durable receipt. | main | Implemented |
 | DE33b | Edit core without an environment: Pi `edit-diff.ts` at 1.5 against native `tools/edit_diff.py` (fuzzy match, overlap and uniqueness errors, BOM, CRLF, diff and unified patch, `firstChangedLine`), `prepareEditArguments` (JSON-string, single-object and top-level `oldText`/`newText` repair on a copy), `validateEditInput`, the edit and write result shapes and `EditToolDetails`. A differential test drives both implementations over Pi's `tools.test.ts` edit cases; differences are fixed in a durable module, never in the shared native one. | main | Implemented |
 | DE33c | Durable `read` on the DE32b environment: path resolution (`resolveReadToolPath`: Unicode spaces, `@`, AM/PM narrow space, NFD, curly apostrophe), the binary reader with DE32a's scan (`readText`/`readHead`, Pi `tools-read-differential`: exactly what decoding the whole file gives, fractional and negative offsets/limits, the BOM), the `truncated` diagnostics (`info`; `warn` with the `sed` hint for a first line over the byte limit), offset past the end, a growing log, the image branch of DE33a with the reread-once rule (`changed while it was read`), the model's image input from the call's agent, U53 `structuredOutputSchema`, `requireEnv`. | DE32b, DE33a | Open |
-| DE33d | Durable `write` and `edit` on the environment with Pi's mutation queue: key = file-system id + canonical path (a missing file: canonical parent + name), shared across environment objects of one file system, never across file systems; the slot taken before awaiting; aborted calls keep the slot until they settle; symlinks; BOM/CRLF kept; DE33b's edit core. Restart: both `unsafe`; SIGKILL after the intent and after the file write but before the receipt settles `interrupted` without a second write, the file holds the whole old or whole new content (the environment's write), and the queue is process-local (empty after reopen). | DE32b, DE33b | Open |
+| DE33d | Durable `write` and `edit` on the environment with Pi's mutation queue: key = file-system id + canonical path (a missing file: canonical parent + name), shared across environment objects of one file system, never across file systems; the slot taken before awaiting; aborted calls keep the slot until they settle; symlinks; BOM/CRLF kept; DE33b's edit core. Restart: both `unsafe`; SIGKILL after the intent and after the file write but before the receipt settles `interrupted` without a second write, the file holds the whole old or whole new content (the environment's write), and the queue is process-local (empty after reopen). | DE32b, DE33b | Implemented |
 | DE33e | Durable `bash` and `powershell` on `env.exec`: `commandPrefix`, `prepare(execution, api)`, timeout validation (finite, positive, at most 2147483.647 s), the program fallback on `spawn_error` (`pwsh`, then `powershell`, UTF-8 output prelude, one argv), streaming to the retained output with the window passed to the environment and its skipped counts, spill and the `full_output` diagnostic, `exit_code` error result, timeout and abort as thrown errors that keep the output, structured output. The DE16i guard (close stops the process group, SIGKILL takeover refusal) carries over to `env.exec`. | DE32b, DE33a | Open |
 | DE33f | Per-tool live output windows: the retained window while a tool runs follows the registration's `outputLimits` (Pi's default keeps the head, `bash`/`powershell` declare `tail`), Pi's `truncated` diagnostic replaces native's `[tool output truncated]` notice for the durable coding tools, and the declared raw differences of `retained-tool-reporting-v1` that name DE33 are removed. | DE33e | Open |
 | DE33g | The extension and the comparison: `create_coding_tools(images=None)` (`coding-tools`, implementations `pi.coding.<tool>`, declaration-digest revisions, all `unsafe`), `create_powershell_tool`, installation through an agent registry (DE24e1) and a product catalog (DE24e2b), recovery under a changed revision; the pinned reference phase `coding-tools-v1` (Pi's tools and native over the same fake environment and image fixtures); tool and image docs; P34, U53 and the P15 image cell. | DE33c–f | Open |
@@ -323,3 +323,90 @@ Defaults unchanged: no product catalog, native tool or provider changes.
     phase makes the whole tool comparison a reference phase with manifest.
     Text encoding of the edited content (lone surrogates, which Node writes
     as U+FFFD) belongs to the environment's write (DE33d).
+
+## DE33d acceptance
+
+`tests/durable/test_coding_tools_write_edit.py` (Pi `tools.test.ts`
+"write" and "edit" on `LocalExecutionEnv`; each concurrent promise is a
+thread) and `tests/durable/test_coding_tools_write_edit_receipt.py`:
+
+- **Pi's cases**: no environment ("fail with an ordinary error"); writes
+  creating parents; the queue locked until an aborted write and an aborted
+  edit write settle; disjoint edits with both diff formats (the exact patch);
+  the argument repair through the tool's `prepare_arguments`; overlaps,
+  missing and duplicate text leaving the file; concurrent edits through a
+  canonical path and a symbolic link, through two environment objects of
+  one file system, a new file through a symbolically linked directory and
+  its real path, a missing name with a backslash, two file systems that do
+  not wait for each other; edits through a symbolic link (the link stays);
+  BOM and CRLF.
+- **Native additions**: Pi's open schemas; `@` and Unicode spaces in a
+  path; a lone surrogate written as U+FFFD; an environment error's message;
+  a call aborted while it waits gives up in its turn without writing; a
+  call aborted before it starts takes no slot; `edit` of empty edits, a
+  missing file, a directory and a link to a directory with Pi's messages;
+  the key of a missing file under a symbolically linked directory; no slot
+  left after any case.
+- **Durable** (Memory and SQLite): a write, an edit whose arguments the
+  tool repairs and a duplicate match settle through `Conversations(env=…)`
+  with Pi's texts, details and the `tool_error` result, the file keeps BOM
+  and CRLF, a reopen projects the same results; without a builder both
+  tools answer `No execution environment is configured`. A Session close
+  while a write holds its slot: the write settles, the slot is released,
+  after the reopen the unsafe call ends `interrupted` and the next round's
+  write of the file runs at once. SIGKILL (SQLite, child process, the hook
+  blocks after the kill) inside the environment's write, before it writes
+  and after it wrote, for both tools: two reopens read the same running
+  call; resumed in a new process it settles `interrupted`, the environment
+  saw one write only, and the file holds the whole old or the whole new
+  content.
+
+Without the change both files fail at import (no `coding_tools.file_tools`
+or `coding_tools.mutation_queue`). Defaults unchanged: no product catalog,
+native tool or provider changes; nothing installs the tools (DE33g).
+
+### DE33d decisions (2026-12-08)
+
+18. **Failures are returned; the task ends `completed`.** This answers
+    decision 14's question. Every failure Pi's `write` and `edit` throw
+    (`require_env`'s, an argument the tool refuses, an environment error,
+    an edit that does not apply, `Operation aborted`) is the error result
+    with the `tool_error` diagnostic and Pi's message. A dedicated
+    exception that the executor maps would change `tool_execution.py`, a
+    module every tool shares, for one difference that no consumer reads:
+    the tool task's terminal status (`completed` here, `failed` in Pi).
+    DE33g's comparison declares that difference; the stored result and the
+    conversation are the same. Other raises keep the fixed
+    `invocation_exception` cause.
+19. **A thread queue, waiting blind to the abort.** Native tools run on
+    worker threads, so the queue is a lock and one event per key (the last
+    slot); a call takes its slot under the lock before it waits. As Pi's
+    `await previous`, the wait does not observe the cancel event: an
+    aborted holder keeps the slot until it settles, and an aborted waiter
+    enters its turn and gives up at its first check. The queue keeps
+    nothing durable: a reopened Session or new process starts empty, and a
+    call cut by a close releases its slot when its thread settles.
+20. **The write's atomicity is the environment's.** The tools write the
+    whole text in one `write_file`; the local environment writes in place,
+    as Node's `writeFile` does. A cut between the tool's steps (the cases
+    above) leaves the whole old or the whole new content; a kill inside one
+    write call can leave a partial file, in Pi as here. A write through a
+    temporary file and a rename would be an environment method or a
+    different `write_file` (DE32b owns `env/`); DE33d adds neither.
+21. **Path helpers beside the tools.** `normalize_tool_path` and
+    `resolve_tool_path` (Pi `path-utils.ts` `resolveToolPath`) live in
+    `file_tools.py`, so DE33d does not touch DE33c's module; DE33c's
+    `resolveReadToolPath` may move them into one module.
+22. **Open schemas, declared fields read.** The schemas set
+    `additionalProperties: true` (Pi's `{ open: true }`); native's
+    validator passes the declared properties only, where Pi passes the
+    whole object. The tools read only declared properties, so the
+    behaviour is the same.
+23. **An aborted write shows the environment's message.** When the cancel
+    event is set before `write_file` runs, the local environment answers
+    `aborted` (its message is `aborted`), which `write` reports as is; Pi's
+    Node environment reports its own abort text. `edit` maps an
+    environment error to `Could not edit file: …. Error code: aborted.`, as
+    Pi's `editAccessError` does.
+
+Review: pending.

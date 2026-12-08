@@ -19,6 +19,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
   every pending and later call with `unknown`; it does not reconnect.
   Nothing in the product uses it; defaults are unchanged. See
   `docs/durable-env.md`.
+- Durable `write` and `edit` on the execution environment (DE33d),
+  opt-in: `pipy_harness.native.durable.coding_tools.file_tools`
+  (`create_write_tool`, `create_edit_tool`) reach the file only through the
+  call's environment, resolve Pi's tool paths (a leading `@`, Unicode
+  spaces), keep BOM and line endings, and answer every failure Pi's tools
+  throw (no environment, an environment error, an edit that does not
+  apply, an abort) as an error result with a `tool_error` diagnostic.
+  `coding_tools.mutation_queue` serializes mutations of one file within
+  the process by file-system id and canonical path (a missing file by its
+  canonical parent), across symbolic links and environment objects of one
+  file system; an aborted call keeps its slot until it settles. Both tools
+  are `unsafe`: a cut around the write settles `interrupted` without a
+  second write. Nothing installs them; defaults are unchanged. See
+  `docs/durable-coding-tools.md`.
 - The local shell of Pi durable's execution environment (DE32b3),
   opt-in: `LocalExecutionEnv.exec` runs a string through the shell
   (`shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`) or an argv without
