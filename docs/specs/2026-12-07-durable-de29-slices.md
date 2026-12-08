@@ -677,14 +677,17 @@ and compaction task modules are untouched. Tests in
 SQLite with dispatch-free reopens: idle compaction and the next request,
 instructions, the default policy, settings reaching the overflow check,
 `compact()` during a `resume()`, refusals, a failed compaction, reopen
-around a pending, a sleeping and a blocking compaction),
+around a pending, a sleeping and a blocking compaction, the run a drain
+starts, a changed catalog, a resume without a profile),
 `tests/durable/test_compaction_product_sigkill.py` (a product child killed
 while the summarizer answers and before and after the classifying
 COMMIT; the reopened product's `resume()` finishes it),
 `tests/durable/test_durable_tui_compact.py`, and additions to the RPC and
-sync SDK tests. Without the change 20 of the 22 in-process product cases
-fail (the two controls, an overflow under the default policy, pass either
-way) and every SIGKILL cut fails (the product refuses the `settings`
+sync SDK tests. Without the change 20 of the first 22 in-process product
+cases fail (the two controls, an overflow under the default policy, pass
+either way); of the six cases review round 1 added, the four for the
+admission preflight and the profile-less resume fail against the round-1
+code, the drain case is a control and every SIGKILL cut fails (the product refuses the `settings`
 option). Decided here:
 
 1. **Definition and registration** as DE29g's design: built from the
@@ -711,19 +714,28 @@ option). Decided here:
    conversation-owned compactions found when `resume()` starts open the
    scheduler even for a terminal run, and `resume()` returns once they are
    terminal (a reopen after a cut; a compaction sleeping in its backoff).
+   A `resume()` without a profile cannot run them and ignores them: a
+   terminal run still returns its committed result (review round 1).
    Compactions a run creates while it executes keep DE29e's rule: the run
    does not wait for them.
 5. **`compact()`.** Idle (no `resume()` executing), under the product
    control: the admission commit checks the selection, a run exists
    (`no_input`, `selection_required` as `resume()`) and that the latest
-   run is not active (`busy`: a held or reopened run is `resume()`'s), then
-   `_run` drives the scheduler until the compaction is terminal, without
-   the deferred boundary `resume()` commits first: a summary that drains
-   kept items starts their run itself (DE29c) and the call follows it, as
-   `resume()` follows a successor. While a `resume()` executes, the
+   run is not active (`busy`: a held or reopened run is `resume()`'s), and
+   runs the preflight the drive makes (foreign live work
+   `foreign_live_task`, a changed tool catalog `incompatible`), so every
+   refusal comes before the write (review round 1); then `_run` drives the
+   scheduler until the compaction is terminal, without the deferred
+   boundary `resume()` commits first: a summary that drains kept items
+   starts their run itself (DE29c) and the call follows that run, as
+   `resume()` follows a successor, but no run another admission started
+   meanwhile (a host `commit()`; its first input entry is not placed by
+   the compaction). While a `resume()` executes, the
    admission happens beside it (no busy refusal) and the call waits on
    commits; when that resume returns with the compaction still live it
-   takes the control and drives it. The value is the terminal outcome
+   takes the control and drives it (a refusal of that drive's preflight
+   comes after the write; the running resume preflighted the same store).
+   The value is the terminal outcome
    (Pi's RPC `compact` awaits the result too); refusals are payload-free
    `DurableProductError`s, a closed store `closed`.
 6. **Surfaces.** RPC `compact` runs on the loop (other commands are served

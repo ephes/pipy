@@ -24,9 +24,9 @@ import pytest
 from compaction_task_support import MANUAL, Both, Summarizer, Tracker, error, text
 from test_compaction_blocking import BLOCKING
 from test_compaction_overflow import ENABLED, Scripted, overflow
-from test_inbox_boundaries import Script, reopened_twice, state
+from test_inbox_boundaries import Script, queue, reopened_twice, state
 from test_initial_submission_identity import stores  # noqa: F401
-from test_product_session import profile
+from test_product_session import profile, tools
 
 from pipy_harness import durable_product_api as api
 from pipy_harness.native.durable.agent_settings import (
@@ -400,5 +400,86 @@ def test_reopen_drives_the_blocking_compaction_its_generation_waits_for(
             assert len(wire.summarizer.calls) == 1
             assert len(wire.run.bodies) == 1
             assert run_texts(wire, 0)[0] == ("user", SUMMARY)
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_an_idle_compact_executes_the_run_its_summary_drain_starts(
+    tmp_path: Path,
+    stores: Any,  # noqa: F811
+) -> None:
+    async def exercise() -> None:
+        wire = both()
+        async with await create(tmp_path / "session.sqlite", wire) as p:
+            p._after_failed_run = "keep"
+            await turns(p, "1", "2", "3")
+            # A continue with nothing to answer fails; what was queued while
+            # it waited stays queued (keep).
+            await p.submit_continue()
+            follow = await queue(p, "followUp", "follow-up")
+            await p.resume()
+            requests = len(wire.run.bodies)
+            result = await p.compact()
+            assert result.status == "completed"
+            seen = await state(p)
+            # The drain started the follow-up's run and compact() ran it.
+            run = seen["submissions"][follow]["runId"]
+            assert seen["submissions"][follow]["status"] == "done"
+            assert seen["tasks"][run] == "terminal"
+            assert len(wire.run.bodies) == requests + 1
+            assert run_texts(wire, requests)[0] == ("user", SUMMARY)
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_a_changed_tool_catalog_refuses_compact_before_any_write(
+    tmp_path: Path,
+    stores: Any,  # noqa: F811
+) -> None:
+    path = tmp_path / "session.sqlite"
+
+    async def exercise() -> None:
+        wire = both()
+        async with await create(path, wire) as p:
+            await turns(p, "1", "2", "3")
+        async with await api.open_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=tools(tmp_path),
+            settings=SETTINGS,
+        ) as p:
+            with pytest.raises(DurableProductError) as caught:
+                await p.compact()
+            assert caught.value.code == "incompatible"
+            assert await compactions(p) == []
+        assert wire.summarizer.calls == []
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_a_resume_without_a_profile_returns_the_terminal_run_beside_a_compaction(
+    tmp_path: Path,
+    stores: Any,  # noqa: F811
+) -> None:
+    path = tmp_path / "session.sqlite"
+
+    async def exercise() -> None:
+        wire = both()
+        async with await create(path, wire) as p:
+            await turns(p, "1", "2", "3")
+            await asyncio.to_thread(
+                admit,
+                p._session,
+                p._profile._compaction_definition(SETTINGS),
+                p._conversation_id,
+            )
+        async with await api.open_durable_product_session(
+            path, workspace=tmp_path, tools={}
+        ) as p:
+            result = await p.resume()
+            assert result.status == "terminal"
+            assert result.inspection.outcome == "completed"
+        assert wire.summarizer.calls == []
 
     asyncio.run(asyncio.wait_for(exercise(), 60))

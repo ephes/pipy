@@ -85,6 +85,7 @@ from .native.durable.product_compaction import (
     DurableCompaction,
     admitted_compaction,
     compacting,
+    drained_by,
     latest_active,
     live_compactions,
     other_live_work,
@@ -1352,10 +1353,16 @@ class DurableProductSession:
         # DE29h: a live conversation compaction (also one a reopen finds)
         # runs on this scheduler; the run returns once it is terminal.
         storage = self._session._owner.storage
-        compactions = (
-            *compactions,
-            *await self._read(lambda: live_compactions(storage, value["conversation"])),
-        )
+        own = compactions
+        if self._profile is not None:
+            # Without a profile nothing can run them; a terminal run still
+            # returns its committed result.
+            compactions = (
+                *compactions,
+                *await self._read(
+                    lambda: live_compactions(storage, value["conversation"])
+                ),
+            )
         watch = await observe_completed(self._session, value["conversation"])
         self._watches.append(watch)
         wake = asyncio.Event()
@@ -1388,6 +1395,7 @@ class DurableProductSession:
                 closed,
                 follow=scheduler is not None and selection is None,
                 compactions=frozenset(compactions),
+                drained=frozenset(own) if own else None,
             )
         finally:
             bridge.stop()
@@ -1414,6 +1422,7 @@ class DurableProductSession:
         *,
         follow: bool = False,
         compactions: frozenset[int] = frozenset(),
+        drained: frozenset[int] | None = None,
     ) -> DurableRunResult:
         storage = self._session._owner.storage
 
@@ -1427,6 +1436,16 @@ class DurableProductSession:
             metadata, held = await self._root_state(root, value)
             if follow and metadata.status == "terminal":
                 successor = await self._read(lambda: self._successor(root))
+                if successor is not None and drained is not None:
+                    # ``compact()`` executes only the run its own summary
+                    # started (DE29c drain), not one admitted meanwhile.
+                    found = successor
+                    if not await self._read(
+                        lambda: drained_by(
+                            storage, value["conversation"], found["id"], drained
+                        )
+                    ):
+                        successor = None
                 if successor is not None:
                     # A boundary started the next run in the commit that
                     # ended this one; the same explicit resume executes it.
@@ -1961,9 +1980,13 @@ class DurableProductSession:
             value = self._header()
             if list(profile._selection) != value["selection"]:
                 raise DurableProductError("incompatible")
-            select_run(storage, value, None)
-            if not busy and latest_active(storage, value):
-                raise DurableProductError("busy")
+            root = select_run(storage, value, None)
+            if not busy:
+                if latest_active(storage, value):
+                    raise DurableProductError("busy")
+                # The checks the drive's preflight makes (foreign live work,
+                # a changed tool catalog), before anything is written.
+                self._preflight(root, value)
             return create_compaction(
                 tx, definition, value["conversation"], "manual", instructions
             )

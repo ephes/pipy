@@ -466,18 +466,20 @@ knows it too.
   or a hook declined, and for a failure `reason` (`no_model`,
   `model_error`, `restart_limit`) and `error`. Idle, it drives the
   scheduler itself; a summary that drains items a failed run kept starts
-  their run, which the call executes. While a `resume()` executes, the
+  their run, which the call executes (no other run). While a `resume()` executes, the
   running scheduler takes it and the summary queues for that run's
   boundary; the call drives what is left once the run returns. Refusals
   before any write: `no_input` (no run yet), `busy` (a run is active but no
-  `resume()` executes it), `profile_required`, `invalid_request`
-  (instructions not a string).
+  `resume()` executes it), `foreign_live_task`, `incompatible` (a changed
+  tool catalog), `profile_required`, `invalid_request` (instructions not a
+  string).
 - **Reopen.** A reopened product admits a live conversation-owned
   compaction and the blocking or overflow compaction its generation waits
   for (any other live compaction stays `foreign_live_task`). `resume()`
   opens the scheduler for them even when the selected run is terminal and
-  returns once they are terminal, also across a retry backoff. A live
-  conversation compaction does not refuse a new input.
+  returns once they are terminal, also across a retry backoff; a `resume()`
+  without a profile ignores them and returns a terminal run's committed
+  result. A live conversation compaction does not refuse a new input.
 - **SIGKILL.** As DE29b: a product `compact()` cut while the summarizer
   answers or before the classifying commit resends the pinned request
   once when the reopened product resumes; after that commit nothing is

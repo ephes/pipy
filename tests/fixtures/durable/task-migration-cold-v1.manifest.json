@@ -3,7 +3,7 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "8daf7ec6cb339553189bf489a65b1abf250f081ba488da1d9a9f74c6bbb46d8c"
+    "interrupted": "0140619c2270bb7681aa27810d35642b44637649d15070328b35478e33600935"
   },
   "closure": {
     "CHANGELOG.md": "6dbb2a454e3e2a76edfee28bdca6afc20bf950e9deef5e9a3cc241f5c8cb1515",
@@ -99,7 +99,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "6f202c3bdc69dce8ae6bafa054a9311321b9bed5490fad7a5c3f080e94e45bde",
-    "src/pipy_harness/durable_product_api.py": "cd187eaeabf42a7330dd38e44bf689430da819b2f75def9e9f988ea3e329ad00",
+    "src/pipy_harness/durable_product_api.py": "7617a78d089a70b35b537a34d1c7b59c1d932b7daabea7e3a91a963d909dfba7",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -794,7 +794,7 @@
     "src/pipy_harness/native/durable/product_forks.py": "fb506dfda4f6d9d6dbc46d7d2089f0af336efa1d1b281bb3c454da825b7e869b",
     "src/pipy_harness/native/durable/conversation_inputs.py": "d00d2f0ff82846e0048585cf55dcdbebcba866dd471cc8babd73df49b488d15c",
     "src/pipy_harness/native/durable/conversation_drain.py": "08081dfdbfd851d25691e002630e16d57adeb2a828c3259f68ffacc80252e3dc",
-    "src/pipy_harness/native/durable/product_compaction.py": "2678837d1ed81c9319c54a830e41310c77a06af5d1b8e03417048abfed76ae48"
+    "src/pipy_harness/native/durable/product_compaction.py": "08940aa1b054603b032ef554e9dcde96a6c6d323b0b9b9211a2fa97f0fa0dd2e"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",
