@@ -96,7 +96,7 @@ the way examples 21 and 22 build theirs.
 | DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Implemented |
 | DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Implemented |
 | DE31i | Background work beside the main conversation, Pi example 22: a background invocation that starts an awaited wait parks (leaves the main slot for an owned slot), so the main conversation answers while a reporter waits and its `stop` reaches the work the reporter waits for; the main drain leaves the parked wait's scopes to its owned drain; host aborts of a parked task join its run; Memory, SQLite, reopen, SIGKILL while the reporter waits and while the main agent answers beside it. | DE31f | Implemented |
-| DE31j | Waits of a parked background run on its own or an ownerless conversation (decisions 15, 56): the main drain runs that work beside it, so the wait need not refuse `not_supported`. | DE31i | Implemented |
+| DE31j | Waits of a parked background run on its own or an ownerless conversation (decisions 15, 56): the main drain runs that work beside it, so the wait need not refuse `not_supported`. j2: an owned drain's per-row rules (restart cut-off, generic migration, abort cleanup) ask the reserving owner's dispatch rule, so a pause no longer hangs on an awaited child (decisions 78–80). | DE31i | Implemented (j2: owned drains while paused) |
 | DE31k | Several main invocations (Pi `#invocations`): foreground work of different conversations side by side, a foreground invocation that waits releasing the main slot; one fence and abort-join model for every slot (the main-run-only paths `_observe`, leaf abort admission, `apause`, definition publication). | DE31i | Open |
 | DE31h | Host conversation handle methods on DE30b's `Conversation`: `agent`, `submit`, `compact` (DE29b's `compact`), `abort`, `wait_for_idle`, `watch` (DE28d); conversation selection APIs (scan by owner, per-conversation agent and environment selection for DE32b, example 28). | DE31b, DE29b | Implemented |
 
@@ -692,6 +692,35 @@ records why.
    backoff (its `resume` would make the pause raise). The product passes
    no `on_wake`.
 
+### DE31j2 decisions (2026-12-08)
+
+78. **Per-row rules ask the reserving drain's rule.** A reservation pass
+   asks `_can_dispatch(owner)` for its drain (the main drain `None`, an
+   owned drain its invocation), and a pause retains an owned drain's work
+   as long as its invocation lives (DE16/DE24b, DE31c1). The rules inside a
+   pass asked the main drain's rule instead (`_enabled` before DE31j,
+   `_can_dispatch(None)` since decision 77), so while paused an owned drain
+   (`awaited_candidate`, `nested_candidate`) skipped a child at its restart
+   limit (`_cut_off`), a child of an older version (`_fit`) and a marked
+   child's abort cleanup (`ordinary_abort.candidate` through `_candidate`).
+   The invocation's wait never returned, the invocation never ended and
+   `apause()` waited for it forever, for a foreground invocation in the
+   main slot and for a parked one (DE31i) alike. `_candidate` now takes the
+   reserving owner and passes it to `_cut_off`, `_fit` and the abort
+   candidate, as `_next_candidate` already did for owned rows
+   (`abort_candidate(..., owner=owner)`). The main drain passes nothing, so
+   its rules are unchanged.
+79. **Room in `scheduler.py`.** The generic migration tail of `_fit` (the
+   dispatch check, the once-per-definition failure memo, `migrate`) moves
+   to `scheduler_registry.generic_migration`, beside `migration_failed`;
+   no module is added. `scheduler.py` goes from 2439 to 2437 lines,
+   `session_core.py` (2451) is unchanged.
+80. **Not changed.** Which work an owned drain reaches (its owned rows,
+   nested requests, the awaited scope) and when a pause stops it are
+   unchanged; only its per-row decisions now follow the rule its pass
+   was admitted under. DE31k's one fence and abort-join model for every
+   slot is still open.
+
 ## DE31j acceptance
 
 `tests/durable/test_background_waits.py` over Memory and SQLite (reopen
@@ -733,6 +762,18 @@ refusal cases pin behavior that holds before and after. Without decision
 the pause and passes either way); without the round-2 rule the cut-off
 case hangs.
 
+DE31j2: `tests/durable/test_owned_drain_pause.py` over Memory and SQLite,
+for a foreground invocation (main slot) and a background one (parked): the
+invocation owns a conversation whose ordinary task is at its restart limit,
+of an older version with a `migrate`, or aborted by the invocation
+(`handle.abort()`); `apause()` arrives before the wait. The owned drain
+faults the child (`restart_limit`; its phase never runs), migrates and runs
+it, or runs its abort handler; the wait returns, the invocation completes
+and the pause returns; a reopen reads the child's settled record (faulted,
+version 2 and done, aborted). Without the change all 12 cases hang until
+their 10 s pause timeout; without the abort-candidate owner the four abort
+cases still hang.
+
 ### DE31j review
 
 The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
@@ -756,7 +797,8 @@ stall predates this slice (DE31c, DE31i); the fix is to pass the reserving
 owner to both and ask `_can_dispatch(owner)`, as
 `ordinary_abort.candidate` does, with a pause case for a cut-off child of
 an awaited owned conversation. Left for the coordinator (DE31k touches
-the same per-slot rules).
+the same per-slot rules); fixed by DE31j2 (decisions 78–80), which also
+gives the abort cleanup of a marked awaited child the owner's rule.
 
 ## DE31i acceptance
 

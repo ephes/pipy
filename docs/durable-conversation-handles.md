@@ -104,6 +104,10 @@ async def phase(task, runtime, context):
   successor runs its boundaries start. A child sleeping for a retry
   backoff wakes the drain when due. When the wait ends the drain stops
   taking new child work; what is left runs on the main drain later.
+  A pause (`apause()`) retains this work while the invocation lives: the
+  drain still faults a child at its restart limit, migrates a child of an
+  older version and runs a marked child's abort handler, so the wait and
+  then the pause return (DE31j2).
 - A child's tool rounds and its `afterRun` tasks run on the drain too. A
   child run under a generation bound to the product's recovery catalog
   (the product scheduler) faults at prepare, so its wait returns

@@ -347,7 +347,15 @@ async def awaited_candidate(
         if row["id"] in occupied or row["state"]["status"] == "terminal":
             continue
         selected = await scheduler._candidate(
-            tx, row, current, conversations, entries, policy, generation, ownership
+            tx,
+            row,
+            current,
+            conversations,
+            entries,
+            policy,
+            generation,
+            ownership,
+            owner=owner,
         )
         if selected is not None:
             _reserved(scheduler, row["id"])

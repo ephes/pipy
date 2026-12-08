@@ -62,6 +62,7 @@ from .scheduler_nested import (
 from .scheduler_registry import (
     Outdated,
     check_agent,
+    generic_migration,
     keeps_definition,
     migration_failed,
     pin_phase_snapshot,
@@ -93,7 +94,7 @@ from .storage import (
 )
 from .task_graph import TaskGraphViewing
 from .task_values import identity, json_equal
-from .tasks import Task, migrate
+from .tasks import Task
 
 if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
@@ -1949,11 +1950,14 @@ class TaskScheduler(TaskGraphViewing):
         policy: RestartPolicy,
         generation: DefinitionGeneration,
         ownership: _AsyncOwnedLive | None,
+        owner: _Invocation | None = None,
     ) -> tuple[Task[Any, Any, Any], Tree] | None:
         if row["abortRequested"]:
             from .ordinary_abort import candidate
 
-            return await candidate(self, tx, row, ownership, policy, generation)
+            return await candidate(
+                self, tx, row, ownership, policy, generation, owner=owner
+            )
         if not _ordinary(row) and row["state"]["status"] == "waiting":
             # Reconciliation has inspected this round on this revision.
             with self._guard:
@@ -1963,7 +1967,7 @@ class TaskScheduler(TaskGraphViewing):
             return None
         if ownership is not None and ownership.refuses(row["id"]):
             return None
-        if self._cut_off(tx, row, ownership, policy):
+        if self._cut_off(tx, row, ownership, policy, owner):
             return None
         from .tool_values import blocked_record
 
@@ -1982,7 +1986,9 @@ class TaskScheduler(TaskGraphViewing):
                 with self._guard:
                     self._refused_rounds.add(row["id"])
                 return None
-        return self._fit(row, binding, generation.installers.get(identity(row["kind"])))
+        return self._fit(
+            row, binding, generation.installers.get(identity(row["kind"])), owner
+        )
 
     def _cut_off(
         self,
@@ -1990,6 +1996,7 @@ class TaskScheduler(TaskGraphViewing):
         row: Tree,
         ownership: _AsyncOwnedLive | None,
         policy: RestartPolicy,
+        owner: _Invocation | None = None,
     ) -> bool:
         """Whether a generic task reached the restart limit; end it if admitted.
 
@@ -2006,7 +2013,7 @@ class TaskScheduler(TaskGraphViewing):
         if row["kind"] in LIMITS_RESTARTS or not policy.reached(row):
             return False
         with self._guard:
-            admitted = self._can_dispatch(None)
+            admitted = self._can_dispatch(owner)
         if admitted:
             self._fault_cut_off(tx, row, ownership)
         return True
@@ -2071,7 +2078,11 @@ class TaskScheduler(TaskGraphViewing):
         return binding
 
     def _fit(
-        self, row: Tree, binding: DefinitionBinding, extension: str | None
+        self,
+        row: Tree,
+        binding: DefinitionBinding,
+        extension: str | None,
+        owner: _Invocation | None = None,
     ) -> tuple[Task[Any, Any, Any], Tree] | None:
         definition = binding.captured
         if definition.version == row["version"]:
@@ -2088,20 +2099,7 @@ class TaskScheduler(TaskGraphViewing):
         # Generic migration must never reinterpret a built-in authority frame.
         if row["kind"] in (GENERATION_NAME, TOOL_NAME) or definition.migrate is None:
             return None
-        with self._guard:
-            if not self._can_dispatch(None):
-                return None
-            failed = self._migration_failures.get(row["id"]) is binding
-        if failed:
-            return None
-        try:
-            migrated = cast(Tree, TaskRecord(migrate(definition, row)).to_tree())
-        except Exception as error:  # noqa: BLE001 - trusted callback failure is finite metadata
-            # Remembered and reported on the line; nothing was staged. _reserve
-            # continues this pass, so later eligible work needs no extra wake.
-            migration_failed(self, row, binding, extension, error)
-            return None
-        return definition, migrated
+        return generic_migration(self, row, binding, extension, owner)
 
     def _retire(
         self, invocation: _Invocation, failure: BaseException | None = None

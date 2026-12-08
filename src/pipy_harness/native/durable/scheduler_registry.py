@@ -12,7 +12,7 @@ Based on Pi durable 1.5.0 scheduler.ts (f9a26365), MIT, Mario Zechner.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .definition_generation import RESERVED, DefinitionBinding, DefinitionGeneration
 from .task_graph import blocked_changed
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from .generation_agent import AgentSource
     from .registry import RegistrySnapshot
     from .scheduler import TaskScheduler, Tree, _Invocation
+    from .tasks import Task
 
 Outdated = list[tuple["Tree", DefinitionBinding | None]]
 
@@ -94,6 +95,37 @@ def migration_failed(
         scheduler._agent.report(error, extension)
     except (Exception, asyncio.CancelledError):  # noqa: BLE001 - a failing report sink never fails the line
         pass
+
+
+def generic_migration(
+    scheduler: TaskScheduler,
+    row: Tree,
+    binding: DefinitionBinding,
+    extension: str | None,
+    owner: _Invocation | None,
+) -> tuple[Task[Any, Any, Any], Tree] | None:
+    """Migrate a generic task to its newer definition, once per task and
+    definition. Only a pass the reserving drain's rule admits migrates
+    (``_can_dispatch(owner)``): a pause retains an owned drain's work and a
+    parked run's beside work (DE31j decision 77, DE31j2)."""
+    from .records import TaskRecord
+    from .tasks import migrate
+
+    definition = binding.captured
+    with scheduler._guard:
+        if not scheduler._can_dispatch(owner):
+            return None
+        failed = scheduler._migration_failures.get(row["id"]) is binding
+    if failed:
+        return None
+    try:
+        migrated = cast("Tree", TaskRecord(migrate(definition, row)).to_tree())
+    except Exception as error:  # noqa: BLE001 - trusted callback failure is finite metadata
+        # Remembered and reported on the line; nothing was staged. _reserve
+        # continues this pass, so later eligible work needs no extra wake.
+        migration_failed(scheduler, row, binding, extension, error)
+        return None
+    return definition, migrated
 
 
 def check_agent(agent: AgentSource | None, generation: DefinitionGeneration) -> None:

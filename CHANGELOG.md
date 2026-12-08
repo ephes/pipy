@@ -2020,6 +2020,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- `apause()` no longer hangs while a durable task waits for a conversation
+  it owns whose task is at its restart limit, needs a migration to a newer
+  definition, or was aborted by that task (DE31j2): the drain that runs
+  the awaited work now faults, migrates or cleans up that child while
+  paused, as it does when scheduling is enabled.
 - A durable tool whose structured output is nested deeper than the schema
   check can follow under a recursive `output_schema` no longer fails its
   task: the value breaks the contract like any other mismatch (a

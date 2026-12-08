@@ -117,7 +117,15 @@ async def nested_candidate(
         if conversations is None:
             conversations = await _conversations(tx)
         selected = await scheduler._candidate(
-            tx, row, rows, conversations, {}, policy, generation, ownership
+            tx,
+            row,
+            rows,
+            conversations,
+            {},
+            policy,
+            generation,
+            ownership,
+            owner=owner,
         )
         if selected is not None:
             return selected
