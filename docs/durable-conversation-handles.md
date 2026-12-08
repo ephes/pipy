@@ -122,10 +122,21 @@ async def phase(task, runtime, context):
   and for an ownerless one: the wait parks it (as DE31i parks a waiting
   reporter) and the main drain runs that work beside it, as it runs any
   conversation's work, also while the scheduler is paused (a pause
-  retains that work and returns once the task retired). A foreground
-  task's wait there still refuses
-  `not_supported` (several main invocations are DE31k), and so does a
-  wait on a conversation another conversation's task owns.
+  retains that work and returns once the task retired). Since DE31k a
+  foreground task parks the same way: its waits on an ownerless
+  conversation are served beside it, while its wait on its own
+  conversation still refuses `not_supported` (that scope holds the task
+  itself), and so does a wait on a conversation another conversation's
+  task owns.
+- Several main invocations (DE31k): a foreground task that starts any of
+  these waits leaves the main slot too, so the main drain runs other
+  conversations' work while it waits for its subagent. Its own
+  conversation's foreground work keeps its order: the main drain leaves
+  it alone until the waiting task retired. A published abort mark fences
+  and signals a run in whichever slot it runs (the main slot, a parked
+  run, a child run or nested call on an owned drain), and a host's
+  `aabort_task` joins the task's run there; pause, orphaning, adjudication
+  and definition publication check every slot (`run_slots.py`).
 - An abort mark that reaches the waiting task rejects the wait with
   `InvocationEnded`. When the mark's cascade reaches a child run on the
   drain, that run is signalled like the main run, its run is handed back
@@ -582,9 +593,9 @@ submission, one answer.
 
 ## Not yet
 
-Foreground waits on the task's own or an ownerless conversation and
-foreground work of several conversations side by side (several main
-invocations, DE31k), tools for background subagents, subagents in the product (a child catalog,
+Foreground waits on the task's own conversation and foreground work of
+one conversation side by side (native keeps a conversation's order, DE31k
+decision 82), tools for background subagents, subagents in the product (a child catalog,
 RPC and TUI views), a bounded scheduler record mirror (P29, after DE31g),
 the host abort of an ownerless conversation's live generations (outside
 the product, which aborts its own), per-conversation environments beyond

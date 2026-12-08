@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+from . import run_slots
 from .ownership_query import require_unmarked_root_leaf
 from .scheduler_registry import migration_failed
 from .session import SessionClosedError, SessionFailed
@@ -26,7 +27,7 @@ def _admit(scheduler: TaskScheduler) -> None:
         failure = scheduler._owner._failure
         closed = scheduler._owner._line_sealed or scheduler._host_done
         opened = scheduler._opened
-        busy = scheduler._draining or scheduler._invocation is not None
+        busy = run_slots.busy(scheduler)  # every slot (DE31k)
     if failure is not None:
         raise SessionFailed(failure) from failure
     if closed:

@@ -15,6 +15,7 @@ from typing import Any, cast
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentToolCall
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
+from . import run_slots
 from .adjudication_policy import Decision, capture, decide
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
@@ -104,7 +105,7 @@ def metadata(scheduler: TaskScheduler | None, *, drained: bool = True) -> None:
             or scheduler._owner._failure is not None
             or scheduler._host_done
         )
-        busy = scheduler._invocation is not None or scheduler._draining
+        busy = run_slots.busy(scheduler)  # every slot (DE31k)
     if closed:
         raise ResolutionError("closed")
     if drained and busy:

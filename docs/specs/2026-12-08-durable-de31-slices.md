@@ -97,7 +97,7 @@ the way examples 21 and 22 build theirs.
 | DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Implemented |
 | DE31i | Background work beside the main conversation, Pi example 22: a background invocation that starts an awaited wait parks (leaves the main slot for an owned slot), so the main conversation answers while a reporter waits and its `stop` reaches the work the reporter waits for; the main drain leaves the parked wait's scopes to its owned drain; host aborts of a parked task join its run; Memory, SQLite, reopen, SIGKILL while the reporter waits and while the main agent answers beside it. | DE31f | Implemented |
 | DE31j | Waits of a parked background run on its own or an ownerless conversation (decisions 15, 56): the main drain runs that work beside it, so the wait need not refuse `not_supported`. j2: an owned drain's per-row rules (restart cut-off, generic migration, abort cleanup) ask the reserving owner's dispatch rule, so a pause no longer hangs on an awaited child (decisions 78–80). | DE31i | Implemented (j2: owned drains while paused) |
-| DE31k | Several main invocations (Pi `#invocations`): foreground work of different conversations side by side, a foreground invocation that waits releasing the main slot; one fence and abort-join model for every slot (the main-run-only paths `_observe`, leaf abort admission, `apause`, definition publication). | DE31i | Open |
+| DE31k | Several main invocations (Pi `#invocations`): foreground work of different conversations side by side, a foreground invocation that waits releasing the main slot; one fence and abort-join model for every slot (the main-run-only paths `_observe`, leaf abort admission, `apause`, definition publication). | DE31i | Implemented (decisions 81–87) |
 | DE31h | Host conversation handle methods on DE30b's `Conversation`: `agent`, `submit`, `compact` (DE29b's `compact`), `abort`, `wait_for_idle`, `watch` (DE28d); conversation selection APIs (scan by owner, per-conversation agent and environment selection for DE32b, example 28). | DE31b, DE29b | Implemented |
 
 Order: a → b → c → d → e → f → i. DE31g needs only DE31c and can run beside
@@ -720,6 +720,110 @@ records why.
    unchanged; only its per-row decisions now follow the rule its pass
    was admitted under. DE31k's one fence and abort-join model for every
    slot is still open.
+
+### DE31k decisions (2026-12-08)
+
+81. **Foreground runs park too.** `background_lane.parkable` no longer
+   asks for `background: true`: any run the main drain executes in the
+   main slot parks at its first awaited wait (a bound submission's
+   `wait`, a handle's `wait_for_idle` or `abort` that reaches work its
+   owned drain or the main drain runs), as DE31i parks a reporter.
+   Decision 63's "a foreground run that waits keeps the main slot" is
+   superseded: the main drain goes on with other conversations' work
+   while a foreground task waits for its subagent, which is Pi's
+   `#invocations` behavior for different conversations. Nothing else
+   about parking changes (decisions 62, 64, 66, 68): it writes nothing, the
+   run retires through the same `_execute`, a crash leaves the durable
+   state of the one-slot run.
+82. **A parked foreground run keeps its conversation's order.** While a
+   parked foreground run lives (until it retires, also after its mark),
+   the main drain does not reserve the foreground tasks of its
+   conversation's ordinary scope (`background_lane.held`, `_HOLDS`), as
+   if the run still held the main slot: a second tool call or an ordinary
+   task of the same conversation runs after it, as before. Pi runs those
+   side by side too; native keeps the one-conversation order, because the
+   native tool rounds and the product's turn rules assume it and lifting
+   it is a product decision (parallel tool execution), not this slice's.
+   Background tasks of that conversation (reporters) are not held, as in
+   DE31i.
+83. **Foreground waits beside the main drain.** Decision 71's refusal of
+   a foreground run's main-drain wait is lifted for ownerless
+   conversations: the run parks and the main drain serves the wait
+   (DE31j's `beside`, also while paused, decision 77). A foreground run's
+   wait on its own conversation still refuses `not_supported`
+   (`background_lane.served`): that scope holds the run itself and, by
+   decision 82, its conversation's other foreground work, so the wait
+   could never be served. Decisions 72 and 73 (foreign owned
+   conversations, the authority rule of a main-drain abort) apply
+   unchanged.
+84. **One fence for every slot, its own module.** `run_slots.py`:
+   `_observe` fences a marked run in every slot (main, parked, child runs
+   and nested calls on owned drains) on the publishing line and the phase
+   host signals it if it still holds that slot (`fence`, `signal`). This
+   replaces DE31c1's separate mark listener (`conversation_drain._marks`,
+   `_reserved`, `_CHILDREN`), which fenced only awaited children; a nested
+   call (DE24b) whose mark is published is now fenced and signalled as a
+   child run always was. A change of an owner's cancellation intent wakes
+   the watcher of every main invocation (the main slot and the parked
+   runs), not only the main slot's (`derive`).
+85. **One abort join for every slot.** `run_slots.run_slot` (used by
+   `ordinary_abort` and the provider-leaf abort): an abort joins the
+   task's own run in any slot, else the run of one of its descendants
+   (the main slot first), else the main run. A host's `aabort_task` of a
+   child task running on an owned drain now joins that run, as Pi's
+   `abort(id)` joins the task's invocation; before, it returned without
+   the join (the child was fenced by the listener only).
+86. **Busy checks.** `apause`, orphaning and adjudication ask
+   `run_slots.busy` (a drain or any slot), definition publication asks
+   every main invocation (`lanes`): replacing a definition while a run is
+   held is allowed only when every main invocation is a fenced run of
+   that definition, the rule the main slot had. Since the main drain stays
+   draining while a parked run lives (decision 68), none of these answers
+   changes for a state DE31i could reach; they no longer depend on that.
+87. **Room.** `scheduler.py` goes from 2437 to 2405 lines (the fence, the
+   derive and the signal move out); `session_core.py` (2451) is
+   unchanged. Defaults are unchanged: a run parks only when a task waits
+   through a handle, which only the opt-in subagent extensions and host
+   tasks do.
+
+## DE31k acceptance
+
+`tests/durable/test_main_invocations.py` over Memory and SQLite (reopen
+where state is read back):
+
+- **Main slot released**: a foreground task waits for its owned child's
+  held request; it parks, and the main drain runs an ordinary task of an
+  ownerless conversation and that conversation's generation beside it,
+  while a second foreground task of the waiter's own conversation stays
+  pending until the waiter ended (order `waiter`, `beside`, `beside done`,
+  `waiter done`, `next`); reopen reads both histories.
+- **Foreground waits beside**: a foreground task aborts an ownerless
+  conversation (a pending ordinary task there gets its abort handler, its
+  phase never runs), submits a keyed input there and waits for the answer
+  and for idle; its own conversation's idle refuses `not_supported`;
+  reopen.
+- **Abort join**: the host's `aabort_task` of a child conversation's
+  ordinary task running on the waiter's owned drain fences and signals
+  that run and returns only after it retired; the child ends `aborted`,
+  the waiter's idle wait returns; reopen.
+- **Pause**: `apause()` while a parked foreground task waits for its
+  child's held request returns after the task completed; a task of
+  another conversation created meanwhile stays pending until `resume`.
+- **SIGKILL** (SQLite, the hook blocks after the kill and asserts the
+  waiter is parked) inside the other conversation's request while the
+  child's request is held: two reopens agree (the waiter `running` at its
+  phase, both inputs placed, both generations `running`); after the
+  restart each conversation is answered once and the waiter's keyed
+  submit returns the same submission.
+
+Without the change 7 of the 9 cases fail (the other conversation's work
+never runs while the child's request is held, the foreground waits refuse
+`not_supported`, the subprocess never reaches the other request); the
+abort-join case passed before as well, since the child's run was fenced
+by DE31c1's listener and ended quickly, and pins the join. Tests that
+pinned decision 71's foreground refusal on an ownerless conversation
+(`test_background_waits.py`, `test_conversation_drain.py`) now pin the
+served wait and the remaining refusal (own conversation).
 
 ## DE31j acceptance
 

@@ -369,10 +369,11 @@ def test_continue_through_an_owned_child_settles_done(rig):
 
 
 def test_waits_outside_the_owned_subtree_refuse_unless_satisfied(rig):
-    """Nothing could run another conversation's work while the invocation
-    holds the slot: a pending wait there refuses ``not_supported`` (its own
-    conversation included); a settled submission and an idle conversation
-    return at once. Nothing is dispatched."""
+    """A pending wait on the task's own conversation refuses
+    ``not_supported`` (its scope holds the task itself); a settled
+    submission and an idle conversation return at once. Since DE31k the
+    waits on an ownerless conversation park the task and the main drain
+    answers them beside it."""
     seen = {}
     other = rig.session.commit(
         lambda tx: tx.create_conversation({"kind": "ownerless"})
@@ -397,7 +398,7 @@ def test_waits_outside_the_owned_subtree_refuse_unless_satisfied(rig):
         )
         own = await runtime.conversation(rig.conversation)
         seen["refused"] = (
-            await refused(pending.wait()),
+            (await pending.wait())["status"],
             await refused(busy.wait_for_idle()),
             await refused(own.wait_for_idle()),
         )
@@ -408,10 +409,10 @@ def test_waits_outside_the_owned_subtree_refuse_unless_satisfied(rig):
     wire = Wire()
     _task, state = run(rig, phase, wire)
     assert state == DONE
-    assert seen["refused"] == ("not_supported",) * 3
-    assert seen["written"] == "done" and wire.calls == []
-    (generation,) = generations(rig.session, rig.storage, other)
-    assert generation["state"]["status"] == "pending"
+    assert seen["refused"] == ("done", "returned", "not_supported")
+    assert seen["written"] == "done" and len(wire.calls) == 1
+    # The main drain answered it; no generation is left live.
+    assert generations(rig.session, rig.storage, other) == []
 
 
 # -- the parent's abort reaches the awaited child --------------------------------

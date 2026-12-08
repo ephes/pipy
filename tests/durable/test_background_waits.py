@@ -491,19 +491,22 @@ def test_a_pause_faults_a_cut_off_task_a_parked_run_waits_for(rig):
 
 
 def test_waits_the_main_drain_cannot_serve_still_refuse(rig):
-    """A foreground task holds the main slot: its waits on its own and on an
-    ownerless conversation refuse ``not_supported`` as before (DE31k). A
-    background task's wait on a conversation another conversation's task
-    owns refuses too, and does not park."""
+    """A foreground task's wait on its own conversation refuses
+    ``not_supported`` (its scope holds the task itself; DE31k serves its
+    waits on an ownerless conversation, ``test_main_invocations.py``), and
+    so does its abort of an ownerless conversation's generation (decision
+    73), which marks nothing. A background task's wait on a conversation
+    another conversation's task owns refuses too, and does not park."""
     other = ownerless(rig)
     seen = {}
 
     async def phase(_row, runtime, _context):
         busy = await runtime.conversation(other)
-        pending = await busy.submit({"type": "input", "content": "elsewhere"})
+        own = await runtime.conversation(rig.conversation)
+        await own.submit({"type": "input", "content": "own"})
+        await busy.submit({"type": "input", "content": "elsewhere"})
         seen["refused"] = (
-            await refused(pending.wait()),
-            await refused(busy.wait_for_idle()),
+            await refused(own.wait_for_idle()),
             await refused(busy.abort()),
         )
         await runtime.commit(lambda _tx, _row: DONE)
@@ -511,7 +514,7 @@ def test_waits_the_main_drain_cannot_serve_still_refuse(rig):
     wire = Wire()
     _task, state = run(rig, phase, wire, background=False)
     assert state == DONE
-    assert seen["refused"] == ("not_supported",) * 3
+    assert seen["refused"] == ("not_supported",) * 2
     # The refused abort marked nothing.
     (generation,) = runs(rig.session, rig.storage, other)
     assert generation["abortRequested"] is False

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
-from . import background_lane
+from . import background_lane, run_slots
 from .codec import OwnedJson
 from .context_retention import ContextView as View
 from .context_retention import KeptContexts
@@ -1072,7 +1072,7 @@ class TaskScheduler(TaskGraphViewing):
                 with self._guard:
                     closed = self._owner._line_sealed or self._host_done
                     enabled = self._enabled
-                    busy = self._draining or self._invocation is not None
+                    busy = run_slots.busy(self)
                 if closed:
                     raise SessionClosedError()
                 if enabled:
@@ -1372,19 +1372,8 @@ class TaskScheduler(TaskGraphViewing):
         with self._guard:
             self._refused_rounds.clear()
             self._conversation_scopes.update(scopes)
-            invocation = self._invocation
-            signal = (
-                invocation
-                if invocation is not None
-                and invocation.execution.mode == "run"
-                and invocation.task_id in marks
-                and not invocation.mark_published
-                else None
-            )
-            if signal is not None:
-                # Fence the captured run on the publishing line. Its cooperative
-                # wake and physical retirement still belong to the phase host.
-                signal.mark_published = True
+            # Fence marked runs in every slot on the publishing line (DE31k).
+            signal = run_slots.fence(self, marks)
             old = [self._index.get(r.id) for r in updates]
             for row in updates:
                 self._index[row.id] = row
@@ -1393,49 +1382,28 @@ class TaskScheduler(TaskGraphViewing):
             self._scopes.apply(
                 publication.seq, updates, self._index, self._conversation_scopes
             )
-            watch_ancestors = (
-                invocation is not None
-                and invocation.execution.mode == "run"
-                and not invocation.mark_published
-            )
+            watching = run_slots.watched(self)
         # A failure or a new wait can publish while any phase holds the slot.
         # Reconcile marks independently of that phase's physical retirement.
-        derive = (
-            invocation
-            if invocation is not None
-            and any(
-                _cancellation_changed(record, previous, watch_ancestors=watch_ancestors)
-                for record, previous in zip(updates, old, strict=True)
-            )
-            else None
-        )
+        derive = run_slots.derive(watching, updates, old, _cancellation_changed)
         del old
         del retired
         return lambda: self._wake_after_publication(signal, derive)
 
     def _wake_after_publication(
-        self, signal: _Invocation | None, derive: _Invocation | None
+        self, signal: tuple[_Invocation, ...], derive: tuple[_Invocation, ...]
     ) -> None:
         try:
-            if signal is not None:
-                self._loop.call_soon_threadsafe(self._signal_mark, signal)
-            if derive is not None:
-                self._loop.call_soon_threadsafe(derive.cancellation_changed.set)
+            if signal:
+                self._loop.call_soon_threadsafe(run_slots.signal, self, signal)
+            for invocation in derive:
+                self._loop.call_soon_threadsafe(invocation.cancellation_changed.set)
         except RuntimeError:
             with self._guard:
                 closing = self._owner._line_sealed
             if not closing:
                 raise
         self._notify()
-
-    def _signal_mark(self, invocation: _Invocation) -> None:
-        with self._guard:
-            current = (
-                self._invocation is invocation and invocation.execution.mode == "run"
-            )
-        if current:
-            self._stop_timers(invocation)
-            invocation.context.signal._signal()
 
     def wake(self) -> Wake:
         """Whether the host has work now and its earliest future sleep deadline."""

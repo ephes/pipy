@@ -9,14 +9,15 @@ of the conversation's ordinary scope as it reserves nested calls. A
 conversation below the task's own conversation (DE31f, ``reaches``) is
 awaited the same way.
 
-A background invocation in the main slot parks when its wait starts
-(DE31i, ``background_lane``): it moves to an owned slot and the main drain
-goes on beside it, leaving the awaited scopes to its owned drain. A
-background run's wait on its own conversation or an ownerless one parks it
-too, and the main drain runs that work (DE31j, ``background_lane.beside``).
-Waiting for any other conversation, or a foreground run's wait outside its
-reach, whose work nothing could run while the invocation holds the slot,
-refuses ``not_supported`` unless the wait is already satisfied.
+An invocation in the main slot parks when its wait starts (DE31i for
+background runs, DE31k for foreground ones, ``background_lane``): it moves
+to an owned slot and the main drain goes on beside it, leaving the awaited
+scopes to its owned drain. A wait on an ownerless conversation, or a
+background run's on its own, parks it too, and the main drain runs that
+work (DE31j, ``background_lane.beside``). Waiting for any other
+conversation refuses ``not_supported`` unless the wait is already
+satisfied. A published mark fences a run on an owned drain as it fences
+the main run (``run_slots``, DE31k).
 
 A generation in a conversation a task owns is a child run: it runs like a
 generation of an ownerless conversation (the DE15 boundary in ``_owned``
@@ -25,7 +26,6 @@ no longer refuses it). Its owner stays ``completing`` until it ends (DE16).
 
 from __future__ import annotations
 
-import weakref
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from .restart_policy import RestartPolicy
     from .scheduler import TaskScheduler, _Invocation
     from .scheduler_timers import Disarm
-    from .session_core import AsyncTx, CommitPublication
+    from .session_core import AsyncTx
     from .tasks import Task
 
     Tree = dict[str, Any]
@@ -58,12 +58,6 @@ Route = Literal["owned", "main"] | None
 _AWAITED: dict[_Invocation, Counter[tuple[int, bool]]] = {}
 # The timer that wakes an owned drain for a sleeping awaited task.
 _TIMERS: dict[_Invocation, Disarm] = {}
-# Per scheduler: the tasks awaited drains reserved, whose runs a published
-# abort mark signals as the main run's is (``_observe``), and the commit
-# subscription that does it.
-_CHILDREN: weakref.WeakKeyDictionary[TaskScheduler, set[int]] = (
-    weakref.WeakKeyDictionary()
-)
 
 
 def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -> bool:
@@ -358,76 +352,8 @@ async def awaited_candidate(
             owner=owner,
         )
         if selected is not None:
-            _reserved(scheduler, row["id"])
             return selected
     return None
-
-
-def _reserved(scheduler: TaskScheduler, task_id: int) -> None:
-    """Remember an awaited child; the first one subscribes to marks."""
-    children = _CHILDREN.get(scheduler)
-    if children is None:
-        children = _CHILDREN[scheduler] = set()
-        ref = weakref.ref(scheduler)
-        scheduler._session._follow_commits(lambda publication: _marks(ref, publication))
-    with scheduler._guard:
-        children.add(task_id)
-
-
-def _marks(
-    ref: weakref.ref[TaskScheduler], publication: CommitPublication
-) -> Callable[[], None] | None:
-    """Fence and signal an awaited child's run when its mark is published,
-    as ``_observe`` does for the main run; forget children that ended."""
-    scheduler = ref()
-    children = None if scheduler is None else _CHILDREN.get(scheduler)
-    if scheduler is None or not children:
-        return None
-    signals = []
-    for change in publication.changes:
-        if (
-            type(change) is StorageWrite
-            and change.head.type == "task"
-            and change.head.id in children
-        ):
-            value = cast("Tree", change.to_tree()["value"])
-            fenced = _fence(scheduler, children, value)
-            if fenced is not None:
-                signals.append(fenced)
-    if not signals:
-        return None
-    loop = scheduler._loop
-
-    def signal() -> None:
-        for invocation in signals:
-            scheduler._stop_timers(invocation)
-            invocation.context.signal._signal()
-
-    def post() -> None:
-        loop.call_soon_threadsafe(signal)
-
-    return post
-
-
-def _fence(
-    scheduler: TaskScheduler, children: set[int], value: Tree
-) -> _Invocation | None:
-    """Mark a marked child's running invocation as fenced; forget an
-    ended child. Under the guard, as ``_observe`` fences the main run."""
-    with scheduler._guard:
-        if value["state"]["status"] == "terminal":
-            children.discard(value["id"])
-            return None
-        invocation = scheduler._owned_invocations.get(value["id"])
-        if (
-            not value["abortRequested"]
-            or invocation is None
-            or invocation.execution.mode != "run"
-            or invocation.mark_published
-        ):
-            return None
-        invocation.mark_published = True
-        return invocation
 
 
 async def wait_submission(

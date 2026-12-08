@@ -205,6 +205,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   work the reporter waits for. Host aborts of a waiting reporter join its
   run as before. Defaults are unchanged. See
   `docs/durable-conversation-handles.md`.
+- Several main invocations (DE31k, Pi `#invocations`): a foreground task
+  that waits for child work or for an ownerless conversation now leaves
+  the scheduler's main slot as a background one does, so other
+  conversations' work runs beside it (its own conversation keeps its
+  order), and its waits on an ownerless conversation are served instead
+  of refusing `not_supported`. An abort mark fences and signals a run in
+  any slot, and a host abort joins the task's run wherever it runs.
+  Defaults are unchanged. See `docs/durable-conversation-handles.md`.
 - A background task may now wait for, and abort, work of its own
   conversation or of an ownerless one (DE31j): the wait parks it beside
   the main conversation and the main drain runs that work, where it used

@@ -6,17 +6,21 @@ their subagents while the main agent answers. The native scheduler has one
 main slot: the main drain runs one invocation and awaits it (DE31f decision
 57 recorded that a waiting reporter therefore held the main conversation).
 
-The smallest step that frees it: a **background** invocation (a task with
-``background: true``, run mode) that holds the main slot and starts an
-awaited wait (``conversation_drain.awaiting``) **parks**. Under the
+The smallest step that frees it: an invocation (run mode; DE31i parked
+only ``background: true`` tasks, DE31k foreground ones too) that holds the
+main slot and starts an awaited wait (``conversation_drain.awaiting``)
+**parks**. Under the
 scheduler's guard it moves from the main slot to an owned slot
 (``_owned_invocations``, which ``_holds``, the invocation gate, close and
 ``wake()`` already read), and the main drain stops awaiting its execution
 and reserves the next work. The parked invocation keeps running on the phase
 host: its owned drain runs the work it waits for, and after the wait its
 phase continues; it never takes the main slot back and retires through the
-same ``_execute`` path. A published mark reaches it through the awaited
-drain's mark listener (``conversation_drain._marks``), as a child run's.
+same ``_execute`` path. ``_observe`` fences a published mark in every
+slot (``run_slots``, DE31k), so a mark reaches it as it reaches a child run.
+While a parked **foreground** run lives, the main drain leaves its
+conversation's foreground scope alone (``_HOLDS``), so that conversation's
+work keeps its order while other conversations run beside it (DE31k).
 
 While a parked invocation waits, the main drain does not reserve the tasks
 of the scopes it awaits (``held``): they belong to its owned drain, so a
@@ -25,12 +29,12 @@ a transaction on the Session line (the single writer), and parking writes
 nothing: a crash leaves the reporter ``running`` exactly as before, and
 recovery reruns it.
 
-A parked run may also wait for work in its own conversation or in an
-ownerless one (DE31j, ``beside``). Nothing registers such a scope for its
-owned drain: the main drain runs that work beside it, as it runs any
-conversation's work. Only a background run the main drain executes can do
-that: a foreground run, or one that cannot park, would wait for work only
-the slot it holds could run, so the wait refuses ``not_supported`` (DE31k).
+A parked run may also wait for work in an ownerless conversation, and a
+background one in its own conversation (DE31j, ``beside``). Nothing
+registers such a scope for its owned drain: the main drain runs that work
+beside it, as it runs any conversation's work. A run that cannot park, or
+a foreground run's wait on its own conversation (whose scope holds the run
+itself), refuses ``not_supported``.
 A pause retains that work (``retained``): ``apause`` disables dispatch and
 waits for every run to retire, so the paused main drain still reserves the
 tasks of the scopes such waits are for, and nothing else (``held``).
@@ -59,6 +63,10 @@ _DETACH: dict[_Invocation, asyncio.Event] = {}
 _PARKED: weakref.WeakKeyDictionary[TaskScheduler, set[_Invocation]] = (
     weakref.WeakKeyDictionary()
 )
+# Parked foreground invocations and their conversation, whose foreground
+# scope the main drain leaves alone until they retire (DE31k). Changed under
+# the scheduler's guard.
+_HOLDS: dict[_Invocation, int] = {}
 # The conversations parked invocations wait for beside the main drain
 # (DE31j), and whether the scope crosses background tasks, with a count per
 # wait. Changed under the scheduler's guard.
@@ -90,6 +98,7 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         _DETACH.pop(invocation, None)
         with scheduler._guard:
             _PARKED.get(scheduler, set()).discard(invocation)
+            _HOLDS.pop(invocation, None)
         if not done.cancelled():
             # ``_execute`` already failed the Session with it.
             done.exception()
@@ -100,29 +109,22 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
 
 
 def parkable(scheduler: TaskScheduler, owner: _Invocation) -> bool:
-    """Whether ``owner`` is parked, or would park at its next wait: a
-    background run the main drain executes in the main slot."""
+    """Whether ``owner`` is parked, or would park at its next wait: a run
+    the main drain executes in the main slot, background or, since DE31k,
+    foreground."""
     detach = _DETACH.get(owner)
     if detach is None:
         return False
     with scheduler._guard:
         if detach.is_set():
             return owner in _PARKED.get(scheduler, ())
-        record = scheduler._index.get(owner.task_id)
-        return (
-            scheduler._invocation is owner
-            and record is not None
-            and record.to_tree()["background"] is True
-            and owner.execution.mode == "run"
-        )
+        return scheduler._invocation is owner and owner.execution.mode == "run"
 
 
 def park(scheduler: TaskScheduler, owner: _Invocation) -> bool:
     """Called on the phase host when ``owner`` starts an awaited wait: a
-    background run in the main slot leaves it for an owned slot. Whether
-    the run is parked afterwards."""
-    from .conversation_drain import _reserved
-
+    run in the main slot leaves it for an owned slot. Whether the run is
+    parked afterwards."""
     detach = _DETACH.get(owner)
     if detach is None:
         return False
@@ -130,21 +132,24 @@ def park(scheduler: TaskScheduler, owner: _Invocation) -> bool:
         return True
     if not parkable(scheduler, owner):
         return False
-    # Subscribe the mark listener before the move, so a mark published on
-    # either side of it is fenced: by ``_observe`` while the invocation is
-    # the main run (then it stays there), by ``_marks`` once it is owned.
-    _reserved(scheduler, owner.task_id)
+    # ``_observe`` fences a marked run in every slot under this guard
+    # (DE31k), so a mark published on either side of the move fences it.
     with scheduler._guard:
+        record = scheduler._index.get(owner.task_id)
         if (
             scheduler._invocation is not owner
             or owner.ended
             or owner.mark_published
             or scheduler._owner._line_sealed
+            or record is None
         ):
             return False
         scheduler._invocation = None
         scheduler._owned_invocations[owner.task_id] = owner
         _PARKED.setdefault(scheduler, set()).add(owner)
+        if record.to_tree()["background"] is not True:
+            # A foreground turn keeps its conversation's order (DE31k).
+            _HOLDS[owner] = owner.conversation_id
     detach.set()
     scheduler._wake.set()
     return True
@@ -157,8 +162,10 @@ async def served(tx: AsyncTx, task_id: int, conversation_id: int) -> bool:
     me = await tx.task(task_id)
     if me is None:
         return False
-    if cast("dict[str, Any]", me.to_tree())["conversationId"] == conversation_id:
-        return True
+    tree = cast("dict[str, Any]", me.to_tree())
+    if tree["conversationId"] == conversation_id:
+        # A foreground task's own scope holds the task itself (DE31k).
+        return tree["background"] is True
     found = await tx.conversation(conversation_id)
     return found is not None and "owner" not in cast("dict[str, Any]", found.to_tree())
 
@@ -231,6 +238,8 @@ async def held(
             if not owner.ended and not owner.mark_published
             for key in _AWAITED.get(owner, ())
         ]
+        # A parked foreground run's conversation, until it retires (DE31k).
+        awaited += [(cid, False) for cid in _HOLDS.values()]
         paused = not scheduler._enabled
         served = _beside(scheduler) if paused else []
     if not awaited and not paused:

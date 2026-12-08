@@ -26,15 +26,19 @@ def _busy(
     scheduler: TaskScheduler, key: bytes, incoming: DefinitionBinding | None
 ) -> bool:
     # Called under the Session condition. A published mark fences the old
-    # run. Only its own definition can be replaced before it retires.
-    invocation = scheduler._invocation
-    if invocation is None:
+    # run. Only its own definition can be replaced before it retires. Every
+    # main invocation counts, the main slot's and the parked ones (DE31k).
+    from .run_slots import lanes
+
+    running = lanes(scheduler)
+    if not running:
         return scheduler._draining
-    return not (
+    return not all(
         invocation.mark_published
         and incoming is not None
         and key == identity(invocation.execution.definition.name)
         and incoming.captured.version == invocation.execution.definition.version
+        for invocation in running
     )
 
 
