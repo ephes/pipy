@@ -93,7 +93,7 @@ the way examples 21 and 22 build theirs.
 | DE31c | Awaited child work: while an invocation awaits work in a conversation it owns (handle `wait_for_idle`, a bound submission's `wait`), the scheduler dispatches that conversation's work on the invocation's owned drain (as DE24b does for nested calls); handle `abort(background=)` and a bound submission's `abort` (withdraw) from a phase; `TaskTx.create_conversation` owned by the task and `scan_conversations(owner_task_id)`; ordinary-task ports of `harness-ownership` "invocation-bound handle…", "aborts a subagent run with its parent's conversation…", "lets a running tool abort its owned child…", "lets a background supervisor resubmit after a restart…". | DE31b | Implemented (c1: drain, waits, child runs; c2: abort, owned creation) |
 | DE31d | Tool-owned child conversations: a `pi.tool` task may own conversations its call creates (lift `_foreign_work` for them), the tool API's `conversation(id)`, `commit` and running `details`; the tool's terminal result holds (`completing`) until its owned children's foreground work ends; cleanup of the children of a tool call that throws or is interrupted while the run continues (P21); a replay-safe rerun with the same child and submission. | DE31c | Implemented |
 | DE31e | Native foreground `subagent` tool (opt-in extension; defaults unchanged), Pi example 21: a task-owned child with the parent's agent minus the subagent extension, `requestId` `subagent:<taskId>`, the child's answer as the result, `details.conversationId`; child usage on the child's `pi.usage` only (P19); SIGKILL and reopen while the child's provider or a child tool runs. | DE31d | Implemented |
-| DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Open |
+| DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Implemented |
 | DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Implemented |
 | DE31h | Host conversation handle methods on DE30b's `Conversation`: `agent`, `submit`, `compact` (DE29b's `compact`), `abort`, `wait_for_idle`, `watch` (DE28d); conversation selection APIs (scan by owner, per-conversation agent and environment selection for DE32b, example 28). | DE31b, DE29b | Implemented |
 
@@ -457,6 +457,118 @@ records why.
    `followUpMode` are Harness settings. Child runs keep Pi's defaults
    until a slice passes the settings to `conversation_inputs` (DE31e
    decides what a subagent child runs with).
+
+### DE31f decisions (2026-12-08)
+
+54. **Own module, opt-in.** `subagent_background.py` ports example 22:
+   `background_subagent_extension()` is Pi's `subagent-tools` extension
+   with the `subagent` tool (replay-unsafe registration
+   `pipy.durable.subagent-background`, revision 1) and the
+   `app.subagent-anchor` and `app.subagent-reporter` tasks, so a host's
+   agent source installs the tasks with the tool and pending reporters
+   resume after a restart. The `app.subagents` conversation document maps
+   names to `{conversationId, reported}` and records `reporters` by the
+   calling tool task's ID (a string key). Its tool shares the name
+   `subagent` with DE31e's foreground extension (both examples call it
+   so); a registry installs one of them. Nothing installs it by default;
+   `scheduler.py` and `session_core.py` are unchanged.
+55. **Background work from a task commit.** `TaskTx.create_conversation_task(
+   task, input, *, background=False)` is Pi's `tx.createTask(def, input,
+   {ownership: {kind: "conversation"}, background})`: the task's own
+   conversation owns the new task, so it outlives the creating task (a
+   tool call). `TaskTx.create_conversation(owner_task_id)` takes the
+   calling task or a task the same commit created in its conversation
+   (the anchor); Pi accepts any task, native refuses an older task so a
+   commit cannot graft a conversation onto work it does not hold.
+   `TaskTx.configure` reaches any conversation the commit created.
+56. **Waiting below the task's own conversation.** Decision 15 let an
+   invocation wait only on its owned subtree. A reporter waits on a
+   sibling's child: the anchor, not the reporter, owns it.
+   `conversation_drain.reaches` adds the conversations whose owner chain
+   ends in the waiting task's own conversation through a task owner
+   (both hang below the main conversation). `wait()`, `wait_for_idle()`,
+   the handle's `abort()` and `TaskTx.entry` use it. The task's own
+   conversation and ownerless conversations still refuse
+   `not_supported`: while the invocation holds the slot only its owned
+   drain runs anything, and a conversation below its own has no other
+   runner; reservations stay transactional, so two drains never run one
+   task.
+57. **One invocation at a time.** While a reporter waits, its owned drain
+   runs the subagent's work and the main conversation waits (Pi runs them
+   side by side). The main agent still answers first: after a spawn or
+   send call its generation precedes the new reporter. The main agent's
+   `stop` therefore reaches a subagent's queued, pending or sleeping
+   (retry backoff) work, never a provider request in flight; the host's
+   conversation abort (DE31h) stops a subagent mid-request, and its
+   reporter then reports nothing. Running the main conversation beside a
+   waiting reporter needs several main invocations in the scheduler
+   (open).
+58. **Aborts.** The host's ordinary abort of the main conversation stops
+   at the background anchor and reporters (the background boundary), so
+   a subagent's answer is still reported; `abort(background=True)` marks
+   the reporter and the child's run (authority from DE31c2's
+   `owner_aborted`, the child being task-owned), the reporter ends
+   `aborted` and nothing is reported. The main run's own Esc stays DE16j's
+   leaf abort, which refuses a run that had a tool round (unchanged).
+59. **Reads the tool needs.** Native's tool API has no `snapshot`; the
+   tool reads `app.subagents` in a commit of its call. `status` calls a
+   subagent `working` while its conversation has a live generation
+   (`conversation_handles._busy`; Pi reads `LiveDoc.run`).
+60. **What a subagent is offered.** The child's owner is an ordinary task
+   (the anchor), so decision 11 holds: its generations advertise no tools
+   (Pi's child copy keeps the main agent's tools minus the extension).
+   The host's inputs and the reports to an ownerless main conversation
+   run without tools too; a host that wants the main agent to call
+   `subagent` places its turns with a seed that authorizes it, as the
+   tests do (the product's admission, decision 53). Both stay open with
+   subagents in the product.
+61. **Restart.** The reporter holds nothing in memory: it reruns its phase,
+   gets its keyed submission back (`subagent:<reporterId>`), waits again
+   and the child's interrupted request is retried; a decided report is in
+   its checkpoint and its keyed follow-up (`subagent-report:<reporterId>`)
+   admits once. The tool is replay-unsafe as in Pi: an interrupted call
+   ends with an error result.
+
+## DE31f acceptance
+
+`tests/durable/test_subagent_background.py` over Memory and SQLite, a
+plain Session with the DE30b creation hook, an agent source with the
+extension and example 22's faux script:
+
+- **Opt-in**: the built-in registrations do not offer the tool; the
+  extension carries the unsafe tool and the two tasks.
+- **Spawn**: main, main, child, main requests; the main conversation reads
+  the call, `Started reader.` with `details {name, conversationId}`, the
+  main answer, the report as a user input and `Noted.`; anchor and
+  reporter are background, conversation-owned and completed, the anchor
+  owns the child, `app.subagents` records the reported answer and the
+  reporter; one keyed child input and one keyed report; the child's agent
+  is the main agent's copy without the extension, with its instructions,
+  offered no tools; everything reads the same after reopen.
+- **Send, status, later use**: a second message's request carries the
+  first exchange; `status`, unknown names, missing name or message and a
+  second spawn answer without new work; after reopen the anchor still
+  owns the child and a new `send` answers.
+- **Malformed arguments** fail the call with nothing created.
+- **Stop**: while the subagent sleeps for a retry backoff with a message
+  queued, the main agent's `stop` aborts its run and withdraws the queued
+  message (`unanswered`, `aborted`); a later `send` answers.
+- **Aborts**: the main conversation's ordinary abort while the subagent
+  answers marks nothing and the answer is reported;
+  `abort(background=True)` aborts reporter and child run with nothing
+  reported, and the child answers a later message; the host's abort of
+  the child mid-answer completes the reporter without a report.
+- **Task commit surface**: background and plain conversation-owned tasks,
+  a child owned by a task the commit created, an older owner refused, a
+  non-bool flag refused.
+- **SIGKILL** (SQLite, the hook blocks after the kill) inside the
+  subagent's request and inside the main agent's answer to the report:
+  two reopens read the same state; after the restart the child answers
+  once, the main conversation gets one report and answers it.
+
+Without the change the file does not import; with the module but without
+decision 56 (waits on the owned subtree only), 14 of the first 23 cases
+fail.
 
 ## DE31h acceptance
 

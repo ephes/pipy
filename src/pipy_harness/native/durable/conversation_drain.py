@@ -5,10 +5,12 @@ native scheduler runs one main invocation at a time, so a phase that waits
 for work in a conversation its task owns (a handle's ``wait_for_idle``, a
 bound submission's ``wait``) registers that conversation here; while it
 waits, the invocation's owned drain (DE16, DE24b) reserves the live tasks
-of the conversation's ordinary scope as it reserves nested calls. Waiting
-for a conversation outside the task's owned subtree, which nothing could
-run while the invocation holds the slot, refuses ``not_supported`` unless
-the wait is already satisfied.
+of the conversation's ordinary scope as it reserves nested calls. A
+conversation below the task's own conversation (DE31f, ``reaches``) is
+awaited the same way. Waiting for any other conversation (the task's own,
+an ownerless one), whose work nothing could run while the invocation
+holds the slot, refuses ``not_supported`` unless the wait is already
+satisfied.
 
 A generation in a conversation a task owns is a child run: it runs like a
 generation of an ownerless conversation (the DE15 boundary in ``_owned``
@@ -175,6 +177,43 @@ async def owns(tx: AsyncTx, task_id: int, conversation_id: int) -> bool:
             else:
                 tid, cid = None, tree["conversationId"]
     return False
+
+
+async def reaches(tx: AsyncTx, task_id: int, conversation_id: int) -> bool:
+    """Whether the task's owned drain may run the conversation's work: the
+    conversation is in the task's owned subtree (``owns``), or it lies below
+    the task's own conversation through a task owner (DE31f): walking up
+    its owner edges ends in the task's conversation, as a background
+    subagent's child owned by an anchor task there (Pi example 22). The
+    task's own conversation and an ownerless one stay outside."""
+    if await owns(tx, task_id, conversation_id):
+        return True
+    me = await tx.task(task_id)
+    if me is None:
+        return False
+    home = cast("Tree", me.to_tree())["conversationId"]
+    cid: int | None = conversation_id
+    seen: set[int] = set()
+    while cid is not None and cid != home:
+        found = await tx.conversation(cid)
+        owner = None if found is None else cast("Tree", found.to_tree()).get("owner")
+        if owner is None:
+            return False
+        tid: int | None = owner["taskId"]
+        cid = None
+        while tid is not None:
+            if tid in seen:
+                return False
+            seen.add(tid)
+            row = await tx.task(tid)
+            if row is None:
+                return False
+            tree = cast("Tree", row.to_tree())
+            if "owner" in tree:
+                tid = tree["owner"]
+            else:
+                tid, cid = None, tree["conversationId"]
+    return bool(cid == home and conversation_id != home)
 
 
 def _start(scheduler: TaskScheduler, owner: _Invocation) -> None:
@@ -387,7 +426,7 @@ async def wait_submission(
         tree = cast("Tree", record.to_tree())
         if tree["status"] in _SETTLED:
             return tree, True
-        return tree, await owns(tx, invocation.task_id, tree["conversationId"])
+        return tree, await reaches(tx, invocation.task_id, tree["conversationId"])
 
     sample: tuple[Tree, bool] = await scheduler._gated(invocation, read)
     tree, runnable = sample
@@ -446,7 +485,7 @@ async def wait_for_idle(
     scheduler._check(invocation)
 
     async def read(tx: AsyncTx, _current: Tree) -> bool:
-        return await owns(tx, invocation.task_id, cid)
+        return await reaches(tx, invocation.task_id, cid)
 
     runnable: bool = await scheduler._gated(invocation, read)
 

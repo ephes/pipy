@@ -46,6 +46,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (jsdiff 8.0.4 format); a failed edit is an error result with a
   `tool_error` diagnostic. The tools on an environment follow in DE33d;
   defaults are unchanged. See `docs/durable-coding-tools.md`.
+- Opt-in background subagents for durable sessions (DE31f, Pi example
+  22): `pipy_harness.native.durable.subagent_background.background_subagent_extension()`
+  offers a `subagent` tool with `spawn`, `send`, `stop` and `status`. Each
+  subagent is a conversation owned by a background anchor task; a
+  background reporter delivers each message, waits for the answer and
+  reports it to the main conversation as a follow-up input, once, also
+  across a restart. The main conversation's ordinary abort leaves them
+  alone, `abort(background=True)` stops them. A task commit can create
+  conversation-owned (background) tasks and a conversation owned by such
+  a task, and a phase can wait for work below its own conversation. While
+  a reporter waits, the main conversation waits too. Defaults are
+  unchanged. See `docs/durable-conversation-handles.md`.
 - An opt-in foreground `subagent` tool for durable sessions (DE31e, Pi
   example 21): `pipy_harness.native.durable.subagent_tool.subagent_extension()`
   is an extension a host installs in its agent source's registry. The

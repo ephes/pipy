@@ -1,4 +1,4 @@
-# Conversation handles (DE31a–e, g, h)
+# Conversation handles (DE31a–h)
 
 A running task can reach another conversation through an
 invocation-bound handle, as Pi 1.5's `runtime.conversation(id)`. This is
@@ -111,7 +111,8 @@ async def phase(task, runtime, context):
 - A conversation outside the task's owned subtree (its own conversation
   included) could not run while the invocation holds the slot: a wait
   there refuses `not_supported`, unless the submission is already settled
-  or the conversation idle.
+  or the conversation idle. Since DE31f a task-owned conversation below
+  the task's own conversation (a background subagent's) is awaitable too.
 - An abort mark that reaches the waiting task rejects the wait with
   `InvocationEnded`. When the mark's cascade reaches a child run on the
   drain, that run is signalled like the main run, its run is handed back
@@ -364,6 +365,60 @@ registry.install(subagent_extension())  # the "subagent" extension
   it yet: a child under the product's recovery catalog faults at prepare,
   and RPC and TUI do not show child transcripts yet (DE43f, DE42).
 
+## Background subagents (DE31f)
+
+`pipy_harness.native.durable.subagent_background` is example 22's
+background subagents as an opt-in extension:
+
+```python
+from pipy_harness.native.durable.subagent_background import (
+    BACKGROUND_SUBAGENT_TOOL,
+    background_subagent_extension,
+)
+
+registry.install(background_subagent_extension())  # "subagent-tools"
+# The main agent's seed authorizes BACKGROUND_SUBAGENT_TOOL.
+```
+
+- The model calls `subagent` with `action` `spawn` (name, message),
+  `send` (name, message, `followUp`), `stop` (name) or `status` (name, or
+  all). `spawn` creates an anchor (a background task the main conversation
+  owns, which ends at once) and a child conversation the anchor owns,
+  copied from the main agent without the extension and with the
+  instructions `You are the subagent "<name>"`; `spawn` and `send` start
+  a reporter. The main conversation's `app.subagents` document maps names
+  to conversations. The tool's result names the subagent in `details`
+  (`{name, conversationId}`).
+- A reporter (a background task of the main conversation) submits its
+  message to the child as a keyed input (`subagent:<reporterId>`, a
+  steer, or a follow-up with `followUp`), waits for the answer on its
+  owned drain, records it as reported and posts
+  `[subagent <name> answered, no reply needed] <answer>` to the main
+  conversation as a keyed follow-up input. A failed answer is reported as
+  `[subagent <name> failed: <reason>]`; a stopped one is not reported.
+- New task-commit surface: `TaskTx.create_conversation_task(task, input,
+  background=)` (a task the task's conversation owns),
+  `TaskTx.create_conversation(owner_task_id)` for a task the same commit
+  created, and `configure` of a conversation the commit created.
+- A phase may now wait for, abort and read entries of a conversation
+  below its own conversation (one an anchor there owns), not only its
+  owned subtree. Its own conversation and ownerless ones still refuse.
+- The scheduler runs one invocation at a time: while a reporter waits,
+  the main conversation waits too (Pi runs both). The main agent answers
+  before the reporter starts, and its `stop` reaches a subagent's queued,
+  pending or retry-sleeping work; the host's `aabort(child)` stops a
+  subagent mid-request.
+- The main conversation's ordinary abort leaves reporters and subagents
+  alone; `aabort(background=True)` aborts them and nothing is reported. A
+  subagent stays usable after its answers and after reopening.
+- A restart mid-answer reruns the reporter, which gets its submission
+  back; the child's request is retried and the answer is reported once.
+  The tool is replay-unsafe, as Pi's.
+- The child is offered no tools (its owner is an ordinary task), and
+  host inputs and reports to an ownerless main conversation run without
+  tools, so a host places the main agent's turns with a seed that
+  authorizes `subagent`. Nothing installs the extension by default.
+
 ## Lifetime
 
 Every handle operation, and `status()`, `wait()` and `abort()` of a submission it returned,
@@ -461,6 +516,13 @@ SQLite SIGKILL inside the child's provider
 request: a replay-safe call reruns with the same child and submission, an
 unsafe one ends interrupted and aborts the child.
 
+`tests/durable/test_subagent_background.py` (Memory and SQLite, reopen;
+DE31f): example 22 with the opt-in extension (spawn, send, status, stop,
+reports as follow-up inputs), the main conversation's ordinary abort and
+`abort(background=True)`, a host stop mid-answer, the task-commit surface,
+and SQLite SIGKILL inside the subagent's request and inside the main
+agent's answer to the report: the answer is reported once.
+
 `tests/durable/test_subagent_tool.py` (Memory and SQLite, reopen; DE31e):
 example 21 with the opt-in extension (the child offered the parent's tools
 minus `subagent`, its agent without the extension, the answer and
@@ -472,7 +534,8 @@ submission, one answer.
 
 ## Not yet
 
-Background subagents (DE31f), subagents in the product (a child catalog,
+Running the main conversation beside a waiting reporter (several
+main invocations), tools for background subagents, subagents in the product (a child catalog,
 RPC and TUI views), a bounded scheduler record mirror (P29, after DE31g),
 the host abort of an ownerless conversation's live generations (outside
 the product, which aborts its own), per-conversation environments beyond

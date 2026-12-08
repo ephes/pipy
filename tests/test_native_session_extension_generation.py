@@ -3001,8 +3001,9 @@ def test_r3c2_production_authority_and_renderer_wiring_inventory_is_exact() -> N
         "release_pending_route=0 retire=2 retire_route=1 "
         # DE31d: a durable tool's conversation view submits through its
         # invocation-bound handle (tool_conversations.ToolConversation);
-        # DE31e: the subagent tool submits its task through that view.
-        "route_drain=1 submit=4"
+        # DE31e: the subagent tool submits its task through that view;
+        # DE31f: a background reporter submits its message and its report.
+        "route_drain=1 submit=6"
     )
     built = {
         name: [
@@ -3191,6 +3192,13 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
             "abort",
             "native/durable/tool_conversations.py",
             ("class:ToolConversation", "function:abort"),
+        ),
+        # DE31f: the background subagent tool's stop aborts the subagent's
+        # conversation through the call's conversation view.
+        (
+            "abort",
+            "native/durable/subagent_background.py",
+            ("class:BackgroundSubagentTool", "function:invoke"),
         ),
         # DE42 waits for the durable transcript watch to paint committed facts.
         ("drain", "durable_tui.py", ("function:_settle_view",)),

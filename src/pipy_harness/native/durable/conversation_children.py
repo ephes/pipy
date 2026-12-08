@@ -10,8 +10,9 @@ task commit's ``createConversation`` with task ownership.
   conversations in scope, in the invocation's gated commit; then it waits on
   the invocation's owned drain (DE31c) for the reached background tasks and
   for the conversation's foreground idle. Only a conversation in the task's
-  owned subtree has work the drain can run: outside it, a scope with live
-  work refuses ``not_supported`` before any write.
+  owned subtree, or below the task's own conversation (DE31f), has work
+  the drain can run: elsewhere, a scope with live work refuses
+  ``not_supported`` before any write.
 * Reserved work (generations, tool tasks) a direct mark reaches has no
   cleanup authority of its own (DE16j): only an ordinary owner's cascade
   grants it. ``owner_aborted`` grants it to a plainly marked task in a
@@ -24,7 +25,9 @@ task commit's ``createConversation`` with task ownership.
   ``tests/durable/test_conversation_children.py``).
 * ``TaskConversationTx`` gives ``TaskTx`` ``create_conversation`` (owned by
   the task; the DE30b creation hook runs), ``scan_conversations`` by owner
-  task and ``configure`` of a conversation in the owned subtree (DE31e).
+  task and ``configure`` of a conversation in the owned subtree (DE31e);
+  ``create_conversation_task`` (conversation-owned, optionally background)
+  and a conversation owned by a task the commit created (DE31f).
 """
 
 from __future__ import annotations
@@ -74,7 +77,7 @@ async def _mark(
     background: bool,
 ) -> tuple[int, ...]:
     """Pi ``abortConversation``'s commit, inside the invocation's gate."""
-    from .conversation_drain import owns
+    from .conversation_drain import reaches
     from .generation_tasks import generation_migrates
     from .inbox import withdraw_queued_inputs
     from .ordinary_abort import _mark_row
@@ -87,7 +90,7 @@ async def _mark(
     records: dict[int, TaskRecord] = {}
     ownership = await _capture_async(tx, records=records)
     reached = ownership.conversation_targets(cid, background=background)
-    if reached and not await owns(tx, invocation.task_id, cid):
+    if reached and not await reaches(tx, invocation.task_id, cid):
         # Nothing could run that work while the invocation holds the slot.
         raise DurableProductError("not_supported")
     records.update((r.id, r) for r in tx.staged_tasks())
@@ -180,24 +183,71 @@ async def withdraw(tx: AsyncTx, sid: int, cid: int | None = None) -> Withdrawn:
     raise DurableProductError("incompatible")
 
 
+def _created_here(tx: AsyncTx, task_id: int, conversation_id: int) -> bool:
+    """Whether this commit created the task, in the conversation."""
+    from .records import TaskId
+    from .storage import Storage
+
+    if cast("Storage", tx._core._storage).task(TaskId(task_id)) is not None:
+        return False
+    return any(
+        record.id == task_id
+        and cast("Tree", record.to_tree())["conversationId"] == conversation_id
+        for record in tx.staged_tasks()
+    )
+
+
 class TaskConversationTx:
     """``TaskTx`` base: conversations the task owns (DE31c2)."""
 
     __slots__ = ()
 
-    def create_conversation(self) -> Any:
+    def create_conversation(self, owner_task_id: object = None) -> Any:
         """Pi ``tx.createConversation({ownership: {kind: "task", taskId}})``:
-        a conversation this task owns; the DE30b creation hook runs (a
-        task-owned conversation copies its owner conversation's agent). The
-        commit that ends the task refuses it."""
+        a conversation this task owns, or (DE31f) one a task this commit
+        created in the task's conversation owns, such as example 22's
+        anchor; the DE30b creation hook runs (a task-owned conversation
+        copies its owner conversation's agent). The commit that ends its
+        owner refuses it."""
+        from .scheduler import UnsupportedTaskExecution
+
         tx = cast("TaskTx", self)
-        return tx._tx.create_conversation({"kind": "task", "taskId": tx._task_id})
+        owner = tx._task_id
+        if owner_task_id is not None:
+            if type(owner_task_id) is not int:
+                raise TypeError("owner_task_id must be an int")
+            owner = safe_integer(owner_task_id)
+            if owner != tx._task_id and not _created_here(
+                tx._tx, owner, tx._conversation_id
+            ):
+                raise UnsupportedTaskExecution(
+                    "A conversation owner is this task or a task its commit created"
+                )
+        return tx._tx.create_conversation({"kind": "task", "taskId": owner})
+
+    def create_conversation_task(
+        self, task: object, input: object, *, background: object = False
+    ) -> Any:
+        """Pi ``tx.createTask(def, input, {ownership: {kind: "conversation"},
+        background})`` (DE31f): a task the task's conversation owns, not
+        this task, so it outlives the task's own work; with ``background``
+        an ordinary abort and idle wait of the conversation stop at it."""
+        tx = cast("TaskTx", self)
+        if type(background) is not bool:
+            raise TypeError("background must be a bool")
+        return tx._tx.create_task(
+            cast("Any", task),
+            input,
+            ownership={"kind": "conversation"},
+            conversation_id=tx._conversation_id,
+            background=background,
+        )
 
     async def entry(self, id: int) -> EntryRecord | None:
         """An entry of the task's conversation or of a conversation in its
         owned subtree, such as a child's answer (DE31d; Pi's ``tx.entry``
         reads any)."""
-        from .conversation_drain import owns
+        from .conversation_drain import reaches
         from .scheduler import UnsupportedTaskExecution
 
         tx = cast("TaskTx", self)
@@ -205,7 +255,7 @@ class TaskConversationTx:
         if record is None:
             return None
         cid = cast("Tree", record.to_tree())["conversationId"]
-        if cid != tx._conversation_id and not await owns(tx._tx, tx._task_id, cid):
+        if cid != tx._conversation_id and not await reaches(tx._tx, tx._task_id, cid):
             raise UnsupportedTaskExecution("Entry is outside the task conversation")
         return record
 
@@ -221,13 +271,10 @@ class TaskConversationTx:
         if type(conversation_id) is not int:
             raise TypeError("conversation_id must be an int")
         cid = safe_integer(conversation_id)
-        # A child this commit created is owned by the task; only an older
-        # one needs the ownership walk (a table read).
-        created = any(
-            c.id == cid
-            and cast("Tree", c.to_tree()).get("owner", {}).get("taskId") == tx._task_id
-            for c in tx._tx.staged_conversations()
-        )
+        # A child this commit created is owned by the task or by a task the
+        # commit created (DE31f); only an older one needs the ownership walk
+        # (a table read).
+        created = any(c.id == cid for c in tx._tx.staged_conversations())
         if (
             cid != tx._conversation_id
             and not created
