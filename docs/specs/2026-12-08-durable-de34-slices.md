@@ -215,7 +215,9 @@ Memory, SQLite or SIGKILL cases: nothing is stored):
   colliding vocabulary). `scripts/durable_reference/search_capture.mts`
   runs Pi durable 1.5.0's `search.ts` under Node (v26.14.0, ICU 79.1,
   Unicode 18.0, recorded) over them; the output is
-  `tests/fixtures/durable/tool-search-rank-v1.expected.json`.
+  `tests/fixtures/durable/tool-search-rank-v1.expected.json` (recaptured
+  on the pinned Node 26.13.0, ICU 78.3, Unicode 17.0 in DE34e with the
+  same values, decision 20).
   `rank_documents` gives every captured ranking exactly (the declared
   ranking differences of decision 3 are an empty list: Pi's Unicode cases
   agree, and a test checks the random sets hold no unspaced-script text);
@@ -485,7 +487,8 @@ tests of the closure compare native with the same fixtures.
   (name, description and parameters, byte for byte: decision 13), the
   offered, deferred and callable tools and `modelTools` at each step, every
   tool result (text, `isError`, `details`), the `pi.system` tool changes,
-  the `pi.tool` task endings and the Harness reports (none).
+  and the `pi.tool` task endings; Pi's Harness reports are checked on the
+  capture alone (none).
 - **Negative controls.** An edited capture (a `modelTools` step, a
   request's offered tools) fails; without the declared-difference mask the
   `errors` case fails; the phase script's tests turn a changed ranking or

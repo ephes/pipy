@@ -12,7 +12,8 @@ after a reopen, and compares every observation: each request's offered tool
 names, the ``tool_search`` declaration the model receives (decision 13: byte
 for byte), the offered, deferred and callable tools and ``modelTools`` at
 each step, every tool result (text, ``isError``, ``details``), the
-``pi.system`` tool changes, the ``pi.tool`` task endings and the reports.
+``pi.system`` tool changes and the ``pi.tool`` task endings. Pi's Harness
+reports are checked on the capture alone (none were made).
 
 Declared differences (decision 11), masked by :func:`declared` and counted,
 so a declaration that no longer applies fails: Pi's Harness renders a thrown
@@ -98,7 +99,6 @@ class Run:
             "results": [],
             "system": [],
             "toolTasks": [],
-            "reports": [],
         }
         self.session = open_session("create")
         self.host = Host(self.session, root, responses, registry(root, grow=grow))
@@ -392,13 +392,19 @@ def test_the_capture_covers_pis_six_cases_and_the_errors():
         assert trace["declaration"]["name"] == "tool_search", name
 
 
+def pi(name: str) -> dict[str, Any]:
+    """The capture of a scenario without Pi's reports (checked on their
+    own: native has no Harness report sink to compare)."""
+    return {key: value for key, value in EXPECTED[name].items() if key != "reports"}
+
+
 @pytest.mark.parametrize("name", SCENARIOS)
 def test_native_gives_pis_trace(backend, tmp_path, monkeypatch, name):
     isolated(monkeypatch, tmp_path)
     actual = RUNS[name](opener(backend, tmp_path), tmp_path)
     masked, counts = declared(name, actual)
     assert counts == DECLARED.get(name, (0, 0))
-    assert masked == EXPECTED[name]
+    assert masked == pi(name)
 
 
 def test_the_declaration_is_pis_byte_for_byte(tmp_path, monkeypatch):
@@ -418,12 +424,12 @@ def test_a_changed_capture_fails(tmp_path, monkeypatch):
     isolated(monkeypatch, tmp_path)
     actual = errors(opener("memory", tmp_path), tmp_path)
     masked, _ = declared("errors", actual)
-    assert masked == EXPECTED["errors"]
+    assert masked == pi("errors")
     # Without the mask the declared differences show.
-    assert actual != EXPECTED["errors"]
-    edited = copy.deepcopy(EXPECTED["errors"])
+    assert actual != pi("errors")
+    edited = pi("errors")
     edited["steps"][0][1]["modelTools"] = {"add": ["github_get_issue"]}
     assert masked != edited
-    edited = copy.deepcopy(EXPECTED["errors"])
+    edited = pi("errors")
     edited["requests"][-1] = edited["requests"][-1][:-1]
     assert masked != edited
