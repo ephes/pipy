@@ -29,6 +29,19 @@ event; a caller that draws them passes ``on_display``, which receives each
 one once under its ``entry:<id>`` key, before the first new fact committed
 after it.
 
+A call a tool task ran projects its start under ``tool:<task id>`` and its
+result under the result's ``entry:<id>`` (DE43f2), so a client that saw the
+start while the call ran skips it in a replay. With ``live=True`` (the RPC
+writer) the projection also follows the running round of each snapshot
+(``snapshot.tools`` / ``nested_tools``, Pi ``pi.live``): a call's start once
+its task runs; an update (``ToolCallUpdated``) whenever its committed
+progress changed, which is a presentation of the current progress and not a
+fact (``ProjectedEvent.fact`` is false, no key is delivered; a reopened
+projection shows the current progress once); and a nested call's start
+(``nested:<task id>``), updates and end (``nested-end:<task id>``) while its
+caller runs. Pi removes a call's nested slots when it settles, so a replay
+of a settled call shows no nested events.
+
 An operator retry (DE19c) is an attempt of the run it retries: the
 snapshot's run links name that run, so its generation's facts project as a
 new loop run over the retried run's input (``attempt:<task id>`` starts it;
@@ -38,11 +51,12 @@ between.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.content import ProductContent, ToolPartialResult
 from pipy_harness.native.agent.events import (
     AgentEvent,
     AgentRunCompleted,
@@ -50,19 +64,25 @@ from pipy_harness.native.agent.events import (
     AgentRunStarted,
     MessageCompleted,
     MessageStarted,
+    NestedToolCallCompleted,
+    NestedToolCallStarted,
+    NestedToolCallUpdated,
     RunCancelled,
     ToolCallCompleted,
     ToolCallStarted,
+    ToolCallUpdated,
     TurnCompleted,
     TurnStarted,
 )
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentStopReason,
+    AgentToolCall,
     AgentToolResultMessage,
     AgentTranscriptMessage,
     AgentUserMessage,
 )
+from pipy_harness.native.agent.nested_status import NestedCallStatus
 from pipy_harness.native.agent.ports import AgentEventSink
 from pipy_harness.native.agent.provider_turn import ProviderTurnOutcome
 from pipy_harness.native.agent.results import (
@@ -73,6 +93,7 @@ from pipy_harness.native.agent.results import (
     AgentTurnOutcome,
     AgentUsage,
 )
+from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.agent.usage import (
     AgentProviderUsageSample,
     AgentUsageAccumulator,
@@ -87,6 +108,8 @@ from .completed_values import (
     TerminalOutcome,
 )
 from .generation_tasks import GENERATION_NAME
+from .live_tools import NestedToolSlot, ToolProgress
+from .tool_output_values import project_tool_output
 from .tool_values import read_native_tool_output
 
 
@@ -106,6 +129,9 @@ class ProjectedEvent:
     key: str
     seq: int
     event: AgentEvent
+    # False for a live progress update (DE43f2): it shows the current
+    # committed progress and is not a fact; ``key`` names its call's task.
+    fact: bool = True
 
 
 @dataclass(slots=True)
@@ -134,17 +160,22 @@ class CommittedEventProjection:
         delivered: Iterable[str] = (),
         on_delivered: Callable[[str], None] | None = None,
         on_display: Callable[[CompletedDisplay], None] | None = None,
+        live: bool = False,
     ) -> None:
         """``delivered`` are the keys a previous projection emitted;
         ``on_delivered`` is called with each fact's key after its events, so
         the caller can persist its cursor fact by fact. ``on_display``
         receives each display-only entry once, in commit order among the
-        facts; without it they are skipped."""
+        facts; without it they are skipped. ``live`` follows the running
+        round (module docstring)."""
         self._cid = conversation_id
         self._sink = sink
         self._delivered = set(delivered)
         self._on_delivered = on_delivered
         self._on_display = on_display
+        self._live = live
+        # The last progress shown per task (live updates, not facts).
+        self._shown: dict[int, tuple[str, object]] = {}
 
     @property
     def delivered(self) -> frozenset[str]:
@@ -162,6 +193,7 @@ class CommittedEventProjection:
             # it until DE42/DE43 project a fork.
             raise ValueError("a fork's inherited history is not projected")
         emitted: list[ProjectedEvent] = []
+        facts, turns = _facts(snapshot)
         displays = (
             []
             if self._on_display is None
@@ -171,7 +203,7 @@ class CommittedEventProjection:
                 if f"entry:{d.entry_id}" not in self._delivered
             ]
         )
-        for key, seq, events in _facts(snapshot):
+        for key, seq, events in facts:
             while displays and displays[0].commit_seq < seq:
                 self._display(displays.pop(0))
             if key in self._delivered:
@@ -182,7 +214,107 @@ class CommittedEventProjection:
             self._done(key)
         for display in displays:
             self._display(display)
+        if self._live:
+            self._follow(snapshot, turns, emitted)
         return tuple(emitted)
+
+    def _emit(
+        self,
+        emitted: list[ProjectedEvent],
+        key: str,
+        seq: int,
+        event: AgentEvent,
+        *,
+        fact: bool = True,
+    ) -> None:
+        self._sink.emit(event)
+        emitted.append(ProjectedEvent(self._cid, key, seq, event, fact))
+
+    def _follow(
+        self,
+        snapshot: CompletedSnapshot,
+        turns: dict[str, tuple[int, AgentToolCall]],
+        emitted: list[ProjectedEvent],
+    ) -> None:
+        """The running round's starts, progress and nested calls."""
+        seq = _derived(snapshot)
+        live: set[int] = set()
+        for slot in snapshot.tools:
+            found = turns.get(slot.call_id)
+            if found is None or slot.task_id is None or slot.status == "pending":
+                continue
+            turn, call = found
+            key = f"tool:{slot.task_id}"
+            if key not in self._delivered:
+                self._emit(emitted, key, seq, ToolCallStarted(turn, call))
+                self._done(key)
+            if slot.status == "running" and slot.progress is not None:
+                live.add(slot.task_id)
+                update = self._update(slot.task_id, slot.progress)
+                if update is not None:
+                    changed = ToolCallUpdated(turn, call, update)
+                    self._emit(emitted, key, seq, changed, fact=False)
+        for nested in snapshot.nested_tools:
+            top = turns.get(nested.call_id.split("/", 1)[0])
+            if top is not None and self._follow_nested(top[0], nested, seq, emitted):
+                live.add(nested.task_id)
+        for task_id in set(self._shown) - live:
+            del self._shown[task_id]
+
+    def _follow_nested(
+        self,
+        turn: int,
+        nested: NestedToolSlot,
+        seq: int,
+        emitted: list[ProjectedEvent],
+    ) -> bool:
+        """A nested call's start, progress and end; True while it runs."""
+        try:
+            call = AgentToolCall(
+                nested.call_id,
+                nested.name,
+                ProductContent(json.dumps(nested.arguments.thaw())),
+            )
+            begun = NestedToolCallStarted(turn, nested.parent_call_id, call)
+        except (TypeError, ValueError):
+            # An explicit key (not a positive integer) has no nested event
+            # identity in the ordinary vocabulary; the SDK view still shows
+            # its slot.
+            return False
+        key = f"nested:{nested.task_id}"
+        if key not in self._delivered:
+            self._emit(emitted, key, seq, begun)
+            self._done(key)
+        running = nested.status == "running" and nested.progress is not None
+        if running:
+            assert nested.progress is not None
+            update = self._update(nested.task_id, nested.progress)
+            if update is not None:
+                progressed = NestedToolCallUpdated(
+                    turn, nested.parent_call_id, call, update
+                )
+                self._emit(emitted, key, seq, progressed, fact=False)
+        end = f"nested-end:{nested.task_id}"
+        if nested.status == "done" and end not in self._delivered:
+            self._emit(emitted, end, seq, _nested_end(turn, call, nested))
+            self._done(end)
+        return running
+
+    def _update(self, task_id: int, progress: ToolProgress) -> ToolPartialResult | None:
+        """The call's partial result when its committed progress changed."""
+        details = NO_TOOL_DETAILS if progress.details is None else progress.details
+        shown = (progress.output, details)
+        if self._shown.get(task_id, ("", NO_TOOL_DETAILS)) == shown:
+            # Unchanged, or nothing reported yet (a fresh attempt's empty
+            # progress): no update, as a tool that reports nothing.
+            return None
+        self._shown[task_id] = shown
+        return ToolPartialResult(
+            progress.output,
+            details=NO_TOOL_DETAILS
+            if progress.details is None
+            else progress.details.thaw(),
+        )
 
     def _display(self, display: CompletedDisplay) -> None:
         assert self._on_display is not None
@@ -212,8 +344,45 @@ class CommittedEventProjection:
 Fact = tuple[str, int, tuple[AgentEvent, ...]]
 
 
-def _facts(snapshot: CompletedSnapshot) -> list[Fact]:
-    """Every committed fact of the snapshot with its events, in order."""
+def _derived(snapshot: CompletedSnapshot) -> int:
+    """The publication that made the snapshot visible (``ProjectedEvent.seq``
+    of a fact without its own entry)."""
+    latest = max((m.commit_seq for m in snapshot.messages), default=0)
+    return latest if snapshot.publication_seq is None else snapshot.publication_seq
+
+
+def _nested_end(turn: int, call: AgentToolCall, slot: NestedToolSlot) -> AgentEvent:
+    """A done nested call's end from the result its caller received."""
+    summary = slot.summary
+    assert summary is not None
+    seconds = None if summary.duration_ms is None else summary.duration_ms / 1000
+    if slot.result is None:
+        result = AgentToolResultMessage(
+            call.provider_correlation_id,
+            call.tool_name,
+            ProductContent(summary.error or ""),
+            call.provider_correlation_id,
+            is_error=True,
+        )
+        status = NestedCallStatus.UNFINISHED
+    else:
+        tree, outcome = read_native_tool_output(slot.result.thaw())
+        result = replace(
+            project_tool_output(tree, outcome),
+            provider_correlation_id=call.provider_correlation_id,
+            tool_name=call.tool_name,
+        )
+        status = NestedCallStatus.SETTLED
+    return NestedToolCallCompleted(
+        turn, slot.parent_call_id, call, result, status, seconds or 0.0, seconds
+    )
+
+
+def _facts(
+    snapshot: CompletedSnapshot,
+) -> tuple[list[Fact], dict[str, tuple[int, AgentToolCall]]]:
+    """Every committed fact of the snapshot with its events, in order, and
+    the turn and call of every projected model call by call ID."""
 
     users = [type(m.decode()) is AgentUserMessage for m in snapshot.messages]
     # With every generation's run on record (DE19c), an input that opens its
@@ -248,7 +417,7 @@ def _facts(snapshot: CompletedSnapshot) -> list[Fact]:
     builder = _Facts(snapshot)
     for message in snapshot.messages:
         builder.add(message)
-    return builder.finish()
+    return builder.finish(), builder.turns
 
 
 def _run_inputs(snapshot: CompletedSnapshot) -> frozenset[int]:
@@ -322,6 +491,7 @@ class _Facts:
             latest if snapshot.publication_seq is None else snapshot.publication_seq
         )
         self.facts: list[Fact] = []
+        self.turns: dict[str, tuple[int, AgentToolCall]] = {}
         self.run: _Run | None = None
         self.round: tuple[int, tuple[int, ...]] | None = None
         self.results: list[AgentToolResultMessage] = []
@@ -418,19 +588,30 @@ class _Facts:
                 (key, message.commit_seq, _assistant(run, message, value))
             )
             if value.tool_calls:
+                for call in value.tool_calls:
+                    self.turns[call.provider_correlation_id] = (run.turn, call)
                 self.round = (message.entry_id, self.closed.get(message.entry_id, ()))
                 self.results = []
                 self.round_seq = message.commit_seq
             return
+        self.result(run, message, value)
+
+    def result(self, run: _Run, message: CompletedMessage, value: object) -> None:
+        key = f"entry:{message.entry_id}"
         if type(value) is not AgentToolResultMessage or run.calls is None:
             raise ValueError("committed tool result outside a tool round")
         run.messages.append(value)
         call = run.calls[value.provider_correlation_id]
-        events = (
-            ToolCallStarted(run.turn, call),
-            ToolCallCompleted(run.turn, value, *_durations(message)),
-        )
-        self.facts.append((key, message.commit_seq, events))
+        started = ToolCallStarted(run.turn, call)
+        ended = ToolCallCompleted(run.turn, value, *_durations(message))
+        if message.by_task_id is not None and message.by_task_id != run.task_id:
+            # A call its own task ran (DE25a): its start is a fact of the
+            # task, which a live projection writes while the call runs.
+            start = f"tool:{message.by_task_id}"
+            self.facts.append((start, message.commit_seq, (started,)))
+            self.facts.append((key, message.commit_seq, (ended,)))
+        else:
+            self.facts.append((key, message.commit_seq, (started, ended)))
         self.results.append(value)
         self.round_seq = max(self.round_seq, message.commit_seq)
         if self.round is not None and self.round[1][-1:] == (message.entry_id,):

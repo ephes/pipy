@@ -397,6 +397,13 @@ def test_slow_reader_and_terminal_replacement():
         reader.read(replace(host.visible, revision=host.visible.revision + 1))
         assert reader.projection.delivered == {
             *(f"entry:{m.entry_id}" for m in final.messages),
+            # The call's start is its task's fact (DE43f2).
+            *(
+                f"tool:{m.by_task_id}"
+                for m in final.messages
+                if type(m.decode()) is AgentToolResultMessage
+                and m.by_task_id not in (None, parent)
+            ),
             f"round:{assistant.entry_id}",
             f"outcome:{parent}",
         }

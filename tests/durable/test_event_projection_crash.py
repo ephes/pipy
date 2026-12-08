@@ -141,6 +141,7 @@ def test_kill_after_commit_reopen_emits_each_event_once(tmp_path, cut):
     events = [line["event"] for line in lines if "event" in line]
     assert events == TOOL_RUN
     keys = [line["key"] for line in lines if "key" in line]
-    assert len(keys) == len(set(keys)) == 7
+    # Seven facts and the two calls' starts (``tool:<task id>``, DE43f2).
+    assert len(keys) == len(set(keys)) == 9
     if cut == "settled":
-        assert len(lines) == len(TOOL_RUN) + 7  # the reopen emitted nothing
+        assert len(lines) == len(TOOL_RUN) + 9  # the reopen emitted nothing

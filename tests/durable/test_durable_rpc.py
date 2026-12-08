@@ -86,7 +86,13 @@ class Client:
     """One in-process ``DurableRpcServer`` over real OS pipes."""
 
     def __init__(
-        self, root: Path, wire, *, drain_timeout: float = 30.0, settings=None
+        self,
+        root: Path,
+        wire,
+        *,
+        drain_timeout: float = 30.0,
+        settings=None,
+        default_tools: bool = False,
     ) -> None:
         from pipy_harness.durable_rpc import DurableRpcServer
 
@@ -103,7 +109,8 @@ class Client:
                 path,
                 workspace=root,
                 profile=profile(root, wire),
-                tools={},
+                # The product's built-in tools (``bash``) on request.
+                **({} if default_tools else {"tools": {}}),
                 **({} if settings is None else {"settings": settings}),
             )
 

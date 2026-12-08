@@ -21,8 +21,12 @@ call. The main thread reads stdin and dispatches one command at a time.
   key of the committed fact it projects (``entry:<id>``, ``round:<id>``,
   ``outcome:<task id>``, ``attempt:<task id>``). A new process first replays
   the store's committed facts under the same keys, so a reconnecting client
-  skips the keys it already has. Streamed partials (``message_update``) and
-  tool progress wait for DE26.
+  skips the keys it already has. Streamed partials (``message_update``)
+  wait for DE26. The running tool round (DE43f2) is written as it commits:
+  a call's start under ``tool:<task id>``, ``tool_execution_update`` for
+  each committed progress (no ``durableKey``: the current progress, not a
+  fact) and a nested call's events with ``parentToolCallId`` while its
+  caller runs (``nested:<task id>``, ``nested-end:<task id>``).
 - ``get_state``, ``get_messages``, ``get_last_assistant_text``,
   ``get_session_stats`` (committed usage settlements) and ``get_commands``
   (empty) read the completed view.
@@ -203,7 +207,9 @@ class CommittedEventWriter:
         self.refused = False
 
     def bind(self, conversation_id: int) -> None:
-        self._projection = CommittedEventProjection(conversation_id, _Discard())
+        self._projection = CommittedEventProjection(
+            conversation_id, _Discard(), live=True
+        )
 
     def apply(self, snapshot: CompletedSnapshot) -> None:
         """Write the events of every committed fact not written yet."""
@@ -229,7 +235,10 @@ class CommittedEventWriter:
                     self.run_open = True
                 elif record["type"] == "agent_end" and not record["willRetry"]:
                     self.run_open = False
-                record["durableKey"] = item.key
+                if item.fact:
+                    # A live progress update shows the current committed
+                    # progress and has no fact key (DE43f2).
+                    record["durableKey"] = item.key
                 self._writer.write_line(record)
 
 

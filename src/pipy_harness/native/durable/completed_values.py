@@ -28,6 +28,7 @@ from .generation_tasks import (
     generation_row,
 )
 from .legacy_import import SEED_KIND
+from .live_tools import NestedToolSlot, ToolSlot, nested_slots, round_slots
 from .records import (
     ConversationId,
     DocumentId,
@@ -125,6 +126,10 @@ class CompletedSnapshot:
     usage: OwnedJson | None
     runs: tuple[RunLink, ...] = ()
     displays: tuple[CompletedDisplay, ...] = ()
+    # The running tool round as Pi's ``pi.live`` shows it (DE43f2): the
+    # open round's calls and the nested calls of its running calls.
+    tools: tuple[ToolSlot, ...] = ()
+    nested_tools: tuple[NestedToolSlot, ...] = ()
 
 
 def document(
@@ -254,7 +259,7 @@ def _ordered(
 ) -> tuple[EntryRecord, ...]:
     ordered = ordered_entries(entries, index)
     by_id = {entry.id: entry for entry in entries}
-    _entry_owners(entries, rows)
+    _entry_owners(entries, rows, _owner_task(storage, cid))
     groups: dict[int, list[int]] = {}
     hidden: set[int] = set()
     linked_closed = _closed_links(by_id, rows, index)
@@ -284,7 +289,16 @@ def _ordered(
     return tuple(result)
 
 
-def _entry_owners(entries: tuple[EntryRecord, ...], rows: list[Tree]) -> None:
+def _owner_task(storage: Storage, cid: int) -> int | None:
+    """The task that owns the conversation (a subagent's child), if any."""
+    conversation = storage.conversation(ConversationId(cid))
+    owner = None if conversation is None else conversation.to_tree().get("owner")
+    return owner.get("taskId") if type(owner) is dict else None
+
+
+def _entry_owners(
+    entries: tuple[EntryRecord, ...], rows: list[Tree], owner_task: int | None
+) -> None:
     by_task = {row["id"]: row for row in rows}
     for entry in entries:
         tree = cast(Tree, entry.to_tree())
@@ -292,6 +306,11 @@ def _entry_owners(entries: tuple[EntryRecord, ...], rows: list[Tree]) -> None:
             continue
         owner = by_task.get(tree["byTaskId"])
         if owner is None:
+            # A task-owned conversation's input its owner task submitted
+            # (a subagent's task, DE31e/DE43f2): the owner runs in its
+            # parent conversation, and the entry is no answer of it.
+            if tree["byTaskId"] == owner_task and tree["kind"] != "pi.assistant":
+                continue
             refuse()
         if tree["kind"] == "pi.assistant" and (
             not generation_row(owner)
@@ -579,6 +598,8 @@ def _inherit(
             CompletedDisplay(d.entry_id, d.commit_seq, d.kind, d.data, d.after + shift)
             for d in own.displays
         ),
+        own.tools,
+        own.nested_tools,
     )
 
 
@@ -627,6 +648,54 @@ def _capture_own(storage: Storage, cid: int, *, forked: bool) -> CompletedSnapsh
             None if usage is None else OwnedJson(usage),
             _runs(storage, cid),
             tuple(displays),
+            *_live(storage, cid, entries, rows, index),
         )
     except (ValueError, TypeError, KeyError, IndexError, RecursionError):
         refuse()
+
+
+def _live(
+    storage: Storage,
+    cid: int,
+    entries: tuple[EntryRecord, ...],
+    rows: list[Tree],
+    index: Tree,
+) -> tuple[tuple[ToolSlot, ...], tuple[NestedToolSlot, ...]]:
+    """The open rounds' slots and their nested calls (Pi ``pi.live``)."""
+    by_id = {entry.id: entry for entry in entries}
+    by_task = {row["id"]: row for row in rows}
+    tools: list[ToolSlot] = []
+    for parent in rows:
+        if not generation_row(parent):
+            continue
+        found = _open_round(storage, cid, parent, by_id)
+        if found is None or str(found[0]) in index["rounds"]:
+            continue
+        assistant_id, slots = found
+        tree = cast(Tree, by_id[assistant_id].to_tree())
+        assistant = decode_canonical(tree["model"][0])
+        assert type(assistant) is AgentAssistantMessage
+        calls = assistant.tool_calls
+
+        def result_of(
+            at: int,
+            parent: Tree = parent,
+            assistant_id: int = assistant_id,
+            slots: list[Tree] = slots,
+            calls: Any = calls,
+        ) -> int | None:
+            return child_result_id(
+                parent, assistant_id, calls[at], slots[at], rows, by_id
+            )
+
+        tools.extend(
+            round_slots(
+                storage,
+                assistant_id,
+                [(c.provider_correlation_id, c.tool_name) for c in calls],
+                slots,
+                by_task,
+                result_of,
+            )
+        )
+    return tuple(tools), tuple(nested_slots(storage, by_task))

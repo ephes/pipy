@@ -347,7 +347,8 @@ valid only while its callback runs; later calls refuse `invalid_request`.
 The completed view lists display-only entries under
 `CompletedSnapshot.displays` (`entry_id`, `commit_seq`, `kind`, `data`,
 `after`: the number of messages before it in committed order), never among
-its `messages`; the committed event projection hands them to an
+its `messages`; `tools` and `nested_tools` hold the running tool round
+(DE43f2, [Durable JSON/RPC](durable-rpc.md#tool-progress-nested-and-subagent-calls-de43f2)); the committed event projection hands them to an
 `on_display` callback once each, as the TUI draws recorded bash executions.
 The callback, and any task it starts while it runs, must not call the same
 product session: such a call refuses `reentrant` (it would wait for its own

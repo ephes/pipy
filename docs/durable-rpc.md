@@ -71,20 +71,27 @@ automation event serializer, so `agent_start`, `turn_start`,
 `message_start` / `message_end`, `tool_execution_start` /
 `tool_execution_end`, `turn_end` and `agent_end` have the ordinary shape and
 order. A prompt's response is written before the events of its committed
-input. Two differences from `--mode rpc`:
+input. Differences from `--mode rpc`:
 
-- no `message_update` (streamed partials wait for DE26) and no
-  `tool_execution_update` (tool progress, DE26);
+- no `message_update` (streamed partials wait for DE26);
+- `tool_execution_update` comes from committed tool progress (DE43f2,
+  below), so it shows what the call's progress commits held, not every
+  chunk the tool wrote;
+- nested calls (`parentToolCallId`) show only while their caller runs (as
+  Pi's `pi.live.nestedTools`): a replay of a settled call writes none;
 - no system message events: the system prompt is part of the stored
   request, not a committed conversation entry, so `get_messages` starts at
   the first user message.
 
-Every event carries one additive field, `durableKey`, the stable key of the
+Every event (except a progress update, below) carries one additive field, `durableKey`, the stable key of the
 committed fact it projects: `entry:<entry id>` for a message (an input's
 `agent_start`, `turn_start` and its message events share its key),
 `round:<assistant entry id>` for a closed tool round's `turn_end`,
 `outcome:<task id>` for a run's end and `attempt:<task id>` for the start of
-an operator retry. A fact's events are written together, once per process.
+an operator retry. A call its own tool task ran writes its
+`tool_execution_start` under `tool:<task id>` and its `tool_execution_end`
+under the result's `entry:<id>` (DE43f2). A fact's events are written
+together, once per process.
 
 Decision (DE43b): the key is an additive field on the ordinary events rather
 than a separate record, so an ordinary client reads the stream unchanged and
@@ -98,6 +105,39 @@ A store whose committed history the event projection refuses (for example
 a run started by a continue before any input) writes a notice on stderr,
 writes no further events and, as the TUI, takes no `prompt`
 (`unsupported`); the reads still answer.
+
+## Tool progress, nested and subagent calls (DE43f2)
+
+While a tool round runs, every committed change of the round is written as
+it commits (the completed watch also wakes on a call's progress commit):
+
+- `tool_execution_start` once the call's task runs (`tool:<task id>`), so a
+  call that runs for a while is visible before it ends; a replay writes it
+  right before the end, under the same key;
+- `tool_execution_update` whenever the call's committed progress changed:
+  `partialResult` is `{content: [{type: "text", text: <retained output>}],
+  details: <last details>}` (`details` absent when the call reported none).
+  An update has no `durableKey`: it is the current committed progress, not a
+  fact, and a new process writes the current progress once;
+- a nested call (a call a running tool made) writes `tool_execution_start`
+  (`nested:<task id>`), its updates and `tool_execution_end`
+  (`nested-end:<task id>`) with `parentToolCallId`, while its caller runs.
+  A call made with an explicit key (not a positive integer) writes no
+  nested events; the SDK view still shows it.
+
+A subagent call (the opt-in `subagent` extension, DE31e) is a call like any
+other: its update's `details` name the child conversation
+(`{"conversationId": <id>}`) while the child answers, as Pi's example 21
+shows it. The product does not install the extension yet.
+
+The same running round is in the SDK view:
+`completed().tools` (Pi `pi.live.tools`: per call of the open round
+`call_id`, `name`, `status` `pending`/`running`/`done`, `task_id`,
+`entry_id` once done, and `progress` with `output`, `dropped_bytes`,
+`dropped_lines`, `details` and `diagnostics`) and `completed().nested_tools`
+(Pi `nestedTools`: `call_id`, `parent_call_id`, `parent_task_id`,
+`task_id`, `arguments`, `progress`, and once done `summary` and the stored
+`result`). Both are empty once the round closed.
 
 ## Bash executions (DE43f)
 

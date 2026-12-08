@@ -56,6 +56,9 @@ def assert_public_completion(snapshot, stored):
         "runs",
         # DE43f display-only host entries; CLI output does not print them.
         "displays",
+        # DE43f2 the running tool round (Pi ``pi.live``).
+        "tools",
+        "nested_tools",
     }
     # No host wrote a display-only entry here.
     assert snapshot.displays == ()

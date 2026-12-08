@@ -18,6 +18,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   raises fails the call with the fixed `invocation_exception` cause, and
   in a preparation is reported as `HostCallbackError` (`callback="env"`).
   Without a builder nothing changes. See `docs/durable-env.md`.
+- The running tool round in the durable modes (DE43f2): the completed view
+  (`completed().tools` / `nested_tools`, both SDKs and the viewer) shows
+  each call of the open round with its status and committed progress
+  (output, details, diagnostics) and each nested call of a running call,
+  as Pi's `pi.live` does; `pipy durable rpc` writes `tool_execution_start`
+  when a call starts, `tool_execution_update` for each committed progress
+  and the nested calls' events with `parentToolCallId`. A subagent call's
+  update names its child conversation. A call's start now has its own key
+  (`tool:<task id>`).
 - The local file system of Pi durable's execution environment (DE32b1),
   opt-in: `pipy_harness.native.durable.env.local.LocalExecutionEnv`
   resolves paths, reads and writes text as Node does, opens binary

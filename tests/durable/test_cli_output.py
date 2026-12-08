@@ -94,6 +94,9 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         "runs",
         # DE43f display-only host entries; CLI output does not print them.
         "displays",
+        # DE43f2 running tool round; the CLI prints the settled run only.
+        "tools",
+        "nested_tools",
     }
     assert {f.name for f in fields(DurableRunResult)} == {
         "task_id",

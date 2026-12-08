@@ -144,8 +144,10 @@ def test_a_tool_run_projects_the_loop_events_once(tmp_path, monkeypatch, backend
     # tokens, 4 of them cached), not Pi's uncached message input.
     assert completed.result.usage == AgentUsage(40, 20, 6, 8, 0, 0.0)
     assert sum(m.usage.input for m in (assistant, answer)) == 32
+    # Each call its task ran starts under ``tool:<task id>`` (DE43f2).
     assert projection.delivered == {
         *(f"entry:{m.entry_id}" for m in final.messages),
+        *(f"tool:{m.by_task_id}" for m in final.messages[2:4]),
         f"round:{final.messages[1].entry_id}",
         f"outcome:{parent}",
     }
@@ -166,6 +168,9 @@ def test_a_tool_run_projects_the_loop_events_once(tmp_path, monkeypatch, backend
     assert fresh.events == sink.events
     assert [p.event for p in projected] == fresh.events
     sequences = {f"entry:{m.entry_id}": m.commit_seq for m in final.messages}
+    sequences.update(
+        {f"tool:{m.by_task_id}": m.commit_seq for m in final.messages[2:4]}
+    )
     sequences[f"round:{final.messages[1].entry_id}"] = max(
         m.commit_seq for m in final.messages[2:4]
     )

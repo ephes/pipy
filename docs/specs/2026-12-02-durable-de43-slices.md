@@ -51,7 +51,7 @@ Paths are relative to `src/pipy_harness/`.
 | DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Routing done; capabilities wait |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | Implemented (SDK viewer; RPC and TUI modes in DE43d2) |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
-| DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | RPC `bash` record and committed tool output implemented; progress, nested and subagent output wait |
+| DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Implemented (RPC `bash` record and committed tool output in DE43f; progress, nested and subagent calls in DE43f2) |
 | DE43g | Cross-mode process acceptance (below) and SDK/RPC docs closeout. | DE43a–c, DE42 step 5 | Implemented (both directions); busy controls during a tool round wait for DE25b–d |
 
 ### DE43a — synchronous SDK (implemented)
@@ -373,9 +373,107 @@ and SQLite where the store is not a product path):
 Waiting: the model-visible bash record (Pi sends a bash execution to the
 model as text; a durable model-visible write needs busy product admission,
 DE19 inbox), `!` lines in the durable TUI, Pi durable's own bash result
-shape (spill as a `full_output` diagnostic, DE24), tool progress and
-partial rows (`tool_execution_update`, DE25b–d/DE26), nested tool output
-(DE24) and subagent calls (DE31).
+shape (spill as a `full_output` diagnostic, DE24). Tool progress, nested
+tool output and subagent calls followed in DE43f2 (below).
+
+#### DE43f2 — tool progress, nested and subagent calls (implemented)
+
+Delivered in `native/durable/live_tools.py` (the slots), `completed_values.py`
+(`CompletedSnapshot.tools` / `nested_tools`), `event_projection.py`
+(`live=True`) and `durable_rpc.py` (the RPC writer projects live);
+[user docs](../durable-rpc.md#tool-progress-nested-and-subagent-calls-de43f2).
+Acceptance in `tests/durable/test_tool_live_modes.py`. Pi reference:
+`harness/live.ts` (`ToolSlot`, `NestedToolSlot`, `NestedToolSummary`,
+`LiveState.tools` / `nestedTools`) and example 21 at the pin. Decided in
+the slice:
+
+1. **Derived, not a new document.** Pi keeps the presentation in
+   `pi.live`; native has no `pi.live` (DE24b, DE26) and keeps the same facts
+   in the round document (`pi.generation.round` slots), the task rows, each
+   call's `pi.tool.progress` and the caller's `pi.tool.nested-call`
+   documents. The completed view derives Pi's slots from them on its read
+   line and writes nothing, so no tool commit, recovery rule or pinned
+   comparison changes. `scheduler.py` and `session_core.py` are unchanged.
+2. **Slot status.** A model call is `pending` without a task or with a
+   `pending` task (Pi: a call not started), `running` from the commit that
+   starts its task (which creates its progress; also `completing`, a
+   subagent call waiting for its child), `done` once its task is terminal,
+   with `entry_id` when the task produced a result. A done slot has no
+   progress (the document retired with the task). A progress document this
+   pipy cannot read (newer or damaged) leaves the slot without progress:
+   recovery fences such a call (`test_tool_recovery_live_fences.py`), and the
+   view does not refuse the whole conversation for it. The slots exist from the tool-calling answer until the
+   round closes, as Pi's `tools`.
+3. **Nested slots.** One per nested call whose caller is not terminal, in
+   task order (Pi removes a call's nested slots when it settles). Once done
+   a slot has Pi's `summary` (error flag, run time, up to 500 characters of
+   error text; no usage, native tool results carry none) and, native only,
+   the stored `result` the caller received (RPC writes it as the end).
+4. **RPC keys.** A call its task ran projects its start as its own fact,
+   `tool:<task id>`, also in a replay (right before its end, which keeps
+   `entry:<id>`), so a client that saw the start live skips it on
+   reconnect; a call without a task (older stores) keeps both events under
+   `entry:<id>`. Nested calls: `nested:<task id>` and `nested-end:<task id>`.
+   A replay of a settled call writes no nested events, as Pi's view no
+   longer shows them.
+5. **Updates are not facts.** `tool_execution_update` is the current
+   committed progress: written when the observed progress (output,
+   details) changed and something was reported, without `durableKey`
+   (`ProjectedEvent.fact` false). A watch or a viewer poll coalesces
+   commits, so a client sees each observed state once, not every chunk; a
+   new process writes the current progress once.
+6. **Waking the watch.** `CompletedWatch` also wakes on commits of
+   `pi.tool.progress` and `pi.tool.nested-call` documents of its
+   conversation (they carry the task's conversation).
+7. **Explicit nested keys.** The ordinary nested events require
+   `<parent>/<positive integer>` identities; a call made with an explicit
+   key has its slot in the SDK view but no RPC events (the ordinary
+   vocabulary is unchanged).
+8. **Subagent calls.** The call is a slot like any other; its progress
+   details hold `{"conversationId": child}` once the tool named its child
+   (example 21), so RPC writes it in the update and the view in the slot.
+   The child's own completed view now opens: an input entry the owning task
+   wrote (`byTaskId` = the conversation's owner task, not an answer) is
+   accepted. The product still does not install the extension (DE31e
+   decision 53); tests run it on a plain Session.
+9. **Defaults unchanged.** Only the RPC writer (and the read-only RPC, which
+   shares it) projects live; the durable TUI's projection is unchanged
+   (its running rows are DE42), and the ordinary modes are untouched.
+
+Acceptance (Memory and SQLite unless noted):
+
+- a running call's slot holds its committed output and details; RPC writes
+  the start (`tool:<task>`) and one unkeyed update, an unchanged state
+  writes nothing, the end comes alone under `entry:<id>`, the slots are
+  empty after the round, and a replay writes the same keyed records;
+- the completed watch delivers the running slot on the progress commit;
+- a nested call's slot (call ID `<call>/1`, caller, arguments, progress)
+  while it runs, its summary once done while the caller waits, nothing
+  after the caller settled; RPC writes the nested start, update and end
+  with `parentToolCallId`;
+- a subagent call (the opt-in extension on a plain Session): the slot's
+  details name the child while the child's request runs, the child's view
+  shows its input, the update carries the details, the result too;
+- reopen of the state a running call left (Memory: the state copied while
+  it runs; SQLite: the database files copied) shows the running slot with
+  its progress, and a replay writes start and update;
+- SIGKILL (SQLite, the hook blocks after the kill) right after the call's
+  progress commit, and inside the subagent child's request: two reopens
+  show the same running slot (with its output, or naming the child whose
+  view holds its input); the next process reruns the replay-safe call, one
+  result, start and end replayed once each under the task's key;
+- `pipy durable rpc` with the product's `bash`: a command that prints and
+  then sleeps writes one start, at least one unkeyed update with its
+  output, then the end.
+
+Without the change all 13 cases fail (the view has no `tools`).
+
+Not covered: the durable TUI's running rows (DE42), subagents in the
+product (a catalog for children, DE31e decision 53), a product SDK view of
+a child conversation (the SDKs observe the product conversation only;
+`capture(storage, child)` works below the product), background subagents
+(DE31f), explicit-key nested calls in RPC events (decision 7) and nested
+usage.
 
 Work order as written:
 
@@ -421,7 +519,8 @@ one provider reissue at most). Each run ends with a usable next prompt
 cut call settles alone and `later` runs once after it. What waits for
 DE25b–d: aborting a run during its tool round from any mode (round abort,
 nested abort) and the tool-round controls (DE43c's `abort` keeps refusing
-`incompatible`), and tool progress rows (`tool_execution_update`, DE26).
+`incompatible`); tool progress is in RPC's events since DE43f2, the TUI's
+running rows wait for DE42.
 Defaults are unchanged: `pipy`, `pipy repl --mode rpc` and the ordinary
 SDK keep the JSONL tree.
 

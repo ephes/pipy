@@ -191,6 +191,9 @@ mode, ends with every prompt, answer and record once and no repeated
 effect. DE43d2: `pipy durable rpc --read-only` and `pipy durable tui
 --read-only` serve and paint a store beside its writer through the viewer,
 from polled committed states; every write command refuses `read_only`.
+DE43f2: the running tool round (progress, nested calls, a subagent call's
+child) is in the completed view (`tools`, `nested_tools`, Pi `pi.live`) and
+in RPC's `tool_execution_start`/`update`/`end` events as it commits.
 [DE43 work orders](specs/2026-12-02-durable-de43-slices.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.

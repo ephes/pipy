@@ -48,6 +48,10 @@ def _relevant(publication: CommitPublication, cid: int) -> bool:
                 # Run attribution (DE19c, ``CompletedSnapshot.runs``).
                 "pipy.run",
                 "pipy.run.retry",
+                # The running round's slots (DE43f2, ``CompletedSnapshot.tools``):
+                # a call's committed progress and a settled nested call.
+                "pi.tool.progress",
+                "pi.tool.nested-call",
             ):
                 return True
         elif type(change) is StorageWrite:
