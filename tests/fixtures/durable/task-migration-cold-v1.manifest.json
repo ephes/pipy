@@ -3,7 +3,7 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "356b2990b80dfe6f3eaa067a19831207af59a4bbb7de9a73b75dd8f1c1bdaff6"
+    "interrupted": "1dc59b06618f45832dace1b481f38b7008f6bc821e1f96fb01fc06d483e63f1c"
   },
   "closure": {
     "CHANGELOG.md": "7da67babd53dac750125e7f9bfc521c82b7cab5df23e25b568d3e0f7b5ae0bf2",
@@ -830,7 +830,7 @@
     "src/pipy_harness/native/durable/env/launch.py": "b02a5045bdff8edb869191b6c43ee7692fed877047d0bcbf69276fcf9d6533b4",
     "src/pipy_harness/native/durable/coding_tools/bash.py": "5c50b1b2ae1641fb7274890682308d8079bf6e9de258a9e82d7621a223782269",
     "src/pipy_harness/native/durable/coding_tools/path_utils.py": "fa90594d3c2f90d50063264ff71443fe32ec4491d3004ac80f2e1ccc7e37914c",
-    "src/pipy_harness/native/durable/coding_tools/read.py": "60fe25653f0db11a6a2f508e180403bc0c0ec150c0b90e931633986f073360b0",
+    "src/pipy_harness/native/durable/coding_tools/read.py": "e79fbc4227c39d78b6c20edc3c781e857b8e86d7f36ea1c980324a0e3f480980",
     "src/pipy_harness/native/durable/coding_tools/truncate.py": "a661af3b89d0b200435b4c4248dacb8fe7d8320d01d2ed74f07e73e9ddd3db4d"
   },
   "reference_sources": {

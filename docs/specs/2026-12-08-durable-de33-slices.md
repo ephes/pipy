@@ -380,6 +380,8 @@ the call's environment, Memory and SQLite):
   resumed run settles the `unsafe` call `interrupted` without reading again.
 
 Without the change both files fail at import (no `coding_tools.read`).
+Review (Opus 5.5, high, baseline `94010bb5`): round 1 suggestions only
+(an unused helper, removed).
 Defaults unchanged: no product catalog, native tool or provider changes.
 
 ### DE33c decisions (2026-12-08)

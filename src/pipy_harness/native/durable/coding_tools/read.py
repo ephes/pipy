@@ -160,12 +160,6 @@ def _safe(value: float) -> int | None:
     return None
 
 
-def _count(value: float) -> int | float:
-    """A whole count as an int, so it serializes as JavaScript shows it."""
-
-    return int(value) if math.isfinite(value) and value.is_integer() else value
-
-
 # -- the text ----------------------------------------------------------------------
 
 
