@@ -63,8 +63,9 @@ refuses `incompatible`.
 
 `viewer.model` is the store's committed provider and model selection, and
 `viewer.compacting()` says whether the committed state lists a compaction
-(Pi `isCompacting`); the writer's thinking level is not recorded in the
-store.
+(Pi `isCompacting`); it does not count as a read for `changed()`, and
+`completed_compacting()` returns both from one committed state. The
+writer's thinking level is not recorded in the store.
 
 ## Read-only RPC and TUI (DE43d2)
 

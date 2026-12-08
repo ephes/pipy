@@ -26,7 +26,9 @@ Reads:
   in-process publication across processes).
 
 - ``compacting()``: whether the committed ``pipy.live`` lists a compaction
-  (Pi ``isCompacting``); ``model``: the store's committed provider and model.
+  (Pi ``isCompacting``; it leaves the ``changed()`` mark), and
+  ``completed_compacting()`` both reads of one committed state; ``model``:
+  the store's committed provider and model.
 
 The store must already exist and carry the current schema; the viewer never
 creates, migrates or checkpoints it. ``close()`` closes the connection.
@@ -223,8 +225,14 @@ class DurableViewer:
         row = self._database.connection().execute("PRAGMA data_version").fetchone()
         return int(row[0])
 
-    def _stable(self, read: Any) -> Any:
-        """``read()`` while no other connection committed across it."""
+    def _stable(self, read: Any, *, mark: bool = True) -> Any:
+        """``read()`` while no other connection committed across it.
+
+        ``mark`` makes the read's state the one ``changed()`` compares
+        against; a read whose result is not a view of the conversation
+        (``compacting()``) leaves the mark, so it never hides a commit from
+        a caller polling ``changed()`` before ``completed()``.
+        """
         with self._lock:
             if self._closed:
                 raise DurableProductError("closed")
@@ -244,7 +252,8 @@ class DurableViewer:
                     # Not torn by a commit: the committed state is refused.
                     raise DurableProductError("incompatible") from None
                 if self._version() == before:
-                    self._seen = before
+                    if mark:
+                        self._seen = before
                     return value
             raise DurableProductError("busy")
 
@@ -275,9 +284,17 @@ class DurableViewer:
         )
 
     def compacting(self) -> bool:
-        """Whether the committed ``pipy.live`` lists a compaction."""
+        """Whether the committed ``pipy.live`` lists a compaction (does not
+        move the ``changed()`` mark)."""
         cid = self.conversation_id
-        return bool(self._stable(lambda: compacting(self._storage, cid)))
+        return bool(self._stable(lambda: compacting(self._storage, cid), mark=False))
+
+    def completed_compacting(self) -> tuple[CompletedSnapshot, bool]:
+        """``completed()`` and ``compacting()`` of one committed state."""
+        cid = self.conversation_id
+        return self._stable(  # type: ignore[no-any-return]
+            lambda: (capture(self._storage, cid), compacting(self._storage, cid))
+        )
 
     def changed(self) -> bool:
         """Whether another connection committed since the last read."""
@@ -341,7 +358,10 @@ class ViewerFollow:
     is retried at the next poll. Any other failure, also one raised by
     ``apply``, ends the follow: ``on_end(code)`` is called once on the
     follow thread, unless ``stop()`` came first. The caller reads its own
-    baseline before ``start()``.
+    baseline before ``start()``. ``changed()`` compares with the viewer's
+    last marking read, so a caller that reads ``completed()`` itself must
+    hand what it read to ``apply`` under ``lock`` too, or that state is
+    never followed.
     """
 
     def __init__(

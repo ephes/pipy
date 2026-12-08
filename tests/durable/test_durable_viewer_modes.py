@@ -339,6 +339,61 @@ def test_viewer_rpc_refuses_a_missing_or_foreign_store_before_reading(tmp_path):
     assert not (tmp_path / "absent.sqlite").exists()
 
 
+def test_viewer_rpc_refuses_a_foreign_file_and_a_store_this_process_writes(
+    tmp_path,
+):
+    import sqlite3
+    from contextlib import closing
+
+    from pipy_harness.durable_rpc_viewer import DurableRpcViewer
+    from pipy_harness.sdk import create_durable_sync_session
+
+    def serve(store):
+        stdin = io.StringIO('{"id": "s", "type": "get_state"}\n')
+        out, err = io.BytesIO(), io.StringIO()
+        code = DurableRpcViewer(
+            store, tmp_path, stdin=stdin, stdout_buffer=out, error_stream=err
+        ).run()
+        assert out.getvalue() == b"" and stdin.read() != ""
+        return code, err.getvalue()
+
+    foreign = tmp_path / "foreign.sqlite"
+    with closing(sqlite3.connect(foreign)) as db:
+        db.execute("CREATE TABLE t (x)")
+        db.commit()
+    assert serve(foreign) == (1, "Durable command unavailable: incompatible\n")
+    path = tmp_path / "product.sqlite"
+    with create_durable_sync_session(
+        path, workspace=tmp_path, profile=profile(tmp_path, TextWire()), tools={}
+    ):
+        assert serve(path) == (1, "Durable command unavailable: busy\n")
+
+
+def test_compacting_leaves_the_change_mark_and_reads_with_its_view(
+    tmp_path, monkeypatch
+):
+    """A read of the compaction flag must not hide a commit from a follower
+    that polls ``changed()``; the RPC reads take the view and the flag from
+    one committed state."""
+    from pipy_harness.sdk import create_durable_sync_session, open_durable_viewer
+
+    path = tmp_path / "product.sqlite"
+    create_durable_sync_session(
+        path, workspace=tmp_path, profile=profile(tmp_path, TextWire()), tools={}
+    ).close()
+    with open_durable_viewer(path, workspace=tmp_path) as viewer:
+        version = [10]
+        monkeypatch.setattr(viewer, "_version", lambda: version[0])
+        viewer.completed()
+        assert not viewer.changed()
+        version[0] = 11  # another connection committed
+        assert viewer.compacting() is False
+        assert viewer.changed()
+        snapshot, compacting = viewer.completed_compacting()
+        assert snapshot.messages == () and compacting is False
+        assert not viewer.changed()
+
+
 def test_viewer_rpc_beside_a_live_writer_process_writes_its_later_events(
     tmp_path, viewer
 ):

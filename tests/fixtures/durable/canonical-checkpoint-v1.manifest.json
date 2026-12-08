@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "2d9903a880a2729d9f3cbcf518a4028f5bfdeda952db06013f05730f0c1b3257"
+    "task-runtime": "ade0fbb24325918fc61b020e81b4c463704505700f03600e77a9fe8c7cf91afe"
   },
   "closure": {
     "CHANGELOG.md": "56572ba7ac7b2274dfb4cc6ff1535d6dc514134e85b104b56f248d680e98229e",
@@ -588,7 +588,7 @@
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "47290c654168ddb837b911cecce7a31a7399a93e901a641e134f01a0c859d791",
     "src/pipy_harness/durable_rpc.py": "d9252c537ff60414bfc47c344b1132269a9746b69457bffde549787834f6fe84",
-    "src/pipy_harness/durable_viewer.py": "be98f243a7adf649d7c3ddf7066764049e041993ffd4ace8744021fd230938f0",
+    "src/pipy_harness/durable_viewer.py": "68a1866220d5c88c9fbb49a73228de066bf2fa26f81ddfec43af7919b529fcef",
     "src/pipy_harness/native/legacy_seed.py": "8a5fd87754ce9cdca33d8e9cdad08d2d3f8da6eb8f94f707790543a962615673",
     "src/pipy_harness/native/durable/tool_rounds.py": "fa12d5ede6d52a28a6ccb540b290b5aab480403685084dbbc05561b834fed52b",
     "src/pipy_harness/native/durable/round_settlement.py": "9d575f486fdcc565301d49673547b635761a1d516e1b075a4b1c38a84e9c78a0",
@@ -642,7 +642,7 @@
     "src/pipy_harness/native/durable/env/results.py": "245ead967000fdd91fd43721dc11a7230a4fa2cd9b4d2513adb419a1373bdddd",
     "src/pipy_harness/native/durable/env/types.py": "87fc128ca8318a946ca2d5701269907e272224dab53603e6ab41de97bf056e6e",
     "src/pipy_harness/native/durable/subagent_tool.py": "b19fb142e665eac9698fe610207f090f66e79a379480ae51b466f7bd80b16f17",
-    "src/pipy_harness/durable_rpc_viewer.py": "3701b7efb359ce86208467bd98ae5c7abfde5c2339dbe3d5cda9aeeb0ae7cbbb",
+    "src/pipy_harness/durable_rpc_viewer.py": "269864a8e88a2bfcd14cb96bfa207a8ca8a124e3cb2af180c1a11aa0afa87a9b",
     "src/pipy_harness/durable_tui_viewer.py": "dbfefe9c38d0e6ad39dd1ba82ade80ac0f0d2a77723982360bec9816b9d23977"
   },
   "reference_sources": {

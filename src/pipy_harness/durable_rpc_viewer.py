@@ -111,6 +111,9 @@ class DurableRpcViewer:
             except DurableProductError as error:
                 self._diagnostic(error.code)
                 return 1
+            except Exception:  # noqa: BLE001 - private backend payloads stay private
+                self._diagnostic("unavailable")
+                return 1
             follow = ViewerFollow(
                 viewer,
                 self._events.apply,
@@ -169,9 +172,11 @@ class DurableRpcViewer:
             with self._lock:
                 viewer = self._viewer
                 assert viewer is not None
-                snapshot = viewer.completed()
+                # One committed state for the answer and for the events it
+                # applies, so the follow thread misses no later commit.
+                snapshot, compacting = viewer.completed_compacting()
                 self._events.apply(snapshot)
-                respond(self._writer, cid, ctype, reader(self, snapshot))
+                respond(self._writer, cid, ctype, reader(self, snapshot, compacting))
         except DurableProductError as error:
             respond_error(self._writer, cid, ctype, error.code)
         except Exception:  # noqa: BLE001 - private backend payloads stay private
@@ -179,7 +184,9 @@ class DurableRpcViewer:
 
     # -- reads (under ``_lock``, from one committed view) -------------------
 
-    def _get_state(self, snapshot: CompletedSnapshot) -> dict[str, Any]:
+    def _get_state(
+        self, snapshot: CompletedSnapshot, compacting: bool
+    ) -> dict[str, Any]:
         viewer = self._viewer
         assert viewer is not None
         steering, follow_up = DEFAULT_QUEUE_MODES
@@ -188,7 +195,7 @@ class DurableRpcViewer:
             "model": {"provider": provider, "id": model},
             "thinkingLevel": None,
             "isStreaming": self._events.run_open,
-            "isCompacting": viewer.compacting(),
+            "isCompacting": compacting,
             "steeringMode": steering,
             "followUpMode": follow_up,
             "sessionFile": str(self.store),
@@ -199,20 +206,28 @@ class DurableRpcViewer:
             "pendingMessageCount": 0,
         }
 
-    def _get_messages(self, snapshot: CompletedSnapshot) -> dict[str, Any]:
+    def _get_messages(
+        self, snapshot: CompletedSnapshot, compacting: bool
+    ) -> dict[str, Any]:
         return {"messages": committed_messages(snapshot)}
 
-    def _get_last_assistant_text(self, snapshot: CompletedSnapshot) -> dict[str, Any]:
+    def _get_last_assistant_text(
+        self, snapshot: CompletedSnapshot, compacting: bool
+    ) -> dict[str, Any]:
         return last_assistant_text(snapshot)
 
-    def _get_session_stats(self, snapshot: CompletedSnapshot) -> dict[str, Any]:
+    def _get_session_stats(
+        self, snapshot: CompletedSnapshot, compacting: bool
+    ) -> dict[str, Any]:
         return session_stats(snapshot, self.store)
 
-    def _get_commands(self, snapshot: CompletedSnapshot) -> dict[str, Any]:
+    def _get_commands(
+        self, snapshot: CompletedSnapshot, compacting: bool
+    ) -> dict[str, Any]:
         return {"commands": []}
 
     _READS: dict[
-        str, Callable[[DurableRpcViewer, CompletedSnapshot], dict[str, Any]]
+        str, Callable[[DurableRpcViewer, CompletedSnapshot, bool], dict[str, Any]]
     ] = {
         "get_state": _get_state,
         "get_messages": _get_messages,
