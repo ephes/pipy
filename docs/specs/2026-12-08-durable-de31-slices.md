@@ -832,6 +832,18 @@ pinned decision 71's foreground refusal on an ownerless conversation
 served wait and the remaining refusal (own conversation). Without the
 round-1 repair the two per-scheduler cases time out.
 
+### DE31k review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `c9847a5d`, `scheduler.py`, `ordinary_abort.py` and Pi's
+`scheduler.ts` attached): round 1 ISSUES, one Warning (`held` read the
+conversation holds of every scheduler in the process, so a parked run of
+one Session held the same-numbered conversation of another and iterated a
+dictionary another scheduler's guard changes), fixed with the per-scheduler
+case, and one Suggestion (a test docstring misstated the old abort path),
+fixed. Round 2 over the repair (baseline `ac262db2`): CLEAN with no
+findings; the loop converged in round 2.
+
 ## DE31j acceptance
 
 `tests/durable/test_background_waits.py` over Memory and SQLite (reopen
