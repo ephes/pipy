@@ -20,6 +20,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
   limit is refused or fails. `FakeRemote.reconnect()` starts a new server
   in place of a dead one, establishes every watch again and reports
   `overflow`. Pi's watch conformance cases run on both adapters.
+- Durable code mode discovery values (DE34c):
+  `pipy_harness.native.durable.codemode_discovery` ports Pi durable
+  1.5.0's `describe.ts` and the discovery of its codemode tool in Python
+  spelling: `codemode_section` lists the callable tools as declarations
+  grouped by namespace (`CodemodeNamespace`, longest prefix) within a token
+  budget, `discovery_record` builds the start record of a codemode call
+  from the agent's callable tools (identifier, sample, `structured`,
+  `hidden` for code mode's internal `pi_codemode__` tools, namespaces), and
+  `discover` answers `search_tools`, `describe_tool` and
+  `describe_namespace` from that record alone with DE34a's ranker, so a
+  rerun after a restart answers the same whatever the registry holds.
+  Hidden tools never reach `ALL_TOOLS`, search or describe. Nothing uses it
+  yet (DE35 adds the codemode tool); defaults unchanged. See
+  `docs/durable-tools.md`.
 - The fake remote execution environment (DE32b4), for tests and tools
   that must not assume a local file system: `FakeRemote.start()` spawns a
   child Python process that serves this host's files and commands over a

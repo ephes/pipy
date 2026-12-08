@@ -1048,3 +1048,58 @@ any durable tool the phase's agent (Pi `api.agent`). Nothing installs the
 extension by default; a host installs it in its agent source's registry
 and its seed must authorize `tool_search` and the deferred tools. DE34d
 makes the durable host install it when it has deferred tools.
+
+## Code mode discovery values (DE34c)
+
+`durable.codemode_discovery` holds what a durable code mode call knows
+about the tools its script may call, as values: Pi durable 1.5.0's
+`codemode/describe.ts` and the discovery part of `codemode/codemode.ts`.
+Pipy's code mode runs Python, so the values are Pi's in Python spelling.
+The codemode tool itself is DE35; nothing uses the module yet.
+
+- `CodemodeNamespace(name, prefix, description, instructions)` groups tools
+  by name prefix, such as an MCP server's `mcp__github__`;
+  `namespace_of(name, namespaces)` picks the longest prefix the name starts
+  with.
+- `declaration_of(tool)` and `sample_of(tool)`: a tool's description and
+  declaration, rendered by `codemode/declarations.py`
+  (`tools.read(args: {...}) -> str`; a tool without an output schema
+  resolves to its text).
+- `codemode_section(tools, namespaces, budget=3000)` is the `codemode`
+  prompt section: tools without a namespace first, then namespaces in
+  JavaScript's `localeCompare` order, each tool as a `###` heading
+  with its identifier and its sample, as far as the budget (four UTF-16 code units a token)
+  allows. Every namespace places its cheapest tool before any namespace
+  places its next; what is left out is said (`(some tools not listed)`,
+  `(tools not listed)`, or a pointer to `search_tools()`).
+  `section_tools(agent.callable)` leaves out deferred tools and code
+  mode's internal tools.
+- `discovery_record(agent.callable, namespaces)` is the start record a
+  codemode call stores once, before its script runs: every callable tool
+  (deferred ones included) with `name`, `jsName` (its identifier), its
+  sample as `description`, `structured` when it declares an output schema
+  and `hidden` for code mode's internal tools (`pi_codemode__` names), and
+  the namespaces of the tools that are not hidden. It is a plain
+  canonical-codec value with Pi's field names.
+- `discover(record, helper, arguments)` answers `search_tools(query,
+  limit=8, namespace=None)`, `describe_tool(name)` and
+  `describe_namespace(name)` from the record alone, ranking with
+  `durable.search` over each tool's sample and its namespace's name,
+  description and instructions. What Pi's discovery throws (a query that
+  is not a string, a limit that is not a positive integer, a namespace
+  that is not a string, an unknown helper) raises `DiscoveryError` with
+  the message the script sees. `all_tools(record)` is `ALL_TOOLS`, and
+  `script_tools(record)` the tools a script calls.
+
+Hidden tools never reach `ALL_TOOLS`, `script_tools`, search, describe or
+a namespace. Because every answer comes from the stored record, a call
+that reruns after a restart answers what its first run answered, even
+when tools were removed, added or redeclared or a namespace changed in
+between; a cut before the record's commit records the registry the rerun
+sees. Tests pin both on Memory and SQLite (a real SIGKILL right after the
+commit). The ordinary loop's code mode discovery
+(`coding/codemode_discovery.py`) is unchanged. Differences from Pi, which
+DE34e declares: Python declarations instead of TypeScript, Python
+identifiers (a keyword gets a trailing `_`), snake_case helper names, and
+the internal prefix `pi_codemode__` instead of `pi.codemode.`; see the
+[work order](specs/2026-12-08-durable-de34-slices.md#de34c-decisions-2026-12-08).

@@ -83,7 +83,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- | --- |
 | DE34a | Pi 1.5 ranking and tokenizer without Storage: `search.py` with `SearchDocument(name, text, namespace_text)`, `rank_documents`, `tokenize` (NFC, camelCase, any script's letters/marks/numbers, the segmentation of decision 3, stop words, plural folding) and the exact-name normalization; Pi `search.test.ts` ported; a captured fixture of Pi's `rankDocuments` and `tokenize` over Pi's cases, U54 cases and seeded random document sets. | main | Implemented |
 | DE34b | The durable `tool_search` tool and `tool-search` extension on DE34a: Pi `tool-search.ts` (schema, fixed description, `callers=("model",)`, `replay="safe"`, the search text of a registration, the empty-query and limit errors, the loaded text, `details.loaded`, `add_tools`); Pi `tool-search.test.ts`'s six cases on Memory and SQLite; SQLite reopen offers the loaded tools; SIGKILL after the search result's commit (no second search, loaded once) and after the intent before the result (the replay-safe rerun loads the same tools once). | DE34a | Implemented |
-| DE34c | Durable codemode discovery values: Pi `describe.ts` (`CodemodeNamespace` by prefix, `namespace_of`, `declaration_of`/`sample_of`, `codemode_section` with `DEFAULT_CODEMODE_INLINE_BUDGET`), the start record (`tools` with `jsName`, sample, `structured`, `hidden`; `namespaces`) built from `agent.callable`, and `discover()` answering `searchTools`/`describeTool`/`describeNamespace` from the record with DE34a's ranker. A fixture tool stores the record in its task document in its first commit: SIGKILL after that commit, the registry then changes (tool removed, added, redeclared; namespace changed), and the rerun answers from the record (Memory and SQLite). Hidden tools never reach `ALL_TOOLS`, search or describe. | DE34a | Open |
+| DE34c | Durable codemode discovery values: Pi `describe.ts` (`CodemodeNamespace` by prefix, `namespace_of`, `declaration_of`/`sample_of`, `codemode_section` with `DEFAULT_CODEMODE_INLINE_BUDGET`), the start record (`tools` with `jsName`, sample, `structured`, `hidden`; `namespaces`) built from `agent.callable`, and `discover()` answering `searchTools`/`describeTool`/`describeNamespace` from the record with DE34a's ranker. A fixture tool stores the record in its task document in its first commit: SIGKILL after that commit, the registry then changes (tool removed, added, redeclared; namespace changed), and the rerun answers from the record (Memory and SQLite). Hidden tools never reach `ALL_TOOLS`, search or describe. | DE34a | Implemented |
 | DE34d | Host exposure: the durable host installs the `tool-search` extension when it loads deferred MCP or extension tools (decision 7), MCP `codemode` exposure stays `deferred` until DE35's tool exists; headless and RPC tests where a model loads an MCP tool through `tool_search` and calls it, also after a reopen. | DE34b | Open |
 | DE34e | The pinned comparison: reference phase `tool-search-v1` (Pi's ranking cases and the `tool-search.test.ts` scenarios on Pi and native over the faux provider), declared differences for decision 3, docs; closes P35 and U54 (P38 waits for DE37). | DE34b, DE34c | Open |
 
@@ -326,3 +326,72 @@ DE34b review (`claude-review-loop`, Opus 5.5, effort high, baseline
 decision 14 also joined `ー` to Thai, Lao, Khmer and Myanmar runs; it now
 applies after Hiragana and Han only, pinned by a Thai and a Khmer case.
 Round 2 CLEAN, no findings; the loop converged.
+
+## DE34c acceptance
+
+`tests/durable/test_durable_codemode_discovery.py`:
+
+- **Pi's section cases.** `codemode-describe.test.ts`'s section cases
+  (declarations grouped by namespace, the budget with every namespace
+  before any is complete, the longest prefix, the section from the
+  callable tools without deferred and internal tools), plus the unlisted
+  tools without a namespace, `localeCompare` order and UTF-16 costs.
+- **Pi's discovery cases.** `codemode.test.ts`'s "finds tools with
+  searchTools(), describeTool(), and describeNamespace(), and lists them in
+  ALL_TOOLS" and "finds it in ALL_TOOLS" for a deferred tool;
+  `codemode-models.test.ts`'s hidden tools (no `ALL_TOOLS` entry, no
+  search hit, no description); the record's fields, its canonical-codec
+  round trip, Pi's errors, namespaces by name or identifier, limits.
+- **The record across a cut.** A fixture task (decision 18) stores the
+  record in its task document in its first commit. On SQLite a child
+  process is SIGKILLed right after that commit (and, as the contrast, right
+  before it); on Memory the store is taken as of the same points. The
+  registry then changes (`echo` removed, `fresh` added, `list_issues`
+  redeclared, the `github` namespace's description changed and a
+  `tracker` namespace added), and the rerun answers every query from the
+  stored record, which differs from the changed registry's in each answer;
+  after a cut before the commit it records the changed registry.
+
+Without the change the file fails at import (no
+`durable.codemode_discovery`). Defaults unchanged: nothing uses the module
+yet; the ordinary loop's code mode discovery keeps its own.
+
+### DE34c decisions (2026-12-08)
+
+15. **Python spelling, Pi's record.** Pipy's code mode runs Python (DE35
+    builds on `native/codemode`), so a sample is
+    `codemode/declarations.py`'s Python declaration
+    (`tools.read(args: {...}) -> str`), the identifier is
+    `to_codemode_identifier`'s (Pi's for every pipy tool name, which holds
+    only letters, digits and `_`, except that a Python keyword gets a
+    trailing `_`; a test pins both), the helpers are `search_tools`,
+    `describe_tool` and `describe_namespace` with keyword arguments and
+    snake_case error messages, and the section says
+    `tools.<name>(args)` and `search_tools()`. The record keeps Pi's field
+    names (`jsName`, `structured`, `hidden`). As Pi's `sampleOf`, a sample
+    has the tool's description only; the ordinary loop's prompt guidelines
+    are not appended. DE34e declares these differences.
+16. **Internal prefix `pi_codemode__`.** A pipy tool name cannot hold
+    Pi's `pi.codemode.`; DE38 names code mode's internal tools with
+    `pi_codemode__`, which marks them hidden in the record.
+17. **`localeCompare` without ICU.** Namespaces sort by ICU root order for
+    ASCII (white space, punctuation and symbols in ICU's order, digits,
+    letters without case, lower case before upper case at equal letters);
+    other characters follow by code point. Section costs count UTF-16 code
+    units, as JavaScript's `length`.
+18. **A fixture task, not a tool.** Pipy's `DurableToolApi` has no
+    `agent()` yet; DE34b's tool needs one and adds it. DE34c's fixture is
+    a durable task that resolves the committed agent against the current
+    registry (Pi's `api.agent()`) and stores the record in its task
+    document in its first commit; DE35's codemode tool puts it into its
+    run document. Task documents end with their task, so the fixture
+    returns the record it read with its answers. `all_tools` keeps the
+    first tool of an identifier two names share, as Pi's prelude does;
+    how pipy's prelude reaches the second tool (by its own name, as the
+    ordinary loop does) is DE35's.
+
+Coordinator (2026-12-08): decisions 15 (Python spelling of the
+discovery values; DE34e declares it) and 16 (the `pi_codemode__` prefix,
+which DE38 takes over) are accepted. With DE34b's `DurableToolApi.agent()`
+the fixture task of decision 18 can become the tool form; that is left to
+DE34e.
