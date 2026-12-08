@@ -3000,8 +3000,9 @@ def test_r3c2_production_authority_and_renderer_wiring_inventory_is_exact() -> N
         "install_candidate_route=1 mark_retired_locked=3 release_pending=1 "
         "release_pending_route=0 retire=2 retire_route=1 "
         # DE31d: a durable tool's conversation view submits through its
-        # invocation-bound handle (tool_conversations.ToolConversation).
-        "route_drain=1 submit=3"
+        # invocation-bound handle (tool_conversations.ToolConversation);
+        # DE31e: the subagent tool submits its task through that view.
+        "route_drain=1 submit=4"
     )
     built = {
         name: [

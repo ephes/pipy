@@ -591,7 +591,7 @@
     "src/pipy_harness/native/durable/fork_context.py": "8ba24a4ba3b9b3a0c5186cbb172916a3707ec5d22950e897579566c3f978b005",
     "src/pipy_harness/native/durable/conversation_tree.py": "0dbf5338bab8bb5e5cf7f17aba417ef0091e8adfd588e4b1f0344de76a58f0f9",
     "src/pipy_harness/native/durable/product_forks.py": "fb506dfda4f6d9d6dbc46d7d2089f0af336efa1d1b281bb3c454da825b7e869b",
-    "src/pipy_harness/native/durable/conversation_inputs.py": "d00d2f0ff82846e0048585cf55dcdbebcba866dd471cc8babd73df49b488d15c",
+    "src/pipy_harness/native/durable/conversation_inputs.py": "48bbb17801bac6fb64bfcdd74f1a7350714223aac0c0f21b0565da26acdcd5a3",
     "src/pipy_harness/native/durable/conversation_drain.py": "9ce5bc883f89d163d24031825e53e6b363cd41cb8a7228bdbcf7a3b764ba310c",
     "src/pipy_harness/native/durable/product_compaction.py": "46665f71bd6c19f6f20cff97cc46cce4359b1b9438482d45e4ccae1bf1833a27",
     "src/pipy_harness/native/durable/coding_tools/__init__.py": "13443d3cdffbe96f3c61f00b2f79fca7bbcc0fecd82440ec713db4a895ade923",
@@ -602,11 +602,12 @@
     "src/pipy_harness/native/durable/coding_tools/image_processor.py": "68da0a4595f7b242f9e8b39800a3b8d4a7b0ec802c8b21d823c3966ed7f23a8f",
     "src/pipy_harness/native/durable/coding_tools/pillow_images.py": "e0186be7421529a8b0f314c03eb1985a0340b14db33f669fa8be55043ff96653",
     "src/pipy_harness/native/durable/coding_tools/read_image.py": "d82a7f8f29235ff7f19678b9b298b8db6d955be6b71e20266257abd5e5955fac",
-    "src/pipy_harness/native/durable/conversation_children.py": "2742939f6e365cf93800b69d34cdb18c19938d588bd0d4c4cdd48b112b10bddb",
+    "src/pipy_harness/native/durable/conversation_children.py": "9a8c5424e1579d3de34b00eeac67fd1024778a7e2f96bba6cf6c8c64e492f2a0",
     "src/pipy_harness/native/durable/write_admission.py": "fc6ccd52ecf2d125fa7071cff06cea6fb15af23dda21f343298ddd12dd030bf1",
     "src/pipy_harness/native/durable/idle_scopes.py": "5df3e377b031f1a0b3aa7f719d679200377c03f619111f00144b31ca7ee42669",
     "src/pipy_harness/native/durable/tool_conversations.py": "e10e32e91fee680884c3dcd65578ff654d382232445e560c7c56921c9fa4ef36",
-    "src/pipy_harness/native/durable/conversation_host.py": "d132d9b9c4bbe8e7ee7d450e18e811c09130f2fda81e4c5bb2d419013479c13b"
+    "src/pipy_harness/native/durable/conversation_host.py": "d132d9b9c4bbe8e7ee7d450e18e811c09130f2fda81e4c5bb2d419013479c13b",
+    "src/pipy_harness/native/durable/subagent_tool.py": "b19fb142e665eac9698fe610207f090f66e79a379480ae51b466f7bd80b16f17"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

@@ -1,4 +1,4 @@
-# Conversation handles (DE31a–d, g, h)
+# Conversation handles (DE31a–e, g, h)
 
 A running task can reach another conversation through an
 invocation-bound handle, as Pi 1.5's `runtime.conversation(id)`. This is
@@ -107,7 +107,7 @@ async def phase(task, runtime, context):
   child run under a generation bound to the product's recovery catalog
   (the product scheduler) faults at prepare, so its wait returns
   `unanswered` (`faulted`): children need a catalog-less generation
-  definition until DE31e.
+  definition (DE31e left this as it is; see below).
 - A conversation outside the task's owned subtree (its own conversation
   included) could not run while the invocation holds the slot: a wait
   there refuses `not_supported`, unless the submission is already settled
@@ -324,6 +324,44 @@ def invoke(self, request, context):
   restart, finds its child by owner and gets its keyed submission back:
   one child, one submission, one answer.
 
+## The subagent tool (DE31e)
+
+`pipy_harness.native.durable.subagent_tool` is example 21's foreground
+subagent as an opt-in extension. A host that wants it installs it in the
+registry of its agent source, and its requests must authorize the tool:
+
+```python
+from pipy_harness.native.durable.subagent_tool import SUBAGENT_TOOL, subagent_extension
+
+registry.install(subagent_extension())  # the "subagent" extension
+# The generation's seed authorizes SUBAGENT_TOOL like any registry tool.
+```
+
+- The model calls `subagent` with `{"task": "..."}`. The call's task
+  creates a child conversation it owns (a rerun finds it by owner) and,
+  in the same commit, removes the `subagent` extension from the child's
+  agent, a copy of the parent's (`tx.configure(child, change)`, Pi
+  `configure`). It names the child in its running details
+  (`{"conversationId": child}`), submits the task as a keyed input
+  (`subagent:<taskId>`), waits for it on its owned drain and returns the
+  child's answer with the same details. A child input that does not
+  settle `done` fails the call, which aborts the child's remaining work.
+- A conversation a model tool call owns runs within the authority of the
+  request that called it: its generations' seeds authorize the calling
+  generation's seed tools, and take its `cwd` when the child's agent names
+  none. The child's agent chooses among them, so the child is offered the
+  parent's tools minus the extension's. Other conversations a task
+  creates still advertise no tools.
+- The child's requests record their usage on the child's `pi.usage`; the
+  parent's ledger holds only the parent's requests (P19).
+- The tool is replay-safe: after a restart while the child's request or
+  one of its tools ran, the call reruns, finds the same child and gets the
+  same submission back; the child's request is retried, and its tool
+  follows that tool's own replay policy.
+- Nothing installs the extension by default. The product does not offer
+  it yet: a child under the product's recovery catalog faults at prepare,
+  and RPC and TUI do not show child transcripts yet (DE43f, DE42).
+
 ## Lifetime
 
 Every handle operation, and `status()`, `wait()` and `abort()` of a submission it returned,
@@ -421,11 +459,20 @@ SQLite SIGKILL inside the child's provider
 request: a replay-safe call reruns with the same child and submission, an
 unsafe one ends interrupted and aborts the child.
 
+`tests/durable/test_subagent_tool.py` (Memory and SQLite, reopen; DE31e):
+example 21 with the opt-in extension (the child offered the parent's tools
+minus `subagent`, its agent without the extension, the answer and
+`details.conversationId` as the result, each `pi.usage` holding its own
+requests), a child tool round, a failing child, malformed arguments, a
+host without the extension, and SQLite SIGKILL inside the child's provider
+request and inside a replay-safe and an unsafe child tool: one child, one
+submission, one answer.
+
 ## Not yet
 
-The `subagent` tool (DE31e, DE31f), a
-bounded scheduler record mirror (P29, after DE31g), the host abort of an
-ownerless conversation's live generations (outside the product, which
-aborts its own), building and using per-conversation environments
-(DE32b), and a host `submit` from a sync caller (the host submission
-methods are async).
+Background subagents (DE31f), subagents in the product (a child catalog,
+RPC and TUI views), a bounded scheduler record mirror (P29, after DE31g),
+the host abort of an ownerless conversation's live generations (outside
+the product, which aborts its own), building and using per-conversation
+environments (DE32b), and a host `submit` from a sync caller (the host
+submission methods are async).

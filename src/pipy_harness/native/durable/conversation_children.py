@@ -23,8 +23,8 @@ task commit's ``createConversation`` with task ownership.
   ``already_placed``, ``settled`` (pinned equal by
   ``tests/durable/test_conversation_children.py``).
 * ``TaskConversationTx`` gives ``TaskTx`` ``create_conversation`` (owned by
-  the task; the DE30b creation hook runs) and ``scan_conversations`` by
-  owner task.
+  the task; the DE30b creation hook runs), ``scan_conversations`` by owner
+  task and ``configure`` of a conversation in the owned subtree (DE31e).
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from .records import safe_integer
 from .storage import ConversationQuery
 
 if TYPE_CHECKING:
+    from .agent import AgentChange
     from .ordinary_ownership import _AsyncOwnedLive
     from .records import ConversationRecord, EntryRecord
     from .scheduler import TaskScheduler, TaskTx, _Invocation
@@ -207,6 +208,35 @@ class TaskConversationTx:
         if cid != tx._conversation_id and not await owns(tx._tx, tx._task_id, cid):
             raise UnsupportedTaskExecution("Entry is outside the task conversation")
         return record
+
+    async def configure(self, conversation_id: object, change: AgentChange) -> None:
+        """Pi ``configure(tx, id, change)`` in a task commit, for the task's
+        conversation or one in its owned subtree, such as a child it just
+        created (DE31e)."""
+        from .agent import aconfigure
+        from .conversation_drain import owns
+        from .scheduler import UnsupportedTaskExecution
+
+        tx = cast("TaskTx", self)
+        if type(conversation_id) is not int:
+            raise TypeError("conversation_id must be an int")
+        cid = safe_integer(conversation_id)
+        # A child this commit created is owned by the task; only an older
+        # one needs the ownership walk (a table read).
+        created = any(
+            c.id == cid
+            and cast("Tree", c.to_tree()).get("owner", {}).get("taskId") == tx._task_id
+            for c in tx._tx.staged_conversations()
+        )
+        if (
+            cid != tx._conversation_id
+            and not created
+            and not await owns(tx._tx, tx._task_id, cid)
+        ):
+            raise UnsupportedTaskExecution(
+                "Conversation is outside the task's owned subtree"
+            )
+        await aconfigure(tx._tx, cid, change)
 
     async def scan_conversations(
         self, owner_task_id: object = None

@@ -25,6 +25,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (jsdiff 8.0.4 format); a failed edit is an error result with a
   `tool_error` diagnostic. The tools on an environment follow in DE33d;
   defaults are unchanged. See `docs/durable-coding-tools.md`.
+- An opt-in foreground `subagent` tool for durable sessions (DE31e, Pi
+  example 21): `pipy_harness.native.durable.subagent_tool.subagent_extension()`
+  is an extension a host installs in its agent source's registry. The
+  tool hands `task` to a child conversation its call owns, running the
+  parent's agent without the extension within the tools of the request
+  that called it, and returns the child's answer with
+  `details.conversationId`; the child's usage stays on the child's
+  `pi.usage`, and a restart while the child or one of its tools runs gets
+  the same child and submission back. A task commit can `configure` a
+  conversation it owns. Defaults are unchanged. See
+  `docs/durable-conversation-handles.md`.
 - Tool-owned child conversations (DE31d). A running durable tool gets
   Pi's tool API as `context.api` (`DurableToolContext.api`): `commit(change)`
   in its task's commit (where `tx.create_conversation()` creates a

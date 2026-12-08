@@ -19,7 +19,9 @@ its first table write:
 
 A conversation whose agent names no model refuses idle admission
 ``not_supported``: native has no host model getter, so a generation carries
-its model in its seed. Its seed advertises no tools.
+its model in its seed. Its seed advertises no tools, except for a
+conversation a model tool call owns, which runs within the calling
+generation's tool authority (DE31e, ``_caller_authority``).
 """
 
 from __future__ import annotations
@@ -251,7 +253,8 @@ async def _seed(
 ) -> dict[str, Any]:
     """A generation seed from the conversation's ``pi.agent``: its model and
     ``cwd``, no system prompt (the agent's sections render at prepare) and
-    no advertised tools."""
+    the tool authority of the model call that owns the conversation, or no
+    tools (``_caller_authority``)."""
     from pipy_harness.native.agent.request import snapshot_provider_request
     from pipy_harness.native.models import ProviderRequest
 
@@ -267,15 +270,75 @@ async def _seed(
     model = stored.get("model")
     if model is None:
         raise DurableProductError("not_supported")
+    caller = _caller_authority(tx, cid)
+    tools: dict[str, Any] = {}
+    cwd = stored.get("cwd")
+    if caller is not None:
+        caller_cwd = caller.pop("cwd")
+        tools = caller
+        cwd = cwd or caller_cwd
     request = ProviderRequest(
         system_prompt="",
         user_prompt="" if message is None else message.content.value,
         provider_name=model["provider"],
         model_id=model["modelId"],
-        cwd=Path(stored.get("cwd") or "."),
+        cwd=Path(cwd or "."),
         messages=() if message is None else (message,),
+        **tools,
     )
     return cast(dict[str, Any], encode_canonical(snapshot_provider_request(request)))
+
+
+def _caller_authority(tx: AsyncTx, cid: int) -> dict[str, Any] | None:
+    """The tool authority a model call's child runs within (DE31e).
+
+    A conversation a model tool call owns (Pi example 21's subagent) seeds
+    its generations with the tools the calling generation's seed authorizes,
+    hidden and undeclared names included, and its ``cwd`` when the child's
+    agent names none (the tools run in that workspace): the child's agent (a
+    copy of the parent's, DE30b) then chooses among them at prepare, so a
+    child never exceeds the request that called it. Any other conversation
+    (ownerless, or owned by an ordinary task) advertises no tools.
+
+    A successor's seed is made after its commit's first table write, so the
+    records are read from the latest committed state, as ``doc_stored``
+    reads documents (a conversation this commit created from its staged
+    records). Owner, kind and seed never change once written.
+    """
+    from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+
+    from .canonical_codec import decode_canonical
+    from .generation_tasks import GENERATION_NAME, TOOL_NAME
+    from .records import ConversationId, TaskId
+    from .storage import Storage
+
+    storage = cast(Storage, tx._core._storage)
+    found = next(
+        (c for c in tx.staged_conversations() if c.id == cid), None
+    ) or storage.conversation(ConversationId(cid))
+    owner = (
+        None if found is None else cast(dict[str, Any], found.to_tree()).get("owner")
+    )
+    if owner is None:
+        return None
+    tool = storage.task(TaskId(owner["taskId"]))
+    tool_tree = None if tool is None else cast(dict[str, Any], tool.to_tree())
+    if tool_tree is None or tool_tree["kind"] != TOOL_NAME or "owner" not in tool_tree:
+        return None
+    caller = storage.task(TaskId(tool_tree["owner"]))
+    caller_tree = None if caller is None else cast(dict[str, Any], caller.to_tree())
+    if caller_tree is None or caller_tree["kind"] != GENERATION_NAME:
+        return None
+    seed = decode_canonical(caller_tree["input"])
+    if type(seed) is not AgentProviderRequestSnapshot:
+        return None
+    authority = seed.request
+    return {
+        "cwd": authority.cwd,
+        "available_tools": authority.available_tools,
+        "hidden_tool_names": authority.hidden_tool_names,
+        "undeclared_tool_names": authority.undeclared_tool_names,
+    }
 
 
 async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
