@@ -78,9 +78,13 @@ class DurableToolApi:
         with self._lock:
             pending = list(self._pending)
         if pending:
-            await asyncio.gather(
-                *(asyncio.wrap_future(future) for future in pending),
-                return_exceptions=True,
+            # A cancelled join leaves the calls running: they end through
+            # the invocation's gate, never half-cancelled.
+            await asyncio.shield(
+                asyncio.gather(
+                    *(asyncio.wrap_future(future) for future in pending),
+                    return_exceptions=True,
+                )
             )
 
     def _live(self) -> None:

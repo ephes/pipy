@@ -459,12 +459,17 @@ SUGGESTIONS_ONLY, one Suggestion (decision 28 named a stale
    stops a blocked call with `ToolApiCancelled` (the operation itself
    finishes or is refused by the gate). After the tool returned or threw,
    every call raises `RuntimeError`; calls still under way end before the
-   reporter's last flush, as nested calls do (DE24c). `api.details` is
+   reporter's last flush (always joined, also when that wait is cancelled;
+   the calls are shielded, review round 1), as nested calls do (DE24c).
+   `api.details` is
    `report_details`: it returns once `pi.tool.progress` stored the value.
 36. **What a tool task owns.** `tool_graph._foreign_work` counts only live
-   owned tasks other than the call's nested calls: the conversations the
-   call creates are its own. A generation still refuses owning a
-   conversation (`_parent_leaf_round`).
+   owned tasks other than the call's nested calls: the conversations a
+   model call creates are its own. A nested call owns none yet: its caller
+   ends it directly when it settles or ends after a restart
+   (`end_nested`), which would leave a child's work under a terminal owner,
+   so its commit that creates one is refused (review round 1). A
+   generation still refuses owning a conversation (`_parent_leaf_round`).
 37. **Holding the result.** As Pi's `#commitState`, a tool task's terminal
    state holds as `completing` while foreground work below it is live. A
    commit of a tool task that owns a conversation reads the ownership
@@ -518,7 +523,12 @@ hook:
   interrupted (`failed`), the child is aborted without a request, and the
   parent's run continues with the error result.
 
-Without the change all 8 cases fail (`context.api` is missing).
+- **Nested calls**: a nested call's commit that creates a conversation is
+  refused; the nested result is an error, nothing is created and the
+  parent's run continues (review round 1).
+
+Without the change all 8 first-round cases fail (`context.api` is
+missing); the two nested cases fail without the round-1 restriction.
 
 ## DE31c2 acceptance
 

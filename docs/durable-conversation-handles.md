@@ -240,8 +240,9 @@ def invoke(self, request, context):
   task's own commits; after the tool returned or threw it raises
   `RuntimeError`, and a call a thread of the tool still has under way
   ends before the result is stored.
-- A tool task may own the conversations its call creates; it still owns
-  no tasks but its nested calls. `TaskTx.entry` reads an entry of the
+- A model call's tool task may own the conversations its call creates;
+  it still owns no tasks but its nested calls. A nested call owns no
+  conversation yet: its commit that creates one is refused. `TaskTx.entry` reads an entry of the
   task's conversation or of a conversation in its owned subtree.
 - The call's terminal result holds as `completing` while foreground work
   of its conversations is live (Pi `#commitState`), so the parent's run
@@ -341,7 +342,8 @@ DE31d): example 21's foreground subagent tool (owned child, running
 details, keyed input, the child's answer as the result, the API ended
 with the call); a call that returns while its child runs holds
 `completing` until the child answered; a throwing call aborts its child
-and the run continues; and SQLite SIGKILL inside the child's provider
+and the run continues; a nested call cannot create a conversation; and
+SQLite SIGKILL inside the child's provider
 request: a replay-safe call reruns with the same child and submission, an
 unsafe one ends interrupted and aborts the child.
 

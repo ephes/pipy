@@ -415,17 +415,24 @@ def nested_child(row: Tree, owner: int) -> bool:
     )
 
 
-def _foreign_work(current: Tree, rows: list[Tree], conversations: list[Tree]) -> bool:
+def _foreign_work(
+    current: Tree, rows: list[Tree], conversations: list[Tree], *, nested: bool
+) -> bool:
     """Live owned tasks other than the tool task's own nested calls: a tool
-    task never owns them. The conversations its calls created are its own
-    (DE31d), and a tool of a child run, in a conversation a task owns, is
-    not foreign for that (DE31c)."""
-    del conversations
+    task never owns them. A model call's task owns the conversations its
+    call created (DE31d); a nested call owns none yet, since its caller
+    ends it directly (``end_nested``). A tool of a child run, in a
+    conversation a task owns, is not foreign for that (DE31c)."""
     return any(
         r.get("owner") == current["id"]
         and r["state"]["status"] in LIVE
         and not nested_child(r, current["id"])
         for r in rows
+    ) or (
+        nested
+        and any(
+            c.get("owner", {}).get("taskId") == current["id"] for c in conversations
+        )
     )
 
 
@@ -461,7 +468,7 @@ def nested_call(
         value = nested_tool_input(current["input"])
         if current["abortRequested"] or current.get("owner") != value["parent"]:
             return None
-        if _foreign_work(current, rows, conversations):
+        if _foreign_work(current, rows, conversations, nested=True):
             return None
         parent = next((r for r in rows if r["id"] == current["owner"]), None)
         if (
@@ -514,7 +521,7 @@ async def model_call(
         if current["abortRequested"]:
             return None
         # Its own nested calls are the only work a tool task may own (DE24b).
-        if _foreign_work(current, rows, conversations):
+        if _foreign_work(current, rows, conversations, nested=False):
             return None
         parent = next((r for r in rows if r["id"] == current["owner"]), None)
         if parent is None or not model_parent(current, parent):

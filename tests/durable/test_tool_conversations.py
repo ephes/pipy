@@ -147,7 +147,39 @@ def throwing(api):
     raise RuntimeError("tool broke")
 
 
-PLANS = {"foreground": foreground, "detached": detached, "throwing": throwing}
+def nesting(api):
+    """A nested call tries to create a conversation; its caller reports."""
+    result = SEEN["nested_tools"].execute("spawner", {"x": 1})
+    return f"{result.is_error}:{result.content}", None
+
+
+class Spawner:
+    """A nested tool whose commit creates a conversation."""
+
+    definition = ToolDefinition(
+        "spawner",
+        "spawner",
+        {"type": "object", "properties": {"x": {"type": "integer"}}},
+    )
+
+    def invoke(self, request, context):
+        async def create(tx):
+            return (await tx.create_conversation()).id
+
+        try:
+            context.api.commit(create)
+        except Exception as error:
+            SEEN["spawner"] = str(error)
+            raise
+        raise AssertionError("a nested call created a conversation")
+
+
+PLANS = {
+    "foreground": foreground,
+    "detached": detached,
+    "throwing": throwing,
+    "nesting": nesting,
+}
 
 
 class Subagent:
@@ -166,6 +198,7 @@ class Subagent:
         api = context.api
         SEEN["api"] = api
         SEEN["attempts"] = cast_int(SEEN.get("attempts")) + 1
+        SEEN["nested_tools"] = context.nested_tools
         text, details = PLANS[self.plan](api)
         return ToolExecutionResult(
             request.tool_request_id,
@@ -181,7 +214,12 @@ def cast_int(value):
 
 def definitions(root, wire, plan, *, replay="safe", retry=NO_RETRY):
     tool = define_tool_task(
-        {"subagent": ToolRegistration(Subagent(plan), "fixture.subagent", "1", replay)},
+        {
+            "subagent": ToolRegistration(
+                Subagent(plan), "fixture.subagent", "1", replay
+            ),
+            "spawner": ToolRegistration(Spawner(), "fixture.spawner", "1"),
+        },
         workspace_root=root,
     )
     generation = definition(root, wire, retry=retry)
@@ -383,6 +421,23 @@ def test_a_throwing_tool_aborts_its_child_and_the_run_continues(rig):
     assert [e["kind"] for e in entries] == ["pi.user"]
     assert rows[SEEN["submission"]]["status"] == "unanswered"
     assert rows[SEEN["submission"]]["reason"] == "aborted"
+    assert final_text(session, rig["conversation"]) == "done"
+
+
+def test_a_nested_call_owns_no_conversation_yet(rig):
+    """A nested call's caller ends it directly (DE24c), so it may not own a
+    conversation: its commit that creates one is refused, the nested call
+    returns an error result and nothing is created."""
+    wire = SubWire()
+    defs = start(rig, "nesting", wire)
+    session = rig["session"]
+    drain(session, defs)
+    assert "DE15" in SEEN["spawner"]
+    (result,) = results(session, rig["conversation"])
+    assert result.content.value.startswith("True:")
+    for row in tasks(session, kind=TOOL_NAME):
+        assert owned(session, row["id"]) == []
+        assert row["state"]["status"] == "terminal"
     assert final_text(session, rig["conversation"]) == "done"
 
 

@@ -356,9 +356,11 @@ async def _transport(
         except Exception:  # noqa: BLE001 - returned/normalized result failed after real invoke
             failure = "invalid_result"
     finally:
-        # API calls a thread of the tool still has under way end first.
-        await api.join()
-        await _join_reporter(reporter, flusher, watcher)
+        try:
+            # API calls a thread of the tool still has under way end first.
+            await api.join()
+        finally:
+            await _join_reporter(reporter, flusher, watcher)
     retained, domain_failure = reporter.result()
     if context.signal.cancelled:
         raise ProgressEnded()
