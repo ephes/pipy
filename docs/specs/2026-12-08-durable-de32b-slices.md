@@ -824,3 +824,8 @@ or tool change.
     daemon checks its abort flag per walk item; the remote's cancel
     message sets the same event in the remote.
 
+
+### DE32b6 review (2026-12-08)
+
+Opus 5.5 high, one round: clean. The slice was rebuilt on DE32b5 from an
+earlier cancelled run's draft; its decisions were renumbered 44–49.
