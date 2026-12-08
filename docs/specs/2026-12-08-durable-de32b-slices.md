@@ -719,5 +719,6 @@ opened while a reconnect ran could leave a watch polling on the new server
 (fixed: `watch` registers and establishes under the reconnect lock).
 Round 2: the round-1 fix compared hashes only when both snapshots had one,
 so an edit that kept the metadata and was first scanned after the window
-was missed (fixed: hash once more when the file ages out, with a test).
+was missed (fixed: hash once more when the file ages out, with a test). Round 3:
+clean.
 
