@@ -2006,7 +2006,7 @@ class TaskScheduler(TaskGraphViewing):
         if row["kind"] in LIMITS_RESTARTS or not policy.reached(row):
             return False
         with self._guard:
-            admitted = not self._owner._line_sealed and self._enabled
+            admitted = self._can_dispatch(None)
         if admitted:
             self._fault_cut_off(tx, row, ownership)
         return True
@@ -2089,7 +2089,7 @@ class TaskScheduler(TaskGraphViewing):
         if row["kind"] in (GENERATION_NAME, TOOL_NAME) or definition.migrate is None:
             return None
         with self._guard:
-            if self._owner._line_sealed or not self._enabled:
+            if not self._can_dispatch(None):
                 return None
             failed = self._migration_failures.get(row["id"]) is binding
         if failed:

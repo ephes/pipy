@@ -19,6 +19,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import threading
 from contextlib import closing
 
 import pytest
@@ -417,6 +418,73 @@ def test_a_pause_drains_the_work_a_parked_run_waits_for(rig, held):
     assert seen == {"settled": "done", "after pause": DONE}
     assert len(wire.calls) == (1 if held == "request" else 2)
     assert rig.session.failure is None
+
+
+def test_a_pause_faults_a_cut_off_task_a_parked_run_waits_for(rig):
+    """A task of the parked task's own conversation at its restart limit:
+    a pause that arrives before the background task parks still lets the
+    main drain fault it (the cut-off), so the wait for idle returns, the
+    task completes and the pause returns (review round 2)."""
+    started, gate = threading.Event(), threading.Event()
+    seen = {}
+
+    async def phase(row, runtime, _context):
+        if row["input"] == "cut":
+            seen["cut ran"] = True
+            await runtime.commit(lambda _tx, _row: DONE)
+            return
+        started.set()
+        assert await asyncio.to_thread(gate.wait, 10)
+        await (await runtime.conversation(rig.conversation)).wait_for_idle()
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    task_def = work(phase)
+
+    def create(tx):
+        waiter = tx.create_task(
+            task_def,
+            "waiter",
+            ownership={"kind": "conversation"},
+            conversation_id=rig.conversation,
+            background=True,
+        )
+        cut = tx.create_task(
+            task_def,
+            "cut",
+            ownership={"kind": "conversation"},
+            conversation_id=rig.conversation,
+        )
+        return waiter, cut
+
+    task, cut = rig.session.commit(create)
+    rig.change(cut, lambda row: row.update(restarts=3))
+    rig.scheduler = scheduler = TaskScheduler(
+        rig.session,
+        [task_def, definition(rig.tmp, Wire(), retry=NO_RETRY)],
+        restart_limit=3,
+    )
+    scheduler.open()
+
+    async def main():
+        waiter = asyncio.ensure_future(scheduler.await_task(task))
+        assert await asyncio.to_thread(started.wait, 10)
+        pause = asyncio.ensure_future(scheduler.apause())
+        await asyncio.sleep(0.05)
+        gate.set()
+        await asyncio.wait_for(pause, 10)
+        record = await asyncio.wait_for(waiter, 10)
+        scheduler.resume()
+        return record
+
+    try:
+        record = asyncio.run(main())
+    finally:
+        gate.set()
+    assert record.to_tree()["state"] == DONE
+    assert "cut ran" not in seen
+    faulted = rig.record(cut)
+    assert faulted["state"]["outcome"]["status"] == "faulted"
+    assert faulted["state"]["outcome"]["error"]["detail"] == {"reason": "restart_limit"}
 
 
 # -- what still refuses ----------------------------------------------------------

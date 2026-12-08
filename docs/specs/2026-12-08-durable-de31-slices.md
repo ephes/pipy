@@ -681,9 +681,16 @@ records why.
    tasks of those scopes (`_BESIDE`, the scopes `beside` registers). Its
    sleep timer stays armed for them (`_arm_sleep` asks `_can_dispatch`,
    and `apause` disarms it only once the drain stopped). The pause returns
-   after the parked run retired. `scheduler.py` changes in three lines
-   (the dispatch rule, the sleep rule, the `held` call) and one moved line
-   in `apause`.
+   after the parked run retired. The per-row rules of a reservation pass
+   ask the same `_can_dispatch` (review round 2): a retained task at its
+   restart limit is faulted (`_cut_off`) and an older-version task is
+   migrated (`_fit`) while paused, as when enabled, so neither leaves the
+   wait unsettled. `scheduler.py` changes in five lines (the dispatch rule,
+   the sleep rule, the `held` call, `_cut_off`, `_fit`) and one moved line
+   in `apause`. A host with an `on_wake` callback arms no sleep timer of its
+   own; such a host must not pause while a retained run sleeps for a
+   backoff (its `resume` would make the pause raise). The product passes
+   no `on_wake`.
 
 ## DE31j acceptance
 
@@ -714,13 +721,17 @@ where state is read back):
 - **Pause** (review round 1): `apause()` while the parked task waits for
   its own conversation's held request, and while that run sleeps for a
   retry backoff: the pause returns after the task completed, the wait
-  settled `done`; after `resume` the conversation is idle.
+  settled `done`; after `resume` the conversation is idle. A pause that
+  arrives before the task parks, with a task of its own conversation at
+  its restart limit: the paused drain faults it (`restart_limit`), the
+  wait returns and the pause too (review round 2).
 
 Without the change 15 of the first 19 cases fail (the waits and aborts
 refuse `not_supported`; the subprocess never reaches the request); the four
 refusal cases pin behavior that holds before and after. Without decision
 77 the two backoff pause cases hang (the held request was reserved before
-the pause and passes either way).
+the pause and passes either way); without the round-2 rule the cut-off
+case hangs.
 
 ### DE31j review
 
@@ -729,6 +740,11 @@ baseline `94010bb5`, `ordinary_abort.py`, `scheduler.py` and Pi's
 `scheduler.ts` attached): round 1 ISSUES, one Critical (a pause while a
 run waits beside the main drain never returned, since the paused main
 drain reserved nothing), fixed by decision 77 with the pause cases.
+Round 2 over the repair (baseline `df6cf38f`): ISSUES, one Warning (the
+restart cut-off and the generic migration still read `_enabled`, so a
+retained task at its limit or of an older version stalled the pause),
+fixed with the cut-off case, and one Suggestion (an `on_wake` host arms
+no timer for a retained sleeper), recorded in decision 77.
 
 ## DE31i acceptance
 
