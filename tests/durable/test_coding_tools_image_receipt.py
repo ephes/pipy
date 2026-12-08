@@ -45,13 +45,14 @@ from pipy_harness.native.durable.coding_tools.image import (
 )
 from pipy_harness.native.durable.coding_tools.image_processor import to_base64
 from pipy_harness.native.durable.coding_tools.read_image import (
+    READ_STRUCTURED_OUTPUT_SCHEMA,
     ImageModel,
     as_tool_result,
     read_image,
 )
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
-from pipy_harness.native.tools.base import ToolDefinition
+from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
 SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}}
 PNG = png(8, 6)
@@ -71,7 +72,9 @@ class Look:
 
     def __init__(self, root, file="a.png"):
         self.root, self.file = Path(root), file
-        self.definition = ToolDefinition("look", "look", SCHEMA)
+        self.definition = ToolDefinition(
+            "look", "look", SCHEMA, output_schema=READ_STRUCTURED_OUTPUT_SCHEMA
+        )
 
     def invoke(self, request, context):
         with open(self.root / "look.calls", "a") as out:
@@ -121,6 +124,41 @@ def test_an_image_result_settles_with_its_block_and_diagnostic(
         "(tool image omitted: model does not support images)" in later
     ) is not vision
     assert json.dumps(shown(vision))[1:-1] in later
+
+
+class Caller:
+    """Calls ``look`` as a nested call and records what it got."""
+
+    def __init__(self, root):
+        self.root = Path(root)
+        self.definition = ToolDefinition("caller", "caller", SCHEMA)
+
+    def invoke(self, request, context):
+        result = context.nested_tools.execute("look", {"x": 1})
+        (self.root / "nested.json").write_text(
+            json.dumps(
+                {"is_error": result.is_error, "structured": result.structured_content}
+            )
+        )
+        return ToolExecutionResult(
+            request.tool_request_id,
+            "called",
+            provider_correlation_id=request.provider_correlation_id,
+        )
+
+
+def test_the_structured_image_value_keeps_the_read_contract(session, tmp_path):
+    (tmp_path / "a.png").write_bytes(PNG)
+    tools = [look(tmp_path), ext(Caller(tmp_path), replay="unsafe")]
+    conversation, rows = run(session, tmp_path, tools, calls=("caller",))
+    assert completed(rows)
+    # A value that broke the declared schema would make the nested call an
+    # ``invalid_structured_output`` error without the value (DE24d).
+    data = to_base64(PNG)
+    assert json.loads((tmp_path / "nested.json").read_text()) == {
+        "is_error": False,
+        "structured": {"type": "image", "data": data, "mimeType": "image/png"},
+    }
 
 
 def test_a_refused_image_keeps_its_error_diagnostic_and_no_image(session, tmp_path):

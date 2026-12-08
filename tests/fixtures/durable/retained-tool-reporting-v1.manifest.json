@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "e706fae60b82589db595702d7807dfcd3476273cf60dc15bc970b44d5cba6d6b"
+    "normal_details": "d8531c968cad80f6759ef1f1674479ed728367c23e98ff95aee4d0bbb316ed41"
   },
   "closure": {
     "CHANGELOG.md": "989ba89171fbb1970e977970b72fda0f78b4bb2da733621b52481297f7226aa0",
@@ -780,7 +780,7 @@
     "src/pipy_harness/native/durable/coding_tools/image.py": "eb4453880b1d8ab8804e039a1c442dfe821a83d180701c4905fb7791a2f8dcbe",
     "src/pipy_harness/native/durable/coding_tools/image_processor.py": "68da0a4595f7b242f9e8b39800a3b8d4a7b0ec802c8b21d823c3966ed7f23a8f",
     "src/pipy_harness/native/durable/coding_tools/pillow_images.py": "e0186be7421529a8b0f314c03eb1985a0340b14db33f669fa8be55043ff96653",
-    "src/pipy_harness/native/durable/coding_tools/read_image.py": "2abdd63c1ef92352591c7b99b75a072385bb0fd73e0a0c8ace6579846125c740"
+    "src/pipy_harness/native/durable/coding_tools/read_image.py": "d82a7f8f29235ff7f19678b9b298b8db6d955be6b71e20266257abd5e5955fac"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

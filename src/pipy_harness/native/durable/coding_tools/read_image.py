@@ -42,6 +42,24 @@ from .image_processor import (
 
 Severity = Literal["info", "warning", "error"]
 
+READ_STRUCTURED_OUTPUT_SCHEMA: dict[str, Any] = {
+    "anyOf": [
+        {"type": "string"},
+        {
+            "type": "object",
+            "properties": {
+                "type": {"const": "image"},
+                "data": {"type": "string"},
+                "mimeType": {"type": "string"},
+            },
+            "required": ["type", "data", "mimeType"],
+        },
+    ]
+}
+"""What programs such as code mode scripts get from ``read`` (Pi
+``readStructuredOutputSchema``, bridge U53): a text file's text, or the
+image block of an image. The ``read`` tool (DE33c) declares it."""
+
 
 @dataclass(frozen=True, slots=True)
 class ToolDiagnostic:
@@ -205,6 +223,7 @@ def as_tool_result(
 
 
 __all__ = [
+    "READ_STRUCTURED_OUTPUT_SCHEMA",
     "ImageModel",
     "ReadResult",
     "ToolDiagnostic",

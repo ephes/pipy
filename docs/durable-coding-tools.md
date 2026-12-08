@@ -46,7 +46,9 @@ tool itself is DE33c):
   per-model limits, so the defaults apply.
 - **The result** (`read_image.read_image`) is one image block, also as
   the structured value `{"type": "image", "data", "mimeType"}`, and an
-  `image` info diagnostic: `Read image file [image/png].`, followed by
+  `image` info diagnostic. `READ_STRUCTURED_OUTPUT_SCHEMA` is Pi's
+  structured output schema for `read` (text, or this image object; bridge
+  U53). The diagnostic reads `Read image file [image/png].`, followed by
   `Converted from image/bmp to image/png.`, `Resized from 4000x1000 to
   2000x500. Multiply coordinates by 2.00 to map them to the original.` or
   `The current model does not support images; it sees a placeholder

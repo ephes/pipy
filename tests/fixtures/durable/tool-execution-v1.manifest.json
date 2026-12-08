@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "8c072b1bad609c8414949c53f8d4bb4f06e1a6218657f89b1433b637a01dbc04"
+    "generation": "7c3e08e725a49b77b68c66d9a65189b7aeed6d232bdf700d1848b6ff4b8fa15d"
   },
   "closure": {
     "CHANGELOG.md": "989ba89171fbb1970e977970b72fda0f78b4bb2da733621b52481297f7226aa0",
@@ -650,7 +650,7 @@
     "src/pipy_harness/native/durable/coding_tools/image.py": "eb4453880b1d8ab8804e039a1c442dfe821a83d180701c4905fb7791a2f8dcbe",
     "src/pipy_harness/native/durable/coding_tools/image_processor.py": "68da0a4595f7b242f9e8b39800a3b8d4a7b0ec802c8b21d823c3966ed7f23a8f",
     "src/pipy_harness/native/durable/coding_tools/pillow_images.py": "e0186be7421529a8b0f314c03eb1985a0340b14db33f669fa8be55043ff96653",
-    "src/pipy_harness/native/durable/coding_tools/read_image.py": "2abdd63c1ef92352591c7b99b75a072385bb0fd73e0a0c8ace6579846125c740"
+    "src/pipy_harness/native/durable/coding_tools/read_image.py": "d82a7f8f29235ff7f19678b9b298b8db6d955be6b71e20266257abd5e5955fac"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

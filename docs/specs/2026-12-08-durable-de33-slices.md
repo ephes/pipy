@@ -225,7 +225,11 @@ are skipped when Pillow is missing, the others run without it:
 
 Defaults unchanged: no product catalog, native tool or provider changes.
 
-The receipt cases run for a text-only model (the next request carries the
+The fixture tool declares `READ_STRUCTURED_OUTPUT_SCHEMA` (Pi's
+`readStructuredOutputSchema`, U53; the `read` tool takes it in DE33c), and
+a calling tool reads the structured image value through a nested call,
+which would be an `invalid_structured_output` error if the value broke
+the schema (review round 1). The receipt cases run for a text-only model (the next request carries the
 provider's placeholder and the tool's note says so) and a vision model
 (the next request carries the image).
 
