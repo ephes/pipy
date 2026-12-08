@@ -489,3 +489,14 @@ product passes no environment.
     `PromptInput.env` and `require_env` are typed `ExecutionEnv` (the
     file system and the shell), closing decision 22's interim
     `FileSystem`.
+
+### DE32b3 review (2026-12-08)
+
+Opus 5.5 high, three rounds. Round 1: no fallback for Python without
+`os.waitid` (fixed: reap under the group lock) and a huge integer timeout
+raising (fixed). Round 2: in that fallback a stopped command could be held
+open by a writing descendant (fixed for both paths: a stop ends the grace
+extension). Round 3: the new test's writer forked `sleep`, so under load
+its gaps could pass the grace period (fixed: a writer that does not fork,
+and a teardown that tolerates the writer's SIGPIPE). The loop stopped at
+its round limit; the round-3 fix is test-only and was not re-reviewed.

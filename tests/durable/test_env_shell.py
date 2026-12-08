@@ -9,6 +9,7 @@ live command. The conformance exec cases run in ``test_env_local``.
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 import signal
@@ -721,7 +722,9 @@ def test_without_waitid_the_exit_is_observed_by_reaping(
     assert env._groups._live == set()
 
 
-WRITER = "(while true; do echo x; sleep 0.05; done) & echo $! > writer.pid; exit 0"
+# Writes without forking, so the gaps between its writes stay far below the
+# grace period even under load, and the call stays open until the stop.
+WRITER = "(while :; do echo x; done) & echo $! > writer.pid; exit 0"
 # A descendant that leaves the command's process group and keeps writing.
 ESCAPED = (
     f'{PY} -c \'import os,sys,time\nos.setsid()\nopen("writer.pid","w").write(str(os.getpid()))\n'
@@ -759,4 +762,7 @@ def test_a_stopped_command_settles_while_an_unkilled_descendant_writes(
     finally:
         timer.cancel()
         writer = read_pid(root / "writer.pid")
-        os.kill(writer, signal.SIGKILL)
+        # Once the call closed its pipes the writer may already have died
+        # of SIGPIPE.
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(writer, signal.SIGKILL)
