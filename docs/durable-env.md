@@ -86,9 +86,11 @@ of DE33d keys files by id and canonical path).
 - **Directories**: `list_dir` reads a whole directory; `open_dir_reader`
   pages it (`next(max_entries)` returns a `DirPage(entries, done)`),
   skipping entries removed before their metadata is read and entries of
-  other kinds. A page that is cancelled or fails keeps the entries it
-  took, and the next `next` returns them first, so a retry still pages
-  every entry exactly once. `file_info` and both listings report links as `symlink`
+  other kinds. A cancelled page keeps the entries it took, and the next
+  `next` returns them first, so a retry still pages every entry exactly
+  once. An entry whose metadata cannot be read (other than removed) fails
+  the page; the entries taken before it are kept, the failing one is not
+  retried. `file_info` and both listings report links as `symlink`
   without following them.
 - **Other operations**: `truncate_file` to an exact size (never creating
   a file), `flush_file` (`fsync` through an opened descriptor, which is
