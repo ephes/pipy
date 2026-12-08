@@ -309,7 +309,7 @@ records why.
    child generation are in the conversation's scope, so the same commit
    marks them and they have the same authority. The host
    `aabort_conversation` kept DE16j's refusal for reserved targets
-   without a cascade; DE31h decided it (decision 37).
+   without a cascade; DE31h decided it (decision 44).
 23. **Owned subtree only.** As with waits (decision 15), the abort refuses
    `not_supported` before any write when its scope has live work and the
    conversation is not in the task's owned subtree (its own conversation
@@ -404,7 +404,7 @@ records why.
 
 ### DE31h decisions (2026-12-08)
 
-34. **The scheduler is attached, the logic has its own module.**
+41. **The scheduler is attached, the logic has its own module.**
    `Conversations.attach(scheduler)` binds the Session's `TaskScheduler`
    once (another Session's refuses); Pi's Harness owns its scheduler,
    native constructs the two separately. `conversation_host.py` holds the
@@ -414,21 +414,21 @@ records why.
    without an attached, opened scheduler they raise before any write;
    `agent` only reads and needs an attached scheduler with an agent source
    (review round 1).
-35. **Spellings.** Host methods that only exist as coroutines use the
+42. **Spellings.** Host methods that only exist as coroutines use the
    scheduler's host spellings: `asubmit`, `asubmit_in`, `aabort`,
    `await_idle`; a `HostSubmission` has `status()`/`astatus()`,
    `await_settled()` and `aabort()`. `agent`, `env`, `compact`, `watch`
    and `scan` have a sync form and an `a` form, like the DE30b methods.
    `acompact` runs DE29b's sync admission on a worker thread (DE31 does
    not change `compaction*.py`).
-36. **One admission.** `asubmit` and `asubmit_in` run
+43. **One admission.** `asubmit` and `asubmit_in` run
    `conversation_handles._admission` inside `admit_in`, the function a
    phase's handle uses (DE31a/b), so the product conversation still
    admits through its registered product and a child through its
    `pi.agent`. `asubmit_in` takes only an `acommit()` transaction of the
    Session: a task's `TaskTx` refuses `ForeignTransaction`, since a phase
    uses its invocation-bound handle and its gate.
-37. **The host abort reaches a child's reserved work (DE31c2's open
+44. **The host abort reaches a child's reserved work (DE31c2's open
    point).** `mark_conversation` accepts a reserved target (generation,
    tool task) when an ordinary owner's cascade reaches it, as before, or
    when its conversation has a task owner: DE31c2's `owner_aborted` then
@@ -442,7 +442,7 @@ records why.
    change that path's semantics (registry drift of a standalone leaf). The
    reserved work runs wherever it would have run: on the owner's awaited
    drain, or on the main drain while no invocation holds the slot.
-38. **Selection seam only.** `agent()` resolves the committed `pi.agent`
+45. **Selection seam only.** `agent()` resolves the committed `pi.agent`
    with the attached scheduler's `AgentSource` (Pi resolves with the
    Harness registry and settings); without one it raises. `env()` calls
    the host's `env` builder with an `EnvTarget` (`conversation_id`, the
@@ -452,7 +452,7 @@ records why.
    it into tool execution. `scan` is Pi's `scanConversations` over
    committed records, with `ownerTaskId`, `ownerConversationId` and
    `order` only; it returns records, not handles.
-39. **Queue modes stay harness-wide.** Decision 11 deferred
+46. **Queue modes stay harness-wide.** Decision 11 deferred
    "per-conversation modes" here. Pi has none: `steeringMode` and
    `followUpMode` are Harness settings. Child runs keep Pi's defaults
    until a slice passes the settings to `conversation_inputs` (DE31e
@@ -500,7 +500,7 @@ where state is read back):
   settles `unanswered` (`aborted`); one submission either way.
 
 Without the change the file does not import (`EnvTarget`,
-`HostSubmission`); with the host module but without decision 37 the
+`HostSubmission`); with the host module but without decision 44 the
 child-abort case and both abort cuts fail (4 cases).
 
 ### DE31h review
