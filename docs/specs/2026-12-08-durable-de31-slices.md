@@ -354,9 +354,10 @@ records why.
    open, where Pi counts none). A task's owner, conversation and
    `background` and a conversation's owner never change, so a task changes
    the counts only when it starts or stops counting, and only above it.
-   `scheduler.py` grows by four lines (2444) and drops its per-commit graph
-   rebuild in `_wait_idle`; the handle's `wait_for_idle` reads the index
-   too.
+   `scheduler.py` grows by seven lines (2447: the import, the field, the
+   open build, the publication step and the once-per-wait expiry sample)
+   and drops its per-commit graph rebuild in `_wait_idle`; the handle's
+   `wait_for_idle` reads the index too.
 29. **Paths, no recursion.** Each counted task keeps the conversations
    above it; a task owned by a counted task reuses its owner's path, so a
    chain created in one commit costs one step per task, and a walk up an
@@ -430,6 +431,13 @@ DE27f's kept contexts as before, 16 cases fail (expiry at a task change,
 an idle wait and an entry commit, idle order, a kept expiry on a new
 read, a changed retention, the scoped settle, the random recompute). The
 ownership, hold and graph cases pin behavior native already had.
+
+### DE31g review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `db440540`, Pi's two test files attached): round 1
+SUGGESTIONS_ONLY, one Suggestion (decision 28 named a stale
+`scheduler.py` line count), fixed; the loop converged in round 1.
 
 ## DE31c2 acceptance
 
