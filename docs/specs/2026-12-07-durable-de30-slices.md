@@ -64,7 +64,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE30c | Context and history at a fork entry: a fork's first generation sends the parent's context at the fork entry plus its own input, resets before and after the fork point (a parent reset after the point never reaches the child; a child reset cuts inherited entries; a fork at an entry before a parent reset reads the cut history without resurrecting it in the parent), fork-aware entry pages through deep ancestor caps and same-commit prefixes, a fork of a fork. | DE30b | Implemented |
 | DE30d | Reset races: a reset an idle conversation with kept items admits (Pi queues it and runs a final boundary at once), a reset a failed run kept (`harness-continue`), a reset that cut the run kept by the run its queued input starts (`harness-run-failure`), a reset queued while after-run tasks run (when native has them), an `onYield` continuation dropped for a queued reset, and the public reset against compaction summaries (stale while summarizing, in a fork, queued before and after a summary). | DE30c, DE29d | Implemented |
 | DE30e | Conversation tree: a read of a conversation's children with their fork entries and ownership, its ancestry chain to the root, and the active range of each branch (where its newest head marker cuts), over Memory and SQLite, page-bounded; the data a `/tree` view and a fork picker render. | DE30c | Implemented |
-| DE30f | Product surface: the opt-in durable product session and the sync SDK replace the `reset`, `handoff`, `fork`, `clone` and `tree` refusals: `reset(handoff)` on the bound conversation, `fork(entry_id)` creating a DE30b fork and rebinding the session's conversation in the same commit, `tree()` from DE30e; busy and closed refusals as for `submit`. | DE30e | Open |
+| DE30f | Product surface: the opt-in durable product session and the sync SDK replace the `reset`, `handoff`, `fork`, `clone` and `tree` refusals: `reset(handoff)` on the bound conversation, `fork(entry_id)` creating a DE30b fork and rebinding the session's conversation in the same commit, `tree()` from DE30e; busy and closed refusals as for `submit`. | DE30e | Implemented |
 
 Order: DE30a first (it only adds a public spelling over the DE19 inbox and
 needs nothing new). DE30b before DE30c (a fork's first run needs the
@@ -246,6 +246,72 @@ records why.
     which every visible-history read already walks; a broken ancestry
     (raw Storage writes only; a Session refuses an unknown parent) raises
     `RuntimeError` instead of looping.
+
+22. **The product reset is the DE30d admission, busy as `submit` (DE30f).**
+    `reset(handoff=None, *, request_id=None)` runs `admit_reset` in an
+    `acommit()` under the product's control lock, after the same gates as
+    `submit_continue` (`_admission_gates`): while `resume()` runs or the
+    latest run is active it refuses `busy` (a known request ID still
+    returns its submission), where Pi would queue the reset. Busy product
+    admission (queued input and writes) is DE43's, so the reset waits for
+    it instead of being the one write that queues. Idle with kept items it
+    places them and starts their run (DE30d); the receipt is a
+    `DurableAdmission` with the reset's entry and no generation.
+    `handoff(text)` is `reset(text)` with the text required (a non-string is
+    `invalid_request`).
+23. **A product fork rebinds the header (DE30f; settles decision 8).** One
+    commit forks the bound conversation ownerless at the entry, writes the
+    DE30b built-in documents through `conversations._abuiltins` (the
+    product Session stays plain: no creation hook is installed, so no other
+    commit changes) and sets the header's `conversation` to the child,
+    `initial_entry`/`initial_generation` to `None` and drops
+    `latest_generation`: the fork's run documents, inbox and live state are
+    `initial` copies, so it is a fresh binding whose context starts at the
+    parent's. No new header key: the header check derives the lineage from
+    the conversation records and accepts history only in the bound
+    conversation and its ownerless fork ancestors; a pipy without DE30f
+    refuses a forked store (`foreign_live_task`). The product's
+    conversation keeps its minted ID: moving it to the root ID 1 would
+    change every existing store, and the product has no Harness root.
+    Alternative rejected: a lineage list in the header (a second record of
+    what the conversation records already say).
+24. **A fork needs an idle, empty conversation (DE30f).** `busy` while
+    `resume()` runs, the latest run is active or items a failed run kept
+    are queued; those items would otherwise stay queued in a conversation
+    nothing admits into again. Pi has no such rule because its host keeps
+    every conversation reachable. A fork has no request ID (Pi's has none):
+    a retry after a crash reads the tree first (the SIGKILL evidence).
+25. **A public reset may precede the first input (DE30f).** The header
+    check of a binding without inputs accepted only display-only entries;
+    it now also accepts a `pi.reset` whose head is itself (plain or with a
+    handoff message), which owns no task, so a fresh fork (or store) may
+    start with a reset as Pi allows.
+26. **The recovery catalog no longer pins the conversation (DE30f).** Its
+    in-memory identity left out the admission pointers already; it now
+    leaves out `conversation` too, and `validate` compares the live
+    header's conversation with the generation's, so a scheduler opened
+    before a fork runs the fork's generations and still never another
+    conversation's.
+27. **The completed view of a fork is inherited plus own (DE30f).** The
+    completed projection refused a fork. It now projects the parent's
+    snapshot (recursively) filtered to the entries through the fork entry
+    (messages, displays, rounds closed by then) and the fork's own entries
+    behind them; outcomes, usage and run links are the fork's own, since
+    its tasks and documents start empty. The event projection (RPC, TUI)
+    of a forked product is DE42/DE43's.
+28. **Host commits read the binding on the line (DE30f).** A host commit
+    reads the bound conversation from the committed header when its
+    callback starts, not from the session's cached ID, so one racing a
+    fork writes wholly to the parent or wholly to the fork.
+29. **Spelling (DE30f).** `fork(entry_id)` and `clone()` return the fork's
+    conversation ID; `clone()` forks at the newest visible entry, as the
+    ordinary `ProductSession.clone()` forks at the current leaf.
+    `tree(limit=128, order=...)` reads the bound conversation and
+    `children(conversation_id=None, limit=..., cursor=..., order=...)`
+    continues a page (the DE30e cursor needs a continuation); bad arguments
+    are `invalid_request`, an unknown conversation `not_found`. The handle
+    method is `Conversation.tree`/`atree`/`children`/`achildren` on the
+    DE30b handle; DE31's invocation-bound handle stays DE31's.
 
 ## DE30a acceptance
 
@@ -460,3 +526,41 @@ reopened SQLite Session (a fresh plain Session over the same file):
   fork is listed after them.
 
 Without the change every case fails (`conversation_tree` is missing).
+
+## DE30f acceptance
+
+`tests/durable/test_product_forks.py` over Memory and SQLite through the
+opt-in product session's store (the `stores` fixture), the sync SDK over
+SQLite, and SIGKILL cuts:
+
+- **Reset and handoff**: an idle plain reset (an empty context) and a
+  handoff (a context of its text), request-ID replay, the next request
+  opening with the handoff, the completed history, a reopen reading the
+  same state; refusals (non-string handoff or request ID, unknown option,
+  `busy` while a resume runs, `closed`) store nothing; behind items a
+  failed run kept, the handoff places them and the follow-up's run sends
+  the handoff and the follow-up, and a fork meanwhile is `busy`.
+- **Before the first input**: a handoff in a fresh store and a reset in a
+  fresh fork survive reopens and open the next request.
+- **Fork**: the product rebinds to the child, its completed view and
+  context are the parent's through the entry, its first request is the
+  parent context plus its input, parent submissions are `not_found`, the
+  tree lists root and fork, a reopen binds the fork; a fork of a fork at
+  an inherited entry and a clone at the newest entry; refusals (invalid
+  and invisible entries, an unknown option, an empty conversation's clone,
+  `busy` during a resume and with kept items, `closed`); a host commit
+  after a fork writes its document and display entry to the fork.
+- **Tree**: path, children pages, `invalid_request` for bad limits, orders
+  and cursors, `not_found` for an unknown conversation; the handle's
+  `tree`/`children`/`atree`/`achildren` equal the module reads (Memory,
+  SQLite, reopen) in `test_conversation_tree.py`.
+- **Sync SDK**: fork, clone, tree, children, reset and handoff; `completed()`
+  follows the fork; a reopen reads the fork; `closed` after close.
+- **SIGKILL** (SQLite, child process, the hook blocks after the kill): a
+  cut before and after `COMMIT` of a product fork; two reopens read the
+  same binding, tree and state; before, bound to the parent without a fork
+  (a retry forks), after, bound to the fork; the next input's request is
+  sent once.
+
+Without the change every product case fails (`UnsupportedDurableCapability`)
+and the handle case fails (no `tree` method).

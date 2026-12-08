@@ -186,9 +186,12 @@ including every commit acknowledged before the call. `close()` (or leaving
 the `with` block) joins running work, releases the store and stops the loop
 thread; later calls refuse `closed`. An interrupted wait (`KeyboardInterrupt`)
 leaves the accepted work owned until close; an interrupt during `close()` is
-raised after the work is joined. Controls the async session refuses (`steer`,
-`follow_up`, `abort`, `compact`, `fork`, ...) refuse here the same way, with
-`UnsupportedDurableCapability`. [`pipy durable rpc`](durable-rpc.md)
+raised after the work is joined. `reset`, `handoff`, `fork`, `clone`,
+`tree` and `children` block on the async session's calls (DE30f,
+[forks and reset](durable-forks.md#product-surface-de30f)); after a `fork`
+or `clone`, `completed()` reads the fork. Controls the async session
+refuses (`steer`, `follow_up`, `abort`, `compact`, ...) refuse here the
+same way, with `UnsupportedDurableCapability`. [`pipy durable rpc`](durable-rpc.md)
 serves the same store over the ordinary RPC framing, and
 `open_durable_viewer` reads it read-only beside a live writer without the
 lease ([read-only viewer](durable-viewer.md)). `commit(callback)` runs the

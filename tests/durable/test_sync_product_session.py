@@ -452,13 +452,8 @@ def test_completed_reports_a_refused_attach_as_a_product_error(tmp_path):
     "control",
     [
         "compact",
-        "fork",
-        "reset",
         "steer",
         "follow_up",
-        "tree",
-        "clone",
-        "handoff",
         "inject",
         "abort",
         "configure",

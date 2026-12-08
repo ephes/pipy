@@ -393,3 +393,40 @@ def test_sqlite_writer_death_at_a_fork_reads_a_whole_tree(tmp_path, cut):
     assert after is not None
     assert [kid.id for kid in after.children.items] == [k.id for k in kids] + [added.id]
     session.close(timeout=10)
+
+
+# ─── The conversation handle (DE30f) ──────────────────────────────────────
+
+
+def test_the_conversation_handle_reads_its_tree(store):
+    """``Conversation.tree``/``children`` read the module functions' tree
+    of the handle's conversation, sync and async."""
+    session, reopen = store
+    harness = Conversations(session)
+    root = harness.root()
+    at = root.commit(lambda tx: tx.append_entry(root.id, {"kind": "note"}).id)
+    first = root.fork(at, OWNERLESS)
+    second = root.fork(at, OWNERLESS)
+    grandchild = first.fork(at, OWNERLESS)
+    reopened = reopen()
+    if reopened is not session:
+        session, harness = reopened, Conversations(reopened)
+    root = harness.conversation(ROOT_CONVERSATION_ID)
+    leaf = harness.conversation(grandchild.id)
+    assert leaf.tree(8) == tree(session, grandchild.id, 8)
+    assert [b.id for b in leaf.tree(8).path] == [root.id, first.id, grandchild.id]
+    page = root.tree(1, order="descending")
+    assert [b.id for b in page.children.items] == [second.id]
+    rest = root.children(8, page.children.next)
+    assert [b.id for b in rest.items] == [first.id]
+    assert rest == children(session, root.id, 8, page.children.next)
+    with pytest.raises(ValueError):
+        root.tree(0)
+
+    async def read():
+        found = await root.atree(8)
+        assert found == await atree(session, root.id, 8)
+        more = await root.achildren(1, found.children.next)
+        assert more == await achildren(session, root.id, 1, found.children.next)
+
+    asyncio.run(read())

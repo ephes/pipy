@@ -34,6 +34,16 @@ from uuid import uuid4
 from .agent import AGENT_DOC, AgentChange, aconfigure, configure, validated_change
 from .context import ContextView, aread_session_context, read_session_context
 from .conversation_reset import areset, reset, reset_entry
+from .conversation_tree import (
+    ChildCursor,
+    Children,
+    ConversationTree,
+    Order,
+    achildren,
+    atree,
+    children,
+    tree,
+)
 from .generation import PROVIDER_DOC, USAGE_DOC
 from .inbox import INBOX
 from .records import ConversationId, ConversationRecord, EntryRecord, SubmissionRecord
@@ -424,3 +434,38 @@ class Conversation:
         """:meth:`reset` from a task (``conversation_reset.areset``)."""
         reset_entry(handoff)
         return await areset(self._session, self.id, handoff, request_id=request_id)
+
+    # -- tree (DE30e read, DE30f handle) ------------------------------------
+
+    def tree(
+        self, limit: int, *, order: Order = "ascending"
+    ) -> ConversationTree | None:
+        """The conversation's tree (``conversation_tree.tree``): its path
+        to the root and the first ``limit`` fork children in ``order``."""
+        return tree(self._session, self.id, limit, order=order)
+
+    async def atree(
+        self, limit: int, *, order: Order = "ascending"
+    ) -> ConversationTree | None:
+        """:meth:`tree` from a task."""
+        return await atree(self._session, self.id, limit, order=order)
+
+    def children(
+        self,
+        limit: int,
+        cursor: ChildCursor | None = None,
+        *,
+        order: Order | None = None,
+    ) -> Children | None:
+        """One page of the fork children (``conversation_tree.children``)."""
+        return children(self._session, self.id, limit, cursor, order=order)
+
+    async def achildren(
+        self,
+        limit: int,
+        cursor: ChildCursor | None = None,
+        *,
+        order: Order | None = None,
+    ) -> Children | None:
+        """:meth:`children` from a task."""
+        return await achildren(self._session, self.id, limit, cursor, order=order)

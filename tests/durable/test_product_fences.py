@@ -98,11 +98,6 @@ async def product_api_commit(product, change):
     "method",
     [
         "compact",
-        "tree",
-        "fork",
-        "clone",
-        "reset",
-        "handoff",
         "steer",
         "follow_up",
         "inject",

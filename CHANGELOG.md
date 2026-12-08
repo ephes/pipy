@@ -8,6 +8,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Fork, reset and tree on the durable product session (DE30f). The opt-in
+  `DurableProductSession` and the sync SDK no longer refuse `reset`,
+  `handoff`, `fork`, `clone` and `tree`: `reset(handoff=None)` and
+  `handoff(text)` start a new context (Pi's `pi.reset`); `fork(entry_id)`
+  and `clone()` fork the bound conversation and bind the fork in the same
+  commit, so later inputs, runs, `completed()` and reopens continue there
+  with the parent's context up to the entry; `tree()` and `children()`
+  read the conversation tree. They refuse `busy` while a run is active and
+  `closed` after close, as `submit` does. The DE30b conversation handle
+  gains `tree`/`children`. Defaults are unchanged (the product is opt-in);
+  RPC and the TUI still refuse fork, reset and tree.
 - Durable compaction status in conversation views (DE29g), as Pi 1.5.0:
   views and watches mount `pipy.live` where Pi mounts `pi.live`, so an
   observer sees a compaction listed from the commit that starts it to the

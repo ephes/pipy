@@ -28,6 +28,7 @@ from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.tools.base import ToolDefinition
 
+from .native.durable import product_forks
 from .native.durable.canonical_codec import decode_canonical, encode_canonical
 from .native.durable.completed_projection import (
     CompletedWatch,
@@ -35,6 +36,8 @@ from .native.durable.completed_projection import (
     observe_completed,
 )
 from .native.durable.completed_values import capture
+from .native.durable.conversation_reset import admit_reset
+from .native.durable.conversation_tree import ChildCursor, Children, ConversationTree
 from .native.durable.documents import Doc, define_doc
 from .native.durable.generation import check_seed_anchors, message_entry
 from .native.durable.generation_tasks import GENERATION_NAME
@@ -305,12 +308,16 @@ class DurableHostTransaction:
     later call refuses ``invalid_request``.
     """
 
-    __slots__ = ("_open", "_product", "_tx")
+    __slots__ = ("_cid", "_open", "_product", "_tx")
 
-    def __init__(self, product: DurableProductSession, tx: AsyncTx) -> None:
+    def __init__(
+        self, product: DurableProductSession, tx: AsyncTx, cid: int | None = None
+    ) -> None:
         self._product = product
         self._tx = tx
         self._open = True
+        # The conversation bound when the commit started (a fork rebinds it).
+        self._cid = product._conversation_id if cid is None else cid
 
     def _live(self) -> None:
         if not self._open:
@@ -376,9 +383,7 @@ class DurableHostTransaction:
         token = _host_document(name)
 
         async def acquire() -> Draft:
-            draft: Draft = await self._tx.doc(
-                token, conversation_id=self._product._conversation_id
-            )
+            draft: Draft = await self._tx.doc(token, conversation_id=self._cid)
             return draft
 
         return await self._guarded(acquire)
@@ -391,7 +396,7 @@ class DurableHostTransaction:
         not include it; the completed view returns it under ``displays``.
         As in Pi, it may precede the conversation's first admission.
         """
-        cid = self._product._conversation_id
+        cid = self._cid
         if (
             type(kind) is not str
             or not kind
@@ -676,7 +681,7 @@ class DurableProductSession:
         raised: list[BaseException] = []
 
         async def change(tx: AsyncTx) -> T:
-            host = DurableHostTransaction(self, tx)
+            host = DurableHostTransaction(self, tx, self._bound())
             try:
                 value = callback(host)
                 if inspect.isawaitable(value):
@@ -1690,28 +1695,168 @@ class DurableProductSession:
         if interrupted and not (len(args) > 1 and args[1] is not None):
             raise asyncio.CancelledError
 
+    # -- fork, reset and tree (DE30f) ----------------------------------------
+
+    def _bound(self) -> int:
+        """The bound conversation as committed (read on the line)."""
+        saved = peek_document(self._session._owner.storage, HEADER, None)  # type: ignore[arg-type]
+        if saved is None or type(saved["value"]) is not dict:
+            return self._conversation_id
+        return safe_integer(saved["value"]["conversation"])
+
+    async def reset(
+        self,
+        handoff: str | None = None,
+        *,
+        request_id: str | None = None,
+        **unsupported: object,
+    ) -> DurableAdmission:
+        """Start a new context (Pi ``Conversation.reset``) in its own commit.
+
+        Writes Pi's ``pi.reset`` entry, opened by ``handoff`` as a user
+        message when given. Idle with an empty inbox it is appended at once;
+        behind items a failed run kept, a final boundary places them and
+        starts their run, which ``resume()`` executes (DE30d). Busy as for
+        ``submit``: ``busy`` while a run is active or a resume runs. A known
+        ``request_id`` returns its submission first. The receipt names the
+        reset's entry and no generation.
+        """
+        _options(unsupported)
+        self._check("durable_reset")
+        self._mutation_gate()
+        if handoff is not None:
+            product_forks.handoff_text(handoff)
+        key = request_key(request_id)
+        if self._current is not None and not self._current.task.done():
+            if key is not None:
+                record = await self._lookup("write", key)
+                if record is not None:
+                    return _input_receipt(record)
+            raise DurableProductError("busy")
+
+        async def admit(tx: AsyncTx) -> DurableAdmission:
+            value = self._header()
+            cid = value["conversation"]
+            if key is not None:
+                known = same_type(await tx.submission_by_request(cid, key), "write")
+                if known is not None:
+                    return _input_receipt(known)
+            product_forks.seeded(value)
+            self._admission_gates(value, "continue", None)
+            record = await admit_reset(
+                tx,
+                cid,
+                handoff,
+                request_id=key,
+                queue_modes=queue_modes(self._queue_modes),
+            )
+            return _input_receipt(record)
+
+        return await self._owned(lambda: self._paused_commit(admit))
+
+    async def handoff(
+        self, text: str, *, request_id: str | None = None, **unsupported: object
+    ) -> DurableAdmission:
+        """``reset(text)``: a new context opened by ``text`` (Pi's handoff)."""
+        _options(unsupported)
+        self._check("durable_reset")
+        return await self.reset(product_forks.handoff_text(text), request_id=request_id)
+
+    async def fork(self, entry_id: int, **unsupported: object) -> int:
+        """Fork the bound conversation at ``entry_id`` and bind the fork.
+
+        One commit creates an ownerless child at the entry (visible from the
+        conversation, else ``invalid_request``) with its built-in documents
+        and rebinds this session to it; later admissions, runs, reads and
+        reopens use the fork, whose context is the parent's at the entry.
+        Returns the fork's conversation ID. ``busy`` while a run is active,
+        a resume runs or items a failed run kept are queued.
+        """
+        _options(unsupported)
+        self._check("durable_fork")
+        self._mutation_gate()
+        at = product_forks.entry_id(entry_id)
+        return await self._rebind(lambda storage, cid: at)
+
+    async def clone(self, **unsupported: object) -> int:
+        """``fork`` at the newest entry visible from the bound conversation;
+        ``invalid_request`` when it has none."""
+        _options(unsupported)
+        self._check("durable_fork")
+        self._mutation_gate()
+
+        def newest(storage: Storage, cid: int) -> int:
+            found = product_forks.newest_entry(storage, cid)
+            if found is None:
+                raise DurableProductError("invalid_request")
+            return found
+
+        return await self._rebind(newest)
+
+    async def _rebind(self, target: Callable[[Storage, int], int]) -> int:
+        if self._current is not None and not self._current.task.done():
+            raise DurableProductError("busy")
+
+        async def fork(tx: AsyncTx) -> int:
+            value = self._header()
+            storage = self._session._owner.storage
+            at = target(storage, value["conversation"])
+            product_forks.seeded(value)
+            self._admission_gates(value, "continue", None)
+            return await product_forks.fork_binding(tx, storage, value, at)
+
+        async def commit() -> int:
+            child = await self._paused_commit(fork)
+            self._conversation_id = child
+            return child
+
+        return await self._owned(commit)
+
+    async def _paused_commit(self, change: Callable[[AsyncTx], Awaitable[T]]) -> T:
+        if self._scheduler is not None:
+            await self._scheduler.apause()
+        result: T = await self._session.acommit(change)
+        return result
+
+    async def tree(
+        self,
+        *,
+        limit: int = product_forks.DEFAULT_TREE_LIMIT,
+        order: str = "ascending",
+        **unsupported: object,
+    ) -> ConversationTree:
+        """The bound conversation's tree (DE30e): its path to the root and
+        the first ``limit`` (1-256) of its fork children in ``order``."""
+        _options(unsupported)
+        self._check("durable_tree")
+        job = product_forks.tree_job(self._session, self._conversation_id, limit, order)
+        return product_forks.found_tree(await self._read(job))
+
+    async def children(
+        self,
+        conversation_id: int | None = None,
+        *,
+        limit: int = product_forks.DEFAULT_TREE_LIMIT,
+        cursor: ChildCursor | None = None,
+        order: str | None = None,
+        **unsupported: object,
+    ) -> Children:
+        """One page of a conversation's fork children (the bound one by
+        default); ``cursor`` continues a ``tree()`` or ``children()`` page.
+        ``not_found`` for an unknown conversation."""
+        _options(unsupported)
+        self._check("durable_tree")
+        cid = self._conversation_id if conversation_id is None else conversation_id
+        job = product_forks.children_job(self._session, cid, limit, cursor, order)
+        return product_forks.found_children(await self._read(job))
+
     async def compact(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    async def fork(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    async def reset(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     async def steer(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     async def follow_up(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    async def tree(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    async def clone(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    async def handoff(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     async def inject(self, *args: object, **kwargs: object) -> None:

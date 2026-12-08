@@ -153,13 +153,19 @@ def document(
     return cast(Tree, value["value"])
 
 
-def _rows(storage: Storage, cid: int) -> tuple[tuple[EntryRecord, ...], list[Tree]]:
+def _rows(
+    storage: Storage, cid: int, *, forked: bool = False
+) -> tuple[tuple[EntryRecord, ...], list[Tree]]:
     entries: list[EntryRecord] = []
     rows: list[Tree] = []
     cursor = None
     while True:
         page = storage.scan_entries(EntryQuery({"conversationId": cid}), 128, cursor)
-        entries.extend(page.items)
+        # A fork's scan also returns the entries it inherits (DE27); the
+        # parent's projection reads those.
+        entries.extend(
+            e for e in page.items if not forked or e.to_tree()["conversationId"] == cid
+        )
         cursor = page.next
         if cursor is None:
             break
@@ -511,13 +517,74 @@ def _runs(storage: Storage, cid: int) -> tuple[RunLink, ...]:
 
 
 def capture(storage: Storage, cid: int) -> CompletedSnapshot:
-    """No initialization, migrations, pricing, credentials or effects on this path."""
+    """No initialization, migrations, pricing, credentials or effects on this path.
+
+    A fork (DE30f) projects its parent's messages, displays and closed
+    rounds through its fork entry (recursively), then its own; outcomes,
+    usage and runs are its own: its tasks and documents start empty.
+    """
     try:
-        safe_integer(cid)
-        conversation = storage.conversation(ConversationId(cid))
-        if conversation is None or "parent" in conversation.to_tree():
-            refuse()
-        entries, rows = _rows(storage, cid)
+        chain: list[tuple[int, Tree | None]] = []
+        current = safe_integer(cid)
+        while True:
+            conversation = storage.conversation(ConversationId(current))
+            if conversation is None or conversation.id != current:
+                refuse()
+            assert conversation is not None
+            parent = cast(Tree, conversation.to_tree()).get("parent")
+            chain.append((current, parent))
+            if parent is None:
+                break
+            current = safe_integer(parent["conversationId"])
+            if any(current == seen for seen, _ in chain):
+                refuse()
+        # The root first; each fork behind its parent's projection.
+        snapshot: CompletedSnapshot | None = None
+        for current, parent in reversed(chain):
+            own = _capture_own(storage, current, forked=parent is not None)
+            if snapshot is None or parent is None:
+                snapshot = own
+            else:
+                snapshot = _inherit(snapshot, parent["at"], own)
+        assert snapshot is not None
+        return snapshot
+    except (ValueError, TypeError, KeyError, IndexError, RecursionError):
+        refuse()
+
+
+def _inherit(
+    parent: CompletedSnapshot, at: object, own: CompletedSnapshot
+) -> CompletedSnapshot:
+    """``own`` behind the parent's projection through the fork entry ``at``."""
+    at = safe_integer(at)
+    messages = tuple(m for m in parent.messages if m.entry_id <= at)
+    displays = tuple(d for d in parent.displays if d.entry_id <= at)
+    rounds = tuple(
+        r
+        for r in parent.rounds
+        if r.assistant_id <= at and all(i <= at for i in r.result_ids)
+    )
+    shift = len(messages)
+    return CompletedSnapshot(
+        own.conversation_id,
+        own.revision,
+        own.publication_seq,
+        messages + own.messages,
+        rounds + own.rounds,
+        own.outcomes,
+        own.usage,
+        own.runs,
+        displays
+        + tuple(
+            CompletedDisplay(d.entry_id, d.commit_seq, d.kind, d.data, d.after + shift)
+            for d in own.displays
+        ),
+    )
+
+
+def _capture_own(storage: Storage, cid: int, *, forked: bool) -> CompletedSnapshot:
+    try:
+        entries, rows = _rows(storage, cid, forked=forked)
         index = document(storage, ORDER_DOC, cid) or {"rounds": {}}
         ordered = _ordered(storage, cid, entries, rows, index)
         usage = document(storage, USAGE_DOC, cid)

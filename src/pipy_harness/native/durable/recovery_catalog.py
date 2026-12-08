@@ -27,7 +27,9 @@ HEADER: Doc[Tree] = define_doc(
 def _identity(header: object) -> Tree:
     if type(header) is not dict:
         refuse()
-    # submit() fills these admission pointers after an empty session is created.
+    # submit() fills these admission pointers after an empty session is created,
+    # and a product fork (DE30f) rebinds the conversation and clears them; a
+    # catalog checks the live header's conversation instead (``validate``).
     # Every other header field remains part of the immutable run binding. The
     # product binding still validates the complete header and initial graph.
     return {
@@ -35,6 +37,7 @@ def _identity(header: object) -> Tree:
         for name, value in header.items()
         if name
         not in {
+            "conversation",
             "initial_entry",
             "initial_generation",
             "initial_request_id",
@@ -74,10 +77,10 @@ class RecoveryCatalog:
     def validate(self, actual: object, cid: int) -> Tree:
         if OwnedJson(_identity(actual)) != self.identity:
             refuse()
-        saved = cast(Tree, self.identity.thaw())
-        if saved["conversation"] != cid:
+        # Only the bound conversation runs product generations.
+        if cast(Tree, actual)["conversation"] != cid:
             refuse()
-        return saved
+        return cast(Tree, self.identity.thaw())
 
     def validate_intent(self, final: Tree, name: str) -> None:
         saved = cast(Tree, self.identity.thaw())["tools"]

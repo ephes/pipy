@@ -44,11 +44,17 @@ from pipy_harness.native.durable.completed_projection import (
     ProjectionClosed,
 )
 from pipy_harness.native.durable.completed_values import CompletedSnapshot
+from pipy_harness.native.durable.conversation_tree import (
+    ChildCursor,
+    Children,
+    ConversationTree,
+)
 from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.inspection_values import (
     InspectionPage,
     TaskInspection,
 )
+from pipy_harness.native.durable.product_forks import DEFAULT_TREE_LIMIT
 from pipy_harness.native.durable.product_values import (
     DurableAdjudication,
     DurableAdmission,
@@ -152,6 +158,7 @@ class DurableSyncSession:
         self._close_done = threading.Event()
         # Confined to the loop thread.
         self._watch: CompletedWatch | None = None
+        self._watch_conversation: int | None = None
         self._watch_lock: asyncio.Lock | None = None
 
     def _call(self, body: Callable[[], Awaitable[T]]) -> T:
@@ -262,6 +269,7 @@ class DurableSyncSession:
                 self._watch_lock = asyncio.Lock()
             async with self._watch_lock:
                 if self._watch is None:
+                    self._watch_conversation = self._product._conversation_id
                     watch = await self._product.observe_completed()
                     try:
                         watch.start(_ignore)
@@ -289,6 +297,87 @@ class DurableSyncSession:
 
         return self._call(read)
 
+    # -- fork, reset and tree (DE30f) -----------------------------------------
+
+    def reset(
+        self,
+        handoff: str | None = None,
+        *,
+        request_id: str | None = None,
+        **unsupported: object,
+    ) -> DurableAdmission:
+        """Start a new context (async ``reset``)."""
+        return self._call(
+            lambda: self._product.reset(handoff, request_id=request_id, **unsupported)
+        )
+
+    def handoff(
+        self, text: str, *, request_id: str | None = None, **unsupported: object
+    ) -> DurableAdmission:
+        """``reset(text)`` (async ``handoff``)."""
+        return self._call(
+            lambda: self._product.handoff(text, request_id=request_id, **unsupported)
+        )
+
+    def fork(self, entry_id: int, **unsupported: object) -> int:
+        """Fork at ``entry_id`` and bind the fork (async ``fork``).
+
+        ``completed()`` follows the rebinding: its watch reattaches to the
+        fork on the next call.
+        """
+        return self._call(
+            lambda: self._rebound(lambda: self._product.fork(entry_id, **unsupported))
+        )
+
+    def clone(self, **unsupported: object) -> int:
+        """Fork at the newest visible entry and bind it (async ``clone``)."""
+        return self._call(
+            lambda: self._rebound(lambda: self._product.clone(**unsupported))
+        )
+
+    async def _rebound(self, rebind: Callable[[], Awaitable[int]]) -> int:
+        if self._watch_lock is None:
+            self._watch_lock = asyncio.Lock()
+        async with self._watch_lock:
+            try:
+                return await rebind()
+            finally:
+                # The completed watch observes one conversation; a fork may
+                # have rebound the session even when the wait was cut short.
+                if self._watch is not None and (
+                    self._watch_conversation != self._product._conversation_id
+                ):
+                    self._watch.stop()
+                    self._watch = None
+
+    def tree(
+        self,
+        *,
+        limit: int = DEFAULT_TREE_LIMIT,
+        order: str = "ascending",
+        **unsupported: object,
+    ) -> ConversationTree:
+        """The bound conversation's tree (async ``tree``)."""
+        return self._call(
+            lambda: self._product.tree(limit=limit, order=order, **unsupported)
+        )
+
+    def children(
+        self,
+        conversation_id: int | None = None,
+        *,
+        limit: int = DEFAULT_TREE_LIMIT,
+        cursor: ChildCursor | None = None,
+        order: str | None = None,
+        **unsupported: object,
+    ) -> Children:
+        """One page of fork children (async ``children``)."""
+        return self._call(
+            lambda: self._product.children(
+                conversation_id, limit=limit, cursor=cursor, order=order, **unsupported
+            )
+        )
+
     # -- refused controls -----------------------------------------------------
     # The async session refuses these with the payload-free
     # ``UnsupportedDurableCapability``; the facade refuses the same way.
@@ -296,25 +385,10 @@ class DurableSyncSession:
     def compact(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
-    def fork(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    def reset(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
     def steer(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     def follow_up(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    def tree(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    def clone(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    def handoff(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     def inject(self, *args: object, **kwargs: object) -> None:

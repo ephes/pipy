@@ -137,15 +137,37 @@ def _profile(
         raise DurableProductError("incompatible")
 
 
+def _ancestors(rows: list[Tree], cid: int) -> set[int]:
+    """The conversations a product fork (DE30f) was made from: the bound
+    conversation's ownerless fork chain. Only ownerless product
+    conversations qualify, so a task-owned fork never binds."""
+    by_id = {row["id"]: row for row in rows}
+    found: set[int] = set()
+    current = by_id.get(cid)
+    while current is not None and set(current) <= {"id", "parent"}:
+        if "parent" not in current:
+            return found
+        parent = current["parent"]["conversationId"]
+        if parent in found or parent == cid:
+            break
+        found.add(parent)
+        current = by_id.get(parent)
+    raise DurableProductError("incompatible")
+
+
 def _structure(storage: Storage, value: Tree) -> None:
     rows = conversations(storage)
-    if not any(r == {"id": value["conversation"]} for r in rows):
-        raise DurableProductError("incompatible")
+    cid = value["conversation"]
+    # The bound conversation, or the fork a product fork rebound it to; its
+    # ancestors keep the history it inherits (DE30f).
+    history = _ancestors(rows, cid)
     # A generic empty kernel root may coexist. No other product/history owner
     # is inferred from row order or numerical identities.
     for row in rows:
-        if row["id"] != value["conversation"] and (
-            entries(storage, row["id"]) or tasks(storage, row["id"])
+        if (
+            row["id"] != cid
+            and row["id"] not in history
+            and (entries(storage, row["id"]) or tasks(storage, row["id"]))
         ):
             raise DurableProductError("foreign_live_task")
     initial = value["initial_generation"]
@@ -161,8 +183,10 @@ def _structure(storage: Storage, value: Tree) -> None:
         # admission check); they carry nothing a run reads.
         if "latest_generation" not in value and (
             not all(
-                display_only(record)
-                for record in entries(storage, value["conversation"]).values()
+                display_only(record) or public_reset(record)
+                for record in entries(storage, cid).values()
+                # A fresh fork's inherited entries are its parent's history.
+                if record.to_tree()["conversationId"] == cid
             )
             or tasks(storage, value["conversation"])
         ):
@@ -188,6 +212,19 @@ def display_only(record: object) -> bool:
         type(kind) is str
         and not kind.startswith(("pi.", "pipy."))
         and set(tree) <= {"id", "conversationId", "kind", "data"}
+    )
+
+
+def public_reset(record: object) -> bool:
+    """A public reset (DE30a/DE30f): a ``pi.reset`` whose head is itself,
+    plain or with one handoff message. It starts a context and owns no
+    task, so it may precede the first input (Pi admits a reset at any
+    time; a fresh fork may start with one)."""
+    tree = cast(Tree, cast(Any, record).to_tree())
+    return (
+        tree.get("kind") == "pi.reset"
+        and tree.get("head") == tree.get("id")
+        and set(tree) <= {"id", "conversationId", "kind", "head", "model"}
     )
 
 

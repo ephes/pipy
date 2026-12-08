@@ -2,13 +2,14 @@
 
 Status: DE30a (public conversation reset), DE30b (Harness conversation
 creation and the conversation handle), DE30c (context at a fork entry),
-DE30d (reset races) and DE30e (the conversation tree) are implemented. The
-product surface follows in DE30f ([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
+DE30d (reset races), DE30e (the conversation tree) and DE30f (the product
+surface) are implemented ([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
 store itself (document copies, as-of reads) are DE27c:
 [document history](durable-document-history.md#conversation-forks-de27c).
-The ordinary (non-durable) `pipy` loop, the durable product session, RPC
-and the TUI are unchanged: they still refuse reset, fork and tree on a
-durable store.
+The opt-in durable product session and its sync SDK reset, hand off, fork,
+clone and read the tree ([product surface](#product-surface-de30f)); the
+ordinary (non-durable) `pipy` loop is unchanged, and RPC and the TUI still
+refuse them on a durable store (DE43, DE42).
 
 ## Reset (DE30a)
 
@@ -266,6 +267,74 @@ a retry's fork is listed after them.
 Tests: `tests/durable/test_conversation_tree.py` (Memory, SQLite and a
 reopened SQLite Session).
 
+## Product surface (DE30f)
+
+The opt-in durable product session (`DurableProductSession`) and the sync
+SDK (`DurableSyncSession`) replace their `reset`, `handoff`, `fork`,
+`clone` and `tree` refusals; the conversation handle gains `tree`:
+
+```python
+admission = await product.reset()                  # plain: an empty context
+admission = await product.reset("carry on")        # opened by the handoff text
+admission = await product.handoff("carry on")      # the same, text required
+child_id = await product.fork(entry_id)            # fork and bind the fork
+child_id = await product.clone()                   # fork at the newest entry
+found = await product.tree(limit=128, order="ascending")
+page = await product.children(conversation_id, cursor=found.children.next)
+found = conversation.tree(limit)                   # the DE30b handle (atree too)
+```
+
+- **Reset and handoff** admit Pi's `pi.reset` write in the bound
+  conversation with the DE30d rules: appended at once when idle; behind
+  items a failed run kept, a final boundary places them and starts the
+  selected follow-up's run, which `resume()` executes. The receipt is a
+  `DurableAdmission` with the reset's entry and no generation; a known
+  `request_id` returns it again. A reset may precede the first input (also
+  in a fresh fork); the next input's request opens with it. A non-string
+  handoff or request ID is `invalid_request` before any write.
+- **Fork** creates, in one commit, an ownerless child at `entry_id` (an
+  entry visible from the bound conversation, else `invalid_request`) with
+  the DE30b built-in documents (an empty inbox and usage, a fresh provider
+  session ID, the parent's `asOf` agent), and rebinds the product header
+  to it. The fork has no inputs or runs of its own yet; its first request
+  is the parent's context at the entry plus its input (DE30c). From then
+  on admissions, `resume()`, `completed()`, `inspect()`, host commits and
+  reopens use the fork; submissions of the parent are `not_found`. The
+  parent keeps its history and stays readable through the tree. `fork`
+  returns the child's conversation ID; `clone` forks at the newest visible
+  entry (`invalid_request` on an empty conversation).
+- **Busy and closed** as for `submit`: while `resume()` runs, while the
+  latest run is active (held for after-run tasks or a retry, or started by
+  a reset's boundary) a reset, fork or clone refuses `busy`; a fork also
+  refuses `busy` while items a failed run kept are queued (they would stay
+  behind in the parent: reset or continue first). After `close()` every
+  call refuses `closed`. A migrated store (DE41) whose imported history is
+  not seeded yet refuses `imported_history`.
+- **Tree** reads the DE30e tree of the bound conversation (its path from
+  the root, the first `limit` (1–256, default 128) fork children);
+  `children(conversation_id=None, limit=..., cursor=..., order=...)`
+  continues a page (`not_found` for an unknown conversation). Bad limits,
+  orders or cursors are `invalid_request`.
+- **The completed view of a fork** shows the parent's messages, displays
+  and closed rounds through the fork entry (recursively through a fork of
+  a fork), then the fork's own; outcomes, usage and run links are the
+  fork's own. A watch observes the conversation it was opened on: after a
+  fork an async host opens a new one, the sync SDK's `completed()`
+  reattaches by itself.
+- **Store compatibility.** The header check accepts a bound conversation
+  that is an ownerless fork, and history (entries, tasks) only in it and
+  its fork ancestors; any other conversation with history is still
+  `foreign_live_task`. A pipy without DE30f refuses a forked store.
+
+A SQLite SIGKILL cut before and after `COMMIT` of a product fork: two
+reopens read the same binding and tree; before, the product is bound to
+the parent and has no fork (a retry forks); after, it is bound to the
+fork; either way the next input's request is sent once.
+
+Tests: `tests/durable/test_product_forks.py` (Memory and SQLite through the
+product's store, the sync SDK, SIGKILL cuts) and the handle case in
+`tests/durable/test_conversation_tree.py`.
+
 ## Not yet
 
 - The generic write path (`inbox.admit`, DE19) keeps its native idle rule:
@@ -275,8 +344,12 @@ reopened SQLite Session).
 - The handle's other Pi methods (`agent`, `submit`, `compact`, `abort`,
   `wait_for_idle`, `watch`; DE31h). The invocation-bound handle has
   started: [conversation handles](durable-conversation-handles.md) (DE31a–b).
-- Product, RPC and TUI fork/reset/tree (DE30f, DE42, DE43), and a tree
-  method on the conversation handle (DE30f).
+- RPC and TUI fork/reset/tree (`fork`, `get_fork_messages`, `/tree`, the
+  fork picker: DE43, DE42), and the committed event projection of a forked
+  product conversation (it reads the snapshot's own runs and outcomes; the
+  inherited messages are the parent's).
+- A product fork in a host commit, a fork with an agent change or `init`,
+  and switching the product back to an earlier conversation of its tree.
 - An indexed children lookup: the tree finds a conversation's forks by
   scanning the conversation records after its ID (neither Storage indexes
   the parent; Pi has no parent query).
