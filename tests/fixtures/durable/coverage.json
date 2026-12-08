@@ -2171,7 +2171,7 @@
       "plan_cells": [
         "DE33 / DE32",
         "Close built-in read/write/edit/bash/available PowerShell semantics, per-file mutation ordering, bounded rich results and optional Python image processor parity.",
-        "Upstream read differential fixtures, edit conflicts and file queue crash; damaged/EXIF/oversized images, MIME/byte limits, decode and recovered attachment fidelity; no general write marked safe. Tool/image docs. Release 1.5: `read` structured output for text and images (bridge U53)."
+        "Upstream read differential fixtures, edit conflicts and file queue crash; damaged/EXIF/oversized images, MIME/byte limits, decode and recovered attachment fidelity; no general write marked safe. Tool/image docs. Release 1.5: `read` structured output for text and images (bridge U53). Cut into DE33a\u2013g ([slice spec](2026-12-08-durable-de33-slices.md)): DE33a/b need no environment, DE33c\u2013e need DE32b; DE33 completes only after DE33g."
       ],
       "current": {
         "kind": "source-only",
@@ -2180,7 +2180,7 @@
         "oracles": [],
         "observables": "DE33: no own executed implementation/test/crash evidence. Only the exact slice contract at source_anchor is available; required future behavior: Close built-in read/write/edit/bash/available PowerShell semantics, per-file mutation ordering, bounded rich results and optional Python image processor parity."
       },
-      "future": "Upstream read differential fixtures, edit conflicts and file queue crash; damaged/EXIF/oversized images, MIME/byte limits, decode and recovered attachment fidelity; no general write marked safe. Tool/image docs. Release 1.5: `read` structured output for text and images (bridge U53).",
+      "future": "Upstream read differential fixtures, edit conflicts and file queue crash; damaged/EXIF/oversized images, MIME/byte limits, decode and recovered attachment fidelity; no general write marked safe. Tool/image docs. Release 1.5: `read` structured output for text and images (bridge U53). Cut into DE33a\u2013g ([slice spec](2026-12-08-durable-de33-slices.md)): DE33a/b need no environment, DE33c\u2013e need DE32b; DE33 completes only after DE33g.",
       "status": "OPEN",
       "evidence": [
         "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices"

@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "ab1d95c53dcfa74956eb381569321f2880fbd9bc86a487c71c7549ee93fe1796"
+    "completed": "3fb616da836c5b710c38503c320d66c7cf5aa38f7cb5caffb86516c2ff4f0dae"
   },
   "closure": {
     "CHANGELOG.md": "6dbb2a454e3e2a76edfee28bdca6afc20bf950e9deef5e9a3cc241f5c8cb1515",
@@ -23,7 +23,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "966f4986a292dc42c3ff678aa55f0acea891657dd81fd9e68e03c33dd9d42237",
-    "docs/specs/2026-10-19-durable-execution-plan.md": "3ef6290d103e6595e55427ed026773b7c47c3a3716d75a479c77f81a72a53b5a",
+    "docs/specs/2026-10-19-durable-execution-plan.md": "3cbc328cdc7d47eeca663c6792720b111f5fe12b4f653cf6d598896e6fa23fe9",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",
     "docs/specs/2026-10-28-de14b1-cold-task-migration-plan.md": "5b9282111b95044922f46c37e96518bc80b2fb4218a29c9b3f75b490878bd06d",
@@ -559,7 +559,7 @@
     "tests/durable/tool_support.py": "486062144c6bf5f247538fc4cbfadb23dd0309fef3ed595798c560a7f6978082",
     "tests/fixtures/durable/canonical-input-v1.json": "306bef766b4ed827d0ed27d39f1a55df8da2fbcde6baa52c12e7998d044fa3b9",
     "tests/fixtures/durable/completed-input-v1.json": "ced0e555a376a00b46be304bd831ec5ef91006eee4d21baadd0461c5af24fc6e",
-    "tests/fixtures/durable/coverage.json": "c1c4a98372d060db48f6d0235b38710ecf8426140c727aeefaf751b8f55fea11",
+    "tests/fixtures/durable/coverage.json": "318c4d25f1d66d840fd8f1eca9d0dcbf4a1c3188c697960dbeb0cc9d225237c7",
     "tests/fixtures/durable/generation-input-v1.json": "d2572b791e3a7fb0baaa32c586d9ebc5c8cfced91735cad748206c93c13378bc",
     "tests/fixtures/durable/inspection-v1.input.json": "63d772d8cc121ef071197048690b857984563074057eb7b2ca0d7d7e3bb7db67",
     "tests/fixtures/durable/session-commit-v1.input.json": "1b5fdffd495e4ce6009acc73d9078cc4172d662d2b8145e312c9b268efab5d23",
