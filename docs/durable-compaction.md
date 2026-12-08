@@ -12,15 +12,16 @@ with the kept entries. The port follows Pi 1.5.0 `harness/compaction.ts`
 compaction when idle, `compaction_task.py`), DE29c (placement while the
 conversation is busy, `compaction_placement.py`), DE29d (hooks, retries,
 the restart limit and recovery, `compaction_recovery.py`), DE29e (the
-background threshold, `generation_compaction.py`) and DE29f1 (the blocking
-threshold, same module) have landed. A host defines
+background threshold, `generation_compaction.py`), DE29f1 (the blocking
+threshold, same module) and DE29f2 (overflow compaction,
+`generation_overflow.py`) have landed. A host defines
 the `pi.compaction` task with `define_compaction(...)`, registers it with
 its scheduler and calls `compact(session, definition, conversation_id,
 instructions)`; a registered definition also enables the background
-and blocking thresholds of every generation that scheduler runs. Durable
-product sessions do not register it yet and still refuse compaction. The
-overflow compaction (DE29f2) follows; views and watches of compaction
-status follow DE28 (DE29g).
+and blocking thresholds and the overflow compaction of every generation
+that scheduler runs. Durable product sessions do not register it yet and
+still refuse compaction. Views and watches of compaction status follow
+DE28 (DE29g).
 
 ## Policy
 
@@ -361,3 +362,54 @@ the compaction recovers as usual: a cut while it summarizes, or before the
 commit that appends the summary, resends the pinned request once; after
 that commit nothing. The generation's request is sent once in total, after
 the summary.
+
+## Overflow compaction (DE29f2)
+
+A provider answer that fails with a context overflow is never retried
+(DE17). Native classifies it as pi-ai `isContextOverflow` does from the
+error message (`is_context_overflow_error_text` over the text the retry
+classification reads: the error message plus the API error type and code
+the provider lifted from the error body, such as OpenAI's
+`context_length_exceeded`). Silent overflow (a successful answer whose
+input exceeds the window) and a `length` stop are ordinary answers, as in
+Pi, whose generation passes no context window to the check.
+
+When the overflowing request was not itself preceded by a compaction of
+this generation, the policy of the request's model (read now, Pi reads its
+settings when it classifies) is enabled and range selection finds a cut in
+the request's context, the commit that classifies the answer:
+
+- appends the error answer as an attempt entry with its usage (as a retried
+  error's: settlement key `<request>:attempt-entry:<id>`, marked
+  `intermediate`), and clears the partial;
+- creates a `pi.compaction` with reason `overflow` the generation owns,
+  lists `{taskId, trigger: "overflow", blocking: true, attempt: 1}`;
+- moves the generation to `waiting` on it, its checkpoint back in
+  `prepare` with `compacted`, `overflow` (the run's overflow text: the
+  answer's error message, else `Context overflow`) and `attempt` (the
+  attempt that overflowed).
+
+The compaction appends its summary directly, as the blocking threshold's.
+Once it is terminal, `prepare` runs again:
+
+| The compaction | The generation |
+| --- | --- |
+| completed with a summary | prepares on the compacted context (without a threshold compaction) and sends the same attempt; the error entry is not replayed, so the retry starts with the summary |
+| completed without one (a `beforeCompact` decline) | fails `model_error` with the overflow text before any request |
+| failed, faulted, orphaned or aborted (also a summarizer that itself overflows) | fails `model_error` with the overflow text; `compactionFailure` records the compaction's own error as usual |
+
+The request frame prepared after a compaction carries `compacted` (also
+after a blocking threshold one), so a second overflow takes the ordinary
+path and fails the run with its error text; so do an overflow with
+compaction disabled (also through the model's `modelOverrides` entry) or
+without a cut, and an overflow on a scheduler whose `pi.compaction`
+definition summarizes with another model. The retry budget is kept: the
+retried request is the same attempt, so the retryable errors after it
+still have every retry left that the overflowed attempt had.
+
+A crash before the classifying commit leaves the answer unclassified: the
+reopened generation charges the cut-off attempt and requests again, as for
+any answer cut before its commit. After it the generation keeps waiting
+across reopen; the compaction's pinned request is resent once after a cut
+while it summarizes or before its appending commit, never after it; the
+generation's retry is sent once, after the summary.

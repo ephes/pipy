@@ -699,6 +699,20 @@ def _continuation(
     return {**frame.to_tree(), "phase": phase, "execution": attempt.to_tree()}
 
 
+def _prepared(
+    frame: CanonicalCheckpoint, request: CanonicalCheckpoint, binding: str | None
+) -> Tree:
+    """The request frame ``prepare`` commits; after a compaction it waited
+    for, with ``compacted`` and an overflow's attempt (DE29f2)."""
+    if "compacted" in frame.to_tree():
+        from .generation_overflow import request_checkpoint
+
+        return request_checkpoint(frame.to_tree(), request.to_tree(), binding)
+    if binding is None:
+        return request.to_tree()
+    return _continuation(request, "request", GenerationAttempt(binding=binding))
+
+
 async def _transition(
     runtime: TaskRuntime, frame: CanonicalCheckpoint, state: Tree
 ) -> None:
@@ -1159,11 +1173,7 @@ class _Generation:
         async def prepared(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
             await _start_background(tx, background)
-            checkpoint = request.to_tree()
-            if self.deferred_binding is not None:
-                checkpoint = _continuation(
-                    request, "request", GenerationAttempt(binding=self.deferred_binding)
-                )
+            checkpoint = _prepared(frame, request, self.deferred_binding)
             return {"status": "running", "checkpoint": checkpoint}
 
         await runtime.commit(prepared)
@@ -1330,9 +1340,15 @@ class _Generation:
         if compacted is None:
             return False, _blocking(runtime, self.spec)
         from .generation_compaction import compaction_failure
+        from .generation_overflow import overflow_failure
 
         [outcome] = await runtime.outcomes([compacted])
-        text = compaction_failure(outcome)
+        tree = frame.to_tree()
+        text = (
+            overflow_failure(tree, outcome)
+            if "overflow" in tree
+            else compaction_failure(outcome)
+        )
         if text is None:
             return False, None
 
@@ -1685,6 +1701,12 @@ class _Generation:
         # Own the exact provider result AND the completed fallback assistant
         # before either crosses the Session queue/suspension boundary.
         assistant = _assistant(outcome, snapshot, saved.pricing, buffered)
+        if outcome.result is not None and outcome.result.status is HarnessStatus.FAILED:
+            from .generation_overflow import compact_overflow
+
+            # DE29f2: an overflow waits for a compaction instead of failing.
+            if await compact_overflow(self, frame, runtime, outcome, assistant):
+                return
         if outcome.result is not None and is_managed_retry_eligible(outcome.result):
             if await self._charge(
                 frame, phase, attempt, runtime, context, (outcome, assistant)

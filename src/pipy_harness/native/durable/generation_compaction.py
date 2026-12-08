@@ -178,6 +178,12 @@ def blocking_wait(
     from .scheduler import UnsupportedTaskExecution, _owned
 
     checkpoint = state["checkpoint"]
+    if "overflow" in checkpoint:
+        from .generation_overflow import overflow_wait
+
+        return overflow_wait(
+            current, state, tasks, conversations, staged, staged_conversations
+        )
     try:
         before = current["state"]["checkpoint"]
         task_id = _blocked_checkpoint(checkpoint)

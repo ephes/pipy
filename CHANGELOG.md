@@ -158,6 +158,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   watches, conversation views, the client transcript and the task graph
   into DE28b–f.
 
+- Durable overflow compaction (DE29f2), as Pi 1.5.0: an answer that fails
+  with a context overflow, when compaction is enabled for the request's
+  model and something can be compacted, is appended as an attempt entry and
+  the generation waits for a `pi.compaction` (reason `overflow`) it owns;
+  after the summary it retries the same attempt, keeping its retry budget,
+  without the error entry. A second overflow, a disabled policy, nothing to
+  compact, and a compaction that declines, fails or is aborted fail the run
+  `model_error` with the overflow text. Silent overflow and a `length` stop
+  stay ordinary answers. See `docs/durable-compaction.md`.
+
 - Durable blocking threshold compaction (DE29f1), as Pi 1.5.0: above
   `contextWindow - reserveTokens` with something to compact, generation
   preparation appends nothing, creates a `pi.compaction` the generation owns

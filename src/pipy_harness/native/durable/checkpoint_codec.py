@@ -78,20 +78,36 @@ def _fields(tree: dict[str, Any], name: str, role: str, phase: str) -> None:
     ):
         if "execution" in tree or phase != "request":
             fields.add("execution")
-    if name == "pi.generation" and role == "prepare" and "compacted" in tree:
-        # DE29f1: the blocking compaction preparation waited for.
-        fields.update(("compacted", "threshold"))
-        compacted = tree["compacted"]
-        if (
-            type(compacted) is not int
-            or not 1 <= compacted <= 2**53 - 1
-            or tree.get("threshold") is not True
-        ):
-            _fail()
+    if name == "pi.generation" and "compacted" in tree:
+        fields.update(_compacted(tree, role))
     if set(tree) != fields:
         _fail()
     if "execution" in fields:
         GenerationAttempt.read(tree)
+
+
+def _safe_id(value: object) -> bool:
+    return type(value) is int and 1 <= value <= 2**53 - 1
+
+
+def _compacted(tree: dict[str, Any], role: str) -> tuple[str, ...]:
+    """The fields of the compaction a generation waited for (DE29f1/f2): on
+    its ``prepare`` frame with the threshold flag or the overflow's text and
+    attempt, and, once prepared, on its request frames."""
+    if not _safe_id(tree["compacted"]):
+        _fail()
+    if role == "request":
+        return ("compacted",)
+    if role != "prepare":
+        return ()
+    if "overflow" not in tree:
+        if tree.get("threshold") is not True:
+            _fail()
+        return ("compacted", "threshold")
+    text = tree["overflow"]
+    if type(text) is not str or not text or not _safe_id(tree.get("attempt")):
+        _fail()
+    return ("compacted", "overflow", "attempt")
 
 
 def decode_checkpoint(

@@ -54,7 +54,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE29d | Outcomes and recovery: `beforeCompact` decisions (first wins, decline, summary, a throw reported and skipped, work the hook created), retryable errors with the pinned request and a durable backoff, `model_error` variants, `compactionFailure` record and its removal, restart-limit failure (U01), faulted and orphaned cleanup, blocked compaction across reopen. | DE29b | Implemented |
 | DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Implemented |
 | DE29f1 | Blocking threshold compaction: the generation owns and waits for its compaction, which appends directly; the request is sent once afterwards (also after a decline or nothing found under a changed policy); failure, direct abort and fault fail the run with `model_error`; Esc aborts both, the compaction first; a blocking summary wins over a background one. Generation checkpoint gains `compacted`/`threshold`. | DE29e | Implemented (Esc open, see notes) |
-| DE29f2 | Overflow compaction: an overflow error starts a blocking compaction and retries the same attempt without the error entry; a second overflow, a disabled policy, a failed or aborted compaction fail the run with the overflow text; silent overflow and a `length` stop are ordinary answers; the retry budget is kept; estimates ignore usage measured before a summary placed mid-run. | DE29f1 | Open |
+| DE29f2 | Overflow compaction: an overflow error starts a blocking compaction and retries the same attempt without the error entry; a second overflow, a disabled policy, a failed or aborted compaction fail the run with the overflow text; silent overflow and a `length` stop are ordinary answers; the retry budget is kept; estimates ignore usage measured before a summary placed mid-run. | DE29f1 | Implemented |
 | DE29g | Observation (needs DE28): compaction status in document watches and windowed conversation views, a late joiner sees a summarizing compaction and its retry backoff, the summary appended to the conversation view in place, the preparation commit listing a background compaction; product/RPC/TUI surfacing of `/compact` on a durable store; P30 pinned comparison phase. | DE28, DE29f2 | Open |
 
 Order: DE29a first (every later slice selects and serializes through it).
@@ -473,3 +473,76 @@ another model) pass either way. Decided here:
    the generation's request is sent once in total, after the summary. The
    reopen finishes a live cut compaction in a plain scheduler first, as the
    DE29e cuts do (the product refuses one it does not register).
+
+## DE29f2 notes
+
+Landed in `generation_overflow.py`; `generation.py` changes at its call
+sites (`_receive` hands a failed answer to the overflow check before the
+retry classification, `_thresholds` reads an overflow's outcome, the
+preparation commit takes its request frame from `_prepared`),
+`checkpoint_codec.py` admits the new fields (`_compacted`), and
+`generation_compaction.blocking_wait` hands an overflow wait to
+`overflow_wait`. Scheduler, Session and compaction task modules are
+untouched. Tests in `tests/durable/test_compaction_overflow.py` (product
+runs over Memory and SQLite with dispatch-free reopens; the retry budget,
+the direct abort and an in-process close and reopen on a plain store) and
+`tests/durable/test_compaction_overflow_sigkill.py` (SQLite child killed
+before and after the overflow commit, while the summarizer answers, and
+before and after the commit that appends the summary). Without the change
+22 of the 36 in-process cases and all five SIGKILL cuts fail; the controls
+(disabled, no cut, after a blocking threshold compaction, a `length` stop,
+silent overflow, another model's override, usage measured before a
+mid-run summary) pass either way. Decided here:
+
+1. **Classification.** Pi `isContextOverflow` with no context window (Pi's
+   generation passes none), so only its error-message case applies:
+   native `is_context_overflow_error_text` over `retry_error_text`, the
+   text the retry classification reads (the sanitized message plus the API
+   error type and code the provider lifted from the error body; a native
+   message carries no body). The test wire raises the provider's status
+   error as the default HTTP client does (`from_http_error`), because the
+   JSON-client transport keeps only the status. The run's overflow text is
+   the answer's error message (Pi `errorMessage ?? "Context overflow"`).
+2. **Where.** In `_receive`, before the retry classification and in place
+   of the `received` commit, as the retry path's `_charge`: Pi classifies
+   in the commit after the response, so a cut before it leaves the answer
+   unclassified and the reopened generation charges a cut-off attempt and
+   requests again (as for any answer). Doing it in `settle` would save that
+   request but no other answer path works that way.
+3. **The error entry.** Appended as an attempt entry (`intermediate`, usage
+   under `<request>:attempt-entry:<id>`), as a retried error's: the request
+   identity's settlement key stays free for the retried answer. Pi appends
+   an ordinary assistant entry; the context and the request leave it out
+   either way (an error answer is not replayed).
+4. **Checkpoint.** The `prepare` frame of the wait carries `compacted`,
+   `overflow` (the text) and `attempt` (the overflowed attempt's number)
+   and the request's identity; the request frame prepared after any
+   compaction this generation waited for carries `compacted` (also after a
+   blocking threshold one, which DE29f1 note 2 deferred to here), and
+   `execution` with that attempt when it is not 1 (or with a deferred
+   binding). Retry and poll frames copy it. The generation version stays 2
+   (DE29f1 note 2). The settle frame does not carry it: only the request
+   phase classifies.
+5. **Policy and definition.** As DE29e decision 1: the registered
+   `pi.compaction` definition must summarize with the generation's model;
+   otherwise, or without one, an overflow takes the ordinary path. The
+   policy is read when the answer is classified, for that model's
+   `modelOverrides` entry; `contextWindow` plays no part.
+6. **Waiting.** `overflow_wait` admits `request`/`poll` → `prepare` waiting
+   on exactly one new pending `pi.compaction` with `{reason: "overflow"}`
+   the generation owns, and only the frame derived from the current one;
+   DE29f1's `wake_blocked` wakes it. The `prepare` after it fails the run
+   with the overflow text unless the compaction completed with an entry
+   (Pi), else goes on without a threshold compaction.
+7. **Mid-run usage.** `estimate_context` already ignores usage measured
+   before the newest head marker (DE29a); the product case (a background
+   summary placed at `postTools`, the tool call's measured usage above the
+   blocking threshold) pins it and is a control.
+8. **SIGKILL.** A cut before the overflow commit requests once more and
+   compacts then; after it the generation keeps waiting, the summarizer
+   request is resent once after a cut while it answers or before the
+   appending commit, never after it, and the retry is sent once, after the
+   summary. Cuts while the retry answers are ordinary request cuts (DE17).
+9. **Esc** stays out of DE29f2 (coordinator 2026-12-08): solved where
+   generation roots join the conversation abort (DE16l/DE43c).
+
