@@ -55,8 +55,8 @@ from pipy_harness.native.durable.inspection_values import (
     InspectionPage,
     TaskInspection,
 )
-from pipy_harness.native.durable.product_forks import DEFAULT_TREE_LIMIT
 from pipy_harness.native.durable.product_compaction import DurableCompaction
+from pipy_harness.native.durable.product_forks import DEFAULT_TREE_LIMIT
 from pipy_harness.native.durable.product_values import (
     DurableAdjudication,
     DurableAdmission,
