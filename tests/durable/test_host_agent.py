@@ -247,7 +247,14 @@ def test_open_host_agent_maps_exposures_and_closes(tmp_path):
         assert host.agent is not None
         snapshot = host.agent.registry.snapshot()
         tools = {tool.name: (ext.name, tool) for ext, tool in snapshot.tools()}
-        assert sorted(tools) == ["greet", "mcp__srv__coded", "mcp__srv__echo"]
+        # A deferred tool brings the ``tool-search`` extension (DE34d).
+        assert sorted(tools) == [
+            "greet",
+            "mcp__srv__coded",
+            "mcp__srv__echo",
+            "tool_search",
+        ]
+        assert tools["tool_search"][0] == "tool-search"
         assert tools["greet"][0] == "greet"
         assert tools["mcp__srv__echo"][0] == "mcp"
         assert tools["mcp__srv__echo"][1].deferred is True

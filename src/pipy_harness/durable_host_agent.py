@@ -9,8 +9,11 @@ registered) are started when the ``mcp`` built-in extension is on and no
 extension replaced ``/mcp``. Each tool an extension registered becomes a
 registry tool (``tool_adapters.extension_tool``) in an extension of its
 name; each MCP tool one in the ``mcp`` extension (``tool_adapters.mcp_tool``,
-with the configured exposure). The product session then adds their
-registrations to the catalog it binds (DE24e2b).
+with the configured exposure). When at least one of them is ``deferred``
+(callable by the model once loaded), the host also installs the
+``tool-search`` extension last (DE34d), whose model-only ``tool_search``
+loads them. The product session then adds their registrations to the
+catalog it binds (DE24e2b).
 
 What is bound is what exists when the session is created or opened: the
 MCP servers get the startup wait of an ordinary session, and a server that
@@ -112,12 +115,34 @@ def open_host_agent(
         if mcp_tools:
             registry.install(Extension(MCP_EXTENSION, tools=mcp_tools))
             installed = True
+        _offer_tool_search(registry, taken)
         if installed:
             host.agent = AgentSource(registry)
     except BaseException:
         host.close()
         raise
     return host
+
+
+def _offer_tool_search(registry: Registry[DurableTool], taken: set[str]) -> None:
+    """Install the ``tool-search`` extension last when a deferred tool is
+    registered (DE34 decision 7), so the model can load it. A workspace tool
+    named ``tool_search`` or an extension named ``tool-search`` keeps its
+    place: the host installs no second one (DE34 decision 23)."""
+    from pipy_harness.native.durable.tool_search import (
+        TOOL_SEARCH_EXTENSION,
+        TOOL_SEARCH_TOOL_NAME,
+        tool_search_extension,
+    )
+
+    snapshot = registry.snapshot()
+    if (
+        not any(tool.deferred for _, tool in snapshot.tools())
+        or TOOL_SEARCH_TOOL_NAME in taken
+        or snapshot.extension(TOOL_SEARCH_EXTENSION) is not None
+    ):
+        return
+    registry.install(tool_search_extension())
 
 
 def _fresh(tools: list[DurableTool], taken: set[str]) -> tuple[DurableTool, ...]:

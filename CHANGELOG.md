@@ -90,6 +90,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   that was running when the TUI died once, with its stored output. A
   parallel round shows one live row at a time, in call order. The
   read-only viewer draws them too; other modes are unchanged.
+- The durable hosts offer `tool_search` when they have deferred tools
+  (DE34d): `pipy durable start`/`resume`, `tui` and `rpc` install the
+  `tool-search` extension when an MCP server or extension registered a
+  `deferred` tool, so the model can load it and call it; a reopened run
+  keeps the loaded tools. A workspace tool named `tool_search` or an
+  extension named `tool-search` keeps its name and no second one is
+  installed. A run created before this change with deferred tools binds
+  another tool catalog and is refused on reopen (`incompatible`).
+  Without deferred tools nothing changes. See `docs/durable-tools.md`.
 - The durable `tool_search` tool (DE34b), opt-in: the `tool-search`
   extension (`pipy_harness.native.durable.tool_search`) offers Pi durable
   1.5.0's model-only, replay-safe `tool_search`, which ranks the agent's

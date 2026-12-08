@@ -288,7 +288,13 @@ tool in an extension of its extension's name (`extension_tool`), each MCP
 tool one in the `mcp` extension (`mcp_tool` with the configured exposure,
 so `codemode` is `callers=("tools",)`); a name an earlier tool has is left
 out (extension tools before MCP tools, as an ordinary session does), and
-built-in names stay the catalog's. The product session adds them to the
+built-in names stay the catalog's. When at least one of them is
+`deferred` (callable by the model only once loaded), the host installs the
+`tool-search` extension last (DE34d), so the model finds and loads them
+with `tool_search`; a workspace tool named `tool_search` or an extension
+named `tool-search` keeps its name and the host installs none
+(decision 23). `codemode` MCP tools are `callers=("tools",)`, not deferred,
+and bring no `tool_search`. The product session adds them to the
 catalog it binds, so a reopen with a redeclared MCP tool refuses a fresh
 run (`incompatible`) and recovery replays only an unchanged `safe` tool;
 MCP and extension tools default to `unsafe`, so a call cut after its
@@ -307,7 +313,11 @@ product session closed. Tests: `tests/durable/test_host_agent.py`
 (headless start and resume, `--no-tools`, MCP turned off, the exposure
 mapping, RPC including a reopen under a redeclared tool, the TUI in a real
 PTY, and a SIGKILL right after an MCP tool's intent followed by a headless
-resume) ([work order](specs/2026-12-02-durable-de24-slices.md#de24e2c-decisions)).
+resume) ([work order](specs/2026-12-02-durable-de24-slices.md#de24e2c-decisions));
+the host's `tool_search`: `tests/durable/test_host_tool_search.py` (the
+host's registry on Memory and SQLite with a reopen, headless start and
+resume, an RPC reopen, a SIGKILL right after the search result followed by
+a headless resume) ([work order](specs/2026-12-08-durable-de34-slices.md#de34d-acceptance)).
 
 ## MCP and extension tools, output limits (DE24e2a)
 
@@ -1046,8 +1056,9 @@ A rerun after a restart searches again on its own phase and loads by
 name, so the tools are loaded once. `DurableToolContext.api.agent()` gives
 any durable tool the phase's agent (Pi `api.agent`). Nothing installs the
 extension by default; a host installs it in its agent source's registry
-and its seed must authorize `tool_search` and the deferred tools. DE34d
-makes the durable host install it when it has deferred tools.
+and its seed must authorize `tool_search` and the deferred tools. The
+durable hosts install it when they have deferred tools (DE34d, see
+[host wiring](#host-wiring-de24e2c)).
 
 ## Code mode discovery values (DE34c)
 
