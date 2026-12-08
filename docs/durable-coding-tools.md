@@ -68,6 +68,48 @@ tool itself is DE33c):
   tool again. Tests: `tests/durable/test_coding_tools_images.py`,
   `tests/durable/test_coding_tools_image_receipt.py`.
 
+## Edit core (DE33b)
+
+What `edit` and `write` do between reading and writing a file, without an
+environment yet (the tools on the environment are DE33d):
+
+- **Arguments** (`edit.prepare_edit_arguments`, Pi's `prepareArguments`):
+  `edits` sent as a JSON string or as one edit object becomes a list, and a
+  top-level `oldText`/`newText` pair is appended as the last edit, on a
+  copy. The JSON is read as `JSON.parse` reads it: `NaN` and `Infinity`
+  leave the string as it is (the ordinary `edit` would take them).
+  `edit.validate_edit_input` refuses anything but a non-empty `edits` list
+  with `Edit tool input is invalid. edits must contain at least one
+  replacement.`
+- **The edit** (`edit.edit_content(raw, edits, path)`): the BOM and the
+  file's line ending (CRLF or LF) are kept; every edit is matched against
+  the original (exactly, else after Pi's fuzzy normalization), must be
+  unique and must not overlap; the error texts are Pi's. This is the same
+  rule as the ordinary `edit` (`native/tools/edit_diff.py`), which the
+  durable module reuses, pinned by a test against Pi durable's own module.
+- **The result** is `Successfully replaced N block(s) in <path>.` with
+  `EditToolDetails`: the display `diff`, `firstChangedLine` and the
+  unified `patch` (new; jsdiff 8.0.4 `createTwoFilesPatch` with four lines
+  of context and only the `---`/`+++` headers, as Pi writes it). `write`
+  answers `Successfully wrote to <path>` without details.
+- **A failed edit** (`edit.edit_error_result`) is an error result without
+  output and with a `tool_error` error diagnostic, which is what Pi's
+  Harness makes of the tool's thrown error:
+
+  ```text
+  <harness>
+  [error (tool_error)] Found 5 occurrences of the text in a.txt. The text must be unique. Please provide more context to make it unique.
+  </harness>
+  ```
+
+  The text and details keep across a reopen, and a crash after the result
+  committed does not edit again. Tests:
+  `tests/durable/test_coding_tools_edit.py` (the values of Pi durable's
+  `edit-diff.ts` and `prepareEditArguments`, captured with
+  `scripts/durable_reference/edit_core_capture.mts` into
+  `tests/fixtures/durable/coding-edit-v1.expected.json`),
+  `tests/durable/test_coding_tools_edit_receipt.py`.
+
 Not ported: Pi's Node worker thread and idle timer
 (`createNodePhotonImages`) and the Cloudflare module; native tools run on
 a worker thread already, so `prepare` is synchronous.

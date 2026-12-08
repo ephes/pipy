@@ -1,0 +1,2099 @@
+{
+ "reference": {
+  "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "sources": [
+   "packages/durable/src/tools/edit-diff.ts",
+   "packages/durable/src/tools/edit.ts"
+  ],
+  "diff": "8.0.4",
+  "node": "v26.14.0",
+  "capture": "scripts/durable_reference/edit_core_capture.mts"
+ },
+ "edits": [
+  {
+   "name": "disjoint edits and both diff formats",
+   "raw": "alpha\nbeta\ngamma\ndelta\n",
+   "path": "edit.txt",
+   "edits": [
+    {
+     "oldText": "alpha\n",
+     "newText": "ALPHA\n"
+    },
+    {
+     "oldText": "gamma\n",
+     "newText": "GAMMA\n"
+    }
+   ],
+   "expected": {
+    "content": "ALPHA\nbeta\nGAMMA\ndelta\n",
+    "text": "Successfully replaced 2 block(s) in edit.txt.",
+    "details": {
+     "diff": "-1 alpha\n+1 ALPHA\n 2 beta\n-3 gamma\n+3 GAMMA\n 4 delta",
+     "patch": "--- edit.txt\n+++ edit.txt\n@@ -1,4 +1,4 @@\n-alpha\n+ALPHA\n beta\n-gamma\n+GAMMA\n delta\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "overlapping edits",
+   "raw": "one\ntwo\nthree\n",
+   "path": "edit.txt",
+   "edits": [
+    {
+     "oldText": "one\ntwo\n",
+     "newText": "ONE\nTWO\n"
+    },
+    {
+     "oldText": "two\nthree\n",
+     "newText": "TWO\nTHREE\n"
+    }
+   ],
+   "expected": {
+    "error": "edits[0] and edits[1] overlap in edit.txt. Merge them into one edit or target disjoint regions."
+   }
+  },
+  {
+   "name": "missing target text",
+   "raw": "foo foo foo",
+   "path": "edit.txt",
+   "edits": [
+    {
+     "oldText": "bar",
+     "newText": "baz"
+    }
+   ],
+   "expected": {
+    "error": "Could not find the exact text in edit.txt. The old text must match exactly including all whitespace and newlines."
+   }
+  },
+  {
+   "name": "duplicate target text",
+   "raw": "foo foo foo",
+   "path": "edit.txt",
+   "edits": [
+    {
+     "oldText": "foo",
+     "newText": "bar"
+    }
+   ],
+   "expected": {
+    "error": "Found 3 occurrences of the text in edit.txt. The text must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "aborted edit, first",
+   "raw": "alpha\nbeta\n",
+   "path": "file.txt",
+   "edits": [
+    {
+     "oldText": "alpha",
+     "newText": "ALPHA"
+    }
+   ],
+   "expected": {
+    "content": "ALPHA\nbeta\n",
+    "text": "Successfully replaced 1 block(s) in file.txt.",
+    "details": {
+     "diff": "-1 alpha\n+1 ALPHA\n 2 beta",
+     "patch": "--- file.txt\n+++ file.txt\n@@ -1,2 +1,2 @@\n-alpha\n+ALPHA\n beta\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "aborted edit, second",
+   "raw": "ALPHA\nbeta\n",
+   "path": "file.txt",
+   "edits": [
+    {
+     "oldText": "beta",
+     "newText": "BETA"
+    }
+   ],
+   "expected": {
+    "content": "ALPHA\nBETA\n",
+    "text": "Successfully replaced 1 block(s) in file.txt.",
+    "details": {
+     "diff": " 1 ALPHA\n-2 beta\n+2 BETA",
+     "patch": "--- file.txt\n+++ file.txt\n@@ -1,2 +1,2 @@\n ALPHA\n-beta\n+BETA\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "edit through a symlink",
+   "raw": "before\n",
+   "path": "link.txt",
+   "edits": [
+    {
+     "oldText": "before",
+     "newText": "after"
+    }
+   ],
+   "expected": {
+    "content": "after\n",
+    "text": "Successfully replaced 1 block(s) in link.txt.",
+    "details": {
+     "diff": "-1 before\n+1 after",
+     "patch": "--- link.txt\n+++ link.txt\n@@ -1,1 +1,1 @@\n-before\n+after\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "BOM and CRLF",
+   "raw": "﻿one\r\ntwo\r\n",
+   "path": "edit.txt",
+   "edits": [
+    {
+     "oldText": "two",
+     "newText": "TWO"
+    }
+   ],
+   "expected": {
+    "content": "﻿one\r\nTWO\r\n",
+    "text": "Successfully replaced 1 block(s) in edit.txt.",
+    "details": {
+     "diff": " 1 one\n-2 two\n+2 TWO",
+     "patch": "--- edit.txt\n+++ edit.txt\n@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "fuzzy smart quotes and trailing space",
+   "raw": "const s = “hi”;   \nkeep   \nnext\n",
+   "path": "q.ts",
+   "edits": [
+    {
+     "oldText": "const s = \"hi\";",
+     "newText": "const s = \"ho\";"
+    }
+   ],
+   "expected": {
+    "content": "const s = \"ho\";\nkeep   \nnext\n",
+    "text": "Successfully replaced 1 block(s) in q.ts.",
+    "details": {
+     "diff": "-1 const s = “hi”;   \n+1 const s = \"ho\";\n 2 keep   \n 3 next",
+     "patch": "--- q.ts\n+++ q.ts\n@@ -1,3 +1,3 @@\n-const s = “hi”;   \n+const s = \"ho\";\n keep   \n next\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "fuzzy keeps unchanged lines byte for byte",
+   "raw": "a – b  \nmid dle  \nend — x\n",
+   "path": "f.txt",
+   "edits": [
+    {
+     "oldText": "end - x",
+     "newText": "END"
+    }
+   ],
+   "expected": {
+    "content": "a – b  \nmid dle  \nEND\n",
+    "text": "Successfully replaced 1 block(s) in f.txt.",
+    "details": {
+     "diff": " 1 a – b  \n 2 mid dle  \n-3 end — x\n+3 END",
+     "patch": "--- f.txt\n+++ f.txt\n@@ -1,3 +1,3 @@\n a – b  \n mid dle  \n-end — x\n+END\n",
+     "firstChangedLine": 3
+    }
+   }
+  },
+  {
+   "name": "fuzzy with CRLF",
+   "raw": "x = ‘a’\r\ny\r\n",
+   "path": "c.txt",
+   "edits": [
+    {
+     "oldText": "x = 'a'",
+     "newText": "x = 'b'"
+    }
+   ],
+   "expected": {
+    "content": "x = 'b'\r\ny\r\n",
+    "text": "Successfully replaced 1 block(s) in c.txt.",
+    "details": {
+     "diff": "-1 x = ‘a’\n+1 x = 'b'\n 2 y",
+     "patch": "--- c.txt\n+++ c.txt\n@@ -1,2 +1,2 @@\n-x = ‘a’\n+x = 'b'\n y\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "CRLF in oldText",
+   "raw": "one\r\ntwo\r\nthree\r\n",
+   "path": "c.txt",
+   "edits": [
+    {
+     "oldText": "one\r\ntwo",
+     "newText": "1\r\n2"
+    }
+   ],
+   "expected": {
+    "content": "1\r\n2\r\nthree\r\n",
+    "text": "Successfully replaced 1 block(s) in c.txt.",
+    "details": {
+     "diff": "-1 one\n-2 two\n+1 1\n+2 2\n 3 three",
+     "patch": "--- c.txt\n+++ c.txt\n@@ -1,3 +1,3 @@\n-one\n-two\n+1\n+2\n three\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "no newline at the end",
+   "raw": "a\nb",
+   "path": "n.txt",
+   "edits": [
+    {
+     "oldText": "b",
+     "newText": "c"
+    }
+   ],
+   "expected": {
+    "content": "a\nc",
+    "text": "Successfully replaced 1 block(s) in n.txt.",
+    "details": {
+     "diff": " 1 a\n-2 b\n+2 c",
+     "patch": "--- n.txt\n+++ n.txt\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "append without a newline",
+   "raw": "a\nb",
+   "path": "n.txt",
+   "edits": [
+    {
+     "oldText": "b",
+     "newText": "b\nc"
+    }
+   ],
+   "expected": {
+    "content": "a\nb\nc",
+    "text": "Successfully replaced 1 block(s) in n.txt.",
+    "details": {
+     "diff": " 1 a\n-2 b\n+2 b\n+3 c",
+     "patch": "--- n.txt\n+++ n.txt\n@@ -1,2 +1,3 @@\n a\n-b\n\\ No newline at end of file\n+b\n+c\n\\ No newline at end of file\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "add the final newline",
+   "raw": "a\nb",
+   "path": "n.txt",
+   "edits": [
+    {
+     "oldText": "b",
+     "newText": "b\n"
+    }
+   ],
+   "expected": {
+    "content": "a\nb\n",
+    "text": "Successfully replaced 1 block(s) in n.txt.",
+    "details": {
+     "diff": " 1 a\n-2 b\n+2 b",
+     "patch": "--- n.txt\n+++ n.txt\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "delete everything",
+   "raw": "x\n",
+   "path": "d.txt",
+   "edits": [
+    {
+     "oldText": "x\n",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "",
+    "text": "Successfully replaced 1 block(s) in d.txt.",
+    "details": {
+     "diff": "-1 x",
+     "patch": "--- d.txt\n+++ d.txt\n@@ -1,1 +0,0 @@\n-x\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "insert at the start",
+   "raw": "x\n",
+   "path": "d.txt",
+   "edits": [
+    {
+     "oldText": "x\n",
+     "newText": "new\nx\n"
+    }
+   ],
+   "expected": {
+    "content": "new\nx\n",
+    "text": "Successfully replaced 1 block(s) in d.txt.",
+    "details": {
+     "diff": "+1 new\n 1 x",
+     "patch": "--- d.txt\n+++ d.txt\n@@ -1,1 +1,2 @@\n+new\n x\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "two hunks far apart",
+   "raw": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\n",
+   "path": "long.txt",
+   "edits": [
+    {
+     "oldText": "line 2\n",
+     "newText": "LINE 2\n"
+    },
+    {
+     "oldText": "line 25\n",
+     "newText": "LINE 25\n"
+    }
+   ],
+   "expected": {
+    "content": "line 1\nLINE 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nLINE 25\nline 26\nline 27\nline 28\nline 29\nline 30\n",
+    "text": "Successfully replaced 2 block(s) in long.txt.",
+    "details": {
+     "diff": "  1 line 1\n- 2 line 2\n+ 2 LINE 2\n  3 line 3\n  4 line 4\n  5 line 5\n  6 line 6\n    ...\n 21 line 21\n 22 line 22\n 23 line 23\n 24 line 24\n-25 line 25\n+25 LINE 25\n 26 line 26\n 27 line 27\n 28 line 28\n 29 line 29\n    ...",
+     "patch": "--- long.txt\n+++ long.txt\n@@ -1,6 +1,6 @@\n line 1\n-line 2\n+LINE 2\n line 3\n line 4\n line 5\n line 6\n@@ -21,9 +21,9 @@\n line 21\n line 22\n line 23\n line 24\n-line 25\n+LINE 25\n line 26\n line 27\n line 28\n line 29\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "hunks merged within twice the context",
+   "raw": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\n",
+   "path": "long.txt",
+   "edits": [
+    {
+     "oldText": "line 2\n",
+     "newText": "LINE 2\n"
+    },
+    {
+     "oldText": "line 10\n",
+     "newText": "LINE 10\n"
+    }
+   ],
+   "expected": {
+    "content": "line 1\nLINE 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nLINE 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\n",
+    "text": "Successfully replaced 2 block(s) in long.txt.",
+    "details": {
+     "diff": "  1 line 1\n- 2 line 2\n+ 2 LINE 2\n  3 line 3\n  4 line 4\n  5 line 5\n  6 line 6\n  7 line 7\n  8 line 8\n  9 line 9\n-10 line 10\n+10 LINE 10\n 11 line 11\n 12 line 12\n 13 line 13\n 14 line 14\n    ...",
+     "patch": "--- long.txt\n+++ long.txt\n@@ -1,14 +1,14 @@\n line 1\n-line 2\n+LINE 2\n line 3\n line 4\n line 5\n line 6\n line 7\n line 8\n line 9\n-line 10\n+LINE 10\n line 11\n line 12\n line 13\n line 14\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "hunks just apart",
+   "raw": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\n",
+   "path": "long.txt",
+   "edits": [
+    {
+     "oldText": "line 2\n",
+     "newText": "LINE 2\n"
+    },
+    {
+     "oldText": "line 12\n",
+     "newText": "LINE 12\n"
+    }
+   ],
+   "expected": {
+    "content": "line 1\nLINE 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nLINE 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\n",
+    "text": "Successfully replaced 2 block(s) in long.txt.",
+    "details": {
+     "diff": "  1 line 1\n- 2 line 2\n+ 2 LINE 2\n  3 line 3\n  4 line 4\n  5 line 5\n  6 line 6\n    ...\n  8 line 8\n  9 line 9\n 10 line 10\n 11 line 11\n-12 line 12\n+12 LINE 12\n 13 line 13\n 14 line 14\n 15 line 15\n 16 line 16\n    ...",
+     "patch": "--- long.txt\n+++ long.txt\n@@ -1,6 +1,6 @@\n line 1\n-line 2\n+LINE 2\n line 3\n line 4\n line 5\n line 6\n@@ -8,9 +8,9 @@\n line 8\n line 9\n line 10\n line 11\n-line 12\n+LINE 12\n line 13\n line 14\n line 15\n line 16\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "change in the middle of a long file",
+   "raw": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\n",
+   "path": "long.txt",
+   "edits": [
+    {
+     "oldText": "line 15\n",
+     "newText": "fifteen\nand more\n"
+    }
+   ],
+   "expected": {
+    "content": "line 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nfifteen\nand more\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\n",
+    "text": "Successfully replaced 1 block(s) in long.txt.",
+    "details": {
+     "diff": "    ...\n 11 line 11\n 12 line 12\n 13 line 13\n 14 line 14\n-15 line 15\n+15 fifteen\n+16 and more\n 16 line 16\n 17 line 17\n 18 line 18\n 19 line 19\n    ...",
+     "patch": "--- long.txt\n+++ long.txt\n@@ -11,9 +11,10 @@\n line 11\n line 12\n line 13\n line 14\n-line 15\n+fifteen\n+and more\n line 16\n line 17\n line 18\n line 19\n",
+     "firstChangedLine": 15
+    }
+   }
+  },
+  {
+   "name": "empty oldText",
+   "raw": "a\n",
+   "path": "e.txt",
+   "edits": [
+    {
+     "oldText": "",
+     "newText": "x"
+    }
+   ],
+   "expected": {
+    "error": "oldText must not be empty in e.txt."
+   }
+  },
+  {
+   "name": "empty oldText of several",
+   "raw": "a\nb\n",
+   "path": "e.txt",
+   "edits": [
+    {
+     "oldText": "a",
+     "newText": "A"
+    },
+    {
+     "oldText": "",
+     "newText": "x"
+    }
+   ],
+   "expected": {
+    "error": "edits[1].oldText must not be empty in e.txt."
+   }
+  },
+  {
+   "name": "no change",
+   "raw": "a\n",
+   "path": "e.txt",
+   "edits": [
+    {
+     "oldText": "a",
+     "newText": "a"
+    }
+   ],
+   "expected": {
+    "error": "No changes made to e.txt. The replacement produced identical content. This might indicate an issue with special characters or the text not existing as expected."
+   }
+  },
+  {
+   "name": "no change of several",
+   "raw": "a\nb\n",
+   "path": "e.txt",
+   "edits": [
+    {
+     "oldText": "a",
+     "newText": "a"
+    },
+    {
+     "oldText": "b",
+     "newText": "b"
+    }
+   ],
+   "expected": {
+    "error": "No changes made to e.txt. The replacements produced identical content."
+   }
+  },
+  {
+   "name": "missing of several",
+   "raw": "a\nb\n",
+   "path": "e.txt",
+   "edits": [
+    {
+     "oldText": "a",
+     "newText": "A"
+    },
+    {
+     "oldText": "c",
+     "newText": "C"
+    }
+   ],
+   "expected": {
+    "error": "Could not find edits[1] in e.txt. The oldText must match exactly including all whitespace and newlines."
+   }
+  },
+  {
+   "name": "duplicate of several",
+   "raw": "a\nb\nb\n",
+   "path": "e.txt",
+   "edits": [
+    {
+     "oldText": "a",
+     "newText": "A"
+    },
+    {
+     "oldText": "b",
+     "newText": "B"
+    }
+   ],
+   "expected": {
+    "error": "Found 2 occurrences of edits[1] in e.txt. Each oldText must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "overlap reported in file order",
+   "raw": "abcdef\n",
+   "path": "o.txt",
+   "edits": [
+    {
+     "oldText": "cde",
+     "newText": "X"
+    },
+    {
+     "oldText": "abc",
+     "newText": "Y"
+    }
+   ],
+   "expected": {
+    "error": "edits[1] and edits[0] overlap in o.txt. Merge them into one edit or target disjoint regions."
+   }
+  },
+  {
+   "name": "astral characters",
+   "raw": "😀 x\n😀 y\n",
+   "path": "u.txt",
+   "edits": [
+    {
+     "oldText": "y",
+     "newText": "z"
+    }
+   ],
+   "expected": {
+    "content": "😀 x\n😀 z\n",
+    "text": "Successfully replaced 1 block(s) in u.txt.",
+    "details": {
+     "diff": " 1 😀 x\n-2 😀 y\n+2 😀 z",
+     "patch": "--- u.txt\n+++ u.txt\n@@ -1,2 +1,2 @@\n 😀 x\n-😀 y\n+😀 z\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "whitespace-only oldText",
+   "raw": "a   \nb   \n",
+   "path": "w.txt",
+   "edits": [
+    {
+     "oldText": "   ",
+     "newText": "!"
+    }
+   ],
+   "expected": {
+    "error": "Found 3 occurrences of the text in w.txt. The text must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "old Mac line endings",
+   "raw": "a\rb\r",
+   "path": "m.txt",
+   "edits": [
+    {
+     "oldText": "b",
+     "newText": "B"
+    }
+   ],
+   "expected": {
+    "content": "a\nB\n",
+    "text": "Successfully replaced 1 block(s) in m.txt.",
+    "details": {
+     "diff": " 1 a\n-2 b\n+2 B",
+     "patch": "--- m.txt\n+++ m.txt\n@@ -1,2 +1,2 @@\n a\n-b\n+B\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "path with spaces",
+   "raw": "a\n",
+   "path": "dir/my file.txt",
+   "edits": [
+    {
+     "oldText": "a",
+     "newText": "b"
+    }
+   ],
+   "expected": {
+    "content": "b\n",
+    "text": "Successfully replaced 1 block(s) in dir/my file.txt.",
+    "details": {
+     "diff": "-1 a\n+1 b",
+     "patch": "--- dir/my file.txt\n+++ dir/my file.txt\n@@ -1,1 +1,1 @@\n-a\n+b\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "blank lines",
+   "raw": "\n\n\na\n\n\n",
+   "path": "b.txt",
+   "edits": [
+    {
+     "oldText": "a\n",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "\n\n\n\n\n",
+    "text": "Successfully replaced 1 block(s) in b.txt.",
+    "details": {
+     "diff": " 1 \n 2 \n 3 \n-4 a\n 5 \n 6 ",
+     "patch": "--- b.txt\n+++ b.txt\n@@ -1,6 +1,5 @@\n \n \n \n-a\n \n \n",
+     "firstChangedLine": 4
+    }
+   }
+  },
+  {
+   "name": "random 0",
+   "raw": "c0\nx1\n2\n’q’3\nc4\n  5\n’q’6\n’q’7\n8\nb9\n10\na 11\n12\n’q’13\na14\na 15\n16\n  17\nx18\nb19\na20\n  21\n22\nx23\nb24\n  25\nb26\n  27\nx28\n29\n  30\na31\n  32\n33\na 34\na 35\nc36\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "x23",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "c0\nx1\n2\n’q’3\nc4\n  5\n’q’6\n’q’7\n8\nb9\n10\na 11\n12\n’q’13\na14\na 15\n16\n  17\nx18\nb19\na20\n  21\n22\n\nb24\n  25\nb26\n  27\nx28\n29\n  30\na31\n  32\n33\na 34\na 35\nc36\n",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 20 b19\n 21 a20\n 22   21\n 23 22\n-24 x23\n+24 \n 25 b24\n 26   25\n 27 b26\n 28   27\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -20,9 +20,9 @@\n b19\n a20\n   21\n 22\n-x23\n+\n b24\n   25\n b26\n   27\n",
+     "firstChangedLine": 24
+    }
+   }
+  },
+  {
+   "name": "random 1",
+   "raw": "c0\nb1\nb2\n  3\na4\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "b1",
+     "newText": "N1.0"
+    },
+    {
+     "oldText": "b2",
+     "newText": "N2.0\nN2.1\nN2.2"
+    }
+   ],
+   "expected": {
+    "content": "c0\nN1.0\nN2.0\nN2.1\nN2.2\n  3\na4\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": " 1 c0\n-2 b1\n-3 b2\n+2 N1.0\n+3 N2.0\n+4 N2.1\n+5 N2.2\n 4   3\n 5 a4",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,5 +1,7 @@\n c0\n-b1\n-b2\n+N1.0\n+N2.0\n+N2.1\n+N2.2\n   3\n a4\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "random 2",
+   "raw": "’q’0\n  1\n’q’2\n3\n’q’4\nb5\na6\n’q’7\na 8\na 9\n  10\nb11\nx12\na13\n’q’14\n  15\nc16\n’q’17\n’q’18\na19\nb20\n21\n’q’22\n23\na 24\na 25\n26\n’q’27\n’q’28\na 29\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  10",
+     "newText": "N10.0\nN10.1"
+    },
+    {
+     "oldText": "a 25",
+     "newText": "N25.0"
+    }
+   ],
+   "expected": {
+    "content": "’q’0\n  1\n’q’2\n3\n’q’4\nb5\na6\n’q’7\na 8\na 9\nN10.0\nN10.1\nb11\nx12\na13\n’q’14\n  15\nc16\n’q’17\n’q’18\na19\nb20\n21\n’q’22\n23\na 24\nN25.0\n26\n’q’27\n’q’28\na 29\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  7 a6\n  8 ’q’7\n  9 a 8\n 10 a 9\n-11   10\n+11 N10.0\n+12 N10.1\n 12 b11\n 13 x12\n 14 a13\n 15 ’q’14\n    ...\n 22 21\n 23 ’q’22\n 24 23\n 25 a 24\n-26 a 25\n+27 N25.0\n 27 26\n 28 ’q’27\n 29 ’q’28\n 30 a 29",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -7,9 +7,10 @@\n a6\n ’q’7\n a 8\n a 9\n-  10\n+N10.0\n+N10.1\n b11\n x12\n a13\n ’q’14\n@@ -22,9 +23,9 @@\n 21\n ’q’22\n 23\n a 24\n-a 25\n+N25.0\n 26\n ’q’27\n ’q’28\n a 29\n",
+     "firstChangedLine": 11
+    }
+   }
+  },
+  {
+   "name": "random 3",
+   "raw": "c0\n  1\n2\nc3\n  4\na 5\na 6",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "2",
+     "newText": ""
+    },
+    {
+     "oldText": "a 5",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "c0\n  1\n\nc3\n  4\n\na 6",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": " 1 c0\n 2   1\n-3 2\n+3 \n 4 c3\n 5   4\n-6 a 5\n+6 \n 7 a 6",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,7 +1,7 @@\n c0\n   1\n-2\n+\n c3\n   4\n-a 5\n+\n a 6\n\\ No newline at end of file\n",
+     "firstChangedLine": 3
+    }
+   }
+  },
+  {
+   "name": "random 4",
+   "raw": "’q’0\nb1\n2\nb3\nb4\nx5\nx6\nx7\nb8\nb9\na10\na 11\n  12\na13\nc14\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a13",
+     "newText": "N13.0"
+    }
+   ],
+   "expected": {
+    "content": "’q’0\nb1\n2\nb3\nb4\nx5\nx6\nx7\nb8\nb9\na10\na 11\n  12\nN13.0\nc14\n",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 10 b9\n 11 a10\n 12 a 11\n 13   12\n-14 a13\n+14 N13.0\n 15 c14",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -10,6 +10,6 @@\n b9\n a10\n a 11\n   12\n-a13\n+N13.0\n c14\n",
+     "firstChangedLine": 14
+    }
+   }
+  },
+  {
+   "name": "random 5",
+   "raw": "a0\na1\nx2\nx3\nb4\n  5\n  6\nb7\n’q’8\n9\na10\na11\na12\n’q’13\n14\n  15\n  16\nc17\n  18\nb19\n  20\na 21\n’q’22\n’q’23\n24\nx25\nb26\nx27\nc28\n29\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "b4",
+     "newText": "N4.0"
+    },
+    {
+     "oldText": "  16",
+     "newText": "N16.0\nN16.1\nN16.2"
+    }
+   ],
+   "expected": {
+    "content": "a0\na1\nx2\nx3\nN4.0\n  5\n  6\nb7\n’q’8\n9\na10\na11\na12\n’q’13\n14\n  15\nN16.0\nN16.1\nN16.2\nc17\n  18\nb19\n  20\na 21\n’q’22\n’q’23\n24\nx25\nb26\nx27\nc28\n29\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 a0\n  2 a1\n  3 x2\n  4 x3\n- 5 b4\n+ 5 N4.0\n  6   5\n  7   6\n  8 b7\n  9 ’q’8\n    ...\n 13 a12\n 14 ’q’13\n 15 14\n 16   15\n-17   16\n+17 N16.0\n+18 N16.1\n+19 N16.2\n 18 c17\n 19   18\n 20 b19\n 21   20\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,9 +1,9 @@\n a0\n a1\n x2\n x3\n-b4\n+N4.0\n   5\n   6\n b7\n ’q’8\n@@ -13,9 +13,11 @@\n a12\n ’q’13\n 14\n   15\n-  16\n+N16.0\n+N16.1\n+N16.2\n c17\n   18\n b19\n   20\n",
+     "firstChangedLine": 5
+    }
+   }
+  },
+  {
+   "name": "random 6",
+   "raw": "’q’0\n’q’1\n  2\nx3\na4\na5\na6\nb7\nc8\n  9\nc10\n  11\n12\nx13\n14\na15\n’q’16\n’q’17\na 18\n19\n20\nx21\na22\n23\nc24\na 25\na26\n  27\nb28\nb29\nx30\na 31\n  32\nx33\na 34\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "c8",
+     "newText": "N8.0"
+    }
+   ],
+   "expected": {
+    "content": "’q’0\n’q’1\n  2\nx3\na4\na5\na6\nb7\nN8.0\n  9\nc10\n  11\n12\nx13\n14\na15\n’q’16\n’q’17\na 18\n19\n20\nx21\na22\n23\nc24\na 25\na26\n  27\nb28\nb29\nx30\na 31\n  32\nx33\na 34\n",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  5 a4\n  6 a5\n  7 a6\n  8 b7\n- 9 c8\n+ 9 N8.0\n 10   9\n 11 c10\n 12   11\n 13 12\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -5,9 +5,9 @@\n a4\n a5\n a6\n b7\n-c8\n+N8.0\n   9\n c10\n   11\n 12\n",
+     "firstChangedLine": 9
+    }
+   }
+  },
+  {
+   "name": "random 7",
+   "raw": "b0\n’q’1\nx2\nx3\na 4\n5\n6\na 7\n8\na 9\nx10\na 11\n’q’12\n’q’13\na 14\nb15\n  16\n’q’17\nc18\n19\nx20\na21\nb22\nc23\nc24\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "5",
+     "newText": "N5.0"
+    },
+    {
+     "oldText": "’q’13",
+     "newText": "N13.0"
+    }
+   ],
+   "expected": {
+    "error": "Found 2 occurrences of edits[0] in r.txt. Each oldText must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "random 8",
+   "raw": "c0\na 1\nc2\nb3\na 4\nb5\n’q’6\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "c0",
+     "newText": "N0.0"
+    },
+    {
+     "oldText": "b3",
+     "newText": "N3.0\nN3.1"
+    },
+    {
+     "oldText": "b5",
+     "newText": "N5.0"
+    }
+   ],
+   "expected": {
+    "content": "N0.0\na 1\nc2\nN3.0\nN3.1\na 4\nN5.0\n’q’6\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "-1 c0\n+1 N0.0\n 2 a 1\n 3 c2\n-4 b3\n+4 N3.0\n+5 N3.1\n 5 a 4\n-6 b5\n+7 N5.0\n 7 ’q’6",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,7 +1,8 @@\n-c0\n+N0.0\n a 1\n c2\n-b3\n+N3.0\n+N3.1\n a 4\n-b5\n+N5.0\n ’q’6\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "random 9",
+   "raw": "a 0\n1\n’q’2\nx3\na 4\n5\na6\n7\nc8\n’q’9\n10\na11\n12\n13\nx14\n15\n’q’16\na17\nx18\n19\na 20\n  21\n  22\nb23\nx24\na25\na 26\n  27\nx28\n29\n  30\n31\n  32\na33\n34",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  32",
+     "newText": "N32.0"
+    }
+   ],
+   "expected": {
+    "content": "a 0\n1\n’q’2\nx3\na 4\n5\na6\n7\nc8\n’q’9\n10\na11\n12\n13\nx14\n15\n’q’16\na17\nx18\n19\na 20\n  21\n  22\nb23\nx24\na25\na 26\n  27\nx28\n29\n  30\n31\nN32.0\na33\n34",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 29 x28\n 30 29\n 31   30\n 32 31\n-33   32\n+33 N32.0\n 34 a33\n 35 34",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -29,7 +29,7 @@\n x28\n 29\n   30\n 31\n-  32\n+N32.0\n a33\n 34\n\\ No newline at end of file\n",
+     "firstChangedLine": 33
+    }
+   }
+  },
+  {
+   "name": "random 10",
+   "raw": "0\na1",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "0",
+     "newText": ""
+    },
+    {
+     "oldText": "a1",
+     "newText": "N1.0\nN1.1\nN1.2"
+    }
+   ],
+   "expected": {
+    "content": "\nN1.0\nN1.1\nN1.2",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "-1 0\n-2 a1\n+1 \n+2 N1.0\n+3 N1.1\n+4 N1.2",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,2 +1,4 @@\n-0\n-a1\n\\ No newline at end of file\n+\n+N1.0\n+N1.1\n+N1.2\n\\ No newline at end of file\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "random 11",
+   "raw": "  0\n1\n  2\nx3\na4\na5\n’q’6\nb7\n8\n’q’9\n10\nb11\n  12\na 13\n  14\nc15\na 16\nc17\n18\nc19\nc20\n’q’21\n  22\n  23\n24\n25\n26\n  27\na28\n29\nc30\nb31\na 32\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "’q’9",
+     "newText": "N9.0\nN9.1\nN9.2"
+    },
+    {
+     "oldText": "b11",
+     "newText": "N11.0"
+    },
+    {
+     "oldText": "c20",
+     "newText": "N20.0\nN20.1\nN20.2"
+    }
+   ],
+   "expected": {
+    "content": "  0\n1\n  2\nx3\na4\na5\n’q’6\nb7\n8\nN9.0\nN9.1\nN9.2\n10\nN11.0\n  12\na 13\n  14\nc15\na 16\nc17\n18\nc19\nN20.0\nN20.1\nN20.2\n’q’21\n  22\n  23\n24\n25\n26\n  27\na28\n29\nc30\nb31\na 32\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  6 a5\n  7 ’q’6\n  8 b7\n  9 8\n-10 ’q’9\n+10 N9.0\n+11 N9.1\n+12 N9.2\n 11 10\n-12 b11\n+14 N11.0\n 13   12\n 14 a 13\n 15   14\n 16 c15\n 17 a 16\n 18 c17\n 19 18\n 20 c19\n-21 c20\n+23 N20.0\n+24 N20.1\n+25 N20.2\n 22 ’q’21\n 23   22\n 24   23\n 25 24\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -6,20 +6,24 @@\n a5\n ’q’6\n b7\n 8\n-’q’9\n+N9.0\n+N9.1\n+N9.2\n 10\n-b11\n+N11.0\n   12\n a 13\n   14\n c15\n a 16\n c17\n 18\n c19\n-c20\n+N20.0\n+N20.1\n+N20.2\n ’q’21\n   22\n   23\n 24\n",
+     "firstChangedLine": 10
+    }
+   }
+  },
+  {
+   "name": "random 12",
+   "raw": "c0\n1\nc2\na 3\nx4\n’q’5\nb6\na7\nx8\nc9\n  10\n11\n  12\n’q’13\n  14\nc15",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "c2",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "c0\n1\n\na 3\nx4\n’q’5\nb6\na7\nx8\nc9\n  10\n11\n  12\n’q’13\n  14\nc15",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 c0\n  2 1\n- 3 c2\n+ 3 \n  4 a 3\n  5 x4\n  6 ’q’5\n  7 b6\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,7 +1,7 @@\n c0\n 1\n-c2\n+\n a 3\n x4\n ’q’5\n b6\n",
+     "firstChangedLine": 3
+    }
+   }
+  },
+  {
+   "name": "random 13",
+   "raw": "b0\na1\nc2\nc3\na 4\nb5\n’q’6\nx7\na8\na 9\na 10\na11\n  12\na13\n’q’14\nb15\nx16\nc17\nc18\n’q’19\n20\n  21\n  22\nx23\nc24\nx25\nc26\nx27\nb28\n  29\nx30\nc31\na32\nb33\nx34\nx35\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a 4",
+     "newText": "N4.0\nN4.1"
+    },
+    {
+     "oldText": "c31",
+     "newText": "N31.0\nN31.1"
+    }
+   ],
+   "expected": {
+    "content": "b0\na1\nc2\nc3\nN4.0\nN4.1\nb5\n’q’6\nx7\na8\na 9\na 10\na11\n  12\na13\n’q’14\nb15\nx16\nc17\nc18\n’q’19\n20\n  21\n  22\nx23\nc24\nx25\nc26\nx27\nb28\n  29\nx30\nN31.0\nN31.1\na32\nb33\nx34\nx35\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 b0\n  2 a1\n  3 c2\n  4 c3\n- 5 a 4\n+ 5 N4.0\n+ 6 N4.1\n  6 b5\n  7 ’q’6\n  8 x7\n  9 a8\n    ...\n 28 x27\n 29 b28\n 30   29\n 31 x30\n-32 c31\n+33 N31.0\n+34 N31.1\n 33 a32\n 34 b33\n 35 x34\n 36 x35",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,9 +1,10 @@\n b0\n a1\n c2\n c3\n-a 4\n+N4.0\n+N4.1\n b5\n ’q’6\n x7\n a8\n@@ -28,9 +29,10 @@\n x27\n b28\n   29\n x30\n-c31\n+N31.0\n+N31.1\n a32\n b33\n x34\n x35\n",
+     "firstChangedLine": 5
+    }
+   }
+  },
+  {
+   "name": "random 14",
+   "raw": "  0\na1\nb2\nx3\n  4\nc5\n6\nx7\nx8\nb9\nb10\n  11\na 12\nc13\na14\nb15\na16\na 17\na 18\n  19\n20\n  21\na 22\n  23\nx24\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "c5",
+     "newText": ""
+    },
+    {
+     "oldText": "b10",
+     "newText": ""
+    },
+    {
+     "oldText": "a 12",
+     "newText": "N12.0\nN12.1"
+    }
+   ],
+   "expected": {
+    "content": "  0\na1\nb2\nx3\n  4\n\n6\nx7\nx8\nb9\n\n  11\nN12.0\nN12.1\nc13\na14\nb15\na16\na 17\na 18\n  19\n20\n  21\na 22\n  23\nx24\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  2 a1\n  3 b2\n  4 x3\n  5   4\n- 6 c5\n+ 6 \n  7 6\n  8 x7\n  9 x8\n 10 b9\n-11 b10\n+11 \n 12   11\n-13 a 12\n+13 N12.0\n+14 N12.1\n 14 c13\n 15 a14\n 16 b15\n 17 a16\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -2,16 +2,17 @@\n a1\n b2\n x3\n   4\n-c5\n+\n 6\n x7\n x8\n b9\n-b10\n+\n   11\n-a 12\n+N12.0\n+N12.1\n c13\n a14\n b15\n a16\n",
+     "firstChangedLine": 6
+    }
+   }
+  },
+  {
+   "name": "random 15",
+   "raw": "0\na1\nc2\n’q’3\na 4\n’q’5\na 6\n7\n’q’8\nb9\nx10\na 11\na 12\na 13\nc14\n  15\na16\nc17\n  18\n  19\na 20\n  21\n22\nb23\n24\n25\n  26\n  27\nx28\nc29\n30\na31\na 32\nx33\nx34\nb35",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "x10",
+     "newText": "N10.0\nN10.1"
+    },
+    {
+     "oldText": "x33",
+     "newText": "N33.0\nN33.1"
+    },
+    {
+     "oldText": "b35",
+     "newText": "N35.0"
+    }
+   ],
+   "expected": {
+    "content": "0\na1\nc2\n’q’3\na 4\n’q’5\na 6\n7\n’q’8\nb9\nN10.0\nN10.1\na 11\na 12\na 13\nc14\n  15\na16\nc17\n  18\n  19\na 20\n  21\n22\nb23\n24\n25\n  26\n  27\nx28\nc29\n30\na31\na 32\nN33.0\nN33.1\nx34\nN35.0",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  7 a 6\n  8 7\n  9 ’q’8\n 10 b9\n-11 x10\n+11 N10.0\n+12 N10.1\n 12 a 11\n 13 a 12\n 14 a 13\n 15 c14\n    ...\n 30 c29\n 31 30\n 32 a31\n 33 a 32\n-34 x33\n+35 N33.0\n+36 N33.1\n 35 x34\n-36 b35\n+38 N35.0",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -7,9 +7,10 @@\n a 6\n 7\n ’q’8\n b9\n-x10\n+N10.0\n+N10.1\n a 11\n a 12\n a 13\n c14\n@@ -30,7 +31,8 @@\n c29\n 30\n a31\n a 32\n-x33\n+N33.0\n+N33.1\n x34\n-b35\n\\ No newline at end of file\n+N35.0\n\\ No newline at end of file\n",
+     "firstChangedLine": 11
+    }
+   }
+  },
+  {
+   "name": "random 16",
+   "raw": "a0\na 1\n  2\na 3\nc4\na 5\n  6\na7\na8\n’q’9\nc10",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a 5",
+     "newText": "N5.0"
+    }
+   ],
+   "expected": {
+    "content": "a0\na 1\n  2\na 3\nc4\nN5.0\n  6\na7\na8\n’q’9\nc10",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  2 a 1\n  3   2\n  4 a 3\n  5 c4\n- 6 a 5\n+ 6 N5.0\n  7   6\n  8 a7\n  9 a8\n 10 ’q’9\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -2,9 +2,9 @@\n a 1\n   2\n a 3\n c4\n-a 5\n+N5.0\n   6\n a7\n a8\n ’q’9\n",
+     "firstChangedLine": 6
+    }
+   }
+  },
+  {
+   "name": "random 17",
+   "raw": "’q’0\n  1\na2\na3\n’q’4\n  5\n6\nc7\n8\n  9\nc10\n’q’11\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "’q’0",
+     "newText": ""
+    },
+    {
+     "oldText": "a2",
+     "newText": "N2.0\nN2.1"
+    },
+    {
+     "oldText": "c7",
+     "newText": "N7.0"
+    }
+   ],
+   "expected": {
+    "content": "\n  1\nN2.0\nN2.1\na3\n’q’4\n  5\n6\nN7.0\n8\n  9\nc10\n’q’11\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "- 1 ’q’0\n+ 1 \n  2   1\n- 3 a2\n+ 3 N2.0\n+ 4 N2.1\n  4 a3\n  5 ’q’4\n  6   5\n  7 6\n- 8 c7\n+ 9 N7.0\n  9 8\n 10   9\n 11 c10\n 12 ’q’11",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,12 +1,13 @@\n-’q’0\n+\n   1\n-a2\n+N2.0\n+N2.1\n a3\n ’q’4\n   5\n 6\n-c7\n+N7.0\n 8\n   9\n c10\n ’q’11\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "random 18",
+   "raw": "b0\n’q’1\nb2\na3\nx4\nb5\nc6\nb7\nb8\n’q’9\nb10\n  11\nc12\n  13\na14\n’q’15\nc16\n’q’17\na18\na19\nc20\nc21\na 22",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "b2",
+     "newText": "N2.0\nN2.1"
+    },
+    {
+     "oldText": "b5",
+     "newText": "N5.0\nN5.1\nN5.2"
+    },
+    {
+     "oldText": "a19",
+     "newText": "N19.0"
+    }
+   ],
+   "expected": {
+    "content": "b0\n’q’1\nN2.0\nN2.1\na3\nx4\nN5.0\nN5.1\nN5.2\nc6\nb7\nb8\n’q’9\nb10\n  11\nc12\n  13\na14\n’q’15\nc16\n’q’17\na18\nN19.0\nc20\nc21\na 22",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 b0\n  2 ’q’1\n- 3 b2\n+ 3 N2.0\n+ 4 N2.1\n  4 a3\n  5 x4\n- 6 b5\n+ 7 N5.0\n+ 8 N5.1\n+ 9 N5.2\n  7 c6\n  8 b7\n  9 b8\n 10 ’q’9\n    ...\n 16 ’q’15\n 17 c16\n 18 ’q’17\n 19 a18\n-20 a19\n+23 N19.0\n 21 c20\n 22 c21\n 23 a 22",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,10 +1,13 @@\n b0\n ’q’1\n-b2\n+N2.0\n+N2.1\n a3\n x4\n-b5\n+N5.0\n+N5.1\n+N5.2\n c6\n b7\n b8\n ’q’9\n@@ -16,8 +19,8 @@\n ’q’15\n c16\n ’q’17\n a18\n-a19\n+N19.0\n c20\n c21\n a 22\n\\ No newline at end of file\n",
+     "firstChangedLine": 3
+    }
+   }
+  },
+  {
+   "name": "random 19",
+   "raw": "’q’0\na 1\n  2\n’q’3\na 4\nb5\n’q’6\nc7\nx8\na 9\n  10\n11\na 12\nx13\nc14\n  15\n  16\na17\na 18\n  19\na20\na21\nb22\n  23\nb24\n25\nc26\na 27\na 28\n’q’29\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a 1",
+     "newText": "N1.0\nN1.1"
+    },
+    {
+     "oldText": "’q’6",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "error": "Found 3 occurrences of edits[0] in r.txt. Each oldText must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "random 20",
+   "raw": "b0\nx1\na 2\n  3\na 4\nb5\na 6\nb7\n  8\n  9\nb10\n11\na 12\nc13\na14\n  15\na16\n17\nc18\nc19\na 20\na 21\na22\nc23\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a 4",
+     "newText": ""
+    },
+    {
+     "oldText": "c23",
+     "newText": "N23.0\nN23.1\nN23.2"
+    }
+   ],
+   "expected": {
+    "content": "b0\nx1\na 2\n  3\n\nb5\na 6\nb7\n  8\n  9\nb10\n11\na 12\nc13\na14\n  15\na16\n17\nc18\nc19\na 20\na 21\na22\nN23.0\nN23.1\nN23.2\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 b0\n  2 x1\n  3 a 2\n  4   3\n- 5 a 4\n+ 5 \n  6 b5\n  7 a 6\n  8 b7\n  9   8\n    ...\n 20 c19\n 21 a 20\n 22 a 21\n 23 a22\n-24 c23\n+24 N23.0\n+25 N23.1\n+26 N23.2",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,9 +1,9 @@\n b0\n x1\n a 2\n   3\n-a 4\n+\n b5\n a 6\n b7\n   8\n@@ -20,5 +20,7 @@\n c19\n a 20\n a 21\n a22\n-c23\n+N23.0\n+N23.1\n+N23.2\n",
+     "firstChangedLine": 5
+    }
+   }
+  },
+  {
+   "name": "random 21",
+   "raw": "  0\n1\na 2\nx3\n  4\nc5\na6\na 7\na8\n  9",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a 2",
+     "newText": "N2.0"
+    },
+    {
+     "oldText": "x3",
+     "newText": "N3.0\nN3.1\nN3.2"
+    }
+   ],
+   "expected": {
+    "content": "  0\n1\nN2.0\nN3.0\nN3.1\nN3.2\n  4\nc5\na6\na 7\na8\n  9",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "  1   0\n  2 1\n- 3 a 2\n- 4 x3\n+ 3 N2.0\n+ 4 N3.0\n+ 5 N3.1\n+ 6 N3.2\n  5   4\n  6 c5\n  7 a6\n  8 a 7\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,8 +1,10 @@\n   0\n 1\n-a 2\n-x3\n+N2.0\n+N3.0\n+N3.1\n+N3.2\n   4\n c5\n a6\n a 7\n",
+     "firstChangedLine": 3
+    }
+   }
+  },
+  {
+   "name": "random 22",
+   "raw": "0\n1\n2\n  3\na 4\nb5\na 6\nx7\na8\nx9\nx10\n11\nb12\n’q’13\nb14\n15\nb16\nc17\n’q’18\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a 6",
+     "newText": ""
+    },
+    {
+     "oldText": "x7",
+     "newText": "N7.0"
+    },
+    {
+     "oldText": "11",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "0\n1\n2\n  3\na 4\nb5\n\nN7.0\na8\nx9\nx10\n\nb12\n’q’13\nb14\n15\nb16\nc17\n’q’18\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  3 2\n  4   3\n  5 a 4\n  6 b5\n- 7 a 6\n- 8 x7\n+ 7 \n+ 8 N7.0\n  9 a8\n 10 x9\n 11 x10\n-12 11\n+12 \n 13 b12\n 14 ’q’13\n 15 b14\n 16 15\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -3,14 +3,14 @@\n 2\n   3\n a 4\n b5\n-a 6\n-x7\n+\n+N7.0\n a8\n x9\n x10\n-11\n+\n b12\n ’q’13\n b14\n 15\n",
+     "firstChangedLine": 7
+    }
+   }
+  },
+  {
+   "name": "random 23",
+   "raw": "  0\n1\nb2\na 3\na 4\nb5\nb6\nc7\na8\nc9\na10\n’q’11\n12\nb13\nb14\n’q’15\na 16\nb17\na18\na 19",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "b13",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "  0\n1\nb2\na 3\na 4\nb5\nb6\nc7\na8\nc9\na10\n’q’11\n12\n\nb14\n’q’15\na 16\nb17\na18\na 19",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 10 c9\n 11 a10\n 12 ’q’11\n 13 12\n-14 b13\n+14 \n 15 b14\n 16 ’q’15\n 17 a 16\n 18 b17\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -10,9 +10,9 @@\n c9\n a10\n ’q’11\n 12\n-b13\n+\n b14\n ’q’15\n a 16\n b17\n",
+     "firstChangedLine": 14
+    }
+   }
+  },
+  {
+   "name": "random 24",
+   "raw": "’q’0\na 1\n’q’2\n  3\n’q’4\nb5\nx6\n7\n8\na9\nc10\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  3",
+     "newText": "N3.0"
+    },
+    {
+     "oldText": "’q’4",
+     "newText": ""
+    },
+    {
+     "oldText": "a9",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "’q’0\na 1\n’q’2\nN3.0\n\nb5\nx6\n7\n8\n\nc10\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 ’q’0\n  2 a 1\n  3 ’q’2\n- 4   3\n- 5 ’q’4\n+ 4 N3.0\n+ 5 \n  6 b5\n  7 x6\n  8 7\n  9 8\n-10 a9\n+10 \n 11 c10",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,11 +1,11 @@\n ’q’0\n a 1\n ’q’2\n-  3\n-’q’4\n+N3.0\n+\n b5\n x6\n 7\n 8\n-a9\n+\n c10\n",
+     "firstChangedLine": 4
+    }
+   }
+  },
+  {
+   "name": "random 25",
+   "raw": "a0\nc1\na 2\nx3\nx4\na5\n’q’6\nc7\na 8\nc9\n’q’10\n11\na12\na13\na 14\nc15\na 16\nx17\nc18\n19\n  20\nb21\n22\n  23\n  24\n25\n’q’26\na27\nc28\n29\nx30\na31\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  24",
+     "newText": ""
+    },
+    {
+     "oldText": "’q’26",
+     "newText": "N26.0"
+    }
+   ],
+   "expected": {
+    "content": "a0\nc1\na 2\nx3\nx4\na5\n’q’6\nc7\na 8\nc9\n’q’10\n11\na12\na13\na 14\nc15\na 16\nx17\nc18\n19\n  20\nb21\n22\n  23\n\n25\nN26.0\na27\nc28\n29\nx30\na31\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 21   20\n 22 b21\n 23 22\n 24   23\n-25   24\n+25 \n 26 25\n-27 ’q’26\n+27 N26.0\n 28 a27\n 29 c28\n 30 29\n 31 x30\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -21,11 +21,11 @@\n   20\n b21\n 22\n   23\n-  24\n+\n 25\n-’q’26\n+N26.0\n a27\n c28\n 29\n x30\n",
+     "firstChangedLine": 25
+    }
+   }
+  },
+  {
+   "name": "random 26",
+   "raw": "b0\nc1\nx2\n  3\nx4\na5\nc6\n7\n8\nc9\nb10\na 11\n’q’12\nb13\nb14\na 15\nx16\na 17\n  18\n  19\n’q’20\n  21\n’q’22\na 23\nb24\na 25\n26\nc27\na 28\n’q’29\n30\n’q’31\nb32\nx33\n  34\na35\n36\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "c6",
+     "newText": "N6.0\nN6.1"
+    },
+    {
+     "oldText": "36",
+     "newText": "N36.0\nN36.1\nN36.2"
+    }
+   ],
+   "expected": {
+    "content": "b0\nc1\nx2\n  3\nx4\na5\nN6.0\nN6.1\n7\n8\nc9\nb10\na 11\n’q’12\nb13\nb14\na 15\nx16\na 17\n  18\n  19\n’q’20\n  21\n’q’22\na 23\nb24\na 25\n26\nc27\na 28\n’q’29\n30\n’q’31\nb32\nx33\n  34\na35\nN36.0\nN36.1\nN36.2\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  3 x2\n  4   3\n  5 x4\n  6 a5\n- 7 c6\n+ 7 N6.0\n+ 8 N6.1\n  8 7\n  9 8\n 10 c9\n 11 b10\n    ...\n 33 b32\n 34 x33\n 35   34\n 36 a35\n-37 36\n+38 N36.0\n+39 N36.1\n+40 N36.2",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -3,9 +3,10 @@\n x2\n   3\n x4\n a5\n-c6\n+N6.0\n+N6.1\n 7\n 8\n c9\n b10\n@@ -33,5 +34,7 @@\n b32\n x33\n   34\n a35\n-36\n+N36.0\n+N36.1\n+N36.2\n",
+     "firstChangedLine": 7
+    }
+   }
+  },
+  {
+   "name": "random 27",
+   "raw": "  0\nx1\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  0",
+     "newText": "N0.0"
+    },
+    {
+     "oldText": "x1",
+     "newText": "N1.0"
+    }
+   ],
+   "expected": {
+    "content": "N0.0\nN1.0\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "-1   0\n-2 x1\n+1 N0.0\n+2 N1.0",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,2 +1,2 @@\n-  0\n-x1\n+N0.0\n+N1.0\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "random 28",
+   "raw": "0\n1\na 2\n’q’3\n  4\n5\nb6\nb7\na 8\n’q’9\nc10",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "’q’3",
+     "newText": ""
+    },
+    {
+     "oldText": "5",
+     "newText": "N5.0\nN5.1"
+    },
+    {
+     "oldText": "’q’9",
+     "newText": "N9.0\nN9.1"
+    }
+   ],
+   "expected": {
+    "content": "0\n1\na 2\n\n  4\nN5.0\nN5.1\nb6\nb7\na 8\nN9.0\nN9.1\nc10",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 0\n  2 1\n  3 a 2\n- 4 ’q’3\n+ 4 \n  5   4\n- 6 5\n+ 6 N5.0\n+ 7 N5.1\n  7 b6\n  8 b7\n  9 a 8\n-10 ’q’9\n+11 N9.0\n+12 N9.1\n 11 c10",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,11 +1,13 @@\n 0\n 1\n a 2\n-’q’3\n+\n   4\n-5\n+N5.0\n+N5.1\n b6\n b7\n a 8\n-’q’9\n+N9.0\n+N9.1\n c10\n\\ No newline at end of file\n",
+     "firstChangedLine": 4
+    }
+   }
+  },
+  {
+   "name": "random 29",
+   "raw": "0\n1\na2\na3\nc4\na5\n  6\na7\n  8\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a2",
+     "newText": "N2.0"
+    },
+    {
+     "oldText": "a5",
+     "newText": "N5.0\nN5.1\nN5.2"
+    },
+    {
+     "oldText": "a7",
+     "newText": "N7.0\nN7.1"
+    }
+   ],
+   "expected": {
+    "content": "0\n1\nN2.0\na3\nc4\nN5.0\nN5.1\nN5.2\n  6\nN7.0\nN7.1\n  8\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 0\n  2 1\n- 3 a2\n+ 3 N2.0\n  4 a3\n  5 c4\n- 6 a5\n+ 6 N5.0\n+ 7 N5.1\n+ 8 N5.2\n  7   6\n- 8 a7\n+10 N7.0\n+11 N7.1\n  9   8",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,9 +1,12 @@\n 0\n 1\n-a2\n+N2.0\n a3\n c4\n-a5\n+N5.0\n+N5.1\n+N5.2\n   6\n-a7\n+N7.0\n+N7.1\n   8\n",
+     "firstChangedLine": 3
+    }
+   }
+  },
+  {
+   "name": "random 30",
+   "raw": "a 0\nx1\n2\n3\nx4\n5\nx6\n’q’7\nc8\n  9\na10\nx11\n  12\na 13\n  14\nb15\n16\nb17\nc18\nx19\nb20\nc21\nc22\n’q’23\n  24\n’q’25\n  26\n27\n  28\n’q’29\n  30\nx31\nx32\na33\nb34\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "3",
+     "newText": "N3.0\nN3.1\nN3.2"
+    },
+    {
+     "oldText": "x19",
+     "newText": "N19.0\nN19.1"
+    },
+    {
+     "oldText": "x32",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "error": "Found 9 occurrences of edits[0] in r.txt. Each oldText must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "random 31",
+   "raw": "a 0\na1\n  2\n’q’3\na4\nb5\nx6\nb7\n8\na9\nc10\n’q’11\nx12\n  13\n  14\n15\nx16\n  17\nc18\nc19\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  2",
+     "newText": "N2.0\nN2.1\nN2.2"
+    },
+    {
+     "oldText": "b7",
+     "newText": "N7.0\nN7.1"
+    },
+    {
+     "oldText": "a9",
+     "newText": "N9.0\nN9.1"
+    }
+   ],
+   "expected": {
+    "content": "a 0\na1\nN2.0\nN2.1\nN2.2\n’q’3\na4\nb5\nx6\nN7.0\nN7.1\n8\nN9.0\nN9.1\nc10\n’q’11\nx12\n  13\n  14\n15\nx16\n  17\nc18\nc19\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 a 0\n  2 a1\n- 3   2\n+ 3 N2.0\n+ 4 N2.1\n+ 5 N2.2\n  4 ’q’3\n  5 a4\n  6 b5\n  7 x6\n- 8 b7\n+10 N7.0\n+11 N7.1\n  9 8\n-10 a9\n+13 N9.0\n+14 N9.1\n 11 c10\n 12 ’q’11\n 13 x12\n 14   13\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,14 +1,18 @@\n a 0\n a1\n-  2\n+N2.0\n+N2.1\n+N2.2\n ’q’3\n a4\n b5\n x6\n-b7\n+N7.0\n+N7.1\n 8\n-a9\n+N9.0\n+N9.1\n c10\n ’q’11\n x12\n   13\n",
+     "firstChangedLine": 3
+    }
+   }
+  },
+  {
+   "name": "random 32",
+   "raw": "a 0\nb1\n2\nx3\nc4\n  5\n6\nx7\nx8\n  9\n  10\n  11\na 12\na 13\na 14\nb15\nx16\n17\nc18\na19\n20\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "b1",
+     "newText": "N1.0"
+    },
+    {
+     "oldText": "c18",
+     "newText": "N18.0\nN18.1"
+    },
+    {
+     "oldText": "a19",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "error": "Found 2 occurrences of edits[0] in r.txt. Each oldText must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "random 33",
+   "raw": "b0\n’q’1\na2\n  3\nb4\na5\nx6\nc7\n  8\nb9\nc10\n’q’11\nb12",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "b0",
+     "newText": "N0.0\nN0.1\nN0.2"
+    }
+   ],
+   "expected": {
+    "content": "N0.0\nN0.1\nN0.2\n’q’1\na2\n  3\nb4\na5\nx6\nc7\n  8\nb9\nc10\n’q’11\nb12",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "- 1 b0\n+ 1 N0.0\n+ 2 N0.1\n+ 3 N0.2\n  2 ’q’1\n  3 a2\n  4   3\n  5 b4\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,5 +1,7 @@\n-b0\n+N0.0\n+N0.1\n+N0.2\n ’q’1\n a2\n   3\n b4\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "random 34",
+   "raw": "b0\nb1\n  2\n  3\nb4\nb5\na 6\nx7\na8\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  2",
+     "newText": ""
+    },
+    {
+     "oldText": "b4",
+     "newText": "N4.0"
+    },
+    {
+     "oldText": "a8",
+     "newText": "N8.0"
+    }
+   ],
+   "expected": {
+    "content": "b0\nb1\n\n  3\nN4.0\nb5\na 6\nx7\nN8.0\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 b0\n  2 b1\n- 3   2\n+ 3 \n  4   3\n- 5 b4\n+ 5 N4.0\n  6 b5\n  7 a 6\n  8 x7\n- 9 a8\n+ 9 N8.0",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,9 +1,9 @@\n b0\n b1\n-  2\n+\n   3\n-b4\n+N4.0\n b5\n a 6\n x7\n-a8\n+N8.0\n",
+     "firstChangedLine": 3
+    }
+   }
+  },
+  {
+   "name": "random 35",
+   "raw": "b0\nb1\na2\nx3\nx4\nx5\nx6\n  7\nx8\na 9\na 10\n11\n12\na13\n14\nc15\n’q’16\nb17\n18\n’q’19\na20\na21\nx22\na23\nx24\n  25\na26\nx27\na28\n’q’29\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "x3",
+     "newText": ""
+    },
+    {
+     "oldText": "c15",
+     "newText": "N15.0"
+    }
+   ],
+   "expected": {
+    "content": "b0\nb1\na2\n\nx4\nx5\nx6\n  7\nx8\na 9\na 10\n11\n12\na13\n14\nN15.0\n’q’16\nb17\n18\n’q’19\na20\na21\nx22\na23\nx24\n  25\na26\nx27\na28\n’q’29\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 b0\n  2 b1\n  3 a2\n- 4 x3\n+ 4 \n  5 x4\n  6 x5\n  7 x6\n  8   7\n    ...\n 12 11\n 13 12\n 14 a13\n 15 14\n-16 c15\n+16 N15.0\n 17 ’q’16\n 18 b17\n 19 18\n 20 ’q’19\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,8 +1,8 @@\n b0\n b1\n a2\n-x3\n+\n x4\n x5\n x6\n   7\n@@ -12,9 +12,9 @@\n 11\n 12\n a13\n 14\n-c15\n+N15.0\n ’q’16\n b17\n 18\n ’q’19\n",
+     "firstChangedLine": 4
+    }
+   }
+  },
+  {
+   "name": "random 36",
+   "raw": "’q’0\na1\na2\n  3\nb4\na5\nb6\n’q’7\n  8\n9\n’q’10\n’q’11\nc12\n  13\n  14\n  15\nb16\nc17\nc18\nx19\n’q’20\na21\nx22\na23\nb24\n  25\na 26\na27",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  14",
+     "newText": "N14.0\nN14.1"
+    }
+   ],
+   "expected": {
+    "content": "’q’0\na1\na2\n  3\nb4\na5\nb6\n’q’7\n  8\n9\n’q’10\n’q’11\nc12\n  13\nN14.0\nN14.1\n  15\nb16\nc17\nc18\nx19\n’q’20\na21\nx22\na23\nb24\n  25\na 26\na27",
+    "text": "Successfully replaced 1 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 11 ’q’10\n 12 ’q’11\n 13 c12\n 14   13\n-15   14\n+15 N14.0\n+16 N14.1\n 16   15\n 17 b16\n 18 c17\n 19 c18\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -11,9 +11,10 @@\n ’q’10\n ’q’11\n c12\n   13\n-  14\n+N14.0\n+N14.1\n   15\n b16\n c17\n c18\n",
+     "firstChangedLine": 15
+    }
+   }
+  },
+  {
+   "name": "random 37",
+   "raw": "’q’0\nc1\na2\nc3\nb4\nx5\nx6\n7\nb8\nx9\nb10\nb11\n12\nb13\n14\nb15\nx16\nx17\na 18\nc19\nc20\n21\n22\na 23\na 24\na 25\n  26\na 27\nb28\n29\n’q’30\n  31\na 32\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "12",
+     "newText": ""
+    },
+    {
+     "oldText": "21",
+     "newText": "N21.0\nN21.1"
+    }
+   ],
+   "expected": {
+    "content": "’q’0\nc1\na2\nc3\nb4\nx5\nx6\n7\nb8\nx9\nb10\nb11\n\nb13\n14\nb15\nx16\nx17\na 18\nc19\nc20\nN21.0\nN21.1\n22\na 23\na 24\na 25\n  26\na 27\nb28\n29\n’q’30\n  31\na 32\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  9 b8\n 10 x9\n 11 b10\n 12 b11\n-13 12\n+13 \n 14 b13\n 15 14\n 16 b15\n 17 x16\n 18 x17\n 19 a 18\n 20 c19\n 21 c20\n-22 21\n+22 N21.0\n+23 N21.1\n 23 22\n 24 a 23\n 25 a 24\n 26 a 25\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -9,18 +9,19 @@\n b8\n x9\n b10\n b11\n-12\n+\n b13\n 14\n b15\n x16\n x17\n a 18\n c19\n c20\n-21\n+N21.0\n+N21.1\n 22\n a 23\n a 24\n a 25\n",
+     "firstChangedLine": 13
+    }
+   }
+  },
+  {
+   "name": "random 38",
+   "raw": "a 0\na 1\n2\n’q’3\na4\n  5\n’q’6\nb7\n  8\nc9\na 10\n’q’11\na12\nx13\nb14\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "2",
+     "newText": ""
+    },
+    {
+     "oldText": "x13",
+     "newText": "N13.0\nN13.1\nN13.2"
+    }
+   ],
+   "expected": {
+    "error": "Found 2 occurrences of edits[0] in r.txt. Each oldText must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "random 39",
+   "raw": "a0\na1\n’q’2\n3\n’q’4\na 5\nc6\n’q’7\n’q’8\n9\na 10\n  11\na12\n  13\nc14\n  15\n  16\na 17\na18\n  19\nc20\nx21\na22\nc23\na 24\na 25\n26\na 27\n28\na 29\nx30\na31\n’q’32\n33\n’q’34\n  35\n  36\nc37\n’q’38\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  19",
+     "newText": "N19.0"
+    },
+    {
+     "oldText": "x21",
+     "newText": "N21.0\nN21.1\nN21.2"
+    },
+    {
+     "oldText": "a22",
+     "newText": "N22.0"
+    }
+   ],
+   "expected": {
+    "content": "a0\na1\n’q’2\n3\n’q’4\na 5\nc6\n’q’7\n’q’8\n9\na 10\n  11\na12\n  13\nc14\n  15\n  16\na 17\na18\nN19.0\nc20\nN21.0\nN21.1\nN21.2\nN22.0\nc23\na 24\na 25\n26\na 27\n28\na 29\nx30\na31\n’q’32\n33\n’q’34\n  35\n  36\nc37\n’q’38\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 16   15\n 17   16\n 18 a 17\n 19 a18\n-20   19\n+20 N19.0\n 21 c20\n-22 x21\n-23 a22\n+22 N21.0\n+23 N21.1\n+24 N21.2\n+25 N22.0\n 24 c23\n 25 a 24\n 26 a 25\n 27 26\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -16,12 +16,14 @@\n   15\n   16\n a 17\n a18\n-  19\n+N19.0\n c20\n-x21\n-a22\n+N21.0\n+N21.1\n+N21.2\n+N22.0\n c23\n a 24\n a 25\n 26\n",
+     "firstChangedLine": 20
+    }
+   }
+  },
+  {
+   "name": "random 40",
+   "raw": "x0\nb1\n’q’2\n’q’3\na 4\n5\na 6\n7\n  8\n9\na 10\na 11\nx12\nb13\n14\nc15\n  16\nc17\na18\n’q’19\na 20\n  21\na22\n’q’23\nx24\nc25\nb26\na27\n  28\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "b1",
+     "newText": "N1.0"
+    }
+   ],
+   "expected": {
+    "error": "Found 2 occurrences of the text in r.txt. The text must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "random 41",
+   "raw": "a 0\n’q’1\na2\nc3\n’q’4\n  5\n’q’6\na 7\nc8\nc9\nx10\nb11\nb12\n’q’13\n’q’14\n  15\n’q’16\nx17\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "x10",
+     "newText": "N10.0\nN10.1\nN10.2"
+    },
+    {
+     "oldText": "’q’13",
+     "newText": "N13.0\nN13.1\nN13.2"
+    },
+    {
+     "oldText": "x17",
+     "newText": "N17.0\nN17.1\nN17.2"
+    }
+   ],
+   "expected": {
+    "content": "a 0\n’q’1\na2\nc3\n’q’4\n  5\n’q’6\na 7\nc8\nc9\nN10.0\nN10.1\nN10.2\nb11\nb12\nN13.0\nN13.1\nN13.2\n’q’14\n  15\n’q’16\nN17.0\nN17.1\nN17.2\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n  7 ’q’6\n  8 a 7\n  9 c8\n 10 c9\n-11 x10\n+11 N10.0\n+12 N10.1\n+13 N10.2\n 12 b11\n 13 b12\n-14 ’q’13\n+16 N13.0\n+17 N13.1\n+18 N13.2\n 15 ’q’14\n 16   15\n 17 ’q’16\n-18 x17\n+22 N17.0\n+23 N17.1\n+24 N17.2",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -7,12 +7,18 @@\n ’q’6\n a 7\n c8\n c9\n-x10\n+N10.0\n+N10.1\n+N10.2\n b11\n b12\n-’q’13\n+N13.0\n+N13.1\n+N13.2\n ’q’14\n   15\n ’q’16\n-x17\n+N17.0\n+N17.1\n+N17.2\n",
+     "firstChangedLine": 11
+    }
+   }
+  },
+  {
+   "name": "random 42",
+   "raw": "’q’0\n’q’1\nc2\n3\na 4\na 5\nx6\n  7\n  8\nb9\nx10\nb11\nx12\n’q’13\n  14\nc15\na16\n  17\nc18\na19\n’q’20\nx21\n  22\na23\nx24",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "’q’1",
+     "newText": "N1.0\nN1.1\nN1.2"
+    },
+    {
+     "oldText": "a 4",
+     "newText": "N4.0"
+    },
+    {
+     "oldText": "x10",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "error": "Found 2 occurrences of edits[0] in r.txt. Each oldText must be unique. Please provide more context to make it unique."
+   }
+  },
+  {
+   "name": "random 43",
+   "raw": "b0\n  1\na 2\n3\n’q’4\nb5\nx6\na 7\nc8\nx9\na10\n11\na 12\n13\n  14\nb15\n  16\nb17\na 18\na 19\nb20\n’q’21\na22\nc23\nx24\nc25\nb26\n  27\n  28\n’q’29\na 30\na 31\na32\na 33\n  34\nb35\na36\nb37\n  38\nc39\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "  16",
+     "newText": "N16.0\nN16.1"
+    },
+    {
+     "oldText": "a 30",
+     "newText": "N30.0"
+    }
+   ],
+   "expected": {
+    "content": "b0\n  1\na 2\n3\n’q’4\nb5\nx6\na 7\nc8\nx9\na10\n11\na 12\n13\n  14\nb15\nN16.0\nN16.1\nb17\na 18\na 19\nb20\n’q’21\na22\nc23\nx24\nc25\nb26\n  27\n  28\n’q’29\nN30.0\na 31\na32\na 33\n  34\nb35\na36\nb37\n  38\nc39\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 13 a 12\n 14 13\n 15   14\n 16 b15\n-17   16\n+17 N16.0\n+18 N16.1\n 18 b17\n 19 a 18\n 20 a 19\n 21 b20\n    ...\n 27 b26\n 28   27\n 29   28\n 30 ’q’29\n-31 a 30\n+32 N30.0\n 32 a 31\n 33 a32\n 34 a 33\n 35   34\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -13,9 +13,10 @@\n a 12\n 13\n   14\n b15\n-  16\n+N16.0\n+N16.1\n b17\n a 18\n a 19\n b20\n@@ -27,9 +28,9 @@\n b26\n   27\n   28\n ’q’29\n-a 30\n+N30.0\n a 31\n a32\n a 33\n   34\n",
+     "firstChangedLine": 17
+    }
+   }
+  },
+  {
+   "name": "random 44",
+   "raw": "’q’0\n1\n’q’2\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "1",
+     "newText": ""
+    },
+    {
+     "oldText": "’q’2",
+     "newText": "N2.0"
+    }
+   ],
+   "expected": {
+    "content": "’q’0\n\nN2.0\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": " 1 ’q’0\n-2 1\n-3 ’q’2\n+2 \n+3 N2.0",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,3 +1,3 @@\n ’q’0\n-1\n-’q’2\n+\n+N2.0\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "random 45",
+   "raw": "a 0\na1\nx2\na3\n  4\nx5\na6\nx7\nb8\nc9\nc10\n11\nb12\nx13\n’q’14\n  15\na 16\n17\nb18\n  19\n20\n’q’21\n  22\na23\n24\nb25\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a 0",
+     "newText": ""
+    },
+    {
+     "oldText": "’q’14",
+     "newText": "N14.0\nN14.1"
+    },
+    {
+     "oldText": "  19",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "\na1\nx2\na3\n  4\nx5\na6\nx7\nb8\nc9\nc10\n11\nb12\nx13\nN14.0\nN14.1\n  15\na 16\n17\nb18\n\n20\n’q’21\n  22\na23\n24\nb25\n",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "- 1 a 0\n+ 1 \n  2 a1\n  3 x2\n  4 a3\n  5   4\n    ...\n 11 c10\n 12 11\n 13 b12\n 14 x13\n-15 ’q’14\n+15 N14.0\n+16 N14.1\n 16   15\n 17 a 16\n 18 17\n 19 b18\n-20   19\n+21 \n 21 20\n 22 ’q’21\n 23   22\n 24 a23\n    ...",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,5 +1,5 @@\n-a 0\n+\n a1\n x2\n a3\n   4\n@@ -11,14 +11,15 @@\n c10\n 11\n b12\n x13\n-’q’14\n+N14.0\n+N14.1\n   15\n a 16\n 17\n b18\n-  19\n+\n 20\n ’q’21\n   22\n a23\n",
+     "firstChangedLine": 1
+    }
+   }
+  },
+  {
+   "name": "random 46",
+   "raw": "0\na1\n  2\na3\nb4\nb5\na 6\nb7\nx8\n",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "a1",
+     "newText": "N1.0"
+    },
+    {
+     "oldText": "x8",
+     "newText": "N8.0\nN8.1"
+    }
+   ],
+   "expected": {
+    "content": "0\nN1.0\n  2\na3\nb4\nb5\na 6\nb7\nN8.0\nN8.1\n",
+    "text": "Successfully replaced 2 block(s) in r.txt.",
+    "details": {
+     "diff": "  1 0\n- 2 a1\n+ 2 N1.0\n  3   2\n  4 a3\n  5 b4\n  6 b5\n  7 a 6\n  8 b7\n- 9 x8\n+ 9 N8.0\n+10 N8.1",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -1,9 +1,10 @@\n 0\n-a1\n+N1.0\n   2\n a3\n b4\n b5\n a 6\n b7\n-x8\n+N8.0\n+N8.1\n",
+     "firstChangedLine": 2
+    }
+   }
+  },
+  {
+   "name": "random 47",
+   "raw": "x0\na 1\n2\n’q’3\nb4\na5\n  6\na7\nx8\nx9\na 10\nb11\n  12\na13\n  14\nb15\n’q’16\na17\n18\n’q’19\na20\nb21\nc22\nc23\n24\na25\n’q’26\nb27\nc28\nx29\nx30\nc31\n’q’32\nb33\nc34\nb35\nb36",
+   "path": "r.txt",
+   "edits": [
+    {
+     "oldText": "b15",
+     "newText": ""
+    },
+    {
+     "oldText": "24",
+     "newText": "N24.0"
+    },
+    {
+     "oldText": "c34",
+     "newText": ""
+    }
+   ],
+   "expected": {
+    "content": "x0\na 1\n2\n’q’3\nb4\na5\n  6\na7\nx8\nx9\na 10\nb11\n  12\na13\n  14\n\n’q’16\na17\n18\n’q’19\na20\nb21\nc22\nc23\nN24.0\na25\n’q’26\nb27\nc28\nx29\nx30\nc31\n’q’32\nb33\n\nb35\nb36",
+    "text": "Successfully replaced 3 block(s) in r.txt.",
+    "details": {
+     "diff": "    ...\n 12 b11\n 13   12\n 14 a13\n 15   14\n-16 b15\n+16 \n 17 ’q’16\n 18 a17\n 19 18\n 20 ’q’19\n 21 a20\n 22 b21\n 23 c22\n 24 c23\n-25 24\n+25 N24.0\n 26 a25\n 27 ’q’26\n 28 b27\n 29 c28\n    ...\n 31 x30\n 32 c31\n 33 ’q’32\n 34 b33\n-35 c34\n+35 \n 36 b35\n 37 b36",
+     "patch": "--- r.txt\n+++ r.txt\n@@ -12,18 +12,18 @@\n b11\n   12\n a13\n   14\n-b15\n+\n ’q’16\n a17\n 18\n ’q’19\n a20\n b21\n c22\n c23\n-24\n+N24.0\n a25\n ’q’26\n b27\n c28\n@@ -31,7 +31,7 @@\n x30\n c31\n ’q’32\n b33\n-c34\n+\n b35\n b36\n\\ No newline at end of file\n",
+     "firstChangedLine": 16
+    }
+   }
+  }
+ ],
+ "prepare": [
+  {
+   "input": {
+    "path": "f",
+    "edits": "[{\"oldText\": \"a\", \"newText\": \"b\"}]"
+   },
+   "expected": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": "{\"oldText\": \"a\", \"newText\": \"b\"}"
+   },
+   "expected": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": {
+     "oldText": "a",
+     "newText": "b"
+    }
+   },
+   "expected": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b"
+     }
+    ],
+    "oldText": "c",
+    "newText": "d"
+   },
+   "expected": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b"
+     },
+     {
+      "oldText": "c",
+      "newText": "d"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": "not json"
+   },
+   "expected": {
+    "path": "f",
+    "edits": "not json"
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": "[NaN]"
+   },
+   "expected": {
+    "path": "f",
+    "edits": "[NaN]"
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": "Infinity"
+   },
+   "expected": {
+    "path": "f",
+    "edits": "Infinity"
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": "5"
+   },
+   "expected": {
+    "path": "f",
+    "edits": "5"
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": "{\"oldText\": \"a\"}"
+   },
+   "expected": {
+    "path": "f",
+    "edits": "{\"oldText\": \"a\"}"
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": {
+     "oldText": "a",
+     "newText": "b",
+     "extra": 1
+    }
+   },
+   "expected": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b",
+      "extra": 1
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": "x",
+    "oldText": "c",
+    "newText": "d"
+   },
+   "expected": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "c",
+      "newText": "d"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "oldText": "c",
+    "newText": "d"
+   },
+   "expected": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "c",
+      "newText": "d"
+     }
+    ]
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": [],
+    "oldText": "c",
+    "newText": 1
+   },
+   "expected": {
+    "path": "f",
+    "edits": [],
+    "oldText": "c",
+    "newText": 1
+   }
+  },
+  {
+   "input": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b"
+     }
+    ],
+    "oldText": "c"
+   },
+   "expected": {
+    "path": "f",
+    "edits": [
+     {
+      "oldText": "a",
+      "newText": "b"
+     }
+    ],
+    "oldText": "c"
+   }
+  },
+  {
+   "input": [
+    "not",
+    "an",
+    "object"
+   ],
+   "expected": [
+    "not",
+    "an",
+    "object"
+   ]
+  },
+  {
+   "input": null,
+   "expected": null
+  },
+  {
+   "input": "text",
+   "expected": "text"
+  }
+ ],
+ "patches": [
+  {
+   "path": "p",
+   "old": "a\n",
+   "new": "a\n",
+   "expected": "--- p\n+++ p\n"
+  },
+  {
+   "path": "p",
+   "old": "",
+   "new": "a",
+   "expected": "--- p\n+++ p\n@@ -0,0 +1,1 @@\n+a\n\\ No newline at end of file\n"
+  },
+  {
+   "path": "p",
+   "old": "a",
+   "new": "",
+   "expected": "--- p\n+++ p\n@@ -1,1 +0,0 @@\n-a\n\\ No newline at end of file\n"
+  },
+  {
+   "path": "p",
+   "old": "a\n",
+   "new": "",
+   "expected": "--- p\n+++ p\n@@ -1,1 +0,0 @@\n-a\n"
+  },
+  {
+   "path": "p",
+   "old": "",
+   "new": "",
+   "expected": "--- p\n+++ p\n"
+  },
+  {
+   "path": "p",
+   "old": "a\nb\nc",
+   "new": "a\nc",
+   "expected": "--- p\n+++ p\n@@ -1,3 +1,2 @@\n a\n-b\n c\n\\ No newline at end of file\n"
+  },
+  {
+   "path": "p",
+   "old": "a\r\nb\r\nc\r\n",
+   "new": "a\r\nB\r\nc\r\n",
+   "expected": "--- p\n+++ p\n@@ -1,3 +1,3 @@\n a\r\n-b\r\n+B\r\n c\r\n"
+  },
+  {
+   "path": "p",
+   "old": "a\nb",
+   "new": "a\nb\n",
+   "expected": "--- p\n+++ p\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n"
+  },
+  {
+   "path": "p q/r",
+   "old": "x\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n",
+   "new": "x\nx\nx\nx\nx\nx\nx\nx\nx\ny\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n",
+   "expected": "--- p q/r\n+++ p q/r\n@@ -6,8 +6,9 @@\n x\n x\n x\n x\n+y\n x\n x\n x\n x\n@@ -16,5 +17,4 @@\n x\n x\n x\n x\n-x\n"
+  },
+  {
+   "path": "c",
+   "old": "1\n2\n3\n4\n5\n",
+   "new": "1\n2\nX\n4\n5\n",
+   "context": 0,
+   "expected": "--- c\n+++ c\n@@ -3,1 +3,1 @@\n-3\n+X\n"
+  },
+  {
+   "path": "c",
+   "old": "1\n2\n3\n4\n5\n",
+   "new": "1\n2\nX\n4\n5\n",
+   "context": 1,
+   "expected": "--- c\n+++ c\n@@ -2,3 +2,3 @@\n 2\n-3\n+X\n 4\n"
+  }
+ ]
+}

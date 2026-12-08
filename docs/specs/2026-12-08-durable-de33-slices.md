@@ -80,7 +80,7 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE33a | Image semantics without an environment: Pi `image.ts` (streamed detection over a byte source with the 64 KiB APNG chunk walk, header dimensions for PNG/GIF/WebP VP8/VP8L/VP8X/JPEG SOF), `image-processor.ts` (`ImageLimits`, `DEFAULT_IMAGE_LIMITS`, `PreparedImage`, the `ImageProcessor` protocol, inline types, base64 length), `exif.ts` (orientation of JPEG APP1 and WebP EXIF), an optional Pillow `ImageProcessor` with Pi's `createPhotonImages` algorithm, and `read`'s image result (`readImage`: pass-through, refusals, processor notes, the model-without-images note) as a native tool result with diagnostics; the result round-trips through a durable receipt. | main | Implemented |
-| DE33b | Edit core without an environment: Pi `edit-diff.ts` at 1.5 against native `tools/edit_diff.py` (fuzzy match, overlap and uniqueness errors, BOM, CRLF, diff and unified patch, `firstChangedLine`), `prepareEditArguments` (JSON-string, single-object and top-level `oldText`/`newText` repair on a copy), `validateEditInput`, the edit and write result shapes and `EditToolDetails`. A differential test drives both implementations over Pi's `tools.test.ts` edit cases; differences are fixed in a durable module, never in the shared native one. | main | Open |
+| DE33b | Edit core without an environment: Pi `edit-diff.ts` at 1.5 against native `tools/edit_diff.py` (fuzzy match, overlap and uniqueness errors, BOM, CRLF, diff and unified patch, `firstChangedLine`), `prepareEditArguments` (JSON-string, single-object and top-level `oldText`/`newText` repair on a copy), `validateEditInput`, the edit and write result shapes and `EditToolDetails`. A differential test drives both implementations over Pi's `tools.test.ts` edit cases; differences are fixed in a durable module, never in the shared native one. | main | Implemented |
 | DE33c | Durable `read` on the DE32b environment: path resolution (`resolveReadToolPath`: Unicode spaces, `@`, AM/PM narrow space, NFD, curly apostrophe), the binary reader with DE32a's scan (`readText`/`readHead`, Pi `tools-read-differential`: exactly what decoding the whole file gives, fractional and negative offsets/limits, the BOM), the `truncated` diagnostics (`info`; `warn` with the `sed` hint for a first line over the byte limit), offset past the end, a growing log, the image branch of DE33a with the reread-once rule (`changed while it was read`), the model's image input from the call's agent, U53 `structuredOutputSchema`, `requireEnv`. | DE32b, DE33a | Open |
 | DE33d | Durable `write` and `edit` on the environment with Pi's mutation queue: key = file-system id + canonical path (a missing file: canonical parent + name), shared across environment objects of one file system, never across file systems; the slot taken before awaiting; aborted calls keep the slot until they settle; symlinks; BOM/CRLF kept; DE33b's edit core. Restart: both `unsafe`; SIGKILL after the intent and after the file write but before the receipt settles `interrupted` without a second write, the file holds the whole old or whole new content (the environment's write), and the queue is process-local (empty after reopen). | DE32b, DE33b | Open |
 | DE33e | Durable `bash` and `powershell` on `env.exec`: `commandPrefix`, `prepare(execution, api)`, timeout validation (finite, positive, at most 2147483.647 s), the program fallback on `spawn_error` (`pwsh`, then `powershell`, UTF-8 output prelude, one argv), streaming to the retained output with the window passed to the environment and its skipped counts, spill and the `full_output` diagnostic, `exit_code` error result, timeout and abort as thrown errors that keep the output, structured output. The DE16i guard (close stops the process group, SIGKILL takeover refusal) carries over to `env.exec`. | DE32b, DE33a | Open |
@@ -248,3 +248,78 @@ exist (both files fail at import).
     existing `_for_model` replaces it with its placeholder in the request.
     The tool only adds Pi's note.
 
+## DE33b acceptance
+
+`tests/durable/test_coding_tools_edit.py` and
+`tests/durable/test_coding_tools_edit_receipt.py`:
+
+- **Pi's values, captured.** `scripts/durable_reference/edit_core_cases.py`
+  lists the cases: Pi `tools.test.ts`'s edit cases (disjoint edits and both
+  diff formats, overlap, missing and duplicate text, the two edits of the
+  aborted-write case, the symlinked file's content, BOM and CRLF), the
+  edit-diff rules those do not reach (fuzzy quotes, dashes, spaces and
+  trailing whitespace with unchanged lines kept byte for byte, CRLF in the
+  file and in `oldText`, old Mac endings, no final newline, emptying a
+  file, inserting at the start, hunks apart and merged, astral characters,
+  a whitespace-only `oldText`, the empty-`oldText`, no-change, not-found and
+  duplicate errors of one and of several edits, a path with spaces) and 48
+  seeded random edits; `generateUnifiedPatch` directly (empty sides, no
+  change, CRLF lines, the final newline added and missing, context 0 and
+  1); and 17 `prepareEditArguments` inputs.
+  `scripts/durable_reference/edit_core_capture.mts` runs Pi durable 1.5.0's
+  `edit-diff.ts` (with jsdiff 8.0.4, the lockfile's version, checked) and
+  the `prepareEditArguments` cut out of `edit.ts` over them under Node; the
+  output is `tests/fixtures/durable/coding-edit-v1.expected.json`. The
+  durable module gives every value exactly, and leaves its argument input
+  unchanged.
+- **Native agrees where the rule is the same.** The native core
+  (`native/tools/edit_diff.py`, as `EditTool` runs it) gives the same
+  content, errors, display diff and `firstChangedLine` for every case, so
+  the durable module reuses it; the patch is durable-only. Native's
+  argument repair differs on exactly one captured input, `"[NaN]"`, which
+  the durable module reads as `JSON.parse` does (also `-Infinity` and JSON
+  nested too deep for Python, which stays a string).
+- **Durable round trip** (Memory and SQLite): a registry tool on the core
+  (it reads and writes the file itself) whose model arguments
+  `prepare_edit_arguments` repairs settles with Pi's text and
+  `EditToolDetails` and writes BOM and CRLF back; a duplicate match and an
+  empty `edits` settle as error results with the `tool_error` diagnostic and
+  leave the file as it was; a SQLite reopen projects the same result; a
+  SIGKILL right after the result's `COMMIT` (the hook blocks after the kill)
+  leaves the settled result over two reopens, the file edited once, and the
+  resumed run does not call the tool again.
+
+Without the change both files fail at import (no `coding_tools.edit`).
+Review (Opus 5.5, high, baseline `6e2d50fb`): round 1 clean.
+Defaults unchanged: no product catalog, native tool or provider changes.
+
+### DE33b decisions (2026-12-08)
+
+13. **Reuse the native core, pinned.** Pi durable's `edit-diff.ts` equals
+    the coding agent's except for `generateUnifiedPatch`, so
+    `coding_tools/edit_diff.py` re-exports `native/tools/edit_diff.py` and
+    adds only the patch (jsdiff `structuredPatch` and `formatPatch` over the
+    native `diffLines` port). The differential test is the pin: a native
+    change that breaks Pi durable's values fails it.
+14. **A failed edit is returned, not thrown.** Pi throws and its Harness
+    stores an error result without output with a `tool_error` diagnostic;
+    native turns a thrown port error into a fixed cause without its text,
+    so `edit_error_result` returns that result and reports the diagnostic
+    through the tool context. Pi's thrown error also ends the tool task
+    `failed` (`Tool edit threw`), a returned error result ends it
+    `completed`; whether the durable tools need that ending (a dedicated
+    exception the executor maps) is DE33d's question, decided with the
+    environment errors that throw the same way.
+15. **Strict JSON in the repair.** `prepare_edit_arguments` refuses
+    `NaN`/`Infinity` and treats Python's `RecursionError` as a parse
+    failure. For nesting V8 parses but Python cannot, the string stays and
+    the schema refuses it, where Pi's schema refuses the nested arrays:
+    both an argument error.
+16. **No schema or description yet.** `editSchema` (open objects) and the
+    descriptions are declarations: they come with the tools in DE33d/DE33g.
+    The receipt fixture declares the same shape itself.
+17. **The capture is a test fixture, not a reference phase.** The capture
+    script runs on a pinned checkout by hand; DE33g's `coding-tools-v1`
+    phase makes the whole tool comparison a reference phase with manifest.
+    Text encoding of the edited content (lone surrogates, which Node writes
+    as U+FFFD) belongs to the environment's write (DE33d).

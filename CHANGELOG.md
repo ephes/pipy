@@ -8,6 +8,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The edit core of Pi durable's coding tools (DE33b), opt-in:
+  `pipy_harness.native.durable.coding_tools.edit` repairs `edit`
+  arguments as Pi does (reading JSON as `JSON.parse` does), validates
+  them, applies the edits keeping BOM and line endings, and answers with
+  Pi's text and `EditToolDetails`, now including the unified `patch`
+  (jsdiff 8.0.4 format); a failed edit is an error result with a
+  `tool_error` diagnostic. The tools on an environment follow in DE33d;
+  defaults are unchanged. See `docs/durable-coding-tools.md`.
 - Image semantics for Pi durable's coding tools (DE33a), opt-in:
   `pipy_harness.native.durable.coding_tools` detects images over a byte
   source, reads header dimensions and EXIF orientation, passes a
