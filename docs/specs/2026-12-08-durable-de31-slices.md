@@ -647,6 +647,12 @@ not run while the reporter waits; the leaf abort refuses the parked run's
 slot without `run_slot`). The DE31f cases in
 `tests/durable/test_subagent_background.py` pass unchanged.
 
+### DE31i review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `c23d2885`, `scheduler.py` and Pi's example 22 attached): round 1
+CLEAN with no findings; the loop converged in round 1.
+
 ## DE31f acceptance
 
 `tests/durable/test_subagent_background.py` over Memory and SQLite, a
