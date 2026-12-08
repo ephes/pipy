@@ -17,6 +17,7 @@ conversation's cwd at rerun, and not once it is deselected",
 
 from __future__ import annotations
 
+import asyncio
 import os
 import signal
 import sqlite3
@@ -26,6 +27,7 @@ import threading
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -35,7 +37,13 @@ from test_tool_boundaries import MultiRound, isolated
 
 from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.durable.agent import AgentChange, configure
-from pipy_harness.native.durable.call_env import HostCallbackError, require_env
+from pipy_harness.native.durable.call_env import (
+    NO_ENV,
+    HostCallbackError,
+    prompt_env,
+    require_env,
+    tool_env,
+)
 from pipy_harness.native.durable.canonical_codec import decode_canonical
 from pipy_harness.native.durable.conversations import Conversations
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
@@ -518,3 +526,69 @@ def test_process_death_while_a_tool_reads_through_its_environment(
     finally:
         session.close(timeout=10)
     assert log.read_text() == one + ":note\n"
+
+
+# -- what counts as a builder failure ------------------------------------------------
+
+
+class _FakeSession:
+    """Only what ``call_env`` reads: the cache's builder and the snapshot."""
+
+    def __init__(self, build, failing):
+        self._cache = SimpleNamespace(env=build)
+        self.failing = failing
+
+    async def asnapshot(self, doc, *, conversation_id):
+        if self.failing:
+            raise RuntimeError("read failed")
+        return None
+
+
+def _runtime(build, failing=False):
+    session = _FakeSession(build, failing)
+    return SimpleNamespace(
+        _scheduler=SimpleNamespace(_session=session),
+        conversation_id=7,
+        signal=SimpleNamespace(cancelled=False),
+    )
+
+
+@pytest.mark.parametrize("path", ["tool", "prompt"])
+def test_a_failing_cwd_read_propagates_and_is_no_builder_failure(path):
+    """Only the builder's own raise fails the call or is reported: the
+    committed read of the agent ``cwd`` comes first, and its failure
+    propagates without calling the builder or reporting anything."""
+    calls: list[object] = []
+    reports: list[object] = []
+
+    def build(target):
+        calls.append(target)
+        raise AssertionError("not reached")
+
+    runtime = _runtime(build, failing=True)
+    with pytest.raises(RuntimeError, match="read failed"):
+        if path == "tool":
+            asyncio.run(tool_env(runtime))
+        else:
+            asyncio.run(prompt_env(runtime, lambda e, x: reports.append(e)))
+    assert calls == [] and reports == []
+
+
+def test_the_builders_own_raise_is_the_failure():
+    """The same raise from the builder: ``NO_ENV`` for a call, one
+    ``HostCallbackError`` and ``None`` for a preparation; the target has
+    no ``cwd`` without an agent document."""
+    reports: list[tuple[BaseException, str | None]] = []
+    targets: list[object] = []
+
+    def build(target):
+        targets.append((target.conversation_id, target.cwd))
+        raise ValueError("no sandbox")
+
+    assert asyncio.run(tool_env(_runtime(build))) is NO_ENV
+    report = lambda e, x: reports.append((e, x))  # noqa: E731
+    assert asyncio.run(prompt_env(_runtime(build), report)) is None
+    assert targets == [(7, None), (7, None)]
+    ((error, extension),) = reports
+    assert isinstance(error, HostCallbackError) and extension is None
+    assert str(error.error) == "no sandbox"
