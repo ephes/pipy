@@ -68,6 +68,10 @@ tool itself is DE33c):
   tool again. Tests: `tests/durable/test_coding_tools_images.py`,
   `tests/durable/test_coding_tools_image_receipt.py`.
 
+Not ported: Pi's Node worker thread and idle timer
+(`createNodePhotonImages`) and the Cloudflare module; native tools run on
+a worker thread already, so `prepare` is synchronous.
+
 ## Edit core (DE33b)
 
 What `edit` and `write` do between reading and writing a file, without an
@@ -140,8 +144,10 @@ DE33g.
   takes its slot before it waits, so calls run in the order their keys
   resolve. It is not a lock against `bash` or other processes.
 - **Aborts.** The call's cancel event is Pi's abort signal. Each tool checks
-  it before touching the file, after the read and after the write, and
-  answers `Operation aborted`. Waiting for the slot does not watch the
+  it when its turn in the queue comes, after the read and after the write,
+  and answers `Operation aborted`. A call aborted before it starts meets the
+  abort while it resolves its queue key and shows the environment's
+  `aborted` message (the local one's is `aborted`), as Pi's does. Waiting for the slot does not watch the
   event: an aborted call keeps its slot until it settles, so a write that
   was already under way finishes before the next mutation of the file
   starts, and a call aborted while it waits gives up in its turn.
@@ -164,7 +170,3 @@ Tests: `tests/durable/test_coding_tools_write_edit.py` (Pi `tools.test.ts`
 concurrent promises) and `tests/durable/test_coding_tools_write_edit_receipt.py`
 (Memory and SQLite, reopen, a Session close while a write holds its slot,
 SIGKILL before and after the write of both tools).
-
-Not ported: Pi's Node worker thread and idle timer
-(`createNodePhotonImages`) and the Cloudflare module; native tools run on
-a worker thread already, so `prepare` is synchronous.

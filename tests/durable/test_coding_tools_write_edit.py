@@ -267,8 +267,16 @@ def test_a_call_aborted_before_it_starts_takes_no_slot(tmp_path):
     env = env_at(tmp_path)
     cancel = threading.Event()
     cancel.set()
-    result = run(create_write_tool(), {"path": "f.txt", "content": "x"}, env, cancel)
-    assert result.is_error and result.diagnostics[0][2] == "tool_error"
+    # Resolving the key meets the abort first: the environment's message,
+    # as Pi's ``canonical`` throws the environment's error.
+    for tool, arguments in (
+        (create_write_tool(), {"path": "f.txt", "content": "x"}),
+        (
+            create_edit_tool(),
+            {"path": "f.txt", "edits": [{"oldText": "a", "newText": "b"}]},
+        ),
+    ):
+        assert failed(run(tool, arguments, env, cancel), "aborted")
     assert not (tmp_path / "f.txt").exists()
     assert pending_keys() == ()
 

@@ -10,9 +10,10 @@ Both tools reach the file only through the call's environment
 symbolic link, reads the text, applies DE33b's edit core (BOM and line
 ending kept) and writes the whole new text back; ``write`` writes the
 content, the environment creating missing parents. The call's cancel event
-is Pi's abort signal: each tool checks it before it touches the file, after
-the read and after the write, and an aborted call answers ``Operation
-aborted``.
+is Pi's abort signal: each tool checks it when its turn in the queue comes,
+after the read and after the write, and answers ``Operation aborted``; a
+call aborted before it starts meets the abort while it resolves its queue
+key and shows the environment's error, as in Pi.
 
 Pi's tools throw and its Harness stores the throw as an error result
 without output and with a ``tool_error`` error diagnostic carrying the

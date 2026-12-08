@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "138f2f0d772f4f08752614dcad095e94bd432b903cd1be8e31cc4c105b2acde9"
+    "task-runtime": "8e7bf24674d5972087ba30d81be9082372f0cc08d885b6b8c7e45b549f0c9bd3"
   },
   "closure": {
     "CHANGELOG.md": "3c7677935c4adaac0a079e9d5e603de8c9329f802dfbb91cdd57b6fb6246018e",
@@ -654,7 +654,7 @@
     "src/pipy_harness/native/durable/env/remote.py": "56721e37ca2b0ed8df71ff24d062664baa33afb7cc18f2af22b890af4c201a53",
     "src/pipy_harness/native/durable/env/remote_server.py": "c0bb98e30ded256e824bf57aaa1ab02e36a5ce311a8df23711e10bdff9ac4da4",
     "src/pipy_harness/native/durable/env/remote_wire.py": "6c7979a463db75705155a14d002249238d56bd44426b739a9216a5f786362375",
-    "src/pipy_harness/native/durable/coding_tools/file_tools.py": "23bbc9ffd20cd705ed9255c9ac7ba41d6b60791b0bc4ef09c1dec1baae9fc299",
+    "src/pipy_harness/native/durable/coding_tools/file_tools.py": "2d5d0166d43b1ffd1c14b7c13a8ea7b67c2d2084a2628cbe730da3596f709864",
     "src/pipy_harness/native/durable/coding_tools/mutation_queue.py": "d6d213c5a8e295748b7a3aa9714f16e7ae697a00c99e9ff46d36d890efcf214d"
   },
   "reference_sources": {

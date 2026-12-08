@@ -407,6 +407,11 @@ native tool or provider changes; nothing installs the tools (DE33g).
     `aborted` (its message is `aborted`), which `write` reports as is; Pi's
     Node environment reports its own abort text. `edit` maps an
     environment error to `Could not edit file: …. Error code: aborted.`, as
-    Pi's `editAccessError` does.
+    Pi's `editAccessError` does. A call aborted before it starts meets the
+    abort while it resolves its queue key (`canonical_path`), so both
+    tools show the environment's `aborted` message there, as Pi's
+    `canonical` throws the environment's error (review round 1).
 
-Review: pending.
+Review (Opus 5.5, high, baseline `94010bb5`): round 1 converged with two
+suggestions (the pre-start abort message pinned and documented, a DE33a
+note moved back under its section); no Critical or Warning.
