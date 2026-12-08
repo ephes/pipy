@@ -578,6 +578,16 @@ Without the change the file does not import; with the module but without
 decision 56 (waits on the owned subtree only), 14 of the first 23 cases
 fail.
 
+### DE31f review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `9c3bad9a`, Pi's example 22 attached): round 1 ISSUES, one
+Warning (decision 57 claimed the main agent's `stop` reaches a
+retry-sleeping subagent; work a reporter waits for holds the main
+conversation, so it cannot), fixed in the decision, the docs and a test
+of the reporter-driven case. Round 2 over the repair delta: CLEAN; the
+loop converged in round 2.
+
 ## DE31h acceptance
 
 `tests/durable/test_conversation_host.py` over Memory and SQLite (reopen
