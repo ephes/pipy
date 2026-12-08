@@ -26,7 +26,6 @@ call with the executor's fixed cause.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -51,30 +50,14 @@ from .edit import (
 )
 from .edit_diff import Edit, EditError
 from .mutation_queue import with_file_mutation_queue
+from .path_utils import normalize_tool_path, resolve_tool_path
 
 OPERATION_ABORTED = "Operation aborted"
-
-_UNICODE_SPACES = re.compile("[  -   　]")
 
 
 class CodingToolError(Exception):
     """A failure Pi's tool throws with this message (``Operation aborted``,
     ``Path is not a file``, the missing environment)."""
-
-
-def normalize_tool_path(path: str) -> str:
-    """Pi ``normalizeToolPath``: Unicode spaces become spaces and one
-    leading ``@`` is dropped."""
-
-    normalized = _UNICODE_SPACES.sub(" ", path)
-    return normalized[1:] if normalized.startswith("@") else normalized
-
-
-def resolve_tool_path(env: ExecutionEnv, path: str, cancel: Cancel | None) -> str:
-    """Pi ``resolveToolPath``: the normalized path made absolute by the
-    environment."""
-
-    return get_or_throw(env.absolute_path(normalize_tool_path(path), cancel=cancel))
 
 
 def _check(cancel: Cancel | None) -> None:
