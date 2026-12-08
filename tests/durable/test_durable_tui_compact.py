@@ -1,0 +1,95 @@
+"""DE29h: ``/compact`` in the durable TUI.
+
+The editor line ``/compact [instructions]`` reaches the product's
+``compact()`` instead of the model or the "commands unavailable" notice;
+the outcome becomes one notice (or an error line). Other commands keep
+their notice.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from pipy_harness import durable_tui
+from pipy_harness.durable_tui import (
+    COMMANDS_UNAVAILABLE,
+    compact_instructions,
+    compaction_notice,
+)
+from pipy_harness.sdk import DurableCompaction
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("/compact", ""),
+        ("  /compact  ", ""),
+        ("/compact keep the plan ", "keep the plan"),
+        ("/compactly", None),
+        ("/compacts x", None),
+        ("compact", None),
+        ("/quit", None),
+    ],
+)
+def test_compact_instructions(line: str, expected: str | None) -> None:
+    assert compact_instructions(line) == expected
+
+
+def test_compaction_notice() -> None:
+    assert compaction_notice(DurableCompaction(7, "completed", None, 9)) == (
+        "Compacted: earlier history is summarized for the next request.",
+        False,
+    )
+    assert compaction_notice(DurableCompaction(7, "completed")) == (
+        "Nothing to compact.",
+        False,
+    )
+    failed = DurableCompaction(
+        7, "failed", reason="model_error", error="Summarization failed: boom"
+    )
+    assert compaction_notice(failed) == ("Error: Summarization failed: boom", True)
+    orphaned = DurableCompaction(7, "orphaned", reason="task_too_old")
+    assert compaction_notice(orphaned) == (
+        "Error: compaction orphaned (task_too_old)",
+        True,
+    )
+
+
+class _Ui:
+    def __init__(self, *lines: str) -> None:
+        self.lines = [f"{line}\n" for line in lines]
+
+    def read_line(self, _prompt: str) -> str:
+        return self.lines.pop(0) if self.lines else ""
+
+
+class _Session:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, Any]] = []
+
+    def compact(self, instructions: str | None) -> None:
+        self.calls.append(("compact", instructions))
+
+    def prompt(self, text: str) -> None:
+        self.calls.append(("prompt", text))
+
+    def notice(self, text: str) -> None:
+        self.calls.append(("notice", text))
+
+    def hotkey(self, marker: str) -> None:
+        self.calls.append(("hotkey", marker))
+
+
+def test_prompts_route_compact_and_keep_other_commands_refused() -> None:
+    session = _Session()
+    ui = _Ui("/compact", "/compact keep it", "/tree", "!ls", "hello", "/quit", "x")
+    durable_tui._prompts(ui, session)  # type: ignore[arg-type]
+    assert session.calls == [
+        ("compact", None),
+        ("compact", "keep it"),
+        ("notice", COMMANDS_UNAVAILABLE),
+        ("notice", COMMANDS_UNAVAILABLE),
+        ("prompt", "hello"),
+    ]

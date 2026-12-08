@@ -177,9 +177,7 @@ def test_sync_calls_from_other_threads_share_one_owner(tmp_path):
         assert results[0].status == "terminal"
 
 
-@pytest.mark.parametrize(
-    "control", ["steer", "follow_up", "abort", "compact", "configure"]
-)
+@pytest.mark.parametrize("control", ["steer", "follow_up", "abort", "configure"])
 def test_busy_controls_refuse_while_a_run_executes_and_leave_it(tmp_path, control):
     """DE43c: a busy control while another thread's run executes refuses like
     the async session and does not touch the run."""
@@ -451,7 +449,6 @@ def test_completed_reports_a_refused_attach_as_a_product_error(tmp_path):
 @pytest.mark.parametrize(
     "control",
     [
-        "compact",
         "steer",
         "follow_up",
         "inject",
@@ -470,3 +467,28 @@ def test_unsupported_controls_refuse_like_the_async_session(tmp_path, control):
         with pytest.raises(UnsupportedDurableCapability):
             getattr(session, control)("x")
         assert texts(session.completed()) == []
+
+
+def test_compact_waits_for_the_outcome_like_the_async_session(tmp_path):
+    """DE29h: the facade's ``compact`` blocks until the compaction is
+    terminal and returns the async session's ``DurableCompaction``."""
+    from compaction_task_support import MANUAL, Both, text
+    from test_inbox_boundaries import Script
+
+    from pipy_harness.sdk import DurableCompaction, HarnessSettings
+
+    wire = Both(Script())
+    with create_durable_sync_session(
+        tmp_path / "product.sqlite",
+        workspace=tmp_path,
+        profile=profile(tmp_path, wire),
+        tools={},
+        settings=HarnessSettings(compaction=MANUAL),
+    ) as session:
+        for label in ("1", "2", "3"):
+            session.submit(text(f"u{label}", 100))
+            session.resume()
+        result = session.compact("keep it")
+        assert type(result) is DurableCompaction
+        assert result.status == "completed" and result.submission_id is not None
+    assert len(wire.summarizer.calls) == 1

@@ -14,6 +14,7 @@ from pipy_harness.native.client_identity import ClientIdentity
 from pipy_harness.native.http import JsonHTTPClient
 from pipy_harness.native.provider_construction import ConstructionOptions
 
+from .agent_settings import SettingsSource
 from .completed_values import CompletedSnapshot
 from .generation import _capture_generation, _Generation, _generation_definition
 from .generation_backoff import DEFAULT_RETRY, GenerationRetry
@@ -32,6 +33,7 @@ from .recovery_catalog import RecoveryCatalog
 from .tasks import Task
 
 if TYPE_CHECKING:
+    from .inbox import QueueModes
     from .ownership import StoreGuardHeld
 
 
@@ -259,6 +261,32 @@ class DurableProviderProfile:
                 after_failed_run=after_failed_run,
                 agent=agent,
             )
+        )
+
+    def _compaction_definition(
+        self,
+        settings: SettingsSource,
+        queue_modes: QueueModes = ("one-at-a-time", "one-at-a-time"),
+    ) -> Task[Any, Any, Any]:
+        """The ``pi.compaction`` definition over the captured generation
+        inputs (DE29h): it summarizes with the profile's model, reads its
+        policy from ``settings`` and drains with the product's queue modes."""
+        from .compaction_task import define_compaction
+
+        driver = self._driver
+        return define_compaction(
+            driver.spec,
+            auth_path=driver.auth_path,
+            env=driver.env,
+            runtime_api_key=driver.runtime_api_key,
+            config=driver.config,
+            thinking=driver.thinking,
+            options=driver.options,
+            pricing=driver.pricing,
+            http_client=driver.http_client,
+            identity=driver.identity,
+            settings=settings,
+            queue_modes=queue_modes,
         )
 
     def _agent_definition(self, agent: bool) -> Task[Any, Any, Any]:

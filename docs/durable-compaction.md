@@ -14,14 +14,15 @@ conversation is busy, `compaction_placement.py`), DE29d (hooks, retries,
 the restart limit and recovery, `compaction_recovery.py`), DE29e (the
 background threshold, `generation_compaction.py`), DE29f1 (the blocking
 threshold, same module), DE29f2 (overflow compaction,
-`generation_overflow.py`) and the observation half of DE29g (the status in
-conversation views and watches) have landed. A host defines
+`generation_overflow.py`), the observation half of DE29g (the status in
+conversation views and watches) and DE29h (the product session, RPC and
+TUI, `product_compaction.py`) have landed. A host defines
 the `pi.compaction` task with `define_compaction(...)`, registers it with
 its scheduler and calls `compact(session, definition, conversation_id,
 instructions)`; a registered definition also enables the background
 and blocking thresholds and the overflow compaction of every generation
-that scheduler runs. Durable product sessions do not register it yet and
-still refuse compaction (the product half of DE29g).
+that scheduler runs. Durable product sessions register their own (see
+[Product sessions](#product-sessions-de29h)).
 
 ## Policy
 
@@ -442,3 +443,47 @@ same value.
   starts with the compaction listed, and the owner resends the pinned
   request once; after that commit it starts with the summary and nothing is
   sent again.
+
+## Product sessions (DE29h)
+
+A durable product session registers a `pi.compaction` definition built
+from its profile's generation inputs (same model, credentials, transport),
+with its queue modes, next to the generation and the tool; its inspection
+knows it too.
+
+- **Policy.** The `settings` option of `create_durable_product_session` /
+  `open_durable_product_session` (and the sync factories) takes a
+  `HarnessSettings` value or getter; the product reads its `compaction`
+  (and, for the summarizer's retries, `retry`). Without it the policy is
+  Pi's values with `enabled: false`: manual `compact()` works (it ignores
+  `enabled`), no threshold or overflow compaction starts, and default
+  product runs are unchanged. Switching the default to Pi's `enabled: true`
+  belongs to the DE44 default switch.
+- **`compact(instructions=None)`** admits a manual compaction in one
+  commit and returns a `DurableCompaction` once the task is terminal:
+  `status`, the `submission_id` of its summary write (placed, or queued for
+  the run's next boundary) or neither ID when there was nothing to compact
+  or a hook declined, and for a failure `reason` (`no_model`,
+  `model_error`, `restart_limit`) and `error`. Idle, it drives the
+  scheduler itself; a summary that drains items a failed run kept starts
+  their run, which the call executes. While a `resume()` executes, the
+  running scheduler takes it and the summary queues for that run's
+  boundary; the call drives what is left once the run returns. Refusals
+  before any write: `no_input` (no run yet), `busy` (a run is active but no
+  `resume()` executes it), `profile_required`, `invalid_request`
+  (instructions not a string).
+- **Reopen.** A reopened product admits a live conversation-owned
+  compaction and the blocking or overflow compaction its generation waits
+  for (any other live compaction stays `foreign_live_task`). `resume()`
+  opens the scheduler for them even when the selected run is terminal and
+  returns once they are terminal, also across a retry backoff. A live
+  conversation compaction does not refuse a new input.
+- **SIGKILL.** As DE29b: a product `compact()` cut while the summarizer
+  answers or before the classifying commit resends the pinned request
+  once when the reopened product resumes; after that commit nothing is
+  sent; the summary and its spend land once.
+- **Surfaces.** The sync SDK's `compact` blocks for the same value. RPC
+  `compact` answers with Pi's `CompactionResult` once terminal and
+  `get_state.isCompacting` reads the committed `pipy.live` status
+  ([RPC](durable-rpc.md)). The durable TUI takes `/compact
+  [instructions]` ([TUI](durable-tui.md)).

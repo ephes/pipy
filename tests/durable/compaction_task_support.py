@@ -111,6 +111,27 @@ class Summarizer:
         )
 
 
+class Both:
+    """A product profile's one wire (DE29h): summary requests (the
+    summarization system prompt) go to ``summarizer``, every other request
+    to ``run``."""
+
+    def __init__(self, run: Any, summarizer: Summarizer | None = None) -> None:
+        self.run = run
+        self.summarizer = Summarizer() if summarizer is None else summarizer
+
+    def post_json(self, url: str, **kwargs: Any) -> JsonResponse:
+        from pipy_harness.native.durable.compaction import (
+            SUMMARIZATION_SYSTEM_PROMPT,
+        )
+
+        messages = kwargs.get("body", {}).get("messages", ())
+        if any(m.get("content") == SUMMARIZATION_SYSTEM_PROMPT for m in messages):
+            return self.summarizer.post_json(url, **kwargs)
+        answer: JsonResponse = self.run.post_json(url, **kwargs)
+        return answer
+
+
 def error(status: int, message: str) -> JsonResponse:
     """An HTTP error answer: 503 ``overloaded`` is retryable, 400 is not."""
     return JsonResponse(status, {"error": {"message": message}})

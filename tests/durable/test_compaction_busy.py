@@ -10,8 +10,8 @@ last; an idle summary drains queued items a failed run kept and starts their
 run; Conversation abort aborts a summarizing compaction and keeps a queued
 summary; idle waits include a compaction.
 
-The product drives the runs (its scheduler also runs ``pi.compaction``,
-which product sessions do not register yet); Memory and SQLite through the
+The product drives the runs (its scheduler runs the rig's ``pi.compaction``
+in place of the one product sessions register since DE29h); Memory and SQLite through the
 ``stores`` fixture, with dispatch-free reopens. The SIGKILL cuts of the new
 commits are in ``test_compaction_busy_sigkill.py``.
 """
@@ -78,7 +78,8 @@ class Policy:
 
 
 class Product:
-    """A product session whose scheduler also runs ``pi.compaction``.
+    """A product session whose scheduler runs this rig's ``pi.compaction``
+    (its summarizer wire and policy) in place of the product's own.
 
     The native scheduler runs one phase at a time (DE05b): a compaction
     admitted while a run's request is in flight summarizes once that phase
@@ -102,15 +103,21 @@ class Product:
         )
         real = TaskScheduler
 
+        def own(definitions: Any) -> tuple[Any, ...]:
+            # In place of the product's own definition (DE29h), so the rig
+            # keeps its summarizer wire and policy getter.
+            kept = (d for d in definitions if d.name != "pi.compaction")
+            return (*kept, self.task)
+
         def scheduler(session: Any, definitions: Any, **kwargs: Any) -> Any:
-            return real(session, (*definitions, self.task), **kwargs)
+            return real(session, own(definitions), **kwargs)
 
         monkeypatch.setattr(api, "TaskScheduler", scheduler)
         support = InspectionSupport
 
         def inspection(definitions: Any) -> Any:
             # Known to inspection, a compaction holds no product run.
-            return support((*definitions, self.task))
+            return support(own(definitions))
 
         monkeypatch.setattr(api, "InspectionSupport", inspection)
         self.p: Any = None

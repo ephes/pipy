@@ -29,6 +29,7 @@ from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.tools.base import ToolDefinition
 
 from .native.durable import product_forks
+from .native.durable.agent_settings import SettingsSource
 from .native.durable.canonical_codec import decode_canonical, encode_canonical
 from .native.durable.completed_projection import (
     CompletedWatch,
@@ -79,6 +80,17 @@ from .native.durable.product_binding import (
     seed,
     select_run,
     settle_stranded_run,
+)
+from .native.durable.product_compaction import (
+    DurableCompaction,
+    admitted_compaction,
+    compacting,
+    latest_active,
+    live_compactions,
+    other_live_work,
+    product_settings,
+    terminal_compaction,
+    waited_compaction,
 )
 from .native.durable.product_operation import RunOperation
 from .native.durable.product_values import (
@@ -449,8 +461,17 @@ class DurableProductSession:
         *,
         conversation_id: int,
         agent: AgentSource | None = None,
+        settings: SettingsSource = None,
     ) -> None:
         self._conversation_id = conversation_id
+        # DE29h: the compaction policy source (product default: Pi's values
+        # with ``enabled: false``), never persisted.
+        self._settings = product_settings(settings)
+        # The admission and inspection definition; each scheduler builds its
+        # own with the queue modes it captures.
+        self._compaction = (
+            None if profile is None else profile._compaction_definition(self._settings)
+        )
         # DE25c: the host's agent source, never persisted (like the profile).
         self._agent = agent
         self._restart_policy = RestartPolicy(restart_limit)
@@ -607,6 +628,8 @@ class DurableProductSession:
             if self._profile is None
             else (self._profile._agent_definition(self._agent is not None), self._tool)
         )
+        if self._compaction is not None:
+            definitions += (self._compaction,)
         if self._agent is not None:
             # DE25c: run-end tasks are the agent registry's extension tasks.
             snapshot = self._agent.registry.snapshot()
@@ -978,7 +1001,9 @@ class DurableProductSession:
             # a later run, also in a session with tools, never enters its
             # request.
             retry_edges(storage, value)
-            if any(row["state"]["status"] != "terminal" for row in tasks(storage)):
+            # A live conversation compaction (DE29h) is not a run: Pi admits
+            # beside it, and the next resume drives both.
+            if other_live_work(storage, cid):
                 raise DurableProductError("incompatible")
 
     async def _run_unanswered(self, task_id: int) -> str | None:
@@ -1098,6 +1123,9 @@ class DurableProductSession:
                         _captured_tool_definition(
                             replace(self._tool_driver, catalog=catalog)
                         ),
+                        profile._compaction_definition(
+                            self._settings, queue_modes(self._queue_modes)
+                        ),
                     ),
                     restart_limit=self._restart_policy,
                     agent=self._agent,
@@ -1123,6 +1151,9 @@ class DurableProductSession:
             if row.get("owner") == root["id"] and row["state"]["status"] != "terminal"
         ]
         checkpoint = root["state"].get("checkpoint", {})
+        # DE29h: a generation waiting for its blocking or overflow
+        # compaction has no round to read.
+        waited = waited_compaction(root)
         # DE25c: a drained generation waits on its run-end tasks, which the
         # agent's afterRun hooks asked for; they are of any extension kind.
         run_end = (
@@ -1132,7 +1163,7 @@ class DurableProductSession:
         )
         if run_end:
             allowed.update(run_end)
-        elif (
+        elif waited is None and (
             live_children
             or root["state"]["status"] == "waiting"
             or checkpoint.get("phase") in ("tools", "blocked")
@@ -1140,7 +1171,9 @@ class DurableProductSession:
             doc, _, _, _ = round_facts(storage, root, rows)
             allowed.update(doc["value"]["tools"])
         for row in rows:
-            if row["state"]["status"] == "terminal":
+            if row["state"]["status"] == "terminal" or admitted_compaction(row, root):
+                # DE29h: a compaction of this conversation, or the one the
+                # generation waits for, runs on the product's scheduler.
                 continue
             if (
                 row["conversationId"] != root["conversationId"]
@@ -1304,12 +1337,25 @@ class DurableProductSession:
         if self._session.failure is not None:
             raise DurableProductError("closed")
 
-    async def _run(self, selection: DurableRunSelection | None) -> DurableRunResult:
+    async def _run(
+        self,
+        selection: DurableRunSelection | None,
+        compactions: tuple[int, ...] = (),
+        *,
+        boundary: bool = True,
+    ) -> DurableRunResult:
         if self._scheduler is not None:
             await self._scheduler.apause()
-        if selection is None and await self._read(self._deferred_boundary):
+        if boundary and selection is None and await self._read(self._deferred_boundary):
             await self._commit_deferred_boundary()
         value, root = await self._read(lambda: self._selected(selection))
+        # DE29h: a live conversation compaction (also one a reopen finds)
+        # runs on this scheduler; the run returns once it is terminal.
+        storage = self._session._owner.storage
+        compactions = (
+            *compactions,
+            *await self._read(lambda: live_compactions(storage, value["conversation"])),
+        )
         watch = await observe_completed(self._session, value["conversation"])
         self._watches.append(watch)
         wake = asyncio.Event()
@@ -1324,7 +1370,7 @@ class DurableProductSession:
         closed = asyncio.create_task(self._session.await_closed())
         scheduler = None
         try:
-            if root["state"]["status"] != "terminal":
+            if root["state"]["status"] != "terminal" or compactions:
                 if self._profile is None:
                     raise DurableProductError("profile_required")
                 catalog = await self._read(lambda: self._preflight(root, value))
@@ -1341,6 +1387,7 @@ class DurableProductSession:
                 watcher,
                 closed,
                 follow=scheduler is not None and selection is None,
+                compactions=frozenset(compactions),
             )
         finally:
             bridge.stop()
@@ -1366,7 +1413,15 @@ class DurableProductSession:
         closed: asyncio.Task[Any],
         *,
         follow: bool = False,
+        compactions: frozenset[int] = frozenset(),
     ) -> DurableRunResult:
+        storage = self._session._owner.storage
+
+        def still_compacting() -> bool:
+            return any(
+                terminal_compaction(storage, task_id) is None for task_id in compactions
+            )
+
         while True:
             wake.clear()
             metadata, held = await self._root_state(root, value)
@@ -1377,7 +1432,10 @@ class DurableProductSession:
                     # ended this one; the same explicit resume executes it.
                     root = successor
                     continue
-            if metadata.status == "terminal" or held:
+            settled = metadata.status == "terminal" or held
+            if settled and compactions:
+                settled = not await self._read(still_compacting)
+            if settled:
                 snapshot = await watch.drain()
                 return DurableRunResult(
                     root["id"],
@@ -1850,8 +1908,123 @@ class DurableProductSession:
         job = product_forks.children_job(self._session, cid, limit, cursor, order)
         return product_forks.found_children(await self._read(job))
 
-    async def compact(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
+    async def compact(
+        self, instructions: str | None = None, **unsupported: object
+    ) -> DurableCompaction:
+        """Compact the conversation's context (Pi ``Conversation.compact``).
+
+        Admits a manual ``pi.compaction`` in one commit and returns its
+        outcome once it is terminal. Idle, it drives the scheduler itself
+        (a summary that drains items a failed run kept starts their run,
+        which this call executes, as ``resume()`` would). While a
+        ``resume()`` executes, that run's scheduler takes it and the summary
+        queues for the run's next boundary; this call waits, and drives what
+        is left once the run returns. A run that is active but not executing
+        refuses ``busy`` (``resume()`` first), as do a store without input
+        (``no_input``) or without a profile (``profile_required``), all
+        before any write.
+        """
+        _options(unsupported)
+        self._check("durable_compact")
+        self._mutation_gate()
+        if instructions is not None and type(instructions) is not str:
+            raise DurableProductError("invalid_request")
+        if self._profile is None:
+            raise DurableProductError("profile_required")
+        try:
+            current = self._current
+            if current is None or current.task.done():
+                return await asyncio.shield(
+                    self._start_owned(lambda: self._compact_idle(instructions))
+                )
+            admitted = self._spawn(
+                lambda: self._admit_compaction(instructions, busy=True)
+            )
+            task_id = await asyncio.shield(admitted)
+            return await self._compaction_result(task_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001 - payload-free refusals only
+            raise self._product_error(error) from None
+
+    async def _admit_compaction(self, instructions: str | None, *, busy: bool) -> int:
+        """The manual compaction and its ``pipy.live`` status in one commit,
+        after the product's checks on the line (Pi ``createCompaction``)."""
+        from .native.durable.compaction_task import create_compaction
+
+        self._mutation_gate()
+        profile, definition = self._profile, self._compaction
+        assert profile is not None and definition is not None
+        storage = self._session._owner.storage
+
+        def admit(tx: SyncTx) -> int:
+            value = self._header()
+            if list(profile._selection) != value["selection"]:
+                raise DurableProductError("incompatible")
+            select_run(storage, value, None)
+            if not busy and latest_active(storage, value):
+                raise DurableProductError("busy")
+            return create_compaction(
+                tx, definition, value["conversation"], "manual", instructions
+            )
+
+        return await owned_call(lambda: self._session.commit(admit))
+
+    async def _compact_idle(self, instructions: str | None) -> DurableCompaction:
+        task_id = await self._admit_compaction(instructions, busy=False)
+        return await self._drive_compaction(task_id)
+
+    async def _drive_compaction(self, task_id: int) -> DurableCompaction:
+        """Run the scheduler until the compaction is terminal (under the
+        control). No deferred boundary is committed first: a summary that
+        drains kept items starts their run itself (DE29c)."""
+        await self._run(None, (task_id,), boundary=False)
+        storage = self._session._owner.storage
+        done = await self._read(lambda: terminal_compaction(storage, task_id))
+        if done is None:
+            raise DurableProductError("unavailable")
+        return done
+
+    async def _compacting(self) -> bool:
+        """Pi ``isCompacting``: the committed ``pipy.live`` lists a
+        compaction status. Private for the RPC ``get_state``."""
+        self._check("durable_compacting")
+        storage = self._session._owner.storage
+        return await self._read(lambda: compacting(storage, self._conversation_id))
+
+    async def _compaction_result(self, task_id: int) -> DurableCompaction:
+        """Wait for a compaction admitted during a ``resume()``; once that
+        resume returns with the compaction still live, drive it."""
+        storage = self._session._owner.storage
+        wake = asyncio.Event()
+        bridge = ProductWake(self._session, wake)
+        closed = asyncio.create_task(self._session.await_closed())
+        try:
+            while True:
+                wake.clear()
+                done = await self._read(lambda: terminal_compaction(storage, task_id))
+                if done is not None:
+                    return done
+                current = self._current
+                if current is None or current.task.done():
+                    return await asyncio.shield(
+                        self._start_owned(lambda: self._drive_compaction(task_id))
+                    )
+                changed = asyncio.create_task(wake.wait())
+                try:
+                    await asyncio.wait(
+                        (changed, closed, current.task),
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    if closed.done():
+                        raise DurableProductError("closed")
+                finally:
+                    changed.cancel()
+                    await asyncio.gather(changed, return_exceptions=True)
+        finally:
+            bridge.stop()
+            closed.cancel()
+            await asyncio.gather(closed, return_exceptions=True)
 
     async def steer(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
@@ -2000,10 +2173,12 @@ async def create_durable_product_session(
     tools: Mapping[str, ToolRegistration] | None = None,
     restart_limit: object = 5,
     agent: AgentSource | None = None,
+    settings: SettingsSource = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
     _agent_option(agent)
+    product_settings(settings)
     path, workspace, tool, definition, template = _binding_inputs(
         path, workspace, profile, request_template, tools, agent
     )
@@ -2030,6 +2205,7 @@ async def create_durable_product_session(
         restart_limit,
         conversation_id=conversation_id,
         agent=agent,
+        settings=settings,
     )
 
 
@@ -2042,10 +2218,12 @@ async def open_durable_product_session(
     selection: DurableRunSelection | None = None,
     restart_limit: object = 5,
     agent: AgentSource | None = None,
+    settings: SettingsSource = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
     _agent_option(agent)
+    product_settings(settings)
     if (
         profile is not None
         and type(profile) is not DurableProviderProfile
@@ -2097,6 +2275,7 @@ async def open_durable_product_session(
         restart_limit,
         conversation_id=conversation_id,
         agent=agent,
+        settings=settings,
     )
     for found in seeding:
         product._adopt_seeding(found)

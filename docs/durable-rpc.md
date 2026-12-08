@@ -31,12 +31,13 @@ dying); the next mode opens the same path.
 | --- | --- |
 | `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` once the admission has committed, then runs it. Resending a prompt with the same string `id` returns the same submission and runs nothing twice; a prompt without a string `id` is not deduplicated. `images` are refused (`unsupported`). |
 | `bash`, `abort_bash` | As `--mode rpc` (DE43f): the command runs in the workspace through the same allowlisted command sandbox, with the same `bash_execution_update` deltas and the same response; `abort_bash` cancels running commands. Before answering, the execution is recorded as a `bashExecution` display-only entry through the host commit, so every mode that opens the store shows it; see below. |
-| `get_state` | From the completed view: `messageCount` counts committed entries and recorded bash executions, `isStreaming` is true while a run executes here and its written events have not ended it. `steeringMode` / `followUpMode` are the durable queue defaults (`one-at-a-time`), `isCompacting` and `autoCompactionEnabled` are false, `sessionId` is the store's conversation ID. |
+| `get_state` | From the completed view: `messageCount` counts committed entries and recorded bash executions, `isStreaming` is true while a run executes here and its written events have not ended it. `steeringMode` / `followUpMode` are the durable queue defaults (`one-at-a-time`), `isCompacting` is true while the committed `pipy.live` lists a compaction (DE29h), `autoCompactionEnabled` is false, `sessionId` is the store's conversation ID. |
 | `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape, with each recorded bash execution as a `bashExecution` message (`command`, `output`, `exitCode`, `cancelled`, `truncated`, as Pi lists its bash executions) at its committed place. |
 | `get_last_assistant_text` | The last committed assistant text, or `null`. |
 | `get_session_stats` | Message counts from the committed entries (`totalMessages` includes recorded bash executions); tokens and cost from the committed usage settlements. |
 | `get_commands` | Empty: the durable path takes only the extensions' tools, no commands or prompt templates yet. |
-| `steer`, `follow_up`, `abort`, `abort_retry`, `compact`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
+| `compact` | DE29h: the product's `compact(customInstructions)`, answered once the compaction is terminal with Pi's `CompactionResult` (`{"submissionId": …}`, or `{}` when there was nothing to compact); a compaction that did not complete answers the error `compaction <status> (<reason>)`, a product refusal its code. Other commands are served meanwhile; EOF waits for it as for a run. The server opens the store without `settings`, so the policy is Pi's with `enabled: false`. |
+| `steer`, `follow_up`, `abort`, `abort_retry`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
 | everything else | The ordinary well-formed error response with `"error": "unsupported"`. |
 
 Parse errors and unknown commands answer exactly as `--mode rpc` does. A
@@ -48,7 +49,7 @@ controls below). Private backend failures answer `unavailable`.
 ## Busy controls (DE43c)
 
 Each busy control or setting goes to its durable product counterpart
-(`steer`, `follow_up`, `abort`, `compact`, `configure`), which the async SDK, the synchronous SDK and RPC share. None of
+(`steer`, `follow_up`, `abort`, `configure`), which the async SDK, the synchronous SDK and RPC share. None of
 them is a public durable capability yet, so each refuses (`abort_retry`,
 which has no counterpart, refuses the same way directly) with the product's
 payload-free `incompatible` before any write, while a run executes and while
@@ -60,7 +61,7 @@ idle; the run continues unchanged. What each waits for:
 | `abort` | The public conversation abort DE16l still refuses for a bare generation root, and DE25's round abort. |
 | `abort_retry` | Cancelling the selected run's retry attempt (operator retries are DE19c; there is no automatic retry backoff to cancel yet). |
 | model, thinking, steering/follow-up mode, auto-retry | A durable configuration document (DE18 submission policy); the store keeps the profile it was opened with. |
-| `compact`, `set_auto_compaction` | Durable compaction (DE27). |
+| `set_auto_compaction` | A durable configuration of the compaction policy (DE42/DE44). |
 
 ## Events and sequence keys
 

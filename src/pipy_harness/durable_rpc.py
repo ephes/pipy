@@ -36,8 +36,14 @@ call. The main thread reads stdin and dispatches one command at a time.
   work and is not run again.
 - ``get_messages`` lists those records as ``bashExecution`` messages at
   their committed place, as Pi lists its bash executions.
+- ``compact`` (DE29h) runs the product's ``compact(customInstructions)``
+  on the loop and answers once the compaction is terminal, with Pi's
+  ``CompactionResult`` (``submissionId`` of the placed or queued summary,
+  ``{}`` when there was nothing to compact) or the error ``compaction
+  <status>`` with its reason. ``get_state.isCompacting`` reads the
+  committed ``pipy.live`` compaction status.
 - Busy controls with a durable product counterpart (``steer``,
-  ``follow_up``, ``abort``, ``abort_retry``, ``compact`` and the
+  ``follow_up``, ``abort``, ``abort_retry`` and the
   model/thinking/queue/auto settings) report that counterpart's refusal
   (DE43c). Every other command answers the error ``unsupported``. Product refusals
   are reported with their ``DurableProductError`` code as the response's
@@ -117,9 +123,10 @@ DRAIN_TIMEOUT = 120.0
 # command reports what that counterpart says. None is public yet: steering
 # and follow-up need busy admission over the DE19 inbox, abort the public
 # conversation abort (DE16l) and DE25's round abort, ``abort_retry`` the
-# selected run's retry cancellation (refused here directly), the settings a durable configuration
-# document (DE18 submission policy) and compaction DE27. Each refuses with
-# the product's payload-free ``incompatible`` before any write.
+# selected run's retry cancellation (refused here directly) and the settings a durable configuration
+# document (DE18 submission policy). Each refuses with the product's
+# payload-free ``incompatible`` before any write. ``compact`` has its own
+# handler since DE29h.
 _PRODUCT_CONTROLS: dict[str, str | None] = {
     "steer": "steer",
     "follow_up": "follow_up",
@@ -127,7 +134,6 @@ _PRODUCT_CONTROLS: dict[str, str | None] = {
     # No counterpart: retry-attempt cancellation is not ``abort`` and must
     # never become it when a public abort lands.
     "abort_retry": None,
-    "compact": "compact",
     "set_model": "configure",
     "cycle_model": "configure",
     "set_thinking_level": "configure",
@@ -207,6 +213,8 @@ class DurableRpcServer:
         # events are written: a prompt's response precedes its events.
         self._gate: asyncio.Lock | None = None
         self._active: asyncio.Task[None] | None = None
+        # Running ``compact`` commands (DE29h), joined at close.
+        self._compactions: set[asyncio.Task[None]] = set()
         self._view_refused = False
         # Whether the last run the written events started has not ended:
         # ``isStreaming`` follows the stream the client has seen.
@@ -336,6 +344,9 @@ class DurableRpcServer:
         if ctype == "bash":
             self._bash(cid, command.get("command"))
             return
+        if ctype == "compact":
+            self._compact_command(cid, command.get("customInstructions"))
+            return
         if ctype == "abort_bash":
             self._abort_bash()
             self._respond(cid, "abort_bash", None)
@@ -355,6 +366,12 @@ class DurableRpcServer:
                 raise AssertionError("busy control dispatch needs its response")
             raise DurableProductError("incompatible")
         self._respond_error(cid, ctype, UNSUPPORTED)
+
+    def _compact_command(self, cid: Any, instructions: object) -> None:
+        if instructions is not None and not isinstance(instructions, str):
+            self._respond_error(cid, "compact", "customInstructions must be a string")
+            return
+        self._call(lambda: self._start_compact(cid, instructions))
 
     # -- bash -----------------------------------------------------------------
 
@@ -617,6 +634,38 @@ class DurableRpcServer:
         except ProjectionClosed:
             return
 
+    async def _start_compact(self, cid: Any, instructions: str | None) -> None:
+        self._compactions = {t for t in self._compactions if not t.done()}
+        self._compactions.add(
+            asyncio.get_running_loop().create_task(self._compact(cid, instructions))
+        )
+
+    async def _compact(self, cid: Any, instructions: str | None) -> None:
+        """Answer once the compaction is terminal (Pi RPC ``compact``)."""
+        product, gate = self._product, self._gate
+        assert product is not None and gate is not None
+        try:
+            result = await product.compact(instructions)
+        except DurableProductError as error:
+            self._respond_error(cid, "compact", error.code)
+            return
+        except Exception:  # noqa: BLE001 - private backend payloads stay private
+            self._respond_error(cid, "compact", "unavailable")
+            return
+        # The committed facts it caused are written before its response.
+        try:
+            await self._view()
+        except DurableProductError:
+            pass
+        async with gate:
+            if result.status == "completed":
+                self._respond(cid, "compact", result.to_tree())
+            else:
+                detail = "" if result.reason is None else f" ({result.reason})"
+                self._respond_error(
+                    cid, "compact", f"compaction {result.status}{detail}"
+                )
+
     async def _control(self, method: str) -> None:
         product = self._product
         assert product is not None
@@ -643,7 +692,7 @@ class DurableRpcServer:
             "model": dict(self._model),
             "thinkingLevel": self._thinking,
             "isStreaming": self._streaming(),
-            "isCompacting": False,
+            "isCompacting": await self._product_compacting(),
             "steeringMode": steering,
             "followUpMode": follow_up,
             "sessionFile": str(self.store),
@@ -653,6 +702,11 @@ class DurableRpcServer:
             "messageCount": len(_listed(snapshot)),
             "pendingMessageCount": 0,
         }
+
+    async def _product_compacting(self) -> bool:
+        product = self._product
+        assert product is not None
+        return await product._compacting()
 
     async def _get_messages(self) -> dict[str, Any]:
         return {"messages": _listed(await self._view())}
@@ -715,9 +769,12 @@ class DurableRpcServer:
 
     async def _close(self, *, drain: bool) -> None:
         active = self._active
-        if drain and active is not None and not active.done():
-            # As the ordinary EOF: let the active run finish (bounded).
-            await asyncio.wait({active}, timeout=self._drain_timeout)
+        running = {t for t in (active, *self._compactions) if t is not None}
+        pending = {t for t in running if not t.done()}
+        if drain and pending:
+            # As the ordinary EOF: let the active run and any compaction
+            # finish (bounded).
+            await asyncio.wait(pending, timeout=self._drain_timeout)
         self._closing = True
         watch, product = self._watch, self._product
         self._watch = self._product = None
@@ -725,8 +782,8 @@ class DurableRpcServer:
             watch.stop()
         if product is not None:
             await product.close()
-        if active is not None:
-            await asyncio.gather(active, return_exceptions=True)
+        if running:
+            await asyncio.gather(*running, return_exceptions=True)
 
 
 def _listed(snapshot: CompletedSnapshot) -> list[dict[str, Any]]:

@@ -19,6 +19,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `closed` after close, as `submit` does. The DE30b conversation handle
   gains `tree`/`children`. Defaults are unchanged (the product is opt-in);
   RPC and the TUI still refuse fork, reset and tree.
+- Compaction in the durable product session (DE29h). Product sessions
+  register a `pi.compaction` definition built from their profile;
+  `compact(instructions)` (async and sync SDK) admits a manual compaction
+  and returns a `DurableCompaction` once it is terminal, queuing the
+  summary for the run's boundary while a `resume()` executes. A new
+  `settings` option (`HarnessSettings`, also exported from `pipy_harness.sdk`)
+  is the policy source; without it the policy is Pi's with
+  `enabled: false`, so default runs start no threshold or overflow
+  compaction. A reopened product resumes a live compaction instead of
+  refusing `foreign_live_task`. `pipy durable rpc` answers `compact` with
+  the compaction result and reports `isCompacting`; `pipy durable tui`
+  takes `/compact [instructions]`. See `docs/durable-compaction.md`.
 - Durable compaction status in conversation views (DE29g), as Pi 1.5.0:
   views and watches mount `pipy.live` where Pi mounts `pi.live`, so an
   observer sees a compaction listed from the commit that starts it to the

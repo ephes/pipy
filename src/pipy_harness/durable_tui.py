@@ -22,9 +22,12 @@ An authorized retry runs only under its explicit selection (headless
 ``resume --task --resolution-nonce``); a reopen that finds one waiting names
 it and takes no input.
 
+``/compact [instructions]`` (DE29h) compacts the context through the
+product's ``compact()`` and reports its outcome as a notice; the summary is
+context for the next request and is not painted.
+
 Not yet: aborting a running run (the product has no abort), queued or
-steering input while a run executes (busy admission), compaction, tree and
-fork, streamed partials and tool progress (committed rows only), and
+steering input while a run executes (busy admission), tree and fork, streamed partials and tool progress (committed rows only), and
 painting the imported history of a migrated store. Input on a migrated
 store runs on its imported history (DE41 seeding); a history that cannot
 become a durable context is refused with its reason.
@@ -46,6 +49,7 @@ from pipy_harness.durable_sync_api import _LoopOwner
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
 from pipy_harness.native.durable.inspection_values import InspectionPage
+from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import DurableRunResult
 from pipy_harness.native.durable.tool_execution import ToolRegistration
 from pipy_harness.native.tui import TURN_ABORTED, TerminalUi
@@ -67,6 +71,7 @@ T = TypeVar("T")
 
 LOOP_THREAD_NAME = "pipy-durable-tui-loop"
 QUIT_COMMANDS = frozenset({"/quit", "/exit"})
+COMPACT_COMMAND = "/compact"
 ABORT_UNAVAILABLE = (
     "Abort is not available for a durable run yet. Ctrl+C disconnects; "
     "reopening the store resumes the run."
@@ -74,8 +79,8 @@ ABORT_UNAVAILABLE = (
 # Every editor hotkey sentinel starts with NUL (custom_editor.HOTKEY_*).
 HOTKEY_MARKER = "\x00"
 COMMANDS_UNAVAILABLE = (
-    "Commands and shell lines are not available in the durable TUI yet; "
-    "/quit or Ctrl+D disconnects."
+    "Commands other than /compact and shell lines are not available in the "
+    "durable TUI yet; /quit or Ctrl+D disconnects."
 )
 HOTKEY_UNAVAILABLE = (
     "Model and thinking changes are not available in the durable TUI; the "
@@ -202,6 +207,19 @@ class DurableTerminalSession:
         await product.submit(text)
         return await self._resume()
 
+    async def _compact(self, instructions: str | None) -> DurableCompaction:
+        product, feed = self._product, self._feed
+        assert product is not None and feed is not None
+        await _settle_view(feed)
+        # A summary that drains kept items starts their run (DE29c).
+        self._sink.set_live(True)
+        try:
+            result = await product.compact(instructions)
+        finally:
+            self._sink.set_live(False)
+        await _settle_view(feed)
+        return result
+
     async def _disconnect(self) -> None:
         feed, product, host = self._feed, self._product, self._host
         self._feed = self._product = self._host = None
@@ -305,6 +323,31 @@ class DurableTerminalSession:
             return
         self._run(lambda: self._turn(text))
 
+    def compact(self, instructions: str | None) -> None:
+        self._view_refused()
+        if self.read_only:
+            self._transcript.add_notice(self._read_only_reason)
+            return
+        try:
+            result = self._wait(
+                self._worker.schedule(lambda: self._compact(instructions))
+            )
+        except DurableProductError as error:
+            self._refused(error, startup=False)
+            return
+        except ProjectionClosed as closed:
+            self.read_only = True
+            self._transcript.add_error(
+                f"Error: the transcript view stopped ({closed.reason}); reopen "
+                "the store and check its committed state."
+            )
+            return
+        text, failed = compaction_notice(result)
+        if failed:
+            self._transcript.add_error(text)
+        else:
+            self._transcript.add_notice(text)
+
     def hotkey(self, marker: str) -> None:
         """Ctrl+O expands tool output as in the ordinary TUI; other hotkeys
         (model, thinking) change settings the durable run does not take."""
@@ -330,16 +373,44 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
         text = line.rstrip("\n")
         if text.strip() in QUIT_COMMANDS:
             return
+        instructions = compact_instructions(text)
         if HOTKEY_MARKER in text:
             # An application hotkey (Ctrl+P, Ctrl+O, ...) reaches the editor
             # result as an internal marker: never a prompt.
             session.hotkey(text)
+        elif instructions is not None:
+            session.compact(instructions or None)
         elif text.lstrip().startswith(("/", "!")):
             # Commands and shell lines mean something else in the ordinary
             # TUI; never send them to the model as a prompt.
             session.notice(COMMANDS_UNAVAILABLE)
         elif text.strip():
             session.prompt(text)
+
+
+def compact_instructions(text: str) -> str | None:
+    """The instructions of a ``/compact`` line (``""`` for none), else None."""
+    stripped = text.strip()
+    if stripped == COMPACT_COMMAND:
+        return ""
+    if stripped.startswith(COMPACT_COMMAND + " "):
+        return stripped[len(COMPACT_COMMAND) :].strip()
+    return None
+
+
+def compaction_notice(result: DurableCompaction) -> tuple[str, bool]:
+    """The line a compaction's outcome shows, and whether it is an error."""
+    if result.status == "completed":
+        if result.submission_id is None and result.entry_id is None:
+            return "Nothing to compact.", False
+        return (
+            "Compacted: earlier history is summarized for the next request.",
+            False,
+        )
+    if result.error is not None:
+        return f"Error: {result.error}", True
+    detail = "" if result.reason is None else f" ({result.reason})"
+    return f"Error: compaction {result.status}{detail}", True
 
 
 def _release(

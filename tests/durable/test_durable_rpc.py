@@ -85,7 +85,9 @@ def loop_threads():
 class Client:
     """One in-process ``DurableRpcServer`` over real OS pipes."""
 
-    def __init__(self, root: Path, wire, *, drain_timeout: float = 30.0) -> None:
+    def __init__(
+        self, root: Path, wire, *, drain_timeout: float = 30.0, settings=None
+    ) -> None:
         from pipy_harness.durable_rpc import DurableRpcServer
 
         path = root / "product.sqlite"
@@ -98,7 +100,11 @@ class Client:
                 else open_durable_product_session
             )
             return await factory(
-                path, workspace=root, profile=profile(root, wire), tools={}
+                path,
+                workspace=root,
+                profile=profile(root, wire),
+                tools={},
+                **({} if settings is None else {"settings": settings}),
             )
 
         stdin_r, stdin_w = os.pipe()
@@ -393,13 +399,13 @@ def test_prompt_while_a_run_executes_refuses_with_the_product_code(client):
 # DE43c: the busy controls and settings that have a durable product
 # counterpart report its refusal; none of them is a public product capability
 # yet (busy admission over the DE19 inbox, public conversation abort DE16l,
-# DE25 round abort, a durable configuration document, compaction DE27).
+# DE25 round abort, a durable configuration document). ``compact`` has its
+# own handler since DE29h.
 BUSY_CONTROLS = (
     "steer",
     "follow_up",
     "abort",
     "abort_retry",
-    "compact",
     "set_model",
     "cycle_model",
     "set_thinking_level",
@@ -812,3 +818,43 @@ def test_killed_rpc_process_hands_the_run_to_the_next_rpc_process(tmp_path, cut)
         assert uncertain["toolCallId"] == authority["intent"]["call"]["callId"]
     else:
         assert not any(r["isError"] for r in ends)
+
+
+def test_compact_answers_with_its_result_once_terminal_and_reports_compacting(
+    client,
+):
+    """DE29h: ``compact`` runs the product's compaction and answers with
+    Pi's ``CompactionResult``; ``get_state.isCompacting`` reads the
+    committed ``pipy.live`` status while it summarizes."""
+    from compaction_task_support import MANUAL
+
+    from pipy_harness.sdk import HarnessSettings
+
+    wire = TextWire()
+    rpc = client(wire, settings=HarnessSettings(compaction=MANUAL))
+    for index in range(3):
+        rpc.send(
+            {"id": f"p{index}", "type": "prompt", "message": f"W{index} " + "x" * 400}
+        )
+        assert rpc.response(f"p{index}")["success"] is True
+        rpc.until(lambda r: r.get("type") == "agent_end")
+    rpc.send({"id": "bad", "type": "compact", "customInstructions": 3})
+    assert rpc.response("bad")["error"] == "customInstructions must be a string"
+    wire.release.clear()
+    wire.entered.clear()
+    rpc.send({"id": "c", "type": "compact", "customInstructions": "keep it"})
+    assert wire.entered.wait(10)
+    rpc.send({"id": "s1", "type": "get_state"})
+    assert rpc.response("s1")["data"]["isCompacting"] is True
+    wire.release.set()
+    response = rpc.response("c")
+    assert response["success"] is True, response
+    assert set(response["data"]) == {"submissionId"}
+    assert "Additional focus: keep it" in json.dumps(wire.calls[3][1]["body"])
+    rpc.send({"id": "s2", "type": "get_state"})
+    assert rpc.response("s2")["data"]["isCompacting"] is False
+    # The summary is context, not a listed message.
+    rpc.send({"id": "m", "type": "get_messages"})
+    assert len(rpc.response("m")["data"]["messages"]) == 6
+    assert len(wire.calls) == 4
+    assert rpc.close() == 0

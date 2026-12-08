@@ -95,8 +95,10 @@ task = define_compaction(
     queue_modes=("one-at-a-time", "one-at-a-time"),
 )
 real, support = api.TaskScheduler, api.InspectionSupport
-api.TaskScheduler = lambda session, definitions, **kw: real(session, (*definitions, task), **kw)
-api.InspectionSupport = lambda definitions: support((*definitions, task))
+# In place of the product's own definition (DE29h).
+own = lambda definitions: (*(d for d in definitions if d.name != "pi.compaction"), task)
+api.TaskScheduler = lambda session, definitions, **kw: real(session, own(definitions), **kw)
+api.InspectionSupport = lambda definitions: support(own(definitions))
 
 async def main():
     p = await api.open_durable_product_session(

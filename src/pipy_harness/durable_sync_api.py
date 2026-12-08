@@ -39,6 +39,7 @@ from pipy_harness.durable_product_api import (
 )
 from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+from pipy_harness.native.durable.agent_settings import SettingsSource
 from pipy_harness.native.durable.completed_projection import (
     CompletedWatch,
     ProjectionClosed,
@@ -55,6 +56,7 @@ from pipy_harness.native.durable.inspection_values import (
     TaskInspection,
 )
 from pipy_harness.native.durable.product_forks import DEFAULT_TREE_LIMIT
+from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import (
     DurableAdjudication,
     DurableAdmission,
@@ -378,12 +380,15 @@ class DurableSyncSession:
             )
         )
 
+    def compact(
+        self, instructions: str | None = None, **unsupported: object
+    ) -> DurableCompaction:
+        """Compact the context and wait for the outcome (async ``compact``)."""
+        return self._call(lambda: self._product.compact(instructions, **unsupported))
+
     # -- refused controls -----------------------------------------------------
     # The async session refuses these with the payload-free
     # ``UnsupportedDurableCapability``; the facade refuses the same way.
-
-    def compact(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
 
     def steer(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
@@ -471,6 +476,7 @@ def create_durable_sync_session(
     tools: Mapping[str, ToolRegistration] | None = None,
     restart_limit: object = 5,
     agent: AgentSource | None = None,
+    settings: SettingsSource = None,
     **unsupported: object,
 ) -> DurableSyncSession:
     """Create a new durable store, as ``create_durable_product_session``."""
@@ -483,6 +489,7 @@ def create_durable_sync_session(
             tools=tools,
             restart_limit=restart_limit,
             agent=agent,
+            settings=settings,
             **unsupported,
         )
     )
@@ -497,6 +504,7 @@ def open_durable_sync_session(
     selection: DurableRunSelection | None = None,
     restart_limit: object = 5,
     agent: AgentSource | None = None,
+    settings: SettingsSource = None,
     **unsupported: object,
 ) -> DurableSyncSession:
     """Open one exact existing store, as ``open_durable_product_session``.
@@ -513,6 +521,7 @@ def open_durable_sync_session(
             selection=selection,
             restart_limit=restart_limit,
             agent=agent,
+            settings=settings,
             **unsupported,
         )
     )

@@ -44,6 +44,8 @@ from pipy_harness.native.agent.tool_details import (
     UNCHANGED_TOOL_DETAILS,
 )
 from pipy_harness.native.coding.state import CodingSessionResultSnapshot
+from pipy_harness.native.durable.agent_settings import HarnessSettings
+from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import (
     DurableAdjudication,
     DurableAdmission,
@@ -80,11 +82,13 @@ __all__ = [
     "SubmissionRecord",
     "DurableAdmission",
     "DurableAdjudication",
+    "DurableCompaction",
     "DurableProductError",
     "DurableProviderProfile",
     "DurableRunResult",
     "DurableRunSelection",
     "UnsupportedDurableCapability",
+    "HarnessSettings",
     "create_durable_product_session",
     "open_durable_product_session",
     "create_durable_sync_session",

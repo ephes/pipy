@@ -448,12 +448,15 @@ owned before suspension; the existing auth/material owner reconstructs execution
 All admitted native families remain supported, including their actual replay API
 identities. An injected HTTP client is an explicit host transport boundary.
 
-Compaction/automatic overflow, steer/follow-up,
+Steer/follow-up,
 busy second input, abort/reconfiguration and MCP/codemode injection
 are not admitted (reset, handoff, fork, clone and the tree are, since DE30f:
 [forks and reset](durable-forks.md#product-surface-de30f)); extension registries enter only as an agent source
 ([DE25c1](#agent-source-de25c1)). An idle input is queued only behind items a failed run kept. Unknown options and unsupported control methods use fixed,
 payload-free refusals. The legacy synchronous SDK retains its existing behavior.
+Compaction is admitted since DE29h: `compact(instructions)` and the
+`settings` option (default: Pi's policy with `enabled: false`); see
+[Durable compaction](durable-compaction.md#product-sessions-de29h).
 
 `create_durable_sync_session` / `open_durable_sync_session` (DE43a) wrap
 these factories for synchronous callers: one private loop thread owns the

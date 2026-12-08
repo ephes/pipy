@@ -77,10 +77,12 @@ Each item names the durable capability it waits for.
 - Running an authorized retry from the TUI (it needs the nonce; see above).
 - Subagent tool calls: no owned native subagents yet (DE31).
 - Steering or follow-up input while a run executes (busy admission).
-- Compaction (DE29), tree and fork (DE28/DE30: the product session's
+- Tree and fork (DE28/DE30: the product session's
   `tree` and `fork` refuse), the session picker (a durable store is opened
   by its exact path; there is no catalog of durable stores), slash commands
-  and `!` shell lines. A line starting with `/` or `!` (other than `/quit` and `/exit`)
+  other than `/compact [instructions]` (DE29h: the product's `compact()`,
+  its outcome shown as one notice or error line; the summary is not painted)
+  and `!` shell lines. Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
   shows a notice and is never sent to the model. Of the editor hotkeys only
   Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
   since the store keeps the profile it was started with.
