@@ -84,7 +84,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE34a | Pi 1.5 ranking and tokenizer without Storage: `search.py` with `SearchDocument(name, text, namespace_text)`, `rank_documents`, `tokenize` (NFC, camelCase, any script's letters/marks/numbers, the segmentation of decision 3, stop words, plural folding) and the exact-name normalization; Pi `search.test.ts` ported; a captured fixture of Pi's `rankDocuments` and `tokenize` over Pi's cases, U54 cases and seeded random document sets. | main | Implemented |
 | DE34b | The durable `tool_search` tool and `tool-search` extension on DE34a: Pi `tool-search.ts` (schema, fixed description, `callers=("model",)`, `replay="safe"`, the search text of a registration, the empty-query and limit errors, the loaded text, `details.loaded`, `add_tools`); Pi `tool-search.test.ts`'s six cases on Memory and SQLite; SQLite reopen offers the loaded tools; SIGKILL after the search result's commit (no second search, loaded once) and after the intent before the result (the replay-safe rerun loads the same tools once). | DE34a | Implemented |
 | DE34c | Durable codemode discovery values: Pi `describe.ts` (`CodemodeNamespace` by prefix, `namespace_of`, `declaration_of`/`sample_of`, `codemode_section` with `DEFAULT_CODEMODE_INLINE_BUDGET`), the start record (`tools` with `jsName`, sample, `structured`, `hidden`; `namespaces`) built from `agent.callable`, and `discover()` answering `searchTools`/`describeTool`/`describeNamespace` from the record with DE34a's ranker. A fixture tool stores the record in its task document in its first commit: SIGKILL after that commit, the registry then changes (tool removed, added, redeclared; namespace changed), and the rerun answers from the record (Memory and SQLite). Hidden tools never reach `ALL_TOOLS`, search or describe. | DE34a | Implemented |
-| DE34d | Host exposure: the durable host installs the `tool-search` extension when it loads deferred MCP or extension tools (decision 7), MCP `codemode` exposure stays `deferred` until DE35's tool exists; headless and RPC tests where a model loads an MCP tool through `tool_search` and calls it, also after a reopen. | DE34b | Implemented |
+| DE34d | Host exposure: the durable host installs the `tool-search` extension when it loads deferred MCP or extension tools (decision 7), MCP `codemode` stays as DE24e2a left it until DE35's tool exists (decision 25); headless and RPC tests where a model loads an MCP tool through `tool_search` and calls it, also after a reopen. | DE34b | Implemented |
 | DE34e | The pinned comparison: reference phase `tool-search-v1` (Pi's ranking cases and the `tool-search.test.ts` scenarios on Pi and native over the faux provider), declared differences for decision 3, docs; closes P35 and U54 (P38 waits for DE37). | DE34b, DE34c | Open |
 
 Order: a first; b and c can run in parallel after it; d follows b; e
@@ -447,3 +447,8 @@ changes pass). `test_host_agent.py`'s exposure case now also lists
 26. **Memory through the host's registry.** Product sessions (the headless,
     TUI and RPC hosts) are SQLite only; the Memory case runs the host's
     agent source under a scheduler on Memory, as DE34b's cases do.
+
+DE34d review (`claude-review-loop`, Opus 5.5, effort high, baseline
+`ce0af861`, both commits including the `read` switch): round 1
+SUGGESTIONS_ONLY, one suggestion: the slice row still said `codemode`
+"stays `deferred`"; reworded to point at decision 25. The loop converged.
