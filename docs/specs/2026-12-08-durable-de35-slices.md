@@ -100,7 +100,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE35a | Deterministic run mode of the Python sandbox, no Storage: `codemode/deterministic.py` `start_script(code, *, started_at, seed, tools, store, limits, on_started, on_call, on_idle, cancel, …) -> ScriptRun` (`deliver(seq, now, call_id, outcome)`, `finished`, `outcome` future); the worker shadows WASI `clock_time_get` and `random_get` (decisions 1–4) and reports the fingerprint (decision 7); the prelude in deterministic mode reads framed replies (decision 5), numbers results, reports `idle` before every blocking read and `during` in `done`; discovery helpers are the run's globals (decision 6). Pi `deterministic.test.ts` ported; determinism probes; a SIGKILLed host's run replayed in a fresh process gives the same issue trace. | main | Open |
-| DE35b | The durable `codemode` tool's first attempt: `durable/codemode_tool.py` (registration: `codemode`, implementation `pi.codemode.codemode`, `callers=("model",)`, `replay="safe"`, the `code` schema and options line), `durable/codemode_docs.py` (`pi.codemode.run`, `pi.codemode.journal`, task scope, retired with the task), `durable/codemode_journal.py` (the pump: one commit in flight, results and acknowledged counts in one commit, delivery after commit, the launch gate of item 4); the start pin from DE34c's record and the call's clock; fingerprint recorded before any admission; nested calls through `execute_tool` keyed `c<id>`; a decided outcome stored once and returned on rerun without a worker; version and deadline refusals. Interim (until DE36): a rerun that finds a start without an outcome ends with a stored error result and admits nothing. Memory and SQLite; SIGKILL cuts before the first admission, after a journal commit before delivery, after delivery before the next count commit; the stored journal is the exact issue trace. | DE35a, DE34c | Open |
+| DE35b | The durable `codemode` tool's first attempt: `durable/codemode_tool.py` (registration: `codemode`, implementation `pi.codemode.codemode`, `callers=("model",)`, `replay="safe"`, the `code` schema and options line), `durable/codemode_docs.py` (`pi.codemode.run`, `pi.codemode.journal`, task scope, retired with the task), `durable/codemode_journal.py` (the pump: one commit in flight, results and acknowledged counts in one commit, delivery after commit, the launch gate of item 4); the start pin from DE34c's record and the call's clock; fingerprint recorded before any admission; nested calls through the call's `DurableNestedCalls.execute(name, arguments, key=f"c{id}")` (`durable/tool_nested.py`); a decided outcome stored once and returned on rerun without a worker; version and deadline refusals. Interim (until DE36): a rerun that finds a start without an outcome ends with a stored error result and admits nothing. Memory and SQLite; SIGKILL cuts before the first admission, after a journal commit before delivery, after delivery before the next count commit; the stored journal is the exact issue trace. | DE35a, DE34c | Open |
 | DE35c | Evidence and docs: the DE35a probes and DE35b traces under every supported host Python (3.11–3.15) and the pinned guest, a native trace fixture (`codemode-journal-v1`) with the declared differences to Pi (Python, not JavaScript; decision 8), the durable codemode recovery section of [durable tools](../durable-tools.md); P36 stays OPEN for DE36. | DE35b | Open |
 
 Order: a, then b (after DE34c lands), then c. Each slice is sized for
@@ -132,7 +132,7 @@ and DE34c replaces the builder.
 | --- | --- | --- |
 | Ordinary codemode (`run_script`, the session tool) | CM1, done | Unchanged: deterministic mode is a separate entry point; the prelude and worker keep their ordinary behaviour unless the run request asks for deterministic mode. |
 | Codemode discovery | DE34b/DE34c (in progress) | DE35 does not touch `coding/codemode_discovery.py` or `durable/codemode_discovery.py`; DE35b consumes DE34c's record. |
-| Nested tool calls, keys, `NestedCallDoc` | DE24, DE31j (in progress) | DE35b calls the existing `execute_tool` with a key; it does not change nested call recovery. |
+| Nested tool calls, keys, `NestedCallDoc` | DE24, DE31j (in progress) | DE35b calls the existing `DurableNestedCalls.execute(..., key=...)` (`durable/tool_nested.py`, built by `tool_execution.nested_calls`); it does not change nested call recovery. |
 | Environment, coding tool output | DE32b5, DE33f (in progress) | Not touched. DE37 writes output files through the environment. |
 | Scheduler, session core | — | Not changed (decision 12). |
 
@@ -174,8 +174,14 @@ records why.
    the pipe without blocking before it answers. The host writes reply
    `k + 1` only after the guest's `idle(k)`, so the guest reads the
    clock of result `k` from the moment it reads reply `k` until it has
-   processed it. (Only prelude code runs between `idle(k)` and the
-   blocking read, and it reads no clock.)
+   processed it. Between sending `idle(k)` and receiving the first byte
+   of reply `k + 1` the clock may already read `at_{k+1}`, so nothing in
+   that window may read it: the prelude disables the cyclic garbage
+   collector from before it sends `idle(k)` until it has read the reply
+   (and restores the script's setting), so no finalizer, weakref callback
+   or `gc.callbacks` entry runs there, and the prelude drops no reference
+   to a script object in it. A DE35a probe reads the clock from
+   finalizers of cyclic garbage across many results.
 5. **Replies are framed.** How a pipe splits a line between reads would
    change the guest's allocations and so `id()` values and the iteration
    order of sets of objects. In deterministic mode a reply is
