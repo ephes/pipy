@@ -667,8 +667,9 @@ Their destination conversation belongs to a separate task so the marked run
 satisfies the DE16d strict-leaf rule. DE31a replays the case through the
 invocation-bound handle (`runtime.conversation(id).submit(draft)` with a
 write draft, `test_conversation_handles.py`): the queued submit raises
-`InvocationEnded` at grant with the same zero counts. The replay with an
-input draft through DE18d's shared admission follows in DE31b. DE16e/j extend the fence to marked foreground descendants. P10 remains open.
+`InvocationEnded` at grant with the same zero counts. DE31b repeats it with
+an input draft (`test_conversation_inputs.py`): no entry, submission, run
+document or generation reaches the destination. DE16e/j extend the fence to marked foreground descendants. P10 remains open.
 
 To reproduce both traces, start in the pipy checkout with the [reference
 runner prerequisites](durable-reference.md#reproduction). The upstream checkout

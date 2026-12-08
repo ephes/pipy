@@ -258,6 +258,7 @@ def test_refusals_before_the_line(rig):
             ({"type": "write"}, "invalid_request"),
             ({**NOTE, "whenBusy": "steer"}, "invalid_request"),
             ({**NOTE, "requestId": 7}, "invalid_request"),
+            # DE31b: the child's agent names no model to seed a run from.
             ({"type": "input", "content": "x"}, "not_supported"),
             ({"type": "continue"}, "not_supported"),
             ({"type": "write", "entry": {"kind": "pi.user"}}, "not_supported"),

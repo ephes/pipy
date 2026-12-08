@@ -23,6 +23,7 @@ from pipy_harness.native.agent.request import (
     AgentProviderRequestSnapshot,
     snapshot_provider_request,
 )
+from pipy_harness.native.durable.conversation_inputs import register_product
 from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.tools.base import ToolDefinition
@@ -1100,6 +1101,8 @@ class DurableProductSession:
             self._catalog = catalog
             self._policy_in_use = after_failed_run(self._after_failed_run)
             self._scheduler = scheduler
+            # DE31b: a task's handle admits here through ``_admission``.
+            register_product(scheduler, self)
             await scheduler.aopen()
         elif self._catalog != catalog:
             raise DurableProductError("incompatible")

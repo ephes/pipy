@@ -45,6 +45,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   the parent and a fork's reset cuts inherited history for the fork only.
   A numeric head write in a fork may now start at an inherited input
   instead of being refused. The durable product session is unchanged.
+- Inputs and continues through a task's conversation handle (DE31b). A
+  handle admits Pi `input` drafts (`content` text, optional `entry`,
+  `whenBusy` steer/followUp/reject, `whenIdle: reject`, `requestId`) and
+  `continue` drafts with Pi's admission rules: a busy conversation queues
+  input as a steer or follow-up and refuses a rejecting input or a continue
+  (`busy`); an idle one refuses `whenIdle: reject` (`idle`) and otherwise
+  starts a run. The product conversation admits through the product's own
+  shared admission; any other conversation starts a generation seeded from
+  its agent's model (`not_supported` without one). Entries a task commit
+  places carry its `byTaskId`. Defaults are unchanged.
 - Harness conversation creation on durable stores (DE30b).
   `conversations.Conversations(session)` gives a Session Pi 1.5's
   creation hook: every commit that creates or forks a conversation also

@@ -307,8 +307,10 @@ session with tools admits there too, and its next input after an answer:
 each run keeps its own request and retries. A keyed
 `submit()` queues for the product control before it replays its key, so a
 `resume()` called after it runs the admitted input. Hosts reach the in-commit
-form through the public host commit (DE43e, below); DE31's conversation
-handle will reuse it. A different request ID
+form through the public host commit (DE43e, below); a task's conversation
+handle (DE31b) reuses its shared admission for an idle product
+conversation, with the same in-commit rules, and queues busy input as Pi
+does ([conversation handles](durable-conversation-handles.md)). A different request ID
 answers `busy` while another admission is running (pinned by the DE18a test);
 that stays as it is for now.
 
@@ -357,8 +359,8 @@ and a repeated key then returns the one stored submission.
 facade's loop thread; a blocking call of the facade from it refuses
 `reentrant`. `pipy durable rpc` has no callable and does not expose it.
 Native differences from Pi: busy input is refused rather than steered, Pi's
-write submissions, a task's conversation handle (DE31) and telemetry spans
-have no counterpart, and the transaction offers no other table or document
+write submissions and telemetry spans have no counterpart (a task's
+conversation handle is the task runtime's, DE31), and the transaction offers no other table or document
 access.
 
 A continue (`submit_continue()`) starts a run on the context as it is. It is

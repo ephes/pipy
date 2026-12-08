@@ -89,7 +89,7 @@ the way examples 21 and 22 build theirs.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE31a | Invocation-bound handle with write submissions: `TaskRuntime.conversation(id)` (a gated read; `None` when absent), `ConversationHandle.submit(draft)` in the invocation's gated commit and `submit_in(tx, draft)` in the task's own commit or a host commit of the same Session, for Pi `write` drafts (an async port of the DE19 write admission, pinned equal to `inbox.admit`); the returned submission's `status()`; rejection after the invocation ended or its mark was published; the literal held-mark handle-submit replay (D1). Input and continue drafts refuse `not_supported`. | main | Implemented |
-| DE31b | Inputs and continues through the handle: one input admission for any conversation (the product conversation through DE18d's `_admission`, any other through a conversation admission seeded from its `pi.agent`), `whenBusy` steer/followUp queueing, `whenIdle: reject`, continue; the entries carry the task's `byTaskId`; the four `harness-submit-in-commit` handle cases, the `harness-continue` and `harness-after-run` handle cases, a handle submit on a failing Storage; the held-mark replay with an input draft. | DE31a | Open |
+| DE31b | Inputs and continues through the handle: one input admission for any conversation (the product conversation through DE18d's `_admission`, any other through a conversation admission seeded from its `pi.agent`), `whenBusy` steer/followUp queueing, `whenIdle: reject`, continue; the entries carry the task's `byTaskId`; the four `harness-submit-in-commit` handle cases, the `harness-continue` and `harness-after-run` handle cases, a handle submit on a failing Storage; the held-mark replay with an input draft. | DE31a | Implemented |
 | DE31c | Awaited child work: while an invocation awaits work in a conversation it owns (handle `wait_for_idle`, a bound submission's `wait`), the scheduler dispatches that conversation's work on the invocation's owned drain (as DE24b does for nested calls); handle `abort(background=)` and a bound submission's `abort` (withdraw) from a phase; `TaskTx.create_conversation` owned by the task and `scan_conversations(owner_task_id)`; ordinary-task ports of `harness-ownership` "invocation-bound handle…", "aborts a subagent run with its parent's conversation…", "lets a running tool abort its owned child…", "lets a background supervisor resubmit after a restart…". | DE31b | Open |
 | DE31d | Tool-owned child conversations: a `pi.tool` task may own conversations its call creates (lift `_foreign_work` for them), the tool API's `conversation(id)`, `commit` and running `details`; the tool's terminal result holds (`completing`) until its owned children's foreground work ends; cleanup of the children of a tool call that throws or is interrupted while the run continues (P21); a replay-safe rerun with the same child and submission. | DE31c | Open |
 | DE31e | Native foreground `subagent` tool (opt-in extension; defaults unchanged), Pi example 21: a task-owned child with the parent's agent minus the subagent extension, `requestId` `subagent:<taskId>`, the child's answer as the result, `details.conversationId`; child usage on the child's `pi.usage` only (P19); SIGKILL and reopen while the child's provider or a child tool runs. | DE31d | Open |
@@ -150,10 +150,11 @@ records why.
    the mark's publication and then aborts its run (U14); native rejects it,
    as D1 already does for every invocation job.
 3. **Drafts are Pi's `SubmissionDraft` objects.** A dict with `type` and
-   that type's fields only (`write`: `entry`, `requestId`); anything else
-   is `DurableProductError("invalid_request")` before the line, as the
-   inbox refuses. `input` and `continue` drafts are `not_supported` until
-   DE31b.
+   that type's fields only (`write`: `entry`, `requestId`; `input`:
+   `content`, `entry`, `whenBusy`, `whenIdle`, `requestId`; `continue`:
+   `requestId`); anything else is `DurableProductError("invalid_request")`
+   before the line, as the inbox refuses. Input content other than text is
+   `not_supported` (DE31b).
 4. **An async write admission, pinned to the sync one.** `inbox.admit` runs
    in a synchronous transaction; a handle commits on the phase loop.
    `conversation_handles.admit_write` ports the write branch to `AsyncTx`
@@ -184,6 +185,93 @@ records why.
 8. **Entries carry the task.** An admission inside a task commit appends
    with the task's `byTaskId`, as the transaction core already does for
    every append of a scoped commit.
+
+### DE31b decisions (2026-12-08)
+
+9. **One input admission, its own module.** `conversation_inputs.py`
+   holds `admit_input`, Pi `admitSubmission` for input and continue
+   drafts, run inside `admit_in` (reads before the first table write):
+   request ID first; busy is a live generation of the conversation (as
+   `inbox._busy`) or, for the product conversation, its latest run active
+   (DE18d's rule, so a run held for `afterRun` tasks is busy); busy input
+   queues as a steer or follow-up, `whenBusy: reject` input and any
+   continue refuse `busy`; idle `whenIdle: reject` input refuses `idle`.
+   Writes keep DE31a's `admit_write`. `inbox.py`, `submissions.py` and
+   `durable_product_api._admission` are not changed.
+10. **The product conversation delegates.** The product session registers
+   itself for the scheduler it creates (`register_product`, a weak map; no
+   `scheduler.py` change). For the conversation its binding header names,
+   idle admission calls `_admission(..., in_commit=True)`: one admission
+   function, with DE18d's in-commit rules. Because a handle's invocation
+   runs inside the product's `resume()`, an idle product input refuses
+   `already_admitted` and a continue `busy`, exactly as a host commit
+   during a resume. A product conversation reached through a scheduler the
+   product did not register, and an input `entry` (DE18d places `pi.user`
+   only) refuse `not_supported`.
+11. **Any other conversation's seed comes from its `pi.agent`.** The
+   generation's provider request names the agent's model and `cwd`
+   (default `.`), has no system prompt (the agent's sections render at
+   prepare, DE21c) and advertises no tools, so a child run cannot widen
+   any authority; DE31e decides what a subagent child is offered. Without
+   a model the idle admission refuses `not_supported` before any write (Pi
+   admits and fails the run `no_model`; native has no host model getter).
+   The run is a `pipy.run` document keyed by the generation, as the
+   product's; the session-scoped product header is never written for it.
+   Queue modes are Pi's defaults (one at a time); per-conversation modes
+   come with DE31h.
+12. **Admission only.** DE31b admits; nothing dispatches a non-product
+   conversation's generation until DE31c, so it stays pending and the
+   child stays busy. In a product store a live generation of another
+   conversation keeps the product's own admission refusing `incompatible`
+   (DE18d's live-task gate). No default extension submits elsewhere.
+13. **`authorize` and `_gated` stay duplicated.** Sharing them would grow
+   `scheduler.py` past its pin; DE31b leaves both as DE31a landed them.
+
+## DE31b acceptance
+
+`tests/durable/test_conversation_inputs.py` over Memory and SQLite (with
+reopen where state is read back):
+
+- **Idle runs** ("admits atomically from a tool's commit…", "admits inside
+  a task's terminal commit"): an idle input in either form places its
+  `pi.user` entry with the task's `byTaskId`, a `placed` submission, an
+  active run document and one pending generation whose seed names the
+  agent's model and advertises no tools; a repeated request ID returns it
+  (also with `whenIdle: reject`); a raise after the admission stores
+  nothing.
+- **Busy** : steer (with its entry) and follow-up queue in `pi.inbox`;
+  `whenBusy: reject`, a continue and a keyed continue refuse `busy`; a
+  known key returns before the busy refusal.
+- **Idle refusals** ("rejects through a tool's conversation handle"):
+  `whenIdle: reject` is `idle`; malformed drafts are `invalid_request`,
+  content parts and an agent without a model `not_supported`; nothing is
+  stored.
+- **Kept items** (`harness-continue`, admission half): an idle continue
+  places the kept follow-up and itself in one run opened at the failed
+  run's first entry and clears `runFailure`; an idle input behind kept
+  items queues and the boundary places the kept one first.
+- **Fix run** (`harness-after-run` "starts a fix run with a follow-up a
+  task admits"): over a product session, a run-end task's handle queues a
+  keyed follow-up in its terminal commit; the final boundary after the
+  task places it and the same `resume()` answers it.
+- **Lifetime**: after the abort mark and after the end, input and continue
+  drafts raise `InvocationEnded` in both forms; the held-mark replay with
+  an input draft leaves no entry, submission, run or generation (P10).
+- **Failing Storage**: the Storage refuses the handle's commit; the submit
+  raises, the handle rejects afterwards, a reopen shows nothing.
+- **Product delegation**: the conversation the binding names admits
+  through the registered product's `_admission(in_commit=True)`; without
+  one, and with an input entry, `not_supported`.
+- **SIGKILL** (SQLite, the hook blocks after the kill): cuts before and
+  after `COMMIT` of a keyed input submit leave nothing or the whole
+  admission over two reopens; the rerun phase submits again and the child
+  holds one entry, one submission and one generation.
+
+Without the change 25 of the 27 cases fail; the two lifetime cases already
+passed because the invocation check precedes the draft.
+
+The running half of the `harness-continue` handle case (the child answers
+and a later continue settles `done`) needs DE31c's dispatch.
 
 ## DE31a acceptance
 

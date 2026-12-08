@@ -1,0 +1,408 @@
+"""Inputs and continues through an invocation-bound handle (DE31b).
+
+Pi durable v1.5.0 (f9a26365), ``harness/submissions.ts`` ``admitSubmission``
+for the ``input`` and ``continue`` drafts of a ``ConversationHandle``. One
+admission serves every conversation, inside the caller's commit and before
+its first table write:
+
+* a known request ID returns its submission before any other check;
+* busy (a live generation of the conversation, or the product's active
+  run): ``whenBusy: "reject"`` input and any continue refuse ``busy``; other
+  input queues in ``pi.inbox`` as a steer (``whenBusy: "steer"``) or a
+  follow-up, for the run's next boundary;
+* idle: ``whenIdle: "reject"`` input refuses ``idle``; the product
+  conversation then admits through DE18d's shared ``_admission`` (with its
+  in-commit rules); any other conversation starts a run whose generation is
+  seeded from its ``pi.agent`` model: an input places its entry (behind
+  items a failed run kept, through a final boundary), a continue places the
+  kept items and itself.
+
+A conversation whose agent names no model refuses idle admission
+``not_supported``: native has no host model getter, so a generation carries
+its model in its seed. Its seed advertises no tools.
+"""
+
+from __future__ import annotations
+
+import weakref
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol, cast
+
+from pipy_harness.native.agent.messages import AgentUserMessage
+
+from .records import OMITTED
+
+if TYPE_CHECKING:
+    from .scheduler import TaskScheduler
+    from .session_core import AsyncTx
+
+_INPUT_FIELDS = frozenset(
+    {"type", "content", "entry", "whenBusy", "whenIdle", "requestId"}
+)
+_CONTINUE_FIELDS = frozenset({"type", "requestId"})
+
+
+class ProductAdmission(Protocol):
+    """The product session's shared admission (DE18d), as a handle uses it."""
+
+    _conversation_id: int
+
+    async def _admission(
+        self,
+        tx: AsyncTx,
+        kind: str,
+        message: AgentUserMessage | None,
+        key: str | None,
+        when_idle: str | None,
+        *,
+        in_commit: bool = False,
+    ) -> Any: ...
+
+
+# The product session that runs a scheduler, registered when it creates it.
+_PRODUCTS: weakref.WeakKeyDictionary[TaskScheduler, ProductAdmission] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def register_product(scheduler: TaskScheduler, product: ProductAdmission) -> None:
+    """Route a handle's idle admission to the product conversation through
+    ``product._admission`` for invocations of ``scheduler``."""
+    _PRODUCTS[scheduler] = product
+
+
+@dataclass(frozen=True, slots=True)
+class InputDraft:
+    """A checked Pi ``input`` or ``continue`` draft."""
+
+    kind: str
+    key: str | None
+    message: AgentUserMessage | None = None
+    entry: dict[str, Any] | None = None
+    when_busy: str | None = None
+    when_idle: str | None = None
+
+
+def input_draft(draft: dict[str, Any]) -> InputDraft:
+    """Check an ``input`` or ``continue`` draft before the line.
+
+    Malformed fields are ``invalid_request``; content native cannot place
+    (not text) is ``not_supported``.
+    """
+    from .inbox import user_message
+    from .product_values import DurableProductError
+    from .submissions import request_key
+
+    kind = draft["type"]
+    allowed = _INPUT_FIELDS if kind == "input" else _CONTINUE_FIELDS
+    if not draft.keys() <= allowed:
+        raise DurableProductError("invalid_request")
+    key = request_key(cast("str | None", draft.get("requestId")))
+    if kind == "continue":
+        return InputDraft("continue", key)
+    when_busy = draft.get("whenBusy")
+    when_idle = draft.get("whenIdle")
+    if when_busy not in (None, "steer", "followUp", "reject") or when_idle not in (
+        None,
+        "reject",
+    ):
+        raise DurableProductError("invalid_request")
+    entry = None
+    if "entry" in draft:
+        entry = draft["entry"]
+        if type(entry) is not dict or not entry.keys() <= {"kind", "data"}:
+            raise DurableProductError("invalid_request")
+        name = entry.get("kind")
+        if type(name) is not str or not name or name.startswith("pi."):
+            raise DurableProductError("invalid_request")
+        from .codec import OwnedJson
+
+        entry = cast(dict[str, Any], OwnedJson(entry).thaw())
+    if "content" not in draft:
+        raise DurableProductError("invalid_request")
+    content = draft["content"]
+    if type(content) is not str:
+        # Pi also takes content parts; native input is text.
+        raise DurableProductError("not_supported")
+    return InputDraft(
+        "input",
+        key,
+        user_message(content),
+        entry,
+        cast("str | None", when_busy),
+        cast("str | None", when_idle),
+    )
+
+
+def _binding(tx: AsyncTx) -> dict[str, Any] | None:
+    """The committed product binding header, if the store has one."""
+    from .inspection_read import peek_document
+    from .recovery_catalog import HEADER
+    from .storage import Storage
+
+    storage = cast(Storage, tx._core._storage)
+    saved = peek_document(storage, HEADER, None)  # type: ignore[arg-type]
+    value = None if saved is None else saved["value"]
+    return cast("dict[str, Any] | None", value if type(value) is dict else None)
+
+
+def _product(
+    scheduler: TaskScheduler, binding: dict[str, Any] | None, cid: int
+) -> ProductAdmission | None:
+    """The product session when ``cid`` is its conversation, else ``None``.
+
+    A product conversation without its registered product session (another
+    scheduler over the product's store) refuses: only DE18d's admission
+    keeps its binding header right.
+    """
+    from .product_values import DurableProductError
+
+    if binding is None or binding.get("conversation") != cid:
+        return None
+    product = _PRODUCTS.get(scheduler)
+    if product is None or product._conversation_id != cid:
+        raise DurableProductError("not_supported")
+    return product
+
+
+async def _run_active(tx: AsyncTx, cid: int, binding: dict[str, Any]) -> bool:
+    """DE18d's busy rule: the product's latest run is active."""
+    from .submissions import RUN, doc_stored
+
+    latest = binding.get("latest_generation")
+    if type(latest) is not int or not doc_stored(tx, RUN, cid, str(latest)):
+        return False
+    run = await tx.doc(RUN, conversation_id=cid, key=str(latest), seed=None)
+    return run["active"] is True
+
+
+async def admit_input(
+    scheduler: TaskScheduler, tx: AsyncTx, cid: int, draft: InputDraft
+) -> int:
+    """Pi ``admitSubmission`` for an input or continue; the submission ID.
+
+    Runs inside ``admit_in``: every table read precedes the first write.
+    """
+    from .conversation_handles import _busy
+    from .product_values import DurableProductError
+    from .submissions import same_type
+
+    if draft.key is not None:
+        known = same_type(await tx.submission_by_request(cid, draft.key), draft.kind)
+        if known is not None:
+            return known.id
+    binding = _binding(tx)
+    product = _product(scheduler, binding, cid)
+    busy = await _busy(tx, cid) or (
+        binding is not None
+        and product is not None
+        and await _run_active(tx, cid, binding)
+    )
+    if draft.kind == "continue" and busy:
+        raise DurableProductError("busy")
+    if draft.kind == "input":
+        if busy and draft.when_busy == "reject":
+            raise DurableProductError("busy")
+        if not busy and draft.when_idle == "reject":
+            raise DurableProductError("idle")
+    if busy:
+        return await _queue(tx, cid, draft)
+    if product is not None:
+        if draft.entry is not None:
+            # DE18d places ``pi.user`` only.
+            raise DurableProductError("not_supported")
+        admitted = await product._admission(
+            tx, draft.kind, draft.message, draft.key, None, in_commit=True
+        )
+        return cast(int, admitted.submission_id)
+    return await _start(tx, cid, draft)
+
+
+async def _queue(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
+    """A busy input waits in ``pi.inbox`` for the run's next boundary."""
+    from .inbox import INBOX
+
+    assert draft.message is not None
+    row = await tx.create_submission(
+        {
+            "conversationId": cid,
+            "type": "input",
+            "status": "queued",
+            "requestId": OMITTED if draft.key is None else draft.key,
+        }
+    )
+    item: dict[str, Any] = {
+        "id": row.id,
+        "mode": "steer" if draft.when_busy == "steer" else "followUp",
+        "content": draft.message.content.value,
+    }
+    if draft.entry is not None:
+        item["entry"] = draft.entry
+    (await tx.doc(INBOX, conversation_id=cid))["items"].append(item)
+    return row.id
+
+
+async def _seed(
+    tx: AsyncTx, cid: int, message: AgentUserMessage | None
+) -> dict[str, Any]:
+    """A generation seed from the conversation's ``pi.agent``: its model and
+    ``cwd``, no system prompt (the agent's sections render at prepare) and
+    no advertised tools."""
+    from pipy_harness.native.agent.request import snapshot_provider_request
+    from pipy_harness.native.models import ProviderRequest
+
+    from .agent import AGENT_DOC
+    from .canonical_codec import encode_canonical
+    from .product_values import DurableProductError
+    from .submissions import doc_stored
+
+    stored: dict[str, Any] = {}
+    if doc_stored(tx, AGENT_DOC, cid):
+        agent = await tx.doc(AGENT_DOC, conversation_id=cid)
+        stored = cast(dict[str, Any], agent.snapshot().thaw())
+    model = stored.get("model")
+    if model is None:
+        raise DurableProductError("not_supported")
+    request = ProviderRequest(
+        system_prompt="",
+        user_prompt="" if message is None else message.content.value,
+        provider_name=model["provider"],
+        model_id=model["modelId"],
+        cwd=Path(stored.get("cwd") or "."),
+        messages=() if message is None else (message,),
+    )
+    return cast(dict[str, Any], encode_canonical(snapshot_provider_request(request)))
+
+
+async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
+    """An idle conversation's input or continue starts a run (Pi ``startRun``).
+
+    Reads (the agent, the inbox and its boundary, ``runFailure``) come
+    before the first table write.
+    """
+    from .inbox import DEFAULT_QUEUE_MODES as MODES
+    from .inbox import INBOX, apply_boundary, input_entry, prepare_boundary
+    from .submissions import LIVE, doc_stored, open_run
+
+    queued = doc_stored(tx, INBOX, cid) and bool(
+        (await tx.doc(INBOX, conversation_id=cid))["items"]
+    )
+    failure = None
+    if doc_stored(tx, LIVE, cid):
+        live = cast(
+            dict[str, Any], (await tx.doc(LIVE, conversation_id=cid)).snapshot().thaw()
+        )
+        failure = live.get("runFailure")
+    if draft.kind == "input" and not queued:
+        assert draft.message is not None
+        seed = await _seed(tx, cid, draft.message)
+        entry = await tx.append_entry(cid, input_entry(draft.message, draft.entry))
+        task_id = await _generation(tx, cid, seed)
+        opened = await open_run(
+            tx, cid, entry.id, task_id, draft.key, clear_failure=failure is not None
+        )
+        return opened.id
+    boundary = await prepare_boundary(tx, cid, MODES)
+    if draft.kind == "input":
+        # Behind items a failed run kept: queued, then a final boundary.
+        assert draft.message is not None
+        await _seed(tx, cid, None)
+        row = await tx.create_submission(
+            {
+                "conversationId": cid,
+                "type": "input",
+                "status": "queued",
+                "requestId": OMITTED if draft.key is None else draft.key,
+            }
+        )
+        item: dict[str, Any] = {
+            "id": row.id,
+            "mode": "followUp",
+            "content": draft.message.content.value,
+        }
+        if draft.entry is not None:
+            item["entry"] = draft.entry
+        boundary.items.append(item)
+        boundary.queued.append(item)
+        placed = await apply_boundary(tx, boundary, "final")
+        if placed.users:
+            seed = await _seed(tx, cid, placed.users[0].message)
+            task_id = await _generation(tx, cid, seed)
+            for user in placed.users:
+                tx.place_submission(user.id, user.entry, run_id=task_id)
+            await _open(
+                tx,
+                cid,
+                task_id,
+                [u.id for u in placed.users],
+                placed.first,
+                failure,
+            )
+        return row.id
+    # An idle continue: the kept items first, then the continue itself.
+    await _seed(tx, cid, None)
+    placed = await apply_boundary(tx, boundary, "final")
+    seed = await _seed(tx, cid, placed.users[0].message if placed.users else None)
+    task_id = await _generation(tx, cid, seed)
+    for user in placed.users:
+        tx.place_submission(user.id, user.entry, run_id=task_id)
+    continued = await tx.create_submission(
+        {
+            "conversationId": cid,
+            "type": "continue",
+            "status": "placed",
+            "requestId": OMITTED if draft.key is None else draft.key,
+            "runId": task_id,
+        }
+    )
+    first = placed.first
+    if failure is not None and "first" in failure:
+        first = failure["first"]
+    await _open(
+        tx,
+        cid,
+        task_id,
+        [*(u.id for u in placed.users), continued.id],
+        first,
+        failure,
+    )
+    return continued.id
+
+
+async def _generation(tx: AsyncTx, cid: int, seed: dict[str, Any]) -> int:
+    from .resolution import GENERATION_ADMISSION
+
+    return await tx.create_task(
+        GENERATION_ADMISSION,
+        seed,
+        ownership={"kind": "conversation"},
+        conversation_id=cid,
+    )
+
+
+async def _open(
+    tx: AsyncTx,
+    cid: int,
+    task_id: int,
+    inputs: list[int],
+    first: int | None,
+    failure: dict[str, Any] | None,
+) -> None:
+    """The run document of a started run; it clears ``runFailure``."""
+    from .submissions import LIVE, RUN
+
+    run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
+    if run:
+        raise ValueError("Run already exists")
+    run.update(
+        {
+            "runId": task_id,
+            "taskId": task_id,
+            **({} if first is None else {"first": first}),
+            "inputs": inputs,
+            "active": True,
+        }
+    )
+    if failure is not None:
+        del (await tx.doc(LIVE, conversation_id=cid))["runFailure"]

@@ -6,19 +6,21 @@ returns, checks the invocation first and runs in its gated transaction
 (D1): once the invocation ended or its abort mark was published, it raises
 ``InvocationEnded`` and writes nothing. Admitted work stays durable.
 
-DE31a admits Pi ``write`` drafts: ``submit(draft)`` in the invocation's own
-gated commit, ``submit_in(tx, draft)`` in the caller's commit through
-``admit_in``. The write admission is an ``AsyncTx`` port of
-``inbox.admit``'s write branch over the same helpers, pinned equal to it by
-``tests/durable/test_conversation_handles.py``. Inputs and continues come
-with DE31b.
+A handle admits Pi ``SubmissionDraft`` objects: ``submit(draft)`` in the
+invocation's own gated commit, ``submit_in(tx, draft)`` in the caller's
+commit through ``admit_in``. The write admission (DE31a) is an ``AsyncTx``
+port of ``inbox.admit``'s write branch over the same helpers, pinned equal
+to it by ``tests/durable/test_conversation_handles.py``; inputs and
+continues (DE31b) admit through ``conversation_inputs.admit_input``.
 """
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, cast, final
 
 from .codec import OwnedJson
+from .conversation_inputs import InputDraft, admit_input, input_draft
 from .records import OMITTED, SubmissionRecord, entry_draft, safe_integer
 from .storage import TaskQuery
 
@@ -32,12 +34,12 @@ if TYPE_CHECKING:
 _WRITE_FIELDS = frozenset({"type", "entry", "requestId"})
 
 
-def write_draft(draft: object) -> tuple[object, str | None]:
-    """Pi ``SubmissionDraft`` of type ``write``: its entry and request key.
+def write_draft(draft: object) -> tuple[object, str | None] | InputDraft:
+    """A Pi ``SubmissionDraft``: a write's entry and request key, or a
+    checked input or continue (DE31b).
 
     Checked before the line: a malformed draft is ``invalid_request``, an
-    input or continue (DE31b) and an entry native cannot place are
-    ``not_supported``.
+    entry or content native cannot place is ``not_supported``.
     """
     from .inbox import supported_write
     from .product_values import DurableProductError
@@ -47,7 +49,7 @@ def write_draft(draft: object) -> tuple[object, str | None]:
         raise DurableProductError("invalid_request")
     kind = draft.get("type")
     if kind in ("input", "continue"):
-        raise DurableProductError("not_supported")
+        return input_draft(draft)
     if kind != "write" or "entry" not in draft or not draft.keys() <= _WRITE_FIELDS:
         raise DurableProductError("invalid_request")
     key = request_key(cast("str | None", draft.get("requestId")))
@@ -55,6 +57,22 @@ def write_draft(draft: object) -> tuple[object, str | None]:
     if not supported_write(entry_draft(OwnedJson(payload).thaw())):
         raise DurableProductError("not_supported")
     return payload, key
+
+
+def _admission(
+    scheduler: TaskScheduler, cid: int, draft: object
+) -> Callable[[AsyncTx], Awaitable[int]]:
+    """The admission of a checked draft inside ``admit_in``; its submission ID."""
+    parsed = write_draft(draft)
+    if type(parsed) is InputDraft:
+        checked = parsed
+        return lambda owned: admit_input(scheduler, owned, cid, checked)
+    payload, key = cast("tuple[object, str | None]", parsed)
+
+    async def write(owned: AsyncTx) -> int:
+        return (await admit_write(owned, cid, payload, key)).id
+
+    return write
 
 
 async def _busy(tx: AsyncTx, cid: int) -> bool:
@@ -187,7 +205,8 @@ class BoundSubmission:
 
 @final
 class ConversationHandle:
-    """Pi ``ConversationHandle`` of one invocation (DE31a: write drafts)."""
+    """Pi ``ConversationHandle`` of one invocation: write, input and continue
+    drafts."""
 
     __slots__ = ("_id", "_invocation", "_scheduler")
 
@@ -211,16 +230,14 @@ class ConversationHandle:
 
         scheduler, invocation, cid = self._scheduler, self._invocation, self._id
         scheduler._check(invocation)
-        payload, key = write_draft(draft)
+        admit = _admission(scheduler, cid, draft)
         session = scheduler._session
 
-        async def change(tx: AsyncTx, _current: dict[str, Any]) -> SubmissionRecord:
-            return await admit_in(
-                session, tx, lambda owned: admit_write(owned, cid, payload, key)
-            )
+        async def change(tx: AsyncTx, _current: dict[str, Any]) -> int:
+            return await admit_in(session, tx, admit)
 
-        record: SubmissionRecord = await scheduler._gated(invocation, change)
-        return BoundSubmission(scheduler, invocation, record.id)
+        sid: int = await scheduler._gated(invocation, change)
+        return BoundSubmission(scheduler, invocation, sid)
 
     async def submit_in(self, tx: object, draft: object) -> int:
         """Admit ``draft`` in the caller's commit (Pi ``submit(tx, draft)``).
@@ -236,7 +253,7 @@ class ConversationHandle:
 
         scheduler, invocation, cid = self._scheduler, self._invocation, self._id
         scheduler._check(invocation)
-        payload, key = write_draft(draft)
+        admit = _admission(scheduler, cid, draft)
         if type(tx) is TaskTx:
             if tx._task_id != invocation.task_id:
                 raise ForeignTransaction()
@@ -245,12 +262,7 @@ class ConversationHandle:
             await authorize(scheduler, invocation, cast("AsyncTx", tx))
         else:
             raise ForeignTransaction()
-        record = await admit_in(
-            scheduler._session,
-            tx,
-            lambda owned: admit_write(owned, cid, payload, key),
-        )
-        return record.id
+        return await admit_in(scheduler._session, tx, admit)
 
 
 class TaskConversations:

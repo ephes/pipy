@@ -274,7 +274,7 @@ reopened SQLite Session).
   final boundary.
 - The handle's other Pi methods (`agent`, `submit`, `compact`, `abort`,
   `wait_for_idle`, `watch`; DE31h). The invocation-bound handle has
-  started: [conversation handles](durable-conversation-handles.md) (DE31a).
+  started: [conversation handles](durable-conversation-handles.md) (DE31a–b).
 - Product, RPC and TUI fork/reset/tree (DE30f, DE42, DE43), and a tree
   method on the conversation handle (DE30f).
 - An indexed children lookup: the tree finds a conversation's forks by
