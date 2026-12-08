@@ -22,7 +22,6 @@ from pipy_harness.native.tools.base import (
     ToolInfo,
     ToolPort,
 )
-from pipy_harness.native.tools.truncate import DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES
 
 from .call_env import NO_ENV, tool_env
 from .canonical_codec import _schema_lists, decode_canonical, encode_canonical
@@ -60,10 +59,14 @@ from .tool_hooks import (
 )
 from .tool_nested import NESTED_CALL_DOC, bound, end_nested, nested_result
 from .tool_output_values import OutputLimits, ending_error, project_tool_output
+from .tool_output_window import (
+    NATIVE_WINDOW,
+    harness_result_diagnostics,
+    pi_limits,
+    window_for,
+)
 from .tool_progress import ProgressEnded, RetainedToolProgress
 from .tool_progress_values import (
-    PERIOD_BYTES_PER_SECOND,
-    PERIOD_SECONDS,
     FailureCategory,
     detail_value,
     initial_progress,
@@ -99,15 +102,10 @@ PROGRESS_DOC: Doc[Tree] = define_doc(
 )
 
 
-# The window of every durable call's retained output (the native tail,
-# 50 KB or 2000 lines) and the reporter's pacing (DE33e; DE33f makes the
-# window follow each tool's ``outputLimits``).
-RETAINED_WINDOW = ShellOutputWindow(
-    DEFAULT_MAX_BYTES,
-    DEFAULT_MAX_LINES,
-    PERIOD_SECONDS * 1000,
-    PERIOD_BYTES_PER_SECOND,
-)
+# The window of a durable call's retained output without Pi's limits (the
+# native tail, 50 KB or 2000 lines) and the reporter's pacing (DE33e); a
+# registration with Pi's limits gets its own window (DE33f).
+RETAINED_WINDOW = NATIVE_WINDOW
 
 
 # Tools that launch through the store's DE16i guard: the ordinary ``bash``
@@ -175,10 +173,11 @@ class DurableToolContext(ToolContext):
     def output_window(self) -> ShellOutputWindow | None:
         """Pi ``api.outputWindow``: the tail the retained output keeps and
         how this host samples it, for an environment that may omit output
-        outside it (DE33e); ``None`` outside a durable invocation."""
+        outside it (DE33e); ``None`` outside a durable invocation and for a
+        tool whose window keeps the head (DE33f)."""
         if self._reporter is None:
             return None
-        return RETAINED_WINDOW
+        return self._reporter.shell_window()
 
 
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
@@ -361,6 +360,7 @@ async def _transport(
     initial: OwnedJson,
     nested: Any = None,
     agent: Any = None,
+    limits: Tree | None = None,
 ) -> tuple[ToolExecutionOutcome, OwnedJson]:
     cancelled = threading.Event()
 
@@ -388,7 +388,9 @@ async def _transport(
 
         await runtime.commit(save)
 
-    reporter = RetainedToolProgress(initial, commit, runtime._reporting_preflight)
+    reporter = RetainedToolProgress(
+        initial, commit, runtime._reporting_preflight, window_for(limits)
+    )
     flusher = asyncio.create_task(reporter.flush())
     api = tool_api(
         runtime,
@@ -778,7 +780,9 @@ class _Tool:
                     # Built after the hooks, in a second commit.
                     ending.append(result)
                     return None
-                saved = _interrupted_receipt(previous, current["input"], *result)
+                saved = _interrupted_receipt(
+                    previous, current["input"], *result, pi_limits(registration)
+                )
                 saved_doc.update(saved)
             # A valid existing receipt is the first winner. No payload rewrite.
             return {
@@ -822,6 +826,7 @@ class _Tool:
                 restarts,
                 cut_off,
                 hooks if salvage else None,
+                pi_limits(registration),
             )
         for call in replay:
             # A replay decision needs the resolved registration (classify).
@@ -846,6 +851,7 @@ class _Tool:
         restarts: int | None,
         cut_off: bool,
         hooks: HookRunner | None,
+        limits: Tree | None = None,
     ) -> None:
         """Store an interrupted call's error result after afterTool.
 
@@ -854,7 +860,7 @@ class _Tool:
         """
         final = previous["intent"]
         saved = await _interrupted_receipt_after(
-            previous, record["input"], call, retained, restarts, cut_off, hooks
+            previous, record["input"], call, retained, restarts, cut_off, hooks, limits
         )
 
         async def store(tx: TaskTx, current: Tree) -> Tree:
@@ -935,6 +941,7 @@ class _Tool:
                     admitted[0],
                     nested,
                     None if hooks is None else hooks.agent,
+                    registration.limits,
                 )
             finally:
                 # Calls a thread of the tool still has under way end first.
@@ -1201,7 +1208,11 @@ def _structured(
 
 
 def _interrupted_outcome(
-    call: Any, retained: Tree, restarts: int | None, cut_off: bool
+    call: Any,
+    retained: Tree,
+    restarts: int | None,
+    cut_off: bool,
+    limits: Tree | None = None,
 ) -> tuple[ToolExecutionOutcome, str, Any]:
     """An interrupted call's error result, its code and its output builder."""
     result = ToolExecutor({}).error_result(call, retained["output"])
@@ -1215,12 +1226,22 @@ def _interrupted_outcome(
         return native_tool_output(
             value,
             datetime.now(timezone.utc),
-            diagnostics=retained["diagnostics"],
+            diagnostics=[
+                *retained["diagnostics"],
+                *harness_result_diagnostics(
+                    limits,
+                    retained,
+                    value.result.content == outcome.result.content,
+                    value.result.content.value,
+                ),
+            ],
             interrupted={
                 "reason": reason,
                 "attempts": retained["attempts"],
                 "restarts": restarts,
             },
+            # Pi's limits bound the retained window by Pi's rule (DE33f).
+            limits=limits,
         )
 
     return outcome, reason, build
@@ -1246,9 +1267,10 @@ def _interrupted_receipt(
     retained: Tree,
     restarts: int | None,
     cut_off: bool,
+    limits: Tree | None = None,
 ) -> Tree:
     """The interrupted receipt without hooks, stored in the recovery commit."""
-    outcome, _, build = _interrupted_outcome(call, retained, restarts, cut_off)
+    outcome, _, build = _interrupted_outcome(call, retained, restarts, cut_off, limits)
     return _saved(previous, call_input, build(outcome))
 
 
@@ -1260,9 +1282,12 @@ async def _interrupted_receipt_after(
     restarts: int | None,
     cut_off: bool,
     hooks: HookRunner | None,
+    limits: Tree | None = None,
 ) -> Tree:
     """The interrupted receipt after the ``afterTool`` hooks."""
-    outcome, reason, build = _interrupted_outcome(call, retained, restarts, cut_off)
+    outcome, reason, build = _interrupted_outcome(
+        call, retained, restarts, cut_off, limits
+    )
     _, output = await after_tool(
         hooks,
         call,

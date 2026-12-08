@@ -437,7 +437,9 @@ Executor behaviour, identical in both hosts:
    retains like the durable one. Until DE33 introduces per-tool
    `outputLimits` with Pi's `head` default and bash's `tail`, both hosts
    keep the last window; that is one shared behaviour and one recorded
-   difference from Pi's default, not two host behaviours.
+   difference from Pi's default, not two host behaviours. (DE33f: a
+   durable registration with `OutputLimits(pi=True)` now gets Pi's window;
+   see [output windows](durable-coding-tools.md#output-windows-de33f).)
 2. Final result: output omitted means the retained text (empty text means
    empty content); details omitted means the last reported details (already
    implemented in the durable transport, now shared); diagnostics are the

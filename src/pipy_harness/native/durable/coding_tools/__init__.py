@@ -10,6 +10,8 @@ the durable product's built-in catalog. DE33a adds the image semantics
 ``read`` tool on the call's environment (``read``, ``path_utils``,
 ``truncate``), DE33d ``write`` and ``edit`` on the environment
 (``file_tools``) with the file mutation queue (``mutation_queue``), DE33e
-``bash`` and ``powershell`` on the call's environment (``bash``); the
-other tools follow in DE33f and DE33g.
+``bash`` and ``powershell`` on the call's environment (``bash``). DE33f
+gives registrations Pi's per-tool output windows
+(``durable/tool_output_window.py``, ``OutputLimits(pi=True)``); DE33g
+installs the tools.
 """

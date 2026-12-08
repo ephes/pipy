@@ -104,8 +104,10 @@ output text in a `<harness>` block, exactly as the durable projection renders
 them. A tool that reports nothing and returns its output gets the result it
 returned, so existing tools are unchanged. The window keeps the end of the
 output in both hosts; Pi keeps the beginning unless a tool declares `tail`, as
-its bash tool does. That one difference stays until per-tool output limits
-(DE33). Outside an executor the API is inert: an empty snapshot, and reports
+its bash tool does. Since DE33f a durable registration with
+`OutputLimits(pi=True)` gets Pi's window and `truncated` wording
+([output windows](durable-coding-tools.md#output-windows-de33f)); every
+other tool, and the ordinary host, keeps the end. Outside an executor the API is inert: an empty snapshot, and reports
 are dropped.
 
 Diagnostics share one budget in both hosts: about 13 K characters counted as

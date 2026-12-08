@@ -262,7 +262,9 @@ wraps a port with `executable_tool(ToolRegistration(...))` itself.
 - **Output.** Every decoded chunk of both streams goes to the call's
   retained output as it arrives (`context.output(text, skipped)`). The
   call passes its window to the environment (`context.output_window`: the
-  last 50 KB or 2000 lines, sampled every 200 ms at 128 KiB/s); an
+  last 50 KB or 2000 lines, sampled every 200 ms at 128 KiB/s, or the
+  registration's own tail under Pi's limits, see
+  [output windows](#output-windows-de33f)); an
   environment that omits what the window drops reports it, and the
   retained output counts it as dropped, exactly as if it had kept it. The
   result is the retained output, followed by the diagnostics:
@@ -306,3 +308,55 @@ failing command with its tail and diagnostics in order, nested callers'
 structured output, the window and a skip through the real reporter, a
 Session close, and a SIGKILL of the host with a writing and a silent
 command).
+
+## Output windows (DE33f)
+
+Pi's Harness keeps each tool's running output in a window of the tool's
+`outputLimits` (50 KB and 2000 lines by default, the beginning unless the
+tool declares `retain: "tail"`, as `bash` and `powershell` do) and says
+what a result lost with a `truncated` diagnostic. A registration asks for
+that with `OutputLimits(pi=True)`:
+
+```python
+from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.durable.tool_output_values import OutputLimits
+
+ToolRegistration(port, "pi.coding.read", revision, "unsafe", OutputLimits(pi=True))
+ToolRegistration(
+    bash, "pi.coding.bash", revision, "unsafe",
+    OutputLimits(retain="tail", pi=True),
+)
+```
+
+- **While the tool runs** the retained output is the window of those
+  limits (Pi's `OutputBuffer`, `durable/tool_output_window.py`), with
+  escape sequences and control characters removed. Only a tail window is
+  offered to the environment (`context.output_window`); a head window gets
+  `None`, so the environment delivers everything.
+- **The result** is bounded by Pi's `boundOutput`, which keeps whole lines
+  and the final newline. A cut adds the `truncated` diagnostic instead of
+  native's `[tool output truncated]` notice:
+
+  ```text
+  1
+  …
+  2000
+
+  <harness>
+  [warning (truncated)] Output truncated to its beginning: 500 lines, 2500 bytes dropped
+  </harness>
+  ```
+
+  For `bash` with 3000 lines the result starts at `line-1001`, ends with
+  `line-3000` and its newline, and says `Output truncated to its end: 1000
+  lines, 8893 bytes dropped` after `full_output` and `exit_code`.
+- **Stored** is the whole text, as for native limits, with the limits
+  (`"bound": "pi"`) and the diagnostic, so a reopen projects the same
+  text without the registration. A call cut by a close or a crash ends
+  interrupted with its retained window and Pi's `Output truncated: N
+  lines, M bytes dropped`.
+
+A registration without limits, or with native limits, keeps the native
+tail window and notice; nothing changes for existing tools. Tests:
+`tests/durable/test_tool_output_windows.py`.
+

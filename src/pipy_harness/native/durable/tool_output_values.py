@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, cast
 
 from pipy_harness.native.agent.content import ProductContent, TextContent
@@ -12,7 +12,6 @@ from pipy_harness.native.agent.tools import (
     ToolExecutionOutcome,
 )
 from pipy_harness.native.tools.truncate import (
-    TruncationResult,
     truncate_head,
     truncate_tail,
 )
@@ -33,11 +32,18 @@ class OutputLimits:
     DE24e2): what the model and a calling tool read of a result's text. An
     unset field keeps the native bound (50 KiB, 2000 lines, the tail).
     Limits may lower the bound, not raise it: the stored-progress and
-    diagnostic budgets are sized to it."""
+    diagnostic budgets are sized to it.
+
+    ``pi=True`` asks for Pi's reporting (DE33f): the retained output while
+    the tool runs follows these limits (``retain`` defaults to Pi's
+    ``head``), only a tail window goes to the environment, the bound is
+    Pi's ``boundOutput`` and a cut result gets the ``truncated`` diagnostic
+    instead of the ``[tool output truncated]`` notice."""
 
     max_bytes: int | None = None
     max_lines: int | None = None
     retain: Literal["head", "tail"] | None = None
+    pi: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         for value, top in (
@@ -48,14 +54,18 @@ class OutputLimits:
                 raise ValueError(f"Tool output limits are 1 to {top}")
         if self.retain not in (None, "head", "tail"):
             raise ValueError("Tool output limits retain 'head' or 'tail'")
+        if type(self.pi) is not bool:
+            raise ValueError("Tool output limits take pi as a bool")
 
     def tree(self) -> dict[str, Any] | None:
         """The stored limits; ``None`` when they are the native bound."""
-        tree = {
+        tree: dict[str, Any] = {
             "maxBytes": OUTPUT_BYTES if self.max_bytes is None else self.max_bytes,
             "maxLines": OUTPUT_LINES if self.max_lines is None else self.max_lines,
-            "retain": self.retain or "tail",
+            "retain": self.retain or ("head" if self.pi else "tail"),
         }
+        if self.pi:
+            return {**tree, "bound": "pi"}
         return None if tree == DEFAULT_LIMITS else tree
 
 
@@ -68,18 +78,47 @@ DEFAULT_LIMITS: dict[str, Any] = {
 
 def check_limits(value: object) -> dict[str, Any]:
     """Stored limits, refused unless ``OutputLimits`` could have made them."""
-    tree = cast(dict[str, Any], shape(value, {"maxBytes", "maxLines", "retain"}))
-    limits = OutputLimits(tree["maxBytes"], tree["maxLines"], tree["retain"])
+    tree = cast(
+        dict[str, Any], shape(value, {"maxBytes", "maxLines", "retain"}, {"bound"})
+    )
+    if "bound" in tree and tree["bound"] != "pi":
+        raise ValueError("Unsupported durable tool output limits")
+    limits = OutputLimits(
+        tree["maxBytes"], tree["maxLines"], tree["retain"], pi="bound" in tree
+    )
     if limits.tree() != tree:
         raise ValueError("Unsupported durable tool output limits")
     return tree
 
 
-def bound_text(text: str, limits: dict[str, Any] | None) -> TruncationResult:
-    """The text a reader sees under ``limits`` (``None``: the native bound)."""
+@dataclass(frozen=True, slots=True)
+class Bounded:
+    """What a reader sees of a result's text, and whether that cut it."""
+
+    content: str
+    truncated: bool
+    dropped_bytes: int = 0
+    dropped_lines: int = 0
+
+
+def bound_text(text: str, limits: dict[str, Any] | None) -> Bounded:
+    """The text a reader sees under ``limits`` (``None``: the native bound);
+    Pi's limits bound by Pi's ``boundOutput`` (DE33f)."""
     limits = DEFAULT_LIMITS if limits is None else limits
+    if limits.get("bound") == "pi":
+        from .tool_output_window import bound_output
+
+        cut = bound_output(
+            text, limits["maxBytes"], limits["maxLines"], limits["retain"]
+        )
+        return Bounded(
+            cut.text, cut.dropped_bytes > 0, cut.dropped_bytes, cut.dropped_lines
+        )
     window = truncate_head if limits["retain"] == "head" else truncate_tail
-    return window(text, max_bytes=limits["maxBytes"], max_lines=limits["maxLines"])
+    cut_native = window(
+        text, max_bytes=limits["maxBytes"], max_lines=limits["maxLines"]
+    )
+    return Bounded(cut_native.content, cut_native.truncated)
 
 
 def failure_text(category: object) -> str:
@@ -213,7 +252,8 @@ def project_tool_output(
     notices = [item.render() for item in diagnostics(tree["diagnostics"], harness=True)]
     limits = check_limits(tree["limits"]) if "limits" in tree else None
     tail = bound_text(outcome.result.content.value, limits)
-    if tail.truncated:
+    if tail.truncated and (limits is None or "bound" not in limits):
+        # Pi's limits report the cut as the stored ``truncated`` diagnostic.
         notices.insert(0, "[tool output truncated]")
     if tree["ending"] in ("failed", "interrupted"):
         notices.append(ending_text(tree))

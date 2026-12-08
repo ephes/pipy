@@ -16,6 +16,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   differences: unspaced-script tokenization, the form of a thrown error
   and its task ending, the Python spelling of code mode discovery. The
   ranking capture now records the pinned runtime (values unchanged).
+- Per-tool live output windows (DE33f): a durable tool registration with
+  `OutputLimits(pi=True)` keeps its running output in a window of its own
+  limits (Pi's default keeps the beginning, `retain="tail"` the end), only a
+  tail window goes to the execution environment, running output is
+  sanitized, and a cut result gets Pi's `truncated` diagnostic
+  (`Output truncated to its beginning: …`) instead of `[tool output
+  truncated]`, also after a reopen and for an interrupted call. The
+  `retained-tool-reporting-v1` comparison now pairs the kept text and the
+  diagnostic and drops its two DE33 raw differences. Opt-in; tools without
+  Pi's limits are unchanged.
+
 - Watches of the execution environment (DE32b5): `env.watch(targets,
   on_change)` on the local environment and the fake remote reports
   `PathsChange`, `OverflowChange` and `FailedChange` as Pi durable does.

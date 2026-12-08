@@ -36,6 +36,7 @@ from pipy_harness.native.tools.base import ToolArgumentError
 from pipy_harness.native.tools.foreign_schema import _Validator
 
 from .tool_output_values import bound_text
+from .tool_output_window import truncated_tree
 from .tool_progress_values import (
     DIAGNOSTIC_CHARACTERS,
     HARNESS_DIAGNOSTIC_CHARACTERS,
@@ -134,6 +135,13 @@ def final(
     model-issued call whose structured output broke the contract."""
     result = outcome.result
     harness: list[Tree] = []
+    if limits is not None and limits.get("bound") == "pi":
+        # Pi bounds the result after the hooks and says so (DE33f).
+        cut = bound_text(result.content.value, limits)
+        if cut.truncated:
+            harness.append(
+                truncated_tree(cut.dropped_lines, cut.dropped_bytes, limits["retain"])
+            )
     broken = contract_error(name, schema, result)
     if broken is not None:
         result = replace(result, structured_content=NO_STRUCTURED_CONTENT)

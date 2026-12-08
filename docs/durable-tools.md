@@ -803,18 +803,20 @@ answer and reopen without another effect. Only its declared common observables
 are paired. Both normal fixtures omit their final output (`RETAINED_OUTPUT` on
 the native side), so the output text of the normal cases is paired, and the
 truncation case pairs the `truncated` diagnostic's code, its dropped lines, the
-diagnostic order and the kept lines. Pi's window keeps the beginning and drops
-200 bytes; native's keeps the end and drops 201, without the final newline:
-that is a declared raw difference until per-tool output limits (DE33). With
+diagnostic order and the kept lines. Since DE33f the native fixture declares Pi's output
+limits (`OutputLimits(pi=True)`, [output windows](durable-coding-tools.md#output-windows-de33f)),
+so both windows keep the beginning and drop 200 bytes, and the whole text
+and diagnostic are paired; before, native's window kept the end, a declared
+raw difference that DE33f removed. With
 this pairing and the ordinary-host cases of S1,
 `pipy-durable-p16-omitted-tool-output` is closed. A sixth case (P15 slice S4)
 returns an image and a signed text of 2100 lines: both sides keep the image,
 the signature on the bounded text block and an unsigned harness block, send the
 same content in the next request without the signature on the wire, and keep
 the signature after reopen; Pi's 1.5.0 `boundContent` spread is re-confirmed
-there. The bound's notice differs (Pi's `truncated` diagnostic, native's
-`[tool output truncated]`), a declared raw difference that DE33's per-tool
-output limits own. Native ordinary failures
+there. Since DE33f both sides bound it with the `truncated` diagnostic
+(native tools without Pi's limits keep `[tool output truncated]`). Native
+ordinary failures
 do use their retained output. Pi's automatic error diagnostic and native's fixed
 recovery category/model suffix, warning spelling and reporting stage, graph
 shape and policy constants remain raw differences. The comparison does not

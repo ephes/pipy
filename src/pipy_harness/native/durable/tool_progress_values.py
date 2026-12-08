@@ -376,7 +376,10 @@ def progress(value: object) -> OwnedJson:
             raise ProgressRefused("invalid_progress")
     if type(tree["output"]) is not str:
         raise ProgressRefused("invalid_progress")
-    if Tail().append(tree["output"]).text != tree["output"]:
+    from .tool_output_window import within_bound
+
+    # Native's tail window or a per-tool window within the bound (DE33f).
+    if not within_bound(tree["output"]):
         raise ProgressRefused("invalid_progress")
     detail_value(tree["details"])
     diagnostics(tree["diagnostics"], harness=True)

@@ -19,6 +19,8 @@ from pipy_harness.native.tools.base import (
 )
 
 from .codec import OwnedJson
+from .env.types import ShellOutputWindow
+from .tool_output_window import OutputWindow, shell_window, truncated
 from .tool_progress_values import (
     CAPTURE_PERMITS,
     PERIOD_BYTES_PER_SECOND,
@@ -36,6 +38,8 @@ from .tool_progress_values import (
 )
 
 _T = TypeVar("_T")
+# The retained window: native's tail, or a per-tool window (DE33f).
+Window = Tail | OutputWindow
 
 
 def _borrowed_candidate_details(value: object) -> dict[str, Any]:
@@ -50,7 +54,7 @@ def _borrowed_candidate_details(value: object) -> dict[str, Any]:
 @dataclass(frozen=True, slots=True)
 class _PreparedProgress:
     captured: _CapturedTree
-    tail: Tail
+    tail: Window
     epoch: int
 
 
@@ -74,6 +78,7 @@ class RetainedToolProgress(_InvocationOutputGate):
         initial: OwnedJson,
         commit: Callable[[OwnedJson], Coroutine[Any, Any, None]],
         barrier_preflight: Callable[[], None],
+        window: Window | None = None,
     ) -> None:
         super().__init__(self, retain=True, permits=CAPTURE_PERMITS)
         self._loop = asyncio.get_running_loop()
@@ -84,7 +89,10 @@ class RetainedToolProgress(_InvocationOutputGate):
         self._preparing = False
         self._working = initial
         self._working_size = capture_json(initial.thaw()).encoded_bytes
-        self._tail = Tail()
+        # The empty window of the call's limits (DE33f): native's tail, or
+        # the registration's own window with Pi's limits.
+        self._empty: Window = Tail() if window is None else window
+        self._tail = self._empty
         self._epoch = 0
         self._acknowledged = 0
         self._forced = 0
@@ -170,7 +178,7 @@ class RetainedToolProgress(_InvocationOutputGate):
             raise ProgressRefused(self._domain_failure)
 
     def _capture_update(
-        self, change: Callable[[dict[str, Any], Tail], Tail]
+        self, change: Callable[[dict[str, Any], Window], Window]
     ) -> _PreparedProgress:
         with self._condition:
             self._check_reporting()
@@ -217,7 +225,7 @@ class RetainedToolProgress(_InvocationOutputGate):
         void callback, as every live output is."""
 
         def capture() -> _PreparedProgress:
-            def change(tree: dict[str, Any], tail: Tail) -> Tail:
+            def change(tree: dict[str, Any], tail: Window) -> Window:
                 tail = tail.skip(
                     getattr(skipped, "bytes", None),
                     getattr(skipped, "newlines", None),
@@ -238,9 +246,9 @@ class RetainedToolProgress(_InvocationOutputGate):
             self._capture_failure(error)
 
     def _capture_output(self, output: ToolOutput) -> _PreparedProgress:
-        def change(tree: dict[str, Any], tail: Tail) -> Tail:
+        def change(tree: dict[str, Any], tail: Window) -> Window:
             if type(output) is ToolPartialResult:
-                tail = Tail().append(output.content)
+                tail = self._empty.append(output.content)
                 tree["details"] = _borrowed_candidate_details(output.details)
             elif type(output) is str:
                 tail = tail.append(output)
@@ -259,7 +267,7 @@ class RetainedToolProgress(_InvocationOutputGate):
         def capture() -> _PreparedProgress:
             diagnostic = Diagnostic(severity, message, code)
 
-            def change(tree: dict[str, Any], tail: Tail) -> Tail:
+            def change(tree: dict[str, Any], tail: Window) -> Window:
                 tree["diagnostics"].append(diagnostic.tree())
                 diagnostics(tree["diagnostics"])
                 return tail
@@ -273,6 +281,10 @@ class RetainedToolProgress(_InvocationOutputGate):
             self._run_admitted(report)
         except Exception as error:  # noqa: BLE001 - diagnostic is a void callback
             self._capture_failure(error)
+
+    def shell_window(self) -> ShellOutputWindow | None:
+        """Pi ``api.outputWindow`` of this call's window (DE33f)."""
+        return shell_window(self._empty)
 
     def retained_output(self) -> RetainedOutputSnapshot:
         """The retained window so far (Pi ``retainedOutput()``)."""
@@ -291,7 +303,13 @@ class RetainedToolProgress(_InvocationOutputGate):
         if tail.dropped_bytes > 0:
             self._report_harness(
                 Diagnostic(
-                    *truncated_diagnostic(tail.dropped_lines, tail.dropped_bytes)
+                    *(
+                        truncated(tail.dropped_lines, tail.dropped_bytes, tail.retain)
+                        if type(tail) is OutputWindow
+                        else truncated_diagnostic(
+                            tail.dropped_lines, tail.dropped_bytes
+                        )
+                    )
                 )
             )
         return replace(result, output_text=tail.text)
@@ -300,7 +318,7 @@ class RetainedToolProgress(_InvocationOutputGate):
         """The Harness's own diagnostic, in its reserve beyond the tool's budget."""
 
         def capture() -> _PreparedProgress:
-            def change(tree: dict[str, Any], tail: Tail) -> Tail:
+            def change(tree: dict[str, Any], tail: Window) -> Window:
                 tree["diagnostics"].append(diagnostic.tree())
                 diagnostics(tree["diagnostics"], harness=True)
                 return tail
@@ -326,7 +344,7 @@ class RetainedToolProgress(_InvocationOutputGate):
         def capture() -> _PreparedProgress:
             details = _borrowed_candidate_details(value)
 
-            def change(tree: dict[str, Any], tail: Tail) -> Tail:
+            def change(tree: dict[str, Any], tail: Window) -> Window:
                 tree["details"] = details
                 return tail
 

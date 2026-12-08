@@ -16,8 +16,6 @@ SCOPE = {
         "warn-versus-warning-and-final-versus-reported-diagnostic",
         "task-graph-shape",
         "timing-and-capacity-policy",
-        "head-versus-tail-retained-window-bytes-and-final-newline",
-        "explicit-output-bound-notice-versus-truncated-diagnostic",
     ],
     "open_gates": [
         "DE13c-unsafe-recovery",
@@ -51,16 +49,14 @@ RECIPE = {"schema_version": 1, "phase": PHASE, "cases": CASES}
 IDS = tuple(case["id"] for case in CASES)
 INFO = {"severity": "info", "message": "reported-note", "code": "fixture_report"}
 WARNING = {"severity": "warning", "message": "final-note", "code": "fixture_final"}
-# The Harness's truncation diagnostic. Pi's window keeps the beginning, native's
-# the end, until per-tool output limits (DE33): Pi keeps "l\n" * 2000 and drops
-# 200 bytes, native keeps "l\n" * 1999 + "l" and drops 201. The code, the
-# dropped lines, the order and the kept lines are common; the retained end, the
-# dropped bytes and the final newline are a declared raw difference.
-REFERENCE_TRUNCATED = "Output truncated to its beginning: 100 lines, 200 bytes dropped"
-NATIVE_TRUNCATED = "Output truncated to its end: 100 lines, 201 bytes dropped"
+# The Harness's truncation diagnostic. Since DE33f the native fixture declares
+# Pi's output limits (``OutputLimits(pi=True)``), so both windows keep the
+# beginning ("l\n" * 2000, 200 bytes dropped) and both bound the explicit
+# signed text the same way, with this diagnostic and no native notice.
+TRUNCATED_MESSAGE = "Output truncated to its beginning: 100 lines, 200 bytes dropped"
 TRUNCATED = {
     "severity": "warning",
-    "message": "Output truncated: 100 lines dropped",
+    "message": TRUNCATED_MESSAGE,
     "code": "truncated",
 }
 # P15 S4: both sides keep the image, the signed text's signature on its kept
@@ -136,17 +132,15 @@ def _presence(value, key):
     )
 
 
-def _body(recipe, native):
+def _body(recipe):
     """The retained output text: the 2000 kept lines, or the two chunks."""
-    if "lines" not in recipe:
-        return "partial-body"
-    return "l\n" * 1999 + "l" if native else "l\n" * 2000
+    return "l\n" * 2000 if "lines" in recipe else "partial-body"
 
 
-def _common_text(recipe, text):
-    """The common part of the retained text: without the final newline that only
-    Pi's beginning-keeping window retains (declared raw difference)."""
-    return text.rstrip("\n") if "lines" in recipe or "signed" in recipe else text
+def _truncates(recipe):
+    """Whether the limits cut the case's output: the retained window or the
+    explicit signed text."""
+    return "lines" in recipe or "signed" in recipe
 
 
 def _signed_observed(blocks, next_blocks, reopened_blocks, wire_text):
@@ -199,10 +193,8 @@ def expected(name):
         "prefix_ack": prefix,
         "diagnostics": [INFO]
         if failed
-        else [INFO, WARNING, *([TRUNCATED] if "lines" in recipe else [])],
-        "result_text_prefix": "s\n" * 1999 + "s"
-        if "signed" in recipe
-        else _common_text(recipe, _body(recipe, True)),
+        else [INFO, WARNING, *([TRUNCATED] if _truncates(recipe) else [])],
+        "result_text_prefix": "s\n" * 2000 if "signed" in recipe else _body(recipe),
         "model_error": failed,
         "next_answer": "done",
         "provider_calls": 2,
@@ -349,34 +341,32 @@ def native(raw, codec, case_id):
         {"reason": "tool_error", "category": "invocation_exception"} if failed else None
     )
     recipe = _case(case_id)
-    lines = "lines" in recipe
-    truncated = {
-        "severity": "warning",
-        "message": NATIVE_TRUNCATED,
-        "code": "truncated",
-    }
+    cut = _truncates(recipe)
     notices = "[info (fixture_report)] reported-note\n" + (
         "Tool failed (invocation_exception)."
         if failed
         else "[warning (fixture_final)] final-note"
-        + ("\n[warning (truncated)] " + truncated["message"] if lines else "")
+        + ("\n[warning (truncated)] " + TRUNCATED_MESSAGE if cut else "")
     )
-    body = _body(recipe, True)
-    model_text = body + "\n<harness>\n" + notices + "\n</harness>"
+    body = _body(recipe)
     signed = None
     if "signed" in recipe:
-        # P15 S4: the explicit output is bounded by the projection, whose
-        # notice differs from Pi's truncated diagnostic (declared).
-        body = "s\n" * 1999 + "s"
-        model_text = (
-            body + "\n<harness>\n[tool output truncated]\n" + notices + "\n</harness>"
-        )
+        # P15 S4: the explicit output is bounded with Pi's limits and their
+        # truncated diagnostic (DE33f); the stored fact keeps all of it.
+        body = "s\n" * 2000
         assert outcome.result.content.value == "s\n" * recipe["signed"]
     else:
         assert outcome.result.content.value == body
+    model_text = body + "\n<harness>\n" + notices + "\n</harness>"
     assert projected.content.value == model_text
+    assert fact["limits"] == {
+        "maxBytes": 50 * 1024,
+        "maxLines": 2000,
+        "retain": "head",
+        "bound": "pi",
+    }
     assert fact["diagnostics"] == (
-        [INFO] if failed else [INFO, WARNING, *([truncated] if lines else [])]
+        [INFO] if failed else [INFO, WARNING, *([TRUNCATED] if cut else [])]
     )
     snapshot = codec.decode_canonical(raw["next_request"])
     returned = next(
@@ -418,10 +408,8 @@ def native(raw, codec, case_id):
         "prefix_ack": prefix,
         "diagnostics": [INFO]
         if failed
-        else [INFO, WARNING, *([TRUNCATED] if lines else [])],
-        "result_text_prefix": _common_text(
-            recipe, body if "signed" in recipe else outcome.result.content.value
-        ),
+        else [INFO, WARNING, *([TRUNCATED] if cut else [])],
+        "result_text_prefix": body,
         "model_error": result["is_error"],
         "next_answer": messages[-1]["content"],
         "provider_calls": raw["after"]["providers"],
@@ -469,11 +457,11 @@ def reference(raw):
     }
     failed = task["state"]["outcome"]["status"] == "failed"
     recipe = _case(raw["id"])
-    lines = "lines" in recipe
+    cut = _truncates(recipe)
     truncated = {
         "severity": "warn",
         "code": "truncated",
-        "message": REFERENCE_TRUNCATED,
+        "message": TRUNCATED_MESSAGE,
     }
     diag = (
         [
@@ -488,20 +476,16 @@ def reference(raw):
         else [
             INFO,
             {**WARNING, "severity": "warn"},
-            *([truncated] if lines or "signed" in recipe else []),
+            *([truncated] if cut else []),
         ]
     )
     assert entry["data"]["diagnostics"] == diag
-    body = "s\n" * 2000 if "signed" in recipe else _body(recipe, False)
+    body = "s\n" * 2000 if "signed" in recipe else _body(recipe)
     expected_text = (
         body
         + "\n<harness>\n[info] reported-note\n"
         + ("[error] fixture-thrown-error" if failed else "[warn] final-note")
-        + (
-            "\n[warn] " + truncated["message"]
-            if (lines or "signed" in recipe) and not failed
-            else ""
-        )
+        + ("\n[warn] " + truncated["message"] if cut and not failed else "")
         + "\n</harness>"
     )
     texts = [block["text"] for block in result["content"] if block["type"] == "text"]
@@ -536,8 +520,8 @@ def reference(raw):
         "prefix_ack": prefix,
         "diagnostics": [INFO]
         if failed
-        else [INFO, WARNING, *([TRUNCATED] if lines else [])],
-        "result_text_prefix": _common_text(recipe, texts[0]),
+        else [INFO, WARNING, *([TRUNCATED] if cut else [])],
+        "result_text_prefix": texts[0],
         "model_error": result["isError"],
         "next_answer": "\n".join(
             block["text"]

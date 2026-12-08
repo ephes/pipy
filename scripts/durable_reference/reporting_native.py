@@ -16,6 +16,7 @@ from durable_reference import headless_native as base  # noqa: E402
 from pipy_harness.native.agent.content import ImageContent, TextContent  # noqa: E402
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS  # noqa: E402
 from pipy_harness.native.durable.tool_execution import PROGRESS_DOC  # noqa: E402
+from pipy_harness.native.durable.tool_output_values import OutputLimits  # noqa: E402
 from pipy_harness.native.tools.base import RETAINED_OUTPUT  # noqa: E402
 
 # The one-pixel PNG of the Node driver's signed case.
@@ -81,8 +82,12 @@ def run(recipe, output):
                 )
 
         port = Tool("value", effects, owner, held)
+        # Pi's output limits (DE33f): the window keeps the beginning and a cut
+        # result gets the truncated diagnostic, as Pi's fixture tool does.
         registry = {
-            "value": base.parent.ToolRegistration(port, "fixture.value", "1", "safe")
+            "value": base.parent.ToolRegistration(
+                port, "fixture.value", "1", "safe", OutputLimits(pi=True)
+            )
         }
         base.durable_product_api.builtin_registrations = lambda: registry
         original_create = base.durable_cli.create_durable_product_session

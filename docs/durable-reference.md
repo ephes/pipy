@@ -1797,15 +1797,16 @@ answers, execution/preparation/provider counters and terminal reopen. The closed
 manifest declares the finite shared projection and open boundaries; raw records
 and `differences.json` preserve the side-specific inputs and outcomes. Normal
 returns omit their output on both sides, so their output text is paired; the
-truncation case pairs the `truncated` diagnostic's code and dropped lines, the
-diagnostic order and the kept lines without the final newline. Pi's window keeps
-the beginning (200 bytes dropped) and native's the end (201 bytes dropped, no
-final newline) until DE33. The signed case pairs the content order, the
-signature on the bounded text block, the unsigned harness block, the next
-request's content, the signature after reopen and its absence from the wire;
-the bound's notice (Pi's `truncated` diagnostic against native's `[tool output
-truncated]`) is a declared raw difference that DE33's per-tool output limits
-own, like the retained end. Failed native invocations actually
+truncation case pairs the `truncated` diagnostic, the diagnostic order and the
+kept text. Since DE33f the native fixture declares Pi's output limits
+(`OutputLimits(pi=True)`), so both windows keep the beginning with its final
+newline (200 bytes dropped); before, native's window kept the end (201 bytes
+dropped), a declared raw difference DE33f removed. The signed case pairs the
+content order, the signature on the bounded text block, the unsigned harness
+block, the next request's content, the signature after reopen and its absence
+from the wire, and since DE33f the `truncated` diagnostic both sides add for
+the bound (native's `[tool output truncated]` notice was the other removed
+raw difference). Failed native invocations actually
 retain their reported output. Pi automatic error diagnostics, native fixed recovery text,
 warning spelling/stage, graph shape and policy constants differ.
 Only the tool-result text-signature part of P15 is paired; the rest of row P15

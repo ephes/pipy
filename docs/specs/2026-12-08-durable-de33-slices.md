@@ -85,7 +85,7 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
 | DE33c | Durable `read` on the DE32b environment: path resolution (`resolveReadToolPath`: Unicode spaces, `@`, AM/PM narrow space, NFD, curly apostrophe), the binary reader with DE32a's scan (`readText`/`readHead`, Pi `tools-read-differential`: exactly what decoding the whole file gives, fractional and negative offsets/limits, the BOM), the `truncated` diagnostics (`info`; `warn` with the `sed` hint for a first line over the byte limit), offset past the end, a growing log, the image branch of DE33a with the reread-once rule (`changed while it was read`), the model's image input from the call's agent, U53 `structuredOutputSchema`, `requireEnv`. | DE32b, DE33a | Implemented |
 | DE33d | Durable `write` and `edit` on the environment with Pi's mutation queue: key = file-system id + canonical path (a missing file: canonical parent + name), shared across environment objects of one file system, never across file systems; the slot taken before awaiting; aborted calls keep the slot until they settle; symlinks; BOM/CRLF kept; DE33b's edit core. Restart: both `unsafe`; SIGKILL after the intent and after the file write but before the receipt settles `interrupted` without a second write, the file holds the whole old or whole new content (the environment's write), and the queue is process-local (empty after reopen). | DE32b, DE33b | Implemented |
 | DE33e | Durable `bash` and `powershell` on `env.exec`: `commandPrefix`, `prepare(execution, api)`, timeout validation (finite, positive, at most 2147483.647 s), the program fallback on `spawn_error` (`pwsh`, then `powershell`, UTF-8 output prelude, one argv), streaming to the retained output with the window passed to the environment and its skipped counts, spill and the `full_output` diagnostic, `exit_code` error result, timeout and abort as thrown errors that keep the output, structured output. The DE16i guard (close stops the process group, SIGKILL takeover refusal) carries over to `env.exec`. | DE32b, DE33a | Implemented |
-| DE33f | Per-tool live output windows: the retained window while a tool runs follows the registration's `outputLimits` (Pi's default keeps the head, `bash`/`powershell` declare `tail`), Pi's `truncated` diagnostic replaces native's `[tool output truncated]` notice for the durable coding tools, and the declared raw differences of `retained-tool-reporting-v1` that name DE33 are removed. | DE33e | Open |
+| DE33f | Per-tool live output windows: the retained window while a tool runs follows the registration's `outputLimits` (Pi's default keeps the head, `bash`/`powershell` declare `tail`), Pi's `truncated` diagnostic replaces native's `[tool output truncated]` notice for the durable coding tools, and the declared raw differences of `retained-tool-reporting-v1` that name DE33 are removed. | DE33e | Implemented |
 | DE33g | The extension and the comparison: `create_coding_tools(images=None)` (`coding-tools`, implementations `pi.coding.<tool>`, declaration-digest revisions, all `unsafe`), `create_powershell_tool`, installation through an agent registry (DE24e1) and a product catalog (DE24e2b), recovery under a changed revision; the pinned reference phase `coding-tools-v1` (Pi's tools and native over the same fake environment and image fixtures); tool and image docs; P34, U53 and the P15 image cell. | DE33c–f | Open |
 
 Order: a and b can run now (no environment). c, d and e need DE32b and
@@ -629,4 +629,105 @@ belongs to the environment (DE32b) and is left there.
     `shellStructuredOutputSchema`. The input schemas are foreign-mode JSON
     Schema (Pi's open objects with a `number` timeout, which the native
     strict subset cannot express).
+
+## DE33f acceptance
+
+`tests/durable/test_tool_output_windows.py` (Pi chord's `boundOutput`,
+`OutputBuffer` and `sanitizeOutput`, and Pi `harness-tools` cases in a
+durable run, Memory and SQLite):
+
+- **Pi's rules**: `boundOutput` keeps whole lines and the final newline
+  (`"l\n" * 2100` keeps 2000 lines and drops 200 bytes, head and tail),
+  cuts one long line on a character boundary, and the tail keeps the first
+  line that starts in the byte window; a window streamed in seeded random
+  chunks (multi-byte, astral, empty lines) equals the bound of the whole
+  text for both ends and keeps bounded memory; a skip counts what the
+  environment omitted (Pi: 3 lines, 18 bytes) and needs a tail window;
+  running output is sanitized.
+- **Pi's limits on a registration** (`OutputLimits(pi=True)`): "uses
+  retained output and the last details when the result omits them, with
+  diagnostics in order" (`maxLines: 2`, the head and `Output truncated to
+  its beginning: 1 lines, 7 bytes dropped` last); "offers the tail window
+  … not a head window, and accepts skipped output" (the environment gets
+  the tail window with the host's pacing, a head tool gets none); "bounds
+  explicit text content and keeps other content" (image kept, text cut
+  with the diagnostic, no `[tool output truncated]`, the stored fact
+  whole); "applies the default output limits" (2500 lines keep `1`…`2000`,
+  500 lines and 2500 bytes dropped); "sanitizes running output but keeps
+  explicit result content"; a calling tool reads Pi's bound; a SQLite
+  reopen projects the same text from the stored fact without the
+  registration; a Session close that cuts a call with a full head window
+  ends it interrupted with that window, no second cut and Pi's slot
+  diagnostic `Output truncated: 100 lines, 200 bytes dropped`; the coding
+  `bash` with `OutputLimits(retain="tail", pi=True)` answers 3000 lines with
+  `line-1001`…`line-3000\n` and `Output truncated to its end: 1000 lines,
+  8893 bytes dropped` after `full_output` and `exit_code` (Pi
+  `harness-tools` coding-tools case).
+- **Defaults unchanged**: a registration without limits keeps the native
+  tail window, its environment window and the `to its end` diagnostic;
+  native limits keep `[tool output truncated]`
+  (`test_tool_output_limits.py`), and DE33e's bash cases pass unchanged.
+- **The comparison**: the native fixture of `retained-tool-reporting-v1`
+  declares Pi's limits, so the 2100-line case keeps `"l\n" * 2000` with
+  200 bytes dropped on both sides and the signed case is bounded with the
+  `truncated` diagnostic on both sides. The common observables now pair
+  the whole text, the full diagnostic message and the signed case's
+  diagnostic; the raw differences
+  `head-versus-tail-retained-window-bytes-and-final-newline` and
+  `explicit-output-bound-notice-versus-truncated-diagnostic` are removed.
+  The reference side was not re-run here (the pinned Node runtime is
+  v26.13.0); its projection changes only by those pairings.
+
+Without the change the test file fails at import (no
+`tool_output_window`). Defaults unchanged: no product catalog, native
+tool or ordinary-host change; nothing installs the coding tools (DE33g).
+
+### DE33f decisions (2026-12-08)
+
+37. **Pi's reporting is opt-in per registration.** `OutputLimits` takes
+    `pi=True`; such limits follow Pi in full: the live window has the
+    registration's limits with `head` as the default end, Pi's
+    `boundOutput` bounds the result and the `truncated` diagnostic says
+    so. A registration without limits, or with native limits (DE24e2),
+    keeps native's tail window, `truncate_tail` and the `[tool output
+    truncated]` notice, so no existing tool changes. DE33g gives the coding
+    tools `OutputLimits(pi=True)` (`read`, `write`, `edit`) and
+    `OutputLimits(retain="tail", pi=True)` (`bash`, `powershell`). The
+    ordinary host has no per-tool limits (its tools are native), so its
+    `RetainedOutputWindow` keeps the tail.
+38. **Pi's chord rules in their own module.** `tool_output_window.py`
+    ports `boundOutput`, `OutputBuffer` (as an immutable value the
+    reporter swaps under its lock, like `Tail`), `tailMargin` and
+    `sanitizeOutput`; `tools/truncate.py`, `Tail` and the scheduler are
+    not changed. Pi's tail differs from native's (it keeps the final
+    newline: 8893 bytes dropped where native drops 8894), which is why
+    the rule follows the limits and not the end alone.
+39. **The fact stays whole; the diagnostic is stored.** As DE24e2, the
+    stored outcome keeps the tool's whole text, and the limits are stored
+    with `"bound": "pi"`. The `truncated` diagnostic of an explicit
+    output is computed after the hooks with the other Harness diagnostics
+    (Pi `finalResult`: before `invalid_structured_output`), so the
+    projection bounds by Pi's rule and adds no notice; a reopen projects the
+    same text without the registration. The retained window's diagnostic
+    is reported when the tool returns, as before (DE13b), now naming the
+    kept end.
+40. **Only a tail window reaches the environment.** `output_window` is
+    the registration's tail with the host's pacing (decision 27; Pi's
+    `outputIntervalMs` setting has no native counterpart) and `None` for
+    a head window, as Pi's `api.outputWindow`. The comparison's
+    `timing-and-capacity-policy` difference and its gate stay with DE26.
+41. **Interrupted calls under Pi's limits.** The recovering task's
+    resolved registration supplies its Pi limits, so the retained window
+    is bounded by Pi's rule, and the slot's truncation is rebuilt without
+    the kept end (`Output truncated: N lines, M bytes dropped`) while the
+    hooks keep the output, as Pi's `afterHarnessResult` does. Without a
+    resolved registration with Pi's limits the native projection applies.
+    The progress document accepts a Pi window within the native bound
+    (`within_bound`), which a head window's final newline needs.
+42. **Text blocks are bounded as native slices them.** A result with
+    several text blocks is bounded over its joined text and sliced back
+    into the blocks (`_projected_blocks`), as for native limits; Pi
+    replaces them by one bounded item. Results with one text block, which
+    every coding tool returns, are the same; DE33g's comparison pairs
+    them.
 
