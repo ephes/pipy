@@ -1,0 +1,187 @@
+# DE34 — tool search and codemode discovery
+
+Target: Pi durable `v1.5.0` (`f9a26365568127461c47a07a37dcb42c140a3ac5`),
+package `packages/durable`: code `src/search.ts` (`rankDocuments`,
+`tokenize`), `src/tool-search/tool-search.ts` (`createToolSearchTool`,
+`createToolSearchExtension`), `src/codemode/describe.ts`
+(`CodemodeNamespace`, `namespaceOf`, `declarationOf`, `sampleOf`,
+`codemodeSection`) and the discovery part of `src/codemode/codemode.ts`
+(the `tools` and `namespaces` of the run's `Start`, `discover()`, the
+hidden `pi.codemode.` prefix of `models.ts`). Tests: `search.test.ts`,
+`tool-search.test.ts`, the section cases of `codemode-describe.test.ts`
+and the discovery cases of `codemode.test.ts`.
+Plan row
+[DE34 / DE33](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
+parity row P35 (deferred discovery) and the discovery half of P38
+(codemode globals), and bridge row U54 (ranking with a separate name
+field, Unicode tokenization). P35 and U54 stay OPEN until the pinned
+comparison of DE34e closes them; P38 stays OPEN until DE37. Docs:
+[durable tools](../durable-tools.md) and
+[durable agent](../durable-agent.md).
+
+Paths below are relative to `src/pipy_harness/native/durable/`.
+
+## What Pi's durable discovery is
+
+1. **One ranker, two callers.** `rankDocuments(query, documents, limit)`
+   is Okapi BM25 (k1 1.2, b 0.75) over a document's `text`, with the tool
+   name and the namespace text as separate, unnormalized fields (a name
+   term weighs 3 IDFs, a namespace term 0.5). It sorts by an exact name
+   query first (`thread_read` names `mcp__app__thread_read`), then by how
+   many query terms a document covers, then by score; a document whose
+   whole local name (after the last `__`) is in the query gets a bonus of
+   every query term's IDF. `tokenize` normalizes NFC, splits camelCase,
+   keeps letters, marks and numbers of any script, segments words with
+   `Intl.Segmenter` (so Chinese, Japanese and Thai without spaces split
+   into dictionary words), drops English stop words and folds English
+   plurals. The `tool_search` tool and code mode's `searchTools()` both
+   use it (U54).
+2. **`tool_search` loads deferred tools.** A model-only (`callers:
+   ["model"]`), replay-safe tool searches the agent's `deferred` tools
+   (model-callable, not yet offered), answers with a fixed text and
+   `details: {loaded}`, and returns `control: {addTools: loaded}`, which
+   appends the names to the conversation's `modelTools` (`add`), so the
+   next request appends their declarations (no tool removed and declared
+   again: the cached prefix holds). The extension (`tool-search`) is
+   installed nowhere automatically.
+3. **Code mode discovers from its start.** When a script starts, the
+   codemode tool records the conversation's callable tools (deferred ones
+   included, the internal `pi.codemode.*` tools marked hidden) with their
+   samples, and the namespaces they belong to (a namespace is a name
+   prefix; the longest wins), in the run's `Start`. `searchTools()`,
+   `describeTool()` and `describeNamespace()` answer from that record, so
+   a rerun after a restart answers the same even when the registry has
+   changed. The `codemode` prompt section lists the callable tools by
+   namespace within a token budget (3000, four characters a token).
+
+## What main already has
+
+- **Deferred tools and activation (DE21b, DE24, DE25b2).** Registry tools
+  carry `callers` and `deferred` (`registry.Routing`); `resolve_agent`
+  gives `tools`, `callable` and `deferred` (model-callable, not offered,
+  by identity); `modelTools` `{remove, add}` loads deferred tools in load
+  order (`agent.add_tool_names`); a tool result's `add_tools` control is
+  applied in call order at the round's settlement (`round_settlement`);
+  the generation appends the declarations of newly offered tools and
+  hides withdrawn ones (`generation_agent.project_history`). Caller
+  filtering of nested calls is DE24's (`tool_resolution`).
+- **Exposure mapping (DE24e2a).** `tool_adapters` maps MCP and extension
+  exposures to `callers`/`deferred`; MCP `codemode` exposure is read as
+  `deferred` because the durable host has no code mode.
+- **Ordinary loop discovery.** `native/tool_search.py` (the coding agent's
+  ranker at pi-mono `a447ba11`: one text field with the name in it, ASCII
+  terms only, score order) and `native/coding/codemode_discovery.py` (the
+  ordinary codemode's `search_tools`/`describe_tool`/`describe_namespace`
+  over `ToolNamespace` declarations and `tool_table` keys).
+- Not on main: Pi 1.5's ranking and tokenizer, a durable `tool_search`
+  tool or `tool-search` extension, durable codemode discovery values, the
+  `codemode` section, a durable codemode tool (DE35–DE38).
+
+## Slices
+
+| Slice | Scope | Depends on | Status |
+| --- | --- | --- | --- |
+| DE34a | Pi 1.5 ranking and tokenizer without Storage: `search.py` with `SearchDocument(name, text, namespace_text)`, `rank_documents`, `tokenize` (NFC, camelCase, any script's letters/marks/numbers, the segmentation of decision 3, stop words, plural folding) and the exact-name normalization; Pi `search.test.ts` ported; a captured fixture of Pi's `rankDocuments` and `tokenize` over Pi's cases, U54 cases and seeded random document sets. | main | Open |
+| DE34b | The durable `tool_search` tool and `tool-search` extension on DE34a: Pi `tool-search.ts` (schema, fixed description, `callers=("model",)`, `replay="safe"`, the search text of a registration, the empty-query and limit errors, the loaded text, `details.loaded`, `add_tools`); Pi `tool-search.test.ts`'s six cases on Memory and SQLite; SQLite reopen offers the loaded tools; SIGKILL after the search result's commit (no second search, loaded once) and after the intent before the result (the replay-safe rerun loads the same tools once). | DE34a | Open |
+| DE34c | Durable codemode discovery values: Pi `describe.ts` (`CodemodeNamespace` by prefix, `namespace_of`, `declaration_of`/`sample_of`, `codemode_section` with `DEFAULT_CODEMODE_INLINE_BUDGET`), the start record (`tools` with `jsName`, sample, `structured`, `hidden`; `namespaces`) built from `agent.callable`, and `discover()` answering `searchTools`/`describeTool`/`describeNamespace` from the record with DE34a's ranker. A fixture tool stores the record in its task document in its first commit: SIGKILL after that commit, the registry then changes (tool removed, added, redeclared; namespace changed), and the rerun answers from the record (Memory and SQLite). Hidden tools never reach `ALL_TOOLS`, search or describe. | DE34a | Open |
+| DE34d | Host exposure: the durable host installs the `tool-search` extension when it loads deferred MCP or extension tools (decision 7), MCP `codemode` exposure stays `deferred` until DE35's tool exists; headless and RPC tests where a model loads an MCP tool through `tool_search` and calls it, also after a reopen. | DE34b | Open |
+| DE34e | The pinned comparison: reference phase `tool-search-v1` (Pi's ranking cases and the `tool-search.test.ts` scenarios on Pi and native over the faux provider), declared differences for decision 3, docs; closes P35 and U54 (P38 waits for DE37). | DE34b, DE34c | Open |
+
+Order: a first; b and c can run in parallel after it; d follows b; e
+closes DE34. Each slice is sized for about one worker run. DE34c's
+section and discovery values are inputs of DE35's codemode tool, which
+puts the record into its run document; DE34c does not add a codemode tool.
+
+### Items earlier slices deferred to DE34
+
+| Deferred item | From | Slice |
+| --- | --- | --- |
+| Ranking with a separate name field, coverage first, whole-name bonus, exact name (U54) | [release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md) | DE34a |
+| Unicode tokenization (U54) | release 1.5 bridge | DE34a (decision 3), DE34e (declared difference) |
+| Deferred tools the durable model cannot load (no `tool_search` in the durable host) | DE24e2a ([durable tools](../durable-tools.md)) | DE34b (tool), DE34d (host) |
+| MCP `codemode` exposure read as `deferred` | DE24e2a | Stays until DE35 (a code mode tool); DE34d records it |
+| Discovery stable across registry drift (P35 "stable discovery schema snapshot") | P35 | DE34c (record), DE35 (run document) |
+| Hidden internal tools never leak to search | plan row | DE34c (DE38 adds the internal tools) |
+
+### Overlaps
+
+| Area | Other milestone | Who takes what |
+| --- | --- | --- |
+| Agent, `modelTools`, `add_tools` | DE21, DE25 (done) | DE34 reads `resolve_agent` and returns `add_tools`; it changes neither `agent.py` nor `round_settlement.py`. |
+| Code Mode | DE35–DE38 | DE34c gives pure values and answers; the codemode tool, its run document, journal, store, models and internal tools stay with DE35–DE38. |
+| Ordinary loop | native `tool_search.py`, `coding/codemode_discovery.py` | Not changed (decision 1). |
+| Local shell, RPC and SDK tool output | DE32b3, DE43f2 (in progress) | Not touched. DE34d changes only the host's extension installation, not RPC events or tool output. |
+| Product, TUI | DE42, DE43 | No DE34 slice changes a product default other than decision 7. |
+
+## Design decisions
+
+Decided here without an owner question; a later slice that changes one
+records why.
+
+1. **Own durable modules; the ordinary loop keeps its search.** Pi
+   durable keeps its own copy of the coding agent's ranking; pipy's
+   durable package does too (`search.py`, later `tool_search.py` and
+   `codemode_discovery.py` under `durable/`). The ordinary loop's
+   `native/tool_search.py` and `native/coding/codemode_discovery.py` port
+   the coding agent at `a447ba11` and are not changed by DE34; moving them
+   to 1.5's ranking is outside the durable campaign. DE34c reuses
+   `native/codemode/declarations.py` (`render_tool_sample`,
+   `to_codemode_identifier`) only where a test pins that it gives Pi's
+   value.
+2. **Exact port of the ranking.** Same constants, field weights, IDF over
+   all three fields, length normalization of the text only, the
+   whole-name bonus summed in query-term order, the sort keys (exact name,
+   coverage, score) with ties in document order (Python's sort is stable
+   as ES2019's is), `limit <= 0`, no terms or no documents give `[]`.
+   `normalizeName` follows JavaScript: lower-case, then every UTF-16 code
+   unit outside `[a-z0-9_$]` becomes `_` (an astral character is two).
+3. **Segmentation without a dictionary.** Python has no `Intl.Segmenter`
+   and no ICU, and no dependency is added. After Pi's normalization
+   (everything but letters, marks and numbers is a space; Unicode
+   categories from `unicodedata`), the non-ASCII path follows UAX #29
+   where it needs no dictionary: text splits at spaces, a number that is
+   neither a digit nor a letter-like number (category `No`: `½`, `²`)
+   and marks without a base are not words, letters, marks and numbers of
+   spaced scripts stay one word, and a run of Katakana stays one word.
+   Inside a chunk, runs of scripts written without spaces (Han, Hiragana,
+   Katakana, Thai, Lao, Khmer, Myanmar, by code-point blocks) split from
+   the rest; a run that is not only Katakana becomes its overlapping
+   character bigrams (a combining mark stays with its base; a
+   one-character run is its own term), the usual dictionary-free CJK
+   search technique. So `tokenize` differs from Pi's exactly for text with
+   those scripts, which the fixture lists and DE34e declares; ranking
+   agrees on every captured case (a query word of such a script matches a
+   document containing it). Known limits: a one-character query term of
+   such a script inside a longer run finds nothing, and a query of several
+   such words counts its bigrams as terms, so coverage can order
+   documents differently from Pi.
+4. **Pi's values, captured.** As DE33b: the case list is a Python script
+   under `scripts/durable_reference/`, a Node script runs Pi's
+   `search.ts` (it imports nothing) on a pinned checkout by hand, and the
+   output is a fixture under `tests/fixtures/durable/` that records the
+   commit, the Node, ICU and Unicode versions. DE34e turns the comparison
+   into a reference phase with a manifest.
+5. **`tool_search` as Pi's, on the registry.** The tool is a registry
+   tool (`executable_tool`, implementation `pi.tool-search.tool_search`,
+   revision a digest of its declaration, `replay="safe"`,
+   `callers=("model",)`), its port reads `api.agent().deferred` at the
+   call's snapshot and returns `add_tools`. Errors (`query must not be
+   empty`, `limit must be a positive integer`) are Pi's thrown errors
+   mapped the way DE33b's decision 14 leaves open for tools; DE34b
+   decides the mapping with a test against Pi's stored result.
+6. **The discovery record is a value.** DE34c's start record is a
+   canonical-codec value with Pi's field names, built once and stored by
+   its owner; `discover()` is a pure function of the record and the call,
+   so a rerun after any registry change gives the same answers. Pi's
+   `ALL_TOOLS` key is the identifier (`toCodemodeIdentifier`); the
+   ordinary loop's collision keys (`tool_table`) are not used by the
+   durable record.
+7. **The host offers `tool_search` when it has deferred tools.** Pi
+   installs the extension nowhere; the ordinary pipy product activates
+   `tool_search` when deferred tools exist (`session_builtins`). The
+   durable host already loads MCP and extension tools as `deferred`
+   (DE24e2a), which no durable model can load today, so DE34d installs
+   the extension exactly when the host registered at least one deferred
+   tool. Without deferred tools nothing changes.
+8. **No pin raised.** `scheduler.py` and `session_core.py` are not changed
+   by any DE34 slice.

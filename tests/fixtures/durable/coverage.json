@@ -2203,7 +2203,7 @@
       "plan_cells": [
         "DE34 / DE33",
         "Tool-search extension/activation and codemode discovery/namespace/schema snapshots; adapt existing `coding/codemode_discovery.py` and extension/MCP exposure.",
-        "BM25/filter/limit/deferred activation reference fixtures; discovery resumes from start snapshot after registry drift; hidden internal tools never leak to search. Discovery/codemode docs. Release 1.5 ranking and Unicode tokenization fixtures (bridge U54)."
+        "BM25/filter/limit/deferred activation reference fixtures; discovery resumes from start snapshot after registry drift; hidden internal tools never leak to search. Discovery/codemode docs. Release 1.5 ranking and Unicode tokenization fixtures (bridge U54). Cut into DE34a\u2013e ([slice spec](2026-12-08-durable-de34-slices.md)): DE34a ranking first, then DE34b (tool) and DE34c (discovery values), DE34d host exposure; DE34 completes only after DE34e."
       ],
       "current": {
         "kind": "source-only",
@@ -2212,7 +2212,7 @@
         "oracles": [],
         "observables": "DE34: no own executed implementation/test/crash evidence. Only the exact slice contract at source_anchor is available; required future behavior: Tool-search extension/activation and codemode discovery/namespace/schema snapshots; adapt existing `coding/codemode_discovery.py` and extension/MCP exposure."
       },
-      "future": "BM25/filter/limit/deferred activation reference fixtures; discovery resumes from start snapshot after registry drift; hidden internal tools never leak to search. Discovery/codemode docs. Release 1.5 ranking and Unicode tokenization fixtures (bridge U54).",
+      "future": "BM25/filter/limit/deferred activation reference fixtures; discovery resumes from start snapshot after registry drift; hidden internal tools never leak to search. Discovery/codemode docs. Release 1.5 ranking and Unicode tokenization fixtures (bridge U54). Cut into DE34a\u2013e ([slice spec](2026-12-08-durable-de34-slices.md)): DE34a ranking first, then DE34b (tool) and DE34c (discovery values), DE34d host exposure; DE34 completes only after DE34e.",
       "status": "OPEN",
       "evidence": [
         "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices"
