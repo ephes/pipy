@@ -8,6 +8,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable compaction status in conversation views (DE29g), as Pi 1.5.0:
+  views and watches mount `pipy.live` where Pi mounts `pi.live`, so an
+  observer sees a compaction listed from the commit that starts it to the
+  commit that ends it, a late joiner starts with a summarizing compaction
+  and its retry backoff, the value that ends a compaction appends its
+  summary or records `compactionFailure`. See `docs/durable-compaction.md`.
 - Conversation handles for durable tasks (DE31a).
   `TaskRuntime.conversation(id)` returns an invocation-bound handle of a
   committed conversation (Pi 1.5 `runtime.conversation`). Its

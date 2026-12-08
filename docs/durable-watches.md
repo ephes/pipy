@@ -185,9 +185,12 @@ first `value` and `detach()`. A conversation that does not exist raises
   transcript in entry ID order; a fork shows its inherited entries, and head
   markers such as summaries sit where they were written), `before` (the ID
   of the entry just before the window, `None` when the window starts the
-  transcript) and `docs` (the built-in documents `pi.agent`, `pi.inbox`,
-  `pi.provider` and `pi.usage` that exist, keyed by kind, as `OwnedJson`).
-  `thaw()` gives the plain tree the operations apply to.
+  transcript) and `docs` (the built-in documents `pi.agent`, `pipy.live`,
+  `pi.inbox`, `pi.provider` and `pi.usage` that exist, keyed by kind, as
+  `OwnedJson`). `pipy.live` holds the run failure and the
+  [compaction status](durable-compaction.md#observation-de29g) where Pi
+  mounts `pi.live` (DE29g). `thaw()` gives the plain tree the operations
+  apply to.
 - **The window.** `ConversationWindow(from_=None, min=None, max=None)`:
   the window starts with the newest `min` entries (default 50), takes
   appends, and once it would hold more than `max` (default `2 * min`) drops
@@ -219,9 +222,9 @@ first `value` and `detach()`. A conversation that does not exist raises
 - **Reopen.** Views do not survive the process; a Session over a reopened
   store builds its mounts from the stored state.
 
-Native differences: there is no `pi.live` document (the `pi.live` run cases
-wait for one, bridge U33); `from` is spelled `from_`; Pi's `RangeError` is
-`ValueError`.
+Native differences: `pipy.live` stands where Pi mounts `pi.live`; it has
+no `run` field, so Pi's `pi.live` run cases still wait (bridge U33); `from`
+is spelled `from_`; Pi's `RangeError` is `ValueError`.
 
 ## Conversation watches and the client transcript (DE28d)
 
@@ -381,9 +384,10 @@ The pinned Pi 1.5.0 comparison phase for P28 is
 `tests/durable/test_watches_views_comparison.py` on Memory, SQLite and a
 reopened SQLite file: a document observer, a folded document watch, a
 windowed conversation view and the task graph give Pi's calls and ends.
-Declared differences: native mounts no `pi.live` (it has none) and its
-`pi.usage` carries a `settlements` ledger. Pi's `pi.live` run cases wait for
-a native `pi.live`.
+Declared differences: native mounts no `pi.live` (the scenario's stand-in
+is not a mounted kind; native mounts `pipy.live` since DE29g, which the
+scenario does not create) and its `pi.usage` carries a `settlements`
+ledger. Pi's `pi.live` run cases wait for a native `run` status (U33).
 
 The DE09 completed projection ends as a DE28 watch does for the reasons
 they share (`stopped`, `ended`, `failed`, `aborted`, `listener_error`), with

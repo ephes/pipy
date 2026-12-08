@@ -31,8 +31,9 @@ Python spelling, documented decisions (docs/specs/2026-12-07-durable-de28-slices
 * ``ConversationView`` is an immutable record (``conversation``, ``entries``,
   ``before``, ``docs``) whose ``thaw()`` is the plain JSON tree the operations
   apply to; ``ConversationWindow`` spells Pi's ``from`` as ``from_``.
-* ``docs`` holds whichever of ``pi.agent``, ``pi.inbox``, ``pi.provider`` and
-  ``pi.usage`` exist (native has no ``pi.live``), in Pi's order.
+* ``docs`` holds whichever of ``pi.agent``, ``pipy.live``, ``pi.inbox``,
+  ``pi.provider`` and ``pi.usage`` exist, in Pi's order; ``pipy.live`` (run
+  failure and compaction status) stands where Pi mounts ``pi.live`` (DE29g).
 * Held commits reach the mounts after the document observers (DE28a order).
 """
 
@@ -71,8 +72,8 @@ if TYPE_CHECKING:
 
 DEFAULT_WINDOW_MIN = 50
 SCAN_PAGE_SIZE = 256
-# Pi ``MOUNTED`` minus ``pi.live``, which native does not define.
-MOUNTED_KINDS = ("pi.agent", "pi.inbox", "pi.provider", "pi.usage")
+# Pi ``MOUNTED``, native ``pipy.live`` in the place of ``pi.live`` (DE29g).
+MOUNTED_KINDS = ("pi.agent", "pipy.live", "pi.inbox", "pi.provider", "pi.usage")
 _EMPTY_DOCS: Mapping[str, OwnedJson] = MappingProxyType({})
 
 
@@ -450,8 +451,9 @@ def _tokens() -> tuple[Token, ...]:
     from .agent import AGENT_DOC
     from .generation import PROVIDER_DOC, USAGE_DOC
     from .inbox import INBOX
+    from .submissions import LIVE
 
-    return cast(tuple[Token, ...], (AGENT_DOC, INBOX, PROVIDER_DOC, USAGE_DOC))
+    return cast(tuple[Token, ...], (AGENT_DOC, LIVE, INBOX, PROVIDER_DOC, USAGE_DOC))
 
 
 async def _hydrate(

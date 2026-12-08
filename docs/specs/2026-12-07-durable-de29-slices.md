@@ -55,7 +55,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE29e | Background threshold compaction: generation preparation estimates the context, starts a conversation-owned background compaction above `contextWindow - reserveTokens - backgroundTokens` when none is listed (checked in the preparation commit), background abort semantics, per-model overrides at the threshold. | DE29c, DE29d | Implemented |
 | DE29f1 | Blocking threshold compaction: the generation owns and waits for its compaction, which appends directly; the request is sent once afterwards (also after a decline or nothing found under a changed policy); failure, direct abort and fault fail the run with `model_error`; Esc aborts both, the compaction first; a blocking summary wins over a background one. Generation checkpoint gains `compacted`/`threshold`. | DE29e | Implemented (Esc open, see notes) |
 | DE29f2 | Overflow compaction: an overflow error starts a blocking compaction and retries the same attempt without the error entry; a second overflow, a disabled policy, a failed or aborted compaction fail the run with the overflow text; silent overflow and a `length` stop are ordinary answers; the retry budget is kept; estimates ignore usage measured before a summary placed mid-run. | DE29f1 | Implemented |
-| DE29g | Observation (needs DE28): compaction status in document watches and windowed conversation views, a late joiner sees a summarizing compaction and its retry backoff, the summary appended to the conversation view in place, the preparation commit listing a background compaction; product/RPC/TUI surfacing of `/compact` on a durable store; P30 pinned comparison phase. | DE28, DE29f2 | Open |
+| DE29g | Observation (needs DE28): compaction status in document watches and windowed conversation views, a late joiner sees a summarizing compaction and its retry backoff, the summary appended to the conversation view in place, the preparation commit listing a background compaction; product/RPC/TUI surfacing of `/compact` on a durable store; P30 pinned comparison phase. | DE28, DE29f2 | Observation implemented; product wiring open (see DE29g notes) |
 
 Order: DE29a first (every later slice selects and serializes through it).
 DE29b before DE29c and DE29d (both need the task). DE29e needs DE29c's busy
@@ -546,3 +546,113 @@ mid-run summary) pass either way. Decided here:
 9. **Esc** stays out of DE29f2 (coordinator 2026-12-08): solved where
    generation roots join the conversation abort (DE16l/DE43c).
 
+
+## DE29g notes
+
+### Observation
+
+Landed in `conversation_views.py` (one mounted kind more); compaction,
+generation, scheduler and Session modules are untouched. Tests in
+`tests/durable/test_compaction_observation.py` (plain store over Memory
+and SQLite with in-process reopens: the status from start to end with its
+retry backoff for a late conversation watch and document watch, also
+while sleeping across a reopen; a summarizing compaction for a late
+joiner; the summary appended in the value that drops the status; the
+failure recorded in the value that ends a failed compaction and removed by
+the next summary; concurrent compactions in task ID order; the summary
+appended in place to a started watch),
+`tests/durable/test_compaction_observation_product.py` (product runs over
+Memory and SQLite through the DE29c `Product` rig: the background
+compaction listed in the preparation commit, a threshold failure, the
+blocking status until its summary precedes the answer, each also read by a
+view of the reopened store) and
+`tests/durable/test_compaction_observation_sigkill.py` (SQLite child that
+observes the view, killed while the summarizer answers and before and
+after the classifying COMMIT). Without the change 16 of the 18 in-process
+cases and two of the three SIGKILL cuts fail; the controls (the summary in
+place in a started watch, and the cut after COMMIT, whose reopened view
+shows no status either way) pass. Decided here:
+
+1. **`pipy.live` is mounted.** Native keeps its live state in `pipy.live`
+   (run failure, compaction status); a view mounts it under that kind in
+   the place of Pi's `pi.live` (`pi.agent`, `pipy.live`, `pi.inbox`,
+   `pi.provider`, `pi.usage`). Pi's tests read `docs["pi.live"]`; the ports
+   read `docs["pipy.live"]`. Renaming the document to `pi.live` would change
+   stored kinds and needs the `run` field of U33 to be honest; it stays
+   with U33. The DE28f comparison is unaffected: its scenario's live
+   stand-in is not a mounted kind.
+2. **No compaction-specific observation code.** The status, the failure
+   record and the summary already change in the commits Pi changes them
+   in (DE29b–f2); mounting the document is the whole change, so the tests
+   pin the commit boundaries a view sees rather than new behaviour.
+3. **Preparation commit.** Pi's case appends the planned `pi.system`
+   entries in the commit that lists a background compaction; native
+   appends them in their own commit before (DE29e decision 2), so the
+   listing value appends nothing. The product rig has no agent; the test
+   pins that nothing is appended there and that the user entry comes
+   earlier and the answer later.
+4. **SIGKILL.** A view shows committed state only: the child's view never
+   sees the value that ends the compaction (an `after` cut dies between
+   COMMIT and its publication), and the reopened view starts with what
+   Storage holds. The paid-request rule is DE29b's: one resend per cut
+   before the classifying commit, none after it.
+5. **Esc** stays out (coordinator 2026-12-08, DE29f2 note 9).
+
+### Product wiring (open, next DE29g step)
+
+Not landed: product sessions still register no `pi.compaction`, refuse
+`compact()` (`UnsupportedDurableCapability`) and refuse to reopen around a
+live compaction (`foreign_live_task`); durable RPC `compact` stays
+`incompatible` and `get_state` reports `isCompacting: false`. It is a slice
+of its own (about three hours with its SIGKILL cuts and review), and it
+changes the product preflight next to DE30d's reset work, so it follows
+observation instead of riding with it. The design, decided here for that
+step:
+
+1. **Definition.** `DurableProviderProfile` builds the compaction
+   definition from its captured generation inputs (`_compaction_definition`
+   in `product_values.py`, beside `_bound_definition`), with the product's
+   queue modes; the product scheduler (`_scheduler_for_run`) and
+   `_support()` (inspection) register it next to the generation and tool.
+2. **Policy and defaults.** A product `settings` option (a
+   `HarnessSettings` value or getter) is the policy source. Without one the
+   policy is Pi's values with `enabled: false`: manual `compact()` works
+   (it ignores `enabled`), and no threshold or overflow compaction starts,
+   so default product runs do not change. Bridging `settings.json` and
+   flipping the default to Pi's `enabled: true` belong to DE42/DE44
+   (owner question below).
+3. **Preflight.** `_preflight_ownership` admits live `pi.compaction` rows
+   of the conversation: conversation-owned ones, and one the selected
+   generation owns while it waits on it (`waiting` with `on` = `[it]`, a
+   `prepare` checkpoint with `compacted`). Any other live compaction stays
+   `foreign_live_task`. The DE29c/e/f1/f2 SIGKILL tests then reopen the
+   product directly instead of finishing the cut compaction in a plain
+   scheduler first.
+4. **`compact(instructions=None)`.** Admits through
+   `compaction_task.compact` in one commit on the product's line, opens
+   the scheduler as `resume()` does (refused `incompatible` without a
+   selected run, whose catalog the scheduler needs), drives it until the
+   compaction is terminal and returns its outcome (Pi's RPC `compact`
+   result shape is the RPC layer's). Busy admission follows DE29c: while a
+   run is active the summary queues for its next boundary.
+5. **Surfaces.** Sync facade, RPC `compact` (mapped through
+   `_PRODUCT_CONTROLS`), `get_state.isCompacting` from the mounted
+   `pipy.live` (`compactions` non-empty) and the durable TUI `/compact`.
+6. **Tests.** Product `compact()` over Memory and SQLite with dispatch-free
+   reopens; reopen around a summarizing, a sleeping and a blocking
+   compaction; SIGKILL while the summarizer answers and before and after
+   the classifying COMMIT through the product (one resend per cut before
+   it, none after); default product runs start no compaction.
+
+Owner question (recorded, not blocking): should durable product sessions
+default to Pi's `compaction.enabled: true` once `settings.json` is bridged
+(DE42/DE44)? Recommendation: yes at the DE44 default switch, together with
+the ordinary loop's switch, not before.
+
+### P30 comparison phase (open)
+
+The pinned Pi 1.5.0 comparison phase for P30 (a captured
+`harness-compaction` trace compared on Memory, SQLite and reopen) is not
+part of this step; P30, P18 and the compaction part of P19 stay OPEN until
+it passes. It fits after the product wiring, whose `compact()` gives the
+scenario a native driver equal to Pi's `Conversation.compact`.

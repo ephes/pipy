@@ -13,15 +13,15 @@ compaction when idle, `compaction_task.py`), DE29c (placement while the
 conversation is busy, `compaction_placement.py`), DE29d (hooks, retries,
 the restart limit and recovery, `compaction_recovery.py`), DE29e (the
 background threshold, `generation_compaction.py`), DE29f1 (the blocking
-threshold, same module) and DE29f2 (overflow compaction,
-`generation_overflow.py`) have landed. A host defines
+threshold, same module), DE29f2 (overflow compaction,
+`generation_overflow.py`) and the observation half of DE29g (the status in
+conversation views and watches) have landed. A host defines
 the `pi.compaction` task with `define_compaction(...)`, registers it with
 its scheduler and calls `compact(session, definition, conversation_id,
 instructions)`; a registered definition also enables the background
 and blocking thresholds and the overflow compaction of every generation
 that scheduler runs. Durable product sessions do not register it yet and
-still refuse compaction. Views and watches of compaction status follow
-DE28 (DE29g).
+still refuse compaction (the product half of DE29g).
 
 ## Policy
 
@@ -413,3 +413,32 @@ any answer cut before its commit. After it the generation keeps waiting
 across reopen; the compaction's pinned request is resent once after a cut
 while it summarizes or before its appending commit, never after it; the
 generation's retry is sent once, after the summary.
+
+## Observation (DE29g)
+
+A conversation view and watch ([DE28](durable-watches.md)) mount
+`pipy.live` where Pi mounts `pi.live`, so `view.docs["pipy.live"]` carries
+the compaction status and `compactionFailure`; a document watch of
+`pipy.live` (`session.watch_doc(LIVE, conversation_id=cid)`) follows the
+same value.
+
+- A compaction is listed from the commit that creates it (the manual
+  admission, the generation's preparation commit for a background one, its
+  waiting commit for a blocking one) to the commit that ends it. A late
+  joiner starts with a summarizing compaction and with its retry backoff
+  (`retry: {at, error}`), also on a reopened store.
+- The value that drops a placed compaction's status appends its
+  `pi.compaction` summary entry in the same call; a watched window takes it
+  in place, after the entries already shown, with its `head` on a kept
+  entry. A blocking summary precedes the generation's answer.
+- The value that drops a failed compaction's status records its
+  `compactionFailure`; the value that drops a later summarizing one removes
+  it. An aborted compaction leaves no failure.
+- Native appends an agent's `pi.system` entries in their own commit before
+  the preparation commit, so the value that lists a background compaction
+  appends no entry (Pi's appends those system entries).
+- A crash shows no value that did not commit: after a SIGKILL while the
+  summarizer answers or before the classifying commit, the reopened view
+  starts with the compaction listed, and the owner resends the pinned
+  request once; after that commit it starts with the summary and nothing is
+  sent again.
