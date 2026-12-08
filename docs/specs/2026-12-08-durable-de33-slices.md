@@ -686,7 +686,8 @@ round 1 one Warning (a raising tool's cut window said nothing), round 2
 one Warning (that row twice after a settled window) and a suggestion
 (the hooks' `kept` gate), round 3 one Warning (a tool's own `truncated`
 code hid the row), each fixed with a test; the loop stopped at round 3
-(the count did not fall), so the round-3 fix is unreviewed. Open: a test
+(the count did not fall); a further review of the round-3 delta (Opus 5.5,
+high, baseline `8c23c086`) came back CLEAN with no findings. Open: a test
 that an `afterTool` hook replacing a raising tool's output drops the row
 (round 3 suggestion). Defaults unchanged: no product catalog, native
 tool or ordinary-host change; nothing installs the coding tools (DE33g).
