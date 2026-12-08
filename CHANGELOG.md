@@ -66,6 +66,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   commit that ends it, a late joiner starts with a summarizing compaction
   and its retry backoff, the value that ends a compaction appends its
   summary or records `compactionFailure`. See `docs/durable-compaction.md`.
+- Scoped idle checks for durable schedulers (DE31g, Pi 1.5
+  `harness-idle-scopes`). The scheduler keeps, per conversation, the live
+  ordinary foreground work below it, updated only for the conversations
+  above a changed task; `await_idle`, a handle's `wait_for_idle` and kept
+  context ranges read it instead of rebuilding the task graph at every
+  commit. Kept ranges settle only where idleness flipped and expire oldest
+  idle first (also after the clock goes back); an entry commit or an idle
+  wait drops an expired range when the host declines timers. The index
+  holds only live work, so ended subagent chains leave nothing behind.
+  Defaults are unchanged.
 - Conversation handles for durable tasks (DE31a).
   `TaskRuntime.conversation(id)` returns an invocation-bound handle of a
   committed conversation (Pi 1.5 `runtime.conversation`). Its

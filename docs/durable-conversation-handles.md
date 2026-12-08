@@ -174,6 +174,32 @@ async def phase(task, runtime, context):
   placed one returns `already_placed`, a settled one `settled`. It is
   `inbox.withdraw` on the async transaction.
 
+## Idle scopes (DE31g)
+
+Whether a conversation is idle (no live ordinary foreground task below it,
+through owner chains, owned conversations and ended tasks between, never
+across a background task) is kept incrementally by the scheduler
+(`idle_scopes.py`, Pi's scoped idle checks and forgotten task chains, P29):
+
+- Per conversation the index counts the live foreground tasks below it,
+  and how many reach an ownerless conversation (`await_idle()` without a
+  conversation). The scheduler applies each publication's task rows in its
+  own publication step; a task that starts or stops counting changes only
+  the conversations above it. Open builds the index once over every
+  record.
+- `await_idle`, a handle's `wait_for_idle` and the kept context ranges
+  (DE27f) read the index; a kept range settles only when its
+  conversation's idleness flipped.
+- The index holds only counted tasks and the conversations with counted
+  work below them, so an ended subagent route (tool task, child
+  conversation, its work) leaves nothing behind; work created later below
+  an ended chain walks up through it again. The walk reads the
+  scheduler's record mirror, which still holds every task record for
+  `inspect()` and `wake()`; bounding that mirror is open.
+- The task graph (DE28e) shows a subagent route as it is: the tool task
+  lists the child conversation, the child's tasks name it and no owner,
+  and once the route's work ends only its background work stays.
+
 ## Lifetime
 
 Every handle operation, and `status()`, `wait()` and `abort()` of a submission it returned,
@@ -244,9 +270,15 @@ and SQLite SIGKILL cuts before and after `COMMIT` of the abort mark (the
 retried child answers, or the marked child is aborted on restart and the
 input settles `unanswered`).
 
+`tests/durable/test_idle_scopes.py` (Memory and SQLite, reopen; DE31g):
+every case of Pi `harness-idle-scopes` (waiters by scope, kept ranges,
+the incremental state against a full recompute after random nested
+work, `wake()`), and `tests/durable/test_scheduler_retention.py` the
+forgotten-chain cases of `harness-scheduler-retention` and the task graph
+over a subagent route.
+
 ## Not yet
 
 Tool-owned children (DE31d), a host `aabort_conversation` of a child
-conversation's generations (DE31h's host `abort`), the `subagent` tool (DE31e, DE31f), scoped idle checks
-and the forgotten task-chain index (DE31g), and the host handle methods
-(DE31h).
+conversation's generations (DE31h's host `abort`), the `subagent` tool (DE31e, DE31f), a bounded scheduler record mirror
+(P29, after DE31g), and the host handle methods (DE31h).

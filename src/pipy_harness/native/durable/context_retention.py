@@ -23,11 +23,17 @@ Python spelling, documented decisions (see the DE27f work order):
   Entries at or below a kept tail never change.
 * The view is derived in full over the kept entries; only Storage scans are
   saved. A read at the kept tail returns the kept view (views are immutable).
-* Every publication that writes a task or a conversation checks all kept
-  conversations against one task graph. The idle check and the store run
-  under one lock (taken before the scheduler's guard, never after), so a
-  settle cannot slip between a read's idle check and its store. Pi's scoped idle checks and the
-  forgotten task-chain index are DE31 (P29).
+* Idleness is the scheduler's scoped index (``idle_scopes.py``, DE31g): a
+  publication that writes a task settles only the kept conversations whose
+  idleness it flipped, after dropping the expired ones, oldest idle first
+  (``_order``, kept sorted also when the clock goes back). The idle check
+  and the store run under one lock (taken before the scheduler's guard,
+  never after), so a settle cannot slip between a read's idle check and its
+  store.
+* An entry commit into a kept idle conversation whose expiry (fixed when it
+  went idle) passed drops it there, as Pi; an idle wait's sample drops what
+  is due (Pi: the reconcile pass a wait asks for), so a host that declines
+  timers still drops expired ranges.
 * The retention is the scheduler's ``context_retention_ms`` (milliseconds or
   a getter), else the agent source's settings, else ten minutes, read at
   every check. A value that is not milliseconds (``None``, NaN, a negative
@@ -46,7 +52,7 @@ import math
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, cast
 
 from .context import (
     EMPTY_VIEW,
@@ -59,7 +65,6 @@ from .context import (
     context_bounds,
     derive_context,
 )
-from .ordinary_ownership import idle_conversations
 from .records import EntryRecord
 from .session import SessionClosedError, SessionFailed
 from .storage import EntryQuery, StorageWrite
@@ -154,11 +159,12 @@ def read_range(
 
 
 class _Kept:
-    __slots__ = ("idle_since", "range")
+    __slots__ = ("expires_at", "idle_since", "range")
 
-    def __init__(self, range: ContextRange, idle_since: float | None) -> None:
+    def __init__(self, range: ContextRange) -> None:
         self.range = range
-        self.idle_since = idle_since
+        self.idle_since: float | None = None
+        self.expires_at = math.inf
 
 
 class KeptContexts:
@@ -169,6 +175,9 @@ class KeptContexts:
         self._source = retention_getter(given, scheduler._agent)
         self._lock = threading.Lock()
         self._kept: dict[int, _Kept] = {}
+        # Idle kept conversations by idle start, oldest first (Pi #idleOrder).
+        self._order: dict[int, float] = {}
+        self._newest = -math.inf
         self._timer: tuple[float, Callable[[], None]] | None = None
         self._observer = self._observe
         self._subscribed = False
@@ -223,16 +232,21 @@ class KeptContexts:
                 return
             # Under the lock: a settle that lands between the idle check and
             # the store would otherwise miss this range (check-then-mutate).
-            idle = cid in self._idle({cid})
-            if not idle:
-                self._kept[cid] = _Kept(range, None)
-            elif retention > 0:
-                since = (
-                    now if kept is None or kept.idle_since is None else kept.idle_since
-                )
-                self._kept[cid] = _Kept(range, since)
+            idle = self._idle(cid)
+            if idle and retention <= 0:
+                self._drop(cid)
             else:
-                self._kept.pop(cid, None)
+                entry = _Kept(range)
+                self._kept[cid] = entry
+                if not idle:
+                    self._order.pop(cid, None)
+                elif kept is not None and kept.idle_since is not None:
+                    entry.idle_since, entry.expires_at = (
+                        kept.idle_since,
+                        kept.expires_at,
+                    )
+                else:
+                    self._mark_idle(cid, entry, now, retention)
             self._schedule(now, retention)
 
     def _subscribe(self) -> bool:
@@ -249,48 +263,91 @@ class KeptContexts:
             return False
         return True
 
-    def _idle(self, ids: set[int]) -> set[int]:
+    def _idle(self, cid: int) -> bool:
         scheduler = self._scheduler
         with scheduler._guard:
-            records = tuple(scheduler._index.values())
-            conversations = scheduler._conversation_scopes.copy()
-        return idle_conversations(records, conversations, ids)
+            return scheduler._scopes.idle(cid)
+
+    def _mark_idle(self, cid: int, kept: _Kept, now: float, retention: float) -> None:
+        """Pi ``#markIdle``: append to the order, re-sorted when the clock went back."""
+        kept.idle_since, kept.expires_at = now, now + retention
+        self._order.pop(cid, None)
+        self._order[cid] = now
+        if len(self._order) == 1 or now >= self._newest:
+            self._newest = now
+            return
+        self._order = dict(sorted(self._order.items(), key=lambda item: item[1]))
+
+    def _drop(self, cid: int) -> None:
+        self._kept.pop(cid, None)
+        self._order.pop(cid, None)
 
     def _observe(self, publication: CommitPublication) -> Callable[[], None] | None:
         with self._lock:  # a read storing its first range races this check
             if not self._kept:
                 return None
-        for change in publication.changes:
-            if type(change) is StorageWrite and change.head.type in (
-                "task",
-                "conversation",
-            ):
-                # After the scheduler's own observer updated its index.
-                return self._settle
+            entries = False
+            for change in publication.changes:
+                if type(change) is not StorageWrite:
+                    continue
+                head = change.head
+                if head.type in ("task", "conversation"):
+                    # After the scheduler's own observer applied the scopes;
+                    # a conversation write flips nothing but expires and re-arms.
+                    with self._scheduler._guard:
+                        seq, flipped = self._scheduler._scopes.changed
+                    if seq != publication.seq:
+                        flipped = frozenset(self._kept)
+                    return lambda: self._settle(flipped)
+                if head.type == "entry" and head.conversation_id in self._kept:
+                    entries = True
+            if entries:
+                self._expire_entries(publication)
         return None
 
-    def _settle(self) -> None:
-        """Pi ``#settleIdle``: expire first, then start or end idle periods."""
+    def _expire_entries(self, publication: CommitPublication) -> None:
+        """Pi: an entry commit drops an idle range whose expiry passed
+        (entry-only commits settle nothing; a host may decline the timer)."""
+        now = self._scheduler._now()
+        for change in publication.changes:
+            if type(change) is StorageWrite and change.head.type == "entry":
+                kept = self._kept.get(cast(int, change.head.conversation_id))
+                if kept is not None and kept.expires_at <= now:
+                    self._drop(cast(int, change.head.conversation_id))
+
+    def _settle(self, flipped: frozenset[int]) -> None:
+        """Pi ``#settleIdle``: expire first, then start or end the idle
+        periods of the kept conversations whose idleness flipped."""
         now, retention = self._scheduler._now(), self.retention()
         with self._lock:
-            ids = set(self._kept)
-            idle = self._idle(ids) if ids else set()
             self._expire(now, retention)
-            for cid in ids & self._kept.keys():
+            for cid in flipped & self._kept.keys():
                 kept = self._kept[cid]
-                if cid not in idle:
-                    kept.idle_since = None
+                if not self._idle(cid):
+                    kept.idle_since, kept.expires_at = None, math.inf
+                    self._order.pop(cid, None)
                 elif retention <= 0:
-                    del self._kept[cid]
+                    self._drop(cid)
                 elif kept.idle_since is None:
-                    kept.idle_since = now
+                    self._mark_idle(cid, kept, now, retention)
+            self._schedule(now, retention)
+
+    def expire_due(self) -> None:
+        """Drop what is due now (an idle wait's sample; Pi's reconcile pass)."""
+        with self._lock:
+            if not self._order:
+                return
+        now, retention = self._scheduler._now(), self.retention()
+        with self._lock:
+            self._expire(now, retention)
             self._schedule(now, retention)
 
     def _expire(self, now: float, retention: float) -> None:
-        for cid, kept in list(self._kept.items()):
-            since = kept.idle_since
-            if since is not None and (retention <= 0 or now - since >= retention):
-                del self._kept[cid]
+        """Oldest idle first; zero retention drops every idle range."""
+        for cid, since in list(self._order.items()):
+            if retention > 0 and now - since < retention:
+                break
+            self._drop(cid)
 
     def _on_loop(self) -> bool:
         try:
@@ -310,8 +367,8 @@ class KeptContexts:
                 self._rearm_posted = True
                 self._scheduler._post(self._rearm)
             return
-        idle = [k.idle_since for k in self._kept.values() if k.idle_since is not None]
-        at = min(idle) + retention if idle and not self._closed else math.inf
+        first = next(iter(self._order.values()), None)
+        at = first + retention if first is not None and not self._closed else math.inf
         if self._timer is not None and self._timer[0] == at:
             return
         if self._timer is not None:
@@ -338,6 +395,7 @@ class KeptContexts:
         with self._lock:
             self._closed = True
             self._kept.clear()
+            self._order.clear()
             on_loop = self._on_loop()
             timer = self._timer
             if on_loop:

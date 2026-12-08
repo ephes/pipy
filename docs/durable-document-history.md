@@ -243,9 +243,15 @@ read per conversation (bounds, visible entries, view; `context_retention.py`):
 - Kept ranges are never persisted: close drops them and a reopened
   scheduler starts with none.
 - Generation still derives its context inside its own transaction; moving
-  it onto kept ranges is open. Pi's scoped idle checks and its forgotten
-  task-chain index belong to DE31 (P29): native checks every kept
-  conversation against one task graph per such publication.
+  it onto kept ranges is open.
+- Scoped checks (DE31g, P29): idleness is the scheduler's scope index
+  (`idle_scopes.py`), which counts live ordinary foreground work per
+  conversation and changes only above a changed task. A task commit settles
+  only the kept conversations whose idleness flipped, after dropping
+  expired ranges oldest idle first (`_order`, re-sorted when the clock goes
+  back). An entry commit into a kept idle conversation whose expiry (fixed
+  when it went idle) passed drops it, and an idle wait's sample drops what
+  is due, so a host that declines timers still loses expired ranges.
 
 ## Read budgets (DE27f)
 

@@ -371,7 +371,6 @@ async def wait_for_idle(
 ) -> None:
     """A handle's ``wait_for_idle`` (Pi ``ConversationHandle.waitForIdle``):
     no live foreground task in the conversation's ordinary scope."""
-    from .ordinary_ownership import ordinary_idle
     from .product_values import DurableProductError
 
     scheduler._check(invocation)
@@ -384,9 +383,7 @@ async def wait_for_idle(
     def idle() -> bool | None:
         scheduler._check(invocation)
         with scheduler._guard:
-            records = tuple(scheduler._index.values())
-            conversations = scheduler._conversation_scopes.copy()
-        return True if ordinary_idle(records, conversations, cid) else None
+            return True if scheduler._scopes.idle(cid) else None
 
     if not runnable:
         if idle():

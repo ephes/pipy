@@ -34,6 +34,7 @@ from .definition_generation import (
 from .document_watches import TaskWatching, end_invocation
 from .documents import Doc, DocFamily, Token
 from .generation_run_end import reconcile_run_end, run_end_wait
+from .idle_scopes import IdleScopes
 from .ordinary_ownership import (
     _AsyncOwnedLive,
     _cancellation_intent,
@@ -42,7 +43,6 @@ from .ordinary_ownership import (
     _conversation,
     _fail_fast_wait,
     _failed_outcome,
-    ordinary_idle,
 )
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
 from .restart_policy import RestartPolicy
@@ -776,6 +776,7 @@ class TaskScheduler(TaskGraphViewing):
         self._refused_rounds: set[int] = set()
         self._index: dict[int, TaskRecord] = {}
         self._conversation_scopes: dict[int, _Conversation] = {}
+        self._scopes = IdleScopes()  # guarded; applied in _observe (DE31g)
         self._invocation: _Invocation | None = None
         self._owned_drains: dict[
             _Invocation, asyncio.Task[None]
@@ -927,6 +928,7 @@ class TaskScheduler(TaskGraphViewing):
             with self._guard:
                 old, self._index = self._index, captured
                 self._conversation_scopes = scopes
+                self._scopes.rebuild(captured, scopes)
                 self._abandoned_at_open = frozenset(
                     row["id"]
                     for row in rows
@@ -1010,13 +1012,15 @@ class TaskScheduler(TaskGraphViewing):
     async def _wait_idle(
         self, scope: int | None, *, wake_if_busy: bool = False
     ) -> None:
+        expire = self._kept.expire_due  # once: Pi's pass a wait asks for
+
         def idle() -> bool | None:
-            nonlocal wake_if_busy
+            nonlocal wake_if_busy, expire
+            expire, due = lambda: None, expire
+            due()
             with self._guard:
-                records = tuple(self._index.values())
-                conversations = self._conversation_scopes.copy()
-            if ordinary_idle(records, conversations, scope):
-                return True
+                if self._scopes.idle(scope):
+                    return True
             if wake_if_busy:
                 wake_if_busy = False
                 self.resume()
@@ -1394,6 +1398,9 @@ class TaskScheduler(TaskGraphViewing):
                 self._index[row.id] = row
                 if row.id in terminal:
                     retired.append(self._migration_failures.pop(row.id, None))
+            self._scopes.apply(
+                publication.seq, updates, self._index, self._conversation_scopes
+            )
             watch_ancestors = (
                 invocation is not None
                 and invocation.execution.mode == "run"

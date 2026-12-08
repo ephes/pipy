@@ -94,7 +94,7 @@ the way examples 21 and 22 build theirs.
 | DE31d | Tool-owned child conversations: a `pi.tool` task may own conversations its call creates (lift `_foreign_work` for them), the tool API's `conversation(id)`, `commit` and running `details`; the tool's terminal result holds (`completing`) until its owned children's foreground work ends; cleanup of the children of a tool call that throws or is interrupted while the run continues (P21); a replay-safe rerun with the same child and submission. | DE31c | Open |
 | DE31e | Native foreground `subagent` tool (opt-in extension; defaults unchanged), Pi example 21: a task-owned child with the parent's agent minus the subagent extension, `requestId` `subagent:<taskId>`, the child's answer as the result, `details.conversationId`; child usage on the child's `pi.usage` only (P19); SIGKILL and reopen while the child's provider or a child tool runs. | DE31d | Open |
 | DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Open |
-| DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Open |
+| DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Implemented |
 | DE31h | Host conversation handle methods on DE30b's `Conversation`: `agent`, `submit`, `compact` (DE29b's `compact`), `abort`, `wait_for_idle`, `watch` (DE28d); conversation selection APIs (scan by owner, per-conversation agent and environment selection for DE32b, example 28). | DE31b, DE29b | Open |
 
 Order: a → b → c → d → e → f. DE31g needs only DE31c and can run beside
@@ -334,6 +334,102 @@ records why.
    `scan_conversations(owner_task_id=None)` returns every conversation a
    task owns (default: this task) as a tuple; Pi's tx scans any query,
    native reads by owner only.
+
+### DE31g decisions (2026-12-08)
+
+27. **A count index in its own module.** `idle_scopes.py` holds
+   `IdleScopes`: per conversation the number of counted tasks (live, not
+   background) below it, and how many counted tasks reach an ownerless
+   conversation (the Session-wide scope). A query is a lookup. Pi walks
+   down a `#below` index at each check; counting gives the same predicate
+   (DE15's `ordinary_idle`, still the full recompute the diagnostics
+   compare against) with constant-time checks. The brief named
+   `conversation_drain.py`; the index serves every waiter and kept
+   contexts, not only the drain, so it is its own module.
+28. **Applied in the scheduler's own publication step.** `_observe`
+   applies the publication's task rows to the index under the scheduler's
+   guard, right after it installs them in its record mirror, so no reader
+   sees the mirror and the index disagree; `_recover` builds it once over
+   every record (`fullIdleChecks` counts that build and never grows after
+   open, where Pi counts none). A task's owner, conversation and
+   `background` and a conversation's owner never change, so a task changes
+   the counts only when it starts or stops counting, and only above it.
+   `scheduler.py` grows by four lines (2444) and drops its per-commit graph
+   rebuild in `_wait_idle`; the handle's `wait_for_idle` reads the index
+   too.
+29. **Paths, no recursion.** Each counted task keeps the conversations
+   above it; a task owned by a counted task reuses its owner's path, so a
+   chain created in one commit costs one step per task, and a walk up an
+   ended chain is a loop (3,000 deep in the tests, three times Python's
+   recursion limit). Pi's 20,000 links take about 145 s natively: the host
+   commit that ends them grows quadratically in the transaction itself
+   (8.8 s for 5,000 links, 34 s for 10,000, the same with the index
+   disabled), which is outside this slice (a DE45 budget). The index then holds
+   nothing for ended work (Pi's forgotten chains: `index_sizes` returns to
+   its baseline after every subagent cycle and equals a fresh reopen).
+30. **No chain loading.** Native's record mirror holds every task record
+   (`inspect()`, `wake()`), and holds and cascades read the ownership graph
+   inside each scheduler transaction (DE15), so a walk up a forgotten
+   chain reads memory and no admission waits for a Storage read. Pi's
+   "count work whose chain is not loaded as inside" and "loads the chain …
+   before admitting it" hold trivially and are tested as their outcomes.
+   Bounding the mirror itself is open (P29 stays OPEN): it changes
+   `inspect()` and the wake projection, which read it, beyond this slice.
+31. **Kept contexts settle by flips.** The index records, per publication,
+   the conversations whose idleness flipped; a task (or conversation)
+   publication drops expired kept ranges first, oldest idle first from an
+   ordered index (re-sorted when the clock goes back, Pi `#markIdle`), then
+   starts or ends idle periods only for the flipped ones. An entry commit
+   into a kept idle conversation drops it when its expiry, fixed when it
+   went idle, passed (Pi); kept ranges still never advance from
+   publications (DE27f), so Pi's "an entry commit cannot extend it" has no
+   native counterpart. Pi's expiry at "a reconcile pass with nothing to
+   do" is the sample of an idle wait (native's pass does not run while an
+   invocation holds the slot).
+32. **Graph routes need no new node field.** A subagent route is a tool
+   (or any) task owning a child conversation whose tasks name it; DE28e's
+   nodes already list owned conversations and drop ended tasks. DE31g pins
+   that shape; completed children stay queryable through Storage (DE31f).
+33. **Not ported.** Pi's spawner case (a task's terminal commit creating a
+   task in another conversation) has no native `TaskTx` spelling; the
+   rejected-commit case keeps its point with a rejected own child. The two
+   queued-input withdrawals below a forgotten chain and the
+   "no queued-submission scan when nothing cancels" count need a busy
+   child conversation with queued inputs; native withdraws through the
+   in-transaction graph (DE19d, `test_abort_queued_inbox.py`), and these
+   ports are open. Pi's `wake()` "reads only sleeping tasks while work is
+   active" is a cost bound; native ports its results, and the wake
+   projection still reads every record (with the mirror above).
+
+## DE31g acceptance
+
+`tests/durable/test_idle_scopes.py` over Memory and SQLite (reopen where
+Pi reopens), every case of Pi `harness-idle-scopes`: waiters through
+owner chains, owned conversations and ended tasks, ignoring background
+work; after reopen every chain counts before any task runs; a waiter on
+an unrelated conversation; kept ranges settled without a full check,
+expired when a task change makes them busy, at an idle wait, in idle
+order after the clock goes back, at zero retention, at an entry commit,
+with a changed retention, and dropped when going idle at zero retention;
+random nested work (120 steps on Memory, 60 on SQLite; Pi 200) with no
+mismatch against a full recompute after any step; the seven `wake()`
+cases and the running invocation. `tests/durable/test_scheduler_retention.py`
+(Memory and SQLite, reopen): ended subagent chains forgotten (40 cycles
+back to the baseline), a live owner holding for work later created below
+a forgotten chain, work created there below an abort-marked owner aborted
+before it runs, new work after reopen keeping the Session scope busy, a
+chain kept across a commit that ends its last task and creates new work,
+a rejected commit changing no size, everything below the root gone after
+reopen once the work ends, a 3,000-deep chain counted and forgotten, no
+more kept after all work than a fresh reopen, a wait on a forgotten ended
+owner, and the DE28e graph over a subagent route. Nothing in the index is
+durable, so no SIGKILL cut is added; reopen rebuilds it.
+
+Without `idle_scopes.py` both files fail at import; with the module but
+DE27f's kept contexts as before, 16 cases fail (expiry at a task change,
+an idle wait and an entry commit, idle order, a kept expiry on a new
+read, a changed retention, the scoped settle, the random recompute). The
+ownership, hold and graph cases pin behavior native already had.
 
 ## DE31c2 acceptance
 
