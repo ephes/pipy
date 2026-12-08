@@ -36,7 +36,7 @@ from test_tool_adapters import (
 from test_tool_boundaries import isolated
 from test_tool_output_limits import stored_facts
 
-from pipy_harness.native.agent.content import ImageContent, TextContent
+from pipy_harness.native.agent.content import ImageContent, ProductContent, TextContent
 from pipy_harness.native.durable.coding_tools.bash import create_bash_tool
 from pipy_harness.native.durable.conversations import Conversations
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
@@ -626,4 +626,36 @@ def test_a_tool_s_own_truncated_code_does_not_hide_the_window_s(session, tmp_pat
         "\n<harness>\n[info (truncated)] mine\n[warning (truncated)] Output "
         "truncated to its beginning: 100 lines, 200 bytes dropped\n"
         "Tool failed (invocation_exception).\n</harness>"
+    )
+
+
+def test_a_hook_that_replaces_a_raising_tool_s_output_drops_the_window_row(
+    session, tmp_path
+):
+    """Decision 41 (DE33f review round 3, the test DE33g adds): the window's
+    ``truncated`` row says what the retained output dropped, so it goes
+    when an ``afterTool`` hook replaces that output, as Pi's ``finalResult``
+    reports it only while the hooks keep the output."""
+
+    def body(context):
+        for _ in range(2100):
+            context.output_sink("l\n")
+        raise RuntimeError("boom")
+
+    def replaced(call, result, api, context):
+        return ProductContent("replaced by the hook")
+
+    conversation, rows = run(
+        session,
+        tmp_path,
+        [tool("fails", body)],
+        calls=("fails",),
+        hooks={"afterTool": replaced},
+    )
+    assert completed(rows)
+    (result,) = tool_results(session, conversation)
+    assert result.is_error
+    assert result.content.value == (
+        "replaced by the hook\n<harness>\nTool failed (invocation_exception).\n"
+        "</harness>"
     )

@@ -86,7 +86,7 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
 | DE33d | Durable `write` and `edit` on the environment with Pi's mutation queue: key = file-system id + canonical path (a missing file: canonical parent + name), shared across environment objects of one file system, never across file systems; the slot taken before awaiting; aborted calls keep the slot until they settle; symlinks; BOM/CRLF kept; DE33b's edit core. Restart: both `unsafe`; SIGKILL after the intent and after the file write but before the receipt settles `interrupted` without a second write, the file holds the whole old or whole new content (the environment's write), and the queue is process-local (empty after reopen). | DE32b, DE33b | Implemented |
 | DE33e | Durable `bash` and `powershell` on `env.exec`: `commandPrefix`, `prepare(execution, api)`, timeout validation (finite, positive, at most 2147483.647 s), the program fallback on `spawn_error` (`pwsh`, then `powershell`, UTF-8 output prelude, one argv), streaming to the retained output with the window passed to the environment and its skipped counts, spill and the `full_output` diagnostic, `exit_code` error result, timeout and abort as thrown errors that keep the output, structured output. The DE16i guard (close stops the process group, SIGKILL takeover refusal) carries over to `env.exec`. | DE32b, DE33a | Implemented |
 | DE33f | Per-tool live output windows: the retained window while a tool runs follows the registration's `outputLimits` (Pi's default keeps the head, `bash`/`powershell` declare `tail`), Pi's `truncated` diagnostic replaces native's `[tool output truncated]` notice for the durable coding tools, and the declared raw differences of `retained-tool-reporting-v1` that name DE33 are removed. | DE33e | Implemented |
-| DE33g | The extension and the comparison: `create_coding_tools(images=None)` (`coding-tools`, implementations `pi.coding.<tool>`, declaration-digest revisions, all `unsafe`), `create_powershell_tool`, installation through an agent registry (DE24e1) and a product catalog (DE24e2b), recovery under a changed revision; the pinned reference phase `coding-tools-v1` (Pi's tools and native over the same fake environment and image fixtures); tool and image docs; P34, U53 and the P15 image cell. | DE33c–f | Open |
+| DE33g | The extension and the comparison: `create_coding_tools(images=None)` (`coding-tools`, implementations `pi.coding.<tool>`, declaration-digest revisions, all `unsafe`), `create_powershell_tool`, installation through an agent registry (DE24e1) and a product catalog (DE24e2b), recovery under a changed revision; the pinned reference phase `coding-tools-v1` (Pi's tools and native over the same fake environment and image fixtures); tool and image docs; P34, U53 and the P15 image cell. | DE33c–f | Implemented |
 
 Order: a and b can run now (no environment). c, d and e need DE32b and
 can run in parallel after it; f follows e; g closes DE33. Each slice is
@@ -689,7 +689,7 @@ code hid the row), each fixed with a test; the loop stopped at round 3
 (the count did not fall); a further review of the round-3 delta (Opus 5.5,
 high, baseline `8c23c086`) came back CLEAN with no findings. Open: a test
 that an `afterTool` hook replacing a raising tool's output drops the row
-(round 3 suggestion). Defaults unchanged: no product catalog, native
+(round 3 suggestion; DE33g adds it). Defaults unchanged: no product catalog, native
 tool or ordinary-host change; nothing installs the coding tools (DE33g).
 
 ### DE33f decisions (2026-12-08)
@@ -747,4 +747,120 @@ tool or ordinary-host change; nothing installs the coding tools (DE33g).
     replaces them by one bounded item. Results with one text block, which
     every coding tool returns, are the same; DE33g's comparison pairs
     them.
+
+## DE33g acceptance
+
+`tests/durable/test_coding_tools_install.py` (Memory and SQLite; product
+sessions and the SIGKILL cut are SQLite), `tests/durable/test_coding_tools_comparison.py`
+and `tests/durable/test_coding_tools_phase.py`:
+
+- **The extension.** `create_coding_tools()` is `coding-tools` with `read`,
+  `write`, `edit`, `bash` in Pi's order, each an executable registry tool
+  with implementation `pi.coding.<tool>`, revision
+  `declaration_revision(definition)` (`sha256:`), replay `unsafe` and Pi's
+  limits (`tail` for `bash`); neither `callers` nor `deferred`. Two builds
+  give the same revisions; `read` with a processor gets another one (its
+  description lists BMP), the others keep theirs.
+  `coding_tool(create_powershell_tool())` is `pi.coding.powershell` with
+  the tail limits and installs beside the extension.
+- **Agent registry.** Installed into an agent's registry, the model is
+  offered the four tools and calls each once on the conversation's local
+  environment: `read` returns the file, `write` creates `new/b.txt` with
+  its parent, `edit` replaces a block, `bash` prints; a SQLite reopen
+  projects the same four results.
+- **Product catalog.** A product session created with that agent captures
+  the four tools (header rows with `pi.coding.<tool>`, the revisions,
+  `unsafe`) and runs the model's `read` as captured; it builds no
+  environment (decision 44), so the result is Pi's `No execution
+  environment is configured`. Reopened with `read` declared with a
+  processor, a fresh run is refused `incompatible`; reopened as created, it
+  runs.
+- **Recovery under a changed revision.** SIGKILL right after the `write`
+  intent commit (a child process): the stored intent names
+  `pi.coding.write`, its revision and `unsafe`. Reopened with the same
+  extension, or with `write` declared anew (another revision), the call
+  settles `interrupted` and nothing is written.
+- **The comparison** (`coding-tools-v1`): 70 cases over Pi's `fakeApi` and
+  a fake environment written twice with the same rules, captured from Pi
+  durable 1.5.0 on Node v26.13.0
+  (`tests/fixtures/durable/coding-tools-v1.expected.json`); every native
+  observation (result, streamed and reported output, `exec` calls with
+  their options, files afterwards) equals Pi's under the declared
+  projections of decision 46, the extension's declarations equal Pi's byte
+  for byte (with and without a processor, and `powershell`), and every
+  result has at most one text block on both sides (decision 42). A changed
+  capture fails; the phase script refuses a changed closure, an unverified
+  reference, a runtime drift and invalid output (child processes replaced).
+- **DE33f follow-up.** An `afterTool` hook that replaces a raising tool's
+  output drops the window's `truncated` row
+  (`test_tool_output_windows.py`); without the `kept` gate the row stays
+  and the case fails.
+
+Without the change the install and comparison files fail at import (no
+`coding_tools.extension`); the DE33f follow-up passes on the DE33f code and
+fails with the gate removed. The phase ran: over a verified reference
+(`durable_pi_comparison.py reference` on Node v26.13.0, npm 11.20.0, from
+the official `node-v26.13.0-darwin-arm64.tar.gz`, SHA-256
+`d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6`,
+checked against the release's `SHASUMS256.txt`, unpacked in the worker's
+folder, nothing installed globally),
+`scripts/durable_coding_tools_comparison.py` exited 0.
+Defaults unchanged: no product default; the built-in catalog stays native.
+
+### DE33g decisions (2026-12-08)
+
+43. **Registrations as MCP and extension tools have them.** Each coding
+    tool's registration is built by `coding_tool(port)`: implementation
+    `pi.coding.<tool>`, revision `tool_adapters.declaration_revision` (the
+    rule DE24e2a gave MCP and extension tools: description, input and
+    output schema), `unsafe`, Pi's limits (decision 37). The revision
+    follows what the model is told, so `read` with a processor is another
+    revision; a code change that keeps the declaration keeps the revision,
+    which is harmless while every coding tool is `unsafe` (nothing
+    replays). Pi's `createPowerShellTool()` returns a registration and
+    native's `create_powershell_tool()` a port, so `coding_tool` is the
+    public way to install `powershell`; the extension does not hold it, as
+    Pi's does not. `create_coding_tools` also takes `models` (decision 30).
+44. **Product sessions build no environment.** A product session's tool
+    task gets no `Conversations(env=...)` builder, so its coding tools
+    answer Pi's `No execution environment is configured`. The catalog,
+    identity and recovery rules apply as for any registry tool (DE24e2b).
+    Giving product hosts an environment belongs with switching their
+    default catalog (decision 1): DE42/DE43.
+45. **Pi's schema JSON byte for byte.** `write` and `edit` declared
+    `additionalProperties: true` (decision 22); pi-schema writes no such
+    key for an open object, so the model saw other JSON than Pi's. The
+    schemas are now Pi's in Pi's key order and the definitions `foreign`,
+    like `read` and `bash`; the foreign validator passes further
+    properties, as Pi's does, and the tools read only declared ones. This
+    changes the revisions of `write` and `edit`, which nothing stored yet.
+46. **The comparison is at the tool boundary.** Each call runs
+    `tool.execute` over Pi's `fakeApi`, as Pi's own `tools.test.ts` does;
+    the Harness half (stored results, rendered diagnostics, receipts,
+    reopen and recovery) is pinned by DE33a–f's receipt tests and
+    `retained-tool-reporting-v1`. Projections, each an earlier declared
+    difference: a thrown error equals pipy's `tool_error` result
+    (decisions 14, 18, 24, 31; the task ending stays outside); reported and
+    returned diagnostics form one list in Pi's Harness order, `warn` is
+    `warning` (decision 7); an empty text result has no item; an image the
+    processor re-encoded keeps only its MIME type and dimensions
+    (decision 2).
+47. **The fake environment is the comparison's.** Written twice with the
+    same rules (files under `/work`, a fixed mtime, Node-style error
+    messages, scripted `exec` runs and an installed-programs list), so an
+    environment's own wording (decision 31) is not compared; the real
+    adapters' conformance is DE32b's. Text over 4096 UTF-8 bytes and image
+    data are recorded by SHA-256 and size.
+48. **Photon on the calling thread.** The capture builds the processor
+    with `createPhotonImages(wasm)` (the `photon_rs_bg.wasm` of the
+    snapshot's installed package), not `createNodePhotonImages`'s worker,
+    so the source resolver covers every module; the algorithm is the same.
+    EXIF orientation is not in the phase (its fixtures need a JPEG or WebP
+    encoder); DE33a pins Pi's orientation rules and notes.
+49. **The rows.** P34 (built-in tools and images), U53 (`read`'s
+    text-or-image structured output) and the P15 image cell (recovered
+    attachment fidelity: the image result equal to Pi's here, its receipt,
+    reopen and SIGKILL in DE33a) pass this phase; like P35 (DE34e) they
+    close when a delivered revision carries `just test-full` and the pinned
+    chain.
 

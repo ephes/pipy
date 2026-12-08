@@ -264,7 +264,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P12 | Inbox selection | DE19, DE30 | OPEN | None |
 | P13 | Failed-run input settlement | DE19 | OPEN | None |
 | P14 | Context and system baseline | DE20, DE30 | OPEN | None |
-| P15 | Rich canonical fields | DE06–08, DE24, DE33 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) |
+| P15 | Rich canonical fields | DE06–08, DE24, DE33 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) · image cell passes [DE33g](#de33g-coding-tools-comparison-2026-12-08) |
 | P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) · [Model identity](#model-identity-2026-11-30) |
 | P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
 | P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | Overflow compaction passes the DE29i pinned comparison (compaction, the same attempt retried without the error entry; Memory/SQLite/reopen); DE17 retry/backoff and the layered SDK retry bound stay open · [DE29i compaction comparison](#de29i-compaction-comparison-2026-12-08) · [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
@@ -283,7 +283,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) · [Fork usage after reopen](#fork-usage-after-reopen) |
 | P32 | Per-conversation agents and subagents | DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) |
 | P33 | Execution environments | DE32 | OPEN | [Open reader identity](#open-reader-identity-2026-11-30) |
-| P34 | Built-in tools and images | DE33 | OPEN | None |
+| P34 | Built-in tools and images | DE33 | OPEN | Passes; closes with the delivered gates: DE33a–f ports and the DE33g pinned comparison (`coding-tools-v1`: 70 cases of `read`, `write`, `edit`, `bash`, `powershell` and the declarations); declared projections listed in the work order · [DE33g coding-tools comparison](#de33g-coding-tools-comparison-2026-12-08) |
 | P35 | Deferred discovery | DE34 | OPEN | Passes; closes with the delivered gates: DE34a–c ports and the DE34e pinned comparison (`tool-search-v1`: ranking, Pi's six `tool-search` scenarios and the errors, Memory/SQLite/reopen; discovery record across SIGKILL); declared differences listed in the work order · [DE34e tool-search comparison](#de34e-tool-search-comparison-2026-12-08) |
 | P36 | Codemode deterministic replay | DE35–36 | OPEN | None |
 | P37 | Codemode divergence and cleanup | DE35–36 | OPEN | None |
@@ -10336,3 +10336,25 @@ reproduce. The [native test](../../tests/durable/test_tool_search_comparison.py)
 compares every scenario on Memory and SQLite with a reopen; the declared
 difference (a thrown error's form and its task ending) is masked and
 counted.
+
+### DE33g coding-tools comparison (2026-12-08)
+
+Branch evidence on top of `5fbdb838` (DE33f). P34, U53 and the P15 image
+cell pass this phase and close when a delivered revision carries
+`just test-full` and the pinned chain.
+[Work order](2026-12-08-durable-de33-slices.md#de33g-acceptance)
+
+| Criterion | DE33g evidence | Still open for this criterion |
+| --- | --- | --- |
+| P34 | Pi's `createCodingTools` tools and `createPowerShellTool` and pipy's over 70 cases on the same fake environment and image fixtures (text reads, path variants, image pass-through, refusals and processing, `write`, `edit` with its errors and patch, `bash` streams, exit codes, spill, timeouts and windows, the PowerShell fallback, no environment); the declarations byte for byte; installation through an agent registry and a product catalog, recovery under a changed revision (DE33g); mutation ordering and SIGKILL cuts (DE33d/e) | EXIF orientation in the phase (DE33a pins it natively against Pi's notes); a product host environment and default catalog (DE42/DE43) |
+| U53 | `read`'s structured output equal to Pi's for text and for images, with and without a processor; the declared `structuredOutputSchema` byte for byte | Code Mode `image()` (DE37/DE38) |
+| P15 (image cell) | Image results (block, structured image, notes) equal to Pi's; DE33a's receipt keeps them through a reopen and a SIGKILL after the commit | The rest of row P15 |
+
+`scripts/durable_coding_tools_comparison.py` over a verified reference
+(Node 26.13.0 from the official `node-v26.13.0-darwin-arm64.tar.gz`,
+SHA256 `d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6`)
+exited 0: the [capture](../../tests/fixtures/durable/coding-tools-v1.expected.json)
+reproduces. The [native test](../../tests/durable/test_coding_tools_comparison.py)
+compares every case under the declared projections (a thrown error's
+form, the diagnostics list, an empty text item, re-encoded image bytes).
+

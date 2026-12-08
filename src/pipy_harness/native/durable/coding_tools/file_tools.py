@@ -76,6 +76,8 @@ _FAILURES = (CodingToolError, EditError, FileError)
 
 
 # Pi ``writeSchema``: ``obj(..., { open: true })`` takes further properties.
+# The JSON is Pi's byte for byte (pi-schema writes no ``additionalProperties``
+# for an open object), so the definition is ``foreign`` (DE33g).
 WRITE_SCHEMA: Mapping[str, Any] = {
     "type": "object",
     "properties": {
@@ -86,7 +88,6 @@ WRITE_SCHEMA: Mapping[str, Any] = {
         "content": {"type": "string", "description": "Content to write to the file"},
     },
     "required": ["path", "content"],
-    "additionalProperties": True,
 }
 
 WRITE_DESCRIPTION = (
@@ -94,7 +95,8 @@ WRITE_DESCRIPTION = (
     "if it does. Automatically creates parent directories."
 )
 
-# Pi ``editSchema`` with ``replaceEditSchema``; both are open objects.
+# Pi ``editSchema`` with ``replaceEditSchema``; both are open objects, and
+# the JSON is Pi's in Pi's key order (DE33g).
 EDIT_SCHEMA: Mapping[str, Any] = {
     "type": "object",
     "properties": {
@@ -104,12 +106,6 @@ EDIT_SCHEMA: Mapping[str, Any] = {
         },
         "edits": {
             "type": "array",
-            "description": (
-                "One or more targeted replacements. Each edit is matched against "
-                "the original file, not incrementally. Do not include overlapping "
-                "or nested edits. If two changes touch the same block or nearby "
-                "lines, merge them into one edit instead."
-            ),
             "items": {
                 "type": "object",
                 "properties": {
@@ -127,12 +123,16 @@ EDIT_SCHEMA: Mapping[str, Any] = {
                     },
                 },
                 "required": ["oldText", "newText"],
-                "additionalProperties": True,
             },
+            "description": (
+                "One or more targeted replacements. Each edit is matched against "
+                "the original file, not incrementally. Do not include overlapping "
+                "or nested edits. If two changes touch the same block or nearby "
+                "lines, merge them into one edit instead."
+            ),
         },
     },
     "required": ["path", "edits"],
-    "additionalProperties": True,
 }
 
 EDIT_DESCRIPTION = (
@@ -148,7 +148,9 @@ class WriteTool:
     """Pi ``createWriteTool``: a native tool port on the call's environment."""
 
     def __init__(self) -> None:
-        self.definition = ToolDefinition("write", WRITE_DESCRIPTION, WRITE_SCHEMA)
+        self.definition = ToolDefinition(
+            "write", WRITE_DESCRIPTION, WRITE_SCHEMA, schema_mode="foreign"
+        )
 
     def invoke(self, request: ToolRequest, context: ToolContext) -> ToolExecutionResult:
         cancel = context.cancel_event
@@ -212,7 +214,9 @@ class EditTool:
     ``prepare_arguments`` is Pi's ``prepareEditArguments``."""
 
     def __init__(self) -> None:
-        self.definition = ToolDefinition("edit", EDIT_DESCRIPTION, EDIT_SCHEMA)
+        self.definition = ToolDefinition(
+            "edit", EDIT_DESCRIPTION, EDIT_SCHEMA, schema_mode="foreign"
+        )
 
     def prepare_arguments(self, raw: object) -> object:
         return prepare_edit_arguments(raw)

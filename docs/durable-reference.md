@@ -2160,3 +2160,32 @@ with `tool-search-rank-v1.expected.json` and
 The script attests the Pi side; the pytest files of the manifest's closure
 compare native with the same fixtures and mask only the declared
 differences ([work order](specs/2026-12-08-durable-de34-slices.md#de34e-acceptance)).
+
+## Coding tools comparison (DE33g)
+
+Phase `coding-tools-v1` reruns Pi durable 1.5.0's `createCodingTools`
+tools and `createPowerShellTool` over the cases of
+`scripts/durable_reference/coding_tools_cases.py` in the pinned Node (the
+`reference` command above, with Node 26.13.0 first on `PATH`) and compares
+the output with the committed capture:
+
+```sh
+uv run python scripts/durable_coding_tools_comparison.py \
+  --reference "$scratch/reference" --output "$scratch/coding-tools"
+uv run pytest -q tests/durable/test_coding_tools_comparison.py \
+  tests/durable/test_coding_tools_phase.py
+```
+
+The script checks the reference receipt and inventories, the runtime pin,
+the Pi sources and native closure of
+`tests/fixtures/durable/coding-tools-v1.manifest.json`, then runs
+`scripts/durable_reference/coding_tools_capture.mts` from outside the
+snapshot (it imports the snapshot's sources through the source resolver
+and Photon's WebAssembly from the installed package) and compares its
+output with `coding-tools-v1.expected.json`. Exit 0 means equal, 1 a
+mismatch, 2 invalid evidence; `result.json` records the hashes of what it
+compared. The script attests the Pi side; the pytest files of the
+manifest's closure run pipy's tools over the same cases and a Python
+environment with the same rules
+([coding tools](durable-coding-tools.md#the-pinned-comparison-de33g),
+[work order](specs/2026-12-08-durable-de33-slices.md#de33g-acceptance)).

@@ -987,9 +987,14 @@ Pi's opt-in `coding-tools` extension (`read`, `write`, `edit`, `bash`,
 built-in catalog above keeps the native tools. DE33a adds the image rules
 of `read` and the optional Pillow processor, DE33b the edit core (Pi's
 argument repair, the unified patch in `edit`'s details, the result shapes),
-DE33c the `read` tool on the call's environment; see
-[durable coding tools](durable-coding-tools.md) and the
-[work order](specs/2026-12-08-durable-de33-slices.md).
+DE33c the `read` tool on the call's environment, DE33d `write` and `edit`,
+DE33e `bash` and `powershell`, DE33f Pi's output windows. DE33g makes them
+installable: `create_coding_tools(images=None)` is the `coding-tools`
+extension of registry tools (`pi.coding.<tool>`, declaration-digest
+revisions, `unsafe`) for an agent registry or a product catalog, and phase
+`coding-tools-v1` compares them with Pi's; see
+[durable coding tools](durable-coding-tools.md#installing-the-coding-tools-de33g)
+and the [work order](specs/2026-12-08-durable-de33-slices.md).
 
 ## Tool search ranking (DE34a)
 

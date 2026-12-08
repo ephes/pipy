@@ -22,6 +22,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   call with a stored error, and until DE36 brings replay so does any rerun
   of an undecided call. Nothing installs it; codemode stays opt-in. See
   `docs/durable-tools.md`.
+- Pi durable's coding tools installable (DE33g):
+  `coding_tools.extension.create_coding_tools(images=None)` builds the
+  `coding-tools` extension (`read`, `write`, `edit`, `bash`; implementation
+  `pi.coding.<tool>`, a declaration-digest revision, `unsafe`, Pi's output
+  limits) for an agent registry or a product catalog, and
+  `coding_tool(create_powershell_tool())` adds `powershell`. Reference phase
+  `coding-tools-v1` (`scripts/durable_coding_tools_comparison.py`) runs Pi's
+  tools and pipy's over 70 cases on the same fake environment and image
+  fixtures. `write` and `edit` now declare Pi's schema JSON exactly (foreign
+  schemas, further properties pass). Opt-in; no product default changes.
 - Pinned tool-search comparison (DE34e): reference phase `tool-search-v1`
   (`scripts/durable_tool_search_comparison.py`) reruns Pi durable 1.5.0's
   ranking cases and its `tool-search.test.ts` scenarios in the pinned Node

@@ -9,7 +9,10 @@ instead of text, and return structured output. pipy ports them in
 ([work order](specs/2026-12-08-durable-de33-slices.md)). The ordinary
 `read`, `write`, `edit` and `bash` of `native/tools` stay the ordinary
 loop's tools and the durable product's built-in catalog; nothing here
-changes a default.
+changes a default. A host installs the tools with `create_coding_tools()`
+([installing](#installing-the-coding-tools-de33g)); phase
+`coding-tools-v1` compares them with Pi's
+([comparison](#the-pinned-comparison-de33g)).
 
 ## Images (DE33a)
 
@@ -182,9 +185,10 @@ environment yet (the tools on the environment are [DE33d](#write-and-edit-de33d)
 
 `coding_tools.file_tools` holds the tools themselves on the call's
 execution environment (`create_write_tool()`, `create_edit_tool()`;
-native tool ports with Pi's open schemas and descriptions). Nothing
-installs them: the `coding-tools` extension and its registrations are
-DE33g.
+native tool ports with Pi's open schemas and descriptions; the schemas
+are Pi's JSON, so the definitions are `foreign` and further properties
+pass, as in Pi). `create_coding_tools()` installs them
+([below](#installing-the-coding-tools-de33g)).
 
 - **Through the environment only.** Each tool gets the environment with
   `require_env` and resolves the path as Pi's `resolveToolPath` does (one
@@ -361,3 +365,103 @@ A registration without limits, or with native limits, keeps the native
 tail window and notice; nothing changes for existing tools. Tests:
 `tests/durable/test_tool_output_windows.py`.
 
+## Installing the coding tools (DE33g)
+
+`coding_tools.extension.create_coding_tools(images=None, *, models=None)`
+is Pi's `createCodingTools({images})`: the extension `coding-tools` with
+`read`, `write`, `edit` and `bash` as executable registry tools (DE24e1).
+`images` is the processor `read` prepares images with
+(`pillow_images()`); `models` resolves the agent's model for `read`
+(default: the built-in catalog). Every tool's registration is:
+
+| Field | Value |
+| --- | --- |
+| implementation | `pi.coding.<tool>` |
+| revision | `sha256:` of the declaration (description, input and output schema), as for MCP and extension tools (`tool_adapters.declaration_revision`) |
+| replay | `unsafe` (Pi's default; no coding tool is replay-safe) |
+| output limits | `OutputLimits(pi=True)` for `read`, `write`, `edit`; `OutputLimits(retain="tail", pi=True)` for `bash` and `powershell` |
+
+`powershell` is not in the extension, as in Pi: `coding_tool(port)` turns
+any coding tool's port into its registry tool, so a host adds
+`Extension("powershell", tools=(coding_tool(create_powershell_tool()),))`.
+
+```python
+from pipy_harness.native.durable.coding_tools.extension import create_coding_tools
+from pipy_harness.native.durable.coding_tools.pillow_images import pillow_images
+from pipy_harness.native.durable.conversations import Conversations
+from pipy_harness.native.durable.env.local import LocalExecutionEnv
+from pipy_harness.native.durable.generation_agent import AgentSource
+from pipy_harness.native.durable.registry import Registry
+
+registry = Registry()
+registry.install(create_coding_tools(images=pillow_images()))
+agent = AgentSource(registry)
+# The tools reach files and processes only through the call's environment,
+# built from the conversation's agent `cwd`:
+Conversations(session, env=lambda target: LocalExecutionEnv(cwd=target.cwd or "/"))
+```
+
+- **Agent registry.** A scheduler with that agent source offers the four
+  tools to the model and runs each call on the conversation's environment.
+  A conversation without an environment builder gets Pi's error result
+  `No execution environment is configured`.
+- **Product catalog.** A product session created or opened with the agent
+  source captures the four tools into its catalog (DE24e2b): the stored
+  header names `pi.coding.<tool>`, its revision and `unsafe`. A reopen
+  whose tools declare otherwise (for example `read` with a processor,
+  whose description then lists BMP) is a changed catalog, and a fresh run
+  is refused `incompatible`. Product sessions build no execution
+  environment yet, so their coding tools answer `No execution environment
+  is configured`; giving product hosts an environment, like switching their
+  default catalog to these tools, is a product decision (DE42/DE43).
+- **Recovery.** A call cut after its intent settles `interrupted` without
+  running, whatever the registry declares now: every coding tool is
+  `unsafe`, and a changed declaration is another revision, so even a
+  replay-safe wrapper would not rerun it under the new declaration. The
+  intent keeps the revision the call ran under.
+
+Tests: `tests/durable/test_coding_tools_install.py` (Memory and SQLite;
+the product cases and the SIGKILL after the intent on SQLite).
+
+## The pinned comparison (DE33g)
+
+Phase `coding-tools-v1` runs Pi durable 1.5.0's `createCodingTools` tools
+and `createPowerShellTool` and pipy's over the same 70 cases
+(`scripts/durable_reference/coding_tools_cases.py`): text reads (offsets,
+fractions, negative and huge offsets, truncation by lines and bytes, BOM,
+CRLF, invalid UTF-8, an empty file), the path variants, images (PNG, GIF,
+an animated PNG read as text, the size, dimension and format refusals, a
+text-only and a vision model, and with the processor a pass-through, a
+scaled PNG and a BMP made PNG), `write`, `edit` (argument repair, both
+diffs and the patch, every edit error, BOM and CRLF, fuzzy quotes),
+`bash` (streams, exit codes, the spill, timeouts and their validation,
+aborts, the environment's window and skips) and `powershell` (the program
+fallback), each also without an environment. A call runs over Pi's
+`fakeApi` of `tools.test.ts` and an in-memory environment (`/work`, a
+fixed mtime, scripted `exec` runs) written twice with the same rules
+(`coding_tools_capture.mts` in Node, the test's `FakeEnv` in Python). Each
+observation is the result (output, error flag, details, structured output,
+diagnostics), what the tool streamed and reported, every `exec` call with
+its options and the files afterwards; the extension's declarations (name,
+description, schema JSON byte for byte, output schema, limits, replay) are
+compared too.
+
+All 70 cases and the declarations are equal under these declared
+projections (earlier DE33 decisions): a thrown error is Pi's form of
+pipy's `tool_error` result; reported and returned diagnostics form one
+list, `warn` is `warning`; an empty text result has no item; an image the
+processor re-encoded (Photon against Pillow) is compared by MIME type and
+dimensions only. Every result has at most one text block on both sides,
+so decision 42 (several text blocks) does not reach the coding tools.
+
+```sh
+uv run python scripts/durable_coding_tools_comparison.py \
+  --reference "$scratch/reference" --output "$scratch/coding-tools"
+uv run pytest -q tests/durable/test_coding_tools_comparison.py \
+  tests/durable/test_coding_tools_phase.py
+```
+
+The script attests the Pi side over a verified reference (exit 0 equal,
+1 mismatch, 2 invalid evidence); the test compares pipy's side with the
+committed capture `tests/fixtures/durable/coding-tools-v1.expected.json`
+([reference runner](durable-reference.md#coding-tools-comparison-de33g)).

@@ -41,6 +41,7 @@ from pipy_harness.native.tools.base import (
     make_tool_request_id,
     validate_arguments,
 )
+from pipy_harness.native.tools.foreign_schema import validate_foreign_arguments
 
 WAIT = 0.2
 
@@ -156,7 +157,12 @@ def test_fail_with_an_ordinary_error_when_no_environment_is_configured():
 
 
 def check(definition, arguments):
-    return validate_arguments(
+    validate = (
+        validate_foreign_arguments
+        if definition.schema_mode == "foreign"
+        else validate_arguments
+    )
+    return validate(
         tool_name=definition.name, schema=definition.input_schema, arguments=arguments
     )
 
@@ -165,10 +171,13 @@ def test_schemas_are_pis_open_objects():
     write, edit = create_write_tool(), create_edit_tool()
     assert write.definition.input_schema is WRITE_SCHEMA
     assert edit.definition.input_schema is EDIT_SCHEMA
-    # Further properties are taken (the validator keeps the declared ones).
+    # Pi's JSON (no ``additionalProperties``), so the definitions are
+    # foreign and further properties are taken, as in Pi (DE33g).
+    assert write.definition.schema_mode == edit.definition.schema_mode == "foreign"
     assert check(write.definition, {"path": "p", "content": "c", "extra": 1}) == {
         "path": "p",
         "content": "c",
+        "extra": 1,
     }
     with pytest.raises(ToolArgumentError):
         check(write.definition, {"path": "p"})

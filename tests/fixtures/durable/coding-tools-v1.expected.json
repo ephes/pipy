@@ -1,0 +1,2234 @@
+{
+ "reference": {
+  "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "node": "v26.13.0",
+  "capture": "scripts/durable_reference/coding_tools_capture.mts"
+ },
+ "extension": {
+  "name": "coding-tools",
+  "tools": [
+   {
+    "name": "read",
+    "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to the file to read (relative or absolute)"
+      },
+      "offset": {
+       "type": "number",
+       "description": "Line number to start reading from (1-indexed)"
+      },
+      "limit": {
+       "type": "number",
+       "description": "Maximum number of lines to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    },
+    "structuredOutputSchema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "const": "image"
+        },
+        "data": {
+         "type": "string"
+        },
+        "mimeType": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "type",
+        "data",
+        "mimeType"
+       ]
+      }
+     ]
+    },
+    "outputLimits": null,
+    "replay": "unsafe",
+    "callers": null,
+    "deferred": false,
+    "prepareArguments": false
+   },
+   {
+    "name": "write",
+    "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to the file to write (relative or absolute)"
+      },
+      "content": {
+       "type": "string",
+       "description": "Content to write to the file"
+      }
+     },
+     "required": [
+      "path",
+      "content"
+     ]
+    },
+    "structuredOutputSchema": null,
+    "outputLimits": null,
+    "replay": "unsafe",
+    "callers": null,
+    "deferred": false,
+    "prepareArguments": false
+   },
+   {
+    "name": "edit",
+    "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to the file to edit (relative or absolute)"
+      },
+      "edits": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "oldText": {
+          "type": "string",
+          "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+         },
+         "newText": {
+          "type": "string",
+          "description": "Replacement text for this targeted edit."
+         }
+        },
+        "required": [
+         "oldText",
+         "newText"
+        ]
+       },
+       "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
+      }
+     },
+     "required": [
+      "path",
+      "edits"
+     ]
+    },
+    "structuredOutputSchema": null,
+    "outputLimits": null,
+    "replay": "unsafe",
+    "callers": null,
+    "deferred": false,
+    "prepareArguments": true
+   },
+   {
+    "name": "bash",
+    "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "command": {
+       "type": "string",
+       "description": "Bash command to execute"
+      },
+      "timeout": {
+       "type": "number",
+       "description": "Timeout in seconds (optional, no default timeout)"
+      }
+     },
+     "required": [
+      "command"
+     ]
+    },
+    "structuredOutputSchema": {
+     "type": "object",
+     "properties": {
+      "output": {
+       "type": "string",
+       "description": "Combined stdout and stderr: the retained tail, as the model sees it"
+      },
+      "truncated": {
+       "type": "boolean",
+       "description": "Whether earlier output was dropped"
+      },
+      "fullOutputPath": {
+       "type": "string",
+       "description": "File with the complete output, when it was spilled"
+      },
+      "exitCode": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "output",
+      "truncated",
+      "exitCode"
+     ]
+    },
+    "outputLimits": {
+     "retain": "tail"
+    },
+    "replay": "unsafe",
+    "callers": null,
+    "deferred": false,
+    "prepareArguments": false
+   }
+  ],
+  "withImages": [
+   {
+    "name": "read",
+    "description": "Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to the file to read (relative or absolute)"
+      },
+      "offset": {
+       "type": "number",
+       "description": "Line number to start reading from (1-indexed)"
+      },
+      "limit": {
+       "type": "number",
+       "description": "Maximum number of lines to read"
+      }
+     },
+     "required": [
+      "path"
+     ]
+    },
+    "structuredOutputSchema": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "object",
+       "properties": {
+        "type": {
+         "const": "image"
+        },
+        "data": {
+         "type": "string"
+        },
+        "mimeType": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "type",
+        "data",
+        "mimeType"
+       ]
+      }
+     ]
+    },
+    "outputLimits": null,
+    "replay": "unsafe",
+    "callers": null,
+    "deferred": false,
+    "prepareArguments": false
+   },
+   {
+    "name": "write",
+    "description": "Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to the file to write (relative or absolute)"
+      },
+      "content": {
+       "type": "string",
+       "description": "Content to write to the file"
+      }
+     },
+     "required": [
+      "path",
+      "content"
+     ]
+    },
+    "structuredOutputSchema": null,
+    "outputLimits": null,
+    "replay": "unsafe",
+    "callers": null,
+    "deferred": false,
+    "prepareArguments": false
+   },
+   {
+    "name": "edit",
+    "description": "Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "path": {
+       "type": "string",
+       "description": "Path to the file to edit (relative or absolute)"
+      },
+      "edits": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "oldText": {
+          "type": "string",
+          "description": "Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call."
+         },
+         "newText": {
+          "type": "string",
+          "description": "Replacement text for this targeted edit."
+         }
+        },
+        "required": [
+         "oldText",
+         "newText"
+        ]
+       },
+       "description": "One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead."
+      }
+     },
+     "required": [
+      "path",
+      "edits"
+     ]
+    },
+    "structuredOutputSchema": null,
+    "outputLimits": null,
+    "replay": "unsafe",
+    "callers": null,
+    "deferred": false,
+    "prepareArguments": true
+   },
+   {
+    "name": "bash",
+    "description": "Execute a bash command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "command": {
+       "type": "string",
+       "description": "Bash command to execute"
+      },
+      "timeout": {
+       "type": "number",
+       "description": "Timeout in seconds (optional, no default timeout)"
+      }
+     },
+     "required": [
+      "command"
+     ]
+    },
+    "structuredOutputSchema": {
+     "type": "object",
+     "properties": {
+      "output": {
+       "type": "string",
+       "description": "Combined stdout and stderr: the retained tail, as the model sees it"
+      },
+      "truncated": {
+       "type": "boolean",
+       "description": "Whether earlier output was dropped"
+      },
+      "fullOutputPath": {
+       "type": "string",
+       "description": "File with the complete output, when it was spilled"
+      },
+      "exitCode": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "output",
+      "truncated",
+      "exitCode"
+     ]
+    },
+    "outputLimits": {
+     "retain": "tail"
+    },
+    "replay": "unsafe",
+    "callers": null,
+    "deferred": false,
+    "prepareArguments": false
+   }
+  ],
+  "powershell": {
+   "name": "powershell",
+   "description": "Execute a PowerShell command in the current working directory. Returns combined stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "command": {
+      "type": "string",
+      "description": "PowerShell command to execute"
+     },
+     "timeout": {
+      "type": "number",
+      "description": "Timeout in seconds (optional, no default timeout)"
+     }
+    },
+    "required": [
+     "command"
+    ]
+   },
+   "structuredOutputSchema": {
+    "type": "object",
+    "properties": {
+     "output": {
+      "type": "string",
+      "description": "Combined stdout and stderr: the retained tail, as the model sees it"
+     },
+     "truncated": {
+      "type": "boolean",
+      "description": "Whether earlier output was dropped"
+     },
+     "fullOutputPath": {
+      "type": "string",
+      "description": "File with the complete output, when it was spilled"
+     },
+     "exitCode": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "output",
+     "truncated",
+     "exitCode"
+    ]
+   },
+   "outputLimits": {
+    "retain": "tail"
+   },
+   "replay": "unsafe",
+   "callers": null,
+   "deferred": false,
+   "prepareArguments": false
+  }
+ },
+ "cases": {
+  "read-text": {
+   "result": {
+    "output": [
+     "hello\nworld\n"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "hello\nworld\n",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.txt": {
+     "sha256": "4a1e67f2fe1d1cc7b31d0ca2ec441da4778203a036a77da10344c85e24ff0f92",
+     "bytes": 12
+    }
+   }
+  },
+  "read-absolute": {
+   "result": {
+    "output": [
+     "x"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "x",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.txt": {
+     "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+     "bytes": 1
+    }
+   }
+  },
+  "read-offset-limit": {
+   "result": {
+    "output": [
+     "line 3\nline 4"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "line 3\nline 4",
+    "diagnostics": [
+     [
+      "info",
+      null,
+      "7 more lines in file. Use offset=5 to continue."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/ten.txt": {
+     "sha256": "e71d970d34a5003190f0bcebf4e79bee538969aab5d24eef5449177468562b35",
+     "bytes": 71
+    }
+   }
+  },
+  "read-fractional": {
+   "result": {
+    "output": [
+     "line 2\nline 3"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "line 2\nline 3",
+    "diagnostics": [
+     [
+      "info",
+      null,
+      "8 more lines in file. Use offset=4 to continue."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/ten.txt": {
+     "sha256": "e71d970d34a5003190f0bcebf4e79bee538969aab5d24eef5449177468562b35",
+     "bytes": 71
+    }
+   }
+  },
+  "read-negative-offset": {
+   "result": {
+    "output": [
+     "line 1\nline 2"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "line 1\nline 2",
+    "diagnostics": [
+     [
+      "info",
+      null,
+      "9 more lines in file. Use offset=3 to continue."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/ten.txt": {
+     "sha256": "e71d970d34a5003190f0bcebf4e79bee538969aab5d24eef5449177468562b35",
+     "bytes": 71
+    }
+   }
+  },
+  "read-lines": {
+   "result": {
+    "output": [
+     {
+      "sha256": "9f08b9fef12c3d5a9837e92af9f99395ff331291ca96528235184defb8ea1462",
+      "bytes": 18892
+     }
+    ],
+    "isError": false,
+    "details": {
+     "truncation": {
+      "truncated": true,
+      "truncatedBy": "lines",
+      "totalLines": 2500,
+      "totalBytes": 23892,
+      "outputLines": 2000,
+      "outputBytes": 18892,
+      "lastLinePartial": false,
+      "firstLineExceedsLimit": false,
+      "maxLines": 2000,
+      "maxBytes": 51200
+     }
+    },
+    "structured": {
+     "sha256": "9f08b9fef12c3d5a9837e92af9f99395ff331291ca96528235184defb8ea1462",
+     "bytes": 18892
+    },
+    "diagnostics": [
+     [
+      "info",
+      "truncated",
+      "Showing lines 1-2000 of 2500. Use offset=2001 to continue."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/large.txt": {
+     "sha256": "8156961fac92481cd2022c191edbdf5f9b2265f7ee3eab1156dd807f96b78513",
+     "bytes": 23892
+    }
+   }
+  },
+  "read-lines-newline": {
+   "result": {
+    "output": [
+     {
+      "sha256": "e719e3f4c109edcd98c56915e89dafdf3c71201de5faad5eb9b270649bafbe25",
+      "bytes": 10890
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "sha256": "e719e3f4c109edcd98c56915e89dafdf3c71201de5faad5eb9b270649bafbe25",
+     "bytes": 10890
+    },
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/even.txt": {
+     "sha256": "e719e3f4c109edcd98c56915e89dafdf3c71201de5faad5eb9b270649bafbe25",
+     "bytes": 10890
+    }
+   }
+  },
+  "read-first-line-over-bytes": {
+   "result": {
+    "output": [
+     {
+      "sha256": "eea35977172edbdbcb5919293c1d3b7cd0b1262b5cf2fffeb0d3a245c37da2f0",
+      "bytes": 51200
+     }
+    ],
+    "isError": false,
+    "details": {
+     "truncation": {
+      "truncated": true,
+      "truncatedBy": "bytes",
+      "totalLines": 2,
+      "totalBytes": 80006,
+      "outputLines": 1,
+      "outputBytes": 51200,
+      "lastLinePartial": false,
+      "firstLineExceedsLimit": true,
+      "maxLines": 2000,
+      "maxBytes": 51200
+     }
+    },
+    "structured": {
+     "sha256": "eea35977172edbdbcb5919293c1d3b7cd0b1262b5cf2fffeb0d3a245c37da2f0",
+     "bytes": 51200
+    },
+    "diagnostics": [
+     [
+      "warn",
+      "truncated",
+      "Line 1 is 78.1KB, exceeds the 50.0KB limit; showing its first 50.0KB. Use bash: sed -n '1p' wide.txt | tail -c +51201"
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/wide.txt": {
+     "sha256": "2d68efed33a5f48fad6158ed704e7dd906aeabfdc095d86fff7cc43f66806fa0",
+     "bytes": 80006
+    }
+   }
+  },
+  "read-offset-past-end": {
+   "result": {
+    "thrown": "Offset 10 is beyond end of file (3 lines total)"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.txt": {
+     "sha256": "c3f9c8c283a2b1f2f1896f27a01cbe3cddc0c9d93f752e4639035a0f5b36f6e8",
+     "bytes": 8
+    }
+   }
+  },
+  "read-huge-offset": {
+   "result": {
+    "thrown": "Offset 250000000000000000000 is beyond end of file (2 lines total)"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.txt": {
+     "sha256": "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806",
+     "bytes": 4
+    }
+   }
+  },
+  "read-missing": {
+   "result": {
+    "thrown": "ENOENT: no such file or directory, open '/work/absent.txt'"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "read-directory": {
+   "result": {
+    "thrown": "EISDIR: illegal operation on a directory, read"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/dir/inner.txt": {
+     "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+     "bytes": 1
+    }
+   }
+  },
+  "read-bom-crlf": {
+   "result": {
+    "output": [
+     "one\r\ntwo\r\n"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "one\r\ntwo\r\n",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/bom.txt": {
+     "sha256": "a9a5637007682248b93591487526cc6783e927916db7c68ebcc8ef5852587d02",
+     "bytes": 13
+    }
+   }
+  },
+  "read-invalid-utf8": {
+   "result": {
+    "output": [
+     "a��b�\nc😀\n"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "a��b�\nc😀\n",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/bad.txt": {
+     "sha256": "02cdbdaba8f19e1d86cf3ca78e427903c128b8dc07ca122759c65cf4f0adc1b8",
+     "bytes": 13
+    }
+   }
+  },
+  "read-empty": {
+   "result": {
+    "output": [],
+    "isError": false,
+    "details": null,
+    "structured": "",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/empty.txt": {
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": 0
+    }
+   }
+  },
+  "read-at-path": {
+   "result": {
+    "output": [
+     "at\n"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "at\n",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.txt": {
+     "sha256": "f5d9ec14e8b0a0340cffdaf4ef467f690dbb3e58e1d055f80836a1cff2c2fe0c",
+     "bytes": 3
+    }
+   }
+  },
+  "read-unicode-space": {
+   "result": {
+    "output": [
+     "space\n"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "space\n",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/my file.txt": {
+     "sha256": "9d39745403e5faf662463b32d613eedf45037d0180983ae8bc87f538cf0c9653",
+     "bytes": 6
+    }
+   }
+  },
+  "read-am-pm": {
+   "result": {
+    "output": [
+     "narrow\n"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "narrow\n",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/Shot 1.00 PM.txt": {
+     "sha256": "42607e58fdc09b32cdb8ebe2e5746a080c96fa8b542ebcad8114d4c69b4204e4",
+     "bytes": 7
+    }
+   }
+  },
+  "read-nfd": {
+   "result": {
+    "output": [
+     "nfd\n"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "nfd\n",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/café.txt": {
+     "sha256": "f1d626e7a70538f6a9eb0b65d8b71a12083a06da446dcb0a7943d9479183e4cf",
+     "bytes": 4
+    }
+   }
+  },
+  "read-curly-apostrophe": {
+   "result": {
+    "output": [
+     "curly\n"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "curly\n",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/it’s.txt": {
+     "sha256": "e5b9e4c5fc3f22f0da9cee31648d6c7d26f0d596f45c1117b89ec262fabb037e",
+     "bytes": 6
+    }
+   }
+  },
+  "read-png": {
+   "result": {
+    "output": [
+     {
+      "type": "image",
+      "mimeType": "image/png",
+      "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+      "bytes": 76,
+      "dimensions": [
+       2,
+       2
+      ]
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "type": "image",
+     "mimeType": "image/png",
+     "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+     "bytes": 76,
+     "dimensions": [
+      2,
+      2
+     ]
+    },
+    "diagnostics": [
+     [
+      "info",
+      "image",
+      "Read image file [image/png]."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.png": {
+     "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+     "bytes": 76
+    }
+   }
+  },
+  "read-png-text-model": {
+   "result": {
+    "output": [
+     {
+      "type": "image",
+      "mimeType": "image/png",
+      "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+      "bytes": 76,
+      "dimensions": [
+       2,
+       2
+      ]
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "type": "image",
+     "mimeType": "image/png",
+     "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+     "bytes": 76,
+     "dimensions": [
+      2,
+      2
+     ]
+    },
+    "diagnostics": [
+     [
+      "info",
+      "image",
+      "Read image file [image/png]. The current model does not support images; it sees a placeholder instead."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.png": {
+     "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+     "bytes": 76
+    }
+   }
+  },
+  "read-png-vision-model": {
+   "result": {
+    "output": [
+     {
+      "type": "image",
+      "mimeType": "image/png",
+      "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+      "bytes": 76,
+      "dimensions": [
+       2,
+       2
+      ]
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "type": "image",
+     "mimeType": "image/png",
+     "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+     "bytes": 76,
+     "dimensions": [
+      2,
+      2
+     ]
+    },
+    "diagnostics": [
+     [
+      "info",
+      "image",
+      "Read image file [image/png]."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.png": {
+     "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+     "bytes": 76
+    }
+   }
+  },
+  "read-gif": {
+   "result": {
+    "output": [
+     {
+      "type": "image",
+      "mimeType": "image/gif",
+      "sha256": "ef1955ae757c8b966c83248350331bd3a30f658ced11f387f8ebf05ab3368629",
+      "bytes": 42,
+      "dimensions": [
+       1,
+       1
+      ]
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "type": "image",
+     "mimeType": "image/gif",
+     "sha256": "ef1955ae757c8b966c83248350331bd3a30f658ced11f387f8ebf05ab3368629",
+     "bytes": 42,
+     "dimensions": [
+      1,
+      1
+     ]
+    },
+    "diagnostics": [
+     [
+      "info",
+      "image",
+      "Read image file [image/gif]."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.gif": {
+     "sha256": "ef1955ae757c8b966c83248350331bd3a30f658ced11f387f8ebf05ab3368629",
+     "bytes": 42
+    }
+   }
+  },
+  "read-gif-too-wide": {
+   "result": {
+    "output": [],
+    "isError": true,
+    "details": null,
+    "structured": null,
+    "diagnostics": [
+     [
+      "error",
+      "unsupported_image",
+      "w.gif is an image (image/gif) of 3000x1, larger than 2000x2000, and no image processor is configured to shrink it"
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/w.gif": {
+     "sha256": "0d20d9678485b10b118de13a04bf0b096b85b0acb1f6a97db43f47a30051daf4",
+     "bytes": 42
+    }
+   }
+  },
+  "read-png-too-large": {
+   "result": {
+    "output": [],
+    "isError": true,
+    "details": null,
+    "structured": null,
+    "diagnostics": [
+     [
+      "error",
+      "unsupported_image",
+      "big.png is an image (image/png) of 3.4MB, too large to send, and no image processor is configured to shrink it"
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/big.png": {
+     "sha256": "42ecf3a12f22f290e6b2a001170ca0ac8e45ddc88d7c6fc06f6fac9cfb46d354",
+     "bytes": 3600076
+    }
+   }
+  },
+  "read-bmp": {
+   "result": {
+    "output": [],
+    "isError": true,
+    "details": null,
+    "structured": null,
+    "diagnostics": [
+     [
+      "error",
+      "unsupported_image",
+      "a.bmp is an image (image/bmp) that needs converting, and no image processor is configured"
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.bmp": {
+     "sha256": "61acf7f7265c5babbf47c805d187f83ca2fb379034054a49df768038944c32d3",
+     "bytes": 78
+    }
+   }
+  },
+  "read-apng": {
+   "result": {
+    "output": [
+     "�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0001\b\u0006\u0000\u0000\u0000\u001f\u0015ĉ\u0000\u0000\u0000\bacTL\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0000�-�\u0000\u0000\u0000\rIDATx�c`���\u001f\u0000\u0004\u0001\u0001���U�\u0000\u0000\u0000\u0000IEND�B`�"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": "�PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0001\b\u0006\u0000\u0000\u0000\u001f\u0015ĉ\u0000\u0000\u0000\bacTL\u0000\u0000\u0000\u0001\u0000\u0000\u0000\u0000�-�\u0000\u0000\u0000\rIDATx�c`���\u001f\u0000\u0004\u0001\u0001���U�\u0000\u0000\u0000\u0000IEND�B`�",
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.png": {
+     "sha256": "7ff8f332d7ccbc67f631281c0d5929879545127b8caf00065cd3f76830282704",
+     "bytes": 90
+    }
+   }
+  },
+  "read-png-processor-pass": {
+   "result": {
+    "output": [
+     {
+      "type": "image",
+      "mimeType": "image/png",
+      "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+      "bytes": 76,
+      "dimensions": [
+       2,
+       2
+      ]
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "type": "image",
+     "mimeType": "image/png",
+     "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+     "bytes": 76,
+     "dimensions": [
+      2,
+      2
+     ]
+    },
+    "diagnostics": [
+     [
+      "info",
+      "image",
+      "Read image file [image/png]."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.png": {
+     "sha256": "43fd570687a545e94a4d77e6d4dbdfa5e66b95536fe02bbbcd631239d8b26ad6",
+     "bytes": 76
+    }
+   }
+  },
+  "read-png-processor-scale": {
+   "result": {
+    "output": [
+     {
+      "type": "image",
+      "mimeType": "image/png",
+      "sha256": "8431dce40286dd2e2e95d34098b38894ff3bae9a31c16f593d9eb5442412577d",
+      "bytes": 2809,
+      "dimensions": [
+       2000,
+       67
+      ]
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "type": "image",
+     "mimeType": "image/png",
+     "sha256": "8431dce40286dd2e2e95d34098b38894ff3bae9a31c16f593d9eb5442412577d",
+     "bytes": 2809,
+     "dimensions": [
+      2000,
+      67
+     ]
+    },
+    "diagnostics": [
+     [
+      "info",
+      "image",
+      "Read image file [image/png]. Resized from 3000x100 to 2000x67. Multiply coordinates by 1.50 to map them to the original."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/long.png": {
+     "sha256": "704ffc3f8cf14b9f489605218b11afec3fedcd7f6004d557564823293be82b46",
+     "bytes": 1412
+    }
+   }
+  },
+  "read-bmp-processor": {
+   "result": {
+    "output": [
+     {
+      "type": "image",
+      "mimeType": "image/png",
+      "sha256": "d08908ab46c294497a65fbfeae34fcfc5485594514be82bdbcbb97bb8c0c850d",
+      "bytes": 94,
+      "dimensions": [
+       3,
+       2
+      ]
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "type": "image",
+     "mimeType": "image/png",
+     "sha256": "d08908ab46c294497a65fbfeae34fcfc5485594514be82bdbcbb97bb8c0c850d",
+     "bytes": 94,
+     "dimensions": [
+      3,
+      2
+     ]
+    },
+    "diagnostics": [
+     [
+      "info",
+      "image",
+      "Read image file [image/png]. Converted from image/bmp to image/png."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.bmp": {
+     "sha256": "61acf7f7265c5babbf47c805d187f83ca2fb379034054a49df768038944c32d3",
+     "bytes": 78
+    }
+   }
+  },
+  "read-png-processor-text-model": {
+   "result": {
+    "output": [
+     {
+      "type": "image",
+      "mimeType": "image/png",
+      "sha256": "8431dce40286dd2e2e95d34098b38894ff3bae9a31c16f593d9eb5442412577d",
+      "bytes": 2809,
+      "dimensions": [
+       2000,
+       67
+      ]
+     }
+    ],
+    "isError": false,
+    "details": null,
+    "structured": {
+     "type": "image",
+     "mimeType": "image/png",
+     "sha256": "8431dce40286dd2e2e95d34098b38894ff3bae9a31c16f593d9eb5442412577d",
+     "bytes": 2809,
+     "dimensions": [
+      2000,
+      67
+     ]
+    },
+    "diagnostics": [
+     [
+      "info",
+      "image",
+      "Read image file [image/png]. Resized from 3000x100 to 2000x67. Multiply coordinates by 1.50 to map them to the original. The current model does not support images; it sees a placeholder instead."
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/long.png": {
+     "sha256": "704ffc3f8cf14b9f489605218b11afec3fedcd7f6004d557564823293be82b46",
+     "bytes": 1412
+    }
+   }
+  },
+  "read-no-env": {
+   "result": {
+    "thrown": "No execution environment is configured"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "write-nested": {
+   "result": {
+    "output": [
+     "Successfully wrote to sub/dir/new.txt"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/sub/dir/new.txt": {
+     "sha256": "02db0d2659c9d48bc15f81a388594fc0e3cf4c780fdc27ea21e0671afc37de19",
+     "bytes": 6
+    }
+   }
+  },
+  "write-overwrite-at": {
+   "result": {
+    "output": [
+     "Successfully wrote to @a.txt"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/a.txt": {
+     "sha256": "d1a56fde9e6f2548350d4a07601eecbb6d2fc92024f974757ace74c2e5268a12",
+     "bytes": 6
+    }
+   }
+  },
+  "write-absolute": {
+   "result": {
+    "output": [
+     "Successfully wrote to /elsewhere/b.txt"
+    ],
+    "isError": false,
+    "details": null,
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/elsewhere/b.txt": {
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": 0
+    }
+   }
+  },
+  "write-directory": {
+   "result": {
+    "thrown": "EISDIR: illegal operation on a directory, open '/work/dir'"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/dir/inner.txt": {
+     "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+     "bytes": 1
+    }
+   }
+  },
+  "write-no-env": {
+   "result": {
+    "thrown": "No execution environment is configured"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "edit-disjoint": {
+   "result": {
+    "output": [
+     "Successfully replaced 2 block(s) in e.txt."
+    ],
+    "isError": false,
+    "details": {
+     "diff": " 1 alpha\n-2 beta\n+2 BETA\n 3 gamma\n 4 delta\n 5 epsilon\n 6 zeta\n-7 eta\n-8 theta\n+7 ETA\n+8 THETA",
+     "patch": "--- e.txt\n+++ e.txt\n@@ -1,8 +1,8 @@\n alpha\n-beta\n+BETA\n gamma\n delta\n epsilon\n zeta\n-eta\n-theta\n+ETA\n+THETA\n",
+     "firstChangedLine": 2
+    },
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/e.txt": {
+     "sha256": "faf27aa1c7a6d743a7917929b1aefa095de1d51bcd8eabba52675e08684fe0d4",
+     "bytes": 46
+    }
+   }
+  },
+  "edit-json-string": {
+   "result": {
+    "output": [
+     "Successfully replaced 1 block(s) in e.txt."
+    ],
+    "isError": false,
+    "details": {
+     "diff": " 1 alpha\n 2 beta\n-3 gamma\n+3 G\n 4 delta\n 5 epsilon\n 6 zeta\n 7 eta\n   ...",
+     "patch": "--- e.txt\n+++ e.txt\n@@ -1,7 +1,7 @@\n alpha\n beta\n-gamma\n+G\n delta\n epsilon\n zeta\n eta\n",
+     "firstChangedLine": 3
+    },
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/e.txt": {
+     "sha256": "5c01d6bcdc0b9cb53a40324012c1aee34f6eb658a1a6b1ef860817799c4a3096",
+     "bytes": 42
+    }
+   }
+  },
+  "edit-top-level": {
+   "result": {
+    "output": [
+     "Successfully replaced 1 block(s) in e.txt."
+    ],
+    "isError": false,
+    "details": {
+     "diff": " 1 alpha\n 2 beta\n 3 gamma\n-4 delta\n+4 D\n 5 epsilon\n 6 zeta\n 7 eta\n 8 theta",
+     "patch": "--- e.txt\n+++ e.txt\n@@ -1,8 +1,8 @@\n alpha\n beta\n gamma\n-delta\n+D\n epsilon\n zeta\n eta\n theta\n",
+     "firstChangedLine": 4
+    },
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/e.txt": {
+     "sha256": "1fc43132deb8e153fc6afd591b94f201703dd6df986e047d5ce07da7fba99cd2",
+     "bytes": 42
+    }
+   }
+  },
+  "edit-single-object": {
+   "result": {
+    "output": [
+     "Successfully replaced 1 block(s) in e.txt."
+    ],
+    "isError": false,
+    "details": {
+     "diff": "   ...\n 2 beta\n 3 gamma\n 4 delta\n 5 epsilon\n-6 zeta\n+6 Z\n 7 eta\n 8 theta",
+     "patch": "--- e.txt\n+++ e.txt\n@@ -2,7 +2,7 @@\n beta\n gamma\n delta\n epsilon\n-zeta\n+Z\n eta\n theta\n",
+     "firstChangedLine": 6
+    },
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/e.txt": {
+     "sha256": "4fe1cc8c28fffb9c605b4bcf68f9d9ffd964c556bcfefc4fbeb60692e6367525",
+     "bytes": 43
+    }
+   }
+  },
+  "edit-duplicate": {
+   "result": {
+    "thrown": "Found 2 occurrences of the text in d.txt. The text must be unique. Please provide more context to make it unique."
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/d.txt": {
+     "sha256": "a137759217d1f2cbe418985976708e97991914964af65601c9f963b3deded118",
+     "bytes": 4
+    }
+   }
+  },
+  "edit-not-found": {
+   "result": {
+    "thrown": "Could not find the exact text in e.txt. The old text must match exactly including all whitespace and newlines."
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/e.txt": {
+     "sha256": "0ca2696efe4593e4754b01beaecd425ed70936048f7626a284b16d978e8af498",
+     "bytes": 46
+    }
+   }
+  },
+  "edit-overlap": {
+   "result": {
+    "thrown": "edits[0] and edits[1] overlap in e.txt. Merge them into one edit or target disjoint regions."
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/e.txt": {
+     "sha256": "0ca2696efe4593e4754b01beaecd425ed70936048f7626a284b16d978e8af498",
+     "bytes": 46
+    }
+   }
+  },
+  "edit-empty-edits": {
+   "result": {
+    "thrown": "Edit tool input is invalid. edits must contain at least one replacement."
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/e.txt": {
+     "sha256": "0ca2696efe4593e4754b01beaecd425ed70936048f7626a284b16d978e8af498",
+     "bytes": 46
+    }
+   }
+  },
+  "edit-bom-crlf": {
+   "result": {
+    "output": [
+     "Successfully replaced 1 block(s) in w.txt."
+    ],
+    "isError": false,
+    "details": {
+     "diff": " 1 one\n-2 two\n-3 three\n+2 2\n+3 3",
+     "patch": "--- w.txt\n+++ w.txt\n@@ -1,3 +1,3 @@\n one\n-two\n-three\n+2\n+3\n",
+     "firstChangedLine": 2
+    },
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/w.txt": {
+     "sha256": "c7074efbf9f32cc53e16106738973404c4ea5d3b70b045972619c026c23f3b53",
+     "bytes": 14
+    }
+   }
+  },
+  "edit-fuzzy-quotes": {
+   "result": {
+    "output": [
+     "Successfully replaced 1 block(s) in q.txt."
+    ],
+    "isError": false,
+    "details": {
+     "diff": " 1 x\n-2 say “hi”   \n+2 say hello\n 3 y",
+     "patch": "--- q.txt\n+++ q.txt\n@@ -1,3 +1,3 @@\n x\n-say “hi”   \n+say hello\n y\n",
+     "firstChangedLine": 2
+    },
+    "structured": null,
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/q.txt": {
+     "sha256": "18d7073fb625fbba85595e1487d533e71373f8e374f31c0ebd16df6b860996d2",
+     "bytes": 14
+    }
+   }
+  },
+  "edit-missing": {
+   "result": {
+    "thrown": "Could not edit file: absent.txt. Error code: not_found."
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "edit-directory": {
+   "result": {
+    "thrown": "Could not edit file: dir. Path is not a file."
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {
+    "/work/dir/inner.txt": {
+     "sha256": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
+     "bytes": 1
+    }
+   }
+  },
+  "edit-no-env": {
+   "result": {
+    "thrown": "No execution environment is configured"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "bash-ok": {
+   "result": {
+    "output": null,
+    "isError": false,
+    "details": null,
+    "structured": {
+     "output": "hi\n",
+     "truncated": false,
+     "exitCode": 0
+    },
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [
+    [
+     "hi\n",
+     null
+    ]
+   ],
+   "exec": [
+    {
+     "command": "echo hi",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-streams": {
+   "result": {
+    "output": null,
+    "isError": false,
+    "details": null,
+    "structured": {
+     "output": "one\ntwo\nthree\n",
+     "truncated": false,
+     "exitCode": 0
+    },
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [
+    [
+     "one\n",
+     null
+    ],
+    [
+     "two\n",
+     null
+    ],
+    [
+     "thr",
+     null
+    ],
+    [
+     "ee\n",
+     null
+    ]
+   ],
+   "exec": [
+    {
+     "command": "both",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-exit": {
+   "result": {
+    "output": null,
+    "isError": true,
+    "details": null,
+    "structured": {
+     "output": "failing\n",
+     "truncated": false,
+     "exitCode": 2
+    },
+    "diagnostics": [
+     [
+      "error",
+      "exit_code",
+      "Command exited with code 2"
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [
+    [
+     "failing\n",
+     null
+    ]
+   ],
+   "exec": [
+    {
+     "command": "false",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-spill": {
+   "result": {
+    "output": null,
+    "isError": false,
+    "details": null,
+    "structured": {
+     "output": "tail\n",
+     "truncated": false,
+     "fullOutputPath": "/tmp/pi-bash-1.log",
+     "exitCode": 0
+    },
+    "diagnostics": []
+   },
+   "reported": [
+    [
+     "info",
+     "full_output",
+     "Full output: /tmp/pi-bash-1.log"
+    ]
+   ],
+   "streamed": [
+    [
+     "tail\n",
+     null
+    ]
+   ],
+   "exec": [
+    {
+     "command": "big",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-timeout": {
+   "result": {
+    "thrown": "Command timed out after 5 seconds"
+   },
+   "reported": [
+    [
+     "info",
+     "full_output",
+     "Full output: /tmp/pi-bash-2.log"
+    ]
+   ],
+   "streamed": [],
+   "exec": [
+    {
+     "command": "sleep 9",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": 5,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-timeout-fraction": {
+   "result": {
+    "thrown": "Command timed out after 0.25 seconds"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [
+    {
+     "command": "sleep 9",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": 0.25,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-timeout-zero": {
+   "result": {
+    "thrown": "Invalid timeout: must be a finite number of seconds"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "bash-timeout-negative": {
+   "result": {
+    "thrown": "Invalid timeout: must be a finite number of seconds"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "bash-timeout-over": {
+   "result": {
+    "thrown": "Invalid timeout: maximum is 2147483.647 seconds"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "bash-timeout-max": {
+   "result": {
+    "output": null,
+    "isError": false,
+    "details": null,
+    "structured": {
+     "output": "",
+     "truncated": false,
+     "exitCode": 0
+    },
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [
+    {
+     "command": "x",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": 2147483.647,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-aborted": {
+   "result": {
+    "thrown": "Command aborted"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [
+    {
+     "command": "x",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-shell-unavailable": {
+   "result": {
+    "thrown": "No shell found"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [
+    {
+     "command": "x",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-window-skip": {
+   "result": {
+    "output": null,
+    "isError": false,
+    "details": null,
+    "structured": {
+     "output": "7\n8\n9\n10\n11\n",
+     "truncated": false,
+     "exitCode": 0
+    },
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [
+    [
+     "7\n8\n9\n10\n11\n",
+     {
+      "bytes": 12,
+      "newlines": 6,
+      "endsWithNewline": true
+     }
+    ]
+   ],
+   "exec": [
+    {
+     "command": "seq",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": {
+      "maxBytes": 64,
+      "maxLines": 4,
+      "minIntervalMs": 200,
+      "bytesPerSecond": 131072
+     }
+    }
+   ],
+   "files": {}
+  },
+  "bash-no-output": {
+   "result": {
+    "output": null,
+    "isError": false,
+    "details": null,
+    "structured": {
+     "output": "",
+     "truncated": false,
+     "exitCode": 0
+    },
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [
+    {
+     "command": "true",
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "bash-no-env": {
+   "result": {
+    "thrown": "No execution environment is configured"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [],
+   "files": {}
+  },
+  "powershell-pwsh": {
+   "result": {
+    "output": null,
+    "isError": false,
+    "details": null,
+    "structured": {
+     "output": "héllo\n",
+     "truncated": false,
+     "exitCode": 0
+    },
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [
+    [
+     "héllo\n",
+     null
+    ]
+   ],
+   "exec": [
+    {
+     "command": [
+      "pwsh",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nWrite-Output 'héllo'"
+     ],
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "powershell-fallback": {
+   "result": {
+    "output": null,
+    "isError": false,
+    "details": null,
+    "structured": {
+     "output": "today\n",
+     "truncated": false,
+     "exitCode": 0
+    },
+    "diagnostics": []
+   },
+   "reported": [],
+   "streamed": [
+    [
+     "today\n",
+     null
+    ]
+   ],
+   "exec": [
+    {
+     "command": [
+      "pwsh",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"
+     ],
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    },
+    {
+     "command": [
+      "powershell",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"
+     ],
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "powershell-missing": {
+   "result": {
+    "thrown": "spawn powershell ENOENT"
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [
+    {
+     "command": [
+      "pwsh",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"
+     ],
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    },
+    {
+     "command": [
+      "powershell",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nGet-Date"
+     ],
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  },
+  "powershell-exit": {
+   "result": {
+    "output": null,
+    "isError": true,
+    "details": null,
+    "structured": {
+     "output": "",
+     "truncated": false,
+     "exitCode": 3
+    },
+    "diagnostics": [
+     [
+      "error",
+      "exit_code",
+      "Command exited with code 3"
+     ]
+    ]
+   },
+   "reported": [],
+   "streamed": [],
+   "exec": [
+    {
+     "command": [
+      "pwsh",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\nexit 3"
+     ],
+     "cwd": "/work",
+     "env": {},
+     "inheritEnv": true,
+     "timeout": null,
+     "spill": {
+      "afterBytes": 51200,
+      "afterLines": 2000
+     },
+     "window": null
+    }
+   ],
+   "files": {}
+  }
+ }
+}

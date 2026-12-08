@@ -13,5 +13,6 @@ the durable product's built-in catalog. DE33a adds the image semantics
 ``bash`` and ``powershell`` on the call's environment (``bash``). DE33f
 gives registrations Pi's per-tool output windows
 (``durable/tool_output_window.py``, ``OutputLimits(pi=True)``); DE33g
-installs the tools.
+makes them installable (``extension``: ``create_coding_tools`` and
+``coding_tool``).
 """
