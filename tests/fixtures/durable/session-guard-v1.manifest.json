@@ -2,9 +2,9 @@
   "schema_version": 1,
   "phase": "session-guard-b1b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
-  "baseline_manifest_sha256": "643c92308877cc482bc604485173c74ab46a427e4f8f585508837a5e62b870c8",
-  "a1_manifest_sha256": "58f13c989fecb5c0929933f040b690711a19ebe0ae584d8d5f29e1319303e644",
-  "a2b_manifest_sha256": "72be23ef73a1b0f3cefacf0c22f2944ef586da4c12320c46041307b628a4cdf5",
+  "baseline_manifest_sha256": "c3cd81d5f7bd6949672c0b619dbc522924959c796c4072bf9352f2bc4ae58638",
+  "a1_manifest_sha256": "b66f3eefde2b066304728ba09562db7ee5d292f191e49bb8a5e093e316c81d7a",
+  "a2b_manifest_sha256": "d07296075bfcffa99b46817fa006df425d3e9f5b34a537aadc7e8294a55f096f",
   "scope": "Bounded guard/lifecycle comparison only: pinned SessionImpl GuardedStorage via a driver subclass (guarded getter, recorded report) versus private native SessionLifecycle/GuardedStorage, each over its real Memory backend. Not compared: the Pi window between session.close() and its later line-job guard seal (DE02b2 Session line), report versus outcome publication order for a healthy close failure, Python-only BaseException handling, non-Error JS throw values, Harness safeReport and close listeners. Node closes only through SessionImpl.close; Pi GuardedStorage.close is not close-once, so native facade close-once is the owner's role, not a Pi guard claim. No Session line, Tx, product or P closure.",
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",

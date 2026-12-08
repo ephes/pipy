@@ -2138,7 +2138,7 @@
       "plan_cells": [
         "DE32b / DE31 + DE32a",
         "All remaining DE32 environment adapters: stable filesystem identity/path and local/fake-remote readers wired to DE32a, bounded listing, watch readiness/overflow, shell argv/string, isolated cancellation, windows/spill and recovery cleanup.",
-        "Local temp env + fake remote env conformance; watch-before-load race, symlink/path replacement limits documented, per-command kill leaves siblings, spill/recovery lifecycle. Env/resource reload docs. Retain every original DE32 acceptance including stable-file scanner integration."
+        "Local temp env + fake remote env conformance; watch-before-load race, symlink/path replacement limits documented, per-command kill leaves siblings, spill/recovery lifecycle. Env/resource reload docs. Retain every original DE32 acceptance including stable-file scanner integration. Cut into DE32b1\u2013b7 ([slice spec](2026-12-08-durable-de32b-slices.md)): b1 types and local files, b2 the environment of a call, b3 the local shell (DE33c/d need b1\u2013b2, DE33e b3), b4 fake remote, b5 watches, b6 listing; only b7 (per-conversation environments, comparison) needs DE31d/DE31h."
       ],
       "current": {
         "kind": "source-only",
@@ -2147,7 +2147,7 @@
         "oracles": [],
         "observables": "Pre-code split; implementation and integration gates pending."
       },
-      "future": "Local temp env + fake remote env conformance; watch-before-load race, symlink/path replacement limits documented, per-command kill leaves siblings, spill/recovery lifecycle. Env/resource reload docs. Retain every original DE32 acceptance including stable-file scanner integration.",
+      "future": "Local temp env + fake remote env conformance; watch-before-load race, symlink/path replacement limits documented, per-command kill leaves siblings, spill/recovery lifecycle. Env/resource reload docs. Retain every original DE32 acceptance including stable-file scanner integration. Cut into DE32b1\u2013b7 ([slice spec](2026-12-08-durable-de32b-slices.md)): b1 types and local files, b2 the environment of a call, b3 the local shell (DE33c/d need b1\u2013b2, DE33e b3), b4 fake remote, b5 watches, b6 listing; only b7 (per-conversation environments, comparison) needs DE31d/DE31h.",
       "status": "OPEN",
       "evidence": [
         "docs/specs/2026-10-19-durable-execution-evidence.md#de32-pre-code-scanner-split",
