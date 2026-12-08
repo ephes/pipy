@@ -63,6 +63,7 @@ from .tool_output_window import (
     NATIVE_WINDOW,
     harness_result_diagnostics,
     pi_limits,
+    slot_truncation,
     window_for,
 )
 from .tool_progress import ProgressEnded, RetainedToolProgress
@@ -980,6 +981,8 @@ class _Tool:
                 replace(result, details=detail_value(tree["details"])),
                 execution_seconds=error.seconds,
             )
+            # Under Pi's limits the window says what it dropped (DE33f).
+            cut = slot_truncation(registration.limits, tree, True)
             outcome, output = await after_tool(
                 hooks,
                 call,
@@ -989,17 +992,18 @@ class _Tool:
                 lambda value: native_tool_output(
                     value,
                     datetime.now(timezone.utc),
-                    diagnostics=tree["diagnostics"],
+                    diagnostics=[*tree["diagnostics"], *cut],
                     failure=category,
                 ),
             )
+            kept = outcome.result.content.value == tree["output"]
             outcome, output = _structured(
                 runtime,
                 record,
                 registration,
                 outcome,
                 output,
-                tree["diagnostics"],
+                [*tree["diagnostics"], *(cut if kept else [])],
                 failure=category,
             )
         except ProgressEnded:

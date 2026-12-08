@@ -561,3 +561,22 @@ def test_replace_keeps_a_window_immutable():
     second = first.append("b\n")
     assert first.text == "a\n" and second.text == "a\nb\n"
     assert replace(first) == first
+
+
+def test_a_raising_tool_s_cut_window_says_so(session, tmp_path):
+    """Pi turns a throw into an error result with the retained output and
+    its ``truncated`` diagnostic (review round 1)."""
+
+    def body(context):
+        for _ in range(2100):
+            context.output_sink("l\n")
+        raise RuntimeError("boom")
+
+    conversation, rows = run(session, tmp_path, [tool("fails", body)], calls=("fails",))
+    assert completed(rows)
+    (result,) = tool_results(session, conversation)
+    assert result.is_error
+    assert result.content.value == "l\n" * 2000 + (
+        "\n<harness>\n[warning (truncated)] Output truncated to its beginning: "
+        "100 lines, 200 bytes dropped\nTool failed (invocation_exception).\n</harness>"
+    )

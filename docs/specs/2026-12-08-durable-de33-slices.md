@@ -658,7 +658,9 @@ durable run, Memory and SQLite):
   reopen projects the same text from the stored fact without the
   registration; a Session close that cuts a call with a full head window
   ends it interrupted with that window, no second cut and Pi's slot
-  diagnostic `Output truncated: 100 lines, 200 bytes dropped`; the coding
+  diagnostic `Output truncated: 100 lines, 200 bytes dropped`; a tool that
+  raises after 2100 lines answers with its head window and `Output
+  truncated to its beginning: …` before the failure text; the coding
   `bash` with `OutputLimits(retain="tail", pi=True)` answers 3000 lines with
   `line-1001`…`line-3000\n` and `Output truncated to its end: 1000 lines,
   8893 bytes dropped` after `full_output` and `exit_code` (Pi
@@ -723,7 +725,11 @@ tool or ordinary-host change; nothing installs the coding tools (DE33g).
     hooks keep the output, as Pi's `afterHarnessResult` does. Without a
     resolved registration with Pi's limits the native projection applies.
     The progress document accepts a Pi window within the native bound
-    (`within_bound`), which a head window's final newline needs.
+    (`within_bound`), which a head window's final newline needs. A tool
+    that raises gets its retained window as before, and under Pi's limits
+    the window's `truncated` diagnostic with the kept end (Pi's thrown
+    tool keeps the retained output and says what it dropped; review
+    round 1).
 42. **Text blocks are bounded as native slices them.** A result with
     several text blocks is bounded over its joined text and sliced back
     into the blocks (`_projected_blocks`), as for native limits; Pi

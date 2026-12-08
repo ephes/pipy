@@ -354,7 +354,8 @@ ToolRegistration(
   (`"bound": "pi"`) and the diagnostic, so a reopen projects the same
   text without the registration. A call cut by a close or a crash ends
   interrupted with its retained window and Pi's `Output truncated: N
-  lines, M bytes dropped`.
+  lines, M bytes dropped`; a tool that raises answers with its retained
+  window and the `truncated` diagnostic naming the kept end.
 
 A registration without limits, or with native limits, keeps the native
 tail window and notice; nothing changes for existing tools. Tests:

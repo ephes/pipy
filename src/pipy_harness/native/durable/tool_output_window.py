@@ -399,3 +399,19 @@ def harness_result_diagnostics(
             truncated_tree(cut.dropped_lines, cut.dropped_bytes, limits["retain"])
         )
     return rows
+
+
+def slot_truncation(
+    limits: dict[str, Any] | None, retained: dict[str, Any], kept: bool
+) -> list[dict[str, Any]]:
+    """Pi ``finalResult`` for a thrown tool under Pi's limits: its result is
+    the retained window, which says what it dropped while the hooks
+    ``kept`` that output. Native limits add nothing."""
+    if not is_pi(limits) or not kept or retained["droppedBytes"] <= 0:
+        return []
+    assert limits is not None
+    return [
+        truncated_tree(
+            retained["droppedLines"], retained["droppedBytes"], limits["retain"]
+        )
+    ]
