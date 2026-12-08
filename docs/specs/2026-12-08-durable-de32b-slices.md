@@ -354,7 +354,9 @@ product passes none.
     an error. pipy stores the fixed `invocation_exception` text, as for
     every raising tool, not the error's message (Pi's `[error] no
     sandbox`). The tool path reports nothing, as in Pi; only a preparation
-    reports.
+    reports. Only the builder's own raise is handled so: the committed read
+    of the agent `cwd` comes first, outside it, and a Session read that
+    fails propagates as any read failure does (review round 1).
 20. **The report of a preparation** goes to the `AgentSource` sink, the
     one sink for generation callbacks, as `HostCallbackError(callback,
     error)` with no extension (Pi's `host_error` report with `callback:

@@ -22,12 +22,15 @@ The Session's builder is the one ``Conversations(env=...)`` takes (Pi
   without an environment.
 
 The builder runs on the scheduler's loop, never on the Session line; it may
-return an awaitable.
+return an awaitable. Only the builder's own raise gets this handling: the
+committed read of the agent ``cwd`` happens first, and a Session read that
+fails propagates as any read failure does.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import inspect
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, cast
 
 from . import conversation_host as host
@@ -50,13 +53,28 @@ class HostCallbackError(Exception):
         self.__cause__ = error
 
 
-async def build_env(runtime: TaskRuntime) -> FileSystem | None:
-    """Pi ``runtime.env``: the Session's builder called for the task's
-    conversation and its current agent ``cwd``; ``None`` without one."""
+async def _builder(
+    runtime: TaskRuntime,
+) -> Callable[[], Awaitable[FileSystem | None]] | None:
+    """The Session's builder bound to the task's conversation and its
+    current agent ``cwd`` (read here, outside the builder's failure
+    handling: a Session read that fails propagates); ``None`` without one."""
+    from .agent import AGENT_DOC
+
     session = runtime._scheduler._session
     build = session._cache.env
-    built = await host.aenv(session, build, runtime.conversation_id)
-    return cast("FileSystem | None", built)
+    if build is None:
+        return None
+    found = await session.asnapshot(AGENT_DOC, conversation_id=runtime.conversation_id)
+    target = host._target(session, runtime.conversation_id, host._agent_state(found))
+
+    async def call() -> FileSystem | None:
+        built = build(target)
+        if inspect.isawaitable(built):
+            built = await built
+        return cast("FileSystem | None", built)
+
+    return call
 
 
 # What :func:`tool_env` answers when the builder raised.
@@ -64,10 +82,14 @@ NO_ENV = object()
 
 
 async def tool_env(runtime: TaskRuntime) -> object:
-    """The environment of a tool call as it executes, or :data:`NO_ENV`
-    when the builder raised: the call then fails without running."""
+    """Pi ``runtime.env`` for a tool call as it executes: the environment,
+    ``None`` without a builder, or :data:`NO_ENV` when the builder raised
+    (the call then fails without running)."""
+    call = await _builder(runtime)
+    if call is None:
+        return None
     try:
-        return await build_env(runtime)
+        return await call()
     except Exception:  # noqa: BLE001 - the fixed invocation cause, as a raising tool
         return NO_ENV
 
@@ -77,8 +99,11 @@ async def prompt_env(
 ) -> FileSystem | None:
     """The environment of one preparation; a raising builder is reported
     (an error after cancellation propagates) and gives ``None``."""
+    call = await _builder(runtime)
+    if call is None:
+        return None
     try:
-        return await build_env(runtime)
+        return await call()
     except Exception as error:
         if runtime.signal.cancelled:
             raise

@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "b501b34e3566c80845c12d32ecb9b8580474fabf90c6025ae55f46cfdc67516e"
+    "orphan_missing_definition": "88ab583a17a014dec317f79e76d77a0f73a7a519fee2eed16b2abd514cfb3b94"
   },
   "closure": {
     "CHANGELOG.md": "231da92dd548753ee1db44f4038f684184dc2a3a5a7791ed6e14fad2810c2917",
@@ -863,7 +863,7 @@
     "src/pipy_harness/native/durable/subagent_tool.py": "b19fb142e665eac9698fe610207f090f66e79a379480ae51b466f7bd80b16f17",
     "src/pipy_harness/durable_rpc_viewer.py": "269864a8e88a2bfcd14cb96bfa207a8ca8a124e3cb2af180c1a11aa0afa87a9b",
     "src/pipy_harness/durable_tui_viewer.py": "dbfefe9c38d0e6ad39dd1ba82ade80ac0f0d2a77723982360bec9816b9d23977",
-    "src/pipy_harness/native/durable/call_env.py": "74c15fd41fac8ae00511c02e5514fdeef0cac763a0c2d6ebee8d33ae5f112d74"
+    "src/pipy_harness/native/durable/call_env.py": "69988a3f0c36262102affc5a7530cf60a54da92262c1ac701277c5b75380eff4"
   },
   "reference_sources": {
     "packages/agent/src/types.ts": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1",
