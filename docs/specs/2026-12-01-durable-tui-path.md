@@ -243,6 +243,8 @@ output on screen, no result), one reopen paints the stored running row,
 reruns the call in the same row and ends with one row, one result and one
 answer (two invocations, no JSONL tree). Without the change 14 of the 16
 cases fail (the two finished-round cases pass).
+Review (`claude-review-loop`, Opus 5.5, effort high, baseline `f986abd9`):
+round 1 CLEAN, no findings; the loop converged.
 
 **Order 8, first slice landed.** The synchronous durable SDK (DE43a)
 serves the same store as the async SDK and the TUI; a SIGKILL during an
