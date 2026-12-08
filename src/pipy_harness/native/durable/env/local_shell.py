@@ -383,7 +383,10 @@ class _Run:
                         del streams[fd]
                         continue
                     self.feed(streams[fd], data)
-                    if idle_since is not None:
+                    # Output after the exit extends the grace period, unless
+                    # the command is being stopped: a descendant the kill
+                    # did not reach must not hold the call.
+                    if idle_since is not None and not self.killed:
                         idle_since = time.monotonic()
 
 

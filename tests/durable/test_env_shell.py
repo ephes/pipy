@@ -719,3 +719,44 @@ def test_without_waitid_the_exit_is_observed_by_reaping(
     assert outcome == [Ok(ShellExecResult(exit_code=137))]
     # The exit was seen by reaping: no group is left to kill.
     assert env._groups._live == set()
+
+
+WRITER = "(while true; do echo x; sleep 0.05; done) & echo $! > writer.pid; exit 0"
+# A descendant that leaves the command's process group and keeps writing.
+ESCAPED = (
+    f'{PY} -c \'import os,sys,time\nos.setsid()\nopen("writer.pid","w").write(str(os.getpid()))\n'
+    'while True:\n print("x", flush=True)\n time.sleep(0.05)\' & sleep 60'
+)
+
+
+@pytest.mark.parametrize("stop", ["timeout", "cancel"])
+@pytest.mark.parametrize("waitid", [True, False], ids=["waitid", "no-waitid"])
+def test_a_stopped_command_settles_while_an_unkilled_descendant_writes(
+    env: LocalExecutionEnv,
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stop: str,
+    waitid: bool,
+) -> None:
+    """A stop (timeout, cancel) the kill cannot carry to a writing
+    descendant still settles the call after the grace period: without
+    ``os.waitid`` the exited shell's group is already forgotten; with it, a
+    descendant that left the group escapes the group kill."""
+    if not waitid:
+        monkeypatch.delattr(os, "waitid")
+    cancel = threading.Event()
+    timer = threading.Timer(1, cancel.set)
+    timer.start()
+    started = time.monotonic()
+    try:
+        result = env.exec(
+            WRITER if not waitid else ESCAPED,
+            timeout=1 if stop == "timeout" else None,
+            cancel=cancel if stop == "cancel" else None,
+        )
+        assert error(result).code == ("timeout" if stop == "timeout" else "aborted")
+        assert time.monotonic() - started < 10
+    finally:
+        timer.cancel()
+        writer = read_pid(root / "writer.pid")
+        os.kill(writer, signal.SIGKILL)

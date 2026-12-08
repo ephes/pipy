@@ -215,8 +215,11 @@ result = env.exec(
   group still running (their calls return exit code 137); it is for the
   environment's owner at shutdown, never for one request.
   On Python without `os.waitid` (macOS before 3.13) the command's group
-  is forgotten as soon as its shell exits, so a timeout or abort after
-  that exit no longer kills a descendant that keeps the pipes open.
+  is forgotten as soon as its shell exits, so a timeout, abort or
+  `cleanup` after that exit no longer kills a descendant that keeps the
+  pipes open. A timeout or abort still settles the call: once a command
+  is stopped, output after its shell's exit no longer extends the grace
+  period (also for a descendant that left the group).
 - **Spill.** With `spill`, once the output passes `after_bytes` bytes or
   `after_lines` lines (a partial last line counts), the exact raw bytes
   of both streams, from the first byte, go to a new `pi-output-*.log`

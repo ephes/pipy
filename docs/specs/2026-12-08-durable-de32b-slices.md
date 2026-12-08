@@ -423,6 +423,10 @@ writes, and the native rules) and `tests/durable/test_env_exec_call.py`:
 - **Without `os.waitid`** (the attribute removed): exits, signal exits,
   both streams, a timeout killing a descendant and `cleanup` still work,
   and no group is left tracked.
+- **A stopped command with a writing descendant the kill misses** (no
+  `os.waitid` and a writer left behind by the exited shell; with
+  `os.waitid` a writer that left the group): a timeout and a cancel both
+  settle the call within seconds.
 
 Without the change the shell and local tests fail at import (no
 `env.local_shell`, no `exec`) and the durable cuts fail (`exec` missing:
@@ -446,7 +450,12 @@ product passes no environment.
     the loop reaps the leader as it sees the exit and forgets its group in
     the same locked step; a timeout, abort or `cleanup` after the exit then
     no longer kills a descendant that keeps the pipes open (it is not
-    killed on a normal exit either).
+    killed on a normal exit either), and `cleanup` no longer reaches that
+    call. Once a timeout, an abort or a callback error stopped a command
+    whose shell has exited, output no longer extends the grace period, so
+    a writing descendant the kill did not reach (the group already
+    forgotten, or one that left the group with `setsid`) cannot hold the
+    call (review round 2).
 25. **Spill files belong to the caller.** A spill is `pi-output-<uuid>.log`
     in its own `tmp-` directory (the environment's `create_temp_file`, so
     an adapter decides where); neither the call nor `cleanup` removes it,
