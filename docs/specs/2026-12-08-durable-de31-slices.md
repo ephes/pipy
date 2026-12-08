@@ -503,6 +503,16 @@ Without the change the file does not import (`EnvTarget`,
 `HostSubmission`); with the host module but without decision 37 the
 child-abort case and both abort cuts fail (4 cases).
 
+### DE31h review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `c029530a`, Pi's `ConversationImpl`, `Conversation` interface
+and example 28 attached): round 1 ISSUES, one Warning (the new module
+was missing from the pinned manifest closures, which list every
+`src/**/*.py`; added and rehashed) and two Suggestions (the docs claimed
+`agent` resumes the scheduler; a test leaked a Session), all fixed. Round 2
+over the repair delta: CLEAN; the loop converged in round 2.
+
 ## DE31g acceptance
 
 `tests/durable/test_idle_scopes.py` over Memory and SQLite (reopen where
