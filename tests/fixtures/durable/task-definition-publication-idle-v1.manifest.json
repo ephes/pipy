@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "8f998e464303dc1bc5b5a19b9dd6bd1cc281cfada1c4cf2673eee633960e03e0"
+    "restart_policy_live": "1c19a1cbf684be836fa63a7416b8b1b5203901076b5f7bdef5cbbcaefcd94986"
   },
   "closure": {
     "CHANGELOG.md": "0ec51b8ea3c34d2d377ee6926cbf9251a8529257a4a4cd2068e5d715a8c06ac1",
@@ -738,7 +738,7 @@
     "tests/durable/owned_completing_support.py": "c2d148f776e49320724245133a40ec7d125b4ead9f617f9100697fb260287394",
     "docs/specs/de15b-owned-completing.md": "c6fafdcb744b218933507268cfd58c60c933875665b13ce89e9a19fb5e63fc76",
     "src/pipy_harness/native/agent/turn.py": "18878edef25f1383a08f2c2e086d88fa64400674202554a11823f595f1891df3",
-    "src/pipy_harness/native/durable/event_projection.py": "1b92ef03a5f62381c31cfb1e690886887420f15752341efa5655148a1fa09fce",
+    "src/pipy_harness/native/durable/event_projection.py": "9ec9a3d436eaa24cc17dbe417a416e41f4dca20996c894f3f97a043f9aa1ddc0",
     "src/pipy_harness/native/durable/ordinary_abort.py": "6f3ddd94b1cfd2a0fcd270e309cca161226e63499fe68e44f0c7c82adabfceaa",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",

@@ -346,8 +346,10 @@ product's store, the sync SDK, SIGKILL cuts) and the handle case in
   started: [conversation handles](durable-conversation-handles.md) (DE31a–b).
 - RPC and TUI fork/reset/tree (`fork`, `get_fork_messages`, `/tree`, the
   fork picker: DE43, DE42), and the committed event projection of a forked
-  product conversation (it reads the snapshot's own runs and outcomes; the
-  inherited messages are the parent's).
+  product conversation: `CommittedEventProjection` refuses a snapshot with
+  inherited messages (their runs and outcomes are the parent's), so RPC
+  and the TUI open a forked store but show a notice and draw no events
+  until then.
 - A product fork in a host commit, a fork with an agent change or `init`,
   and switching the product back to an earlier conversation of its tree.
 - An indexed children lookup: the tree finds a conversation's forks by

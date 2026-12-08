@@ -383,6 +383,42 @@ def test_host_commit_follows_the_fork(tmp_path: Path) -> None:
     asyncio.run(asyncio.wait_for(exercise(), 30))
 
 
+@pytest.mark.usefixtures("stores")
+def test_the_event_projection_refuses_a_forks_inherited_history(
+    tmp_path: Path,
+) -> None:
+    """RPC and the TUI project committed events through
+    ``CommittedEventProjection``; a fork's inherited runs are the parent's,
+    so it refuses the fork's snapshot (DE42/DE43 project forks)."""
+    from pipy_harness.native.durable.event_projection import (
+        CommittedEventProjection,
+    )
+
+    class Sink:
+        def __init__(self) -> None:
+            self.events: list[object] = []
+
+        def emit(self, event: object) -> None:
+            self.events.append(event)
+
+    path = tmp_path / "session.sqlite"
+
+    async def exercise() -> None:
+        async with await create(path, Script()) as p:
+            first = await answered(p, "first")
+            parent = await snapshot(p)
+            sink = Sink()
+            CommittedEventProjection(parent.conversation_id, sink).apply(parent)
+            assert sink.events
+            child = await p.fork(first.entry_id)
+            forked = await snapshot(p)
+            assert forked.conversation_id == child
+            with pytest.raises(ValueError, match="inherited history"):
+                CommittedEventProjection(child, Sink()).apply(forked)
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
 # ─── Tree ─────────────────────────────────────────────────────────────────
 
 

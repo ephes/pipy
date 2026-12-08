@@ -270,7 +270,7 @@ records why.
     parent's. No new header key: the header check derives the lineage from
     the conversation records and accepts history only in the bound
     conversation and its ownerless fork ancestors; a pipy without DE30f
-    refuses a forked store (`foreign_live_task`). The product's
+    refuses a forked store (`incompatible`). The product's
     conversation keeps its minted ID: moving it to the root ID 1 would
     change every existing store, and the product has no Harness root.
     Alternative rejected: a lineage list in the header (a second record of
@@ -298,7 +298,8 @@ records why.
     (messages, displays, rounds closed by then) and the fork's own entries
     behind them; outcomes, usage and run links are the fork's own, since
     its tasks and documents start empty. The event projection (RPC, TUI)
-    of a forked product is DE42/DE43's.
+    refuses a snapshot with inherited messages (a `ValueError`, as for
+    other shapes it cannot attribute); projecting a fork is DE42/DE43's.
 28. **Host commits read the binding on the line (DE30f).** A host commit
     reads the bound conversation from the committed header when its
     callback starts, not from the session's cached ID, so one racing a
@@ -549,7 +550,8 @@ SQLite, and SIGKILL cuts:
   an inherited entry and a clone at the newest entry; refusals (invalid
   and invisible entries, an unknown option, an empty conversation's clone,
   `busy` during a resume and with kept items, `closed`); a host commit
-  after a fork writes its document and display entry to the fork.
+  after a fork writes its document and display entry to the fork; the
+  event projection projects the parent's snapshot and refuses the fork's.
 - **Tree**: path, children pages, `invalid_request` for bad limits, orders
   and cursors, `not_found` for an unknown conversation; the handle's
   `tree`/`children`/`atree`/`achildren` equal the module reads (Memory,

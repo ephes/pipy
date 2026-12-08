@@ -156,6 +156,11 @@ class CommittedEventProjection:
 
         if snapshot.conversation_id != self._cid:
             raise ValueError("snapshot belongs to another conversation")
+        if any(m.conversation_id != self._cid for m in snapshot.messages):
+            # A fork's snapshot inherits its parent's messages (DE30f); their
+            # runs and outcomes are the parent's, so RPC and the TUI refuse
+            # it until DE42/DE43 project a fork.
+            raise ValueError("a fork's inherited history is not projected")
         emitted: list[ProjectedEvent] = []
         displays = (
             []
