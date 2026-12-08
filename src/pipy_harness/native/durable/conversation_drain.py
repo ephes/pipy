@@ -192,6 +192,7 @@ async def awaited_candidate(
     """The next live task of an awaited conversation's ordinary scope."""
     from .generation_run_end import reconcile_run_end
     from .scheduler import _conversations, _due_rows
+    from .tool_graph import capture_entries, overlay, reconcile
 
     with scheduler._guard:
         awaited = tuple(_AWAITED.get(owner, ()))
@@ -201,20 +202,25 @@ async def awaited_candidate(
     for cid in awaited:
         scope.update(ownership.conversation_targets(cid, background=False))
     scoped = [row for row in rows if row["id"] in scope]
-    # The main drain's run-end reconciliation and owner finalization,
-    # limited to the awaited scope.
+    if not scoped:
+        return None
+    conversations = await _conversations(tx)
+    entries = {}
+    # The main drain's reconciliations and owner finalization, limited to
+    # the awaited scope: a child's tool rounds, run ends, held owners.
+    if scheduler._tool_execution_enabled(generation):
+        entries = await capture_entries(tx, scoped)
+        scoped = await reconcile(tx, scoped, entries, conversations)
     scoped = reconcile_run_end(tx, scoped)
     scoped = scheduler._finalize_owned(tx, scoped, ownership)
     due, next_sleep = _due_rows(scoped, scheduler._now())
     _arm(scheduler, owner, next_sleep)
-    conversations: list[Tree] | None = None
+    current = overlay(rows, tx)
     for row in due:
         if row["id"] in occupied or row["state"]["status"] == "terminal":
             continue
-        if conversations is None:
-            conversations = await _conversations(tx)
         selected = await scheduler._candidate(
-            tx, row, rows, conversations, {}, policy, generation, ownership
+            tx, row, current, conversations, entries, policy, generation, ownership
         )
         if selected is not None:
             _reserved(scheduler, row["id"])

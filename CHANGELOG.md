@@ -60,12 +60,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   submission's `wait()` returns its settled record and the handle's
   `wait_for_idle()` returns once the conversation's foreground work is
   done; while a task waits for a conversation it owns, its owned drain
-  runs that work (the child's runs, their successors and retries). A wait
+  runs that work (the child's runs, their successors and retries, its tool
+  rounds and `afterRun` tasks). A wait
   elsewhere refuses `not_supported` unless already satisfied. Runs outside
   the product conversation settle their inputs at their end and start the
   next run from the conversation's agent; a generation in a task-owned
   conversation is no longer refused, and an owner's abort cascade signals
-  a child run on the drain. Defaults are unchanged.
+  a child run on the drain. Under the product's recovery catalog a child
+  run still faults at prepare (DE31e). Defaults are unchanged.
 - Inputs and continues through a task's conversation handle (DE31b). A
   handle admits Pi `input` drafts (`content` text, optional `entry`,
   `whenBusy` steer/followUp/reject, `whenIdle: reject`, `requestId`) and

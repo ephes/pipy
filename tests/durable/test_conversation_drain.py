@@ -21,24 +21,32 @@ import sys
 from contextlib import closing
 
 import pytest
-from generation_support import Wire, definition
+from generation_support import Wire, agent_of, definition
 from task_migration_support import Rig
+from test_after_run import Probe, install
+from test_agent_generation import Rig as AgentRig
 from test_conversation_handles import ABORTED, DONE, history, reopen
 from test_conversation_inputs import generations, text_of
 from test_product_session import isolated  # noqa: F401 - autouse fixture
 
-from pipy_harness.native.durable.agent import AgentChange, ModelRef, configure
+from pipy_harness.native.durable.agent import (
+    AgentChange,
+    ModelRef,
+    aconfigure,
+    configure,
+)
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.generation_tasks import GENERATION_NAME
 from pipy_harness.native.durable.inbox import INBOX
 from pipy_harness.native.durable.inspection_read import peek_document
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.recovery_catalog import HEADER
+from pipy_harness.native.durable.registry import Extension
 from pipy_harness.native.durable.scheduler import InvocationEnded, TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import TaskQuery
-from pipy_harness.native.durable.submissions import LIVE
+from pipy_harness.native.durable.submissions import LIVE, RUN
 from pipy_harness.native.durable.tasks import define_task
 from pipy_harness.native.http import JsonResponse
 
@@ -224,6 +232,100 @@ def test_a_sleeping_child_run_wakes_the_waiting_drain(rig):
     assert seen["settled"]["status"] == "done" and len(wire.calls) == 2
 
 
+def run_agent(rig, agent, phase):
+    """Run ``phase`` under an agent-bound generation and ``pi.tool`` task."""
+    task_def = work(phase)
+    # With an agent source, extension tasks come from its registry.
+    agent.registry.install(Extension("drain", tasks=(task_def,)))
+    task = rig.create(task_def)
+    rig.child = owned_child(rig.session, task)
+    rig.scheduler = TaskScheduler(
+        rig.session,
+        [agent.generation, agent.tool],
+        agent=agent_of([agent.generation]),
+    )
+    rig.scheduler.open()
+    record = asyncio.run(asyncio.wait_for(rig.scheduler.await_task(task), 20))
+    return record.to_tree()["state"]
+
+
+def test_a_child_tool_round_runs_on_the_drain(rig):
+    """The child's model calls a tool: its ``pi.tool`` task and the next
+    round run on the waiting task's drain (the child's seed offers no tool,
+    so the call ends unavailable), and the run settles done."""
+    seen = {}
+    agent = AgentRig(rig.tmp, (("read",), ()))
+
+    async def phase(_row, runtime, _context):
+        handle = await runtime.conversation(rig.child)
+        submission = await handle.submit({"type": "input", "content": "look"})
+        seen["settled"] = await submission.wait()
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    assert run_agent(rig, agent, phase) == DONE
+    entries, _rows = history(rig.session, rig.storage, rig.child)
+    assert kinds(entries)[-3:] == ["pi.assistant", "pi.tool-result", "pi.assistant"]
+    assert seen["settled"]["status"] == "done"
+    assert seen["settled"]["answer"] == entries[-1]["id"]
+    assert agent.calls == [] and live_tasks(rig.session, rig.storage, rig.child) == []
+
+
+def test_a_child_run_held_for_its_after_run_task_ends(rig):
+    """An ``afterRun`` hook holds the child's run for its run-end task: the
+    input settles done with the answer, ``wait_for_idle`` runs the task on
+    the drain, and the run ends (no longer active)."""
+    seen = {}
+    agent = AgentRig(rig.tmp, ((),))
+    probe = Probe()
+    install(agent, probe)
+
+    async def phase(_row, runtime, _context):
+        handle = await runtime.conversation(rig.child)
+        submission = await handle.submit({"type": "input", "content": "fix"})
+        seen["settled"] = await submission.wait()
+        await handle.wait_for_idle()
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    assert run_agent(rig, agent, phase) == DONE
+    settled = seen["settled"]
+    entries, _rows = history(rig.session, rig.storage, rig.child)
+    assert settled["status"] == "done" and probe.runs == ["run 1"]
+    assert kinds(entries)[-2:] == ["pi.assistant", "test.tests"]
+    assert settled["answer"] == entries[-2]["id"]
+
+    def run_doc():
+        saved = peek_document(rig.storage, RUN, rig.child, key=str(settled["runId"]))
+        return saved["value"]
+
+    run = rig.session.read_on_line(run_doc)
+    assert run["active"] is False and "afterRun" in run
+    assert live_tasks(rig.session, rig.storage, rig.child) == []
+
+
+def test_a_faulting_child_run_settles_the_wait_unanswered(rig):
+    """A child generation that faults (its agent names a model other than
+    the generation's) ends its run: the wait returns ``unanswered``
+    (``faulted``) instead of holding the slot."""
+    seen = {}
+    agent = AgentRig(rig.tmp, ((),))
+
+    async def phase(_row, runtime, _context):
+        handle = await runtime.conversation(rig.child)
+        submission = await handle.submit({"type": "input", "content": "x"})
+
+        async def other(tx, _row):
+            await aconfigure(tx._tx, rig.child, AgentChange(model=ModelRef("o", "m")))
+
+        await runtime.commit(other)
+        seen["settled"] = await submission.wait()
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    assert run_agent(rig, agent, phase) == DONE
+    settled = seen["settled"]
+    assert (settled["status"], settled["reason"]) == ("unanswered", "faulted")
+    assert live_tasks(rig.session, rig.storage, rig.child) == []
+
+
 # -- harness-continue: the running half ------------------------------------------
 
 
@@ -389,9 +491,14 @@ def test_parent_abort_reaches_the_awaited_child_run(rig):
 KILL_CHILD = r"""
 import asyncio, os, signal, sys, threading
 sys.path.insert(0, sys.argv[2])
-from generation_support import Wire, definition
+from generation_support import Wire, agent_of, definition
 from pathlib import Path
-from pipy_harness.native.durable.agent import AgentChange, ModelRef, configure
+from pipy_harness.native.durable.agent import (
+    AgentChange,
+    ModelRef,
+    aconfigure,
+    configure,
+)
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.session_core import Session

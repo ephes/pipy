@@ -268,7 +268,21 @@ records why.
    `ordinary_abort.handoff` accepts an owned slot, so the marked child is
    handed back `pending` and its abort runs under the owner's cascade
    authority. The native transport still joins its request thread.
-18. **Restart.** A wait holds nothing durable: after a restart the phase
+18. **Child tools and run-end tasks.** The awaited scope gets the main
+   drain's tool-graph reconciliation and graph entries, and the tool graph
+   no longer refuses a model tool or a generation's round because the
+   conversation is owned (owning a conversation still refuses), so a
+   child's tool round runs on the drain. A catalog-less generation holds
+   and ends a child run for its `afterRun` tasks as a product generation
+   does (`hold_run`, `end_held`; review round 1).
+19. **No product catalog for children yet.** A generation bound to the
+   product's recovery catalog narrows authority by the catalog, which
+   names the product conversation only, so a child run under the product
+   scheduler faults at prepare and its wait returns `unanswered`
+   (`faulted`). Giving a child its own catalog, or none, is DE31e's (what
+   a subagent child is offered); c1 runs children under catalog-less
+   generation definitions (review round 1).
+20. **Restart.** A wait holds nothing durable: after a restart the phase
    reruns, its keyed submit returns the admitted submission and the wait
    drains the child again; an interrupted child request is retried under
    the generation's retry settings.
@@ -301,13 +315,20 @@ children a host commit creates for the task (DE31c2 adds
   rejects the wait, ends the task `aborted` through its cleanup and the
   child generation `aborted`; the child input is `unanswered`
   (`aborted`), `runFailure` names the abort, no queued input remains.
+- **Child tool round and run-end task** (agent-bound generation): a
+  child's tool call (unavailable, as its seed offers none) and the next
+  round run on the drain; an `afterRun` task holds the child's run, the
+  input settles `done`, `wait_for_idle` runs the task and the run ends.
+- **Faulting child**: a child generation that faults ends its run; the
+  wait returns `unanswered` (`faulted`).
 - **SIGKILL** (SQLite, the hook blocks after the kill) inside the child's
   provider request: two reopens read the admitted input and its
   generation; the rerun phase resubmits with the same request ID and
   waits; one input, one submission, one answer.
 
-Without the change all 13 cases fail (`wait` and `wait_for_idle` are
-missing).
+Without the change all 13 first-round cases fail (`wait` and
+`wait_for_idle` are missing); the tool-round and run-end cases fail
+without the review-round fixes (the drain hangs).
 
 ## DE31b acceptance
 

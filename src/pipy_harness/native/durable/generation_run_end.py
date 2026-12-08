@@ -139,8 +139,11 @@ async def hold_run(
     """Read what holding the run needs, before the answer's first write."""
     if not held:
         return None
-    if driver.catalog is not None:
-        # DE25c: a product generation holds only the run it controls.
+    from .conversation_inputs import child_run
+
+    if driver.catalog is not None or await child_run(tx._tx, current):
+        # DE25c: a product generation holds only the run it controls; a
+        # child run's generation holds its own (DE31c).
         from .product_hold import run_to_hold
 
         run = await run_to_hold(tx, current, driver)

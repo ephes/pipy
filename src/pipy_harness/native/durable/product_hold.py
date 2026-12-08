@@ -105,8 +105,11 @@ async def end_held(
     """End the held run: with ``boundary`` (Pi ``endAnsweredRun``) the final
     boundary places what it selects and its users start the next run;
     without (cut off, aborted) the queue stays. Neither records a run
-    failure: the run answered."""
-    if driver.catalog is None:
+    failure: the run answered. A generation without a product catalog
+    ends only a child run it holds (DE31c)."""
+    from .conversation_inputs import child_run
+
+    if driver.catalog is None and not await child_run(tx._tx, current):
         return
     run = await held_run(tx, current)
     if run is None:

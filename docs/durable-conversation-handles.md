@@ -103,6 +103,11 @@ async def phase(task, runtime, context):
   successor runs its boundaries start. A child sleeping for a retry
   backoff wakes the drain when due. When the wait ends the drain stops
   taking new child work; what is left runs on the main drain later.
+- A child's tool rounds and its `afterRun` tasks run on the drain too. A
+  child run under a generation bound to the product's recovery catalog
+  (the product scheduler) faults at prepare, so its wait returns
+  `unanswered` (`faulted`): children need a catalog-less generation
+  definition until DE31e.
 - A conversation outside the task's owned subtree (its own conversation
   included) could not run while the invocation holds the slot: a wait
   there refuses `not_supported`, unless the submission is already settled
@@ -161,7 +166,8 @@ rejecting the waiting tool", the running half of the `harness-continue`
 handle case (the child's first run fails, a continue through the handle
 settles `done`, a second continue while it runs refuses `busy`), a
 follow-up run as a successor seeded from the agent, a retry backoff that
-wakes the drain, waits outside the owned subtree, and a SQLite SIGKILL
+wakes the drain, a child's tool round and `afterRun` task, a faulting
+child, waits outside the owned subtree, and a SQLite SIGKILL
 inside the child's provider request (Pi "lets a background supervisor
 resubmit after a restart without submitting twice"): two reopens read the
 admitted input; the rerun phase submits again with the same request ID

@@ -417,18 +417,14 @@ def nested_child(row: Tree, owner: int) -> bool:
 
 def _foreign_work(current: Tree, rows: list[Tree], conversations: list[Tree]) -> bool:
     """Live owned work other than the tool task's own nested calls, or an
-    owned conversation: a tool task never owns either."""
+    owned conversation: a tool task never owns either. A tool of a child
+    run, in a conversation a task owns, is not foreign for that (DE31c)."""
     return any(
         r.get("owner") == current["id"]
         and r["state"]["status"] in LIVE
         and not nested_child(r, current["id"])
         for r in rows
-    ) or any(
-        c.get("owner", {}).get("taskId") == current["id"]
-        or c["id"] == current["conversationId"]
-        and "owner" in c
-        for c in conversations
-    )
+    ) or any(c.get("owner", {}).get("taskId") == current["id"] for c in conversations)
 
 
 def _descendants(current: Tree, rows: list[Tree]) -> bool:
@@ -644,10 +640,9 @@ def _parent_leaf_round(
             and r["id"] not in value["tools"]
             for r in rows
         )
+        # A child run's generation, in a conversation a task owns, has a
+        # leaf round like any other (DE31c); owning a conversation refuses.
         and not any(
-            c.get("owner", {}).get("taskId") == parent["id"]
-            or c["id"] == parent["conversationId"]
-            and "owner" in c
-            for c in conversations
+            c.get("owner", {}).get("taskId") == parent["id"] for c in conversations
         )
     )
