@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "d9c7053f8f63ef6a799d1873276ff1e6c2e1cb3457d9054f6b3961e8f5efb5a5"
+    "orphan_failed_migration": "23b5abc0b6ec8540a3a21259cc03a12bc507f62ec03ff340425adada9cd61fc2"
   },
   "closure": {
     "CHANGELOG.md": "a3259696a561f7db4468917a915af7a4445de03a29eab5ee0aa55984c3d67259",
@@ -861,7 +861,7 @@
     "src/pipy_harness/native/durable/task_graph.py": "139e191f662d1f997fb9a13ca5be4f2429eeab7b12a9efde43c1cc03085bad1c",
     "src/pipy_harness/native/durable/conversations.py": "4de4e292e5d57824f6c0eb821a2bdeaa136762f7de6de33348a7a810e4e12bf7",
     "src/pipy_harness/native/durable/generation_compaction.py": "7c396bea81d030bdbc7d74b0474249458f56ec59b85fba5193c8c4563924c63e",
-    "src/pipy_harness/native/durable/conversation_handles.py": "9470425ecbc1ec0cddf31a074f456f94f4bd41b77f4ed69c5d054d8a94edc5a7"
+    "src/pipy_harness/native/durable/conversation_handles.py": "9083f78b174ce07f562dd7d9f63d4040fa294ab40c0db3a641b2e275906f7302"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

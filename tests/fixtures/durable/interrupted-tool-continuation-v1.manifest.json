@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "45f944573b30bc39ca0a6b591ea400a3e37064d6dd4a01660beb0c121bbd922a"
+    "retained_reporting": "3ab952e98ba96b593df6b44838af29d876646ae7d97ee0a56b8816a187803950"
   },
   "closure": {
     "CHANGELOG.md": "a3259696a561f7db4468917a915af7a4445de03a29eab5ee0aa55984c3d67259",
@@ -779,7 +779,7 @@
     "src/pipy_harness/native/durable/task_graph.py": "139e191f662d1f997fb9a13ca5be4f2429eeab7b12a9efde43c1cc03085bad1c",
     "src/pipy_harness/native/durable/conversations.py": "4de4e292e5d57824f6c0eb821a2bdeaa136762f7de6de33348a7a810e4e12bf7",
     "src/pipy_harness/native/durable/generation_compaction.py": "7c396bea81d030bdbc7d74b0474249458f56ec59b85fba5193c8c4563924c63e",
-    "src/pipy_harness/native/durable/conversation_handles.py": "9470425ecbc1ec0cddf31a074f456f94f4bd41b77f4ed69c5d054d8a94edc5a7"
+    "src/pipy_harness/native/durable/conversation_handles.py": "9083f78b174ce07f562dd7d9f63d4040fa294ab40c0db3a641b2e275906f7302"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",

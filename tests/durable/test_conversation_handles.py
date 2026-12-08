@@ -596,3 +596,41 @@ def test_process_death_at_a_handle_submit_commit(tmp_path, cut):
         assert rows[state["outcome"]["result"]]["entry"] == entries[0]["id"]
     finally:
         session.close(timeout=5)
+
+
+def test_host_commit_runs_the_gate_checks_of_the_invocation(rig, monkeypatch):
+    """Review round 1: a host transaction passes the same in-transaction checks
+    as the invocation's gated commit (here an execution authority that ends,
+    as an owner's cancellation intent does) before it admits."""
+    ready, release = threading.Event(), threading.Event()
+    seen = {}
+
+    async def phase(_row, runtime, _context):
+        seen["handle"] = await runtime.conversation(rig.child)
+        ready.set()
+        assert await asyncio.to_thread(release.wait, 10)
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(run, rig, phase)
+        assert ready.wait(10)
+        try:
+            calls = []
+
+            async def refuses(*args):
+                calls.append(args[1].task_id)
+                raise InvocationEnded("Foreground owner cancellation intent")
+
+            with monkeypatch.context() as patch:
+                patch.setattr(rig.scheduler, "_require_execution_authority", refuses)
+                with pytest.raises(InvocationEnded):
+                    asyncio.run(
+                        rig.session.acommit(
+                            lambda tx: seen["handle"].submit_in(tx, NOTE)
+                        )
+                    )
+            assert len(calls) == 1
+        finally:
+            release.set()
+        assert running.result(10)[1] == DONE
+    assert history(rig.session, rig.storage, rig.child) == ([], {})

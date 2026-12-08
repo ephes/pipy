@@ -43,7 +43,10 @@ async def phase(task, runtime, context):
 ## Lifetime
 
 Every handle operation, and `status()` of a submission it returned,
-checks the invocation first and runs in its gated transaction. Once the
+checks the invocation first and runs in its gated transaction; `submit_in`
+on a host transaction runs the same in-transaction checks (a running,
+unmarked task and its execution authority, such as an owner's
+cancellation intent) before it admits. Once the
 invocation ended, or its abort mark was published, the operation raises
 `InvocationEnded` and writes nothing; what it admitted before stays
 durable.

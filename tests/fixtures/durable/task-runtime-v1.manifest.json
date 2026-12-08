@@ -566,7 +566,7 @@
     "src/pipy_harness/native/durable/history_reads.py": "7099ef144fca7af64673fe6807345f0d52c060ce48c4c39d74b799becf5eb79c",
     "src/pipy_harness/native/durable/forks.py": "50278ee9fa03de1ccada3772e14163aa099c2516233ab1b78ee8a48c253a0af5",
     "src/pipy_harness/native/durable/document_observers.py": "76da7075b605e9b1fd996ae8538ddf47116a3eaf899b7955d23f216ef282a440",
-    "src/pipy_harness/native/durable/conversation_handles.py": "9470425ecbc1ec0cddf31a074f456f94f4bd41b77f4ed69c5d054d8a94edc5a7",
+    "src/pipy_harness/native/durable/conversation_handles.py": "9083f78b174ce07f562dd7d9f63d4040fa294ab40c0db3a641b2e275906f7302",
     "src/pipy_harness/native/durable/document_watches.py": "bf6337a2bdeee8407067198502173448e7c5ab4612b880382956065ed7b90c0d",
     "src/pipy_harness/native/durable/conversation_views.py": "e31262fe09bdb74f0af478d04f39aeb161ef0098a0907e1ccd9da1259750b05e",
     "src/pipy_harness/native/durable/conversation_watches.py": "2a219e4b33adac6fc5836dc24ae4cf2b8254ec9a1b1ba4ca93ff380d4db5d256",

@@ -128,6 +128,31 @@ async def admit_write(
     return row
 
 
+async def authorize(
+    scheduler: TaskScheduler, invocation: _Invocation, tx: AsyncTx
+) -> None:
+    """The checks ``TaskScheduler._gated`` runs inside its transaction, on a
+    host transaction: the invocation, its running unmarked task and its
+    execution authority (an owner's cancellation intent, model-tool
+    authority). Reads only, so they precede the admission's first write."""
+    from .scheduler import InvocationEnded, _conversations, _ordinary_capture, _tasks
+
+    record = await tx.task(invocation.task_id)
+    scheduler._check(invocation)
+    if record is None:
+        raise InvocationEnded("Task no longer exists")
+    current = record.to_tree()
+    aborting = invocation.execution.mode == "abort"
+    state = cast(dict[str, Any], current["state"])
+    if state["status"] != "running" or (current["abortRequested"] and not aborting):
+        raise InvocationEnded("Task is not an unmarked running task")
+    rows, conversations = await _tasks(tx), await _conversations(tx)
+    ownership = await _ordinary_capture(tx, rows)
+    await scheduler._require_execution_authority(
+        aborting, invocation, current, ownership, tx, rows, conversations
+    )
+
+
 @final
 class BoundSubmission:
     """A submission a handle admitted, bound to the same invocation."""
@@ -202,6 +227,8 @@ class ConversationHandle:
         ``tx`` is the ``TaskTx`` of this invocation's ``runtime.commit()`` or
         an ``acommit()`` transaction of the same Session. The admission must
         precede that commit's first table write; it is stored or lost with it.
+        A task commit already ran the invocation's gate; a host transaction
+        runs the same in-transaction checks first (``authorize``).
         """
         from .scheduler import TaskTx
         from .submissions import ForeignTransaction, admit_in
@@ -213,6 +240,10 @@ class ConversationHandle:
             if tx._task_id != invocation.task_id:
                 raise ForeignTransaction()
             tx = tx._tx
+        elif scheduler._session.owns_transaction(tx):
+            await authorize(scheduler, invocation, cast("AsyncTx", tx))
+        else:
+            raise ForeignTransaction()
         record = await admit_in(
             scheduler._session,
             tx,

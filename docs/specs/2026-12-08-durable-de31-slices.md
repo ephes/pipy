@@ -168,8 +168,12 @@ records why.
    invocation's own `runtime.commit()` or an `acommit()` transaction of
    the same Session (Pi accepts any transaction of the harness); another
    task's `TaskTx`, a sync transaction or another Session's raises
-   `ForeignTransaction`. It admits through `admit_in`, so it precedes the
-   commit's first table write and refuses a second admission.
+   `ForeignTransaction`. A task commit already passed the invocation's
+   gate; on a host transaction the handle first runs the gate's
+   in-transaction checks (`authorize`: running unmarked task, an owner's
+   cancellation intent, model-tool authority), which are reads. It admits
+   through `admit_in`, so it precedes the commit's first table write and
+   refuses a second admission (review round 1).
 6. **Submissions a handle returns.** `submit` returns a bound submission
    with `id` and `status()` (a gated read of the committed record, as a
    dict); `wait()` and `abort()` come with DE31c, where awaited work can
