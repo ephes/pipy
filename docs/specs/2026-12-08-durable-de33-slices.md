@@ -482,7 +482,7 @@ belongs to the environment (DE32b) and is left there.
 
 ### DE33e decisions (2026-12-08)
 
-18. **A thrown error is returned.** As DE33b decision 14, every case Pi's
+24. **A thrown error is returned.** As DE33b decision 14, every case Pi's
     tool throws becomes the error result Pi's Harness stores: no output of
     its own (`RETAINED_OUTPUT`, so the streamed output stays) and a
     `tool_error` diagnostic with Pi's message. The tool task then ends
@@ -491,11 +491,11 @@ belongs to the environment (DE32b) and is left there.
     call's own abort (Pi rethrows it; the call does not settle) and a
     raising `prepare`, whose host text stays out of the store (the fixed
     `invocation_exception` cause).
-19. **`prepare` is synchronous** and takes `(execution, context)`: the
+25. **`prepare` is synchronous** and takes `(execution, context)`: the
     tool runs on a worker thread (decision 5), and the context is Pi's
     `api` (its `env`, `cancel_event`, task API); Pi's `Context` argument
     has no native use.
-20. **The guard reaches `exec` through a thread-local seam.** DE16i's
+26. **The guard reaches `exec` through a thread-local seam.** DE16i's
     guard needs the shell to inherit the store's guard descriptor, which
     only the code that starts the process can pass. `env/launch.py` holds
     the calling thread's guard (`guarded_launches`), and the local
@@ -507,18 +507,18 @@ belongs to the environment (DE32b) and is left there.
     environment's commands do not die with the host and never launch
     through the seam. This touches the local adapter by one call; the
     DE32b overlap rule ("DE33 never adds an environment method") holds.
-21. **The window is the host's.** `DurableToolContext.output_window` is
+27. **The window is the host's.** `DurableToolContext.output_window` is
     the native retained tail (50 KB, 2000 lines) with the reporter's own
     pacing (200 ms, 128 KiB/s; Pi passes its `outputIntervalMs` setting,
     which the native reporter does not read). DE33f makes the window
     follow each tool's `outputLimits`.
-22. **A skip is counted, not replayed.** `Tail.skip(bytes, newlines,
+28. **A skip is counted, not replayed.** `Tail.skip(bytes, newlines,
     ends_with_newline)` adds the omitted bytes and lines to the dropped
     counts and empties the window, which the environment's contract
     (the chunk after a skip exceeds the window) makes exact; a test pins
     it against appending the omitted text. `DurableToolContext.output(text,
     skipped)` is Pi's `api.output`.
-23. **Structured output keys are Pi's** (`fullOutputPath`, `exitCode`),
+29. **Structured output keys are Pi's** (`fullOutputPath`, `exitCode`),
     not the ordinary `bash`'s snake case; the declared schema is Pi's
     `shellStructuredOutputSchema`. The input schemas are foreign-mode JSON
     Schema (Pi's open objects with a `number` timeout, which the native
