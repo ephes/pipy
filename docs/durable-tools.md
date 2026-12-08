@@ -1002,13 +1002,49 @@ Pi segments text with `Intl.Segmenter`, whose ICU dictionaries split
 Chinese, Japanese and Thai into words. Python has none, so text in scripts
 written without spaces (Han, Hiragana, Katakana, Thai, Lao, Khmer,
 Myanmar) becomes overlapping character bigrams, except that a run of
-Katakana stays one word, also next to Han or Hiragana. Every other text gives Pi's terms, and a query word in such
+Katakana stays one word, also next to Han or Hiragana, and a
+prolonged-sound or iteration mark (`ー`, `ｰ`, `ヽ`, `ヾ`) after Hiragana or
+Han stays in that run (`すごーい` has no lone `ー` term). Every other text
+gives Pi's terms, and a query word in such
 a script still finds a document that contains it. A one-character term of
 such a script inside a longer run finds nothing. The values are pinned
 against a capture of Pi's module
 (`tests/fixtures/durable/tool-search-rank-v1.expected.json`, made with
 `scripts/durable_reference/search_capture.mts` over `search_cases.py`).
 The ordinary loop's `tool_search` keeps the coding agent's ranker
-(`native/tool_search.py`). Nothing uses `durable.search` yet: DE34b builds
-the durable `tool_search` tool on it, DE34c code mode discovery; see the
+(`native/tool_search.py`). The durable `tool_search` tool (DE34b, below)
+uses `durable.search`; DE34c code mode discovery will; see the
 [work order](specs/2026-12-08-durable-de34-slices.md).
+
+## The `tool_search` tool (DE34b)
+
+`durable.tool_search` is Pi durable 1.5.0's `tool-search.ts`. The
+`tool-search` extension (`tool_search_extension()`) offers one tool,
+`tool_search`: model-only (`callers=("model",)`, so other tools and
+scripts cannot call it), replay-safe, with Pi's fixed description and
+open schema (`query`, optional `limit`, default 8; held as a foreign
+schema because `limit` is a JSON `number`). A call ranks the agent's
+deferred tools (`api.agent().deferred`, the agent the tool phase resolved:
+tools the model may call that it is not offered yet) by their search text
+(description, then parameter names and descriptions) and answers:
+
+- `Loaded N tool(s). They are available from your next call:` with one
+  `- name: first line of its description` per match, `details.loaded`
+  the names, and `add_tools` the names, so the round's settlement appends
+  them to the conversation's `modelTools` (`add`, or the explicit list)
+  and the next request appends their declarations without removing any
+  (the cached prefix holds). Loaded tools stay per fork branch, after a
+  reset and after a reopen.
+- `No matching tools found.` with `details.loaded == []`, loading
+  nothing.
+- An error result for an empty query or a limit that is not a positive
+  integer (`<harness>` block with `query must not be empty` /
+  `limit must be a positive integer`), loading nothing. Pi throws there
+  and ends the task `failed`; native returns the error (decision 11).
+
+A rerun after a restart searches again on its own phase and loads by
+name, so the tools are loaded once. `DurableToolContext.api.agent()` gives
+any durable tool the phase's agent (Pi `api.agent`). Nothing installs the
+extension by default; a host installs it in its agent source's registry
+and its seed must authorize `tool_search` and the deferred tools. DE34d
+makes the durable host install it when it has deferred tools.

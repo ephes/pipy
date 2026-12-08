@@ -360,6 +360,7 @@ async def _transport(
     previous: Tree,
     initial: OwnedJson,
     nested: Any = None,
+    agent: Any = None,
 ) -> tuple[ToolExecutionOutcome, OwnedJson]:
     cancelled = threading.Event()
 
@@ -390,7 +391,11 @@ async def _transport(
     reporter = RetainedToolProgress(initial, commit, runtime._reporting_preflight)
     flusher = asyncio.create_task(reporter.flush())
     api = tool_api(
-        runtime, call.provider_correlation_id, reporter.report_details, cancelled
+        runtime,
+        call.provider_correlation_id,
+        reporter.report_details,
+        cancelled,
+        agent,
     )
     failure: FailureCategory | None = None
     seconds: float | None = None
@@ -929,6 +934,7 @@ class _Tool:
                     previous,
                     admitted[0],
                     nested,
+                    None if hooks is None else hooks.agent,
                 )
             finally:
                 # Calls a thread of the tool still has under way end first.

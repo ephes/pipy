@@ -308,6 +308,33 @@ def test_a_katakana_word_next_to_han_or_hiragana_is_found(query, text):
     assert rank_documents(query, [doc("t", text), doc("u", "other")], 8) == ["t"]
 
 
+@pytest.mark.parametrize(
+    ("text", "terms"),
+    [
+        ("すごーい", ["すご", "ごー", "ーい"]),
+        ("漢ー字", ["漢ー", "ー字"]),
+        ("すごｰい", ["すご", "ごｰ", "ｰい"]),
+        ("こヽろ", ["こヽ", "ヽろ"]),
+        ("いすヾ", ["いす", "すヾ"]),
+        ("すごーーい", ["すご", "ごー", "ーー", "ーい"]),
+        # After Katakana or on its own the mark stays Katakana, as before.
+        ("カーテン", ["カーテン"]),
+        ("ー", ["ー"]),
+        ("abcー", ["abc", "ー"]),
+        # After Thai or Khmer it is not part of that run.
+        ("ไทยー", ["ไท", "ทย", "ー"]),
+        ("ខ្មែរー", ["ខ្មែ", "មែរ", "ー"]),
+    ],
+)
+def test_a_prolonged_sound_or_iteration_mark_stays_in_a_hiragana_or_han_run(
+    text, terms
+):
+    """``ー``, ``ｰ``, ``ヽ`` and ``ヾ`` after Hiragana or Han continue that
+    run (DE34a review): ``すごーい`` yields no lone ``ー`` term."""
+    assert tokenize(text) == terms
+    assert rank_documents("ー", [doc("t", "すごーい")], 8) == []
+
+
 def test_the_ranker_reads_but_never_changes_its_documents():
     documents = (doc("a", "alpha"), doc("b", "beta alpha", "ns"))
     before = list(documents)

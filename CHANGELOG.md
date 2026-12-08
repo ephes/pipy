@@ -64,6 +64,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   that was running when the TUI died once, with its stored output. A
   parallel round shows one live row at a time, in call order. The
   read-only viewer draws them too; other modes are unchanged.
+- The durable `tool_search` tool (DE34b), opt-in: the `tool-search`
+  extension (`pipy_harness.native.durable.tool_search`) offers Pi durable
+  1.5.0's model-only, replay-safe `tool_search`, which ranks the agent's
+  deferred tools and loads the matches for the next request (`add_tools`
+  into `modelTools`; their declarations are appended, none removed). An
+  empty query or a limit that is not a positive integer is an error
+  result. Durable tools can read their phase's agent with
+  `DurableToolContext.api.agent()`. Nothing installs the extension yet;
+  defaults are unchanged. The DE34a tokenizer keeps a prolonged-sound or
+  iteration mark (`ー`, `ｰ`, `ヽ`, `ヾ`) after Hiragana or Han in that run.
+  See `docs/durable-tools.md`.
 - Pi durable 1.5.0's tool search ranking (DE34a):
   `pipy_harness.native.durable.search.rank_documents` ranks
   `SearchDocument`s with BM25 over the text and the tool name and

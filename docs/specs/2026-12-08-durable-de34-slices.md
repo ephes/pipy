@@ -82,7 +82,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE34a | Pi 1.5 ranking and tokenizer without Storage: `search.py` with `SearchDocument(name, text, namespace_text)`, `rank_documents`, `tokenize` (NFC, camelCase, any script's letters/marks/numbers, the segmentation of decision 3, stop words, plural folding) and the exact-name normalization; Pi `search.test.ts` ported; a captured fixture of Pi's `rankDocuments` and `tokenize` over Pi's cases, U54 cases and seeded random document sets. | main | Implemented |
-| DE34b | The durable `tool_search` tool and `tool-search` extension on DE34a: Pi `tool-search.ts` (schema, fixed description, `callers=("model",)`, `replay="safe"`, the search text of a registration, the empty-query and limit errors, the loaded text, `details.loaded`, `add_tools`); Pi `tool-search.test.ts`'s six cases on Memory and SQLite; SQLite reopen offers the loaded tools; SIGKILL after the search result's commit (no second search, loaded once) and after the intent before the result (the replay-safe rerun loads the same tools once). | DE34a | Open |
+| DE34b | The durable `tool_search` tool and `tool-search` extension on DE34a: Pi `tool-search.ts` (schema, fixed description, `callers=("model",)`, `replay="safe"`, the search text of a registration, the empty-query and limit errors, the loaded text, `details.loaded`, `add_tools`); Pi `tool-search.test.ts`'s six cases on Memory and SQLite; SQLite reopen offers the loaded tools; SIGKILL after the search result's commit (no second search, loaded once) and after the intent before the result (the replay-safe rerun loads the same tools once). | DE34a | Implemented |
 | DE34c | Durable codemode discovery values: Pi `describe.ts` (`CodemodeNamespace` by prefix, `namespace_of`, `declaration_of`/`sample_of`, `codemode_section` with `DEFAULT_CODEMODE_INLINE_BUDGET`), the start record (`tools` with `jsName`, sample, `structured`, `hidden`; `namespaces`) built from `agent.callable`, and `discover()` answering `searchTools`/`describeTool`/`describeNamespace` from the record with DE34a's ranker. A fixture tool stores the record in its task document in its first commit: SIGKILL after that commit, the registry then changes (tool removed, added, redeclared; namespace changed), and the rerun answers from the record (Memory and SQLite). Hidden tools never reach `ALL_TOOLS`, search or describe. | DE34a | Open |
 | DE34d | Host exposure: the durable host installs the `tool-search` extension when it loads deferred MCP or extension tools (decision 7), MCP `codemode` exposure stays `deferred` until DE35's tool exists; headless and RPC tests where a model loads an MCP tool through `tool_search` and calls it, also after a reopen. | DE34b | Open |
 | DE34e | The pinned comparison: reference phase `tool-search-v1` (Pi's ranking cases and the `tool-search.test.ts` scenarios on Pi and native over the faux provider), declared differences for decision 3, docs; closes P35 and U54 (P38 waits for DE37). | DE34b, DE34c | Open |
@@ -147,7 +147,9 @@ records why.
    Katakana, Thai, Lao, Khmer, Myanmar, by code-point blocks) split from
    the rest, and Katakana runs split from the other unspaced scripts, so a
    Katakana word is the same term next to Han or Hiragana as on its own
-   (DE34a review); a run of the other unspaced scripts becomes its
+   (DE34a review), and a prolonged-sound or iteration mark (`ー`, `ｰ`,
+   `ヽ`, `ヾ`) after Hiragana or Han stays in that run (`すごーい` has no
+   lone `ー` term, DE34b); a run of the other unspaced scripts becomes its
    overlapping character bigrams (a combining mark stays with its base; a
    one-character run is its own term), the usual dictionary-free CJK
    search technique. So `tokenize` differs from Pi's exactly for text with
@@ -251,3 +253,75 @@ Defaults unchanged: nothing uses the module yet; the ordinary loop's
     capture runs by hand on the host's Node; `search.ts` uses only
     `Intl.Segmenter`, whose ICU and Unicode versions the fixture records.
     DE34e reruns it in the pinned runtime.
+
+DE34a review (`claude-review-loop`, Opus 5.5, effort high): round 1 found that a Katakana word next to Han or Hiragana
+was split into bigrams, so `ファイル` did not find `ファイルを開く`; fixed in
+`f0430380` (decision 9, a test per neighbour). One suggestion stayed open:
+a prolonged-sound or iteration mark after Hiragana or Han became a term of
+its own (`すごーい` gave `ー`); DE34b keeps it in the run (decision 3, test
+`test_a_prolonged_sound_or_iteration_mark_stays_in_a_hiragana_or_han_run`).
+
+## DE34b acceptance
+
+`tests/durable/test_durable_tool_search.py`, over Memory and SQLite:
+
+- **Pi's tool.** `tool_search.py`: `TOOL_SEARCH_TOOL` with Pi's fixed
+  description and open schema, `callers=("model",)`, `replay="safe"`,
+  implementation `pi.tool-search.tool_search`, revision the SHA-256 of
+  its model declaration; `search_text` is Pi's `searchText`; the
+  `tool-search` extension is installed nowhere by default.
+- **Pi `tool-search.test.ts`, its six cases.** A deferred tool is offered
+  only after `tool_search` loads it, its declaration appended (no
+  `tools_removed`), `modelTools == {add: [...]}`, a later search sees only
+  the tools not loaded; loads append in load order; loads by name (unknown
+  and non-deferred names change nothing, remove wins, a load lifts it); a
+  loaded tool comes back with its extension and a load appends to an
+  explicit `modelTools` array; loads stay per fork branch and in the
+  baseline after a reset; an unrelated query loads nothing (`No matching
+  tools found.`, `details.loaded == []`).
+- **Errors and limits.** An empty query and a limit that is not a
+  positive integer (`0`, `-2`, `1.5`) are error results with Pi's
+  messages that load nothing; `2.0` is the limit 2; extra arguments are
+  allowed (open schema).
+- **Restart.** A reopened SQLite session offers the loaded tools; a
+  SIGKILL right after the search result's commit (the tool task's terminal
+  commit) resumes without a second search and loads the tool once; a
+  SIGKILL after the intent, before the result, reruns the replay-safe
+  search, which loads the same tool once. Both cuts block after the kill.
+
+Without the change the file fails at import (no `durable.tool_search`);
+without `api.agent()` 15 of its cases fail.
+
+### DE34b decisions (2026-12-08)
+
+11. **Pi's thrown errors as returned error results.** As DE33b's edit
+    (decision 14): the port reports a `tool_error` diagnostic with Pi's
+    message and returns an error result without output, so the stored
+    content is `<harness>\n[error (tool_error)] query must not be
+    empty\n</harness>`. Pi's Harness renders `[error] ...` and ends the
+    tool task `failed` (`Tool tool_search threw`); native renders the
+    diagnostic code and ends it `completed`. DE34e declares both
+    differences; if DE33d adds a thrown-error mapping, `tool_search` moves
+    to it.
+12. **`api.agent()` is the phase agent.** Pi `ToolExecutionApi.agent` is
+    the calling conversation's agent as the tool task's phase resolved it;
+    native `DurableToolApi.agent()` returns the agent the phase's hooks
+    resolved (`HookRunner.agent`), rejects after the call ended and
+    without an agent source. A replay therefore searches the deferred
+    tools of its own phase, which may differ from the first attempt's
+    after a registry change; loading is by name, so a repeated load
+    changes nothing.
+13. **A foreign schema.** Pi's `limit` is `num()`, `type: "number"`,
+    outside pipy's strict schema subset; the tool's definition uses
+    `schema_mode="foreign"` (`tools/foreign_schema.py` validates), which
+    keeps Pi's declaration byte for byte.
+14. **Prolonged-sound and iteration marks.** `ー`, `ｰ`, `ヽ` and `ヾ` are
+    Katakana-block characters that Japanese also writes after Hiragana
+    and Han (`すごーい`); native keeps them in a preceding Hiragana/Han run (their
+    bigrams). After Katakana, Thai, Lao, Khmer, Myanmar, a spaced script or
+    on their own they stay Katakana as before (review round 1). Captured Pi cases are unchanged.
+
+DE34b review (`claude-review-loop`, Opus 5.5, effort high, baseline
+`f0430380`): round 1 SUGGESTIONS_ONLY, one suggestion: the mark rule of
+decision 14 also joined `ー` to Thai, Lao, Khmer and Myanmar runs; it now
+applies after Hiragana and Han only, pinned by a Thai and a Khmer case.

@@ -16,6 +16,9 @@ like the task's own commits (D1).
   progress commit stored them (``report_details``).
 * ``conversation(id)`` returns a blocking view of the invocation-bound
   ``ConversationHandle`` (DE31a–c2), or ``None``.
+* ``agent()`` returns the calling conversation's agent as the tool task's
+  phase resolved it (Pi ``api.agent``, DE34b), for example the deferred
+  tools ``tool_search`` searches.
 
 The calls end with the tool: after it returned or threw, every call raises
 ``RuntimeError``. A call a thread of the tool still has under way finishes
@@ -33,6 +36,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, TypeVar, final
 
 if TYPE_CHECKING:
+    from .agent import Agent
     from .conversation_handles import BoundSubmission, ConversationHandle
     from .scheduler import TaskRuntime, TaskTx
 
@@ -56,6 +60,8 @@ class DurableToolApi:
     call_id: str
     _details: Callable[[object], None]
     signal: threading.Event | None = None
+    # The phase's resolved agent; ``None`` without an agent source.
+    _agent: Agent[Any] | None = field(default=None, repr=False)
     _ended: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _pending: list[concurrent.futures.Future[Any]] = field(default_factory=list)
@@ -135,6 +141,14 @@ class DurableToolApi:
         progress commit stored them."""
         self._live()
         self._details(value)
+
+    def agent(self) -> Agent[Any]:
+        """Pi ``api.agent``: the calling conversation's agent as the tool
+        task's phase resolved it (its registry snapshot and settings)."""
+        self._live()
+        if self._agent is None:
+            raise RuntimeError(f"Tool call {self.call_id} runs without an agent")
+        return self._agent
 
     def conversation(self, conversation_id: int) -> ToolConversation | None:
         """Pi ``api.conversation``: an invocation-bound handle of a committed
@@ -218,5 +232,8 @@ def tool_api(
     call_id: str,
     details: Callable[[object], None],
     signal: threading.Event | None,
+    agent: Agent[Any] | None = None,
 ) -> DurableToolApi:
-    return DurableToolApi(runtime, runtime._scheduler._loop, call_id, details, signal)
+    return DurableToolApi(
+        runtime, runtime._scheduler._loop, call_id, details, signal, agent
+    )

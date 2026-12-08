@@ -22,7 +22,7 @@ import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-__all__ = ["SearchDocument", "rank_documents", "tokenize"]
+__all__ = ["SearchDocument", "js_trim", "rank_documents", "tokenize"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,13 +148,19 @@ _ES_PLURAL = re.compile(r"(ches|shes|sses|xes|zes)$")
 # Scripts written without spaces, by code-point block. A Katakana run stays
 # one word (UAX #29 WB13); runs of the others become bigrams.
 _KATAKANA = ((0x30A0, 0x30FF), (0x31F0, 0x31FF), (0xFF66, 0xFF9F))
-_UNSPACED = (
-    *_KATAKANA,
+# The unspaced scripts of South-East Asia, which ``ー`` does not follow.
+_SOUTHEAST_ASIAN = (
     (0x0E00, 0x0E7F),  # Thai
     (0x0E80, 0x0EFF),  # Lao
     (0x1000, 0x109F),  # Myanmar
     (0x1780, 0x17FF),  # Khmer
     (0x19E0, 0x19FF),  # Khmer symbols
+    (0xA9E0, 0xA9FF),  # Myanmar extended B
+    (0xAA60, 0xAA7F),  # Myanmar extended A
+)
+_UNSPACED = (
+    *_KATAKANA,
+    *_SOUTHEAST_ASIAN,
     (0x3005, 0x3005),  # 々
     (0x3007, 0x3007),  # 〇
     (0x3021, 0x3029),  # Hangzhou numerals
@@ -162,13 +168,16 @@ _UNSPACED = (
     (0x3040, 0x309F),  # Hiragana
     (0x3400, 0x4DBF),  # CJK extension A
     (0x4E00, 0x9FFF),  # CJK unified ideographs
-    (0xA9E0, 0xA9FF),  # Myanmar extended B
-    (0xAA60, 0xAA7F),  # Myanmar extended A
     (0xF900, 0xFAFF),  # CJK compatibility ideographs
     (0x1B000, 0x1B16F),  # Kana supplement and extended
     (0x20000, 0x323AF),  # CJK extensions B to H
     (0x2F800, 0x2FA1F),  # CJK compatibility supplement
 )
+
+
+# Katakana-block marks that also follow Hiragana and Han: the prolonged
+# sound mark (full and half width) and the Katakana iteration marks.
+_RUN_MARKS = frozenset("ーｰヽヾ")
 
 
 def _in(blocks: Iterable[tuple[int, int]], char: str) -> bool:
@@ -226,12 +235,23 @@ def _kind(char: str) -> str:
 
 def _units(chunk: str) -> list[tuple[str, str]]:
     """A base character with the marks that follow it, and its kind; a mark
-    without a base is ``other``."""
+    without a base is ``other``; ``ー``, ``ｰ``, ``ヽ`` and ``ヾ`` after a
+    Hiragana or Han unit take its kind."""
 
     units: list[tuple[str, str]] = []
     for char in chunk:
         if unicodedata.category(char)[0] != "M":
-            units.append((char, _kind(char)))
+            kind = _kind(char)
+            # A prolonged-sound or iteration mark continues a Hiragana or
+            # Han run (``すごーい``), so it is never a term of its own there.
+            if (
+                char in _RUN_MARKS
+                and units
+                and units[-1][1] == "unspaced"
+                and not _in(_SOUTHEAST_ASIAN, units[-1][0][0])
+            ):
+                kind = "unspaced"
+            units.append((char, kind))
         elif units and units[-1][1] != "other":
             units[-1] = (units[-1][0] + char, units[-1][1])
         else:
@@ -271,6 +291,13 @@ def _segment(chunk: str) -> list[str]:
 
 # What JavaScript's ``String.prototype.trim`` removes.
 _JS_TRIM = "\t\n\v\f\r                  　﻿"
+
+
+def js_trim(text: str) -> str:
+    """``text`` without what JavaScript's ``String.prototype.trim`` removes."""
+    return text.strip(_JS_TRIM)
+
+
 _NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_$")
 
 
@@ -279,7 +306,7 @@ def _normalize_name(name: str) -> str:
     as ``_``, so ``dev-radius`` matches ``dev_radius`` (Pi
     ``normalizeName``)."""
 
-    lowered = name.strip(_JS_TRIM).lower()
+    lowered = js_trim(name).lower()
     return "".join(
         c if c in _NAME_CHARS else ("__" if ord(c) > 0xFFFF else "_") for c in lowered
     )
