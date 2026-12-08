@@ -395,7 +395,9 @@ def test_the_capture_covers_pis_six_cases_and_the_errors():
 def pi(name: str) -> dict[str, Any]:
     """The capture of a scenario without Pi's reports (checked on their
     own: native has no Harness report sink to compare)."""
-    return {key: value for key, value in EXPECTED[name].items() if key != "reports"}
+    return copy.deepcopy(
+        {key: value for key, value in EXPECTED[name].items() if key != "reports"}
+    )
 
 
 @pytest.mark.parametrize("name", SCENARIOS)
@@ -433,3 +435,5 @@ def test_a_changed_capture_fails(tmp_path, monkeypatch):
     edited = pi("errors")
     edited["requests"][-1] = edited["requests"][-1][:-1]
     assert masked != edited
+    # The edits were made on copies: the shared capture is unchanged.
+    assert masked == pi("errors")
