@@ -1,0 +1,329 @@
+{
+  "inventory": [
+    {
+      "name": "binary reader reads byte ranges of the opened file",
+      "timeoutMs": null
+    },
+    {
+      "name": "binary reader scans lines like decoding the whole file",
+      "timeoutMs": null
+    },
+    {
+      "name": "binary reader keeps reading the file it opened after a rename",
+      "timeoutMs": null
+    },
+    {
+      "name": "binary reader refuses directories, missing files and aborted opens",
+      "timeoutMs": null
+    },
+    {
+      "name": "directory reader pages every entry exactly once",
+      "timeoutMs": null
+    },
+    {
+      "name": "directory reader reports the end and refuses use after close",
+      "timeoutMs": null
+    },
+    {
+      "name": "directory reader refuses missing paths and files",
+      "timeoutMs": null
+    },
+    {
+      "name": "directory reader skips entries removed during enumeration",
+      "timeoutMs": null
+    },
+    {
+      "name": "watch reports a missing file's creation, changes, replacement and removal",
+      "timeoutMs": 30000
+    },
+    {
+      "name": "watch reports a missing target whose ancestors are created",
+      "timeoutMs": 30000
+    },
+    {
+      "name": "watch follows directories created together with their contents",
+      "timeoutMs": 30000
+    },
+    {
+      "name": "watch keeps watching a path whose parent is renamed and recreated",
+      "timeoutMs": 30000
+    },
+    {
+      "name": "watch skips excluded entries and reports a rename out of them",
+      "timeoutMs": 30000
+    },
+    {
+      "name": "watch keeps recursive coverage where a non-recursive target overlaps",
+      "timeoutMs": 30000
+    },
+    {
+      "name": "watch follows a directory replaced at the same path",
+      "timeoutMs": 30000
+    },
+    {
+      "name": "watch stops reporting once stopped",
+      "timeoutMs": 30000
+    },
+    {
+      "name": "argv exec passes arguments to the program without shell parsing",
+      "timeoutMs": null
+    },
+    {
+      "name": "exec reports the stream of every chunk in both forms",
+      "timeoutMs": null
+    },
+    {
+      "name": "argv exec honors cwd and exit codes",
+      "timeoutMs": null
+    },
+    {
+      "name": "argv exec reports missing programs and empty argv as spawn errors",
+      "timeoutMs": null
+    },
+    {
+      "name": "windowed exec keeps the exact tail and counts what it skips",
+      "timeoutMs": null
+    },
+    {
+      "name": "argv exec distinguishes timeout from abort",
+      "timeoutMs": null
+    },
+    {
+      "name": "listFiles lists files and directories depth first in name order",
+      "timeoutMs": null
+    },
+    {
+      "name": "listFiles skips what git ignores in work trees, .git, and excluded names",
+      "timeoutMs": null
+    },
+    {
+      "name": "listFiles stops at its bounds and reports truncated",
+      "timeoutMs": null
+    },
+    {
+      "name": "listFiles fails on missing directories, files, and aborts",
+      "timeoutMs": null
+    },
+    {
+      "name": "listFiles lists symbolic links without following them",
+      "timeoutMs": null
+    },
+    {
+      "name": "binary reader follows symlinks unless noFollow refuses the final one",
+      "timeoutMs": null
+    },
+    {
+      "name": "watch reports changes to the file a watched symbolic link points to",
+      "timeoutMs": 30000
+    }
+  ],
+  "runs": {
+    "node": {
+      "watch": null,
+      "listFiles": false,
+      "cases": [
+        {
+          "name": "binary reader reads byte ranges of the opened file",
+          "outcome": "passed"
+        },
+        {
+          "name": "binary reader scans lines like decoding the whole file",
+          "outcome": "passed"
+        },
+        {
+          "name": "binary reader keeps reading the file it opened after a rename",
+          "outcome": "passed"
+        },
+        {
+          "name": "binary reader refuses directories, missing files and aborted opens",
+          "outcome": "passed"
+        },
+        {
+          "name": "directory reader pages every entry exactly once",
+          "outcome": "passed"
+        },
+        {
+          "name": "directory reader reports the end and refuses use after close",
+          "outcome": "passed"
+        },
+        {
+          "name": "directory reader refuses missing paths and files",
+          "outcome": "passed"
+        },
+        {
+          "name": "directory reader skips entries removed during enumeration",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch reports a missing file's creation, changes, replacement and removal",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch reports a missing target whose ancestors are created",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch follows directories created together with their contents",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch keeps watching a path whose parent is renamed and recreated",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch skips excluded entries and reports a rename out of them",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch keeps recursive coverage where a non-recursive target overlaps",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch follows a directory replaced at the same path",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch stops reporting once stopped",
+          "outcome": "passed"
+        },
+        {
+          "name": "argv exec passes arguments to the program without shell parsing",
+          "outcome": "passed"
+        },
+        {
+          "name": "exec reports the stream of every chunk in both forms",
+          "outcome": "passed"
+        },
+        {
+          "name": "argv exec honors cwd and exit codes",
+          "outcome": "passed"
+        },
+        {
+          "name": "argv exec reports missing programs and empty argv as spawn errors",
+          "outcome": "passed"
+        },
+        {
+          "name": "windowed exec keeps the exact tail and counts what it skips",
+          "outcome": "passed"
+        },
+        {
+          "name": "argv exec distinguishes timeout from abort",
+          "outcome": "passed"
+        },
+        {
+          "name": "binary reader follows symlinks unless noFollow refuses the final one",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch reports changes to the file a watched symbolic link points to",
+          "outcome": "passed"
+        }
+      ]
+    },
+    "node-polling": {
+      "watch": {
+        "mode": "polling",
+        "pollIntervalMs": 100
+      },
+      "listFiles": false,
+      "cases": [
+        {
+          "name": "binary reader reads byte ranges of the opened file",
+          "outcome": "passed"
+        },
+        {
+          "name": "binary reader scans lines like decoding the whole file",
+          "outcome": "passed"
+        },
+        {
+          "name": "binary reader keeps reading the file it opened after a rename",
+          "outcome": "passed"
+        },
+        {
+          "name": "binary reader refuses directories, missing files and aborted opens",
+          "outcome": "passed"
+        },
+        {
+          "name": "directory reader pages every entry exactly once",
+          "outcome": "passed"
+        },
+        {
+          "name": "directory reader reports the end and refuses use after close",
+          "outcome": "passed"
+        },
+        {
+          "name": "directory reader refuses missing paths and files",
+          "outcome": "passed"
+        },
+        {
+          "name": "directory reader skips entries removed during enumeration",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch reports a missing file's creation, changes, replacement and removal",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch reports a missing target whose ancestors are created",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch follows directories created together with their contents",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch keeps watching a path whose parent is renamed and recreated",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch skips excluded entries and reports a rename out of them",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch keeps recursive coverage where a non-recursive target overlaps",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch follows a directory replaced at the same path",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch stops reporting once stopped",
+          "outcome": "passed"
+        },
+        {
+          "name": "argv exec passes arguments to the program without shell parsing",
+          "outcome": "passed"
+        },
+        {
+          "name": "exec reports the stream of every chunk in both forms",
+          "outcome": "passed"
+        },
+        {
+          "name": "argv exec honors cwd and exit codes",
+          "outcome": "passed"
+        },
+        {
+          "name": "argv exec reports missing programs and empty argv as spawn errors",
+          "outcome": "passed"
+        },
+        {
+          "name": "windowed exec keeps the exact tail and counts what it skips",
+          "outcome": "passed"
+        },
+        {
+          "name": "argv exec distinguishes timeout from abort",
+          "outcome": "passed"
+        },
+        {
+          "name": "binary reader follows symlinks unless noFollow refuses the final one",
+          "outcome": "passed"
+        },
+        {
+          "name": "watch reports changes to the file a watched symbolic link points to",
+          "outcome": "passed"
+        }
+      ]
+    }
+  }
+}

@@ -9,7 +9,9 @@ passes `Conversations(env=...)` gives every tool call and prompt input of
 that Session an environment (DE32b2); without one nothing changes, and the
 product passes none. The environment a call gets is an `ExecutionEnv`:
 the file system and the shell (DE32b3); its file system can watch paths
-(DE32b5).
+(DE32b5) and list trees (DE32b6). Each conversation can have its own
+environment (DE32b7), and Pi's conformance cases pass on both native
+adapters case by case against Pi's Node environment (DE32b7).
 
 | Slice | What it adds | Status |
 | --- | --- | --- |
@@ -20,7 +22,7 @@ the file system and the shell (DE32b3); its file system can watch paths
 | DE32b4 | The fake remote environment and output windows | Implemented |
 | DE32b5 | Watches on both adapters, the remote's reconnect, watching before loading | Implemented |
 | DE32b6 | Bounded listing (`list_files`) on both adapters | Implemented |
-| DE32b7 | Per-conversation environments and the pinned comparison | Open |
+| DE32b7 | Per-conversation environments and the pinned comparison | Implemented |
 
 ## Calling an environment
 
@@ -97,6 +99,64 @@ class Read:
   and `__cause__`, no extension) and the sections render with `env=None`.
 - The builder runs on the scheduler's event loop, never on the Session
   line. It has no cancel argument: a slow builder delays the call.
+
+## One environment per conversation (DE32b7)
+
+The builder gets the conversation of each call, so a host can give every
+conversation its own environment (Pi example 28). It may read committed
+state through `target.read`, the Session: here each conversation records
+its sandbox in a document of its own, set by the commit that creates it.
+
+```python
+from pipy_harness.native.durable.documents import define_doc
+
+# fork="initial": a fork starts without a sandbox until the app assigns one.
+SANDBOX = define_doc(
+    "app.sandbox", 1, "conversation", lambda: {}, "latest", "initial",
+    checkpoint_when=lambda *_: False,
+)
+
+
+async def sandboxed(target):
+    found = await target.read.asnapshot(SANDBOX, conversation_id=target.conversation_id)
+    path = None if found is None else found.value.thaw().get("path")
+    return None if path is None else LocalExecutionEnv(cwd=path)
+
+
+conversations = Conversations(session, env=sandboxed)
+
+
+def init(tx, cid):
+    tx.doc(SANDBOX, conversation_id=cid)["path"] = "/sandboxes/alice"
+
+
+alice = conversations.create_conversation({"kind": "ownerless"}, agent=agent, init=init)
+```
+
+- **A conversation without an environment.** A builder that returns
+  `None` gives the call no environment: `require_env` raises and the
+  coding tools answer `No execution environment is configured`
+  (`tool_error`), as Pi's do; nothing is written. A fork of a conversation
+  whose sandbox document is `fork="initial"` starts that way, and gets an
+  environment once the app assigns a sandbox in its own commit.
+- **Task-owned children.** A call in a child conversation (DE31d, the
+  `subagent` tool of DE31e) builds the environment for the child, not
+  for its parent. The child copies its parent's agent, `cwd` included, so
+  a host that wants a separate sandbox per child selects it by
+  `conversation_id` or a document of the child.
+- **Host selection.** `conversation.configure(AgentChange(cwd=...))`
+  (DE31h) moves a conversation; the next call's environment is built at
+  the new `cwd`, and `conversation.env()` / `aenv()` return what a call
+  would get (`aenv()` for an async builder).
+- A sync builder runs on the scheduler's loop; prefer an async builder
+  with `asnapshot` for document reads, as above.
+- The selection stores nothing: after a reopen a host passes its builder
+  to `Conversations` again and every conversation selects what its
+  committed documents and agent say.
+
+Host inputs (`conversation.asubmit`) advertise no tools (DE31), so a host
+that wants the model to call the coding tools places its turns with a seed
+that authorizes them, as the tests do.
 
 ## The local file system (DE32b1)
 
@@ -498,3 +558,14 @@ conformance run does; a step waits up to six seconds where Pi waits
 three). DE32b6 adds Pi's listing cases (`list_cases`, Pi's `listFiles:
 true`), which `tests/durable/test_env_list_files.py` runs on both
 adapters.
+
+The pinned phase `env-conformance-suite-v1` (DE32b7) compares them with Pi:
+`scripts/durable_env_conformance_comparison.py` reruns Pi's
+`createEnvConformance` on `NodeExecutionEnv` over a verified reference
+(the inventory of all 29 cases, and the 24 cases Pi registers for Node,
+with the default watcher and polling every 100 ms), and
+`tests/durable/test_env_conformance_comparison.py` runs every native case
+on `LocalExecutionEnv` and the fake remote against Pi's outcome, case by
+case. Declared: the five listing cases have no Node outcome (Pi's Node
+environment does not list), native watches only poll, and a native watch
+step waits longer. See [the reference](durable-reference.md#environment-conformance-comparison-de32b7).

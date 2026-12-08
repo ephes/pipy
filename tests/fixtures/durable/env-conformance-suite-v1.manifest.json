@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "sources": {
+    "packages/chord/src/context/index.ts": "fb68a9ad4d1d894b215148eb151cd86415dde8d12fc126d2783c28143b12f126",
+    "packages/coding-agent/src/experimental/source-resolver.ts": "c584d52fb68860c0c6ae5dfbbcb6052fa104d6e34c7ef231b9e6eb7e0ec5b2a6",
+    "packages/durable/src/env/decode.ts": "3db30eae71f612b015b95e83b28d64b5330498a517119b5a01e210666cb5b032",
+    "packages/durable/src/env/index.ts": "b7a2a551648ec08f0f3a87cf9cb74df1ace2522a86c95b1a8982efd6ff60822c",
+    "packages/durable/src/env/line-scan.ts": "eb60f69745262ffd55b1054fc3d63247a5aed95ff502332d093945345b244603",
+    "packages/durable/src/env/node-watch.ts": "270dcbfb9329133d84d691f97f0a71983635c548d70e083a544097dc2be55cdb",
+    "packages/durable/src/env/node.ts": "93f82a28f73221b2b57dcf103161fc817a9431c11bc7254ff02e92d23fea26b1",
+    "packages/durable/src/testing/assertions.ts": "77a6a20a8978f2eddd4bdc5e8fbe3e06127afe45476cc8a9ad91bdbd5cfc33ac",
+    "packages/durable/src/testing/env-conformance.ts": "571c5cf03e4852462334077b9962687af5451b85759d3cb088c9e91885eaf924",
+    "packages/durable/src/testing/types.ts": "7de2ad01a01b0448215b9b1e891d01e5cb9c9197cc3b36c558223ea3917c8dab",
+    "packages/durable/test/env-node-conformance.test.ts": "b052a243a51aa777a4c835f15721ce08c2c875c976ca1c1d29a49e3641afbb9b"
+  },
+  "closure": {
+    "scripts/durable_env_conformance_comparison.py": "2146c4ed8f25a999241663f5e459fc8822fd7b088e5d9ca42ba0209250b96e0d",
+    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_reference/env_conformance_capture.mts": "f93f3b39ddd6a979204469e1fa5d06634649159708f4689ab675cacc63804964",
+    "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
+    "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
+    "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
+    "src/pipy_harness/native/durable/env/decode.py": "46f8881fc588d52f08daca093e3c2c960b689efbf609be5d285b4e3f2f223136",
+    "src/pipy_harness/native/durable/env/launch.py": "b02a5045bdff8edb869191b6c43ee7692fed877047d0bcbf69276fcf9d6533b4",
+    "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
+    "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
+    "src/pipy_harness/native/durable/env/local.py": "057926536f2aac98ee0de10946f865233ab02282854ee3d39338be5f845b5f27",
+    "src/pipy_harness/native/durable/env/local_shell.py": "5aacec7d666ba395aa4968af91476712d904b106a364865100da3e18322e0f34",
+    "src/pipy_harness/native/durable/env/local_watch.py": "f38ee769dfeb62b21fde16afdad9986c03dcfceeb38e7d5c3c2125e4d35b4984",
+    "src/pipy_harness/native/durable/env/output_window.py": "07fe3838748d5a3edeff660903b26e054b6ee553bfd32bd9384f31780095e322",
+    "src/pipy_harness/native/durable/env/remote.py": "5f5884fceccb133456e494e230327186ae0d1b1073f0f34b0e5ccfbf381d8f0c",
+    "src/pipy_harness/native/durable/env/remote_server.py": "cb49d17bed46a7b519d2a73ad25ce86618ba5c61e0a7dacc5b677bfe58cc9cda",
+    "src/pipy_harness/native/durable/env/remote_wire.py": "6d0f1b122493bab6cd056dd500945b40663e910e9a324777b1aca2df88551ef1",
+    "src/pipy_harness/native/durable/env/results.py": "245ead967000fdd91fd43721dc11a7230a4fa2cd9b4d2513adb419a1373bdddd",
+    "src/pipy_harness/native/durable/env/types.py": "c1aa581beba5392091f644d823eff5c13cc976105e88eff6d47aa4dae45d4681",
+    "tests/durable/env_conformance.py": "b5acb316ae2c9e3fc3a42cf6d93a93a473a7a076ea028e8480d6db409298b1c8",
+    "tests/durable/test_env_conformance_comparison.py": "05cdba83c02bf6ab0b44dfcb3fcae1a9c877c4f79f5dacc14733728c8c992f0c",
+    "tests/durable/test_env_conformance_phase.py": "03a6678157aecfacddea07b37d1cab4a2fd7d2a1e688436298f9a3c8a17c5e93",
+    "tests/fixtures/durable/env-conformance-suite-v1.expected.json": "00c8d79f4ad591caf7887a0af89ed351428dbbaf9fa12a45c3da970955357893"
+  }
+}

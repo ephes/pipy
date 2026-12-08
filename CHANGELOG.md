@@ -8,6 +8,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Per-conversation execution environments and the environment
+  conformance comparison (DE32b7): a host's `Conversations(env=...)`
+  builder can give each conversation its own environment from a
+  conversation document (Pi example 28; a fork of a `fork="initial"`
+  document starts without one until the app assigns it), a task-owned
+  child conversation's tool calls get the child's environment, and
+  `conversation.configure(AgentChange(cwd=...))` selects where the next
+  call's environment is built. The pinned phase `env-conformance-suite-v1`
+  (`scripts/durable_env_conformance_comparison.py`) reruns Pi's
+  `createEnvConformance` on `NodeExecutionEnv`, and every native case is
+  compared with it on both native adapters. No runtime change; defaults
+  are unchanged. See `docs/durable-env.md`.
 - Bounded listing on the execution environment (DE32b6):
   `env.list_files(path, ...)` on `LocalExecutionEnv` and the fake remote
   lists the files, directories and symbolic links below a directory as

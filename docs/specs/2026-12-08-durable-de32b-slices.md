@@ -24,7 +24,8 @@ Plan row
 [DE32b / DE31 + DE32a](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 parity row P33 (execution environments) and the environment halves of
 P26 (reload with watches) and P27 (bounded output and spills). They stay
-OPEN until DE32b7's comparison closes P33; P26 and P27 keep their other
+OPEN until DE32b7's comparison closes P33 (it passes; P33 closes with the
+delivered gates); P26 and P27 keep their other
 owners (DE23, DE26, DE33). Docs: a new `docs/durable-env.md` (DE32b1 on),
 [line scan](../durable-line-scan.md), [reload](../durable-reload.md).
 
@@ -99,7 +100,7 @@ or polling.
 | DE32b4 | The fake remote environment: a second adapter with its own file-system id, served by a child process over a JSON line protocol (every request, result and error crosses the boundary as data; cancellation is a message), that implements the output `window` (omits what the caller drops, reports `skipped` with Pi's rules), and passes every conformance case of b1 and b3; equal ids share the mutation-queue key, different ids never do (what DE33d keys on); the remote's death answers pending calls with `unknown` errors and no hang; b4 defines no reconnect (a dead remote stays dead). | DE32b3 | Implemented |
 | DE32b5 | Watches: `watch(targets, on_change)` on both adapters; the local watcher polls (`mode == "polling"`, Python has no native watcher without a dependency), compares identity, size, mtime and the hash of recent small files, covers missing targets and ancestors, recursive targets with `exclude`, a watched symbolic link's file, replaced and recreated directories; coverage established on return (the watch-before-load race), `overflow` when a scan cannot complete, `failed` past `max_directories` (Pi's watch-limit case), `stop` idempotent and no call after it; b5 adds the remote's reconnect (a restarted server) and reports `overflow` after it. Reload docs: a host watches before it loads its resources. | DE32b3 | Implemented |
 | DE32b6 | Bounded listing: `list_files` on both adapters (depth first, byte order of names, `hidden`, `gitignore` inside work trees with the parents' rules and `.git/info/exclude`, `.git` never listed, `exclude` names, `max_entries`/`max_bytes`/`timeout_ms` with `truncated`, symbolic links listed not followed, `not_found`/`not_directory`/`aborted`/`invalid`), reusing `native/tools/ignore_walk.py` where its rules are Pi's, pinned by the conformance cases. | DE32b1 | Implemented |
-| DE32b7 | Per-conversation environments and the comparison: Pi example 28 (the builder reads a conversation document; a fork with `fork: "initial"` gets no environment until assigned), a task-owned child conversation's tools get the child's environment, the host selects a conversation's `cwd` through DE31h; the pinned reference phase `env-conformance-v1` (Pi's `createEnvConformance` on `NodeExecutionEnv` and the native cases on both native adapters, case by case); `docs/durable-env.md` final, P33 and the environment cells of P26/P27. | DE32b2–b6, DE31d, DE31h | Open |
+| DE32b7 | Per-conversation environments and the comparison: Pi example 28 (the builder reads a conversation document; a fork with `fork: "initial"` gets no environment until assigned), a task-owned child conversation's tools get the child's environment, the host selects a conversation's `cwd` through DE31h; the pinned reference phase `env-conformance-v1` (named `env-conformance-suite-v1`, decision 50) (Pi's `createEnvConformance` on `NodeExecutionEnv` and the native cases on both native adapters, case by case); `docs/durable-env.md` final, P33 and the environment cells of P26/P27. | DE32b2–b6, DE31d, DE31h | Implemented |
 
 Order: b1 → b2 → b3. DE33c (read) and DE33d (write, edit) can start once
 b1 and b2 have landed; DE33e (bash, powershell) once b3 has. b4, b5 and b6
@@ -829,3 +830,92 @@ or tool change.
 
 Opus 5.5 high, one round: clean. The slice was rebuilt on DE32b5 from an
 earlier cancelled run's draft; its decisions were renumbered 44–49.
+
+
+## DE32b7 acceptance
+
+`tests/durable/test_env_per_conversation.py` (Pi example
+`28-sandbox-per-conversation.ts`, Memory and SQLite, each with a reopen),
+`tests/durable/test_env_conformance_comparison.py` and
+`tests/durable/test_env_conformance_phase.py` (phase
+`env-conformance-suite-v1`, `scripts/durable_env_conformance_comparison.py`):
+
+- **Example 28**: Alice's and Bob's conversations get a sandbox in an
+  `app.sandbox` conversation document (`fork: "initial"`) set by their
+  creating commit's `init`; an async builder reads it with
+  `target.read.asnapshot` and returns a `LocalExecutionEnv` there, `None`
+  without one. The coding tools' `write` lands in each conversation's own
+  sandbox; after a reopen the builder reads the committed sandbox again.
+- **A fork**: a fork of Alice's conversation has no sandbox, so `aenv()`
+  is `None` and its `write` fails cleanly with Pi's
+  `No execution environment is configured` (`tool_error`), writing
+  nothing; once the app assigns a sandbox in its own commit the fork's
+  tools run there, also after a reopen, and Alice's sandbox is untouched.
+- **Host selection**: DE31h's `configure` moves a conversation's agent
+  `cwd`; the next call's environment is built there and `env()` agrees,
+  also after a reopen.
+- **A task-owned child**: DE31e's `subagent` call creates a child whose
+  `write` runs with the environment built for the child conversation (a
+  builder with one sandbox per conversation), the parent's own `write`
+  with the parent's; the target names the child with the `cwd` it copied
+  from the parent; after a reopen `env()` of the child selects the child's.
+- **The comparison**: Pi's inventory (29 cases with symbolic links and
+  listing on, in Pi's order) equals the native case names; Pi registers the
+  24 non-listing cases for `NodeExecutionEnv` and passes each with the
+  default watcher and polling every 100 ms; every native case passes on
+  `LocalExecutionEnv` and on the fake remote, compared case by case with
+  Pi's outcome (declared differences in decision 51). The phase script
+  refuses a changed closure, an unverified reference, runtime drift and
+  invalid output; a failed case and a reordered inventory are mismatches.
+
+Without the change the comparison and phase tests fail (no capture, no
+manifest). The per-conversation cases pass on the runtime as it is
+(decision 53); a mutant that builds every call's environment for the
+first conversation fails all eight. Defaults unchanged: the product passes
+no environment.
+
+### DE32b7 decisions (2026-12-08)
+
+50. **The phase is named `env-conformance-suite-v1`.** `env-conformance-v1`
+    already names DE01b2's baseline trace case (two exported Node
+    scenarios in `tests/fixtures/durable/manifest.json` and
+    `coverage.json`); a phase with the same name would make the reference
+    docs and the coverage index ambiguous. The phase has its own manifest,
+    as `tool-search-v1` and `coding-tools-v1` do.
+51. **What the phase compares.** The capture runs Pi's
+    `createEnvConformance` outside Vitest with Vitest's `expect` through
+    Pi's `createExpectAssertions` (the adapter `registerEnvConformance`
+    uses): the inventory with `symlinks` and `listFiles` on, and the two
+    POSIX registrations of `env-node-conformance.test.ts`. The native
+    module runs every native case on both adapters and compares each with
+    Pi's outcome. Declared: the listing cases have no Node outcome
+    (`NodeExecutionEnv` has no `listFiles`; native adapters list,
+    decision 45), so their Pi side is the inventory and the pinned source;
+    native watches only poll (decision 39), so a watch case is compared
+    with both Pi registrations; a native step waits `WATCH_WAIT` where Pi
+    waits three seconds. The per-adapter conformance runs of b1–b6 stay:
+    they take seconds and keep each adapter's module self-contained.
+52. **Example 28's turns carry their tool authority.** A host input
+    advertises no tools (DE31 decisions 11 and 60), so the port places each
+    turn with a seed that authorizes the installed coding tools, as DE31's
+    tests do. Pi offers a host input the agent's tools; that difference is
+    DE31's open point (decision 60), not an environment rule.
+53. **No runtime change.** Per-conversation environments compose from
+    b2 (each call builds for its task's conversation and that
+    conversation's committed agent `cwd`), DE31d/e (a child's tool tasks
+    belong to the child conversation) and DE31h (`configure`, `env()`). A
+    task-owned child copies its parent's agent, `cwd` included, so a host
+    that wants a sandbox per child selects it by conversation (example
+    28's document, or a builder keyed by `conversation_id`), as the test
+    does.
+54. **No SIGKILL cut.** b7 stores nothing of its own: a sandbox is an app
+    document committed like any other, and selection reads committed
+    state. The crash paths are b2's (a call cut while it reads through its
+    environment, rerun with the environment of the `cwd` at rerun), DE31e's
+    (cuts inside the child) and DE31h's (cuts at host commits).
+55. **The pinned runtime.** The reference ran with Node v26.13.0 and npm
+    11.20.0 from the official `node-v26.13.0-darwin-arm64.tar.gz` (SHA-256
+    `d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6`,
+    checked against nodejs.org's `SHASUMS256.txt`), unpacked in the
+    worker's folder and first on `PATH`, nothing installed globally;
+    the host's own Node (v26.14.0) was not used.

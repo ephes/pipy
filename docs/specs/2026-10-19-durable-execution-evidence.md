@@ -275,14 +275,14 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P23 | Nested tool lifecycle | DE24, DE25 | OPEN | None |
 | P24 | Registry and host boundaries | DE21, DE23 | OPEN | None |
 | P25 | Hook composition and memos | DE22 | OPEN | None |
-| P26 | Reload and version transitions | DE23, DE32 | OPEN | None |
-| P27 | Committed live progress | DE26, DE32–33 | OPEN | None |
+| P26 | Reload and version transitions | DE23, DE32 | OPEN | Environment cell passes: watches established on return (the watch-before-load race), `overflow` and `failed`, the remote's reconnect (DE32b5), Pi's watch conformance cases in the DE32b7 comparison; the rest stays DE23's · [DE32b7 environment conformance comparison](#de32b7-environment-conformance-comparison-2026-12-08) |
+| P27 | Committed live progress | DE26, DE32–33 | OPEN | Environment cell passes: bounded `exec` output, the raw-byte spill and its lifetime, output windows with `skipped` (DE32b3/b4), Pi's exec and windowed-exec conformance cases in the DE32b7 comparison; the rest stays DE26's and DE33's · [DE32b7 environment conformance comparison](#de32b7-environment-conformance-comparison-2026-12-08) |
 | P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; DE28a–e views, watches and graph; DE28f pinned Pi trace comparison (`watches-views`, Memory/SQLite/reopen) passes and publication budgets hold; Pi's `pi.live` run cases wait for a native `pi.live` (U33) · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
 | P30 | Compaction | DE29 | OPEN | Open for Esc only: DE29a–h native ports; DE29i pinned Pi trace comparison (`harness-compaction`, eight scenarios, Memory/SQLite/reopen) passes; Esc of a blocking compaction waits for DE16l/DE43c · [DE29i compaction comparison](#de29i-compaction-comparison-2026-12-08) |
 | P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) · [Fork usage after reopen](#fork-usage-after-reopen) |
 | P32 | Per-conversation agents and subagents | DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) |
-| P33 | Execution environments | DE32 | OPEN | [Open reader identity](#open-reader-identity-2026-11-30) |
+| P33 | Execution environments | DE32 | OPEN | Passes; closes with the delivered gates: DE32b1–b6 ports (files, readers, shell, fake remote, watches, listing) and the DE32b7 pinned comparison (`env-conformance-suite-v1`: Pi's 29 conformance cases, case by case on both native adapters against `NodeExecutionEnv`) with example 28's per-conversation environments (Memory/SQLite/reopen); declared differences listed in the work order · [DE32b7 environment conformance comparison](#de32b7-environment-conformance-comparison-2026-12-08) · [Open reader identity](#open-reader-identity-2026-11-30) |
 | P34 | Built-in tools and images | DE33 | OPEN | Passes; closes with the delivered gates: DE33a–f ports and the DE33g pinned comparison (`coding-tools-v1`: 70 cases of `read`, `write`, `edit`, `bash`, `powershell` and the declarations); declared projections listed in the work order · [DE33g coding-tools comparison](#de33g-coding-tools-comparison-2026-12-08) |
 | P35 | Deferred discovery | DE34 | OPEN | Passes; closes with the delivered gates: DE34a–c ports and the DE34e pinned comparison (`tool-search-v1`: ranking, Pi's six `tool-search` scenarios and the errors, Memory/SQLite/reopen; discovery record across SIGKILL); declared differences listed in the work order · [DE34e tool-search comparison](#de34e-tool-search-comparison-2026-12-08) |
 | P36 | Codemode deterministic replay | DE35–36 | OPEN | None |
@@ -10358,3 +10358,27 @@ reproduces. The [native test](../../tests/durable/test_coding_tools_comparison.p
 compares every case under the declared projections (a thrown error's
 form, the diagnostics list, an empty text item, re-encoded image bytes).
 
+### DE32b7 environment conformance comparison (2026-12-08)
+
+Branch evidence on top of `d346a717` (DE32b6). P33 passes this phase and
+closes when a delivered revision carries `just test-full` and the pinned
+chain; the environment cells of P26 and P27 pass, their rows stay with
+their other owners.
+[Work order](2026-12-08-durable-de32b-slices.md#de32b7-acceptance)
+
+| Criterion | DE32b7 evidence | Still open for this criterion |
+| --- | --- | --- |
+| P33 | Pi's `createEnvConformance` inventory (29 cases) equals the native port; Pi passes its 24 registered cases on `NodeExecutionEnv` with the default watcher and polling; every native case passes on `LocalExecutionEnv` and the fake remote, compared case by case; example 28 (a sandbox per conversation from a conversation document, a `fork: "initial"` fork without one until assigned), a task-owned child's calls on the child's environment and host `cwd` selection, Memory/SQLite/reopen | A product host environment (DE42/DE43); a real remote adapter |
+| P26 (environment cell) | Watch readiness, `overflow`/`failed`, reconnect (DE32b5); the nine watch cases in the comparison | DE23's rows |
+| P27 (environment cell) | Bounded `exec`, spill, windows (DE32b3/b4); the exec cases in the comparison | DE26/DE33 rows |
+
+`scripts/durable_env_conformance_comparison.py` over a verified reference
+(Node 26.13.0 from the official `node-v26.13.0-darwin-arm64.tar.gz`,
+SHA256 `d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6`,
+checked against `SHASUMS256.txt`, unpacked in the worker folder; the
+host's Node v26.14.0 unused) exited 0: the
+[capture](../../tests/fixtures/durable/env-conformance-suite-v1.expected.json)
+reproduces. The [native test](../../tests/durable/test_env_conformance_comparison.py)
+compares every case on both adapters; declared: the listing cases have no
+Node outcome (Pi's Node environment does not list), native watches only
+poll.

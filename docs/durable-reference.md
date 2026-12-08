@@ -2189,3 +2189,35 @@ manifest's closure run pipy's tools over the same cases and a Python
 environment with the same rules
 ([coding tools](durable-coding-tools.md#the-pinned-comparison-de33g),
 [work order](specs/2026-12-08-durable-de33-slices.md#de33g-acceptance)).
+
+## Environment conformance comparison (DE32b7)
+
+Phase `env-conformance-suite-v1` reruns Pi durable 1.5.0's
+`createEnvConformance` on `NodeExecutionEnv` in the pinned Node (the
+`reference` command above, with Node 26.13.0 first on `PATH`) and compares
+the output with the committed capture:
+
+```sh
+uv run python scripts/durable_env_conformance_comparison.py \
+  --reference "$scratch/reference" --output "$scratch/env-conformance"
+uv run pytest -q tests/durable/test_env_conformance_comparison.py \
+  tests/durable/test_env_conformance_phase.py
+```
+
+The script checks the reference receipt and inventories, the runtime pin,
+the Pi sources and native closure of
+`tests/fixtures/durable/env-conformance-suite-v1.manifest.json`, then runs
+`scripts/durable_reference/env_conformance_capture.mts` from outside the
+snapshot (it imports `testing/env-conformance.ts`, `testing/assertions.ts`
+and `env/node.ts` through the source resolver, and Vitest's `expect` from
+the installed package). The capture holds the inventory of every case
+(symbolic links and listing on, in Pi's order, with each case's timeout)
+and the outcome of each case Pi's `env-node-conformance.test.ts` registers
+on POSIX, with the default watcher and polling every 100 ms. Exit 0 means
+equal, 1 a mismatch, 2 invalid evidence; `result.json` records the hashes
+of what it compared. The name differs from the baseline trace case
+`env-conformance-v1` above, which captures two exported Node scenarios.
+The script attests the Pi side; the pytest files of the manifest's
+closure run every native case on both native adapters and compare each
+with Pi's outcome ([environments](durable-env.md#conformance),
+[work order](specs/2026-12-08-durable-de32b-slices.md#de32b7-acceptance)).
