@@ -602,9 +602,11 @@ not be saved, publish no path and preserve the primary outcome and nested record
 
 ## Deterministic runs
 
-The durable code mode (DE35, not yet a tool) resumes a script after a
-restart by running it again from the same start and handing it the
-results it got before, in the same order. For that it runs scripts
+The durable code mode resumes a script after a restart by running it
+again from the same start and handing it the results it got before, in
+the same order (DE36). Its tool (DE35b,
+[durable tools](durable-tools.md#the-durable-codemode-tool-de35b)) pins
+the start and journals every result before the script sees it. For that it runs scripts
 deterministically (`codemode/deterministic.py`, Pi's `start()`); the
 session's codemode tool above does not.
 

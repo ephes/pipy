@@ -100,7 +100,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE35a | Deterministic run mode of the Python sandbox, no Storage: `codemode/deterministic.py` `start_script(code, *, started_at, seed, tools, store, limits, on_started, on_call, on_idle, cancel, …) -> ScriptRun` (`deliver(seq, now, call_id, outcome)`, `finished`, `outcome` future); the worker shadows WASI `clock_time_get` and `random_get` (decisions 1–4) and reports the fingerprint (decision 7); the prelude in deterministic mode reads framed replies (decision 5), numbers results, reports `idle` before every blocking read and `during` in `done`; discovery helpers are the run's globals (decision 6). Pi `deterministic.test.ts` ported; determinism probes; a SIGKILLed host's run replayed in a fresh process gives the same issue trace. | main | Implemented |
-| DE35b | The durable `codemode` tool's first attempt: `durable/codemode_tool.py` (registration: `codemode`, implementation `pi.codemode.codemode`, `callers=("model",)`, `replay="safe"`, the `code` schema and options line), `durable/codemode_docs.py` (`pi.codemode.run`, `pi.codemode.journal`, task scope, retired with the task), `durable/codemode_journal.py` (the pump: one commit in flight, results and acknowledged counts in one commit, delivery after commit, the launch gate of item 4); the start pin from DE34c's record and the call's clock; fingerprint recorded before any admission; nested calls through the call's `DurableNestedCalls.execute(name, arguments, key=f"c{id}")` (`durable/tool_nested.py`); a decided outcome stored once and returned on rerun without a worker; version and deadline refusals. Interim (until DE36): a rerun that finds a start without an outcome ends with a stored error result and admits nothing. Memory and SQLite; SIGKILL cuts before the first admission, after a journal commit before delivery, after delivery before the next count commit; the stored journal is the exact issue trace. | DE35a, DE34c | Open |
+| DE35b | The durable `codemode` tool's first attempt: `durable/codemode_tool.py` (registration: `codemode`, implementation `pi.codemode.codemode`, `callers=("model",)`, `replay="safe"`, the `code` schema and options line), `durable/codemode_docs.py` (`pi.codemode.run`, `pi.codemode.journal`, task scope, retired with the task), `durable/codemode_journal.py` (the pump: one commit in flight, results and acknowledged counts in one commit, delivery after commit, the launch gate of item 4); the start pin from DE34c's record and the call's clock; fingerprint recorded before any admission; nested calls through the call's `DurableNestedCalls.execute(name, arguments, key=f"c{id}")` (`durable/tool_nested.py`); a decided outcome stored once and returned on rerun without a worker; version and deadline refusals. Interim (until DE36): a rerun that finds a start without an outcome ends with a stored error result and admits nothing. Memory and SQLite; SIGKILL cuts before the first admission, after a journal commit before delivery, after delivery before the next count commit; the stored journal is the exact issue trace. | DE35a, DE34c | Implemented |
 | DE35c | Evidence and docs: the DE35a probes and DE35b traces under every supported host Python (3.11–3.15) and the pinned guest, a native trace fixture (`codemode-journal-v1`) with the declared differences to Pi (Python, not JavaScript; decision 8), the durable codemode recovery section of [durable tools](../durable-tools.md); P36 stays OPEN for DE36. | DE35b | Open |
 
 Order: a, then b (after DE34c lands), then c. Each slice is sized for
@@ -335,3 +335,117 @@ DE35a review (Claude Opus, high): round 1 one Warning (quadratic
 `random_get`, guest-sized lengths) and two Suggestions (signed i32
 parameters, half-up rounding), fixed; round 2 one Warning (host memory
 for a guest-sized `random_get`), fixed; round 3 CLEAN.
+
+## DE35b acceptance
+
+`tests/durable/test_durable_codemode_tool.py`, against the real runtime
+(skipped without `wasmtime` or the installed runtime), Memory and SQLite:
+
+- The registration (Pi `createCodemodeTool`): model-only, replay-safe,
+  the open `code` schema, the options line in the description, the
+  `codemode` section; nothing installs it; importing the modules imports
+  no `wasmtime`. An invalid options line is an error before any commit.
+- A first attempt: the start pinned once (version, `startedAt`, seed, the
+  DE34c record's tools and namespaces, globals, `maxOutputTokens`,
+  `deadline` from `timeout_ms`, `store`), the fingerprint recorded before
+  the first launch, every launch covered by a committed count, each tool
+  call a nested call keyed `c<id>`, each result delivered after the commit
+  that journaled it, and the journal equal to the run's issue trace (ids
+  in delivery order, `firstIssued` and every `issuedAfter` equal to the
+  idles, a global's name, arguments and outcome). A failing call raises
+  `ToolError`, a failing discovery call `ValueError`, a failing script is
+  a stored error. The outcome is stored once; a reopened SQLite session
+  keeps the result and runs nothing again, and the documents retired with
+  the task.
+- SIGKILL cuts (the hook blocks after the kill): after the fingerprint's
+  commit before any admission, after the first result's journal commit
+  before its delivery, after that delivery before the next count commit,
+  and after the outcome's commit. The rerun of the first three returns
+  the stored interim error without a worker and admits nothing new; the
+  last returns the stored outcome without a worker. A rerun under another
+  module version or after the deadline ends with its stored refusal.
+
+Without the change the test file fails at import (no
+`durable.codemode_journal`).
+
+### DE35b decisions (2026-12-08)
+
+21. **The attempt runs on a private loop on the tool's thread.** A durable
+    tool runs on a worker thread with a blocking task API (DE31d), so
+    `DurableCodemodeTool.invoke` runs the attempt (`CodemodeCall`,
+    `durable/codemode_journal.py`) with `asyncio.run`: the run's
+    callbacks reach that loop with `call_soon_threadsafe`, `api.commit`
+    and `nested_tools.execute` run in threads, and the attempt's state is
+    touched only by the loop (decision 9 in practice). When the script
+    ends, a per-call stop event ends every wait for a nested call and
+    keeps calls not admitted yet from being admitted; the attempt waits
+    for its own commits before it decides.
+22. **Order of the refusals.** The first commit returns a stored outcome
+    (no worker); else it pins the start if none is there. Then: another
+    module version, a passed deadline (measured against the call's clock
+    when the rerun starts), and, until DE36, any other rerun (a start
+    without an outcome) each end the call with a stored error result and
+    start no worker. The interim text is "The script was interrupted by a
+    restart and cannot resume: resuming a script is not supported yet.
+    Run it again." Nested calls an earlier attempt admitted are not
+    touched by the attempt; a live one is ended by the call's settlement
+    (`end_nested`, DE24c), as Pi's cleanup does.
+23. **What is stored, and what waits for DE37.** The decided outcome is
+    `{"output": [{"type": "text", "text": ...}], "isError": ...}` in
+    `pi.codemode.run`'s `result`, the text being the ordinary result
+    layout (`codemode/result.py`) within the start's `maxOutputTokens`.
+    `details` (call rows), images and output files, Pi's `output.ts`
+    formatting and the durable store are DE37's: the start's `store` is
+    `{}` and a durable script's `store()` writes are not kept yet.
+24. **Nested results, DE35b's part of `outcomeOf`.** A tool whose start
+    entry is `structured` returns its structured value, also on an error
+    result that carries one, and `None` when a successful result has none;
+    any other tool returns its text; any other error raises `ToolError`
+    with the tool's error text (`tool_error_text`). Error properties and
+    image blocks are DE37's.
+25. **Globals and their journal entries.** `start.globals` lists
+    `{"name"}` per discovery helper (no `spread`: decision 6 keeps keyword
+    arguments). A global's entry stores the arguments as the guest sent
+    them, which are all of the helper's parameters with their defaults
+    (`search_tools` sends `query`, `limit`, `namespace`), and its outcome
+    as `{"ok": true, "value"}` or `{"ok": false, "message"}`; the answers
+    come from the start record alone (DE34c).
+26. **Clock and seed.** `startedAt` and every entry's `at` are the host's
+    wall clock in whole milliseconds (`_now`), the seed is 32 random bits
+    (`secrets`). A script that never waits (no call) journals nothing; a
+    script's last result has no `issuedAfter` when the script ended after
+    processing it.
+27. **The registration.** `codemode`, implementation
+    `pi.codemode.codemode`, revision the digest of its declaration, the
+    open schema `{"code": "Raw Python source."}` held as a foreign schema
+    (as `tool_search`), and, until DE38 ports Pi's `codemodeDescription`,
+    the ordinary tool's description (which documents the options line).
+    The sandbox gets the start's tools that are not hidden, the first of
+    two that share a script name. The `codemode` extension adds the
+    `codemode` section (DE34c); nothing installs it (DE38c).
+28. **A stopped call decides nothing.** When the tool call's cancel event
+    is set while the script runs, the run is cancelled, nothing is stored
+    and the attempt raises, so the call ends as an interrupted tool and a
+    later attempt is a rerun. A failed commit or delivery ends the attempt
+    the same way.
+29. **Arguments that are not durable JSON fail only the script's call.**
+    A tool call whose arguments `DurableNestedCalls.execute` would refuse
+    before any admission (not an object of strict durable JSON, such as an
+    integer beyond 2^53) is checked by the attempt itself and answers the
+    script with an error (`ToolError`) without calling `execute`; a
+    refusal `execute` raises (a key admitted with another tool or other
+    arguments, DE36's divergence) ends the call. A a global whose arguments cannot be journaled answers
+    with an error (`ValueError`) and its journal entry leaves `args` out;
+    both depend only on the arguments, so a replay gets the same answer
+    (DE36 compares a missing `args` with arguments that fail the same
+    check). Every blocking wait of the attempt (a commit, a nested call)
+    runs on a thread of its own, so any number of a script's calls are
+    admitted at once and the journal never waits behind them (DE35b review
+    round 1).
+
+DE35b review (Claude Opus, high): round 1 one Warning (a refused nested
+call or an unjournalable global ended the whole call) and one Suggestion
+(nested-call waits shared a bounded pool with the journal's commits),
+both fixed (decision 29); round 2 converged with one Suggestion (a
+catch of every `NestedCallRefused` would also turn DE36's key mismatch
+into a catchable error), taken: the attempt checks the arguments itself.

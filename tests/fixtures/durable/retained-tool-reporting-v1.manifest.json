@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "75e7d0ee85722dc313c531a4a13a3e4f0c60059eebd893863b4e39ba5ccd5219"
+    "normal_details": "69a7af575b4ec2b2246a6ca1338d592af994e338193ff5c8c09259bac6fba4c9"
   },
   "closure": {
-    "CHANGELOG.md": "a8c97dafbfa4ee57aed817c01ab63b4bf5e07849ebc521591c9dba14fdb3ebce",
+    "CHANGELOG.md": "2df5b8c63118eb2bb2116df0c70912a1030d32a5117ae145daa46ce2ffc71c28",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "42ef1d44c98d68d2e6be5898f576dbfa6efadaf537a98e0528fb9777fb51a0ad",
-    "docs/durable-tools.md": "0fd9ce213ff5e8d9d3d148574543da7c72cc08da078210a3f6da11a397569dce",
+    "docs/durable-tools.md": "bb2fc354a22fadc10766fb353630e6bc7cda37e674ad655d14166ed4752283fc",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "809e36cb5971319509c65a82287475c62f4d5688cbc1bcd4c55299cc022bfcd1",
@@ -674,7 +674,7 @@
     "tests/test_native_openai_codex_provider.py": "5ad4bef978598c01a5419abc0d976c55e32130364a50c2447586927268b1ae4c",
     "tests/test_native_openai_responses_fixtures.py": "660882ae99ead4734390bb30be76314f65211b48b6b7d6ec686f8943f547b6d7",
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
-    "tests/test_native_session_extension_generation.py": "dec4db060159846cf04f06b2af365dfe6932f88b5661f2173680359598e1df10",
+    "tests/test_native_session_extension_generation.py": "652a1c96d26011732b6a8c4253cb7b058c67407e8681f8b3e2b7dc95685d993c",
     "tests/test_native_session_history_render.py": "a41c05eb557e521fd3493626be849094cdf245d8bb5f046c5278088809676b65",
     "tests/test_native_tool_details_admission.py": "a536ca237ad4eeb50774e5f5ce1fd279ebe881e51c9a0720a65b947939c7b13e",
     "tests/test_native_tool_details_domain.py": "7b9ae5888c22df4c92145f371e2297389180e13a99bb3eb47998a14d19dc1e06",
@@ -817,7 +817,10 @@
     "src/pipy_harness/native/durable/env/local_watch.py": "f38ee769dfeb62b21fde16afdad9986c03dcfceeb38e7d5c3c2125e4d35b4984",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
     "src/pipy_harness/native/codemode/deterministic.py": "9ef869f4d8fcff69acb889c86fc4f6148dfba85dcb936ca4f0b8edab8bfd3348",
-    "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22"
+    "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22",
+    "src/pipy_harness/native/durable/codemode_docs.py": "ead2eb3477f902ae04eb22c402f4f1e3a73146af9d015290de949b2d89d37113",
+    "src/pipy_harness/native/durable/codemode_journal.py": "ad9df32e8e4dfd3e7e64c364df5d102d27157988dd5132e615e2e9664da2da1f",
+    "src/pipy_harness/native/durable/codemode_tool.py": "1d1b4df9b6ad00ef63f078e172f1ca1d6d0306997ca7f846595016e151ec1cd5"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

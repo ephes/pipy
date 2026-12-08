@@ -3,10 +3,10 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "0cd757c55d481c95e92443bfe0dff8429db5ac428f47621d641a703cadcf4e74"
+    "task-runtime": "c13af5357e8f4e0414ff8be3ac0e5b20c2f6f72853c683f1b0ef8f2e8d7be004"
   },
   "closure": {
-    "CHANGELOG.md": "a8c97dafbfa4ee57aed817c01ab63b4bf5e07849ebc521591c9dba14fdb3ebce",
+    "CHANGELOG.md": "2df5b8c63118eb2bb2116df0c70912a1030d32a5117ae145daa46ce2ffc71c28",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -535,7 +535,7 @@
     "tests/test_native_openai_codex_provider.py": "5ad4bef978598c01a5419abc0d976c55e32130364a50c2447586927268b1ae4c",
     "tests/test_native_openai_responses_fixtures.py": "660882ae99ead4734390bb30be76314f65211b48b6b7d6ec686f8943f547b6d7",
     "tests/test_native_provider_construction.py": "eb9b351d6592fdc7e5c2c8319fa72b8e194e50ff4f2212aa821fc3a93585788f",
-    "tests/test_native_session_extension_generation.py": "dec4db060159846cf04f06b2af365dfe6932f88b5661f2173680359598e1df10",
+    "tests/test_native_session_extension_generation.py": "652a1c96d26011732b6a8c4253cb7b058c67407e8681f8b3e2b7dc95685d993c",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/specs/de14b3-definition-publication.md": "48e41f17f1851c1c93fad592af347a3758a8ddbdd9145b93e93cad69bb06a695",
     "src/pipy_harness/native/durable/definition_generation.py": "7b768b3d5e5392d4c3554a3676cb5d6c5d7903d18e1db3f52de2d4e0914280aa",
@@ -666,7 +666,10 @@
     "src/pipy_harness/native/durable/env/local_watch.py": "f38ee769dfeb62b21fde16afdad9986c03dcfceeb38e7d5c3c2125e4d35b4984",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
     "src/pipy_harness/native/codemode/deterministic.py": "9ef869f4d8fcff69acb889c86fc4f6148dfba85dcb936ca4f0b8edab8bfd3348",
-    "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22"
+    "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22",
+    "src/pipy_harness/native/durable/codemode_docs.py": "ead2eb3477f902ae04eb22c402f4f1e3a73146af9d015290de949b2d89d37113",
+    "src/pipy_harness/native/durable/codemode_journal.py": "ad9df32e8e4dfd3e7e64c364df5d102d27157988dd5132e615e2e9664da2da1f",
+    "src/pipy_harness/native/durable/codemode_tool.py": "1d1b4df9b6ad00ef63f078e172f1ca1d6d0306997ca7f846595016e151ec1cd5"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

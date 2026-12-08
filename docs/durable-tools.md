@@ -1068,7 +1068,7 @@ durable hosts install it when they have deferred tools (DE34d, see
 about the tools its script may call, as values: Pi durable 1.5.0's
 `codemode/describe.ts` and the discovery part of `codemode/codemode.ts`.
 Pipy's code mode runs Python, so the values are Pi's in Python spelling.
-The codemode tool itself is DE35; nothing uses the module yet.
+The durable codemode tool (DE35b, below) stores the record in its start.
 
 - `CodemodeNamespace(name, prefix, description, instructions)` groups tools
   by name prefix, such as an MCP server's `mcp__github__`;
@@ -1119,6 +1119,54 @@ Python identifiers (a keyword gets a trailing `_`), snake_case helper
 names, and the internal prefix `pi_codemode__` instead of `pi.codemode.`;
 see the
 [work order](specs/2026-12-08-durable-de34-slices.md#de34c-decisions-2026-12-08).
+
+## The durable codemode tool (DE35b)
+
+`durable.codemode_tool` is the first attempt of Pi durable 1.5.0's
+`codemode` tool (`codemode/codemode.ts`); `codemode_extension(options)`
+offers it with the `codemode` section. The model writes a Python script,
+optionally after Pi's options line
+(`// @options: {"max_output_tokens": ..., "timeout_ms": ...}`); the
+script calls the conversation's callable tools as `tools.<name>(args)` and
+the discovery helpers. The tool is model-only (`callers=("model",)`) and
+replay-safe. Nothing installs it: codemode stays opt-in, and the modules
+import no `wasmtime` (a host without the runtime gets the sandbox's
+failure as the script's result). `CodemodeToolOptions` take the
+namespaces, the section's token budget, the runtime paths and the limits.
+
+A call runs the script deterministically (DE35a) and keeps two documents
+in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
+
+- **`pi.codemode.run`.** The call's first commit pins `start`: the module
+  version (`CODEMODE_MODULE_VERSION = 1`), `startedAt` (the call's clock,
+  whole ms), a 32-bit `seed`, `deadline` when `timeout_ms` is set, the
+  DE34c discovery record's `tools` and `namespaces`, the globals,
+  `maxOutputTokens` and `store`. The worker starts from exactly that
+  record, and the sandbox's fingerprint is committed into it before any
+  call is launched. `result` is the outcome the call decided, stored once.
+- **`pi.codemode.journal`.** One entry per delivered result, in delivery
+  order: the call `id`, the clock value `at`, `issuedAfter` (the calls the
+  script had made after processing it, once acknowledged) and, for a
+  discovery global, its name, arguments and outcome; `firstIssued` is the
+  count after the script's first run. A tool call's result is its nested
+  call's, keyed `c<id>` (`DurableNestedCalls.execute(..., key=...)`).
+
+`durable.codemode_journal` drives it: finished calls and acknowledged
+counts go into one journal commit, one in flight at a time; a result is
+delivered only after its commit; a call launches only once the count of
+the drain that made it is committed, so every key an attempt admitted is
+at most its last recorded count. A rerun returns a stored outcome without
+a worker; another module version or a passed deadline ends the call with a
+stored error. Until DE36 brings replay, a rerun that finds a start without
+an outcome ends with the stored error "The script was interrupted by a
+restart and cannot resume: ..." and admits nothing; nested calls an
+earlier attempt left running end with the call's settlement (DE24c).
+Result details, images, output files and the durable store are DE37's.
+Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
+reopen, SIGKILL before the first admission, after a journal commit before
+its delivery, after a delivery before the next count commit, after the
+outcome). See the
+[work order](specs/2026-12-08-durable-de35-slices.md#de35b-decisions-2026-12-08).
 
 ## The pinned tool-search comparison (DE34e)
 

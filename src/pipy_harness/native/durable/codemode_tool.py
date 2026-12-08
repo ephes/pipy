@@ -1,0 +1,214 @@
+"""The durable ``codemode`` tool and ``codemode`` extension (DE35b).
+
+Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
+(``createCodemodeTool``, ``createCodemodeExtension``): the model writes a
+Python script, optionally after Pi's options line
+(``// @options: {"max_output_tokens": ..., "timeout_ms": ...}``), and the
+script calls the conversation's callable tools as ``tools.<name>(args)``.
+The tool is model-only (``callers=("model",)``) and replay-safe; each
+script call is a nested call keyed ``c<id>`` and each result is journaled
+before the script sees it (``codemode_journal.py``, documents in
+``codemode_docs.py``). Until DE36 brings replay, a rerun after a restart
+that finds the script started but undecided ends with a stored error.
+
+Nothing installs the extension by default, and importing this module
+imports no ``wasmtime``: codemode stays opt-in, and a host without the
+runtime gets the sandbox's failure as the script's outcome. See
+``docs/specs/2026-12-08-durable-de35-slices.md`` (DE35b).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from pipy_harness.native.agent.system_messages import tool_declaration
+from pipy_harness.native.codemode.outcome import ScriptLimits
+from pipy_harness.native.codemode.result import DEFAULT_MAX_OUTPUT_TOKENS
+from pipy_harness.native.codemode.runtime import CodemodePaths
+from pipy_harness.native.codemode.source import (
+    CodemodeSourceError,
+    parse_codemode_source,
+)
+from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
+from pipy_harness.native.tools.codemode import CODEMODE_DESCRIPTION
+
+from .codemode_discovery import (
+    DEFAULT_CODEMODE_INLINE_BUDGET,
+    CodemodeNamespace,
+    codemode_section,
+    discovery_record,
+    section_tools,
+)
+from .codemode_docs import result_text
+from .codemode_journal import CodemodeCall, CodemodeCallSetup
+from .prompt import PromptInput, PromptSection
+from .registry import Extension
+
+if TYPE_CHECKING:
+    from .generation_agent import DurableTool
+    from .tool_execution import ToolRegistration
+
+CODEMODE_TOOL_NAME = "codemode"
+CODEMODE_EXTENSION = "codemode"
+CODEMODE_SECTION = "codemode"
+# Pi ``obj({ code: str({ description: "Raw JavaScript source." }) },
+# { open: true })`` in Python spelling: no ``additionalProperties``.
+CODEMODE_SCHEMA: Mapping[str, Any] = {
+    "type": "object",
+    "properties": {"code": {"type": "string", "description": "Raw Python source."}},
+    "required": ["code"],
+}
+# The open schema is outside pipy's strict subset: held as a foreign one.
+CODEMODE_TOOL = ToolDefinition(
+    CODEMODE_TOOL_NAME,
+    CODEMODE_DESCRIPTION,
+    dict(CODEMODE_SCHEMA),
+    schema_mode="foreign",
+)
+# The tool's implementation identity in a recovery catalog (DE24e1); the
+# revision is a digest of its model declaration.
+IMPLEMENTATION = "pi.codemode.codemode"
+_DECLARATION = tool_declaration(CODEMODE_TOOL)
+REVISION = hashlib.sha256(
+    json.dumps(
+        [_DECLARATION.name, _DECLARATION.description, _DECLARATION.parameters_json],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class CodemodeToolOptions:
+    """Pi ``CodemodeToolOptions`` without the sandbox object: ``namespaces``
+    group tools by name prefix for the section and ``search_tools``;
+    ``inline_budget`` is the section's token budget; ``paths`` and
+    ``limits`` configure the sandbox (default: the installed runtime and
+    pipy's default limits)."""
+
+    namespaces: Sequence[CodemodeNamespace] = ()
+    inline_budget: float = DEFAULT_CODEMODE_INLINE_BUDGET
+    paths: CodemodePaths | None = None
+    limits: ScriptLimits | None = None
+
+
+def _error(message: str, request: Any, context: Any) -> ToolExecutionResult:
+    """Pi's thrown error as its Harness stores it: an error result without
+    output and with a ``tool_error`` diagnostic (as ``tool_search``)."""
+
+    context.report_diagnostic(severity="error", message=message, code="tool_error")
+    return ToolExecutionResult(
+        request.tool_request_id,
+        "",
+        is_error=True,
+        provider_correlation_id=request.provider_correlation_id,
+    )
+
+
+class DurableCodemodeTool:
+    """Pi ``createCodemodeTool`` as a native tool port."""
+
+    definition = CODEMODE_TOOL
+
+    def __init__(self, options: CodemodeToolOptions | None = None) -> None:
+        self.options = options or CodemodeToolOptions()
+
+    def invoke(self, request: Any, context: Any) -> ToolExecutionResult:
+        api = getattr(context, "api", None)
+        nested = getattr(context, "nested_tools", None)
+        if api is None or nested is None:
+            raise RuntimeError("The codemode tool runs only as a durable tool")
+        code = request.arguments.get("code")
+        if type(code) is not str:
+            return _error("code must be a string", request, context)
+        try:
+            source = parse_codemode_source(code)
+        except CodemodeSourceError as error:
+            return _error(str(error), request, context)
+        options = self.options
+        setup = CodemodeCallSetup(
+            commit=api.commit,
+            execute=nested.execute,
+            record=discovery_record(api.agent().callable, tuple(options.namespaces)),
+            cancel=context.cancel_event,
+            limits=options.limits or ScriptLimits(),
+            paths=options.paths,
+        )
+        stored = asyncio.run(
+            CodemodeCall(setup).execute(
+                source.code,
+                timeout_ms=source.timeout_ms,
+                max_output_tokens=DEFAULT_MAX_OUTPUT_TOKENS
+                if source.max_output_tokens is None
+                else source.max_output_tokens,
+            )
+        )
+        return ToolExecutionResult(
+            request.tool_request_id,
+            result_text(stored),
+            is_error=stored["isError"] is True,
+            provider_correlation_id=request.provider_correlation_id,
+        )
+
+
+def codemode_registration(
+    options: CodemodeToolOptions | None = None,
+) -> ToolRegistration:
+    """The tool's replay-safe registration."""
+    from .tool_execution import ToolRegistration
+
+    return ToolRegistration(
+        DurableCodemodeTool(options), IMPLEMENTATION, REVISION, "safe"
+    )
+
+
+def codemode_tool(options: CodemodeToolOptions | None = None) -> DurableTool:
+    """The model-only registry tool that runs its own registration."""
+    from .tool_resolution import executable_tool
+
+    return executable_tool(codemode_registration(options), callers=("model",))
+
+
+def codemode_extension(
+    options: CodemodeToolOptions | None = None,
+) -> Extension[DurableTool]:
+    """Pi ``createCodemodeExtension``: the tool and the ``codemode``
+    section listing the tools scripts can call (deferred ones are found
+    with ``search_tools``). Install it and select it where the model should
+    write scripts; DE38c installs it in the durable host."""
+
+    chosen = options or CodemodeToolOptions()
+
+    async def render(input: PromptInput) -> str | None:
+        return codemode_section(
+            section_tools(input.agent.callable),
+            tuple(chosen.namespaces),
+            chosen.inline_budget,
+        )
+
+    return Extension(
+        CODEMODE_EXTENSION,
+        tools=(codemode_tool(chosen),),
+        sections=(PromptSection(CODEMODE_SECTION, render),),
+    )
+
+
+__all__ = [
+    "CODEMODE_EXTENSION",
+    "CODEMODE_SCHEMA",
+    "CODEMODE_SECTION",
+    "CODEMODE_TOOL",
+    "CODEMODE_TOOL_NAME",
+    "IMPLEMENTATION",
+    "REVISION",
+    "CodemodeToolOptions",
+    "DurableCodemodeTool",
+    "codemode_extension",
+    "codemode_registration",
+    "codemode_tool",
+]

@@ -8,6 +8,20 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The durable `codemode` tool's first attempt (DE35b):
+  `pipy_harness.native.durable.codemode_tool` (`codemode_extension()`)
+  ports Pi durable 1.5.0's model-only, replay-safe codemode tool over the
+  deterministic run. A call pins its start in `pi.codemode.run` (module
+  version, clock, seed, deadline, the discovery record, output budget),
+  records the sandbox's fingerprint before any call is admitted, runs each
+  tool call as a nested call keyed `c<id>`, and journals every result in
+  `pi.codemode.journal` before the script sees it, with the call counts
+  the script acknowledged; a call launches only once its count is
+  committed. A decided outcome is stored once and returned on a rerun
+  without a worker; another module version or a passed deadline ends the
+  call with a stored error, and until DE36 brings replay so does any rerun
+  of an undecided call. Nothing installs it; codemode stays opt-in. See
+  `docs/durable-tools.md`.
 - Pinned tool-search comparison (DE34e): reference phase `tool-search-v1`
   (`scripts/durable_tool_search_comparison.py`) reruns Pi durable 1.5.0's
   ranking cases and its `tool-search.test.ts` scenarios in the pinned Node
