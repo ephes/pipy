@@ -800,6 +800,11 @@ an awaited owned conversation. Left for the coordinator (DE31k touches
 the same per-slot rules); fixed by DE31j2 (decisions 78–80), which also
 gives the abort cleanup of a marked awaited child the owner's rule.
 
+DE31j2 review: the Opus review harness (`claude-review-loop`, Opus 5.5,
+effort high, baseline `83695571`, `scheduler.py`, `ordinary_abort.py` and
+`conversation_drain.py` attached): round 1 CLEAN with no findings; the
+loop converged in round 1.
+
 ## DE31i acceptance
 
 `tests/durable/test_background_lane.py` over Memory and SQLite, with the
