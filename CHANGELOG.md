@@ -26,6 +26,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   that was running when the TUI died once, with its stored output. A
   parallel round shows one live row at a time, in call order. The
   read-only viewer draws them too; other modes are unchanged.
+- Pi durable 1.5.0's tool search ranking (DE34a):
+  `pipy_harness.native.durable.search.rank_documents` ranks
+  `SearchDocument`s with BM25 over the text and the tool name and
+  namespace text as separate fields: a query that names a tool ranks it
+  first, then tools matching more query terms, then the score, with a
+  bonus for a tool whose whole local name is in the query. `tokenize`
+  keeps words of every script; text in scripts written without spaces
+  (Han, Kana, Thai, Lao, Khmer, Myanmar) becomes character bigrams, since
+  Python has no ICU dictionaries. Nothing uses it yet; the ordinary
+  `tool_search` is unchanged. See `docs/durable-tools.md`.
 - The environment of a durable call (DE32b2), opt-in: the builder passed
   as `Conversations(env=...)` now also builds `DurableToolContext.env`
   for each tool call as it executes (from the conversation's current

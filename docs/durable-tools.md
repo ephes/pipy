@@ -978,3 +978,37 @@ argument repair, the unified patch in `edit`'s details, the result shapes);
 see
 [durable coding tools](durable-coding-tools.md) and the
 [work order](specs/2026-12-08-durable-de33-slices.md).
+
+## Tool search ranking (DE34a)
+
+`durable.search` is Pi durable 1.5.0's `search.ts`, the ranking that Pi's
+`tool_search` tool and code mode's `searchTools()` share (bridge U54).
+`rank_documents(query, documents, limit)` takes `SearchDocument(name,
+text, namespace_text)` values and returns the names of the best matches:
+
+- Okapi BM25 (k1 1.2, b 0.75) over `text`, with the name and the namespace
+  text as fields of their own: a query term in the name weighs three IDFs,
+  in the namespace text half of one; only `text` is length-normalized.
+- A query that is a tool's name, or its name after a `__` (`thread_read`,
+  `dev-app__thread_read`), ranks that tool first; then a tool matching more
+  query terms ranks above one matching fewer; then the score. A tool whose
+  whole local name (after the last `__`) is in the query gets a bonus of
+  every query term's IDF. Ties keep document order.
+- `tokenize` normalizes to NFC, splits camelCase, keeps letters, marks and
+  numbers of every script, drops English stop words and folds English
+  plurals.
+
+Pi segments text with `Intl.Segmenter`, whose ICU dictionaries split
+Chinese, Japanese and Thai into words. Python has none, so text in scripts
+written without spaces (Han, Hiragana, Katakana, Thai, Lao, Khmer,
+Myanmar) becomes overlapping character bigrams; a run of Katakana alone
+stays one word. Every other text gives Pi's terms, and a query word in such
+a script still finds a document that contains it. A one-character term of
+such a script inside a longer run finds nothing. The values are pinned
+against a capture of Pi's module
+(`tests/fixtures/durable/tool-search-rank-v1.expected.json`, made with
+`scripts/durable_reference/search_capture.mts` over `search_cases.py`).
+The ordinary loop's `tool_search` keeps the coding agent's ranker
+(`native/tool_search.py`). Nothing uses `durable.search` yet: DE34b builds
+the durable `tool_search` tool on it, DE34c code mode discovery; see the
+[work order](specs/2026-12-08-durable-de34-slices.md).

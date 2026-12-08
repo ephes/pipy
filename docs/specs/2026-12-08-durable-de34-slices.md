@@ -81,7 +81,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE34a | Pi 1.5 ranking and tokenizer without Storage: `search.py` with `SearchDocument(name, text, namespace_text)`, `rank_documents`, `tokenize` (NFC, camelCase, any script's letters/marks/numbers, the segmentation of decision 3, stop words, plural folding) and the exact-name normalization; Pi `search.test.ts` ported; a captured fixture of Pi's `rankDocuments` and `tokenize` over Pi's cases, U54 cases and seeded random document sets. | main | Open |
+| DE34a | Pi 1.5 ranking and tokenizer without Storage: `search.py` with `SearchDocument(name, text, namespace_text)`, `rank_documents`, `tokenize` (NFC, camelCase, any script's letters/marks/numbers, the segmentation of decision 3, stop words, plural folding) and the exact-name normalization; Pi `search.test.ts` ported; a captured fixture of Pi's `rankDocuments` and `tokenize` over Pi's cases, U54 cases and seeded random document sets. | main | Implemented |
 | DE34b | The durable `tool_search` tool and `tool-search` extension on DE34a: Pi `tool-search.ts` (schema, fixed description, `callers=("model",)`, `replay="safe"`, the search text of a registration, the empty-query and limit errors, the loaded text, `details.loaded`, `add_tools`); Pi `tool-search.test.ts`'s six cases on Memory and SQLite; SQLite reopen offers the loaded tools; SIGKILL after the search result's commit (no second search, loaded once) and after the intent before the result (the replay-safe rerun loads the same tools once). | DE34a | Open |
 | DE34c | Durable codemode discovery values: Pi `describe.ts` (`CodemodeNamespace` by prefix, `namespace_of`, `declaration_of`/`sample_of`, `codemode_section` with `DEFAULT_CODEMODE_INLINE_BUDGET`), the start record (`tools` with `jsName`, sample, `structured`, `hidden`; `namespaces`) built from `agent.callable`, and `discover()` answering `searchTools`/`describeTool`/`describeNamespace` from the record with DE34a's ranker. A fixture tool stores the record in its task document in its first commit: SIGKILL after that commit, the registry then changes (tool removed, added, redeclared; namespace changed), and the rerun answers from the record (Memory and SQLite). Hidden tools never reach `ALL_TOOLS`, search or describe. | DE34a | Open |
 | DE34d | Host exposure: the durable host installs the `tool-search` extension when it loads deferred MCP or extension tools (decision 7), MCP `codemode` exposure stays `deferred` until DE35's tool exists; headless and RPC tests where a model loads an MCP tool through `tool_search` and calls it, also after a reopen. | DE34b | Open |
@@ -192,3 +192,57 @@ records why.
    tool. Without deferred tools nothing changes.
 8. **No pin raised.** `scheduler.py` and `session_core.py` are not changed
    by any DE34 slice.
+
+## DE34a acceptance
+
+`tests/durable/test_durable_search.py`, pure functions (no Storage, so no
+Memory, SQLite or SIGKILL cases: nothing is stored):
+
+- **Pi's values, captured.** `scripts/durable_reference/search_cases.py`
+  lists 40 `tokenize` inputs (Pi `search.test.ts`'s, then stop words,
+  plurals, acronyms and camelCase with digits, ligatures, `ß`, final
+  sigma, `İ`, astral letters, emoji, `No` numbers, Katakana, Hiragana,
+  Hangul, Lao, Khmer, Myanmar, mixed scripts) and 118 rankings (Pi's
+  cases, the whole orders behind Pi's `limit: 1` cases, limits 0 and
+  -1, empty queries and document sets, exact names with dashes, case,
+  `__` prefixes, `$` and astral names, ties, namespace-only matches and
+  long namespace text, and 60 seeded random document sets over a
+  colliding vocabulary). `scripts/durable_reference/search_capture.mts`
+  runs Pi durable 1.5.0's `search.ts` under Node (v26.14.0, ICU 79.1,
+  Unicode 18.0, recorded) over them; the output is
+  `tests/fixtures/durable/tool-search-rank-v1.expected.json`.
+  `rank_documents` gives every captured ranking exactly (the declared
+  ranking differences of decision 3 are an empty list: Pi's Unicode cases
+  agree, and a test checks the random sets hold no unspaced-script text);
+  `tokenize` gives
+  every captured term list except the nine inputs in scripts written
+  without spaces, whose native bigram terms the test pins (decision 3).
+- **Pi's test file, literally.** Every case of Pi `search.test.ts`
+  (tokenize, Unicode segmentation, canonical equivalence, punctuation and
+  emoji; relevance and limit, Unicode queries, unknown and stop-word
+  queries, namespace text, exact name, name above mentions, whole name,
+  coverage first) is a native test with the same values, except the
+  exact token lists of the unspaced scripts.
+- **Native rules.** A mark without a base and `No` numbers are not words;
+  a one-character term inside an unspaced run finds nothing (the known
+  limit); the ranker does not change its documents.
+
+Without the change the file fails at import (no `durable.search`).
+Defaults unchanged: nothing uses the module yet; the ordinary loop's
+`tool_search` and codemode discovery keep their ranker.
+
+### DE34a decisions (2026-12-08)
+
+9. **Bigrams only where Pi uses a dictionary.** The capture shows ICU
+   keeps a Katakana run whole (`カタカナ`, `ﾃｽﾄ`), Hangul and Lao/Khmer/
+   Myanmar runs as written when its dictionary finds no split, splits a
+   Hiragana-only run into characters and Han/Kana mixtures into
+   dictionary words, and drops `½` and `²` (no word-like segment). Native
+   keeps Katakana-only runs and every spaced script whole, drops `No`
+   numbers, and bigrams every other unspaced run; matching Hiragana-only
+   characters or Lao/Khmer/Myanmar whole runs would need ICU's data, so
+   they stay declared differences.
+10. **Node 26.14, not the runner's 26.13.** As DE33b's capture, the
+    capture runs by hand on the host's Node; `search.ts` uses only
+    `Intl.Segmenter`, whose ICU and Unicode versions the fixture records.
+    DE34e reruns it in the pinned runtime.

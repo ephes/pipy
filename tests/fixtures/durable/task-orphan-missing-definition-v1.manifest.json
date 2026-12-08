@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "991095972e49e04b7ed3235781feba85b86d051106d8d857956e006f0908ee4c"
+    "definition_publication": "769b2824a6f1ad731ac93ca6e65818f60bf92ba2375b519e004e7fb0908a281b"
   },
   "closure": {
-    "CHANGELOG.md": "9d3e4707f5e67b1f355e38581af91a1aaf518873b14e6a83cc6d7eecab5d305f",
+    "CHANGELOG.md": "aa9ff10e0b67d24e16125b0a589347e0fe2b0f11f04d5799ad6851e67ac40f8f",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "42ef1d44c98d68d2e6be5898f576dbfa6efadaf537a98e0528fb9777fb51a0ad",
-    "docs/durable-tools.md": "3f0e2ce41a5128bc5409ab46a11e234ea464db4bc56db66a995c9a5e71a02a58",
+    "docs/durable-tools.md": "524718399a4dbb259c2fc1e9b1840a111ef9cb53dbae89439dada9ba4133866e",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",
@@ -854,7 +854,8 @@
     "src/pipy_harness/native/durable/subagent_background.py": "c746382a660f1822b33724d0cd250540adca751a0ad0fcb8655d1587778fc29b",
     "src/pipy_harness/native/durable/background_lane.py": "1dd445af19ec796e06b8ac28a057c4b611af7989ca49e64fb55c3bb289f931aa",
     "src/pipy_harness/native/durable/live_tools.py": "0a032b6e998b98b8fced352b056faa0e68126e892fdb1ab0ac680b85082738ae",
-    "src/pipy_harness/native/durable/env/local_shell.py": "193e66e13243d2026ad981444c21d9f2102eb2ac8af887cc158b145a21af72a3"
+    "src/pipy_harness/native/durable/env/local_shell.py": "193e66e13243d2026ad981444c21d9f2102eb2ac8af887cc158b145a21af72a3",
+    "src/pipy_harness/native/durable/search.py": "6ccc64ddd1f7bbe07c956818c59427d3e33595e1c1dbf116e82e8c8e8dd07601"
   },
   "reference_sources": {
     "packages/durable/src/harness/tool.ts": "4f9e3f815cc02ff377fdfff3bc1192d7563a0ccf79bada390cd8b20d2b757852",

@@ -1,0 +1,3722 @@
+{
+ "reference": {
+  "commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "sources": [
+   "packages/durable/src/search.ts"
+  ],
+  "node": "v26.14.0",
+  "icu": "79.1",
+  "unicode": "18.0",
+  "capture": "scripts/durable_reference/search_capture.mts"
+ },
+ "tokenize": [
+  {
+   "text": "listIssues for the GitHub_repo",
+   "terms": [
+    "list",
+    "issue",
+    "git",
+    "hub",
+    "repo"
+   ]
+  },
+  {
+   "text": "searches queries HTTPServer",
+   "terms": [
+    "search",
+    "query",
+    "http",
+    "server"
+   ]
+  },
+  {
+   "text": "repo.issues/search:queries",
+   "terms": [
+    "repo",
+    "issue",
+    "search",
+    "query"
+   ]
+  },
+  {
+   "text": "搜索仓库问题",
+   "terms": [
+    "搜索",
+    "仓库",
+    "问题"
+   ]
+  },
+  {
+   "text": "文書を検索",
+   "terms": [
+    "文書",
+    "を",
+    "検索"
+   ]
+  },
+  {
+   "text": "문서 검색",
+   "terms": [
+    "문서",
+    "검색"
+   ]
+  },
+  {
+   "text": "ค้นหาเอกสาร",
+   "terms": [
+    "ค้นหา",
+    "เอกสาร"
+   ]
+  },
+  {
+   "text": "Поиск документов",
+   "terms": [
+    "поиск",
+    "документов"
+   ]
+  },
+  {
+   "text": "البحث عن الملفات",
+   "terms": [
+    "البحث",
+    "عن",
+    "الملفات"
+   ]
+  },
+  {
+   "text": "फ़ाइल खोजें",
+   "terms": [
+    "फ़ाइल",
+    "खोजें"
+   ]
+  },
+  {
+   "text": "Éléments cafés",
+   "terms": [
+    "éléments",
+    "cafés"
+   ]
+  },
+  {
+   "text": "搜索GitHub_repoIssues résumé cafés",
+   "terms": [
+    "搜索",
+    "git",
+    "hub",
+    "repo",
+    "issue",
+    "résumé",
+    "cafés"
+   ]
+  },
+  {
+   "text": "CAFÉ café",
+   "terms": [
+    "café",
+    "café"
+   ]
+  },
+  {
+   "text": " \t，。!? 😀 ",
+   "terms": []
+  },
+  {
+   "text": "",
+   "terms": []
+  },
+  {
+   "text": "the a an of",
+   "terms": []
+  },
+  {
+   "text": "boxes wishes classes buzzes fizzes",
+   "terms": [
+    "box",
+    "wish",
+    "class",
+    "buzz",
+    "fizz"
+   ]
+  },
+  {
+   "text": "bus gas glass ss s is",
+   "terms": [
+    "bus",
+    "gas",
+    "glass",
+    "ss",
+    "s"
+   ]
+  },
+  {
+   "text": "parties ties flies",
+   "terms": [
+    "party",
+    "tie",
+    "fly"
+   ]
+  },
+  {
+   "text": "XMLHttpRequest getHTTPResponseCode iOS10Device",
+   "terms": [
+    "xml",
+    "http",
+    "request",
+    "get",
+    "http",
+    "response",
+    "code",
+    "i",
+    "os10",
+    "device"
+   ]
+  },
+  {
+   "text": "v2Api api2V route66",
+   "terms": [
+    "v2",
+    "api",
+    "api2",
+    "v",
+    "route66"
+   ]
+  },
+  {
+   "text": "naïve Ünïcödé ﬁle",
+   "terms": [
+    "naïve",
+    "ünïcödé",
+    "ﬁle"
+   ]
+  },
+  {
+   "text": "Straße STRASSE",
+   "terms": [
+    "straße",
+    "strasse"
+   ]
+  },
+  {
+   "text": "ΣΊΣΥΦΟΣ όσος",
+   "terms": [
+    "σίσυφος",
+    "όσος"
+   ]
+  },
+  {
+   "text": "İstanbul",
+   "terms": [
+    "i̇stanbul"
+   ]
+  },
+  {
+   "text": "mcp__dev-app__thread_read",
+   "terms": [
+    "mcp",
+    "dev",
+    "app",
+    "thread",
+    "read"
+   ]
+  },
+  {
+   "text": "tab\tnew\nline\r\nreturn",
+   "terms": [
+    "tab",
+    "new",
+    "line",
+    "return"
+   ]
+  },
+  {
+   "text": "123 4.5 6,7",
+   "terms": [
+    "123",
+    "4",
+    "5",
+    "6",
+    "7"
+   ]
+  },
+  {
+   "text": "emoji😀inside",
+   "terms": [
+    "emoji",
+    "inside"
+   ]
+  },
+  {
+   "text": "𝐀𝐁𝐂 bold",
+   "terms": [
+    "𝐀𝐁𝐂",
+    "bold"
+   ]
+  },
+  {
+   "text": "ﾃｽﾄ カタカナ ひらがな",
+   "terms": [
+    "ﾃｽﾄ",
+    "カタカナ",
+    "ひ",
+    "ら",
+    "が",
+    "な"
+   ]
+  },
+  {
+   "text": "東京タワーへ行く",
+   "terms": [
+    "東京タワー",
+    "へ",
+    "行く"
+   ]
+  },
+  {
+   "text": "日本語のテキスト",
+   "terms": [
+    "日本語",
+    "の",
+    "テキスト"
+   ]
+  },
+  {
+   "text": "한국어문서검색",
+   "terms": [
+    "한국어문서검색"
+   ]
+  },
+  {
+   "text": "ສະບາຍດີ",
+   "terms": [
+    "ສະບາຍດີ"
+   ]
+  },
+  {
+   "text": "ខ្មែរ",
+   "terms": [
+    "ខ្មែរ"
+   ]
+  },
+  {
+   "text": "မြန်မာ",
+   "terms": [
+    "မြန်မာ"
+   ]
+  },
+  {
+   "text": "中",
+   "terms": [
+    "中"
+   ]
+  },
+  {
+   "text": "abc中文def",
+   "terms": [
+    "abc",
+    "中文",
+    "def"
+   ]
+  },
+  {
+   "text": "Ⅻ ½ ²",
+   "terms": [
+    "ⅻ"
+   ]
+  }
+ ],
+ "rank": [
+  {
+   "query": "issue",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__linear__search_issues",
+    "mcp__github__list_issues"
+   ]
+  },
+  {
+   "query": "pull requests",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__create_pull_request"
+   ]
+  },
+  {
+   "query": "search",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__docs__search"
+   ]
+  },
+  {
+   "query": "search",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__docs__search",
+    "mcp__linear__search_issues"
+   ]
+  },
+  {
+   "query": "closed",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__list_issues"
+   ]
+  },
+  {
+   "query": "问题",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    },
+    {
+     "name": "localized",
+     "text": "搜索仓库问题"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "localized"
+   ]
+  },
+  {
+   "query": "検索",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    },
+    {
+     "name": "localized",
+     "text": "文書を検索"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "localized"
+   ]
+  },
+  {
+   "query": "검색",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    },
+    {
+     "name": "localized",
+     "text": "문서 검색"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "localized"
+   ]
+  },
+  {
+   "query": "เอกสาร",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    },
+    {
+     "name": "localized",
+     "text": "ค้นหาเอกสาร"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "localized"
+   ]
+  },
+  {
+   "query": "документов",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    },
+    {
+     "name": "localized",
+     "text": "Поиск документов"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "localized"
+   ]
+  },
+  {
+   "query": "الملفات",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    },
+    {
+     "name": "localized",
+     "text": "البحث عن الملفات"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "localized"
+   ]
+  },
+  {
+   "query": "खोजें",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    },
+    {
+     "name": "localized",
+     "text": "फ़ाइल खोजें"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "localized"
+   ]
+  },
+  {
+   "query": "café",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    },
+    {
+     "name": "localized",
+     "text": "Rechercher un café"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "localized"
+   ]
+  },
+  {
+   "query": "kubernetes",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "the",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "未知",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "kubernetes",
+   "documents": [
+    {
+     "name": "mcp__x__run",
+     "text": "Run it.",
+     "namespaceText": "mcp__x Kubernetes cluster tools"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__x__run"
+   ]
+  },
+  {
+   "query": "thread_read",
+   "documents": [
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans. Continue with afterPosition until hasMore is false."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__dev-app__thread_read"
+   ]
+  },
+  {
+   "query": "dev_app__thread_read",
+   "documents": [
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans. Continue with afterPosition until hasMore is false."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__dev-app__thread_read"
+   ]
+  },
+  {
+   "query": "mcp__dev-app__thread_read",
+   "documents": [
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans. Continue with afterPosition until hasMore is false."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__dev-app__thread_read"
+   ]
+  },
+  {
+   "query": "Thread_Read",
+   "documents": [
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans. Continue with afterPosition until hasMore is false."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__dev-app__thread_read"
+   ]
+  },
+  {
+   "query": "read",
+   "documents": [
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans. Continue with afterPosition until hasMore is false."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__app__queue_read"
+   ]
+  },
+  {
+   "query": "deploy",
+   "documents": [
+    {
+     "name": "mcp__ci__status",
+     "text": "Deploy status: last deploy, deploy log, deploy errors."
+    },
+    {
+     "name": "mcp__ci__deploy_release",
+     "text": "Start a release of the current branch to an environment, run the migrations, switch traffic over, and wait until the new version is live and healthy."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__ci__deploy_release"
+   ]
+  },
+  {
+   "query": "peekaboo app",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window of the peekaboo app and describe the app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__menu",
+     "text": "Click a menu item of an app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, relaunch, focus, hide, or switch applications. Targets an application by name, bundle identifier, or process ID, and can wait until it is ready.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__peekaboo__app"
+   ]
+  },
+  {
+   "query": "open the peekaboo app tool",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window of the peekaboo app and describe the app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__menu",
+     "text": "Click a menu item of an app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, relaunch, focus, hide, or switch applications. Targets an application by name, bundle identifier, or process ID, and can wait until it is ready.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__peekaboo__app"
+   ]
+  },
+  {
+   "query": "read thread_read state",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window of the peekaboo app and describe the app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__menu",
+     "text": "Click a menu item of an app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, relaunch, focus, hide, or switch applications. Targets an application by name, bundle identifier, or process ID, and can wait until it is ready.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__dev-app__thread_read"
+   ]
+  },
+  {
+   "query": "describe window",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window of the peekaboo app and describe the app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__menu",
+     "text": "Click a menu item of an app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, relaunch, focus, hide, or switch applications. Targets an application by name, bundle identifier, or process ID, and can wait until it is ready.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__peekaboo__see"
+   ]
+  },
+  {
+   "query": "screenshot window",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, focus, or switch applications by name or bundle identifier."
+    },
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window and describe the UI elements of the app."
+    },
+    {
+     "name": "mcp__peekaboo__window",
+     "text": "Move, resize, or close a window of an app."
+    },
+    {
+     "name": "mcp__peekaboo__image",
+     "text": "Take a screenshot of the screen, an app, or a window."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__peekaboo__image"
+   ]
+  },
+  {
+   "query": "describe app",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, focus, or switch applications by name or bundle identifier."
+    },
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window and describe the UI elements of the app."
+    },
+    {
+     "name": "mcp__peekaboo__window",
+     "text": "Move, resize, or close a window of an app."
+    },
+    {
+     "name": "mcp__peekaboo__image",
+     "text": "Take a screenshot of the screen, an app, or a window."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__peekaboo__see"
+   ]
+  },
+  {
+   "query": "window",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, focus, or switch applications by name or bundle identifier."
+    },
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window and describe the UI elements of the app."
+    },
+    {
+     "name": "mcp__peekaboo__window",
+     "text": "Move, resize, or close a window of an app."
+    },
+    {
+     "name": "mcp__peekaboo__image",
+     "text": "Take a screenshot of the screen, an app, or a window."
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__peekaboo__window"
+   ]
+  },
+  {
+   "query": "peekaboo app",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window of the peekaboo app and describe the app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__menu",
+     "text": "Click a menu item of an app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, relaunch, focus, hide, or switch applications. Targets an application by name, bundle identifier, or process ID, and can wait until it is ready.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__peekaboo__app",
+    "mcp__peekaboo__see",
+    "mcp__peekaboo__menu",
+    "mcp__app__queue_read",
+    "mcp__dev-app__thread_read"
+   ]
+  },
+  {
+   "query": "open the peekaboo app tool",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window of the peekaboo app and describe the app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__menu",
+     "text": "Click a menu item of an app.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, relaunch, focus, hide, or switch applications. Targets an application by name, bundle identifier, or process ID, and can wait until it is ready.",
+     "namespaceText": "mcp__peekaboo Peekaboo controls macOS apps by app name."
+    },
+    {
+     "name": "mcp__app__queue_read",
+     "text": "Read a queued message of this thread."
+    },
+    {
+     "name": "mcp__dev-app__thread_read",
+     "text": "Read durable state and a paginated timeline from any thread. The default view returns user messages, assistant messages and plans."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__peekaboo__app",
+    "mcp__peekaboo__see",
+    "mcp__peekaboo__menu",
+    "mcp__app__queue_read",
+    "mcp__dev-app__thread_read"
+   ]
+  },
+  {
+   "query": "screenshot window",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, focus, or switch applications by name or bundle identifier."
+    },
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window and describe the UI elements of the app."
+    },
+    {
+     "name": "mcp__peekaboo__window",
+     "text": "Move, resize, or close a window of an app."
+    },
+    {
+     "name": "mcp__peekaboo__image",
+     "text": "Take a screenshot of the screen, an app, or a window."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__peekaboo__image",
+    "mcp__peekaboo__window",
+    "mcp__peekaboo__see"
+   ]
+  },
+  {
+   "query": "app window",
+   "documents": [
+    {
+     "name": "mcp__peekaboo__app",
+     "text": "Launch, quit, focus, or switch applications by name or bundle identifier."
+    },
+    {
+     "name": "mcp__peekaboo__see",
+     "text": "Capture the app window and describe the UI elements of the app."
+    },
+    {
+     "name": "mcp__peekaboo__window",
+     "text": "Move, resize, or close a window of an app."
+    },
+    {
+     "name": "mcp__peekaboo__image",
+     "text": "Take a screenshot of the screen, an app, or a window."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__peekaboo__window",
+    "mcp__peekaboo__image",
+    "mcp__peekaboo__see",
+    "mcp__peekaboo__app"
+   ]
+  },
+  {
+   "query": "issue",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 0,
+   "names": []
+  },
+  {
+   "query": "issue",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": -1,
+   "names": []
+  },
+  {
+   "query": "issue",
+   "documents": [],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "   ",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "issues issue ISSUES",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__linear__search_issues",
+    "mcp__github__list_issues"
+   ]
+  },
+  {
+   "query": "mcp",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__list_issues",
+    "mcp__github__create_pull_request",
+    "mcp__linear__search_issues",
+    "mcp__docs__search"
+   ]
+  },
+  {
+   "query": "github",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__list_issues",
+    "mcp__github__create_pull_request"
+   ]
+  },
+  {
+   "query": "MCP__GITHUB__LIST_ISSUES",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__list_issues",
+    "mcp__linear__search_issues",
+    "mcp__github__create_pull_request",
+    "mcp__docs__search"
+   ]
+  },
+  {
+   "query": "list-issues",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__list_issues",
+    "mcp__linear__search_issues"
+   ]
+  },
+  {
+   "query": "github__list_issues",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__list_issues",
+    "mcp__linear__search_issues",
+    "mcp__github__create_pull_request"
+   ]
+  },
+  {
+   "query": "__list_issues",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__list_issues",
+    "mcp__linear__search_issues"
+   ]
+  },
+  {
+   "query": "list issues github",
+   "documents": [
+    {
+     "name": "mcp__github__list_issues",
+     "text": "List issues in a repository. state open or closed"
+    },
+    {
+     "name": "mcp__github__create_pull_request",
+     "text": "Open a pull request."
+    },
+    {
+     "name": "mcp__linear__search_issues",
+     "text": "Search Linear issues by text."
+    },
+    {
+     "name": "mcp__docs__search",
+     "text": "Search the documentation."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__list_issues",
+    "mcp__linear__search_issues",
+    "mcp__github__create_pull_request"
+   ]
+  },
+  {
+   "query": "tool",
+   "documents": [
+    {
+     "name": "a",
+     "text": "tool"
+    },
+    {
+     "name": "b",
+     "text": "tool"
+    },
+    {
+     "name": "c",
+     "text": "tool"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "query": "tool",
+   "documents": [
+    {
+     "name": "a",
+     "text": ""
+    },
+    {
+     "name": "b",
+     "text": ""
+    },
+    {
+     "name": "tool",
+     "text": ""
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "tool"
+   ]
+  },
+  {
+   "query": "x",
+   "documents": [
+    {
+     "name": "x",
+     "text": "x x x x"
+    },
+    {
+     "name": "y",
+     "text": "x"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "x",
+    "y"
+   ]
+  },
+  {
+   "query": "café",
+   "documents": [
+    {
+     "name": "mcp__café__menu",
+     "text": "Order something."
+    },
+    {
+     "name": "menu",
+     "text": "café"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__café__menu",
+    "menu"
+   ]
+  },
+  {
+   "query": "menu",
+   "documents": [
+    {
+     "name": "mcp__café__menu",
+     "text": "Order something."
+    },
+    {
+     "name": "menu",
+     "text": "café"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__café__menu",
+    "menu"
+   ]
+  },
+  {
+   "query": "caf___menu",
+   "documents": [
+    {
+     "name": "mcp__café__menu",
+     "text": "Order something."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__café__menu"
+   ]
+  },
+  {
+   "query": "😀",
+   "documents": [
+    {
+     "name": "mcp__😀__x",
+     "text": "Emoji tool."
+    }
+   ],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "__x",
+   "documents": [
+    {
+     "name": "mcp__😀__x",
+     "text": "Emoji tool."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__😀__x"
+   ]
+  },
+  {
+   "query": "$dollar",
+   "documents": [
+    {
+     "name": "$dollar",
+     "text": "money"
+    },
+    {
+     "name": "dollar",
+     "text": "money"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "$dollar",
+    "dollar"
+   ]
+  },
+  {
+   "query": "cluster",
+   "documents": [
+    {
+     "name": "mcp__k8s__pods",
+     "text": "List pods.",
+     "namespaceText": "k8s Kubernetes cluster tools"
+    },
+    {
+     "name": "mcp__k8s__nodes",
+     "text": "List nodes.",
+     "namespaceText": "k8s Kubernetes cluster tools"
+    },
+    {
+     "name": "cluster_status",
+     "text": "Status."
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "cluster_status",
+    "mcp__k8s__pods",
+    "mcp__k8s__nodes"
+   ]
+  },
+  {
+   "query": "cluster",
+   "documents": [
+    {
+     "name": "mcp__k8s__pods",
+     "text": "List pods.",
+     "namespaceText": "k8s Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster Kubernetes cluster "
+    },
+    {
+     "name": "status",
+     "text": "cluster"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "status",
+    "mcp__k8s__pods"
+   ]
+  },
+  {
+   "query": "café repo read Поиск",
+   "documents": [
+    {
+     "name": "mcp__k8s__window_read_issue",
+     "text": "status cluster deploy of files window app repo repo screen HTTPServer Поиск café café query"
+    },
+    {
+     "name": "ci_pull",
+     "text": "café HTTPServer release release release status issue deploy Kubernetes Kubernetes getItem status getItem query list cluster the window screen files"
+    },
+    {
+     "name": "mcp__k8s__window_request_search",
+     "text": "repository"
+    },
+    {
+     "name": "screen_query",
+     "text": "thread window café café café window repository file the Поиск file HTTPServer café repo window window read thread Kubernetes app screen café Поиск list",
+     "namespaceText": "mcp__dev-app dev-app of window café"
+    },
+    {
+     "name": "mcp__github__release",
+     "text": "queries screen screen queries"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "mcp__k8s__window_read_issue",
+    "screen_query",
+    "ci_pull"
+   ]
+  },
+  {
+   "query": "search search",
+   "documents": [
+    {
+     "name": "mcp__k8s__issue_thread",
+     "text": "status café",
+     "namespaceText": "mcp__k8s k8s café app HTTPServer"
+    },
+    {
+     "name": "dev-app_files_file_repository",
+     "text": "repository",
+     "namespaceText": "mcp__dev-app dev-app repository Поиск cluster"
+    }
+   ],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "issues app issues",
+   "documents": [
+    {
+     "name": "query_request_pull",
+     "text": "thread Поиск repo"
+    },
+    {
+     "name": "status_issues",
+     "text": "app screen status issue repo Kubernetes the"
+    },
+    {
+     "name": "repository_status",
+     "text": "queries query screen issue file Kubernetes deploy repository thread list Kubernetes café list search Поиск café HTTPServer request Kubernetes repo deploy of issue"
+    },
+    {
+     "name": "queries",
+     "text": "status window app request status thread queries screen café list",
+     "namespaceText": "mcp__linear linear files read thread"
+    },
+    {
+     "name": "repo_read",
+     "text": "list cluster search café issue café window pull issues Kubernetes search file repo cluster repo issues pull issues Kubernetes getItem the"
+    },
+    {
+     "name": "app_status_query",
+     "text": "the issue read app thread"
+    },
+    {
+     "name": "mcp__github__status_request_search",
+     "text": "screen release cluster query window café cluster cluster HTTPServer getItem request pull issue read release",
+     "namespaceText": "mcp__github github repository app read"
+    },
+    {
+     "name": "release_query_screen",
+     "text": "release café files issue read release list query Поиск café repository window status window repo screen"
+    },
+    {
+     "name": "mcp__ci__repository",
+     "text": "deploy"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "app_status_query",
+    "status_issues",
+    "mcp__github__status_request_search"
+   ]
+  },
+  {
+   "query": "file list",
+   "documents": [
+    {
+     "name": "linear_release",
+     "text": "Kubernetes repo read the app file repo"
+    },
+    {
+     "name": "mcp__ci__repo",
+     "text": "",
+     "namespaceText": "mcp__ci ci repository issue file"
+    },
+    {
+     "name": "pull_issue_thread",
+     "text": ""
+    },
+    {
+     "name": "ci_read",
+     "text": "issues read window",
+     "namespaceText": "mcp__ci ci search status list"
+    },
+    {
+     "name": "search_app",
+     "text": "search request thread getItem search read issue issues issue Поиск issues release Kubernetes pull files"
+    },
+    {
+     "name": "app_repository_status",
+     "text": "repo the issue read issues cluster thread request list getItem repo status"
+    },
+    {
+     "name": "read_issues",
+     "text": "release release HTTPServer the list Kubernetes issue screen issues Kubernetes file",
+     "namespaceText": "mcp__dev-app dev-app issues query window"
+    },
+    {
+     "name": "mcp__dev-app__issues",
+     "text": "HTTPServer HTTPServer search query Kubernetes search repository repository pull files repository",
+     "namespaceText": "mcp__dev-app dev-app café of release"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "read_issues"
+   ]
+  },
+  {
+   "query": "query pull queries list",
+   "documents": [
+    {
+     "name": "request",
+     "text": "files issue issue app of read list cluster search query request query HTTPServer",
+     "namespaceText": "mcp__dev-app dev-app window request status"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "request"
+   ]
+  },
+  {
+   "query": "search",
+   "documents": [
+    {
+     "name": "dev-app_files_list_file",
+     "text": "repository getItem getItem file HTTPServer repository café queries queries request",
+     "namespaceText": "mcp__dev-app dev-app Поиск cluster repo"
+    }
+   ],
+   "limit": 8,
+   "names": []
+  },
+  {
+   "query": "of Поиск deploy",
+   "documents": [
+    {
+     "name": "window_thread_repository",
+     "text": "file read issues query repo pull window read queries HTTPServer list issues window read issues repo queries HTTPServer issue deploy Поиск read status"
+    },
+    {
+     "name": "mcp__github__queries_pull",
+     "text": ""
+    },
+    {
+     "name": "files",
+     "text": "getItem query the of cluster cluster request thread deploy"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "window_thread_repository",
+    "files"
+   ]
+  },
+  {
+   "query": "getItem read issue deploy",
+   "documents": [
+    {
+     "name": "search",
+     "text": "search café window read",
+     "namespaceText": "mcp__github github getItem pull query"
+    },
+    {
+     "name": "ci_read_issues_status",
+     "text": "pull query Kubernetes file file of café Поиск issues request release repository queries search file issue of status",
+     "namespaceText": "mcp__ci ci repo Kubernetes release"
+    },
+    {
+     "name": "screen_file",
+     "text": "search pull the search screen pull list"
+    },
+    {
+     "name": "github_screen_pull_read",
+     "text": "repository search thread thread read"
+    },
+    {
+     "name": "k8s_read_pull_repository",
+     "text": "queries repo issues HTTPServer request HTTPServer files Поиск pull",
+     "namespaceText": "mcp__k8s k8s queries issue issues"
+    },
+    {
+     "name": "list_request_issues",
+     "text": "deploy query deploy files Kubernetes café screen search cluster"
+    },
+    {
+     "name": "github_list_read",
+     "text": "issues queries pull read screen pull getItem cluster list repository HTTPServer list thread screen screen files app repository",
+     "namespaceText": "mcp__github github thread query screen"
+    },
+    {
+     "name": "dev-app_repository_deploy",
+     "text": "release repository queries HTTPServer of query status window of status getItem status Kubernetes status read Kubernetes"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "dev-app_repository_deploy",
+    "github_list_read",
+    "search",
+    "list_request_issues",
+    "ci_read_issues_status",
+    "k8s_read_pull_repository",
+    "github_screen_pull_read"
+   ]
+  },
+  {
+   "query": "cluster request",
+   "documents": [
+    {
+     "name": "ci_deploy",
+     "text": "Поиск repo café queries screen read pull of screen HTTPServer queries screen Поиск screen queries repo HTTPServer file deploy read",
+     "namespaceText": "mcp__ci ci of queries the"
+    },
+    {
+     "name": "mcp__linear__query_thread_pull",
+     "text": "",
+     "namespaceText": "mcp__linear linear files app the"
+    },
+    {
+     "name": "mcp__linear__read",
+     "text": "file repo Kubernetes thread file screen deploy queries file file of search release release repository issue",
+     "namespaceText": "mcp__linear linear file issue HTTPServer"
+    }
+   ],
+   "limit": 3,
+   "names": []
+  },
+  {
+   "query": "dev-app_issues_query",
+   "documents": [
+    {
+     "name": "mcp__dev-app__issue_status",
+     "text": "cluster app query search HTTPServer list café the deploy files Kubernetes Kubernetes request files app cluster",
+     "namespaceText": "mcp__dev-app dev-app cluster status deploy"
+    },
+    {
+     "name": "ci_issues_repository_app",
+     "text": "of read cluster pull issue deploy list repository issues pull pull screen pull search"
+    },
+    {
+     "name": "dev-app_issues_query",
+     "text": "deploy the window of request release status getItem café search cluster app screen issues window file"
+    },
+    {
+     "name": "dev-app_release",
+     "text": "cluster files repo pull cluster query HTTPServer repo deploy status repo getItem issues repository files deploy"
+    },
+    {
+     "name": "release_app",
+     "text": "HTTPServer"
+    },
+    {
+     "name": "mcp__dev-app__screen_files",
+     "text": "repository pull queries request request cluster the files issues issue issue"
+    },
+    {
+     "name": "github_deploy_queries_window",
+     "text": "Поиск file Поиск release cluster list release release deploy list release of deploy app issue release issue pull screen deploy files app issue",
+     "namespaceText": "mcp__github github issue HTTPServer app"
+    },
+    {
+     "name": "github_issues_status_read",
+     "text": "files repo of files release window getItem of request repository search getItem screen cluster getItem repository screen issue deploy",
+     "namespaceText": "mcp__github github of issue read"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "dev-app_issues_query"
+   ]
+  },
+  {
+   "query": "issue pull deploy",
+   "documents": [
+    {
+     "name": "mcp__github__app",
+     "text": "deploy the query repository issues"
+    },
+    {
+     "name": "github_queries_search",
+     "text": "request"
+    },
+    {
+     "name": "window",
+     "text": "deploy file café search cluster app search app files cluster the HTTPServer status search getItem café the files screen",
+     "namespaceText": "mcp__linear linear café read thread"
+    },
+    {
+     "name": "release_repo",
+     "text": "file thread queries"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__github__app",
+    "window"
+   ]
+  },
+  {
+   "query": "of screen the deploy",
+   "documents": [
+    {
+     "name": "mcp__ci__repository_file",
+     "text": "of café café HTTPServer list app request repo repository deploy queries list screen query request HTTPServer issues files thread"
+    },
+    {
+     "name": "mcp__github__queries_request",
+     "text": "screen search repo release release the app repo search cluster search search"
+    },
+    {
+     "name": "mcp__github__status_request_thread",
+     "text": "issues release queries read of",
+     "namespaceText": "mcp__github github screen issues café"
+    },
+    {
+     "name": "ci_status_app_window",
+     "text": "request queries request repo Kubernetes query files query pull getItem"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "mcp__ci__repository_file",
+    "mcp__github__queries_request",
+    "mcp__github__status_request_thread"
+   ]
+  },
+  {
+   "query": "issues",
+   "documents": [
+    {
+     "name": "ci_query_window_queries",
+     "text": "repository list repository deploy issue app cluster screen list getItem thread"
+    },
+    {
+     "name": "issues_list_status",
+     "text": "getItem query issue Kubernetes Kubernetes repo files screen deploy"
+    },
+    {
+     "name": "mcp__dev-app__issues",
+     "text": "files queries status search search pull getItem repository request Поиск Поиск"
+    },
+    {
+     "name": "release_window_search",
+     "text": ""
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "mcp__dev-app__issues",
+    "issues_list_status",
+    "ci_query_window_queries"
+   ]
+  },
+  {
+   "query": "query repo query file",
+   "documents": [
+    {
+     "name": "linear_release",
+     "text": "issues HTTPServer repo getItem deploy deploy deploy repository thread files pull release screen search app pull deploy repository file issue read",
+     "namespaceText": "mcp__linear linear issues repo HTTPServer"
+    },
+    {
+     "name": "app",
+     "text": "repo pull deploy"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "linear_release",
+    "app"
+   ]
+  },
+  {
+   "query": "search Kubernetes repository",
+   "documents": [
+    {
+     "name": "k8s_issues",
+     "text": "query request deploy deploy"
+    },
+    {
+     "name": "github_issues_window_repo",
+     "text": "issue Поиск list search Kubernetes issue"
+    },
+    {
+     "name": "screen",
+     "text": "files request status getItem queries file file thread cluster repo request status getItem app repository file the"
+    },
+    {
+     "name": "mcp__linear__thread_release",
+     "text": "request repo getItem query"
+    },
+    {
+     "name": "mcp__ci__file_list_repository",
+     "text": "cluster file"
+    },
+    {
+     "name": "request_window",
+     "text": "window deploy HTTPServer deploy app the release read pull repo thread request HTTPServer search screen search café release"
+    },
+    {
+     "name": "mcp__k8s__repository",
+     "text": "issues HTTPServer screen app repository search status"
+    },
+    {
+     "name": "mcp__k8s__app_deploy_pull",
+     "text": "café release file screen"
+    },
+    {
+     "name": "mcp__linear__query_pull_request",
+     "text": "Поиск search Kubernetes read release thread the release HTTPServer Поиск getItem window the request deploy",
+     "namespaceText": "mcp__linear linear thread pull cluster"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "mcp__k8s__repository",
+    "github_issues_window_repo",
+    "mcp__linear__query_pull_request"
+   ]
+  },
+  {
+   "query": "window query deploy",
+   "documents": [
+    {
+     "name": "mcp__dev-app__pull_request",
+     "text": "the the Kubernetes issues thread request thread status queries release app queries HTTPServer",
+     "namespaceText": "mcp__dev-app dev-app getItem Kubernetes query"
+    },
+    {
+     "name": "mcp__k8s__repository_repo",
+     "text": "request HTTPServer thread pull screen status getItem query read HTTPServer screen thread",
+     "namespaceText": "mcp__k8s k8s screen status repository"
+    },
+    {
+     "name": "mcp__linear__issue_thread",
+     "text": "repository thread",
+     "namespaceText": "mcp__linear linear the Kubernetes repository"
+    },
+    {
+     "name": "queries_request_issues",
+     "text": "search"
+    },
+    {
+     "name": "mcp__k8s__repo_status_pull",
+     "text": ""
+    },
+    {
+     "name": "mcp__ci__queries_issues_file",
+     "text": "thread"
+    },
+    {
+     "name": "request",
+     "text": "Поиск Kubernetes list search cluster request files repo window",
+     "namespaceText": "mcp__dev-app dev-app getItem read files"
+    },
+    {
+     "name": "search_file",
+     "text": "query Kubernetes pull repository thread deploy pull of café read deploy HTTPServer query of file file repo status HTTPServer deploy",
+     "namespaceText": "mcp__k8s k8s app request file"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "search_file",
+    "request",
+    "queries_request_issues",
+    "mcp__ci__queries_issues_file",
+    "mcp__dev-app__pull_request",
+    "mcp__k8s__repository_repo"
+   ]
+  },
+  {
+   "query": "getItem queries",
+   "documents": [
+    {
+     "name": "mcp__ci__pull_window",
+     "text": "Kubernetes pull screen pull getItem list repo cluster the pull window Kubernetes HTTPServer file list files Kubernetes Поиск issues app",
+     "namespaceText": "mcp__ci ci query screen files"
+    },
+    {
+     "name": "repository_request_repo",
+     "text": "Поиск file release files thread of Kubernetes screen"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__ci__pull_window"
+   ]
+  },
+  {
+   "query": "thread",
+   "documents": [
+    {
+     "name": "mcp__k8s__thread",
+     "text": "window pull getItem list Kubernetes thread issue repo query request status of status"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "mcp__k8s__thread"
+   ]
+  },
+  {
+   "query": "cluster",
+   "documents": [
+    {
+     "name": "ci_issues_app",
+     "text": "getItem request pull Kubernetes queries file queries getItem cluster release list the read files of list Поиск getItem pull",
+     "namespaceText": "mcp__ci ci release getItem app"
+    },
+    {
+     "name": "mcp__dev-app__app_repository_file",
+     "text": "deploy queries query Поиск getItem issues request queries queries list app window repository",
+     "namespaceText": "mcp__dev-app dev-app getItem query request"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "ci_issues_app"
+   ]
+  },
+  {
+   "query": "list read Kubernetes",
+   "documents": [
+    {
+     "name": "mcp__github__pull",
+     "text": "issue Kubernetes screen status deploy app café search HTTPServer"
+    },
+    {
+     "name": "read_repository",
+     "text": "Поиск getItem repository HTTPServer request issues list screen release status release deploy pull repository repository list the"
+    },
+    {
+     "name": "mcp__k8s__query_queries",
+     "text": "screen café app HTTPServer queries status status request status release list queries files queries queries"
+    },
+    {
+     "name": "mcp__github__deploy_issues_request",
+     "text": "repo of search HTTPServer release list getItem queries release read search"
+    },
+    {
+     "name": "list",
+     "text": "issues read cluster queries the deploy read cluster files café of thread of repository",
+     "namespaceText": "mcp__linear linear search café thread"
+    },
+    {
+     "name": "mcp__github__repository",
+     "text": "café files request files request cluster request Поиск HTTPServer status getItem read repository thread"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "list"
+   ]
+  },
+  {
+   "query": "issue list",
+   "documents": [
+    {
+     "name": "mcp__ci__issue_screen",
+     "text": "app read status files Поиск"
+    },
+    {
+     "name": "screen",
+     "text": "release",
+     "namespaceText": "mcp__dev-app dev-app list status search"
+    },
+    {
+     "name": "linear_issue_status_query",
+     "text": "the query request request request Kubernetes request read query pull screen release file café app list issue window"
+    },
+    {
+     "name": "mcp__k8s__search_file",
+     "text": "search read repo read queries list issue read Поиск search list HTTPServer thread HTTPServer query",
+     "namespaceText": "mcp__k8s k8s deploy list repository"
+    },
+    {
+     "name": "k8s_repo",
+     "text": "pull status repo read screen"
+    },
+    {
+     "name": "mcp__k8s__pull_window",
+     "text": "request app query query request window release app queries app HTTPServer list cluster cluster release window screen files",
+     "namespaceText": "mcp__k8s k8s Kubernetes pull café"
+    },
+    {
+     "name": "mcp__github__search_thread_read",
+     "text": "issues queries",
+     "namespaceText": "mcp__github github query file files"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "linear_issue_status_query",
+    "mcp__k8s__search_file",
+    "mcp__ci__issue_screen"
+   ]
+  },
+  {
+   "query": "query getItem window",
+   "documents": [
+    {
+     "name": "k8s_read",
+     "text": "repository the of cluster release repository"
+    },
+    {
+     "name": "dev-app_window",
+     "text": "cluster HTTPServer window Поиск getItem cluster query café status HTTPServer pull file file release queries queries release read queries repository"
+    },
+    {
+     "name": "pull_release",
+     "text": "status of queries pull pull repository list files café cluster read the screen repository",
+     "namespaceText": "mcp__github github cluster deploy app"
+    },
+    {
+     "name": "repo_thread",
+     "text": "pull pull Kubernetes app window"
+    },
+    {
+     "name": "mcp__k8s__repository_status",
+     "text": "window of file list app HTTPServer search queries pull files Kubernetes getItem screen query Поиск cluster search pull issue search deploy"
+    },
+    {
+     "name": "search_deploy_file",
+     "text": "getItem thread Kubernetes list status app issues repo window screen status Поиск getItem window status files repo status queries of repo status"
+    },
+    {
+     "name": "mcp__dev-app__deploy",
+     "text": "screen issue"
+    },
+    {
+     "name": "ci_deploy_search",
+     "text": "repo files file getItem café screen issues deploy status window queries",
+     "namespaceText": "mcp__ci ci cluster screen files"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "dev-app_window",
+    "search_deploy_file",
+    "ci_deploy_search",
+    "mcp__k8s__repository_status",
+    "repo_thread",
+    "pull_release"
+   ]
+  },
+  {
+   "query": "the Поиск status",
+   "documents": [
+    {
+     "name": "k8s_window",
+     "text": "file status issue thread pull Kubernetes repo search files queries read café Kubernetes cluster Kubernetes search Kubernetes",
+     "namespaceText": "mcp__k8s k8s read screen files"
+    },
+    {
+     "name": "linear_release",
+     "text": "request request search release Kubernetes Поиск app request release screen list Поиск queries thread request deploy thread search release repository status HTTPServer"
+    },
+    {
+     "name": "dev-app_app",
+     "text": "file file getItem cluster issues café getItem Поиск search release screen repo issue Kubernetes window Kubernetes issue window getItem query release",
+     "namespaceText": "mcp__dev-app dev-app release query issues"
+    },
+    {
+     "name": "linear_screen_read",
+     "text": "Kubernetes status issue window issues thread read Kubernetes issues"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "linear_release"
+   ]
+  },
+  {
+   "query": "read of pull screen",
+   "documents": [
+    {
+     "name": "linear_deploy_release_repo",
+     "text": "deploy repo HTTPServer app app read"
+    },
+    {
+     "name": "mcp__ci__status_repository_search",
+     "text": "queries Kubernetes Kubernetes deploy the list HTTPServer café thread issues HTTPServer Поиск list Поиск search request Kubernetes release status window café"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "linear_deploy_release_repo"
+   ]
+  },
+  {
+   "query": "request pull",
+   "documents": [
+    {
+     "name": "mcp__linear__issues_issue",
+     "text": "cluster files cluster issues repository read Поиск repo issue search release deploy issue cluster the request thread search issues query of release",
+     "namespaceText": "mcp__linear linear pull issue the"
+    },
+    {
+     "name": "repo_window_deploy",
+     "text": "app repository issue window thread repo window status Kubernetes release files thread search queries getItem search status app repository request window Kubernetes query repo repo",
+     "namespaceText": "mcp__linear linear query the file"
+    },
+    {
+     "name": "mcp__dev-app__file_list",
+     "text": "Kubernetes of HTTPServer query"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__linear__issues_issue",
+    "repo_window_deploy"
+   ]
+  },
+  {
+   "query": "the of repo issues",
+   "documents": [
+    {
+     "name": "mcp__github__read_files_deploy",
+     "text": "app café thread queries the"
+    },
+    {
+     "name": "window",
+     "text": "issues cluster pull thread repository Поиск status queries Поиск deploy issue pull screen the release repository read issues window the"
+    },
+    {
+     "name": "mcp__ci__request_thread",
+     "text": "HTTPServer file HTTPServer HTTPServer deploy of of deploy repo cluster Kubernetes of getItem"
+    },
+    {
+     "name": "linear_status",
+     "text": "read pull the repo repository issues Kubernetes release release request query thread thread café release window status repository pull HTTPServer of request window repo read"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "linear_status",
+    "window",
+    "mcp__ci__request_thread"
+   ]
+  },
+  {
+   "query": "status",
+   "documents": [
+    {
+     "name": "window_app",
+     "text": "screen cluster queries queries deploy cluster HTTPServer file Поиск file",
+     "namespaceText": "mcp__github github of HTTPServer Kubernetes"
+    },
+    {
+     "name": "mcp__dev-app__app_status",
+     "text": "deploy thread the query deploy release getItem repo screen the"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__dev-app__app_status"
+   ]
+  },
+  {
+   "query": "getItem window",
+   "documents": [
+    {
+     "name": "github_search",
+     "text": "of Kubernetes request list file the",
+     "namespaceText": "mcp__github github file the search"
+    },
+    {
+     "name": "mcp__linear__screen_issues",
+     "text": "request pull deploy cluster files getItem issues request screen of"
+    },
+    {
+     "name": "k8s_query_release",
+     "text": "deploy"
+    },
+    {
+     "name": "mcp__dev-app__read",
+     "text": "file search thread thread status screen app read screen issue request"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "mcp__linear__screen_issues"
+   ]
+  },
+  {
+   "query": "thread app HTTPServer deploy",
+   "documents": [
+    {
+     "name": "linear_queries_file",
+     "text": "queries Kubernetes query screen screen app café query app Kubernetes deploy list",
+     "namespaceText": "mcp__linear linear window the deploy"
+    },
+    {
+     "name": "dev-app_thread",
+     "text": "issue pull café list list queries read deploy repository release",
+     "namespaceText": "mcp__dev-app dev-app list Поиск the"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "dev-app_thread",
+    "linear_queries_file"
+   ]
+  },
+  {
+   "query": "repo_search_release",
+   "documents": [
+    {
+     "name": "mcp__k8s__status",
+     "text": "issues deploy issue release read of of queries release café status file list café read files screen Поиск queries window repo release thread"
+    },
+    {
+     "name": "mcp__k8s__window_file",
+     "text": "read pull café release issue list"
+    },
+    {
+     "name": "k8s_app",
+     "text": "Kubernetes queries"
+    },
+    {
+     "name": "mcp__k8s__issue_deploy",
+     "text": "Kubernetes issue request HTTPServer query list queries window of the list read file of the thread the cluster files queries issues"
+    },
+    {
+     "name": "repo_search_release",
+     "text": "HTTPServer"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "repo_search_release"
+   ]
+  },
+  {
+   "query": "list issue",
+   "documents": [
+    {
+     "name": "repo_thread_repository",
+     "text": "repository pull getItem HTTPServer list deploy getItem repo screen HTTPServer thread pull queries query read repo search getItem HTTPServer file café request release"
+    },
+    {
+     "name": "mcp__linear__status",
+     "text": "of request window issues read issue Поиск repository release status HTTPServer app the window"
+    },
+    {
+     "name": "ci_deploy",
+     "text": "app Поиск file the cluster queries the Kubernetes getItem status screen queries pull repo deploy the file Kubernetes"
+    },
+    {
+     "name": "mcp__dev-app__read_thread",
+     "text": "screen repository search thread app query release"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__linear__status"
+   ]
+  },
+  {
+   "query": "ci_screen_status",
+   "documents": [
+    {
+     "name": "mcp__github__release",
+     "text": "request file issue issues of queries list",
+     "namespaceText": "mcp__github github thread HTTPServer deploy"
+    },
+    {
+     "name": "ci_release_search",
+     "text": ""
+    },
+    {
+     "name": "k8s_repository_repo",
+     "text": "window window the list window read list list Kubernetes issue issue of issue",
+     "namespaceText": "mcp__k8s k8s Kubernetes window repository"
+    },
+    {
+     "name": "ci_files_query",
+     "text": "pull pull"
+    },
+    {
+     "name": "ci_screen_status",
+     "text": "pull deploy query app queries café repository request of thread request"
+    },
+    {
+     "name": "ci_list_queries_file",
+     "text": "screen files cluster repository files list window screen of screen repository deploy status",
+     "namespaceText": "mcp__ci ci Поиск files status"
+    },
+    {
+     "name": "linear_request_app",
+     "text": "files repository cluster release thread query file of issues café of screen read file files Поиск"
+    },
+    {
+     "name": "mcp__linear__issue_screen_window",
+     "text": "repository Kubernetes search of list file",
+     "namespaceText": "mcp__linear linear app query HTTPServer"
+    },
+    {
+     "name": "file_repository",
+     "text": "issues queries of issue",
+     "namespaceText": "mcp__linear linear cluster files release"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "ci_screen_status",
+    "ci_list_queries_file",
+    "ci_release_search",
+    "ci_files_query",
+    "mcp__linear__issue_screen_window",
+    "linear_request_app"
+   ]
+  },
+  {
+   "query": "github_release_issues_screen",
+   "documents": [
+    {
+     "name": "github_release_issues_screen",
+     "text": "issue request repository file screen"
+    },
+    {
+     "name": "pull",
+     "text": "search getItem request cluster"
+    },
+    {
+     "name": "deploy_app_repo",
+     "text": "pull getItem cluster thread"
+    },
+    {
+     "name": "app_file_list",
+     "text": "list cluster Kubernetes deploy query thread read",
+     "namespaceText": "mcp__github github the read getItem"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "github_release_issues_screen",
+    "app_file_list"
+   ]
+  },
+  {
+   "query": "screen",
+   "documents": [
+    {
+     "name": "mcp__github__request",
+     "text": ""
+    },
+    {
+     "name": "mcp__github__repository",
+     "text": "getItem cluster search status issue search list issue cluster window list getItem"
+    },
+    {
+     "name": "mcp__dev-app__screen_search_request",
+     "text": "files repository query thread the cluster café cluster repo queries cluster HTTPServer read screen query the HTTPServer issues issue thread app file"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__dev-app__screen_search_request"
+   ]
+  },
+  {
+   "query": "release café files",
+   "documents": [
+    {
+     "name": "mcp__linear__window",
+     "text": "search HTTPServer cluster issue getItem files Поиск cluster file request café queries the the of pull read the getItem screen app release Kubernetes pull cluster"
+    },
+    {
+     "name": "mcp__github__pull",
+     "text": ""
+    },
+    {
+     "name": "mcp__ci__search_request",
+     "text": "read Поиск request list"
+    },
+    {
+     "name": "k8s_pull_release_thread",
+     "text": "deploy status café window"
+    },
+    {
+     "name": "github_status_screen_pull",
+     "text": "",
+     "namespaceText": "mcp__github github queries window read"
+    },
+    {
+     "name": "linear_release_queries",
+     "text": "issues app the queries request app thread the window Kubernetes getItem window issues app thread repository window deploy"
+    },
+    {
+     "name": "issue",
+     "text": "file read getItem of",
+     "namespaceText": "mcp__ci ci window Kubernetes read"
+    },
+    {
+     "name": "mcp__ci__deploy",
+     "text": "of of files cluster issues HTTPServer read search of thread getItem search query search query list release files repository request repo Kubernetes list window screen"
+    },
+    {
+     "name": "dev-app_queries",
+     "text": "Kubernetes repository release window files issues file repository cluster Поиск deploy Поиск screen search search list app the issues",
+     "namespaceText": "mcp__dev-app dev-app HTTPServer Kubernetes window"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "mcp__linear__window",
+    "k8s_pull_release_thread",
+    "dev-app_queries"
+   ]
+  },
+  {
+   "query": "search",
+   "documents": [
+    {
+     "name": "linear_query_file_release",
+     "text": "screen app cluster request request list window Kubernetes issues issue repo deploy HTTPServer the getItem files files Поиск issue cluster cluster request"
+    },
+    {
+     "name": "mcp__k8s__issues_repository_read",
+     "text": "query search query Kubernetes screen pull"
+    },
+    {
+     "name": "thread",
+     "text": "request file HTTPServer the repository queries repository window HTTPServer issues Поиск café repository HTTPServer window",
+     "namespaceText": "mcp__ci ci the query list"
+    },
+    {
+     "name": "search",
+     "text": "repo Kubernetes release of"
+    },
+    {
+     "name": "mcp__ci__files_issue_app",
+     "text": "Kubernetes issue app getItem thread café deploy files list the window café search read repository screen café pull"
+    },
+    {
+     "name": "mcp__k8s__repository_issues_list",
+     "text": ""
+    },
+    {
+     "name": "request_deploy_issue",
+     "text": "repository repository getItem repo the read screen cluster list the list app request request issue café issues screen query search Kubernetes issue request"
+    },
+    {
+     "name": "github_issue_read",
+     "text": "café repo deploy"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "search",
+    "mcp__k8s__issues_repository_read",
+    "mcp__ci__files_issue_app",
+    "request_deploy_issue"
+   ]
+  },
+  {
+   "query": "pull_read_issues",
+   "documents": [
+    {
+     "name": "list_file_queries",
+     "text": "HTTPServer thread query Kubernetes release repository release getItem issues the read file status cluster file of queries of café screen request"
+    },
+    {
+     "name": "request_app",
+     "text": "read query cluster file getItem cluster deploy issues café request query status request screen",
+     "namespaceText": "mcp__github github issue file query"
+    },
+    {
+     "name": "status",
+     "text": "issues search queries file screen getItem status release pull queries file window issue the the",
+     "namespaceText": "mcp__github github the queries Поиск"
+    },
+    {
+     "name": "pull_read_issues",
+     "text": "thread Kubernetes cluster repository window",
+     "namespaceText": "mcp__linear linear issues Kubernetes file"
+    },
+    {
+     "name": "search_queries",
+     "text": "screen Kubernetes deploy list",
+     "namespaceText": "mcp__dev-app dev-app Kubernetes screen the"
+    },
+    {
+     "name": "status_queries_issues",
+     "text": "repo pull café issues file file Поиск repository search HTTPServer thread queries issues issues",
+     "namespaceText": "mcp__linear linear pull of window"
+    },
+    {
+     "name": "linear_thread_list",
+     "text": "repo deploy cluster files HTTPServer Kubernetes HTTPServer app file app repo list cluster getItem pull queries Kubernetes request release read"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "pull_read_issues",
+    "status_queries_issues",
+    "request_app",
+    "status",
+    "linear_thread_list",
+    "list_file_queries"
+   ]
+  },
+  {
+   "query": "issues HTTPServer",
+   "documents": [
+    {
+     "name": "k8s_app_files_file",
+     "text": "app screen app read HTTPServer read HTTPServer repo query of queries repo file"
+    },
+    {
+     "name": "repo_thread_files",
+     "text": "file Поиск query café status cluster window app search Kubernetes app screen issue query issues app the status",
+     "namespaceText": "mcp__ci ci repository deploy issues"
+    },
+    {
+     "name": "repo",
+     "text": "of repository Kubernetes request repo getItem repository repository read issues cluster window cluster window read the",
+     "namespaceText": "mcp__github github repository status issue"
+    },
+    {
+     "name": "dev-app_pull_issue",
+     "text": "cluster search window getItem queries the repository search app of file getItem window deploy queries issues cluster query request app café Поиск files"
+    },
+    {
+     "name": "github_repo_repository",
+     "text": "app status café",
+     "namespaceText": "mcp__github github list window repo"
+    },
+    {
+     "name": "ci_search_read",
+     "text": "search app thread app query file file HTTPServer getItem app list file issue Kubernetes issue queries files issues issues list issue café",
+     "namespaceText": "mcp__ci ci file list request"
+    },
+    {
+     "name": "mcp__k8s__file",
+     "text": "the",
+     "namespaceText": "mcp__k8s k8s app list release"
+    },
+    {
+     "name": "mcp__k8s__release_repo_search",
+     "text": "queries pull pull window list of HTTPServer thread queries Kubernetes repository cluster"
+    },
+    {
+     "name": "mcp__ci__list_window_screen",
+     "text": ""
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "ci_search_read",
+    "k8s_app_files_file",
+    "mcp__k8s__release_repo_search",
+    "dev-app_pull_issue",
+    "repo_thread_files",
+    "repo"
+   ]
+  },
+  {
+   "query": "status release search",
+   "documents": [
+    {
+     "name": "file_list",
+     "text": "the café thread repo query screen screen issues query of files release deploy"
+    },
+    {
+     "name": "status_window",
+     "text": "issues Поиск issues read of query screen issues screen query the repository issues HTTPServer queries repository cluster",
+     "namespaceText": "mcp__k8s k8s café pull HTTPServer"
+    },
+    {
+     "name": "mcp__ci__status_query",
+     "text": "window HTTPServer file window screen deploy Kubernetes repo screen getItem café Kubernetes app issues release screen screen cluster read getItem café repository Поиск"
+    },
+    {
+     "name": "mcp__dev-app__file_files_deploy",
+     "text": "request"
+    },
+    {
+     "name": "linear_query_app",
+     "text": "thread thread thread queries request window query issues release app request query"
+    },
+    {
+     "name": "mcp__ci__screen_repository",
+     "text": "query files",
+     "namespaceText": "mcp__ci ci café search file"
+    },
+    {
+     "name": "dev-app_file",
+     "text": "Kubernetes list café"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "mcp__ci__status_query",
+    "status_window",
+    "mcp__ci__screen_repository",
+    "file_list",
+    "linear_query_app"
+   ]
+  },
+  {
+   "query": "café",
+   "documents": [
+    {
+     "name": "mcp__linear__screen_release",
+     "text": "repository queries screen café issue Kubernetes deploy search release issues issue repo the read Kubernetes Kubernetes café Kubernetes HTTPServer queries release",
+     "namespaceText": "mcp__linear linear Kubernetes status screen"
+    },
+    {
+     "name": "screen",
+     "text": "queries issues repo café café files"
+    },
+    {
+     "name": "github_release_files_search",
+     "text": "request repository pull read repository files search getItem release getItem status Kubernetes window files the window thread"
+    },
+    {
+     "name": "mcp__linear__window_release_files",
+     "text": "file cluster release pull release getItem Поиск window HTTPServer request Поиск window pull read café"
+    },
+    {
+     "name": "mcp__ci__search",
+     "text": "pull file screen release screen pull request screen pull screen repository pull Kubernetes getItem",
+     "namespaceText": "mcp__ci ci search cluster getItem"
+    },
+    {
+     "name": "files_deploy",
+     "text": "getItem issues cluster Поиск Kubernetes repository pull of HTTPServer thread files issue the HTTPServer search issues window deploy queries the files",
+     "namespaceText": "mcp__k8s k8s read query issue"
+    },
+    {
+     "name": "read_thread_deploy",
+     "text": "the request read request Поиск issues queries query issue app queries café Kubernetes issues thread app of",
+     "namespaceText": "mcp__ci ci getItem issue app"
+    },
+    {
+     "name": "list_status_screen",
+     "text": "cluster list Kubernetes request release repo window",
+     "namespaceText": "mcp__ci ci release files Поиск"
+    },
+    {
+     "name": "file_issue_repository",
+     "text": "getItem deploy repo repo deploy repository window HTTPServer release repository the queries HTTPServer HTTPServer deploy cluster HTTPServer cluster of list request search pull HTTPServer",
+     "namespaceText": "mcp__dev-app dev-app Kubernetes Поиск thread"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "screen"
+   ]
+  },
+  {
+   "query": "issues",
+   "documents": [
+    {
+     "name": "mcp__linear__window_issue_app",
+     "text": "app release status request window repository café list repo getItem query deploy"
+    },
+    {
+     "name": "ci_status",
+     "text": "",
+     "namespaceText": "mcp__ci ci café release search"
+    },
+    {
+     "name": "linear_issue_window",
+     "text": "deploy thread files search file HTTPServer read files",
+     "namespaceText": "mcp__linear linear screen window Поиск"
+    },
+    {
+     "name": "mcp__ci__issue_file",
+     "text": "request status of Поиск cluster repository getItem café getItem query search",
+     "namespaceText": "mcp__ci ci query deploy file"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "mcp__linear__window_issue_app"
+   ]
+  },
+  {
+   "query": "café",
+   "documents": [
+    {
+     "name": "k8s_pull_search_queries",
+     "text": "list search issues repo Kubernetes issues list release search Поиск request",
+     "namespaceText": "mcp__k8s k8s status cluster pull"
+    }
+   ],
+   "limit": 1,
+   "names": []
+  },
+  {
+   "query": "screen app",
+   "documents": [
+    {
+     "name": "dev-app_release_thread_deploy",
+     "text": "request read getItem status Поиск files issue screen"
+    },
+    {
+     "name": "dev-app_window_read_queries",
+     "text": "app issue queries thread deploy",
+     "namespaceText": "mcp__dev-app dev-app the search cluster"
+    },
+    {
+     "name": "mcp__ci__request",
+     "text": "the screen thread queries request"
+    },
+    {
+     "name": "dev-app_repo",
+     "text": "repo of café status window Поиск pull the HTTPServer status HTTPServer app"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "dev-app_release_thread_deploy"
+   ]
+  },
+  {
+   "query": "github_repo",
+   "documents": [
+    {
+     "name": "github_repo",
+     "text": "app café café HTTPServer Поиск queries file Kubernetes"
+    },
+    {
+     "name": "mcp__github__repository_repo",
+     "text": "getItem app read repository cluster issues issue issue thread cluster queries"
+    },
+    {
+     "name": "mcp__k8s__release_file",
+     "text": "queries cluster getItem screen deploy getItem"
+    },
+    {
+     "name": "mcp__dev-app__app_repository_query",
+     "text": "window files thread deploy pull window app file status",
+     "namespaceText": "mcp__dev-app dev-app list deploy read"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "github_repo",
+    "mcp__github__repository_repo"
+   ]
+  },
+  {
+   "query": "of issues",
+   "documents": [
+    {
+     "name": "mcp__ci__repo_issue",
+     "text": "screen",
+     "namespaceText": "mcp__ci ci Поиск release of"
+    },
+    {
+     "name": "mcp__linear__file_issues_deploy",
+     "text": "getItem issue list HTTPServer Поиск Kubernetes Kubernetes status status",
+     "namespaceText": "mcp__linear linear Поиск queries release"
+    },
+    {
+     "name": "k8s_pull_release_thread",
+     "text": "issues of of queries thread thread app files files list HTTPServer search the deploy thread cluster of Kubernetes issues list queries file",
+     "namespaceText": "mcp__k8s k8s file getItem café"
+    },
+    {
+     "name": "file_release_screen",
+     "text": "Kubernetes Поиск of pull pull getItem pull thread HTTPServer Поиск list issues file cluster cluster repo"
+    },
+    {
+     "name": "linear_search",
+     "text": "files files queries read issue window query pull app list Kubernetes Kubernetes file issue list pull thread search window search search"
+    },
+    {
+     "name": "mcp__k8s__query_file_release",
+     "text": "issue café HTTPServer issues Kubernetes release issue files search status status"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "mcp__linear__file_issues_deploy",
+    "mcp__ci__repo_issue",
+    "mcp__k8s__query_file_release",
+    "k8s_pull_release_thread",
+    "linear_search",
+    "file_release_screen"
+   ]
+  },
+  {
+   "query": "github_request_file",
+   "documents": [
+    {
+     "name": "mcp__dev-app__request_queries",
+     "text": "",
+     "namespaceText": "mcp__dev-app dev-app window café request"
+    },
+    {
+     "name": "github_request_file",
+     "text": "Поиск"
+    },
+    {
+     "name": "mcp__linear__window_thread",
+     "text": "status queries getItem"
+    },
+    {
+     "name": "status",
+     "text": "status Kubernetes thread Поиск release app request list café screen Поиск files of issues repository read deploy the deploy issues Поиск",
+     "namespaceText": "mcp__github github pull cluster HTTPServer"
+    },
+    {
+     "name": "issues_request_issue",
+     "text": "query search"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "github_request_file",
+    "status",
+    "mcp__dev-app__request_queries",
+    "issues_request_issue"
+   ]
+  },
+  {
+   "query": "repo deploy",
+   "documents": [
+    {
+     "name": "mcp__dev-app__repository",
+     "text": "window thread window Kubernetes deploy request files repository Kubernetes of issues"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "mcp__dev-app__repository"
+   ]
+  },
+  {
+   "query": "list read",
+   "documents": [
+    {
+     "name": "linear_query_read",
+     "text": "café getItem search pull status file list search search issue search the app file"
+    },
+    {
+     "name": "github_queries_request_query",
+     "text": "query issues repository pull pull Поиск app query screen file cluster Поиск pull repository queries queries pull café HTTPServer"
+    },
+    {
+     "name": "github_search",
+     "text": "status app query app café queries list query deploy thread cluster café issue",
+     "namespaceText": "mcp__github github issues Kubernetes the"
+    },
+    {
+     "name": "mcp__k8s__issues",
+     "text": "thread issues issues files Поиск list HTTPServer deploy release the the pull HTTPServer file app window file",
+     "namespaceText": "mcp__k8s k8s file queries read"
+    },
+    {
+     "name": "github_window_issue",
+     "text": "query status HTTPServer status status release app pull issues status screen search deploy list status release window HTTPServer thread file of Kubernetes query thread issue",
+     "namespaceText": "mcp__github github deploy query release"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "linear_query_read",
+    "mcp__k8s__issues",
+    "github_search",
+    "github_window_issue"
+   ]
+  },
+  {
+   "query": "issues",
+   "documents": [
+    {
+     "name": "files",
+     "text": "app repo release deploy Kubernetes issues",
+     "namespaceText": "mcp__ci ci Kubernetes deploy window"
+    },
+    {
+     "name": "linear_search_deploy",
+     "text": "the query"
+    },
+    {
+     "name": "k8s_issue",
+     "text": "café search request café read",
+     "namespaceText": "mcp__k8s k8s request query thread"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "k8s_issue",
+    "files"
+   ]
+  },
+  {
+   "query": "getItem",
+   "documents": [
+    {
+     "name": "repository",
+     "text": ""
+    },
+    {
+     "name": "repository_screen_status",
+     "text": "window getItem request read Kubernetes issues files repository query files search cluster query release"
+    },
+    {
+     "name": "mcp__k8s__queries_thread_screen",
+     "text": "app window file cluster list thread request of cluster Kubernetes",
+     "namespaceText": "mcp__k8s k8s Поиск screen Kubernetes"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "repository_screen_status"
+   ]
+  },
+  {
+   "query": "request read cluster files",
+   "documents": [
+    {
+     "name": "request_files",
+     "text": "deploy getItem HTTPServer Поиск repo deploy app issues window search thread Поиск repo café repository",
+     "namespaceText": "mcp__dev-app dev-app window search of"
+    },
+    {
+     "name": "dev-app_screen",
+     "text": "HTTPServer the search screen the screen list Поиск cluster issue Kubernetes window",
+     "namespaceText": "mcp__dev-app dev-app release files getItem"
+    },
+    {
+     "name": "k8s_request_thread",
+     "text": "release",
+     "namespaceText": "mcp__k8s k8s thread file request"
+    },
+    {
+     "name": "github_issues_repository",
+     "text": "issues screen query the list app search file deploy request thread pull"
+    },
+    {
+     "name": "mcp__k8s__search_status",
+     "text": "pull files window deploy cluster cluster screen files",
+     "namespaceText": "mcp__k8s k8s issue repo release"
+    },
+    {
+     "name": "repo_file",
+     "text": "files Поиск file cluster issues the issues window the cluster request HTTPServer café status screen Kubernetes screen query"
+    },
+    {
+     "name": "screen_window_search",
+     "text": "deploy files screen thread issue Kubernetes pull thread request of request file",
+     "namespaceText": "mcp__k8s k8s files cluster HTTPServer"
+    },
+    {
+     "name": "deploy",
+     "text": "thread list getItem screen issues request queries query café file HTTPServer app screen repo repository read query of deploy deploy deploy",
+     "namespaceText": "mcp__linear linear files release app"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "deploy",
+    "repo_file",
+    "screen_window_search"
+   ]
+  },
+  {
+   "query": "thread issue Kubernetes files",
+   "documents": [
+    {
+     "name": "mcp__linear__queries",
+     "text": "deploy Поиск of app screen repo list repository café file of Поиск deploy issue Kubernetes getItem status screen app Kubernetes pull list Kubernetes Kubernetes"
+    },
+    {
+     "name": "k8s_status_list",
+     "text": "list issue thread files file file query deploy files files app HTTPServer query"
+    },
+    {
+     "name": "query_app_window",
+     "text": "deploy repository cluster deploy app",
+     "namespaceText": "mcp__k8s k8s file café screen"
+    },
+    {
+     "name": "mcp__linear__screen_list",
+     "text": "status the"
+    },
+    {
+     "name": "app_repo",
+     "text": "pull Kubernetes release screen Поиск",
+     "namespaceText": "mcp__github github issues getItem request"
+    },
+    {
+     "name": "mcp__github__deploy_list_issue",
+     "text": "thread search thread pull pull file repo repo the query search issues thread request app repo repository read file getItem of files query"
+    },
+    {
+     "name": "mcp__github__pull_search_app",
+     "text": "deploy of pull issues issues of file deploy request pull thread cluster repository"
+    }
+   ],
+   "limit": 3,
+   "names": [
+    "mcp__github__deploy_list_issue",
+    "mcp__linear__queries",
+    "k8s_status_list"
+   ]
+  },
+  {
+   "query": "issues",
+   "documents": [
+    {
+     "name": "mcp__ci__repository_pull_issue",
+     "text": "repository deploy status issues Поиск files files Поиск Поиск pull",
+     "namespaceText": "mcp__ci ci Kubernetes issues HTTPServer"
+    },
+    {
+     "name": "k8s_queries_thread",
+     "text": "Поиск list query files read pull"
+    },
+    {
+     "name": "mcp__k8s__deploy_app",
+     "text": "getItem repository files list repository app read getItem window issue release of Поиск list release HTTPServer repository repository HTTPServer query",
+     "namespaceText": "mcp__k8s k8s issue release repository"
+    },
+    {
+     "name": "mcp__linear__thread_read",
+     "text": "file HTTPServer of list queries app Поиск search Поиск window",
+     "namespaceText": "mcp__linear linear café Kubernetes files"
+    },
+    {
+     "name": "query_issue",
+     "text": "thread HTTPServer read HTTPServer cluster status thread cluster window list release request file the thread release repo search release screen repo request search",
+     "namespaceText": "mcp__linear linear read request app"
+    },
+    {
+     "name": "mcp__ci__query",
+     "text": "release screen file read deploy queries HTTPServer request the",
+     "namespaceText": "mcp__ci ci issues Поиск cluster"
+    },
+    {
+     "name": "pull_queries",
+     "text": "search read the repo issues window thread window request",
+     "namespaceText": "mcp__dev-app dev-app queries app file"
+    },
+    {
+     "name": "issue_window_repository",
+     "text": "app repo thread list release app app HTTPServer café release list deploy query app getItem Поиск the of issues window the"
+    },
+    {
+     "name": "screen_query",
+     "text": "window repo issues pull request getItem the request getItem repository file release pull the request screen Поиск list Kubernetes issues queries read queries cluster",
+     "namespaceText": "mcp__k8s k8s window getItem query"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "mcp__ci__repository_pull_issue",
+    "issue_window_repository",
+    "query_issue",
+    "mcp__k8s__deploy_app",
+    "pull_queries",
+    "screen_query",
+    "mcp__ci__query"
+   ]
+  },
+  {
+   "query": "repository request",
+   "documents": [
+    {
+     "name": "mcp__dev-app__app_release_screen",
+     "text": "issues search the read read window app window of issue status of issues deploy"
+    },
+    {
+     "name": "github_file",
+     "text": "cluster repo HTTPServer pull thread queries window release Kubernetes issues query file repo issue query Поиск search status files issue getItem app search request Поиск",
+     "namespaceText": "mcp__github github the Kubernetes of"
+    },
+    {
+     "name": "mcp__dev-app__search_pull_repository",
+     "text": "query deploy release search query search Поиск getItem repo status thread repository thread search queries release files getItem release query screen"
+    },
+    {
+     "name": "dev-app_search",
+     "text": "repo status status Поиск queries release getItem files getItem search café issue read file list search cluster issues Kubernetes"
+    },
+    {
+     "name": "list",
+     "text": "read list pull issues query HTTPServer issues getItem"
+    },
+    {
+     "name": "list_repository_issue",
+     "text": "Поиск issues deploy app files getItem files app release café pull deploy the thread café the search"
+    },
+    {
+     "name": "mcp__github__deploy",
+     "text": "list of café cluster release queries search café files file café query pull queries issue Поиск screen HTTPServer release Поиск the",
+     "namespaceText": "mcp__github github of read Kubernetes"
+    },
+    {
+     "name": "linear_issue_status",
+     "text": "the release files search file request queries issue Поиск café Поиск"
+    },
+    {
+     "name": "mcp__github__file_search",
+     "text": "café getItem the deploy thread issue the search list list app repository getItem",
+     "namespaceText": "mcp__github github getItem Поиск search"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "mcp__dev-app__search_pull_repository",
+    "list_repository_issue",
+    "linear_issue_status",
+    "mcp__github__file_search",
+    "github_file"
+   ]
+  },
+  {
+   "query": "getItem pull issues",
+   "documents": [
+    {
+     "name": "k8s_status_screen",
+     "text": "query status read file getItem app window repo release",
+     "namespaceText": "mcp__k8s k8s issue of query"
+    },
+    {
+     "name": "issue_status_read",
+     "text": "search search deploy app window issue the screen files"
+    },
+    {
+     "name": "mcp__ci__list_screen_deploy",
+     "text": "query files app thread queries HTTPServer request request files",
+     "namespaceText": "mcp__ci ci the screen issue"
+    },
+    {
+     "name": "repo_screen",
+     "text": "queries of read of HTTPServer thread pull release the cluster repo getItem queries request files issues queries issues queries list",
+     "namespaceText": "mcp__github github repo release queries"
+    },
+    {
+     "name": "status_read_search",
+     "text": "read deploy files read request the the"
+    },
+    {
+     "name": "mcp__linear__search_repo",
+     "text": "pull status thread files request app screen issue queries issue getItem files status search issues the queries",
+     "namespaceText": "mcp__linear linear thread HTTPServer repository"
+    },
+    {
+     "name": "github_repository_files_deploy",
+     "text": "file file"
+    },
+    {
+     "name": "ci_list_request_queries",
+     "text": "",
+     "namespaceText": "mcp__ci ci HTTPServer issues pull"
+    },
+    {
+     "name": "mcp__k8s__query",
+     "text": "issues list cluster issues Kubernetes status issue of the request read file issue issues list",
+     "namespaceText": "mcp__k8s k8s file request cluster"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "mcp__linear__search_repo",
+    "repo_screen",
+    "k8s_status_screen",
+    "ci_list_request_queries",
+    "issue_status_read",
+    "mcp__k8s__query",
+    "mcp__ci__list_screen_deploy"
+   ]
+  },
+  {
+   "query": "repository issue thread",
+   "documents": [
+    {
+     "name": "queries",
+     "text": "deploy list the app",
+     "namespaceText": "mcp__github github café search cluster"
+    },
+    {
+     "name": "mcp__dev-app__release",
+     "text": "repository file search Kubernetes"
+    },
+    {
+     "name": "github_request_repository",
+     "text": "repo file search café repo read getItem issue Kubernetes repo issues request"
+    },
+    {
+     "name": "dev-app_issues_thread",
+     "text": "Поиск issues getItem window of screen"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "dev-app_issues_thread",
+    "github_request_repository",
+    "mcp__dev-app__release"
+   ]
+  },
+  {
+   "query": "getItem pull",
+   "documents": [
+    {
+     "name": "screen_list_file",
+     "text": "pull app issue cluster HTTPServer issue queries",
+     "namespaceText": "mcp__linear linear request screen file"
+    },
+    {
+     "name": "mcp__linear__status",
+     "text": "release request thread files window issues café repository list the deploy repo queries list",
+     "namespaceText": "mcp__linear linear queries thread Поиск"
+    },
+    {
+     "name": "mcp__github__deploy",
+     "text": "Kubernetes thread search of getItem the Kubernetes repo screen request status issues of the getItem cluster query search the",
+     "namespaceText": "mcp__github github Поиск app café"
+    },
+    {
+     "name": "k8s_issues_search",
+     "text": "status status pull request screen of list Kubernetes Kubernetes repo repo getItem"
+    },
+    {
+     "name": "queries_query",
+     "text": "file issue getItem app issue the queries thread deploy"
+    },
+    {
+     "name": "app",
+     "text": "Поиск issue release list Kubernetes the list deploy deploy thread queries file release release repository repo app repository files repository cluster search"
+    },
+    {
+     "name": "issue_screen",
+     "text": "issue status HTTPServer release read queries",
+     "namespaceText": "mcp__linear linear Kubernetes window Поиск"
+    },
+    {
+     "name": "status_repository_list",
+     "text": "deploy of request Поиск HTTPServer thread pull repo getItem request café release file the release café status cluster",
+     "namespaceText": "mcp__k8s k8s issues pull list"
+    },
+    {
+     "name": "repo_issues",
+     "text": "release window app Kubernetes thread repo thread café issue list Kubernetes search queries query status queries status read thread issues pull repository app",
+     "namespaceText": "mcp__ci ci app status window"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "status_repository_list",
+    "k8s_issues_search",
+    "mcp__github__deploy",
+    "queries_query",
+    "screen_list_file",
+    "repo_issues"
+   ]
+  },
+  {
+   "query": "search_pull",
+   "documents": [
+    {
+     "name": "mcp__dev-app__issue",
+     "text": "request Kubernetes"
+    },
+    {
+     "name": "mcp__k8s__status_query",
+     "text": "app deploy request the list files pull Kubernetes Kubernetes thread list cluster getItem window repository the file window release files repository",
+     "namespaceText": "mcp__k8s k8s list of café"
+    },
+    {
+     "name": "query",
+     "text": "of"
+    },
+    {
+     "name": "mcp__dev-app__query_issue",
+     "text": "issues issue repo the queries files release Поиск screen read list search deploy issues thread search list issue thread query search getItem café the of"
+    },
+    {
+     "name": "mcp__k8s__status_deploy_request",
+     "text": "app request the status deploy window release repo the read query café repo files pull Kubernetes repo window"
+    },
+    {
+     "name": "mcp__linear__repository",
+     "text": "release café deploy files Kubernetes deploy thread issues list app queries release queries files issue file app getItem release"
+    },
+    {
+     "name": "repo_search",
+     "text": "issue thread the release thread release queries queries status Kubernetes café cluster café"
+    },
+    {
+     "name": "search_pull",
+     "text": "query app search app window getItem queries app Поиск request read window file café café status café"
+    }
+   ],
+   "limit": 100,
+   "names": [
+    "search_pull",
+    "repo_search",
+    "mcp__dev-app__query_issue",
+    "mcp__k8s__status_deploy_request",
+    "mcp__k8s__status_query"
+   ]
+  },
+  {
+   "query": "thread repo release",
+   "documents": [
+    {
+     "name": "ci_query_repository_release",
+     "text": "file release queries repository file thread status issue search deploy files Kubernetes Поиск list deploy window thread HTTPServer cluster pull"
+    },
+    {
+     "name": "k8s_status_file_files",
+     "text": "app read search release screen queries café issues screen of deploy query screen app window"
+    },
+    {
+     "name": "ci_search",
+     "text": "read files issue query"
+    },
+    {
+     "name": "linear_issue_issues_pull",
+     "text": "list screen cluster status repo getItem Kubernetes status status issue issues thread app request the Kubernetes file issues issue status search pull of",
+     "namespaceText": "mcp__linear linear search query of"
+    },
+    {
+     "name": "issues_search",
+     "text": "Kubernetes getItem screen HTTPServer list issue the of status files request of café window"
+    }
+   ],
+   "limit": 1,
+   "names": [
+    "ci_query_repository_release"
+   ]
+  },
+  {
+   "query": "issue",
+   "documents": [
+    {
+     "name": "linear_list",
+     "text": "repository",
+     "namespaceText": "mcp__linear linear screen app the"
+    },
+    {
+     "name": "linear_window_screen",
+     "text": "repo issues issue read pull list status repository status list list screen"
+    },
+    {
+     "name": "ci_request",
+     "text": "screen café repository the repo the issues Kubernetes issues request list file getItem Kubernetes getItem pull"
+    },
+    {
+     "name": "mcp__ci__issues_queries_window",
+     "text": "window app of Kubernetes repository Kubernetes deploy status queries",
+     "namespaceText": "mcp__ci ci app status issues"
+    },
+    {
+     "name": "ci_release",
+     "text": "status release repo file queries getItem thread release issues",
+     "namespaceText": "mcp__ci ci repository issue search"
+    },
+    {
+     "name": "mcp__dev-app__file_screen",
+     "text": "list list HTTPServer the the of app search issue repo café screen Поиск deploy repo screen of repo queries queries cluster Kubernetes list",
+     "namespaceText": "mcp__dev-app dev-app Поиск getItem repo"
+    }
+   ],
+   "limit": 8,
+   "names": [
+    "mcp__ci__issues_queries_window",
+    "ci_release",
+    "linear_window_screen",
+    "ci_request",
+    "mcp__dev-app__file_screen"
+   ]
+  }
+ ]
+}
