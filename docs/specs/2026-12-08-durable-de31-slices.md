@@ -287,6 +287,21 @@ records why.
    drains the child again; an interrupted child request is retried under
    the generation's retry settings.
 
+### DE31c2 notes (open, 2026-12-08)
+
+- `handle.abort(background=)` cannot reuse `mark_conversation` as is: it
+  refuses a reserved (generation) target without an ordinary owner's
+  cascade intent ("Conversation abort requires ordinary task roots"), and
+  `ordinary_abort._drained` gives a directly marked generation no abort
+  authority. A child conversation's abort needs that authority for a
+  generation in a conversation the aborting task owns, then waits on the
+  awaited drain (registered with `background` crossing when asked).
+- `submission.abort()` is Pi's withdraw (`inbox.withdraw`, a sync port to
+  `AsyncTx`): `aborted`, `already_placed`, `settled`.
+- `TaskTx.create_conversation()` (owned by the task; the DE30b hook runs)
+  and `TaskTx.scan_conversations(owner_task_id=…)` need a mixin base on
+  `TaskTx` (`scheduler.py` has 13 free lines after c1).
+
 ## DE31c1 acceptance
 
 `tests/durable/test_conversation_drain.py` over Memory and SQLite, with
