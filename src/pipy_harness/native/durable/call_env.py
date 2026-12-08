@@ -34,7 +34,7 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, cast
 
 from . import conversation_host as host
-from .env.types import FileSystem
+from .env.types import ExecutionEnv
 
 if TYPE_CHECKING:
     from .scheduler import TaskRuntime
@@ -55,7 +55,7 @@ class HostCallbackError(Exception):
 
 async def _builder(
     runtime: TaskRuntime,
-) -> Callable[[], Awaitable[FileSystem | None]] | None:
+) -> Callable[[], Awaitable[ExecutionEnv | None]] | None:
     """The Session's builder bound to the task's conversation and its
     current agent ``cwd`` (read here, outside the builder's failure
     handling: a Session read that fails propagates); ``None`` without one."""
@@ -68,11 +68,11 @@ async def _builder(
     found = await session.asnapshot(AGENT_DOC, conversation_id=runtime.conversation_id)
     target = host._target(session, runtime.conversation_id, host._agent_state(found))
 
-    async def call() -> FileSystem | None:
+    async def call() -> ExecutionEnv | None:
         built = build(target)
         if inspect.isawaitable(built):
             built = await built
-        return cast("FileSystem | None", built)
+        return cast("ExecutionEnv | None", built)
 
     return call
 
@@ -96,7 +96,7 @@ async def tool_env(runtime: TaskRuntime) -> object:
 
 async def prompt_env(
     runtime: TaskRuntime, report: Callable[[BaseException, str | None], None]
-) -> FileSystem | None:
+) -> ExecutionEnv | None:
     """The environment of one preparation; a raising builder is reported
     (an error after cancellation propagates) and gives ``None``."""
     call = await _builder(runtime)
@@ -111,9 +111,9 @@ async def prompt_env(
         return None
 
 
-def require_env(context: object) -> FileSystem:
+def require_env(context: object) -> ExecutionEnv:
     """Pi ``requireEnv``: the call's environment, or a raise without one."""
     env = getattr(context, "env", None)
     if env is None:
         raise RuntimeError("No execution environment is configured")
-    return cast(FileSystem, env)
+    return cast(ExecutionEnv, env)

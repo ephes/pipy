@@ -3,18 +3,24 @@
 Methods are synchronous (native tools run on worker threads) and take a
 keyword ``cancel`` event, Pi's ``context.abortSignal``: a set event answers
 ``aborted``. Every fallible method returns ``Ok`` or ``Err``. DE32b1 covers
-files and readers; the shell, watches and bounded listing follow in
-DE32b3, DE32b5 and DE32b6.
+files and readers; DE32b3 the shell (``Shell``, ``ExecutionEnv``); watches
+and bounded listing follow in DE32b5 and DE32b6.
 """
 
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from pipy_harness.native.durable.env.line_scan import LineScan
-from pipy_harness.native.durable.env.results import Err, FileError, Ok
+from pipy_harness.native.durable.env.results import (
+    Err,
+    ExecutionError,
+    FileError,
+    Ok,
+)
 
 FileKind = Literal["file", "directory", "symlink"]
 
@@ -215,14 +221,109 @@ class FileSystem(Protocol):
     def cleanup(self) -> None: ...
 
 
+OutputStream = Literal["stdout", "stderr"]
+
+
+@dataclass(frozen=True, slots=True)
+class ShellSpillOptions:
+    """Spill the complete raw output to a temporary file once it exceeds
+    either threshold; ``after_lines`` counts complete or partial lines."""
+
+    after_bytes: int
+    after_lines: int
+
+
+@dataclass(frozen=True, slots=True)
+class ShellExecResult:
+    """A command that ran to its exit; ``spill_path`` names the file holding
+    its complete raw output when the spill thresholds were exceeded."""
+
+    exit_code: int
+    spill_path: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ShellOutputWindow:
+    """The tail of the combined output a caller keeps, and how often it
+    samples it. An environment that transfers output over a slow link may
+    omit what the caller would drop anyway (DE32b4); the local one delivers
+    everything."""
+
+    max_bytes: int
+    max_lines: int
+    min_interval_ms: float
+    bytes_per_second: float
+
+
+@dataclass(frozen=True, slots=True)
+class ShellOutputSkip:
+    """Output an environment omitted, measured on the decoded text."""
+
+    bytes: int
+    newlines: int
+    ends_with_newline: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ShellOutputInfo:
+    """The stream of a chunk; ``skipped`` only with a ``window``."""
+
+    stream: OutputStream
+    skipped: ShellOutputSkip | None = None
+
+
+OnOutput = Callable[[str, ShellOutputInfo], None]
+
+
+class Shell(Protocol):
+    """Commands of an environment (Pi ``Shell``)."""
+
+    def exec(
+        self,
+        command: str | Sequence[str],
+        *,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        inherit_env: bool = True,
+        timeout: float | None = None,
+        on_output: OnOutput | None = None,
+        spill: ShellSpillOptions | None = None,
+        window: ShellOutputWindow | None = None,
+        cancel: Cancel | None = None,
+    ) -> Ok[ShellExecResult] | Err[ExecutionError]:
+        """Run a command. A string runs through the environment's shell; a
+        sequence runs its first item directly with the rest as unparsed
+        arguments. A set ``cancel`` or a timeout kills only this command's
+        processes."""
+        ...
+
+    def cleanup(self) -> None:
+        """Kill every command this environment still runs; for its owner's
+        shutdown, never for one request."""
+        ...
+
+
+class ExecutionEnv(FileSystem, Shell, Protocol):
+    """Files and commands of one environment (Pi ``ExecutionEnv``)."""
+
+
 __all__ = [
     "BinaryReader",
     "Cancel",
     "DirPage",
     "DirReader",
+    "ExecutionEnv",
     "FileInfo",
     "FileKind",
     "FileSystem",
+    "OnOutput",
+    "OutputStream",
+    "Shell",
+    "ShellExecResult",
+    "ShellOutputInfo",
+    "ShellOutputSkip",
+    "ShellOutputWindow",
+    "ShellSpillOptions",
     "TextLine",
     "TextLineReader",
 ]

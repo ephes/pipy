@@ -95,7 +95,7 @@ or polling.
 | --- | --- | --- | --- |
 | DE32b1 | The environment's types and the local file system: `env/results.py` (`Ok`/`Err`, `get_or_throw`, `FileError`, `ExecutionError` and their codes), `env/types.py` (`FileInfo`, `TextLine`, `DirPage`, the reader protocols and the `FileSystem` protocol; b3 adds `Shell` and `ExecutionEnv`, b5 the watch types, b6 the listing types), `env/decode.py` (Pi's `StreamDecoder`), `env/local.py` `LocalExecutionEnv` with every `FileSystem` method except `watch` and `list_files` (path resolution, text and binary reads, `open_binary_reader` with `info`/`read`/`scan_lines` on DE32a's scanner and `no_follow`, `open_text_line_reader`, `read_text_lines`, writes, append, truncate, flush, rename, `file_info` without following links, `list_dir`, `open_dir_reader` paging, `canonical_path`, `exists`, `create_dir`, `remove`, temp dirs and files, `cleanup`); the conformance case list for files and readers; the open-reader vector through the production reader. | DE32a | Implemented |
 | DE32b2 | The environment of a call: a Session option `env` (Pi `HarnessOptions.env`: a builder of `EnvTarget(conversation_id, cwd, read)` that returns an environment or `None`, called off the Session line, may be async), `ToolContext.env` built per call from the conversation's current agent `cwd` (a rerun after recovery builds it again), `require_env`, the prompt input's `env`, a builder that raises answered with a `tool_error` result and reported once as a host-callback failure (`env`); Memory and SQLite, reopen, a SIGKILL cut while a tool reads through the environment, a safe rerun with the environment of the `cwd` at rerun. | DE32b1 | Implemented |
-| DE32b3 | The local shell: `exec` of a string (the shell lookup: `shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`; `shell_unavailable`) and of an argv (no shell parsing; empty argv and a missing program are `spawn_error`), `cwd` checked before spawning, `env`/`inherit_env`, one decoder per stream (Pi's `StreamDecoder`), `on_output` with the stream and `callback_error`, timeout validation (finite, positive, at most 2147483.647 s), `timeout` against `aborted`, a signal exit as 128 + n, its own process group per command (a killed command leaves its siblings running), `cleanup` killing every live command, spill past `after_bytes`/`after_lines` with the exact raw bytes, backpressure, the spill of a command that times out or is aborted, a spill that cannot be written failing the call; the conformance exec cases (the local environment delivers everything and ignores `window`, as Pi's Node environment does); a durable cut: SIGKILL while a tool's command runs settles `interrupted` without a second run, and the command's group is gone or reported. | DE32b2 | Open |
+| DE32b3 | The local shell: `exec` of a string (the shell lookup: `shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`; `shell_unavailable`) and of an argv (no shell parsing; empty argv and a missing program are `spawn_error`), `cwd` checked before spawning, `env`/`inherit_env`, one decoder per stream (Pi's `StreamDecoder`), `on_output` with the stream and `callback_error`, timeout validation (finite, positive, at most 2147483.647 s), `timeout` against `aborted`, a signal exit as 128 + n, its own process group per command (a killed command leaves its siblings running), `cleanup` killing every live command, spill past `after_bytes`/`after_lines` with the exact raw bytes, backpressure, the spill of a command that times out or is aborted, a spill that cannot be written failing the call; the conformance exec cases (the local environment delivers everything and ignores `window`, as Pi's Node environment does); a durable cut: SIGKILL while a tool's command runs settles `interrupted` without a second run, and the command's group is gone or reported. | DE32b2 | Implemented |
 | DE32b4 | The fake remote environment: a second adapter with its own file-system id, served by a child process over a JSON line protocol (every request, result and error crosses the boundary as data; cancellation is a message), that implements the output `window` (omits what the caller drops, reports `skipped` with Pi's rules), and passes every conformance case of b1 and b3; equal ids share the mutation-queue key, different ids never do (what DE33d keys on); the remote's death answers pending calls with `unknown` errors and no hang; b4 defines no reconnect (a dead remote stays dead). | DE32b3 | Open |
 | DE32b5 | Watches: `watch(targets, on_change)` on both adapters; the local watcher polls (`mode == "polling"`, Python has no native watcher without a dependency), compares identity, size, mtime and the hash of recent small files, covers missing targets and ancestors, recursive targets with `exclude`, a watched symbolic link's file, replaced and recreated directories; coverage established on return (the watch-before-load race), `overflow` when a scan cannot complete, `failed` past `max_directories` (Pi's watch-limit case), `stop` idempotent and no call after it; b5 adds the remote's reconnect (a restarted server) and reports `overflow` after it. Reload docs: a host watches before it loads its resources. | DE32b3 | Open |
 | DE32b6 | Bounded listing: `list_files` on both adapters (depth first, byte order of names, `hidden`, `gitignore` inside work trees with the parents' rules and `.git/info/exclude`, `.git` never listed, `exclude` names, `max_entries`/`max_bytes`/`timeout_ms` with `truncated`, symbolic links listed not followed, `not_found`/`not_directory`/`aborted`/`invalid`), reusing `native/tools/ignore_walk.py` where its rules are Pi's, pinned by the conformance cases. | DE32b1 | Open |
@@ -373,3 +373,102 @@ product passes none.
     stays unchanged, as the overlaps say); `require_env(context)`
     reads it from any context. It is typed `FileSystem` until DE32b3 adds
     `ExecutionEnv`; nothing checks what the builder returns, as in Pi.
+
+## DE32b3 acceptance
+
+`tests/durable/env_conformance.py` (Pi's exec cases: "argv exec passes
+arguments to the program without shell parsing", "exec reports the stream
+of every chunk in both forms", "argv exec honors cwd and exit codes",
+"argv exec reports missing programs and empty argv as spawn errors",
+"windowed exec keeps the exact tail and counts what it skips", "argv exec
+distinguishes timeout from abort"; they run in `test_env_local.py`),
+`tests/durable/test_env_shell.py` (Pi `env-node.test.ts` "NodeExecutionEnv
+shell" without the Windows cases, `env-node-spill.test.ts` with slow spill
+writes, and the native rules) and `tests/durable/test_env_exec_call.py`:
+
+- **Shell** (Pi "NodeExecutionEnv shell"): cwd and `env` overrides, the
+  three `shell_env` override cases, `inherit_env=False`, `cleanup` ending a
+  running command (exit 137), both streams, UTF-8 split across process
+  chunks (no partial character emitted), a missing working directory,
+  non-zero exits as results, signal exits as 128 + n, `timeout` with
+  `timeout:<seconds>`, invalid timeouts (0, negative, NaN, ±infinity,
+  2147484, a bool, a string) before spawning, the largest accepted,
+  `callback_error` (and that it kills the command and delivers nothing
+  more), `shell_unavailable` and `spawn_error`, a NUL byte in an argv,
+  pre-set and later `cancel`, a relative `cwd`, `window` ignored.
+- **Shell lookup**: `shell_path`, `/bin/bash`, `bash` on `PATH` (only if it
+  exists), `sh`.
+- **Process groups**: aborting one command kills its background
+  descendant while a sibling command and its descendant keep running and
+  finish; a timeout kills descendants; `cleanup` kills every live command
+  and its group, twice is harmless, and the environment still runs
+  commands after it; a descendant holding stdout open does not hold the
+  call past the grace period.
+- **Spill**: none below the thresholds (no file created), exact raw bytes
+  with the decoded text streamed, the spill of a timed-out and of an
+  aborted command, a spill path that cannot be opened and a temp file that
+  cannot be created fail the call (`unknown`) and kill the command, a
+  write that fails fails the call with the OS text, 500 000 bytes
+  complete, 15 000 lines streamed and spilled, a partial last line
+  counted; Pi's backpressure case (each spill write slower than the grace
+  period, a descendant writing after the shell exited) keeps every byte.
+- **Durable cuts** (`test_env_exec_call.py`): a Session close while a
+  tool's command runs (Memory and SQLite) aborts `exec`, kills the group;
+  after the reopen the unsafe call ends interrupted, the command ran once.
+  A SIGKILL of the host while the command runs (SQLite, child process,
+  the output callback blocks after the kill): two reopens read the same
+  `running` call, the call then settles interrupted without a second run;
+  a writing command's group is gone (SIGPIPE), a silent one is still alive
+  (the test kills it by its exact group id).
+
+Without the change the shell and local tests fail at import (no
+`env.local_shell`, no `exec`) and the durable cuts fail (`exec` missing:
+the tool raises, the host is never killed). Defaults unchanged: the
+product passes no environment.
+
+### DE32b3 decisions (2026-12-08)
+
+23. **The output callback takes `(text, info)`.** Pi's `Context` argument
+    has no native use (decision 1). It runs on the calling thread; after it
+    raises, nothing more is delivered, the command's group is killed and
+    the call is `callback_error` with the exception's text (`__cause__`
+    is the exception), ahead of `timeout`/`aborted`, as in Pi.
+24. **Exits are observed without reaping.** The reading loop checks the
+    leader with `waitid(…, WNOWAIT)`, so its id stays reserved while the
+    loop may still signal the group; the group is forgotten before the
+    leader is reaped, and `cleanup` signals only groups not yet forgotten.
+    No group id is signalled after the system could reuse it. A command
+    `cleanup` kills returns its exit code (137), not `aborted`, as in Pi.
+25. **Spill files belong to the caller.** A spill is `pi-output-<uuid>.log`
+    in its own `tmp-` directory (the environment's `create_temp_file`, so
+    an adapter decides where); neither the call nor `cleanup` removes it,
+    because the tool that names it to the model needs it after the call
+    (this settles decision 15's open lifetime). The prefix is Pi's, so
+    DE33e's comparison sees the same names.
+26. **Backpressure is synchronous.** Spill writes run on the reading
+    thread: while one is slow nothing is read, the pipe fills and holds
+    the command back (Pi pauses its streams instead). The post-exit grace
+    period of 0.1 s is reset by every chunk after the write it causes, so
+    it counts only time spent waiting for output (Pi's "spill is draining"
+    extension).
+27. **A spill that cannot be kept fails the call.** A refused
+    `create_temp_file`, a path that cannot be opened, a failed write or
+    close are `unknown` "Failed to preserve complete shell output: <OS
+    text>" and kill the command; a timeout or abort still wins, with no
+    `spill_path` when none was created.
+28. **Messages are Python's.** `spawn_error` carries the OS text
+    (`strerror`) where Node says `spawn <program> ENOENT`; codes and the
+    messages Pi spells out (timeouts, working directory, empty argv,
+    custom shell, spill) are Pi's. Timeouts print as JavaScript prints a
+    number in a template (`timeout:1`, `timeout:0.01`).
+29. **A dead host's command is gone or left to DE33e.** No portable POSIX
+    call kills a process group when its parent dies, and Pi's detached
+    group survives too. b3 records nothing durable about a command: a
+    command that writes after the host died ends with SIGPIPE, a silent one
+    keeps running. Recording the group so a reopened host can report it is
+    the durable `bash` tool's launch guard (DE16i), which DE33e carries to
+    `env.exec`; b3 does not add a second record.
+30. **The context types widen.** `DurableToolContext.env`,
+    `PromptInput.env` and `require_env` are typed `ExecutionEnv` (the
+    file system and the shell), closing decision 22's interim
+    `FileSystem`.

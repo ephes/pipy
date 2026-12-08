@@ -7,14 +7,15 @@ durable 1.5.0 (`src/env/`), slice by slice
 ([work order](specs/2026-12-08-durable-de32b-slices.md)). A host that
 passes `Conversations(env=...)` gives every tool call and prompt input of
 that Session an environment (DE32b2); without one nothing changes, and the
-product passes none.
+product passes none. The environment a call gets is an `ExecutionEnv`:
+the file system and the shell (DE32b3).
 
 | Slice | What it adds | Status |
 | --- | --- | --- |
 | DE32a | The pure line scanner `env/line_scan.py` ([line scan](durable-line-scan.md)) | Landed |
 | DE32b1 | The types and the local file system: results and errors, readers on the scanner | Implemented |
 | DE32b2 | The environment of a call: the Session's `env` builder, `ToolContext.env`, `PromptInput.env` | Implemented |
-| DE32b3 | The local shell: `exec`, cancellation, spill, cleanup | Open |
+| DE32b3 | The local shell: `exec`, cancellation, spill, cleanup | Implemented |
 | DE32b4 | The fake remote environment and output windows | Open |
 | DE32b5 | Watches and watching before loading | Open |
 | DE32b6 | Bounded listing (`list_files`) | Open |
@@ -147,7 +148,7 @@ of DE33d keys files by id and canonical path).
   (recursive by default), `remove` (`recursive` removes a directory tree
   without following links; `force` ignores a missing path), temporary
   directories and files in the system temporary directory, and `cleanup`
-  (nothing to do until DE32b3 runs commands).
+  (kills the commands still running, DE32b3; files stay).
 
 ### Limits
 
@@ -162,9 +163,85 @@ of DE33d keys files by id and canonical path).
 - `remove` of a directory without `recursive` is `unknown` ("Path is a
   directory"), as Node's `rm` error maps in Pi.
 
+## The local shell (DE32b3)
+
+`LocalExecutionEnv(cwd=..., shell_path=None, shell_env=None).exec(command,
+*, cwd, env, inherit_env, timeout, on_output, spill, window, cancel)` is
+Pi's `NodeExecutionEnv.exec` (code in `env/local_shell.py`). It runs on
+the caller's thread and returns once the command settled:
+`Ok(ShellExecResult(exit_code, spill_path))` or `Err(ExecutionError)`.
+
+```python
+from pipy_harness.native.durable.env.types import ShellSpillOptions
+
+result = env.exec(
+    "pytest -q",
+    timeout=600,
+    on_output=lambda text, info: print(info.stream, text, end=""),
+    spill=ShellSpillOptions(after_bytes=50_000, after_lines=2000),
+    cancel=context.cancel_event,
+)
+```
+
+- **Command.** A string runs through the shell: `shell_path` if given
+  (missing: `shell_unavailable`), else `/bin/bash`, else `bash` on
+  `PATH`, else `sh`, always with `-c`. A sequence runs its first item with
+  the rest as arguments, without a shell; an empty one, a missing or
+  non-executable program and a NUL byte are `spawn_error`.
+- **Directory and variables.** `cwd` resolves against the environment's
+  `cwd` and must exist before anything is spawned (`spawn_error`,
+  "Working directory does not exist"). The command's variables are the
+  host's, then `shell_env`, then `env`; with `inherit_env=False` only
+  `env`.
+- **Output.** `on_output(text, info)` gets every decoded chunk in arrival
+  order, `info.stream` naming `stdout` or `stderr`; each stream has its
+  own decoder, so a character split across chunks arrives whole. A
+  callback that raises ends the call with `callback_error` (the message
+  is the exception's text), kills the command, and gets nothing more. The
+  local environment delivers everything: it ignores `window`, and
+  `info.skipped` is always `None` (the remote adapter of DE32b4 omits).
+- **Exit.** A non-zero exit is a result, not an error; a command killed
+  by a signal exits with 128 + the signal's number. After the command
+  exits, a descendant that keeps stdout or stderr open is read until the
+  pipes close or stay idle for 0.1 s; the descendant is not killed.
+- **Timeout and cancellation.** `timeout` is in seconds, finite, positive
+  and at most 2147483.647 (else `timeout`, "Invalid timeout…", before
+  anything is spawned). Past it the command is killed and the call is
+  `timeout` (message `timeout:<seconds>`); a set `cancel` kills it and the
+  call is `aborted` (set before the call: nothing is spawned).
+- **Process groups.** Each command runs in its own process group, and a
+  timeout, an abort or a failing callback kills that group only: other
+  commands of the same environment keep running. `cleanup()` kills every
+  group still running (their calls return exit code 137); it is for the
+  environment's owner at shutdown, never for one request.
+- **Spill.** With `spill`, once the output passes `after_bytes` bytes or
+  `after_lines` lines (a partial last line counts), the exact raw bytes
+  of both streams, from the first byte, go to a new `pi-output-*.log`
+  file in its own temporary directory; `spill_path` names it, also on a
+  `timeout` or `aborted` error. The caller owns the file: neither the call
+  nor `cleanup` removes it. A spill that cannot be created or written
+  fails the call (`unknown`, "Failed to preserve complete shell output:
+  …") and kills the command. Spill writes happen on the reading thread:
+  a slow disk slows reading, the pipe then holds the command back, and
+  the post-exit idle time counts only waiting for output.
+
+### Commands and durable calls
+
+A tool runs a command through `require_env(context).exec(...,
+cancel=context.cancel_event)`. When the Session closes or the call is
+cancelled, the event aborts the command and its group is killed. When
+the host process dies (SIGKILL, power loss) the environment cannot kill
+anything: the call is `running` on reopen and settles as any cut call
+does (an unsafe call ends interrupted without running again), but the
+command's group outlives its host. A command that writes ends at its
+next write (its pipe has no reader: SIGPIPE); a silent one keeps running.
+Reporting such a group after a restart is the durable `bash` tool's
+launch guard (DE16i, carried to the environment by DE33e).
+
 ## Conformance
 
 `tests/durable/env_conformance.py` ports Pi's `createEnvConformance`
 cases, keeping their names. DE32b1 has the binary-reader and
-directory-reader cases; later slices add the shell, watch and listing
-cases and run the same list on the fake remote environment (DE32b4).
+directory-reader cases, DE32b3 the exec cases; later slices add the watch
+and listing cases and run the same list on the fake remote environment
+(DE32b4).

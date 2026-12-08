@@ -27,7 +27,7 @@ from .call_env import NO_ENV, tool_env
 from .canonical_codec import _schema_lists, decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
-from .env.types import FileSystem
+from .env.types import ExecutionEnv
 from .execution_support import ExecutionSupport
 from .generation import message_entry
 from .generation_tasks import (
@@ -123,7 +123,7 @@ class DurableToolContext(ToolContext):
     api: DurableToolApi | None = field(default=None, kw_only=True, repr=False)
     # The call's environment (Pi ``ToolExecutionApi.env``, DE32b2), built
     # when it executes; ``None`` without the Session's builder.
-    env: FileSystem | None = field(default=None, kw_only=True, repr=False)
+    env: ExecutionEnv | None = field(default=None, kw_only=True, repr=False)
 
     def report_details(self, value: object) -> None:
         """Wait for committed-prefix details, or raise a fixed refusal/end."""
@@ -379,7 +379,7 @@ async def _transport(
                 else None,
                 nested_tools=nested,
                 api=api,
-                env=cast("FileSystem | None", env),
+                env=cast("ExecutionEnv | None", env),
             )
             outcome, failure, seconds = await _invoked(
                 executor, call, tool_context, arguments, reporter

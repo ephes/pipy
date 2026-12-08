@@ -38,7 +38,7 @@ from .canonical_codec import encode_canonical
 from .context import SYSTEM_KIND, ContextView
 
 if TYPE_CHECKING:
-    from .env.types import FileSystem
+    from .env.types import ExecutionEnv
     from .session_core import Session
 
 
@@ -55,7 +55,7 @@ class PromptInput:
 
     conversation_id: int
     agent: Any
-    env: FileSystem | None
+    env: ExecutionEnv | None
     shown: Mapping[str, str]
     read: Session
 

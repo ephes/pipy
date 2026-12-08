@@ -8,6 +8,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The local shell of Pi durable's execution environment (DE32b3),
+  opt-in: `LocalExecutionEnv.exec` runs a string through the shell
+  (`shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`) or an argv without
+  one, streams each decoded chunk with its stream, validates timeouts,
+  tells `timeout` from `aborted`, kills only the command's own process
+  group, spills the exact raw output to a `pi-output-*.log` file past
+  byte or line thresholds, and fails a call whose spill cannot be
+  written. `cleanup` kills every running command. `DurableToolContext.env`
+  is now an `ExecutionEnv`. Nothing in the product uses it; defaults are
+  unchanged. See `docs/durable-env.md`.
 - The environment of a durable call (DE32b2), opt-in: the builder passed
   as `Conversations(env=...)` now also builds `DurableToolContext.env`
   for each tool call as it executes (from the conversation's current

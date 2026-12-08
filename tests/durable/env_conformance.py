@@ -3,18 +3,30 @@
 Runner-independent cases every execution environment must pass. A case
 takes a fresh environment whose ``cwd`` is an empty writable directory and
 the :class:`ConformanceOptions` of the adapter. DE32b1 ports the file and
-reader cases; the shell, watch and listing cases follow with DE32b3,
-DE32b5 and DE32b6. Case names are Pi's.
+reader cases, DE32b3 the shell cases; the watch and listing cases follow
+with DE32b5 and DE32b6. Case names are Pi's.
 """
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from pipy_harness.native.durable.env.results import Err, Ok, get_or_throw
-from pipy_harness.native.durable.env.types import FileInfo, FileSystem
+from pipy_harness.native.durable.env.results import (
+    Err,
+    ExecutionError,
+    Ok,
+    get_or_throw,
+)
+from pipy_harness.native.durable.env.types import (
+    ExecutionEnv,
+    FileInfo,
+    FileSystem,
+    ShellExecResult,
+    ShellOutputInfo,
+    ShellOutputWindow,
+)
 
 
 @dataclass(frozen=True)
@@ -24,9 +36,11 @@ class ConformanceOptions:
     # Create a symbolic link ``link`` to ``target`` (both relative to cwd);
     # ``None`` skips the symlink cases (Pi ``symlinks: false``).
     symlink: Callable[[FileSystem, str, str], None] | None = None
+    # The shell argv prefix the exec cases run scripts with (Pi ``shell``).
+    shell: tuple[str, ...] = ("sh", "-c")
 
 
-Case = Callable[[FileSystem, ConformanceOptions], None]
+Case = Callable[[ExecutionEnv, ConformanceOptions], None]
 
 
 def aborted() -> threading.Event:
@@ -221,6 +235,110 @@ def binary_reader_follows_symlinks(
     inner.close()
 
 
+@dataclass
+class Collected:
+    result: Ok[ShellExecResult] | Err[ExecutionError]
+    stdout: str
+    stderr: str
+
+
+def exec_collect(
+    env: ExecutionEnv, command: str | Sequence[str], cwd: str | None = None
+) -> Collected:
+    output = {"stdout": "", "stderr": ""}
+
+    def on_output(text: str, info: ShellOutputInfo) -> None:
+        output[info.stream] += text
+
+    result = env.exec(command, cwd=cwd, on_output=on_output)
+    return Collected(result, output["stdout"], output["stderr"])
+
+
+def argv_exec_passes_arguments(env: ExecutionEnv, options: ConformanceOptions) -> None:
+    hostile = "it's $(touch pwned) `touch pwned` *; touch pwned"
+    collected = exec_collect(
+        env, [*options.shell, 'printf "%s|%s" "$1" "$2"', "argv0", hostile, "a b"]
+    )
+    assert get_or_throw(collected.result).exit_code == 0
+    assert collected.stdout == f"{hostile}|a b"
+    assert get_or_throw(env.exists("pwned")) is False
+
+
+def exec_reports_streams(env: ExecutionEnv, options: ConformanceOptions) -> None:
+    script = "printf out; printf err >&2; printf more"
+    argv = exec_collect(env, [*options.shell, script])
+    assert get_or_throw(argv.result).exit_code == 0
+    assert (argv.stdout, argv.stderr) == ("outmore", "err")
+    string = exec_collect(env, script)
+    assert get_or_throw(string.result).exit_code == 0
+    assert (string.stdout, string.stderr) == ("outmore", "err")
+
+
+def argv_exec_honors_cwd(env: ExecutionEnv, options: ConformanceOptions) -> None:
+    get_or_throw(env.create_dir("sub"))
+    made = exec_collect(env, [*options.shell, "printf x > made.txt; exit 3"], "sub")
+    assert get_or_throw(made.result).exit_code == 3
+    assert get_or_throw(env.read_text_file("sub/made.txt")) == "x"
+
+
+def argv_exec_spawn_errors(env: ExecutionEnv, _: ConformanceOptions) -> None:
+    assert error_code(env.exec(["pi-durable-conformance-missing-program"])) == (
+        "spawn_error"
+    )
+    assert error_code(env.exec([])) == "spawn_error"
+
+
+def windowed_exec_keeps_the_tail(
+    env: ExecutionEnv, options: ConformanceOptions
+) -> None:
+    lines = 2000
+    window = ShellOutputWindow(
+        max_bytes=200, max_lines=5, min_interval_ms=0, bytes_per_second=1_000_000_000
+    )
+    counted = {"bytes": 0, "newlines": 0}
+    tail = [""]
+
+    def on_output(text: str, info: ShellOutputInfo) -> None:
+        if info.skipped is not None:
+            counted["bytes"] += info.skipped.bytes
+            counted["newlines"] += info.skipped.newlines
+            after = len(text.encode())
+            assert after > window.max_bytes or text.count("\n") > window.max_lines, (
+                "a skip is followed by more than the window"
+            )
+            tail[0] = ""
+        counted["bytes"] += len(text.encode())
+        counted["newlines"] += text.count("\n")
+        tail[0] += text
+
+    result = env.exec(
+        [
+            *options.shell,
+            f"i=0; while [ $i -lt {lines} ]; do echo line-$i; i=$((i+1)); done",
+        ],
+        window=window,
+        on_output=on_output,
+    )
+    assert get_or_throw(result).exit_code == 0
+    expected = [f"line-{index}\n" for index in range(lines)]
+    assert counted["bytes"] == len("".join(expected))
+    assert counted["newlines"] == lines
+    assert tail[0].endswith("".join(expected[-window.max_lines :]))
+
+
+def argv_exec_timeout_and_abort(env: ExecutionEnv, options: ConformanceOptions) -> None:
+    assert error_code(env.exec([*options.shell, "sleep 2"], timeout=0.1)) == "timeout"
+    cancel = threading.Event()
+    timer = threading.Timer(0.1, cancel.set)
+    timer.start()
+    try:
+        assert error_code(env.exec([*options.shell, "sleep 2"], cancel=cancel)) == (
+            "aborted"
+        )
+    finally:
+        timer.cancel()
+
+
 CASES: dict[str, Case] = {
     "binary reader reads byte ranges of the opened file": binary_reader_reads_byte_ranges,
     "binary reader scans lines like decoding the whole file": binary_reader_scans_lines,
@@ -232,6 +350,18 @@ CASES: dict[str, Case] = {
     "directory reader reports the end and refuses use after close": dir_reader_reports_the_end,
     "directory reader refuses missing paths and files": dir_reader_refuses,
     "directory reader skips entries removed during enumeration": dir_reader_skips_removed_entries,
+    "argv exec passes arguments to the program without shell parsing": (
+        argv_exec_passes_arguments
+    ),
+    "exec reports the stream of every chunk in both forms": exec_reports_streams,
+    "argv exec honors cwd and exit codes": argv_exec_honors_cwd,
+    "argv exec reports missing programs and empty argv as spawn errors": (
+        argv_exec_spawn_errors
+    ),
+    "windowed exec keeps the exact tail and counts what it skips": (
+        windowed_exec_keeps_the_tail
+    ),
+    "argv exec distinguishes timeout from abort": argv_exec_timeout_and_abort,
 }
 
 SYMLINK_CASES: dict[str, Case] = {

@@ -1,7 +1,8 @@
 """The local execution environment's file system (Pi ``NodeExecutionEnv``).
 
 DE32b1: every ``FileSystem`` method except ``watch`` (DE32b5) and
-``list_files`` (DE32b6); the shell follows in DE32b3. Paths resolve as
+``list_files`` (DE32b6); DE32b3: the shell (``exec`` and ``cleanup``, in
+``local_shell``). Paths resolve as
 Pi's Node environment resolves them; readers hold a descriptor, so they
 keep reading the file they opened after its path is renamed or replaced.
 """
@@ -15,12 +16,19 @@ import shutil
 import stat
 import tempfile
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from urllib.parse import unquote, urlsplit
 
+from pipy_harness.native.durable.env import local_shell
 from pipy_harness.native.durable.env.decode import StreamDecoder
 from pipy_harness.native.durable.env.line_scan import LineScan, LineScanner
-from pipy_harness.native.durable.env.results import Err, FileError, FileErrorCode, Ok
+from pipy_harness.native.durable.env.results import (
+    Err,
+    ExecutionError,
+    FileError,
+    FileErrorCode,
+    Ok,
+)
 from pipy_harness.native.durable.env.types import (
     BinaryReader,
     Cancel,
@@ -28,6 +36,10 @@ from pipy_harness.native.durable.env.types import (
     DirReader,
     FileInfo,
     FileKind,
+    OnOutput,
+    ShellExecResult,
+    ShellOutputWindow,
+    ShellSpillOptions,
     TextLine,
     TextLineReader,
 )
@@ -390,10 +402,23 @@ class LocalDirReader:
 
 
 class LocalExecutionEnv:
-    """Files and processes of this host, with paths relative to ``cwd``."""
+    """Files and processes of this host, with paths relative to ``cwd``.
 
-    def __init__(self, *, cwd: str) -> None:
+    ``shell_path`` replaces the shell lookup; ``shell_env`` is laid over the
+    host's environment for every command that inherits it.
+    """
+
+    def __init__(
+        self,
+        *,
+        cwd: str,
+        shell_path: str | None = None,
+        shell_env: Mapping[str, str] | None = None,
+    ) -> None:
         self._cwd = cwd
+        self._shell_path = shell_path
+        self._shell_env = None if shell_env is None else dict(shell_env)
+        self._groups = local_shell.CommandGroups()
 
     @property
     def id(self) -> str:
@@ -765,8 +790,44 @@ class LocalExecutionEnv:
             return Err(file_error(exc, file_path))
         return Ok(file_path)
 
+    def exec(
+        self,
+        command: str | Sequence[str],
+        *,
+        cwd: str | None = None,
+        env: Mapping[str, str] | None = None,
+        inherit_env: bool = True,
+        timeout: float | None = None,
+        on_output: OnOutput | None = None,
+        spill: ShellSpillOptions | None = None,
+        window: ShellOutputWindow | None = None,
+        cancel: Cancel | None = None,
+    ) -> Ok[ShellExecResult] | Err[ExecutionError]:
+        """Run a command (see ``local_shell``); every chunk is delivered, so
+        ``window`` is ignored, as Pi's Node environment ignores it."""
+
+        return local_shell.run(
+            self._groups,
+            command,
+            create_temp_file=lambda prefix, suffix: self.create_temp_file(
+                prefix=prefix, suffix=suffix
+            ),
+            shell_path=self._shell_path,
+            base_env=self._shell_env,
+            directory=self._resolve(cwd) if cwd else self._cwd,
+            extra_env=env,
+            inherit_env=inherit_env,
+            timeout=timeout,
+            on_output=on_output,
+            spill=spill,
+            cancel=cancel,
+        )
+
     def cleanup(self) -> None:
-        """Best effort; DE32b3 kills the commands this environment still runs."""
+        """Kill every command this environment still runs (best effort);
+        temporary and spill files stay."""
+
+        self._groups.kill_all()
 
 
 __all__ = [
