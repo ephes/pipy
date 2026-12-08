@@ -8,6 +8,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Image semantics for Pi durable's coding tools (DE33a), opt-in:
+  `pipy_harness.native.durable.coding_tools` detects images over a byte
+  source, reads header dimensions and EXIF orientation, passes a
+  supported image within the limits through or refuses it with an
+  `unsupported_image` diagnostic, and prepares images with an optional
+  Pillow processor (`images` extra) using Pi's durable algorithm. The
+  result is one image block with an `image` info diagnostic. The tools
+  themselves follow in DE33c–g; defaults are unchanged. See
+  `docs/durable-coding-tools.md`.
 - Fork, reset and tree on the durable product session (DE30f). The opt-in
   `DurableProductSession` and the sync SDK no longer refuse `reset`,
   `handoff`, `fork`, `clone` and `tree`: `reset(handoff=None)` and

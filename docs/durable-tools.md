@@ -967,3 +967,12 @@ was reaped. The host-death cut records the guard refusal followed by a gated wri
 `bash-drop-takeover.json` records the running shell that drops its guard,
 the first-attempt takeover and the marker written under the new owner. Neither cut races an admitted commit. Bridge D1's
 single-batch scheduling stays in effect and P10 remains open.
+
+## Pi durable's coding tools (DE33)
+
+Pi's opt-in `coding-tools` extension (`read`, `write`, `edit`, `bash`,
+`powershell`) is ported slice by slice in `durable/coding_tools`; the
+built-in catalog above keeps the native tools. DE33a adds the image rules
+of `read` and the optional Pillow processor; see
+[durable coding tools](durable-coding-tools.md) and the
+[work order](specs/2026-12-08-durable-de33-slices.md).

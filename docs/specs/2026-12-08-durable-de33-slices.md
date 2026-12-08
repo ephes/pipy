@@ -16,7 +16,7 @@ parity rows P34 (built-in tools and images) and the tool-result half of
 P15 (rich blocks: images in results), and bridge row U53 (`read` declares
 text-or-image structured output). They stay OPEN until the pinned
 comparison of DE33g closes them. Docs: [durable tools](../durable-tools.md)
-and, from DE33a, `docs/durable-coding-tools.md`.
+and [durable coding tools](../durable-coding-tools.md).
 
 Paths below are relative to `src/pipy_harness/native/durable/`.
 
@@ -79,7 +79,7 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE33a | Image semantics without an environment: Pi `image.ts` (streamed detection over a byte source with the 64 KiB APNG chunk walk, header dimensions for PNG/GIF/WebP VP8/VP8L/VP8X/JPEG SOF), `image-processor.ts` (`ImageLimits`, `DEFAULT_IMAGE_LIMITS`, `PreparedImage`, the `ImageProcessor` protocol, inline types, base64 length), `exif.ts` (orientation of JPEG APP1 and WebP EXIF), an optional Pillow `ImageProcessor` with Pi's `createPhotonImages` algorithm, and `read`'s image result (`readImage`: pass-through, refusals, processor notes, the model-without-images note) as a native tool result with diagnostics; the result round-trips through a durable receipt. | main | Open |
+| DE33a | Image semantics without an environment: Pi `image.ts` (streamed detection over a byte source with the 64 KiB APNG chunk walk, header dimensions for PNG/GIF/WebP VP8/VP8L/VP8X/JPEG SOF), `image-processor.ts` (`ImageLimits`, `DEFAULT_IMAGE_LIMITS`, `PreparedImage`, the `ImageProcessor` protocol, inline types, base64 length), `exif.ts` (orientation of JPEG APP1 and WebP EXIF), an optional Pillow `ImageProcessor` with Pi's `createPhotonImages` algorithm, and `read`'s image result (`readImage`: pass-through, refusals, processor notes, the model-without-images note) as a native tool result with diagnostics; the result round-trips through a durable receipt. | main | Implemented |
 | DE33b | Edit core without an environment: Pi `edit-diff.ts` at 1.5 against native `tools/edit_diff.py` (fuzzy match, overlap and uniqueness errors, BOM, CRLF, diff and unified patch, `firstChangedLine`), `prepareEditArguments` (JSON-string, single-object and top-level `oldText`/`newText` repair on a copy), `validateEditInput`, the edit and write result shapes and `EditToolDetails`. A differential test drives both implementations over Pi's `tools.test.ts` edit cases; differences are fixed in a durable module, never in the shared native one. | main | Open |
 | DE33c | Durable `read` on the DE32b environment: path resolution (`resolveReadToolPath`: Unicode spaces, `@`, AM/PM narrow space, NFD, curly apostrophe), the binary reader with DE32a's scan (`readText`/`readHead`, Pi `tools-read-differential`: exactly what decoding the whole file gives, fractional and negative offsets/limits, the BOM), the `truncated` diagnostics (`info`; `warn` with the `sed` hint for a first line over the byte limit), offset past the end, a growing log, the image branch of DE33a with the reread-once rule (`changed while it was read`), the model's image input from the call's agent, U53 `structuredOutputSchema`, `requireEnv`. | DE32b, DE33a | Open |
 | DE33d | Durable `write` and `edit` on the environment with Pi's mutation queue: key = file-system id + canonical path (a missing file: canonical parent + name), shared across environment objects of one file system, never across file systems; the slot taken before awaiting; aborted calls keep the slot until they settle; symlinks; BOM/CRLF kept; DE33b's edit core. Restart: both `unsafe`; SIGKILL after the intent and after the file write but before the receipt settles `interrupted` without a second write, the file holds the whole old or whole new content (the environment's write), and the queue is process-local (empty after reopen). | DE32b, DE33b | Open |
@@ -224,3 +224,23 @@ are skipped when Pillow is missing, the others run without it:
   reopens, and the resumed run does not call the tool again.
 
 Defaults unchanged: no product catalog, native tool or provider changes.
+
+The receipt cases run for a text-only model (the next request carries the
+provider's placeholder and the tool's note says so) and a vision model
+(the next request carries the image).
+
+Without the change every case fails: the `coding_tools` package does not
+exist (both files fail at import).
+
+### DE33a decisions (2026-12-08)
+
+11. **The tool reports, the projection renders.** `as_tool_result` gives
+    an image result empty `output_text` and the image as its one block;
+    the diagnostics go through `ToolContext.report_diagnostic`, so a
+    stored result is the image followed by the `<harness>` text block,
+    exactly as Pi's `appendToolResult` appends the rendered diagnostics.
+12. **A placeholder is the provider's.** For a model without image input
+    the tool still returns the image (Pi does too); the generation's
+    existing `_for_model` replaces it with its placeholder in the request.
+    The tool only adds Pi's note.
+
