@@ -66,6 +66,23 @@ reopened state before retrying. A store whose committed history the
 projection refuses (for example a run started by a continue before any
 input) shows a notice and takes no input; the headless commands still work.
 
+## Read-only viewer (DE43d2)
+
+`pipy durable tui --read-only --store PATH --workspace DIR` paints a store
+another process drives, through the [read-only viewer](durable-viewer.md):
+no store lease and no profile; it never writes, recovers, resumes or runs
+anything. The transcript is drawn exactly as above, from the committed
+baseline and then from each committed state a private thread polls (every
+50 ms). A run's rows appear as its writer commits them; a store a killed
+writer left unfinished is shown as committed, without a working row, until
+the next writer recovers it, and that recovery is drawn once.
+
+Every typed line other than `/quit` and `/exit` shows a notice and is not
+sent; Ctrl+O expands tool output, and other hotkeys show the notice. EOF,
+`/quit`, `/exit` and Ctrl+C (exit code 130) close the viewer and restore the
+terminal. If the view stops (for example a store that can no longer be
+read), an error line says so; disconnect and reopen to continue.
+
 ## Not yet
 
 Each item names the durable capability it waits for.
@@ -117,7 +134,10 @@ waiting-retry notice, no admitted prompt, then A's retry answer painted once
 on A's run with nothing run on reopen), and SIGKILL after a streamed partial
 was stored (one aborted partial, one answer, a second reopen runs nothing).
 `tests/durable/test_tui_transcript.py` covers the transcript feed on Memory
-and SQLite.
+and SQLite. `tests/durable/test_durable_viewer_modes.py` runs the read-only
+TUI in a PTY beside a writer process blocked in a tool call: no typed line
+is sent, the writer's SIGKILL leaves the store and its WAL unchanged, and the
+next writer's recovery is painted once.
 
 [Work order and acceptance](specs/2026-12-01-durable-tui-path.md) ·
 [Headless CLI](durable-headless.md) ·

@@ -49,7 +49,7 @@ Paths are relative to `src/pipy_harness/`.
 | DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
 | DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
 | DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Routing done; capabilities wait |
-| DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | SDK viewer implemented; RPC/TUI modes open |
+| DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | Implemented (SDK viewer; RPC and TUI modes in DE43d2) |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | RPC `bash` record and committed tool output implemented; progress, nested and subagent output wait |
 | DE43g | Cross-mode process acceptance (below) and SDK/RPC docs closeout. | DE43a–c, DE42 step 5 | Implemented (both directions); busy controls during a tool round wait for DE25b–d |
@@ -190,8 +190,63 @@ a live writer process (sees its later commits by polling), table contents
 unchanged by every refused call, a torn read is read again, a store owned in
 the process refuses, and after a SIGKILL the viewer is the first connection
 on the crash-left WAL, leaves it and the tables unchanged, stays open while
-the next writer process recovers the run and sees that recovery. Open follow-ups: a read-only `pipy durable rpc` mode (events
-from polled snapshots) and a TUI viewer mode on top of it.
+the next writer process recovers the run and sees that recovery. The RPC
+and TUI modes followed in DE43d2 (below).
+
+#### DE43d2 — read-only RPC and TUI modes (implemented)
+
+Delivered in `durable_rpc_viewer.py` and `durable_tui_viewer.py` on the SDK
+viewer ([user docs](../durable-viewer.md#read-only-rpc-and-tui-de43d2)),
+acceptance in `tests/durable/test_durable_viewer_modes.py`. Decided in the
+slice:
+
+- **Surface.** A `--read-only` flag on `pipy durable rpc` and `pipy durable
+  tui`, not a new action: the same framing and screen, opened through
+  `open_durable_viewer`. It takes `--store` and `--workspace` only; a
+  profile, `--thinking`, `--no-tools` or `--restart-limit` with it refuses
+  `invalid_request` (a viewer runs nothing, so they would mislead). Without
+  the flag both commands are unchanged.
+- **Follow.** `ViewerFollow` (in `durable_viewer.py`) polls `changed()` every
+  50 ms on a private daemon thread and reads `completed()` on a change; a
+  capture refused `busy` is retried at the next poll, any other failure
+  ends the follow once (RPC: a stderr notice, reads still answer; TUI: an
+  error line). A poll sees the committed state, not every commit in
+  between. The committed projections take a coalesced state as the commits
+  that led to it: on Memory and SQLite the baseline plus the final state
+  project the same RPC records and TUI rows as every per-commit snapshot.
+- **RPC records.** The writer's event writer is shared
+  (`CommittedEventWriter`), so the viewer writes the writer's records under
+  the same `durableKey`; a read projects the view it answers from before
+  responding (events precede the response that shows their facts). `prompt`,
+  `bash`, `abort_bash`, `compact` and every busy control or setting answer
+  `read_only`, the viewer's product code, before anything is read or run;
+  the rest stay `unsupported`. `get_state`: `model` from the store's
+  committed selection (`DurableViewer.model`), `thinkingLevel` `null` (not
+  recorded in the store), `isCompacting` from the committed `pipy.live`
+  (`DurableViewer.compacting()`), `isStreaming` from the written events (a
+  started run not ended: running elsewhere, or left by a killed writer).
+- **TUI.** The writer TUI's transcript sink and projection without a watch
+  (`viewer_feed`), applied to the baseline and each polled state; no
+  working row (nothing runs here). Typed lines and hotkeys other than
+  Ctrl+O show a notice and are not sent.
+- **No new lease rule.** The viewer's DE43d rules hold: another process
+  than the writer; a store this process writes refuses `busy`.
+
+Acceptance (SQLite unless noted): replay equal to the writer RPC's live
+events and reads equal to its answers; every write command `read_only`
+with the tables unchanged and the `bash` command not run; a missing store
+refuses before a line is read; beside a writer process blocked after its
+admission, the run's later events by polling alone and `isStreaming`
+until its end; across a SIGKILL after the unsafe tool's effect, tables and
+WAL unchanged and effect counts unchanged while only the viewer has the
+store open, then the next writer's recovery written once (one uncertain
+result under the original call) and equal to a fresh viewer's replay; the
+coalescing property on Memory and SQLite; the read-only TUI in a PTY beside
+a writer process through its SIGKILL and the next writer's recovery
+(painted once), `/quit` restoring the terminal. Not covered: a viewer
+beside an RPC writer process (the writer kind does not matter to the
+viewer; DE43g covers the RPC writer), and a busy viewer under sustained
+commits (the SDK viewer's bounded retry, DE43d).
 
 Work order as written:
 

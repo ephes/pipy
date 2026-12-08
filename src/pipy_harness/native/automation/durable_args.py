@@ -55,6 +55,8 @@ class DurableCommand:
     conversation_id: int | None
     nonce: str | None
     restart_limit: float = 5.0
+    # ``tui`` / ``rpc --read-only`` (DE43d2): the viewer, without a profile.
+    read_only: bool = False
 
 
 def _profile(parser: argparse.ArgumentParser, *, required: bool) -> None:
@@ -78,16 +80,25 @@ def build_parser() -> argparse.ArgumentParser:
     ):
         sub = subs.add_parser(action, allow_abbrev=False)
         sub.add_argument("--store", required=True)
-        sub.add_argument("--restart-limit", default="5")
+        sub.add_argument("--restart-limit")
         if action not in ("tui", "rpc"):
             sub.add_argument("--format", choices=("text", "json"), default="text")
+        else:
+            # DE43d2: open the store through the read-only viewer instead.
+            sub.add_argument("--read-only", action="store_true")
         if action == "inspect":
             select = sub.add_mutually_exclusive_group()
             select.add_argument("--task")
             select.add_argument("--conversation")
         else:
             sub.add_argument("--workspace", required=True)
-            _profile(sub, required=action not in ("resume", "adjudicate-interrupted"))
+            # ``tui`` and ``rpc`` require a profile unless ``--read-only``
+            # (checked in ``parse_args``).
+            _profile(
+                sub,
+                required=action
+                not in ("resume", "adjudicate-interrupted", "tui", "rpc"),
+            )
         if action == "start":
             source = sub.add_mutually_exclusive_group(required=True)
             source.add_argument("--prompt")
@@ -138,6 +149,17 @@ def input_message(value: str) -> AgentUserMessage:
 def parse_args(argv: list[str]) -> DurableCommand:
     values = vars(build_parser().parse_args(argv))
     provider, model = values.get("provider"), values.get("model")
+    read_only = bool(values.get("read_only"))
+    if values["action"] in ("tui", "rpc") and (
+        # A viewer runs nothing: a profile or run option would mislead.
+        any(
+            values.get(name)
+            for name in ("provider", "model", "thinking", "no_tools", "restart_limit")
+        )
+        if read_only
+        else provider is None
+    ):
+        raise DurableCLIError
     if bool(provider) != bool(model) or (
         provider is None and (values.get("thinking") or values.get("no_tools"))
     ):
@@ -178,5 +200,8 @@ def parse_args(argv: list[str]) -> DurableCommand:
         task,
         _id(values.get("conversation")),
         nonce,
-        _restart_limit(values["restart_limit"]),
+        _restart_limit(
+            "5" if values["restart_limit"] is None else values["restart_limit"]
+        ),
+        read_only,
     )

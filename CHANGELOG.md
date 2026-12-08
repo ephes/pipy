@@ -17,6 +17,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   readers take linear time, and a cancelled directory page keeps its
   entries for a retry. Nothing uses it
   yet; defaults are unchanged. See `docs/durable-env.md`.
+- Read-only viewer modes of `pipy durable rpc` and `pipy durable tui`
+  (DE43d2, opt-in): `--read-only --store PATH --workspace DIR` (no
+  provider or model) opens the store through the read-only viewer beside
+  whatever process writes it. RPC writes the writer's events under the same
+  `durableKey` from polled committed states and answers the reads from the
+  committed view; `prompt`, `bash`, `abort_bash`, `compact` and the busy
+  controls answer `read_only`. The TUI paints the store as the writer TUI
+  does and sends no typed line. Neither resumes or recovers anything: a
+  store a killed writer left is shown as committed until the next writer
+  recovers it, and that recovery is shown once. The SDK viewer adds
+  `model` and `compacting()`.
 - The edit core of Pi durable's coding tools (DE33b), opt-in:
   `pipy_harness.native.durable.coding_tools.edit` repairs `edit`
   arguments as Pi does (reading JSON as `JSON.parse` does), validates

@@ -61,10 +61,40 @@ refuses `incompatible`.
 `inspect()` passes no task definitions, so a live task's compatibility is
 `unknown`, as `pipy durable inspect` reports it.
 
+`viewer.model` is the store's committed provider and model selection, and
+`viewer.compacting()` says whether the committed state lists a compaction
+(Pi `isCompacting`); the writer's thinking level is not recorded in the
+store.
+
+## Read-only RPC and TUI (DE43d2)
+
+The same viewer serves two command-line modes. Both take `--read-only`
+with `--store` and `--workspace` and no profile (`--provider`, `--model`,
+`--thinking`, `--no-tools` and `--restart-limit` are refused with it, since a
+viewer runs nothing):
+
+```bash
+pipy durable rpc --read-only --store ./run.sqlite --workspace .
+pipy durable tui --read-only --store ./run.sqlite --workspace .
+```
+
+- [`pipy durable rpc --read-only`](durable-rpc.md#read-only-mode-de43d2)
+  writes the writer's events, under the same `durableKey`, from polled
+  committed states and answers the reads from the committed view; every
+  command that writes or executes answers `read_only`.
+- [`pipy durable tui --read-only`](durable-tui.md#read-only-viewer-de43d2)
+  paints the store as the writer TUI does and sends nothing typed.
+
+Both poll `changed()` every 50 ms on a private thread (`ViewerFollow`) and
+read `completed()` on a change. A poll sees the committed state at that
+moment, not every commit in between; the committed projections take such a
+state as the commits that led to it, so the events and rows equal the
+writer's. A store a killed writer left unfinished is shown as committed;
+nothing is resumed until a writer opens it, and its recovery is shown when
+it commits.
+
 ## Not yet
 
-The viewer is an SDK surface. A read-only mode of `pipy durable rpc` (events
-from polled snapshots, every command that writes refused) and of the TUI
-(painting a store another process drives) build on it and are open DE43d
-follow-ups. The store must be the current schema; an older store needs one
-writer open first.
+The store must be the current schema; an older store needs one writer open
+first. Streamed partials and tool progress are not committed facts, so a
+viewer shows rows when they commit, as the writer modes do.

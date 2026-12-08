@@ -51,6 +51,10 @@ call. The main thread reads stdin and dispatches one command at a time.
 - Startup resumes an unfinished run once. EOF waits for the active run (at
   most ``drain_timeout`` seconds; a run cut there resumes on the next open),
   closes the product session, which releases the store, and joins the loop.
+
+``--read-only`` serves the same framing through the viewer instead
+(``durable_rpc_viewer``, DE43d2), sharing ``CommittedEventWriter`` and the
+committed-view reads defined here.
 """
 
 from __future__ import annotations
@@ -177,6 +181,105 @@ def bash_message(display: CompletedDisplay) -> dict[str, Any] | None:
     return None if fields is None else {"role": BASH_EXECUTION_KIND, **fields}
 
 
+class CommittedEventWriter:
+    """Write the ordinary RPC events of each committed fact once.
+
+    Each snapshot goes through ``CommittedEventProjection`` and the ordinary
+    automation event serializer; every record carries ``durableKey``, the
+    stable key of the fact it projects. Shared by the writer and the
+    read-only server (DE43d2), so both write the same records under the
+    same keys. ``run_open`` says whether the last run the written events
+    started has not ended; ``refused`` that the projection refused a
+    committed shape, after which nothing more is written.
+    """
+
+    def __init__(self, writer: JsonlWriter, notice: Callable[[str], None]) -> None:
+        self._writer = writer
+        self._notice = notice
+        self._projection: CommittedEventProjection | None = None
+        self._collect = _Collect()
+        self._adapter = AutomationAgentEventAdapter(self._collect)
+        self.run_open = False
+        self.refused = False
+
+    def bind(self, conversation_id: int) -> None:
+        self._projection = CommittedEventProjection(conversation_id, _Discard())
+
+    def apply(self, snapshot: CompletedSnapshot) -> None:
+        """Write the events of every committed fact not written yet."""
+        if self.refused:
+            return
+        assert self._projection is not None
+        try:
+            projected = self._projection.apply(snapshot)
+        except ValueError:
+            # A committed shape the projection refuses (for example entries a
+            # boundary placed): no event is guessed. Reads keep working.
+            self.refused = True
+            self._notice(
+                "later committed history has a shape the event projection "
+                "cannot show yet; no further events are written"
+            )
+            return
+        for item in projected:
+            self._adapter.emit(item.event)
+            records, self._collect.records = self._collect.records, []
+            for record in records:
+                if record["type"] == "agent_start":
+                    self.run_open = True
+                elif record["type"] == "agent_end" and not record["willRetry"]:
+                    self.run_open = False
+                record["durableKey"] = item.key
+                self._writer.write_line(record)
+
+
+def respond(writer: JsonlWriter, cid: Any, command: str, data: Any) -> None:
+    """The ordinary success response (``id`` echoed when given)."""
+    record: dict[str, Any] = {"type": "response", "command": command}
+    if cid is not None:
+        record = {"id": cid, **record}
+    record["success"] = True
+    if data is not None:
+        record["data"] = data
+    writer.write_line(record)
+
+
+def respond_error(writer: JsonlWriter, cid: Any, command: str, message: str) -> None:
+    """The ordinary error response (``id`` echoed when given)."""
+    record: dict[str, Any] = {
+        "type": "response",
+        "command": command,
+        "success": False,
+        "error": message,
+    }
+    if cid is not None:
+        record = {"id": cid, **record}
+    writer.write_line(record)
+
+
+def read_command(
+    writer: JsonlWriter, line: str
+) -> tuple[str, Any, dict[str, Any]] | None:
+    """One known command of a line, or ``None`` after answering a framing
+    error exactly as ``--mode rpc`` does (blank lines answer nothing)."""
+    if line.strip() == "":
+        return None
+    try:
+        command = loads_strict(line)
+    except (ValueError, TypeError) as exc:
+        respond_error(writer, None, "parse", f"Failed to parse command: {exc}")
+        return None
+    if not isinstance(command, dict):
+        respond_error(writer, None, "parse", "Failed to parse command: not an object")
+        return None
+    ctype = command.get("type")
+    if not isinstance(ctype, str) or ctype not in _KNOWN_COMMANDS:
+        # The ordinary protocol drops the id for unknown commands.
+        respond_error(writer, None, str(ctype), f"Unknown command: {ctype}")
+        return None
+    return ctype, command.get("id"), command
+
+
 class DurableRpcServer:
     """One durable product store served over the ordinary RPC framing."""
 
@@ -206,19 +309,16 @@ class DurableRpcServer:
         # Confined to the loop thread.
         self._product: DurableProductSession | None = None
         self._watch: CompletedWatch | None = None
-        self._projection: CommittedEventProjection | None = None
-        self._collect = _Collect()
-        self._adapter = AutomationAgentEventAdapter(self._collect)
+        self._events = CommittedEventWriter(self._writer, self._notice)
         # Held while a prompt admits and answers, and while a snapshot's
         # events are written: a prompt's response precedes its events.
         self._gate: asyncio.Lock | None = None
         self._active: asyncio.Task[None] | None = None
         # Running ``compact`` commands (DE29h), joined at close.
         self._compactions: set[asyncio.Task[None]] = set()
-        self._view_refused = False
-        # Whether the last run the written events started has not ended:
-        # ``isStreaming`` follows the stream the client has seen.
-        self._run_open = False
+        # ``self._events.run_open``: whether the last run the written events
+        # started has not ended (``isStreaming`` follows the stream the
+        # client has seen); ``self._events.refused``: the projection refused.
         self._closing = False
         self._conversation_id = 0
         # Main-thread registry of running ``bash`` commands (``_bash_lock``).
@@ -305,22 +405,10 @@ class DurableRpcServer:
                 return
 
     def _handle_line(self, line: str) -> None:
-        if line.strip() == "":
+        known = read_command(self._writer, line)
+        if known is None:
             return
-        try:
-            command = loads_strict(line)
-        except (ValueError, TypeError) as exc:
-            self._respond_error(None, "parse", f"Failed to parse command: {exc}")
-            return
-        if not isinstance(command, dict):
-            self._respond_error(None, "parse", "Failed to parse command: not an object")
-            return
-        ctype = command.get("type")
-        cid = command.get("id")
-        if not isinstance(ctype, str) or ctype not in _KNOWN_COMMANDS:
-            # The ordinary protocol drops the id for unknown commands.
-            self._respond_error(None, str(ctype), f"Unknown command: {ctype}")
-            return
+        ctype, cid, command = known
         try:
             self._dispatch(ctype, cid, command)
         except DurableProductError as error:
@@ -481,24 +569,10 @@ class DurableRpcServer:
     # -- responses ------------------------------------------------------------
 
     def _respond(self, cid: Any, command: str, data: Any) -> None:
-        record: dict[str, Any] = {"type": "response", "command": command}
-        if cid is not None:
-            record = {"id": cid, **record}
-        record["success"] = True
-        if data is not None:
-            record["data"] = data
-        self._writer.write_line(record)
+        respond(self._writer, cid, command, data)
 
     def _respond_error(self, cid: Any, command: str, message: str) -> None:
-        record: dict[str, Any] = {
-            "type": "response",
-            "command": command,
-            "success": False,
-            "error": message,
-        }
-        if cid is not None:
-            record = {"id": cid, **record}
-        self._writer.write_line(record)
+        respond_error(self._writer, cid, command, message)
 
     # -- loop thread: connection and events ------------------------------------
 
@@ -511,9 +585,7 @@ class DurableRpcServer:
         self._watch = watch
         snapshot = watch.snapshot
         self._conversation_id = snapshot.conversation_id
-        self._projection = CommittedEventProjection(
-            snapshot.conversation_id, _Discard()
-        )
+        self._events.bind(snapshot.conversation_id)
         try:
             self._project(snapshot)
         except BaseException:
@@ -530,30 +602,7 @@ class DurableRpcServer:
 
     def _project(self, snapshot: CompletedSnapshot) -> None:
         """Write the events of every committed fact not written yet."""
-        if self._view_refused:
-            return
-        assert self._projection is not None
-        try:
-            projected = self._projection.apply(snapshot)
-        except ValueError:
-            # A committed shape the projection refuses (for example entries a
-            # boundary placed): no event is guessed. Reads keep working.
-            self._view_refused = True
-            self._notice(
-                "later committed history has a shape the event projection "
-                "cannot show yet; no further events are written"
-            )
-            return
-        for item in projected:
-            self._adapter.emit(item.event)
-            records, self._collect.records = self._collect.records, []
-            for record in records:
-                if record["type"] == "agent_start":
-                    self._run_open = True
-                elif record["type"] == "agent_end" and not record["willRetry"]:
-                    self._run_open = False
-                record["durableKey"] = item.key
-                self._writer.write_line(record)
+        self._events.apply(snapshot)
 
     async def _live_work(self) -> bool:
         product = self._product
@@ -580,11 +629,11 @@ class DurableRpcServer:
         # for it instead of being refused, or admitted with no run to take it.
         await self._view()
         active = self._active
-        ended = not (self._run_open or self._view_refused)
+        ended = not (self._events.run_open or self._events.refused)
         if active is not None and not active.done() and ended:
             await asyncio.gather(active, return_exceptions=True)
         async with gate:
-            if self._view_refused:
+            if self._events.refused:
                 # As the TUI: the events of a run admitted now could not be
                 # written, so this store takes no prompt here; reads still
                 # work. Checked after the finishing run's last projection.
@@ -683,7 +732,7 @@ class DurableRpcServer:
         """A run executes here and its written events have not ended it
         (without events, after the projection refused a shape: it executes)."""
         active = self._active is not None and not self._active.done()
-        return active and (self._run_open or self._view_refused)
+        return active and (self._events.run_open or self._events.refused)
 
     async def _get_state(self) -> dict[str, Any]:
         snapshot = await self._view()
@@ -699,7 +748,7 @@ class DurableRpcServer:
             "sessionId": str(snapshot.conversation_id),
             "sessionName": None,
             "autoCompactionEnabled": False,
-            "messageCount": len(_listed(snapshot)),
+            "messageCount": len(committed_messages(snapshot)),
             "pendingMessageCount": 0,
         }
 
@@ -709,49 +758,13 @@ class DurableRpcServer:
         return await product._compacting()
 
     async def _get_messages(self) -> dict[str, Any]:
-        return {"messages": _listed(await self._view())}
+        return {"messages": committed_messages(await self._view())}
 
     async def _get_last_assistant_text(self) -> dict[str, Any]:
-        snapshot = await self._view()
-        for message in reversed(snapshot.messages):
-            value = message.decode()
-            if isinstance(value, AgentAssistantMessage) and value.content.value:
-                return {"text": value.content.value}
-        return {"text": None}
+        return last_assistant_text(await self._view())
 
     async def _get_session_stats(self) -> dict[str, Any]:
-        snapshot = await self._view()
-        user = assistant = tool_results = tool_calls = 0
-        for message in snapshot.messages:
-            value = message.decode()
-            if isinstance(value, AgentUserMessage):
-                user += 1
-            elif isinstance(value, AgentAssistantMessage):
-                assistant += 1
-                tool_calls += len(value.tool_calls)
-            elif isinstance(value, AgentToolResultMessage):
-                tool_results += 1
-        tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
-        cost = 0.0
-        ledger = None if snapshot.usage is None else snapshot.usage.thaw()
-        models = ledger.get("models", {}) if isinstance(ledger, dict) else {}
-        for usage in models.values():
-            tokens["input"] += usage["input"]
-            tokens["output"] += usage["output"]
-            tokens["cacheRead"] += usage["cache_read"]
-            tokens["cacheWrite"] += usage["cache_write"]
-            cost += usage["cost"]["total"]
-        return {
-            "sessionFile": str(self.store),
-            "sessionId": str(snapshot.conversation_id),
-            "userMessages": user,
-            "assistantMessages": assistant,
-            "toolCalls": tool_calls,
-            "toolResults": tool_results,
-            "totalMessages": len(_listed(snapshot)),
-            "tokens": {**tokens, "total": sum(tokens.values())},
-            "cost": cost,
-        }
+        return session_stats(await self._view(), self.store)
 
     async def _get_commands(self) -> dict[str, Any]:
         # No extensions or prompt templates on the durable path yet.
@@ -786,7 +799,51 @@ class DurableRpcServer:
             await asyncio.gather(*running, return_exceptions=True)
 
 
-def _listed(snapshot: CompletedSnapshot) -> list[dict[str, Any]]:
+def last_assistant_text(snapshot: CompletedSnapshot) -> dict[str, Any]:
+    """``get_last_assistant_text`` from one committed view."""
+    for message in reversed(snapshot.messages):
+        value = message.decode()
+        if isinstance(value, AgentAssistantMessage) and value.content.value:
+            return {"text": value.content.value}
+    return {"text": None}
+
+
+def session_stats(snapshot: CompletedSnapshot, store: Path) -> dict[str, Any]:
+    """``get_session_stats`` from one committed view."""
+    user = assistant = tool_results = tool_calls = 0
+    for message in snapshot.messages:
+        value = message.decode()
+        if isinstance(value, AgentUserMessage):
+            user += 1
+        elif isinstance(value, AgentAssistantMessage):
+            assistant += 1
+            tool_calls += len(value.tool_calls)
+        elif isinstance(value, AgentToolResultMessage):
+            tool_results += 1
+    tokens = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
+    cost = 0.0
+    ledger = None if snapshot.usage is None else snapshot.usage.thaw()
+    models = ledger.get("models", {}) if isinstance(ledger, dict) else {}
+    for usage in models.values():
+        tokens["input"] += usage["input"]
+        tokens["output"] += usage["output"]
+        tokens["cacheRead"] += usage["cache_read"]
+        tokens["cacheWrite"] += usage["cache_write"]
+        cost += usage["cost"]["total"]
+    return {
+        "sessionFile": str(store),
+        "sessionId": str(snapshot.conversation_id),
+        "userMessages": user,
+        "assistantMessages": assistant,
+        "toolCalls": tool_calls,
+        "toolResults": tool_results,
+        "totalMessages": len(committed_messages(snapshot)),
+        "tokens": {**tokens, "total": sum(tokens.values())},
+        "cost": cost,
+    }
+
+
+def committed_messages(snapshot: CompletedSnapshot) -> list[dict[str, Any]]:
     """The completed messages with the ``bash`` records at their place."""
     shown: list[dict[str, Any]] = []
     displays = list(snapshot.displays)

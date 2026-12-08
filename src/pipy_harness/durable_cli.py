@@ -338,11 +338,20 @@ def _drive(
 def durable_main(argv: list[str]) -> int:
     try:
         command = parse_args(argv)
+        if command.action == "tui" and command.read_only:
+            # DE43d2: paint a store another process drives; never writes.
+            from pipy_harness.durable_tui_viewer import run_durable_tui_viewer
+
+            return run_durable_tui_viewer(command)
         if command.action == "tui":
             # The terminal owns its keys and signals: no headless signal domain.
             from pipy_harness.durable_tui import run_durable_tui
 
             return run_durable_tui(command)
+        if command.action == "rpc" and command.read_only:
+            from pipy_harness.durable_rpc_viewer import run_durable_rpc_viewer
+
+            return run_durable_rpc_viewer(command)
         if command.action == "rpc":
             # The RPC owns stdin and stdout; EOF ends it, as `--mode rpc`.
             from pipy_harness.durable_rpc import run_durable_rpc

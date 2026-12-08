@@ -25,8 +25,15 @@ Reads:
   committed since the last read (``data_version`` polling; there is no
   in-process publication across processes).
 
+- ``compacting()``: whether the committed ``pipy.live`` lists a compaction
+  (Pi ``isCompacting``); ``model``: the store's committed provider and model.
+
 The store must already exist and carry the current schema; the viewer never
 creates, migrates or checkpoints it. ``close()`` closes the connection.
+
+``ViewerFollow`` (DE43d2) polls one viewer on a private thread and hands each
+newly committed state to a callback; the read-only modes of ``pipy durable
+rpc`` and ``pipy durable tui`` draw their events and rows from it.
 
 The viewer is for another process than the writer: a store owned in this
 process refuses ``busy`` (a second connection beside the owning one is
@@ -62,6 +69,7 @@ from pipy_harness.native.durable.ownership import (
     claim_viewer,
 )
 from pipy_harness.native.durable.product_binding import header
+from pipy_harness.native.durable.product_compaction import compacting
 from pipy_harness.native.durable.product_values import DurableProductError
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import SqliteStorage
@@ -203,8 +211,12 @@ class DurableViewer:
         self._lock = threading.Lock()
         self._closed = False
         self._seen: int | None = None
-        self.conversation_id = self._stable(
-            lambda: int(header(storage, path, workspace)["conversation"])
+        bound = self._stable(lambda: header(storage, path, workspace))
+        self.conversation_id = int(bound["conversation"])
+        # The committed provider and model selection of the store's profile.
+        self.model: tuple[str, str] = (
+            str(bound["selection"][0]),
+            str(bound["selection"][1]),
         )
 
     def _version(self) -> int:
@@ -262,6 +274,11 @@ class DurableViewer:
             )
         )
 
+    def compacting(self) -> bool:
+        """Whether the committed ``pipy.live`` lists a compaction."""
+        cid = self.conversation_id
+        return bool(self._stable(lambda: compacting(self._storage, cid)))
+
     def changed(self) -> bool:
         """Whether another connection committed since the last read."""
         with self._lock:
@@ -311,6 +328,71 @@ class DurableViewer:
         self.close()
 
 
+class ViewerFollow:
+    """Hand each committed state another connection publishes to ``apply``.
+
+    One daemon thread polls ``viewer.changed()`` every ``interval`` seconds;
+    on a change it reads ``viewer.completed()`` and calls ``apply`` with it,
+    both under ``lock`` (the caller's readers take the same lock, so what
+    they answer and what ``apply`` writes stay in one order). Polling sees
+    the committed state at each poll, not every commit in between; the
+    committed projections take such a coalesced snapshot as the commits
+    that led to it. A capture refused ``busy`` (a writer kept committing)
+    is retried at the next poll. Any other failure, also one raised by
+    ``apply``, ends the follow: ``on_end(code)`` is called once on the
+    follow thread, unless ``stop()`` came first. The caller reads its own
+    baseline before ``start()``.
+    """
+
+    def __init__(
+        self,
+        viewer: DurableViewer,
+        apply: Callable[[CompletedSnapshot], object],
+        *,
+        lock: threading.Lock,
+        on_end: Callable[[str], object],
+        interval: float = POLL_SECONDS,
+        name: str = "pipy-durable-viewer-follow",
+    ) -> None:
+        self._viewer = viewer
+        self._apply = apply
+        self._lock = lock
+        self._on_end = on_end
+        self._interval = interval
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name=name, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        """Stop polling and join the thread (no ``on_end`` after this)."""
+        self._stop.set()
+        if self._thread.ident is not None and self._thread is not (
+            threading.current_thread()
+        ):
+            self._thread.join()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._interval):
+            try:
+                with self._lock:
+                    if self._stop.is_set():
+                        return
+                    if self._viewer.changed():
+                        self._apply(self._viewer.completed())
+                continue
+            except DurableProductError as error:
+                if error.code == "busy":
+                    continue
+                code = error.code
+            except Exception:  # noqa: BLE001 - private payloads stay private
+                code = "unavailable"
+            if not self._stop.is_set():
+                self._on_end(code)
+            return
+
+
 def open_durable_viewer(path: Path, *, workspace: Path) -> DurableViewer:
     """Open an existing durable store read-only, beside any writer."""
     if type(path) is not type(Path()) or type(workspace) is not type(Path()):
@@ -331,4 +413,4 @@ def open_durable_viewer(path: Path, *, workspace: Path) -> DurableViewer:
         raise DurableProductError("incompatible") from None
 
 
-__all__ = ["DurableViewer", "open_durable_viewer"]
+__all__ = ["DurableViewer", "ViewerFollow", "open_durable_viewer"]

@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "f00c4a0f1c34690822543d2af81e74f0ad8368a834c8af2dcfa35c6524cba134"
+    "normal_details": "91b6e8be302e6b4aece4130a611dd165aa4e058ac5e04f597b222fa41a7506b8"
   },
   "closure": {
-    "CHANGELOG.md": "72a57d3c951198a16ad7e3f31e9ea74ef5635b813226c1ae567833a8143472bf",
+    "CHANGELOG.md": "56572ba7ac7b2274dfb4cc6ff1535d6dc514134e85b104b56f248d680e98229e",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -89,7 +89,7 @@
     "src/pipy_harness/adapters/subprocess.py": "37a2e204ea73067abb800fca9f44efc3c3fc67b3eee9df291e740838e9f779bb",
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
-    "src/pipy_harness/durable_cli.py": "6f202c3bdc69dce8ae6bafa054a9311321b9bed5490fad7a5c3f080e94e45bde",
+    "src/pipy_harness/durable_cli.py": "83dda875af8723faf7bad7eebc266e6baaee4e5236cbb128fcf1e23aee5e6a05",
     "src/pipy_harness/durable_product_api.py": "c28c0ae279a0085f99da2d7cd284e39671453bc39b2ddb625a2275146c56432e",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
@@ -136,7 +136,7 @@
     "src/pipy_harness/native/autocomplete_provider.py": "54fa2560529c89790254cceebb5c1928a8aebfbb1602dd0d99bda69e2325b366",
     "src/pipy_harness/native/automation/__init__.py": "08ddd02e4eb3fd3214c3cdd1e20ba2b53ab51e1e755f6c69bb85d9a0cc8679d7",
     "src/pipy_harness/native/automation/agent_events.py": "13f97974f25086ac1d7145764ca81233171bb77dd1bdbf81cf205c591ebe2e3a",
-    "src/pipy_harness/native/automation/durable_args.py": "b43381fdfa0221be822bf33c2eb7b28898c8ab0ff04a32b774656013cdd7232c",
+    "src/pipy_harness/native/automation/durable_args.py": "b36367d928d71ca1528a96c8a769b3a0af942c04e4eda4aa85990f55606047ce",
     "src/pipy_harness/native/automation/durable_lifetime.py": "00151781217735e4a40b4d50b10e77fa66ecc208f192685df5e91bf8a4ba6c02",
     "src/pipy_harness/native/automation/durable_output.py": "31ec8cd70ad706ef77cc61f64bc6403494eff88dfbc7497fb0037ff111c2601f",
     "src/pipy_harness/native/automation/events.py": "2f8444a2eda6fb7047f38c47c1c19490f37fb684b447c61000a49dc37a178859",
@@ -729,8 +729,8 @@
     "src/pipy_harness/native/durable/legacy_import.py": "cea3a845e5d73d2a8afc87f077c17f3aacee11b66099b35d03a895472f950000",
     "src/pipy_harness/native/session_migration.py": "5396b1755d0113c50945ee1b289dcc52dba153808e3d52d7d2b4b2a87a87dd51",
     "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219",
-    "src/pipy_harness/native/ui/durable_transcript.py": "2347f50ef2502274ac6a0c060f065d065af33b9ade46501e1ca8d8cce8d425bf",
-    "src/pipy_harness/durable_tui.py": "73b2a0c6c2b6d8b6babe3ae6d5155f940bfa75fdd1bf8cba344c7e008ef8b813",
+    "src/pipy_harness/native/ui/durable_transcript.py": "b8bbd73ee8a6fd07e41e24d78d440164abe5389ef75b7a3e0f5badc59fd8b742",
+    "src/pipy_harness/durable_tui.py": "ce158f7d248e72682be61e842b9573eae9748ab9489b974e09c5cc4103cedf19",
     "src/pipy_harness/native/durable/scheduler_registry.py": "4d770d53ac6c640becf3ad93b83b7b65a990948d9b7432a986ae65bb80bd6c4d",
     "src/pipy_harness/durable_sync_api.py": "4ad05cb2bb38f5d594f649b8207325a76783c0c210b364ea3d1cc5a13ecdd808",
     "src/pipy_harness/native/durable/generation_run_end.py": "d7b0c517b73125ab50291bca2e8df6fe9b31086aa82cf8ed7e62aa0e7cf64808",
@@ -738,8 +738,8 @@
     "src/pipy_harness/native/durable/tool_structured.py": "2c2b264b9119a54ebc2bfab7df15e3261c2d9861cf911daf882551b2744f6f26",
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "47290c654168ddb837b911cecce7a31a7399a93e901a641e134f01a0c859d791",
-    "src/pipy_harness/durable_rpc.py": "f1130008dc2ffa3f3da736c4ffcb8111fafbefb3bed23382ab8acdb0e56802e9",
-    "src/pipy_harness/durable_viewer.py": "2f5fc72c14cdea76bfbf747164d3ca17d8ff0c0851ed81cce13969650d2a95fe",
+    "src/pipy_harness/durable_rpc.py": "d9252c537ff60414bfc47c344b1132269a9746b69457bffde549787834f6fe84",
+    "src/pipy_harness/durable_viewer.py": "be98f243a7adf649d7c3ddf7066764049e041993ffd4ace8744021fd230938f0",
     "src/pipy_harness/native/legacy_seed.py": "8a5fd87754ce9cdca33d8e9cdad08d2d3f8da6eb8f94f707790543a962615673",
     "src/pipy_harness/native/durable/tool_rounds.py": "fa12d5ede6d52a28a6ccb540b290b5aab480403685084dbbc05561b834fed52b",
     "src/pipy_harness/native/durable/round_settlement.py": "9d575f486fdcc565301d49673547b635761a1d516e1b075a4b1c38a84e9c78a0",
@@ -792,7 +792,9 @@
     "src/pipy_harness/native/durable/env/local.py": "c1752907506e21caf142b443788c1c02d7afae5a1994ae617de4d4fdbf198ff7",
     "src/pipy_harness/native/durable/env/results.py": "245ead967000fdd91fd43721dc11a7230a4fa2cd9b4d2513adb419a1373bdddd",
     "src/pipy_harness/native/durable/env/types.py": "87fc128ca8318a946ca2d5701269907e272224dab53603e6ab41de97bf056e6e",
-    "src/pipy_harness/native/durable/subagent_tool.py": "b19fb142e665eac9698fe610207f090f66e79a379480ae51b466f7bd80b16f17"
+    "src/pipy_harness/native/durable/subagent_tool.py": "b19fb142e665eac9698fe610207f090f66e79a379480ae51b466f7bd80b16f17",
+    "src/pipy_harness/durable_rpc_viewer.py": "3701b7efb359ce86208467bd98ae5c7abfde5c2339dbe3d5cda9aeeb0ae7cbbb",
+    "src/pipy_harness/durable_tui_viewer.py": "dbfefe9c38d0e6ad39dd1ba82ade80ac0f0d2a77723982360bec9816b9d23977"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

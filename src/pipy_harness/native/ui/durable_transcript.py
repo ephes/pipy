@@ -181,9 +181,12 @@ class DurableTranscriptSink:
 
 @dataclass(slots=True)
 class DurableTranscriptFeed:
-    """One watch projected onto one transcript; ``stop`` detaches it."""
+    """One watch projected onto one transcript; ``stop`` detaches it.
 
-    watch: CompletedWatch
+    A feed without a watch (``viewer_feed``) is applied by its caller.
+    """
+
+    watch: CompletedWatch | None
     projection: CommittedEventProjection
     sink: DurableTranscriptSink
     transcript: TranscriptComponent
@@ -209,7 +212,8 @@ class DurableTranscriptFeed:
 
     def stop(self) -> None:
         """Detach: stop the watch and clear a working row this feed drew."""
-        self.watch.stop()
+        if self.watch is not None:
+            self.watch.stop()
         self.sink.set_live(False)
 
 
@@ -244,9 +248,25 @@ def attach_transcript(
     return feed
 
 
+def viewer_feed(
+    conversation_id: int, sink: DurableTranscriptSink, transcript: TranscriptComponent
+) -> DurableTranscriptFeed:
+    """A feed its caller applies to each snapshot it reads (DE43d2: the
+    read-only TUI's polled viewer snapshots); ``stop`` only clears the
+    working row."""
+
+    return DurableTranscriptFeed(
+        None,
+        CommittedEventProjection(conversation_id, sink, on_display=sink.display),
+        sink,
+        transcript,
+    )
+
+
 __all__ = [
     "DurableTranscriptFeed",
     "DurableTranscriptSink",
     "UNSUPPORTED_NOTICE",
     "attach_transcript",
+    "viewer_feed",
 ]

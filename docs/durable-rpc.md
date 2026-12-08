@@ -135,6 +135,41 @@ without repeating an effect, and every prompt, answer and recorded `bash`
 execution shows once in every mode (process acceptance in both directions:
 TUI → RPC → sync SDK → TUI and sync SDK → RPC → TUI → sync SDK).
 
+## Read-only mode (DE43d2)
+
+`pipy durable rpc --read-only --store PATH --workspace DIR` serves the same
+framing from a store another process drives (the TUI, another
+`pipy durable rpc`, an SDK or a headless command), through the
+[read-only viewer](durable-viewer.md): no store lease, no profile, nothing
+written, recovered, resumed or run.
+
+- Startup writes the events of every committed fact under the writer's
+  `durableKey`, then reads commands; a private thread polls the store every
+  50 ms and writes the events of each later commit. The records equal what
+  the writer mode writes, so a client can switch between the two and skip
+  the keys it has.
+- `get_state`, `get_messages`, `get_last_assistant_text`,
+  `get_session_stats` and `get_commands` read one fresh committed view, and
+  the events of anything it shows that was not written yet are written
+  before the response. In `get_state`, `model` is the store's committed
+  provider and model, `thinkingLevel` is `null` (the store does not record
+  it), and `isStreaming` is true while the written events have started a
+  run without ending it: the writer runs it, or a killed writer left it
+  for the next writer to recover.
+- `prompt`, `bash`, `abort_bash`, `compact` and the busy controls and
+  settings answer the error `read_only` before anything is read or run.
+  Other commands answer `unsupported`; parse errors and unknown commands
+  answer as `--mode rpc`.
+- A missing store refuses `not_found`, a store this process writes or a
+  non-store file refuses as the viewer does, with
+  `Durable command unavailable: <code>` and exit code 1 before any line is
+  read. EOF closes the viewer at once (exit code 0); Ctrl+C exits 130.
+
+The viewer and a writer may run at the same time, in either order. When the
+writer is killed, the viewer keeps answering from the store as it was left;
+when the next writer recovers the run, the viewer writes the recovered
+facts once (`tests/durable/test_durable_viewer_modes.py`).
+
 ## Reconnect, EOF and kills
 
 Startup resumes an unfinished run once, as the TUI does: an unsafe tool call

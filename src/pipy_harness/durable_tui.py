@@ -33,6 +33,9 @@ store runs on its imported history (DE41 seeding); a history that cannot
 become a durable context is refused with its reason.
 Disconnect (EOF, ``/quit``, Ctrl+C) stops the watch, closes the product
 session, which releases the store, and restores the terminal.
+
+``--read-only`` paints a store another process drives through the viewer
+instead (``durable_tui_viewer``, DE43d2).
 """
 
 from __future__ import annotations
@@ -470,4 +473,5 @@ __all__ = ["DurableTerminalSession", "run_durable_tui"]
 
 async def _settle_view(feed: DurableTranscriptFeed) -> None:
     """Wait until the watch has painted every committed fact (or report its end)."""
+    assert feed.watch is not None
     await feed.watch.drain()
