@@ -397,27 +397,22 @@ def read_file(
 
 
 def _agent_model_ref(context: ToolContext) -> tuple[str, str] | None:
-    """The ``model`` of the conversation's committed agent (Pi
-    ``api.agent(context).model``), or ``None`` without one."""
-
-    from pipy_harness.native.durable.agent import AGENT_DOC
+    """The ``model`` of the call's phase agent (Pi
+    ``api.agent(context).model``, ``DurableToolApi.agent()``), or ``None``
+    without one: no tool API (the ordinary loop), no agent source, or an
+    agent without a model."""
 
     api = getattr(context, "api", None)
     if api is None:
         return None
-    runtime = api.runtime
-
-    async def work() -> Any:
-        found = await runtime._scheduler._session.asnapshot(
-            AGENT_DOC, conversation_id=runtime.conversation_id
-        )
-        return None if found is None else found.value.thaw()
-
-    state = api._run(work)
-    model = state.get("model") if isinstance(state, dict) else None
-    if not isinstance(model, dict):
+    try:
+        agent = api.agent()
+    except RuntimeError:
+        # A scheduler without an agent source resolves no agent; the call
+        # is live here (it runs inside ``invoke``).
         return None
-    return str(model["provider"]), str(model["modelId"])
+    model = agent.model
+    return None if model is None else (model.provider, model.model_id)
 
 
 def agent_image_model(context: ToolContext, models: ModelLookup | None) -> ImageModel:

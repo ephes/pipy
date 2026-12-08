@@ -90,6 +90,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   that was running when the TUI died once, with its stored output. A
   parallel round shows one live row at a time, in call order. The
   read-only viewer draws them too; other modes are unchanged.
+- The durable `read` takes the image model from the call's phase agent
+  (`DurableToolContext.api.agent()`) instead of reading the stored agent
+  document; a scheduler without an agent source reads images within the
+  defaults.
 - The durable hosts offer `tool_search` when they have deferred tools
   (DE34d): `pipy durable start`/`resume`, `tui` and `rpc` install the
   `tool-search` extension when an MCP server or extension registered a

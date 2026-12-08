@@ -114,9 +114,10 @@ nothing installs it by default (DE33g adds the extension).
 - **The structured output** is the text, or for an image its block
   (`READ_STRUCTURED_OUTPUT_SCHEMA`, bridge U53).
 - **Images** follow the rules above. Whether the model takes images comes
-  from the `model` of the conversation's agent, resolved with
-  `models.find(provider, model_id)` (default: the built-in catalog);
-  without one, images are taken within the defaults.
+  from the `model` of the call's phase agent (`api.agent()`), resolved
+  with `models.find(provider, model_id)` (default: the built-in catalog);
+  without one (also without an agent source), images are taken within the
+  defaults.
 - **A file that changes while it is read** (size or mtime) is read once
   more; a text file that only grew (a log) keeps the lines scanned first.
   A second change is an error: `a.png changed while it was read`.

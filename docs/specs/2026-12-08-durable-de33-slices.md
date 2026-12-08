@@ -388,14 +388,15 @@ Defaults unchanged: no product catalog, native tool or provider changes.
 
 30. **The model comes from the agent, resolved by a lookup.** Pi asks
     `api.agent(context).model` and `api.models.getModel`. The tool reads
-    the `model` of the call's conversation's committed `pi.agent` through
-    the call's tool API (a read on the scheduler's loop that the call's
-    cancellation stops) only when the file is an image, and resolves it with
-    `models.find(provider, model_id)`: `create_read_tool(images=None,
-    models=None)` takes any lookup and defaults to the built-in catalog.
-    Without an agent model, a tool API (the ordinary loop) or a catalog row,
-    the model takes images within the defaults, as Pi's. Native rows have
-    no per-model image limits (decision 6).
+    the `model` of the call's phase agent (`DurableToolApi.agent()`, DE34b
+    decision 12; DE34d replaced DE33c's read of the committed `pi.agent`
+    through the scheduler's private session) only when the file is an
+    image, and resolves it with `models.find(provider, model_id)`:
+    `create_read_tool(images=None, models=None)` takes any lookup and
+    defaults to the built-in catalog. Without an agent model, an agent
+    (a scheduler without an agent source), a tool API (the ordinary loop)
+    or a catalog row, the model takes images within the defaults, as Pi's.
+    Native rows have no per-model image limits (decision 6).
 31. **Thrown errors as DE33b.** An offset past the end, a file that keeps
     changing, an environment `FileError` and a missing environment are
     returned as Pi's Harness stores them (error result, `tool_error`

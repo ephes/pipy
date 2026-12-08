@@ -285,6 +285,40 @@ def test_the_image_note_follows_the_agents_model(
     assert (to_base64(image) in later) is ("image" in spec.input)
 
 
+def test_without_an_agent_source_the_image_takes_the_defaults(session, tmp_path):
+    """A scheduler without an agent source gives the call no agent
+    (``api.agent()`` raises): even with a stored agent model the lookup is
+    not asked and the image is read within the defaults (DE33 decision 30,
+    DE34d)."""
+    image = png(8, 6)
+    work(tmp_path, "a.png", image)
+    models = Models(SPEC)
+    database(tmp_path)
+    Conversations(session, env=local)
+    port = create_read_tool(models=models)
+    registration = ToolRegistration(port, "pi.coding.read", "1", "unsafe")
+    task = define_tool_task({"read": registration}, workspace_root=tmp_path)
+    wire = ArgsWire(tmp_path, ("read",), {"path": "a.png"})
+    generation = definition(tmp_path, wire)
+    snapshot = snapshot_provider_request(
+        replace(seed(tmp_path).request, available_tools=declared([tool(port)]))
+    )
+    conversation, _, _ = admit(session, generation, snapshot)
+    change = AgentChange(
+        cwd=str(tmp_path / "work"), model=ModelRef("openai", "gpt-test")
+    )
+    session.commit(lambda tx: configure(tx, conversation, change))
+    scheduler = drain(session, [generation, task], None)
+    assert completed([r.to_tree() for r in scheduler.inspect()])
+    (result,) = tool_results(session, conversation)
+    text = "<harness>\n[info (image)] Read image file [image/png].\n</harness>"
+    assert result.blocks == (
+        ImageContent(to_base64(image), "image/png"),
+        TextContent(text),
+    )
+    assert models.asked == []
+
+
 class Caller:
     """Calls ``read`` as a nested call and records the structured value."""
 
