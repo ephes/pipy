@@ -699,6 +699,12 @@ Without `subagent_tool.py` the file does not import; with the module but
 without the child authority (decision 42), 7 of the 18 cases fail (the
 child is offered no tools, so it never calls `probe`).
 
+### DE31e review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `9895d4c7`): round 1 CLEAN, no findings; the loop converged in
+round 1.
+
 ## DE31d acceptance
 
 `tests/durable/test_tool_conversations.py` over Memory and SQLite, with a
