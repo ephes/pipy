@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.messages import (
     AgentSystemMessage,
@@ -36,14 +37,38 @@ from pipy_harness.native.agent.system_messages import current_tools
 from .canonical_codec import encode_canonical
 from .context import SYSTEM_KIND, ContextView
 
-SectionRender = Callable[[], Awaitable[str | None]]
+if TYPE_CHECKING:
+    from .env.types import FileSystem
+    from .session_core import Session
+
+
+@dataclass(frozen=True, slots=True)
+class PromptInput:
+    """Pi ``PromptInput``: what a section renders with in one request
+    preparation (DE32b2).
+
+    ``agent`` is the request's resolution, ``env`` the environment the
+    Session's builder made for this preparation (``None`` without one, or
+    when the builder raised), ``shown`` the sections in effect after
+    replaying the active transcript and ``read`` the Session for committed
+    reads."""
+
+    conversation_id: int
+    agent: Any
+    env: FileSystem | None
+    shown: Mapping[str, str]
+    read: Session
+
+
+SectionRender = Callable[[PromptInput], Awaitable[str | None]]
 
 
 @dataclass(frozen=True, slots=True)
 class PromptSection:
     """One named system prompt section (Pi ``PromptSection``).
 
-    ``render`` returns the section text, or ``None`` to omit the section.
+    ``render(input)`` returns the section text, or ``None`` to omit the
+    section.
     Tagged text is wrapped as ``<key>\\n...\\n</key>``.
     """
 
@@ -72,6 +97,7 @@ def replay_sections(messages: Sequence[AgentTranscriptMessage]) -> dict[str, str
 
 async def render_sections(
     sections: Sequence[PromptSection],
+    prompt: PromptInput,
     shown: Mapping[str, str],
     report: Callable[[BaseException, PromptSection], None],
     cancelled: Callable[[], bool],
@@ -85,7 +111,7 @@ async def render_sections(
     desired: dict[str, str] = {}
     for section in sections:
         try:
-            text = await section.render()
+            text = await section.render(prompt)
         except Exception as error:
             if cancelled():
                 raise

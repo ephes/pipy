@@ -192,7 +192,7 @@ def test_an_agent_appends_its_sections_after_the_summary(product: Product) -> No
 
     shown: list[bool] = []
 
-    async def extra() -> str | None:
+    async def extra(_prompt) -> str | None:
         return "EXTRA" if shown else None
 
     registry: Registry[Any] = Registry()

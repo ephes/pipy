@@ -4,15 +4,16 @@ Pi durable never touches files or processes itself: a host gives each
 conversation an `ExecutionEnv`, and tools reach files and commands only
 through it. `pipy_harness.native.durable.env` ports that interface from Pi
 durable 1.5.0 (`src/env/`), slice by slice
-([work order](specs/2026-12-08-durable-de32b-slices.md)). Nothing in the
-product uses it yet: no Session, tool or product default changes until a
-later slice wires it in (DE32b2 hands it to tool calls).
+([work order](specs/2026-12-08-durable-de32b-slices.md)). A host that
+passes `Conversations(env=...)` gives every tool call and prompt input of
+that Session an environment (DE32b2); without one nothing changes, and the
+product passes none.
 
 | Slice | What it adds | Status |
 | --- | --- | --- |
 | DE32a | The pure line scanner `env/line_scan.py` ([line scan](durable-line-scan.md)) | Landed |
 | DE32b1 | The types and the local file system: results and errors, readers on the scanner | Implemented |
-| DE32b2 | The environment of a call: the Session's `env` builder, `ToolContext.env` | Open |
+| DE32b2 | The environment of a call: the Session's `env` builder, `ToolContext.env`, `PromptInput.env` | Implemented |
 | DE32b3 | The local shell: `exec`, cancellation, spill, cleanup | Open |
 | DE32b4 | The fake remote environment and output windows | Open |
 | DE32b5 | Watches and watching before loading | Open |
@@ -46,6 +47,54 @@ try:
 finally:
     reader.close()
 ```
+
+## The environment of a call (DE32b2)
+
+Pi's `HarnessOptions.env` is the builder `Conversations(env=...)` takes
+(DE31h): a callable that gets an `EnvTarget(conversation_id, cwd, read)`
+and returns an environment or `None`, or an awaitable of one. `cwd` is the
+conversation's committed agent `cwd` (`None` when unset) and `read` the
+Session. `Conversations` installs the builder on its Session, so the
+Session's tool calls and generations use the same one;
+`conversation.env()` calls it from the host.
+
+```python
+from pipy_harness.native.durable.call_env import require_env
+from pipy_harness.native.durable.conversations import Conversations
+from pipy_harness.native.durable.env.local import LocalExecutionEnv
+from pipy_harness.native.durable.env.results import get_or_throw
+
+Conversations(session, env=lambda target: LocalExecutionEnv(cwd=target.cwd or "/"))
+
+
+class Read:
+    def invoke(self, request, context):
+        env = require_env(context)  # raises without a builder
+        text = get_or_throw(env.read_text_file(request.arguments["path"]))
+        ...
+```
+
+- **Tool calls.** `DurableToolContext.env` is built when the call
+  executes, from the conversation's `cwd` at that moment, so a later call
+  sees a `cwd` an earlier one committed, and a replay-safe rerun after
+  recovery gets the environment of the `cwd` at rerun (a call whose tool
+  the agent no longer offers is not rerun and ends interrupted, as
+  before). `require_env(context)` returns it or raises "No execution
+  environment is configured".
+- **A builder that raises** fails the call as a raising tool does: the tool
+  does not run, the result is the fixed `tool_error` text
+  `Tool failed (invocation_exception).` and the tool task ends `failed`.
+  Pi puts the error's text in the result; pipy keeps its fixed cause, as
+  for every raising tool.
+- **Prompt inputs.** A section renders with a `PromptInput`
+  (`conversation_id`, the resolved `agent`, `env`, the `shown` sections and
+  `read`): `PromptSection(key, render)` calls `await render(input)`. Each
+  preparation builds the environment once, before its sections render; a
+  builder that raises is reported to the `AgentSource` sink as
+  `HostCallbackError` (`callback == "env"`, the original error as `error`
+  and `__cause__`, no extension) and the sections render with `env=None`.
+- The builder runs on the scheduler's event loop, never on the Session
+  line. It has no cancel argument: a slow builder delays the call.
 
 ## The local file system (DE32b1)
 

@@ -68,7 +68,7 @@ def tool(name: str, **extra: Any) -> Tool:
 
 
 def section(key: str, text: str, tag: bool = True) -> PromptSection:
-    async def render() -> str:
+    async def render(_prompt) -> str:
         return text
 
     return PromptSection(key, render, tag)
@@ -99,7 +99,7 @@ def resolve(state, snapshot, settings=None, reports=None):
 
 def rendered(agent) -> list[tuple[str, str | None]]:
     async def all_sections():
-        return [(item.key, await item.render()) for item in agent.sections]
+        return [(item.key, await item.render(None)) for item in agent.sections]
 
     return asyncio.run(all_sections())
 
@@ -356,8 +356,8 @@ def test_a_wrapper_that_raises_or_renames_drops_its_target_and_is_reported():
 
 def test_sections_order_by_extension_and_instructions_render_last_unwrapped():
     def exclaim(inner: PromptSection) -> PromptSection:
-        async def render() -> str | None:
-            return f"{await inner.render()}!"
+        async def render(prompt) -> str | None:
+            return f"{await inner.render(prompt)}!"
 
         return replace(inner, render=render)
 

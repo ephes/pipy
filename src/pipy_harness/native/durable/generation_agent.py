@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from pipy_harness.native.agent.messages import AgentTranscriptMessage
@@ -43,7 +44,7 @@ from .agent import AGENT_DOC, Agent, resolve_agent, section_extension
 from .agent_settings import Settings, SettingsSource, current_settings
 from .generation_tasks import GENERATION_NAME, TOOL_NAME
 from .hooks import select_hooks
-from .prompt import PromptSection, render_sections, replay_sections
+from .prompt import PromptInput, PromptSection, render_sections, replay_sections
 from .registry import Caller, Registry, RegistrySnapshot
 
 if TYPE_CHECKING:
@@ -231,8 +232,11 @@ async def prepare_agent(
     spec: NativeModelSpec,
     cancelled: Callable[[], bool],
     fail: Callable[[], Any],
+    runtime: TaskRuntime,
 ) -> PreparedAgent:
-    """Resolve the agent at the phase snapshot and render its sections."""
+    """Resolve the agent at the phase snapshot and render its sections with
+    the prompt input of this preparation (its environment built first)."""
+    from .call_env import prompt_env
 
     def report(error: BaseException, extension: str | None) -> None:
         try:
@@ -260,7 +264,14 @@ async def prepare_agent(
         report(error, section_extension(agent, section.key))
 
     shown = replay_sections(messages)
-    desired = await render_sections(agent.sections, shown, failed, cancelled)
+    prompt = PromptInput(
+        runtime.conversation_id,
+        agent,
+        await prompt_env(runtime, report),
+        MappingProxyType(dict(shown)),
+        runtime._scheduler._session,
+    )
+    desired = await render_sections(agent.sections, prompt, shown, failed, cancelled)
     return PreparedAgent(
         desired,
         offered,

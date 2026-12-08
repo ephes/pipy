@@ -496,7 +496,7 @@ def resolve_agent(
     if instructions is not None:
         text = cast(str, instructions)
 
-        async def render() -> str:
+        async def render(_prompt: object) -> str:
             return text
 
         agent_sections.append(PromptSection(INSTRUCTIONS_KEY, render))

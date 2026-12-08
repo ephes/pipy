@@ -508,13 +508,23 @@ class _DocumentCache:
     addresses through ``expire``.
     """
 
-    __slots__ = ("_documents", "_lock", "_pinned", "conversation_created", "retention")
+    __slots__ = (
+        "_documents",
+        "_lock",
+        "_pinned",
+        "conversation_created",
+        "env",
+        "retention",
+    )
 
     def __init__(self, retention: Any = None) -> None:
         # The Session's conversation creation hook (DE30b ``conversations``):
         # set once per Session, run by every creating transaction.
         self.conversation_created: Callable[[Any, ConversationRecord], object] | None
         self.conversation_created = None
+        # The Session's environment builder (DE32b2, ``Conversations(env=)``):
+        # tool calls and prompt inputs build their environment with it.
+        self.env: Callable[[Any], object] | None = None
         self._lock = threading.Lock()
         self._documents: dict[_Key, CommittedDocument] = {}
         # Addresses with held changes (deferred commits): memory is ahead of

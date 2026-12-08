@@ -231,7 +231,9 @@ page = conversations.scan({"ownerTaskId": task_id}, 50)
   (`conversation_id`, the agent's `cwd`, `read`: the Session for committed
   document reads) and return what it builds, `None` without a builder
   (Pi `buildEnv`, example 28: one sandbox per conversation). This is the
-  selection seam; DE32b builds and uses the environments.
+  selection seam. DE32b2 installs the same builder on the Session, so
+  tool calls (`DurableToolContext.env`) and prompt inputs use it too
+  ([environments](durable-env.md)).
 - `Conversations.scan(query, limit, cursor)`/`ascan` page committed
   conversation records by `ownerTaskId` or `ownerConversationId` (Pi
   `scanConversations`) in ID order (`order` as Storage's).
@@ -473,6 +475,6 @@ submission, one answer.
 Background subagents (DE31f), subagents in the product (a child catalog,
 RPC and TUI views), a bounded scheduler record mirror (P29, after DE31g),
 the host abort of an ownerless conversation's live generations (outside
-the product, which aborts its own), building and using per-conversation
-environments (DE32b), and a host `submit` from a sync caller (the host
-submission methods are async).
+the product, which aborts its own), per-conversation environments beyond
+the call's (example 28 and task-owned children, DE32b7), and a host
+`submit` from a sync caller (the host submission methods are async).

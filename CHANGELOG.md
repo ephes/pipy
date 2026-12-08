@@ -8,6 +8,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The environment of a durable call (DE32b2), opt-in: the builder passed
+  as `Conversations(env=...)` now also builds `DurableToolContext.env`
+  for each tool call as it executes (from the conversation's current
+  agent `cwd`, so a replay-safe rerun gets the `cwd` at rerun) and the
+  `env` of the new `PromptInput`: a durable `PromptSection`'s `render`
+  now takes that input (`await render(input)`, Pi's signature).
+  `call_env.require_env(context)` returns it or raises. A builder that
+  raises fails the call with the fixed `invocation_exception` cause, and
+  in a preparation is reported as `HostCallbackError` (`callback="env"`).
+  Without a builder nothing changes. See `docs/durable-env.md`.
 - The local file system of Pi durable's execution environment (DE32b1),
   opt-in: `pipy_harness.native.durable.env.local.LocalExecutionEnv`
   resolves paths, reads and writes text as Node does, opens binary

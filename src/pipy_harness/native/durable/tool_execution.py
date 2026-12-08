@@ -23,9 +23,11 @@ from pipy_harness.native.tools.base import (
     ToolPort,
 )
 
+from .call_env import NO_ENV, tool_env
 from .canonical_codec import _schema_lists, decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
+from .env.types import FileSystem
 from .execution_support import ExecutionSupport
 from .generation import message_entry
 from .generation_tasks import (
@@ -119,6 +121,9 @@ class DurableToolContext(ToolContext):
     # The call's task API (Pi ``ToolExecutionApi``, DE31d): commits,
     # running details and conversation handles from the tool's thread.
     api: DurableToolApi | None = field(default=None, kw_only=True, repr=False)
+    # The call's environment (Pi ``ToolExecutionApi.env``, DE32b2), built
+    # when it executes; ``None`` without the Session's builder.
+    env: FileSystem | None = field(default=None, kw_only=True, repr=False)
 
     def report_details(self, value: object) -> None:
         """Wait for committed-prefix details, or raise a fixed refusal/end."""
@@ -289,6 +294,25 @@ def _invoke(
             context.api.end()
 
 
+async def _invoked(
+    executor: ToolExecutor,
+    call: Any,
+    context: DurableToolContext,
+    arguments: Tree,
+    reporter: RetainedToolProgress,
+) -> tuple[ToolExecutionOutcome | None, FailureCategory | None, float | None]:
+    """The outcome of the tool's run, or its failure and the seconds run."""
+    try:
+        outcome = await owned_call(
+            lambda: _invoke(executor, call, context, arguments, reporter)
+        )
+    except _InvocationFailure as error:
+        return None, "invocation_exception", error.seconds
+    except Exception:  # noqa: BLE001 - returned/normalized result failed after real invoke
+        return None, "invalid_result", None
+    return outcome, None, None
+
+
 async def _transport(
     executor: ToolExecutor,
     call: Any,
@@ -336,25 +360,30 @@ async def _transport(
     seconds: float | None = None
     outcome: ToolExecutionOutcome | None = None
     try:
-        tool_context = DurableToolContext(
-            workspace,
-            cancel_event=cancelled,
-            call_key=key,
-            _reporter=reporter,
-            _bash_guard=runtime._scheduler._owner.bash_invocation()
-            if call.tool_name == "bash"
-            else None,
-            nested_tools=nested,
-            api=api,
-        )
-        try:
-            outcome = await owned_call(
-                lambda: _invoke(executor, call, tool_context, arguments, reporter)
+        env = await tool_env(runtime)
+        if env is NO_ENV:
+            # The call fails as a raising tool does; what it would have
+            # used ends unused.
+            failure = "invocation_exception"
+            if nested is not None:
+                nested.end()
+            api.end()
+        else:
+            tool_context = DurableToolContext(
+                workspace,
+                cancel_event=cancelled,
+                call_key=key,
+                _reporter=reporter,
+                _bash_guard=runtime._scheduler._owner.bash_invocation()
+                if call.tool_name == "bash"
+                else None,
+                nested_tools=nested,
+                api=api,
+                env=cast("FileSystem | None", env),
             )
-        except _InvocationFailure as error:
-            failure, seconds = "invocation_exception", error.seconds
-        except Exception:  # noqa: BLE001 - returned/normalized result failed after real invoke
-            failure = "invalid_result"
+            outcome, failure, seconds = await _invoked(
+                executor, call, tool_context, arguments, reporter
+            )
     finally:
         try:
             # API calls a thread of the tool still has under way end first.

@@ -13,7 +13,7 @@ import json
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -30,6 +30,7 @@ from pipy_harness.native.durable.canonical_codec import (
 from pipy_harness.native.durable.context import read_context, read_session_context
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.prompt import (
+    PromptInput,
     PromptSection,
     plan_system_entries,
     render_sections,
@@ -313,23 +314,30 @@ def test_duplicate_tool_names_refuse() -> None:
 
 def test_render_sections_in_order_with_tags_omissions_and_failures() -> None:
     reported: list[str] = []
+    prompt = PromptInput(1, None, None, {"kept": "old kept"}, cast(Any, None))
+    seen: list[PromptInput] = []
 
-    async def text(value: str | None) -> str | None:
-        return value
+    def text(value: str | None) -> Any:
+        async def render(given: PromptInput) -> str | None:
+            seen.append(given)
+            return value
 
-    async def fail() -> str | None:
+        return render
+
+    async def fail(_prompt: PromptInput) -> str | None:
         raise RuntimeError("boom")
 
     sections = [
-        PromptSection("tagged", lambda: text("body")),
-        PromptSection("plain", lambda: text("raw"), tag=False),
-        PromptSection("omitted", lambda: text(None)),
+        PromptSection("tagged", text("body")),
+        PromptSection("plain", text("raw"), tag=False),
+        PromptSection("omitted", text(None)),
         PromptSection("kept", fail),
         PromptSection("lost", fail),
     ]
     desired = asyncio.run(
         render_sections(
             sections,
+            prompt,
             {"kept": "old kept", "plain": "old"},
             lambda error, section: reported.append(f"{section.key}:{error}"),
             lambda: False,
@@ -341,16 +349,19 @@ def test_render_sections_in_order_with_tags_omissions_and_failures() -> None:
         ("kept", "old kept"),
     ]
     assert reported == ["kept:boom", "lost:boom"]
+    # Every section renders with the preparation's one prompt input.
+    assert seen == [prompt] * 3 and all(given is prompt for given in seen)
 
 
 def test_render_sections_propagate_errors_after_cancellation() -> None:
-    async def fail() -> str | None:
+    async def fail(_prompt: PromptInput) -> str | None:
         raise RuntimeError("cancelled")
 
     with pytest.raises(RuntimeError, match="cancelled"):
         asyncio.run(
             render_sections(
                 [PromptSection("a", fail)],
+                PromptInput(1, None, None, {"a": "x"}, cast(Any, None)),
                 {"a": "x"},
                 lambda error, section: None,
                 lambda: True,

@@ -51,7 +51,7 @@ def session_fixture(tmp_path, monkeypatch, request):
 
 
 def text(key: str, value: str, tag: bool = True) -> PromptSection:
-    async def render() -> str:
+    async def render(_prompt) -> str:
         return value
 
     return PromptSection(key, render, tag)
@@ -265,7 +265,7 @@ def test_a_change_during_a_request_does_not_widen_it(session, tmp_path):
 
 
 def test_a_failing_section_is_reported_with_its_extension(session, tmp_path):
-    async def broken() -> str:
+    async def broken(_prompt) -> str:
         raise RuntimeError("section failed")
 
     rig = Rig(tmp_path, ((),), sections=(PromptSection("broken", broken),))
@@ -348,7 +348,7 @@ def test_registry_metadata_beyond_the_model_declaration_is_offered(session, tmp_
 def test_a_reset_while_sections_render_ends_with_nothing_to_answer(session, tmp_path):
     holder: list[int] = []
 
-    async def resetting() -> str:
+    async def resetting(_prompt) -> str:
         await asyncio.to_thread(
             session.commit,
             lambda tx: tx.append_entry(holder[0], {"kind": "reset", "head": "self"}),
@@ -499,7 +499,7 @@ def test_a_reset_and_new_input_while_rendering_renders_again(session, tmp_path):
     holder: list[int] = []
     renders: list[int] = []
 
-    async def resetting() -> str:
+    async def resetting(_prompt) -> str:
         renders.append(1)
         if len(renders) == 1:
 
@@ -535,7 +535,7 @@ def test_a_failing_section_keeps_text_committed_while_it_rendered(session, tmp_p
         message = AgentSystemMessage(sections=(("flaky", value),))
         return {"kind": "pi.system", "model": [encode_canonical(message)]}
 
-    async def flaky() -> str:
+    async def flaky(_prompt) -> str:
         attempts.append(1)
         if len(attempts) == 1:
             await asyncio.to_thread(
@@ -583,7 +583,7 @@ def test_the_last_render_keeps_the_newest_committed_text(session, tmp_path):
         message = AgentSystemMessage(sections=(("flaky", value),))
         return {"kind": "pi.system", "model": [encode_canonical(message)]}
 
-    async def flaky() -> str:
+    async def flaky(_prompt) -> str:
         attempts.append(1)
         value = f"v{len(attempts)}"
         if len(attempts) < 3:
@@ -648,7 +648,7 @@ def test_a_context_moving_during_the_last_render_ends_retryable(session, tmp_pat
     holder: list[int] = []
     renders: list[int] = []
 
-    async def updating() -> str:
+    async def updating(_prompt) -> str:
         renders.append(1)
         value = f"external v{len(renders)}"
         await asyncio.to_thread(

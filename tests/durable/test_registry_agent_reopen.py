@@ -14,7 +14,7 @@ import asyncio
 import json
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import pytest
 
@@ -61,7 +61,7 @@ def tool(name: str, **extra: Any) -> Tool:
 
 
 def section(key: str, text: str, tag: bool = True) -> PromptSection:
-    async def render() -> str:
+    async def render(_prompt) -> str:
         return text
 
     return PromptSection(key, render, tag)
@@ -72,8 +72,8 @@ def hooks(label: str) -> tuple[Hook, ...]:
 
 
 def exclaim(inner: PromptSection) -> PromptSection:
-    async def render() -> str | None:
-        return f"{await inner.render()}!"
+    async def render(prompt) -> str | None:
+        return f"{await inner.render(prompt)}!"
 
     return replace(inner, render=render)
 
@@ -130,7 +130,7 @@ def resolved(state: Any, registry: Registry[Tool]) -> dict[str, Any]:
     )
 
     async def render() -> list[list[Any]]:
-        return [[s.key, await s.render(), s.tag] for s in agent.sections]
+        return [[s.key, await s.render(cast(Any, None)), s.tag] for s in agent.sections]
 
     bash_from = tool_extension(agent, "bash")
     cwd_from = section_extension(agent, "cwd")

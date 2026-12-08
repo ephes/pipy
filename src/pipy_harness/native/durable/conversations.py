@@ -26,7 +26,9 @@ rejects the creating operation.
 DE31h adds Pi's scheduling handle methods (``agent``, ``submit``,
 ``compact``, ``abort``, ``wait_for_idle``, ``watch``) and the selection
 APIs (``scan``, ``env``) through ``conversation_host``; the scheduler comes
-from ``Conversations.attach``.
+from ``Conversations.attach``. DE32b2 installs its ``env`` builder on the
+Session as well: every tool call and prompt input of that Session builds
+its environment with it (``call_env``).
 """
 
 from __future__ import annotations
@@ -212,6 +214,8 @@ class Conversations:
         if cache.conversation_created is not None:
             raise RuntimeError("The Session already creates conversations")
         cache.conversation_created = _creation_hook(conversation_created)
+        # Tool calls and prompt inputs build with the same builder (DE32b2).
+        cache.env = self._env
         self._session = session
 
     @property

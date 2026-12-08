@@ -94,7 +94,7 @@ or polling.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE32b1 | The environment's types and the local file system: `env/results.py` (`Ok`/`Err`, `get_or_throw`, `FileError`, `ExecutionError` and their codes), `env/types.py` (`FileInfo`, `TextLine`, `DirPage`, the reader protocols and the `FileSystem` protocol; b3 adds `Shell` and `ExecutionEnv`, b5 the watch types, b6 the listing types), `env/decode.py` (Pi's `StreamDecoder`), `env/local.py` `LocalExecutionEnv` with every `FileSystem` method except `watch` and `list_files` (path resolution, text and binary reads, `open_binary_reader` with `info`/`read`/`scan_lines` on DE32a's scanner and `no_follow`, `open_text_line_reader`, `read_text_lines`, writes, append, truncate, flush, rename, `file_info` without following links, `list_dir`, `open_dir_reader` paging, `canonical_path`, `exists`, `create_dir`, `remove`, temp dirs and files, `cleanup`); the conformance case list for files and readers; the open-reader vector through the production reader. | DE32a | Implemented |
-| DE32b2 | The environment of a call: a Session option `env` (Pi `HarnessOptions.env`: a builder of `EnvTarget(conversation_id, cwd, read)` that returns an environment or `None`, called off the Session line, may be async), `ToolContext.env` built per call from the conversation's current agent `cwd` (a rerun after recovery builds it again), `require_env`, the prompt input's `env`, a builder that raises answered with a `tool_error` result and reported once as a host-callback failure (`env`); Memory and SQLite, reopen, a SIGKILL cut while a tool reads through the environment, a safe rerun with the environment of the `cwd` at rerun. | DE32b1 | Open |
+| DE32b2 | The environment of a call: a Session option `env` (Pi `HarnessOptions.env`: a builder of `EnvTarget(conversation_id, cwd, read)` that returns an environment or `None`, called off the Session line, may be async), `ToolContext.env` built per call from the conversation's current agent `cwd` (a rerun after recovery builds it again), `require_env`, the prompt input's `env`, a builder that raises answered with a `tool_error` result and reported once as a host-callback failure (`env`); Memory and SQLite, reopen, a SIGKILL cut while a tool reads through the environment, a safe rerun with the environment of the `cwd` at rerun. | DE32b1 | Implemented |
 | DE32b3 | The local shell: `exec` of a string (the shell lookup: `shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`; `shell_unavailable`) and of an argv (no shell parsing; empty argv and a missing program are `spawn_error`), `cwd` checked before spawning, `env`/`inherit_env`, one decoder per stream (Pi's `StreamDecoder`), `on_output` with the stream and `callback_error`, timeout validation (finite, positive, at most 2147483.647 s), `timeout` against `aborted`, a signal exit as 128 + n, its own process group per command (a killed command leaves its siblings running), `cleanup` killing every live command, spill past `after_bytes`/`after_lines` with the exact raw bytes, backpressure, the spill of a command that times out or is aborted, a spill that cannot be written failing the call; the conformance exec cases (the local environment delivers everything and ignores `window`, as Pi's Node environment does); a durable cut: SIGKILL while a tool's command runs settles `interrupted` without a second run, and the command's group is gone or reported. | DE32b2 | Open |
 | DE32b4 | The fake remote environment: a second adapter with its own file-system id, served by a child process over a JSON line protocol (every request, result and error crosses the boundary as data; cancellation is a message), that implements the output `window` (omits what the caller drops, reports `skipped` with Pi's rules), and passes every conformance case of b1 and b3; equal ids share the mutation-queue key, different ids never do (what DE33d keys on); the remote's death answers pending calls with `unknown` errors and no hang; b4 defines no reconnect (a dead remote stays dead). | DE32b3 | Open |
 | DE32b5 | Watches: `watch(targets, on_change)` on both adapters; the local watcher polls (`mode == "polling"`, Python has no native watcher without a dependency), compares identity, size, mtime and the hash of recent small files, covers missing targets and ancestors, recursive targets with `exclude`, a watched symbolic link's file, replaced and recreated directories; coverage established on return (the watch-before-load race), `overflow` when a scan cannot complete, `failed` past `max_directories` (Pi's watch-limit case), `stop` idempotent and no call after it; b5 adds the remote's reconnect (a restarted server) and reports `overflow` after it. Reload docs: a host watches before it loads its resources. | DE32b3 | Open |
@@ -297,3 +297,77 @@ Without the change every new case fails at import (no `env.results`,
 16. **A refused `rm`.** Removing a directory without `recursive` is
     `unknown` ("Path is a directory"): Node raises `ERR_FS_EISDIR`, which
     Pi's `toFileError` maps to `unknown`.
+
+## DE32b2 acceptance
+
+`tests/durable/test_env_call.py` over Memory and SQLite (Pi
+`harness-tools` "builds the environment per call from the conversation's
+cwd…" and "answers a throwing environment with a tool_error result and
+reports it once while preparing", `harness-tools-recovery` "reruns a safe
+tool with the environment of the conversation's cwd at rerun, and not once
+it is deselected", `harness-reports` "…tell them from a failing
+environment builder"):
+
+- Each call's environment is built as it executes, from the conversation's
+  committed `cwd` then: a first call moves the conversation, the second
+  reads through the environment of the new `cwd`; the target carries the
+  conversation, the `cwd` and the Session; a sync and an async builder.
+- Without `Conversations(env=...)` (and without `Conversations`)
+  `context.env` is `None`; `require_env` raises "No execution environment
+  is configured", which fails the call like any raise, and the run
+  continues.
+- A raising builder: the tool does not run, the result is the fixed
+  `invocation_exception` error, the tool task ends `failed`; each of the
+  two preparations reports one `HostCallbackError` (`callback == "env"`)
+  and renders with `env=None`.
+- Sections render with the preparation's `PromptInput` (conversation, the
+  resolved agent, `env`, `shown`, the Session).
+- Reopen: a replay-safe call cut by the Session's close after the
+  conversation moved reruns with the environment of the new `cwd`; after
+  deselecting the tool's extension it is not rerun and ends interrupted.
+- SIGKILL (SQLite, a child process): the kill lands while the call reads
+  `note.txt` through a binary reader of its environment and the hook
+  blocks after the kill. Two reopens read the same `running` call; after
+  the conversation moves, a safe rerun reads through the environment of
+  the new `cwd`, an unsafe call ends interrupted without a second run.
+
+Without the change every case fails at import (no `call_env`, no
+`PromptInput`). Defaults unchanged: no builder, no environment; the
+product passes none.
+
+### DE32b2 decisions (2026-12-08)
+
+17. **One builder, installed by `Conversations`.** The work order's
+    "Session option `env`" is DE31h's `Conversations(env=...)`:
+    constructing `Conversations` installs the builder on its Session (the
+    Session cache, next to the creation hook), and the Session's tool calls
+    and generations read it there. There is no second option, so the host
+    handle's `env()` and a tool call always agree. A Session without
+    `Conversations` builds no environment.
+18. **The builder takes the target only.** DE31h's `EnvBuilder` has no
+    cancel argument (Pi passes a `Context`); it runs on the scheduler's
+    loop, never on the Session line, and an awaitable result is awaited.
+    A slow builder delays the call; cancelling the task cancels the await.
+19. **A raising builder fails the call with the fixed cause.** As in Pi a
+    throw from building the environment is a throw of the call: it ends
+    `failed`, its nested calls and task API end unused, and the result is
+    an error. pipy stores the fixed `invocation_exception` text, as for
+    every raising tool, not the error's message (Pi's `[error] no
+    sandbox`). The tool path reports nothing, as in Pi; only a preparation
+    reports.
+20. **The report of a preparation** goes to the `AgentSource` sink, the
+    one sink for generation callbacks, as `HostCallbackError(callback,
+    error)` with no extension (Pi's `host_error` report with `callback:
+    "env"`); the original error is `error` and `__cause__`. A raise after
+    the task's cancellation propagates instead.
+21. **Sections take the prompt input.** `PromptSection.render` takes Pi's
+    `PromptInput` (`conversation_id`, `agent`, `env`, `shown`, `read`);
+    zero-argument renders are gone, without a shim (no-deprecation
+    policy). Pi's `Context` argument has no native use. Every render of a
+    preparation gets the same input; the environment is built once per
+    preparation (each `prepare_agent` call), after the agent resolves.
+22. **`env` on the tool context.** The field is
+    `DurableToolContext.env` (the native `ToolContext` in `native/tools/`
+    stays unchanged, as the overlaps say); `require_env(context)`
+    reads it from any context. It is typed `FileSystem` until DE32b3 adds
+    `ExecutionEnv`; nothing checks what the builder returns, as in Pi.
