@@ -20,9 +20,10 @@ to conversations and records the reporters each call started.
 * The tool is replay-unsafe, as Pi's: repeating ``stop`` could stop newer
   work, so an interrupted call ends with an error result.
 
-Natively one invocation runs at a time (DE31c decision 15), so the main
-conversation's work waits while a reporter waits for its subagent; Pi runs
-them side by side. Nothing installs the extension by default.
+A reporter waiting for its subagent parks (DE31i, ``background_lane``):
+it leaves the scheduler's main slot, so the main agent answers beside it
+and its ``stop`` reaches the work the reporter waits for, as in Pi, which
+runs them side by side. Nothing installs the extension by default.
 """
 
 from __future__ import annotations

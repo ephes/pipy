@@ -12,6 +12,10 @@ an ownerless one), whose work nothing could run while the invocation
 holds the slot, refuses ``not_supported`` unless the wait is already
 satisfied.
 
+A background invocation in the main slot parks when its wait starts
+(DE31i, ``background_lane``): it moves to an owned slot and the main drain
+goes on beside it, leaving the awaited scopes to its owned drain.
+
 A generation in a conversation a task owns is a child run: it runs like a
 generation of an ownerless conversation (the DE15 boundary in ``_owned``
 no longer refuses it). Its owner stays ``completing`` until it ends (DE16).
@@ -256,6 +260,9 @@ async def awaiting(
         _AWAITED.setdefault(owner, Counter())[key] += 1
     try:
         _start(scheduler, owner)
+        from .background_lane import park
+
+        park(scheduler, owner)  # a background run leaves the main slot (DE31i)
         return await wait()
     finally:
         with scheduler._guard:

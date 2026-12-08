@@ -88,7 +88,7 @@ def _admission(
     scheduler._sync_registry()
     with scheduler._guard:
         failure, closed, opened = ready(scheduler)
-        invocation = scheduler._invocation
+        invocation = run_slot(scheduler, row["id"])
         run_id = (
             invocation.task_id
             if invocation and invocation.execution.mode == "run"
@@ -135,6 +135,19 @@ def _admission(
     return invocation if affected else None
 
 
+def run_slot(scheduler: TaskScheduler, task_id: int) -> _Invocation | None:
+    """The run an abort of ``task_id`` joins: the task's own parked run
+    (a background run that left the main slot, DE31i), else the main run.
+    Under the guard. A parked run is a background task, which no ownership
+    cascade reaches, so only an abort of that task itself joins it."""
+    from .background_lane import parked
+
+    for invocation in parked(scheduler):
+        if invocation.task_id == task_id:
+            return invocation
+    return scheduler._invocation
+
+
 def _check_run_slot(row: Tree, same: bool, *, leaf: bool) -> None:
     from .scheduler import UnsupportedTaskExecution
 
@@ -154,7 +167,7 @@ def _affected_slots(
     scheduler: TaskScheduler, task_id: int, descendants: tuple[int, ...]
 ) -> tuple[_Invocation | None, _Invocation | None]:
     with scheduler._guard:
-        run = scheduler._invocation
+        run = run_slot(scheduler, task_id)
         active = scheduler._owned_invocations.get(task_id)
         if run is not None and run.task_id == task_id:
             active = run

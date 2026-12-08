@@ -95,10 +95,13 @@ the way examples 21 and 22 build theirs.
 | DE31e | Native foreground `subagent` tool (opt-in extension; defaults unchanged), Pi example 21: a task-owned child with the parent's agent minus the subagent extension, `requestId` `subagent:<taskId>`, the child's answer as the result, `details.conversationId`; child usage on the child's `pi.usage` only (P19); SIGKILL and reopen while the child's provider or a child tool runs. | DE31d | Implemented |
 | DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Implemented |
 | DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Implemented |
+| DE31i | Background work beside the main conversation, Pi example 22: a background invocation that starts an awaited wait parks (leaves the main slot for an owned slot), so the main conversation answers while a reporter waits and its `stop` reaches the work the reporter waits for; the main drain leaves the parked wait's scopes to its owned drain; host aborts of a parked task join its run; Memory, SQLite, reopen, SIGKILL while the reporter waits and while the main agent answers beside it. | DE31f | Implemented |
+| DE31j | Waits of a parked background run on its own or an ownerless conversation (decisions 15, 56): the main drain runs that work beside it, so the wait need not refuse `not_supported`. | DE31i | Open |
+| DE31k | Several main invocations (Pi `#invocations`): foreground work of different conversations side by side, a foreground invocation that waits releasing the main slot; one fence and abort-join model for every slot (the main-run-only paths `_observe`, leaf abort admission, `apause`, definition publication). | DE31i | Open |
 | DE31h | Host conversation handle methods on DE30b's `Conversation`: `agent`, `submit`, `compact` (DE29b's `compact`), `abort`, `wait_for_idle`, `watch` (DE28d); conversation selection APIs (scan by owner, per-conversation agent and environment selection for DE32b, example 28). | DE31b, DE29b | Implemented |
 
-Order: a → b → c → d → e → f. DE31g needs only DE31c and can run beside
-d–f; DE31h needs only DE31b. Each slice is sized for about three hours;
+Order: a → b → c → d → e → f → i. DE31g needs only DE31c and can run beside
+d–f; DE31h needs only DE31b. DE31j and DE31k follow DE31i. Each slice is sized for about three hours;
 DE31c may split its drain (c1) from abort and owned creation (c2) if
 review grows it. Product, RPC and TUI surfaces stay with DE42/DE43.
 
@@ -506,7 +509,9 @@ records why.
    which also stops a request in flight and leaves the reporter nothing to
    report, or with `abort(background=True)` of the main conversation.
    Running the main conversation beside a waiting reporter needs several
-   main invocations in the scheduler (open; review round 1).
+   main invocations in the scheduler (open; review round 1). Superseded by
+   DE31i (decisions 62–69): a waiting reporter parks beside the main
+   conversation, whose `stop` then reaches the work it waits for.
 58. **Aborts.** The host's ordinary abort of the main conversation stops
    at the background anchor and reporters (the background boundary), so
    a subagent's answer is still reported; `abort(background=True)` marks
@@ -532,6 +537,115 @@ records why.
    its checkpoint and its keyed follow-up (`subagent-report:<reporterId>`)
    admits once. The tool is replay-unsafe as in Pi: an interrupted call
    ends with an error result.
+
+### DE31i decisions (2026-12-08)
+
+62. **Park, its own module.** `background_lane.py`: a background
+   invocation (a task with `background: true`, run mode) that holds the
+   main slot and starts an awaited wait (`conversation_drain.awaiting`:
+   a bound submission's `wait`, a handle's `wait_for_idle` or `abort`)
+   parks. Under the scheduler's guard it moves from the main slot to an
+   owned slot (`_owned_invocations`), and the main drain, which runs it
+   through `background_lane.execute`, stops awaiting its execution and
+   reserves the next work. The parked run keeps running on the phase host
+   (its owned drain runs what it waits for; after the wait its phase goes
+   on), never takes the main slot back and retires through the same
+   `_execute` (handoff, retirement). `scheduler.py` changes in its
+   `_drain` (the call, and staying alive while an owned slot is held), one
+   line in the main candidate (`held`) and an import: 2439 lines.
+   `session_core.py` is unchanged.
+63. **Why parking and not an invocation map.** Pi keeps a map of running
+   invocations. The native paths that fence, signal, join and pause are
+   keyed on one main run (`_observe`'s fence, the leaf abort admission,
+   `apause`'s barrier, definition publication's busy check), while owned
+   slots already have their gate (`_holds`), mark fencing (DE31c1's
+   `_marks`), close (`_stop`, `_stopped`) and retirement. Parking reuses
+   the owned slots, so none of the main-run paths changes meaning. Only
+   background runs park: a foreground run that waits keeps the main slot,
+   because its conversation's turn waits for that work anyway (Pi's
+   `completing` hold, DE31d/e); running foreground work of several
+   conversations side by side is DE31k.
+64. **Order and the single writer.** A background task is still reserved
+   by the main drain in its turn and runs in the main slot until its first
+   awaited wait, so the main agent still answers before a new reporter
+   starts (decision 57) and a background task that never waits behaves as
+   before. After parking, its phase runs beside the main slot's work on
+   the same phase loop. Every commit stays a transaction on the Session
+   line (each phase commit gated by `_gated`), and reservations stay
+   transactional over `occupied`, so two drains never run one task.
+65. **Held scopes.** While a parked run waits, the main drain does not
+   reserve the live tasks of the scopes it awaits (`held`, the same
+   `conversation_targets` the owned drain reserves from); they run on the
+   parked run's owned drain. Otherwise the main drain could take a
+   subagent's due generation into the main slot and hold the main
+   conversation through its request. What is left when the wait ends is
+   the main drain's again, as before (DE31c1).
+66. **Marks and host aborts.** `park` subscribes the awaited drain's mark
+   listener for the parked task before the move: a mark published before
+   the move is fenced by `_observe` (the run then does not park), one
+   published after it by `_marks`. A host's `aabort_task` or `aabort_leaf`
+   of the parked task finds its run through `ordinary_abort.run_slot` and
+   joins its retirement, as it joined the main run (without it the leaf
+   abort refused `Running abort requires its actual run slot`). Ownership
+   cascades never reach a background task, so only an abort of the task
+   itself joins a parked run; `abort(background=True)` marks it as before.
+67. **The main agent's `stop` reaches the awaited child (decision 57
+   superseded).** The main conversation's next turn runs beside a waiting
+   reporter. Its `stop` marks the subagent's work in the tool's commit
+   (DE31c2): a run on the reporter's owned drain is fenced and signalled
+   by `_marks` (a request in flight returns once the transport joins it),
+   a run sleeping for a retry backoff is aborted when one of the drains
+   reserves its cleanup. The reporter's wait settles `unanswered`
+   (`aborted`) and nothing is reported.
+68. **Crash, pause and close.** Parking writes nothing: a SIGKILL while a
+   reporter waits, or while the main agent answers beside it, leaves the
+   durable state as a crash of the old one-slot run would (the reporter
+   `running` at `deliver`, the child's or the main agent's generation
+   `running`), and recovery reruns both (decision 61). The main drain
+   stays draining while a parked run lives, so `apause` and close wait for
+   it as for any run; it was added to `_stopped` at its reservation, so a
+   healthy close rewrites it to `pending`.
+69. **Not changed.** A parked run's wait on its own or an ownerless
+   conversation still refuses `not_supported` (decisions 15, 56; DE31j).
+   Several reporters may park at once; reporters for one subagent each
+   run that conversation's work on their own drain, whichever reserves a
+   task first runs it. Defaults are unchanged: nothing parks without a
+   background task that waits, and only the opt-in `subagent-tools`
+   extension creates one.
+
+## DE31i acceptance
+
+`tests/durable/test_background_lane.py` over Memory and SQLite, with the
+DE31f harness (example 22's faux script, the opt-in extension):
+
+- **The main agent answers beside a waiting reporter**: the subagent's
+  request is held, the reporter is parked, a new user turn of the main
+  conversation is answered while the child's run is still in flight;
+  released, the answer is reported once and the main agent reacts; a
+  reopen reads the same transcripts.
+- **`stop` reaches a sleeping awaited child**: the subagent sleeps for a
+  retry backoff while its reporter waits; the main agent's `Stop reader.`
+  turn runs, the child's run ends `aborted`, its input `unanswered`
+  (`aborted`), the reporter completes without a report; a later `send`
+  answers (replaces DE31f's `test_a_waiting_reporter_holds_the_main_conversation`).
+- **`stop` reaches a child request in flight**: the run on the parked
+  reporter's owned drain is marked and signalled, ends `aborted`, nothing
+  is reported.
+- **`abort(background=True)`** reaches a parked reporter and the child's
+  run.
+- **Host aborts of the parked reporter** (`aabort_task`, `aabort_leaf`)
+  join its run and it ends `aborted`; the subagent's answer is not
+  reported.
+- **SIGKILL** (SQLite, the hook blocks after the kill) inside the
+  subagent's request after the main agent answered beside the waiting
+  reporter, and inside the main agent's request while the subagent's is
+  held: two reopens read the same state; after the restart the child
+  answers once, the main agent answers the turn once and gets one report.
+
+Without the change every case fails (the main conversation's turn does
+not run while the reporter waits; the leaf abort refuses the parked run's
+slot without `run_slot`). The DE31f cases in
+`tests/durable/test_subagent_background.py` pass unchanged.
 
 ## DE31f acceptance
 
@@ -560,7 +674,9 @@ extension and example 22's faux script:
   `aborted`); a later `send` answers. While a reporter waits for a
   sleeping subagent, the main agent's `Stop reader.` turn does not run;
   the host's abort of the subagent frees it, nothing is reported and the
-  turn's `stop` then finds the subagent idle (review round 1).
+  turn's `stop` then finds the subagent idle (review round 1). DE31i
+  replaced this case: the turn runs beside the waiting reporter and its
+  `stop` reaches the subagent's work.
 - **Aborts**: the main conversation's ordinary abort while the subagent
   answers marks nothing and the answer is reported;
   `abort(background=True)` aborts reporter and child run with nothing

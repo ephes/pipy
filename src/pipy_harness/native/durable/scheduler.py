@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
+from . import background_lane
 from .codec import OwnedJson
 from .context_retention import ContextView as View
 from .context_retention import KeptContexts
@@ -1565,12 +1566,12 @@ class TaskScheduler(TaskGraphViewing):
         while True:
             invocation = await self._reserve()
             if invocation is None:
-                if not self._owned_drains:
-                    return
+                if not self._owned_drains and not self._owned_invocations:
+                    return  # (owned slots include parked runs, DE31i)
                 await self._wake.wait()
                 self._wake.clear()
             else:
-                await self._execute(invocation)
+                await background_lane.execute(self, invocation)
 
     async def _execute(self, invocation: _Invocation) -> None:
         failure = None
@@ -1741,6 +1742,7 @@ class TaskScheduler(TaskGraphViewing):
 
         from .tool_graph import capture_entries
 
+        occupied |= await background_lane.held(self, tx, ownership)
         conversations = await _conversations(tx)
         graph_entries = (
             await capture_entries(tx, rows)

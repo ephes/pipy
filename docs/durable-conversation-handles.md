@@ -95,10 +95,11 @@ async def phase(task, runtime, context):
   `done` or `unanswered`; `handle.wait_for_idle()` (Pi `waitForIdle`)
   returns once ordinary traversal from the conversation reaches no live
   foreground task.
-- The scheduler runs one invocation at a time. While an invocation waits
-  for a conversation its task owns (directly, or through owned tasks and
-  conversations below it), its owned drain, the one that runs nested tool
-  calls and abort cleanup, reserves the live tasks of that conversation's
+- The scheduler runs one main invocation at a time (a waiting background
+  invocation parks beside it, DE31i; see Background subagents). While an
+  invocation waits for a conversation its task owns (directly, or through
+  owned tasks and conversations below it), its owned drain, the one that
+  runs nested tool calls and abort cleanup, reserves the live tasks of that conversation's
   ordinary scope: the child's generations, their run-end work and the
   successor runs its boundaries start. A child sleeping for a retry
   backoff wakes the drain when due. When the wait ends the drain stops
@@ -403,14 +404,18 @@ registry.install(background_subagent_extension())  # "subagent-tools"
 - A phase may now wait for, abort and read entries of a conversation
   below its own conversation (one an anchor there owns), not only its
   owned subtree. Its own conversation and ownerless ones still refuse.
-- The scheduler runs one invocation at a time: while a reporter waits,
-  the main conversation waits too (Pi runs both). The main agent answers
-  before the reporter starts, but a slow or retry-sleeping subagent then
-  blocks its next turn until the answer settles, so the main agent's
-  `stop` cannot reach work a reporter waits for (and the main
-  conversation's ordinary abort stops at the background reporter). The
-  host frees it with `aabort(child)`, which also stops a request in
-  flight, or with `aabort(background=True)` of the main conversation.
+- A reporter runs beside the main conversation (DE31i). It starts in
+  the scheduler's main slot after the main agent's answer; when it begins
+  to wait for its subagent it parks: it leaves the main slot for an owned
+  slot, its owned drain runs the subagent's work, and the main drain goes
+  on with the main conversation. The main agent answers new turns while
+  the subagent works, and its `stop` reaches the work a reporter waits for
+  (a request in flight is signalled, a retry sleep aborted); the reporter
+  then completes without a report. The main conversation's ordinary abort
+  still stops at the background reporter; the host can also stop the
+  subagent with `aabort(child)`, the reporter itself with
+  `aabort_task`/`aabort_leaf`, or everything with
+  `aabort(background=True)` of the main conversation.
 - The main conversation's ordinary abort leaves reporters and subagents
   alone; `aabort(background=True)` aborts them and nothing is reported. A
   subagent stays usable after its answers and after reopening.
@@ -526,6 +531,14 @@ reports as follow-up inputs), the main conversation's ordinary abort and
 and SQLite SIGKILL inside the subagent's request and inside the main
 agent's answer to the report: the answer is reported once.
 
+`tests/durable/test_background_lane.py` (Memory and SQLite, reopen;
+DE31i): the main agent answers while a reporter waits for a held subagent
+request; its `stop` reaches a sleeping and an in-flight subagent run;
+`abort(background=True)` and the host's task and leaf aborts reach a
+parked reporter; SQLite SIGKILL inside the subagent's request after the
+main agent answered beside it and inside the main agent's request beside
+the held subagent: one answer, one report.
+
 `tests/durable/test_subagent_tool.py` (Memory and SQLite, reopen; DE31e):
 example 21 with the opt-in extension (the child offered the parent's tools
 minus `subagent`, its agent without the extension, the answer and
@@ -537,8 +550,9 @@ submission, one answer.
 
 ## Not yet
 
-Running the main conversation beside a waiting reporter (several
-main invocations), tools for background subagents, subagents in the product (a child catalog,
+Waits of a parked background run on its own or an ownerless
+conversation (DE31j), foreground work of several conversations side by
+side (several main invocations, DE31k), tools for background subagents, subagents in the product (a child catalog,
 RPC and TUI views), a bounded scheduler record mirror (P29, after DE31g),
 the host abort of an ownerless conversation's live generations (outside
 the product, which aborts its own), per-conversation environments beyond

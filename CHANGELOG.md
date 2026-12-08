@@ -46,6 +46,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (jsdiff 8.0.4 format); a failed edit is an error result with a
   `tool_error` diagnostic. The tools on an environment follow in DE33d;
   defaults are unchanged. See `docs/durable-coding-tools.md`.
+- Background subagents now run beside the main conversation (DE31i, Pi
+  example 22): a background task that starts waiting for child work
+  leaves the scheduler's main slot, so the main agent answers while a
+  reporter waits for its subagent, and the main agent's `stop` reaches the
+  work the reporter waits for. Host aborts of a waiting reporter join its
+  run as before. Defaults are unchanged. See
+  `docs/durable-conversation-handles.md`.
 - Opt-in background subagents for durable sessions (DE31f, Pi example
   22): `pipy_harness.native.durable.subagent_background.background_subagent_extension()`
   offers a `subagent` tool with `spawn`, `send`, `stop` and `status`. Each
