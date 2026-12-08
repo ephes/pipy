@@ -550,3 +550,11 @@ running script) stays with DE35–DE37.
     task's rerun, which reads the record stored before the SIGKILL or, cut
     before, records the changed registry. The test is the closer stand-in
     for DE35's codemode tool; the change stayed in the test.
+
+DE34e review (`claude-review-loop`, Opus 5.5, effort high, baseline
+`253be719`): round 1 SUGGESTIONS_ONLY (the native trace's `reports` was a
+constant, now compared on the Pi capture alone; the DE34a text named the
+old runtime, now notes the recapture); round 2 on that delta found one
+Warning (the negative controls edited the shared capture through a
+shallow copy), fixed with deep copies and a check that the capture is
+unchanged; round 3 CLEAN. The phase script exited 0 on the final revision.
