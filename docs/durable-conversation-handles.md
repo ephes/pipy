@@ -405,9 +405,12 @@ registry.install(background_subagent_extension())  # "subagent-tools"
   owned subtree. Its own conversation and ownerless ones still refuse.
 - The scheduler runs one invocation at a time: while a reporter waits,
   the main conversation waits too (Pi runs both). The main agent answers
-  before the reporter starts, and its `stop` reaches a subagent's queued,
-  pending or retry-sleeping work; the host's `aabort(child)` stops a
-  subagent mid-request.
+  before the reporter starts, but a slow or retry-sleeping subagent then
+  blocks its next turn until the answer settles, so the main agent's
+  `stop` cannot reach work a reporter waits for (and the main
+  conversation's ordinary abort stops at the background reporter). The
+  host frees it with `aabort(child)`, which also stops a request in
+  flight, or with `aabort(background=True)` of the main conversation.
 - The main conversation's ordinary abort leaves reporters and subagents
   alone; `aabort(background=True)` aborts them and nothing is reported. A
   subagent stays usable after its answers and after reopening.

@@ -496,13 +496,17 @@ records why.
 57. **One invocation at a time.** While a reporter waits, its owned drain
    runs the subagent's work and the main conversation waits (Pi runs them
    side by side). The main agent still answers first: after a spawn or
-   send call its generation precedes the new reporter. The main agent's
-   `stop` therefore reaches a subagent's queued, pending or sleeping
-   (retry backoff) work, never a provider request in flight; the host's
-   conversation abort (DE31h) stops a subagent mid-request, and its
-   reporter then reports nothing. Running the main conversation beside a
-   waiting reporter needs several main invocations in the scheduler
-   (open).
+   send call its generation precedes the new reporter. Work a reporter
+   waits for holds the main conversation until it settles: a slow or
+   retry-sleeping subagent blocks the main agent's next turn, so the main
+   agent's `stop` reaches only subagent work no reporter waits for (from
+   the tool alone, in practice none; the main conversation's ordinary
+   abort stops at the background reporter and cannot free it either). The
+   host frees it with its conversation abort of the subagent (DE31h),
+   which also stops a request in flight and leaves the reporter nothing to
+   report, or with `abort(background=True)` of the main conversation.
+   Running the main conversation beside a waiting reporter needs several
+   main invocations in the scheduler (open; review round 1).
 58. **Aborts.** The host's ordinary abort of the main conversation stops
    at the background anchor and reporters (the background boundary), so
    a subagent's answer is still reported; `abort(background=True)` marks
@@ -551,8 +555,12 @@ extension and example 22's faux script:
   owns the child and a new `send` answers.
 - **Malformed arguments** fail the call with nothing created.
 - **Stop**: while the subagent sleeps for a retry backoff with a message
-  queued, the main agent's `stop` aborts its run and withdraws the queued
-  message (`unanswered`, `aborted`); a later `send` answers.
+  queued (host inputs, no reporter waiting), the main agent's `stop`
+  aborts its run and withdraws the queued message (`unanswered`,
+  `aborted`); a later `send` answers. While a reporter waits for a
+  sleeping subagent, the main agent's `Stop reader.` turn does not run;
+  the host's abort of the subagent frees it, nothing is reported and the
+  turn's `stop` then finds the subagent idle (review round 1).
 - **Aborts**: the main conversation's ordinary abort while the subagent
   answers marks nothing and the answer is reported;
   `abort(background=True)` aborts reporter and child run with nothing
