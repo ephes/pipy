@@ -744,7 +744,19 @@ Round 2 over the repair (baseline `df6cf38f`): ISSUES, one Warning (the
 restart cut-off and the generic migration still read `_enabled`, so a
 retained task at its limit or of an older version stalled the pause),
 fixed with the cut-off case, and one Suggestion (an `on_wake` host arms
-no timer for a retained sleeper), recorded in decision 77.
+no timer for a retained sleeper), recorded in decision 77. Round 3 over
+that repair (baseline `c572edb9`): ISSUES, one Warning, and the loop
+stopped at its round limit. Open residual: `_cut_off` and `_fit` ask the
+main drain's rule (`_can_dispatch(None)`) also when an owned drain
+reserves (`awaited_candidate`, `nested_candidate`), so while paused an
+owned drain still skips a child at its restart limit or of an older
+version, and a pause can wait for that run indefinitely. Before DE31j
+both read `_enabled`, which is just as false for owned drains, so the
+stall predates this slice (DE31c, DE31i); the fix is to pass the reserving
+owner to both and ask `_can_dispatch(owner)`, as
+`ordinary_abort.candidate` does, with a pause case for a cut-off child of
+an awaited owned conversation. Left for the coordinator (DE31k touches
+the same per-slot rules).
 
 ## DE31i acceptance
 
