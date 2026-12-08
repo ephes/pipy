@@ -595,3 +595,14 @@ starts a remote; the product passes no environment.
 38. **No durable record.** A remote's death is an error result of the
     call, not an interruption: the tool decides what to tell the model.
     b4 adds nothing to the Session; DE33e's launch guard covers commands.
+
+### DE32b4 review (2026-12-08)
+
+Opus 5.5 high, two rounds. Round 1: a call checked its cancel event only
+when no message arrived for a poll interval, so a command printing without
+pause was never cancelled (fixed: checked on every wake, with a test that
+cancels such a command); the server's exit raised on a client that was
+already gone (fixed). Not taken: trimming the window buffer walks up to
+the window's size in Python per push (memory is bounded, CPU per chunk is
+O(window); fine for a test adapter, a later slice may compute the cut in
+bulk). Round 2: clean.
