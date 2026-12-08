@@ -632,7 +632,7 @@
     "src/pipy_harness/native/durable/tool_search.py": "7b9aad6e8779a29f916b06903724d3a5f8fe09b850371c6f3b113431612bc377",
     "src/pipy_harness/native/durable/env/local_watch.py": "f38ee769dfeb62b21fde16afdad9986c03dcfceeb38e7d5c3c2125e4d35b4984",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
-    "src/pipy_harness/native/durable/tool_output_window.py": "dd8a1300766354953dc1d163e5264928bc0177161d65cbe7967477d05a8e27d5"
+    "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

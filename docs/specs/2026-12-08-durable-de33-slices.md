@@ -681,7 +681,14 @@ durable run, Memory and SQLite):
   v26.13.0); its projection changes only by those pairings.
 
 Without the change the test file fails at import (no
-`tool_output_window`). Defaults unchanged: no product catalog, native
+`tool_output_window`). Review (Opus 5.5, high, baseline `ee970e0e`):
+round 1 one Warning (a raising tool's cut window said nothing), round 2
+one Warning (that row twice after a settled window) and a suggestion
+(the hooks' `kept` gate), round 3 one Warning (a tool's own `truncated`
+code hid the row), each fixed with a test; the loop stopped at round 3
+(the count did not fall), so the round-3 fix is unreviewed. Open: a test
+that an `afterTool` hook replacing a raising tool's output drops the row
+(round 3 suggestion). Defaults unchanged: no product catalog, native
 tool or ordinary-host change; nothing installs the coding tools (DE33g).
 
 ### DE33f decisions (2026-12-08)
@@ -731,7 +738,8 @@ tool or ordinary-host change; nothing installs the coding tools (DE33g).
     tool keeps the retained output and says what it dropped; review
     round 1), once: not when the window already reported it on return and
     the result was refused afterwards, and not when a hook replaced the
-    output (review round 2).
+    output (review round 2); only the Harness's own trailing row counts
+    as already reported, a tool's own `truncated` code does not (round 3).
 42. **Text blocks are bounded as native slices them.** A result with
     several text blocks is bounded over its joined text and sliced back
     into the blocks (`_projected_blocks`), as for native limits; Pi

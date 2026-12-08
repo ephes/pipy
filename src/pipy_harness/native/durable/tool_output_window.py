@@ -408,16 +408,12 @@ def slot_truncation(
     the retained window, which says what it dropped while the hooks
     ``kept`` that output, unless the window already said so when the tool
     returned (``settle``). Native limits add nothing."""
-    if (
-        not is_pi(limits)
-        or not kept
-        or retained["droppedBytes"] <= 0
-        or any(row.get("code") == "truncated" for row in retained["diagnostics"])
-    ):
+    if not is_pi(limits) or not kept or retained["droppedBytes"] <= 0:
         return []
     assert limits is not None
-    return [
-        truncated_tree(
-            retained["droppedLines"], retained["droppedBytes"], limits["retain"]
-        )
-    ]
+    row = truncated_tree(
+        retained["droppedLines"], retained["droppedBytes"], limits["retain"]
+    )
+    # Only the Harness's own row counts; a tool may report its own
+    # ``truncated`` code (review round 3).
+    return [] if retained["diagnostics"][-1:] == [row] else [row]

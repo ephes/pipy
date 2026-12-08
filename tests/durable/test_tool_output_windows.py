@@ -608,3 +608,22 @@ def test_a_settled_window_that_then_fails_says_it_once(session, tmp_path):
         "\n<harness>\n[warning (truncated)] Output truncated to its beginning: "
         "100 lines, 200 bytes dropped\nTool failed (invalid_result).\n</harness>"
     )
+
+
+def test_a_tool_s_own_truncated_code_does_not_hide_the_window_s(session, tmp_path):
+    """Review round 3: only the Harness's own row suppresses another."""
+
+    def body(context):
+        context.report_diagnostic(severity="info", message="mine", code="truncated")
+        for _ in range(2100):
+            context.output_sink("l\n")
+        raise RuntimeError("boom")
+
+    conversation, rows = run(session, tmp_path, [tool("own", body)], calls=("own",))
+    assert completed(rows)
+    (result,) = tool_results(session, conversation)
+    assert result.content.value == "l\n" * 2000 + (
+        "\n<harness>\n[info (truncated)] mine\n[warning (truncated)] Output "
+        "truncated to its beginning: 100 lines, 200 bytes dropped\n"
+        "Tool failed (invocation_exception).\n</harness>"
+    )
