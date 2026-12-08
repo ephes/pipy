@@ -340,7 +340,10 @@ def main(argv: list[str] | None = None) -> None:
     out = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)
     _Server(arguments[0], out).serve(sys.stdin.buffer)
-    out.close()
+    try:
+        out.close()
+    except OSError:
+        pass  # The client is gone; what it did not read is lost.
     # Daemon threads of calls that did not settle are not waited for.
     os._exit(0)
 

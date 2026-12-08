@@ -252,9 +252,13 @@ class FakeRemote:
                 try:
                     message = answers.get(timeout=_POLL if watching else None)
                 except queue.Empty:
-                    if cancel is not None and cancel.is_set():
-                        cancelled = True
-                        self.cancel(request_id)
+                    message = None
+                # Checked on every wake, so a steady stream of output
+                # cannot keep the cancel from being sent.
+                if watching and cancel is not None and cancel.is_set():
+                    cancelled = True
+                    self.cancel(request_id)
+                if message is None:
                     continue
                 if message is _GONE:
                     return None

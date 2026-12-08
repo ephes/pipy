@@ -563,3 +563,35 @@ def test_a_dead_remote_fails_reads_waiting_for_a_slow_answer(
 
 def test_ok_results_are_values(env: RemoteExecutionEnv) -> None:
     assert env.write_file("v.txt", "v") == Ok(None)
+
+
+def test_a_cancel_reaches_a_command_that_prints_without_pause(
+    env: RemoteExecutionEnv, root: Path
+) -> None:
+    """Output arriving faster than the cancel poll must not hide the cancel."""
+
+    cancel = threading.Event()
+    seen = threading.Event()
+    outcome: dict[str, object] = {}
+
+    def run() -> None:
+        outcome["exec"] = env.exec(
+            "echo $$ > chatty.pgid; while :; do echo tick; done",
+            on_output=lambda text, info: seen.set(),
+            cancel=cancel,
+        )
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    pgid = read_pgid(root / "chatty.pgid")
+    try:
+        assert seen.wait(10)
+        cancel.set()
+        thread.join(10)
+        assert not thread.is_alive(), "the cancel never reached the remote"
+        assert error_code(outcome["exec"]) == "aborted"  # type: ignore[arg-type]
+        assert wait_until(lambda: not group_alive(pgid))
+    finally:
+        if group_alive(pgid):
+            os.killpg(pgid, signal.SIGKILL)
+        thread.join(10)

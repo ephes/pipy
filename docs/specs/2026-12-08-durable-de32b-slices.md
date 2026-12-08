@@ -525,7 +525,7 @@ case of b1 and b3 on the fake remote, and the remote's own rules) and
   `FileInfo`, `LineScan`) unchanged; readers held by the remote; a set
   event before a call without side effects; invalid timeouts and windows
   before spawning; a cancel message that kills one command's group while
-  a sibling runs; `cleanup` of one environment leaving another's command
+  a sibling runs, also for a command that prints without pause; `cleanup` of one environment leaving another's command
   running; `callback_error` killing the command; spill files in the
   remote, also on a timeout; without a window every chunk; with a window
   a 20 000-line burst omitted to the tail with exact counts; pacing by
