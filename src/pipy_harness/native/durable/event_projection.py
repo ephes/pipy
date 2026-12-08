@@ -176,6 +176,10 @@ class CommittedEventProjection:
         self._live = live
         # The last progress shown per task (live updates, not facts).
         self._shown: dict[int, tuple[str, object]] = {}
+        # Calls (tool-calling answer, call ID) whose start this projection
+        # wrote live: a result their generation wrote for them (an aborted
+        # round's synthetic result) then writes only its end.
+        self._started: set[tuple[int, str]] = set()
 
     @property
     def delivered(self) -> frozenset[str]:
@@ -193,7 +197,7 @@ class CommittedEventProjection:
             # it until DE42/DE43 project a fork.
             raise ValueError("a fork's inherited history is not projected")
         emitted: list[ProjectedEvent] = []
-        facts, turns = _facts(snapshot)
+        facts, turns, combined = _facts(snapshot)
         displays = (
             []
             if self._on_display is None
@@ -208,6 +212,9 @@ class CommittedEventProjection:
                 self._display(displays.pop(0))
             if key in self._delivered:
                 continue
+            if combined.get(key) in self._started:
+                # Its start was written while the call ran (review round 1).
+                events = events[1:]
             for event in events:
                 self._sink.emit(event)
                 emitted.append(ProjectedEvent(self._cid, key, seq, event))
@@ -248,6 +255,7 @@ class CommittedEventProjection:
             if key not in self._delivered:
                 self._emit(emitted, key, seq, ToolCallStarted(turn, call))
                 self._done(key)
+            self._started.add((slot.assistant_id, slot.call_id))
             if slot.status == "running" and slot.progress is not None:
                 live.add(slot.task_id)
                 update = self._update(slot.task_id, slot.progress)
@@ -380,9 +388,12 @@ def _nested_end(turn: int, call: AgentToolCall, slot: NestedToolSlot) -> AgentEv
 
 def _facts(
     snapshot: CompletedSnapshot,
-) -> tuple[list[Fact], dict[str, tuple[int, AgentToolCall]]]:
-    """Every committed fact of the snapshot with its events, in order, and
-    the turn and call of every projected model call by call ID."""
+) -> tuple[
+    list[Fact], dict[str, tuple[int, AgentToolCall]], dict[str, tuple[int, str]]
+]:
+    """Every committed fact of the snapshot with its events, in order; the
+    turn and call of every projected model call by call ID (the latest
+    round's); and the combined start-and-end result facts by key."""
 
     users = [type(m.decode()) is AgentUserMessage for m in snapshot.messages]
     # With every generation's run on record (DE19c), an input that opens its
@@ -417,7 +428,7 @@ def _facts(
     builder = _Facts(snapshot)
     for message in snapshot.messages:
         builder.add(message)
-    return builder.finish(), builder.turns
+    return builder.finish(), builder.turns, builder.combined
 
 
 def _run_inputs(snapshot: CompletedSnapshot) -> frozenset[int]:
@@ -492,6 +503,8 @@ class _Facts:
         )
         self.facts: list[Fact] = []
         self.turns: dict[str, tuple[int, AgentToolCall]] = {}
+        # Combined start-and-end facts by key: (answer entry, call ID).
+        self.combined: dict[str, tuple[int, str]] = {}
         self.run: _Run | None = None
         self.round: tuple[int, tuple[int, ...]] | None = None
         self.results: list[AgentToolResultMessage] = []
@@ -611,6 +624,10 @@ class _Facts:
             self.facts.append((start, message.commit_seq, (started,)))
             self.facts.append((key, message.commit_seq, (ended,)))
         else:
+            # A result the generation wrote (an older store's call, or an
+            # aborted round's synthetic result): one fact.
+            if self.round is not None:
+                self.combined[key] = (self.round[0], call.provider_correlation_id)
             self.facts.append((key, message.commit_seq, (started, ended)))
         self.results.append(value)
         self.round_seq = max(self.round_seq, message.commit_seq)

@@ -330,6 +330,44 @@ def test_a_running_call_shows_its_progress_then_its_result(rig):
     assert kinds(replay.records) == keyed
 
 
+def test_a_result_the_generation_wrote_does_not_repeat_a_live_start(rig):
+    """Review round 1: a call seen running whose result its generation
+    wrote (an aborted round's synthetic result has the generation, or no
+    task, as its writer) ends with ``tool_execution_end`` alone; a replay
+    still writes start and end together under the result's key."""
+    gate = Gate()
+    conversation = start(rig, ("slow",), gate)
+    session = rig["session"]
+    assert gate.reported.wait(20)
+    running = view(session, conversation)
+    gate.release.set()
+    idle(rig)
+    final = view(session, conversation)
+    (generation,) = [o.task_id for o in final.outcomes if o.kind == "pi.generation"]
+    synthetic = replace(
+        final,
+        messages=tuple(
+            replace(m, by_task_id=generation) if m.tool_output is not None else m
+            for m in final.messages
+        ),
+    )
+    lines = Lines(conversation)
+    lines.apply(running)
+    lines.apply(synthetic)
+    events = tool_events(lines.records)
+    assert [e["type"] for e in events] == [
+        "tool_execution_start",
+        "tool_execution_update",
+        "tool_execution_end",
+    ]
+    replay = Lines(conversation)
+    replay.apply(synthetic)
+    assert [e["type"] for e in tool_events(replay.records)] == [
+        "tool_execution_start",
+        "tool_execution_end",
+    ]
+
+
 def test_the_view_and_its_watch_follow_committed_progress(rig):
     """The completed watch wakes on a progress commit, so a client (RPC,
     an SDK observer) sees the running slot without polling."""

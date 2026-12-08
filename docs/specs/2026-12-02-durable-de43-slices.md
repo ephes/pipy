@@ -412,8 +412,11 @@ the slice:
 4. **RPC keys.** A call its task ran projects its start as its own fact,
    `tool:<task id>`, also in a replay (right before its end, which keeps
    `entry:<id>`), so a client that saw the start live skips it on
-   reconnect; a call without a task (older stores) keeps both events under
-   `entry:<id>`. Nested calls: `nested:<task id>` and `nested-end:<task id>`.
+   reconnect; a result its generation wrote (an older store's call, or an
+   aborted round's synthetic result) keeps both events under `entry:<id>`,
+   and when this projection wrote the call's start live it writes only the
+   end (review round 1; across a reconnect such a client can get the start
+   twice, the only case). Nested calls: `nested:<task id>` and `nested-end:<task id>`.
    A replay of a settled call writes no nested events, as Pi's view no
    longer shows them.
 5. **Updates are not facts.** `tool_execution_update` is the current
@@ -446,6 +449,8 @@ Acceptance (Memory and SQLite unless noted):
   the start (`tool:<task>`) and one unkeyed update, an unchanged state
   writes nothing, the end comes alone under `entry:<id>`, the slots are
   empty after the round, and a replay writes the same keyed records;
+- a result the generation wrote for a call seen running writes only its
+  end; its replay writes start and end (review round 1);
 - the completed watch delivers the running slot on the progress commit;
 - a nested call's slot (call ID `<call>/1`, caller, arguments, progress)
   while it runs, its summary once done while the caller waits, nothing
@@ -466,7 +471,13 @@ Acceptance (Memory and SQLite unless noted):
   then sleeps writes one start, at least one unkeyed update with its
   output, then the end.
 
-Without the change all 13 cases fail (the view has no `tools`).
+Without the change all 13 first-round cases fail (the view has no
+`tools`); the two review-round cases fail without their fix.
+
+Review (`claude-review-loop`, Opus 5.5, effort high, baseline `cc0ce586`):
+round 1 found one Warning (a generation-written result after a live start
+repeated the start; fixed above) and one Suggestion (the event writer's
+docstring; fixed).
 
 Not covered: the durable TUI's running rows (DE42), subagents in the
 product (a catalog for children, DE31e decision 53), a product SDK view of

@@ -3,7 +3,7 @@
   "phase": "restart-policy-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "migration": "c0095e56bbd59ffa0cb14f2f8f049b3d21af4031f4824ee6adae45ac691860cc"
+    "migration": "22fd7bce64f639a3fa3dabb0927e47becf644d502a853f52610383c2998701bc"
   },
   "closure": {
     "CHANGELOG.md": "26980cb4783b1311850e72d049608fe829a98d01c202deabec7622e0898c96fc",
@@ -731,7 +731,7 @@
     "tests/durable/owned_completing_support.py": "c2d148f776e49320724245133a40ec7d125b4ead9f617f9100697fb260287394",
     "docs/specs/de15b-owned-completing.md": "c6fafdcb744b218933507268cfd58c60c933875665b13ce89e9a19fb5e63fc76",
     "src/pipy_harness/native/agent/turn.py": "18878edef25f1383a08f2c2e086d88fa64400674202554a11823f595f1891df3",
-    "src/pipy_harness/native/durable/event_projection.py": "2279ae4fc2c2ba3d143a94458f23fd60132c68faf4be0ba28c84d98ae90bc728",
+    "src/pipy_harness/native/durable/event_projection.py": "78219c42326dd614e98b09850975d4e011a2b5c0857d2c79a52dbeb21ec6044a",
     "src/pipy_harness/native/durable/ordinary_abort.py": "4fdc947a20fb1d8e7b97bb3ac72d5ce8dd2091e67d446aa6077242a2a1e8320b",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
@@ -770,7 +770,7 @@
     "src/pipy_harness/native/durable/tool_structured.py": "2c2b264b9119a54ebc2bfab7df15e3261c2d9861cf911daf882551b2744f6f26",
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "47290c654168ddb837b911cecce7a31a7399a93e901a641e134f01a0c859d791",
-    "src/pipy_harness/durable_rpc.py": "8346ae5ca1842a898199593956d7cd8992d595705008220720e941e76bed2374",
+    "src/pipy_harness/durable_rpc.py": "242eb494d64be7f669a1ce485ec42e17ef39826406ec45fa9b27f43677981311",
     "src/pipy_harness/durable_viewer.py": "68a1866220d5c88c9fbb49a73228de066bf2fa26f81ddfec43af7919b529fcef",
     "src/pipy_harness/native/legacy_seed.py": "8a5fd87754ce9cdca33d8e9cdad08d2d3f8da6eb8f94f707790543a962615673",
     "src/pipy_harness/native/durable/tool_rounds.py": "fa12d5ede6d52a28a6ccb540b290b5aab480403685084dbbc05561b834fed52b",

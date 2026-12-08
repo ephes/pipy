@@ -190,7 +190,9 @@ class CommittedEventWriter:
 
     Each snapshot goes through ``CommittedEventProjection`` and the ordinary
     automation event serializer; every record carries ``durableKey``, the
-    stable key of the fact it projects. Shared by the writer and the
+    stable key of the fact it projects, except a live progress update
+    (``tool_execution_update``, DE43f2), which is the current committed
+    progress and not a fact. Shared by the writer and the
     read-only server (DE43d2), so both write the same records under the
     same keys. ``run_open`` says whether the last run the written events
     started has not ended; ``refused`` that the projection refused a
