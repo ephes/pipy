@@ -188,11 +188,12 @@ def latest_active(storage: Storage, value: Tree) -> bool:
 
 
 def drained_by(
-    storage: Storage, cid: int, run_id: int, compactions: frozenset[int]
+    storage: Storage, cid: int, run_id: int, placers: frozenset[int]
 ) -> bool:
-    """Whether the run ``run_id`` was started by the idle drain of one of
-    ``compactions``: its first input entry was placed by that compaction
-    (DE29c). A run some other admission started is not."""
+    """Whether the run ``run_id`` was started by one of ``placers``: its
+    first input entry was placed by that task (a compaction's idle drain,
+    DE29c, or a followed run's ending boundary). A run a host admission
+    started is not."""
     from .product_binding import run_membership
     from .records import ConversationId, EntryId, SubmissionId
 
@@ -204,4 +205,4 @@ def drained_by(
     found = storage.entry(EntryId(entry_id), conversation_id=ConversationId(cid))
     if found is None:
         return False
-    return found.entry.to_tree().get("byTaskId") in compactions
+    return found.entry.to_tree().get("byTaskId") in placers

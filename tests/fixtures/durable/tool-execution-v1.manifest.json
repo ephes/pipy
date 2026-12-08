@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "ff6da205d30352fd4f945d9bc82ad6a2cc139e4220d39451dfff559cfaaea90d"
+    "generation": "2bb32d4407f195342959f929661140b41e5724de7e7b6381bb6dcd81405ae980"
   },
   "closure": {
     "CHANGELOG.md": "6dbb2a454e3e2a76edfee28bdca6afc20bf950e9deef5e9a3cc241f5c8cb1515",
@@ -55,7 +55,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "6f202c3bdc69dce8ae6bafa054a9311321b9bed5490fad7a5c3f080e94e45bde",
-    "src/pipy_harness/durable_product_api.py": "7617a78d089a70b35b537a34d1c7b59c1d932b7daabea7e3a91a963d909dfba7",
+    "src/pipy_harness/durable_product_api.py": "c28c0ae279a0085f99da2d7cd284e39671453bc39b2ddb625a2275146c56432e",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -644,7 +644,7 @@
     "src/pipy_harness/native/durable/product_forks.py": "fb506dfda4f6d9d6dbc46d7d2089f0af336efa1d1b281bb3c454da825b7e869b",
     "src/pipy_harness/native/durable/conversation_inputs.py": "d00d2f0ff82846e0048585cf55dcdbebcba866dd471cc8babd73df49b488d15c",
     "src/pipy_harness/native/durable/conversation_drain.py": "08081dfdbfd851d25691e002630e16d57adeb2a828c3259f68ffacc80252e3dc",
-    "src/pipy_harness/native/durable/product_compaction.py": "08940aa1b054603b032ef554e9dcde96a6c6d323b0b9b9211a2fa97f0fa0dd2e"
+    "src/pipy_harness/native/durable/product_compaction.py": "46665f71bd6c19f6f20cff97cc46cce4359b1b9438482d45e4ccae1bf1833a27"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

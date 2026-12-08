@@ -1433,27 +1433,33 @@ class DurableProductSession:
 
         while True:
             wake.clear()
+            # Read the awaited compactions before the run: a drain commits
+            # the compaction's end and its run's start together, so a
+            # terminal compaction read first guarantees the successor read
+            # after it sees that run.
+            pending = bool(compactions) and await self._read(still_compacting)
             metadata, held = await self._root_state(root, value)
             if follow and metadata.status == "terminal":
                 successor = await self._read(lambda: self._successor(root))
                 if successor is not None and drained is not None:
                     # ``compact()`` executes only the run its own summary
-                    # started (DE29c drain), not one admitted meanwhile.
-                    found = successor
-                    if not await self._read(
+                    # started (DE29c drain) and the runs that run's ending
+                    # starts, not one another admission started meanwhile.
+                    found, placers = successor, drained
+                    if await self._read(
                         lambda: drained_by(
-                            storage, value["conversation"], found["id"], drained
+                            storage, value["conversation"], found["id"], placers
                         )
                     ):
+                        drained = drained | {found["id"]}
+                    else:
                         successor = None
                 if successor is not None:
                     # A boundary started the next run in the commit that
                     # ended this one; the same explicit resume executes it.
                     root = successor
                     continue
-            settled = metadata.status == "terminal" or held
-            if settled and compactions:
-                settled = not await self._read(still_compacting)
+            settled = (metadata.status == "terminal" or held) and not pending
             if settled:
                 snapshot = await watch.drain()
                 return DurableRunResult(
@@ -1933,15 +1939,16 @@ class DurableProductSession:
         """Compact the conversation's context (Pi ``Conversation.compact``).
 
         Admits a manual ``pi.compaction`` in one commit and returns its
-        outcome once it is terminal. Idle, it drives the scheduler itself
-        (a summary that drains items a failed run kept starts their run,
-        which this call executes, as ``resume()`` would). While a
-        ``resume()`` executes, that run's scheduler takes it and the summary
-        queues for the run's next boundary; this call waits, and drives what
-        is left once the run returns. A run that is active but not executing
-        refuses ``busy`` (``resume()`` first), as do a store without input
-        (``no_input``) or without a profile (``profile_required``), all
-        before any write.
+        outcome once it is terminal. Idle, it drives the scheduler itself:
+        a summary that drains items a failed run kept starts their run,
+        which this call executes with the runs that run's ending starts, but
+        no run another admission started meanwhile. While a ``resume()``
+        executes, that run's scheduler takes it and the summary queues for
+        the run's next boundary; this call waits, and drives what is left
+        once the run returns. Refusals before any write: ``busy`` (a run is
+        active but not executing; ``resume()`` first), ``no_input``,
+        ``profile_required``, ``invalid_request``, and the drive's preflight
+        (``foreign_live_task``, ``incompatible`` for a changed catalog).
         """
         _options(unsupported)
         self._check("durable_compact")

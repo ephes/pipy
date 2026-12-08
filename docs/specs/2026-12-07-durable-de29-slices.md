@@ -677,8 +677,9 @@ and compaction task modules are untouched. Tests in
 SQLite with dispatch-free reopens: idle compaction and the next request,
 instructions, the default policy, settings reaching the overflow check,
 `compact()` during a `resume()`, refusals, a failed compaction, reopen
-around a pending, a sleeping and a blocking compaction, the run a drain
-starts, a changed catalog, a resume without a profile),
+around a pending, a sleeping and a blocking compaction, the runs a drain
+starts, a run a host admits meanwhile, a changed catalog, a resume
+without a profile),
 `tests/durable/test_compaction_product_sigkill.py` (a product child killed
 while the summarizer answers and before and after the classifying
 COMMIT; the reopened product's `resume()` finishes it),
@@ -687,7 +688,9 @@ sync SDK tests. Without the change 20 of the first 22 in-process product
 cases fail (the two controls, an overflow under the default policy, pass
 either way); of the six cases review round 1 added, the four for the
 admission preflight and the profile-less resume fail against the round-1
-code, the drain case is a control and every SIGKILL cut fails (the product refuses the `settings`
+code, the host-run case fails with the follow gate removed and the drain
+case (its second run holds a tool round) fails with the chain follow
+removed and every SIGKILL cut fails (the product refuses the `settings`
 option). Decided here:
 
 1. **Definition and registration** as DE29g's design: built from the
@@ -727,10 +730,16 @@ option). Decided here:
    refusal comes before the write (review round 1); then `_run` drives the
    scheduler until the compaction is terminal, without the deferred
    boundary `resume()` commits first: a summary that drains kept items
-   starts their run itself (DE29c) and the call follows that run, as
-   `resume()` follows a successor, but no run another admission started
-   meanwhile (a host `commit()`; its first input entry is not placed by
-   the compaction). While a `resume()` executes, the
+   starts their run itself (DE29c) and the call follows that run and the
+   runs its ending starts (first input entry placed by the compaction or by
+   a followed run's generation), but no run another admission started
+   meanwhile (a host `commit()`): once the compaction is terminal the call
+   pauses the scheduler, so such a run keeps at most the phase already in
+   flight and `resume()` executes the rest (review round 2). The wait reads
+   its compactions before the run state: the drain commits the
+   compaction's end and the run's start together, so a terminal compaction
+   read first means the successor read sees the drained run (reading them
+   the other way round lost that run now and then). While a `resume()` executes, the
    admission happens beside it (no busy refusal) and the call waits on
    commits; when that resume returns with the compaction still live it
    takes the control and drives it (a refusal of that drive's preflight

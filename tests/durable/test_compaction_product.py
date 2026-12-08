@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +41,11 @@ from pipy_harness.native.durable.product_compaction import (
     product_settings,
 )
 from pipy_harness.native.durable.storage import TaskQuery
-from pipy_harness.sdk import DurableProductError, UnsupportedDurableCapability
+from pipy_harness.sdk import (
+    DurableAdmission,
+    DurableProductError,
+    UnsupportedDurableCapability,
+)
 
 SUMMARY = f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
 SETTINGS = HarnessSettings(compaction=MANUAL)
@@ -404,29 +409,61 @@ def test_reopen_drives_the_blocking_compaction_its_generation_waits_for(
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
-def test_an_idle_compact_executes_the_run_its_summary_drain_starts(
+def test_an_idle_compact_executes_the_runs_its_summary_drain_starts(
     tmp_path: Path,
     stores: Any,  # noqa: F811
 ) -> None:
     async def exercise() -> None:
-        wire = both()
-        async with await create(tmp_path / "session.sqlite", wire) as p:
+        run = Script()
+        wire = both(run)
+        async with await api.create_durable_product_session(
+            tmp_path / "session.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=tools(tmp_path),
+            settings=SETTINGS,
+        ) as p:
             p._after_failed_run = "keep"
             await turns(p, "1", "2", "3")
             # A continue with nothing to answer fails; what was queued while
             # it waited stays queued (keep).
             await p.submit_continue()
             follow = await queue(p, "followUp", "follow-up")
+            later = await queue(p, "followUp", "later")
             await p.resume()
             requests = len(wire.run.bodies)
-            result = await p.compact()
+            # The second run's first request asks for a tool and is held, so
+            # that run needs phases after the one in flight.
+            run.tool_at = {requests + 1}
+            run.hold_at = requests + 1
+            run.gate.clear()
+            run.reached.clear()
+            compacting = asyncio.create_task(p.compact())
+            assert await asyncio.to_thread(run.reached.wait, 10)
+            # A compact() that stopped following would pause the scheduler
+            # now, before the tool round.
+            scheduler = p._scheduler
+            assert scheduler is not None
+            deadline = time.monotonic() + 2
+            while (
+                scheduler._enabled
+                and not compacting.done()
+                and time.monotonic() < deadline
+            ):
+                await asyncio.sleep(0.01)
+            run.gate.set()
+            result = await compacting
             assert result.status == "completed"
             seen = await state(p)
-            # The drain started the follow-up's run and compact() ran it.
-            run = seen["submissions"][follow]["runId"]
-            assert seen["submissions"][follow]["status"] == "done"
-            assert seen["tasks"][run] == "terminal"
-            assert len(wire.run.bodies) == requests + 1
+            # The drain started the first follow-up's run (one at a time),
+            # whose ending started the second's; compact() ran both.
+            first = seen["submissions"][follow]["runId"]
+            second = seen["submissions"][later]["runId"]
+            assert first != second
+            for sid, run_id in ((follow, first), (later, second)):
+                assert seen["submissions"][sid]["status"] == "done"
+                assert seen["tasks"][run_id] == "terminal"
+            assert len(wire.run.bodies) == requests + 3
             assert run_texts(wire, requests)[0] == ("user", SUMMARY)
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
@@ -481,5 +518,59 @@ def test_a_resume_without_a_profile_returns_the_terminal_run_beside_a_compaction
             assert result.status == "terminal"
             assert result.inspection.outcome == "completed"
         assert wire.summarizer.calls == []
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_compact_does_not_execute_a_run_a_host_admits_meanwhile(
+    tmp_path: Path,
+    stores: Any,  # noqa: F811
+) -> None:
+    """The host's run answers with a tool call, so it has phases after its
+    request: once ``compact()`` paused the scheduler none of them runs."""
+
+    async def exercise() -> None:
+        run = Script(tool_at={3}, hold_at=3)
+        summarizer = Summarizer()
+        wire = both(run, summarizer)
+        async with await api.create_durable_product_session(
+            tmp_path / "session.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=tools(tmp_path),
+            settings=SETTINGS,
+        ) as p:
+            await turns(p, "1", "2", "3")
+            run.gate.clear()
+            summarizer.release.clear()
+            compacting = asyncio.create_task(p.compact())
+            assert await asyncio.to_thread(summarizer.entered.wait, 10)
+
+            # A host commit admits beside the summarizing compaction.
+            submit: Any = lambda tx: tx.submit("next")  # noqa: E731
+            admitted: DurableAdmission = await p.commit(submit)
+            summarizer.release.set()
+            # compact() pauses the scheduler once its compaction is terminal;
+            # only then may the run's held request (if dispatched) answer.
+            deadline = time.monotonic() + 5
+            scheduler = p._scheduler
+            assert scheduler is not None
+            while (
+                scheduler._enabled
+                and not compacting.done()
+                and time.monotonic() < deadline
+            ):
+                await asyncio.sleep(0.01)
+            run.gate.set()
+            result = await compacting
+            assert result.status == "completed"
+            seen = await state(p)
+            run_id = admitted.generation_task_id
+            assert seen["tasks"][run_id] != "terminal"
+            assert seen["runs"][run_id]["active"] is True
+            assert (await p.resume()).inspection.outcome == "completed"
+            seen = await state(p)
+            assert seen["submissions"][admitted.submission_id]["status"] == "done"
+            assert len(run.bodies) == 5
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
