@@ -231,8 +231,9 @@ def test_bounds_an_overflow_replacement_by_max(make):
         # never more than 3 per commit. The rest come from inbox commits, each
         # setting ``FIELDS`` objects (one operation per field, under the
         # draft's 4,096), and each with one more append. Few commits keep the
-        # test independent of machine speed: thousands of entry commits made
-        # it race ``run``'s deadline on a loaded machine.
+        # test independent of machine speed: 6,000 entry commits took 18 s of
+        # ``run``'s 60 s on Memory (which rebuilds its indexes every commit)
+        # and ran out of it on a loaded machine.
         await notes(r, 101)
         await write(r, INBOX, "items", [])
         for index in range(-(-MAX_PENDING_OPS // FIELDS)):

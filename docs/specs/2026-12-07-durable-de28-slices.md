@@ -402,8 +402,9 @@ directly, entries a window repeats in other record objects) and
 and async): 101 folded commits in one call that replays from the acquisition
 value and equals the committed newest 50; serialized calls never folding the
 frame in flight; past 10,000 pending operations one `[["r", value]]` with at
-most `max` entries (6,000 commits over Memory only: folding is the watch's,
-SQLite and reopen take minutes there and fold the 101 commits); a long-lived
+most `max` entries (101 entry commits, then three inbox commits of 4,000
+object sets each, on every backend; until 2026-12-08 6,000 entry commits over
+Memory only, which raced the 60 s async bound on a loaded machine); a long-lived
 watch keeps no entry that left its window (`gc.get_referrers`; `EntryRecord`
 takes no weak reference); the mount shared with observers and other watches,
 dropped with the last; held commits; refusals; ends `ended` at close (also
