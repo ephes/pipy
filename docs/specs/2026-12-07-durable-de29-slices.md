@@ -690,7 +690,7 @@ either way); of the six cases review round 1 added, the four for the
 admission preflight and the profile-less resume fail against the round-1
 code, the host-run case fails with the follow gate removed and the drain
 case (its second run holds a tool round) fails with the chain follow
-removed and every SIGKILL cut fails (the product refuses the `settings`
+removed; every SIGKILL cut fails (the product refuses the `settings`
 option). Decided here:
 
 1. **Definition and registration** as DE29g's design: built from the
@@ -739,8 +739,8 @@ option). Decided here:
    its compactions before the run state: the drain commits the
    compaction's end and the run's start together, so a terminal compaction
    read first means the successor read sees the drained run (reading them
-   the other way round lost that run now and then). While a `resume()` executes, the
-   admission happens beside it (no busy refusal) and the call waits on
+   the other way round lost that run now and then). While a `resume()`
+   executes, the admission happens beside it (no busy refusal) and the call waits on
    commits; when that resume returns with the compaction still live it
    takes the control and drives it (a refusal of that drive's preflight
    comes after the write; the running resume preflighted the same store).
@@ -764,6 +764,15 @@ option). Decided here:
    product reopen around pending, sleeping and blocking compactions.
 8. **Esc** stays out (coordinator 2026-12-08, DE29f2 note 9).
 
+Review (`claude-review-loop`, claude-opus-5-5, high): round 1 over
+`66f8651b` found the admission refusals after the write, the profile-less
+resume and the unconditional successor follow (fixed in `04d026d2`);
+round 2 found the follow gate untested and the drained run's own
+successors skipped (fixed in `fd221d9f`, with the read-order race the
+stronger drain test exposed); round 3 (baseline `04d026d2`) CLEAN, no
+items. Durable area and guards: 12179 passed, 23 skipped.
+
 Open: the P30 comparison phase (DE29g); bridging `settings.json` and the
 `enabled: true` default (DE42/DE44); `set_auto_compaction` and
-compaction events over RPC.
+compaction events over RPC; a refusal of the busy-path drive's preflight
+comes after the write.
