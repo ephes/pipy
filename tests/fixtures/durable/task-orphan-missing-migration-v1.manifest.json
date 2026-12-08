@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "c5916ca24869fa4b28c44261a0bf029db55026e26d86aa8b4d2f9905364b414a"
+    "orphan_failed_migration": "34fa307fe25e3efc4ebdbfaa183166086e104a9b7a161d7d355b6c2ee9f208af"
   },
   "closure": {
     "CHANGELOG.md": "aa9ff10e0b67d24e16125b0a589347e0fe2b0f11f04d5799ad6851e67ac40f8f",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "42ef1d44c98d68d2e6be5898f576dbfa6efadaf537a98e0528fb9777fb51a0ad",
-    "docs/durable-tools.md": "524718399a4dbb259c2fc1e9b1840a111ef9cb53dbae89439dada9ba4133866e",
+    "docs/durable-tools.md": "920b890411f36fc721a479e876011e8d8945f09f8b47cf0547867d1d7cd4fa15",
     "docs/evidence/2026-10-28-de14b2-live-restart-policy.md": "bf52efd58771c920f0517a5b6bc609417b56bee56a78e735212bcd127baa7baa",
     "docs/evidence/de14b3-definition-publication.md": "8728c98e034a584f0cc6f55983e1c82ce13632af04b7f2b27687905e2fe641d3",
     "docs/evidence/de14b4-orphan-missing-definition.md": "7aeb37069f8e707ea1a4ee70969216a8d5568aa836b5ce4ac21738b13f4fc127",
@@ -894,7 +894,7 @@
     "src/pipy_harness/native/durable/background_lane.py": "1dd445af19ec796e06b8ac28a057c4b611af7989ca49e64fb55c3bb289f931aa",
     "src/pipy_harness/native/durable/live_tools.py": "0a032b6e998b98b8fced352b056faa0e68126e892fdb1ab0ac680b85082738ae",
     "src/pipy_harness/native/durable/env/local_shell.py": "193e66e13243d2026ad981444c21d9f2102eb2ac8af887cc158b145a21af72a3",
-    "src/pipy_harness/native/durable/search.py": "6ccc64ddd1f7bbe07c956818c59427d3e33595e1c1dbf116e82e8c8e8dd07601"
+    "src/pipy_harness/native/durable/search.py": "692aead03c757919540b3d542e3e63bcd2b54e27a38c82be8548a538d523b0fe"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

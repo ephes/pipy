@@ -34,8 +34,8 @@ NATIVE_TERMS = {
     "文書を検索": ["文書", "書を", "を検", "検索"],
     "ค้นหาเอกสาร": ["ค้น", "นห", "หา", "าเ", "เอ", "อก", "กส", "สา", "าร"],
     "ﾃｽﾄ カタカナ ひらがな": ["ﾃｽﾄ", "カタカナ", "ひら", "らが", "がな"],
-    "東京タワーへ行く": ["東京", "京タ", "タワ", "ワー", "ーへ", "へ行", "行く"],
-    "日本語のテキスト": ["日本", "本語", "語の", "のテ", "テキ", "キス", "スト"],
+    "東京タワーへ行く": ["東京", "タワー", "へ行", "行く"],
+    "日本語のテキスト": ["日本", "本語", "語の", "テキスト"],
     "ສະບາຍດີ": ["ສະ", "ະບ", "ບາ", "າຍ", "ຍດີ"],
     "ខ្មែរ": ["ខ្មែ", "មែរ"],
     "မြန်မာ": ["မြန်", "န်မာ"],
@@ -293,6 +293,19 @@ def test_a_one_character_term_inside_an_unspaced_run_finds_nothing():
     # The known limit of decision 3: Pi's dictionary splits を out of 文書を検索.
     assert rank_documents("を", [doc("t", "文書を検索")], 8) == []
     assert rank_documents("を", [doc("t", "文書 を 検索")], 8) == ["t"]
+
+
+@pytest.mark.parametrize(
+    ("query", "text"),
+    [
+        ("ファイル", "ファイルを開く"),
+        ("テキスト", "日本語のテキスト"),
+        ("タワー", "東京タワーへ行く"),
+        ("ファイル", "設定ファイル"),
+    ],
+)
+def test_a_katakana_word_next_to_han_or_hiragana_is_found(query, text):
+    assert rank_documents(query, [doc("t", text), doc("u", "other")], 8) == ["t"]
 
 
 def test_the_ranker_reads_but_never_changes_its_documents():

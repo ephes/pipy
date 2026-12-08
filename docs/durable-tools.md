@@ -1001,8 +1001,8 @@ text, namespace_text)` values and returns the names of the best matches:
 Pi segments text with `Intl.Segmenter`, whose ICU dictionaries split
 Chinese, Japanese and Thai into words. Python has none, so text in scripts
 written without spaces (Han, Hiragana, Katakana, Thai, Lao, Khmer,
-Myanmar) becomes overlapping character bigrams; a run of Katakana alone
-stays one word. Every other text gives Pi's terms, and a query word in such
+Myanmar) becomes overlapping character bigrams, except that a run of
+Katakana stays one word, also next to Han or Hiragana. Every other text gives Pi's terms, and a query word in such
 a script still finds a document that contains it. A one-character term of
 such a script inside a longer run finds nothing. The values are pinned
 against a capture of Pi's module

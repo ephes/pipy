@@ -145,8 +145,8 @@ _ASCII_WORDS = re.compile(r"[a-z0-9 ]*")
 _ASCII_WORD = re.compile(r"[a-z0-9]+")
 _ES_PLURAL = re.compile(r"(ches|shes|sses|xes|zes)$")
 
-# Scripts written without spaces, by code-point block. Katakana alone stays
-# one word (UAX #29 WB13); the others become bigrams.
+# Scripts written without spaces, by code-point block. A Katakana run stays
+# one word (UAX #29 WB13); runs of the others become bigrams.
 _KATAKANA = ((0x30A0, 0x30FF), (0x31F0, 0x31FF), (0xFF66, 0xFF9F))
 _UNSPACED = (
     *_KATAKANA,
@@ -242,20 +242,24 @@ def _units(chunk: str) -> list[tuple[str, str]]:
 def _words_of_run(run: Sequence[tuple[str, str]]) -> list[str]:
     texts = [unit for unit, _ in run]
     kinds = {kind for _, kind in run}
-    if kinds == {"word"} or kinds == {"katakana"} or len(texts) == 1:
+    if kinds != {"unspaced"} or len(texts) == 1:
         return ["".join(texts)]
     return [a + b for a, b in zip(texts, texts[1:], strict=False)]
 
 
 def _segment(chunk: str) -> list[str]:
-    """The words of a chunk without spaces (decision 3): runs of spaced and
-    of unspaced scripts split apart; ``other`` units end a run."""
+    """The words of a chunk without spaces (decision 3): runs of spaced
+    scripts, of Katakana and of the other unspaced scripts split apart;
+    ``other`` units end a run."""
 
     words: list[str] = []
     run: list[tuple[str, str]] = []
     for unit in _units(chunk):
         kind = unit[1]
-        if run and (kind == "other" or (run[-1][1] == "word") != (kind == "word")):
+        # Spaced scripts, Katakana and the other unspaced scripts each make
+        # runs of their own, so a Katakana word next to Han or Hiragana is
+        # the same term as on its own.
+        if run and (kind == "other" or run[-1][1] != kind):
             words.extend(_words_of_run(run))
             run = []
         if kind != "other":

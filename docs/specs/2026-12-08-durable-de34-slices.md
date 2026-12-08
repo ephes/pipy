@@ -145,8 +145,10 @@ records why.
    spaced scripts stay one word, and a run of Katakana stays one word.
    Inside a chunk, runs of scripts written without spaces (Han, Hiragana,
    Katakana, Thai, Lao, Khmer, Myanmar, by code-point blocks) split from
-   the rest; a run that is not only Katakana becomes its overlapping
-   character bigrams (a combining mark stays with its base; a
+   the rest, and Katakana runs split from the other unspaced scripts, so a
+   Katakana word is the same term next to Han or Hiragana as on its own
+   (DE34a review); a run of the other unspaced scripts becomes its
+   overlapping character bigrams (a combining mark stays with its base; a
    one-character run is its own term), the usual dictionary-free CJK
    search technique. So `tokenize` differs from Pi's exactly for text with
    those scripts, which the fixture lists and DE34e declares. Bigrams
@@ -224,6 +226,7 @@ Memory, SQLite or SIGKILL cases: nothing is stored):
   coverage first) is a native test with the same values, except the
   exact token lists of the unspaced scripts.
 - **Native rules.** A mark without a base and `No` numbers are not words;
+  a Katakana word next to Han or Hiragana is found by itself;
   a one-character term inside an unspaced run finds nothing (the known
   limit); the ranker does not change its documents.
 
@@ -239,7 +242,9 @@ Defaults unchanged: nothing uses the module yet; the ordinary loop's
    Hiragana-only run into characters and Han/Kana mixtures into
    dictionary words, and drops `½` and `²` (no word-like segment). Native
    keeps Katakana-only runs and every spaced script whole, drops `No`
-   numbers, and bigrams every other unspaced run; matching Hiragana-only
+   numbers, splits Katakana runs from neighbouring Han and Hiragana (so
+   `ファイル` finds `ファイルを開く`, review round 1), and bigrams every other
+   unspaced run; matching Hiragana-only
    characters or Lao/Khmer/Myanmar whole runs would need ICU's data, so
    they stay declared differences.
 10. **Node 26.14, not the runner's 26.13.** As DE33b's capture, the
