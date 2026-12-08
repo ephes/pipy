@@ -919,3 +919,9 @@ no environment.
     checked against nodejs.org's `SHASUMS256.txt`), unpacked in the
     worker's folder and first on `PATH`, nothing installed globally;
     the host's own Node (v26.14.0) was not used.
+
+### DE32b7 review (2026-12-08)
+
+Opus 5.5 high, one round: clean. The reviewer's own pytest run was
+refused by its sandbox; the new files ran five times and `tests/durable`
+once in the worker's checks.
