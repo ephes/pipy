@@ -110,12 +110,14 @@ records why.
    entry), `/fork <entry-id>` calls `fork(entry_id)` with a decimal entry
    ID. Pi's message selector is DE42u2. Refusals are one line each:
    `nothing to fork yet` (`invalid_request` of a clone), `no visible entry
-   N` (`invalid_request` of a fork), `send a prompt first` for
-   `imported_history` (a migrated store not seeded yet: `_rebind` checks
-   `product_forks.seeded`; its first prompt seeds it, so the store stays
-   writable and the TUI does not turn read-only as it does for a history
-   that cannot be seeded), the product code otherwise (`busy` with kept
-   items, `closed`); the old binding and transcript stay.
+   N` (`invalid_request` of a fork), `imported_history` split on its
+   `reason`: without one (a migrated store not seeded yet: `_rebind`
+   checks `product_forks.seeded`; its first prompt seeds it) the line is
+   `send a prompt first` and the session stays writable; with one (a
+   history that cannot be seeded: the mutation gate refuses) the existing
+   `_refused` path turns the session read-only with its reason, as a
+   prompt would. The product code otherwise (`busy` with kept items,
+   `closed`); the old binding and transcript stay.
 5. **Rebinding the transcript.** After a fork commits, the TUI stops the
    old feed's watch, clears the conversation rows
    (`TranscriptComponent.replace_conversation(())`, Pi clears its chat
@@ -148,7 +150,8 @@ records why.
   `/fork x` shows the usage line; refusals (`/fork` of an unknown entry,
   `/clone` of an empty store, `/clone` of a migrated store before its
   first prompt) show one line, keep the binding and leave the session
-  writable.
+  writable; `/clone` of a migrated store whose history cannot be seeded
+  turns the session read-only with the migrated-store notice.
 - **PTY** (private HOME, config, theme, session root, store; the fake
   wire): prompt A answered, `/clone`, prompt B answered: the screen shows
   A's prompt and answer once and B below; the provider's request for B
