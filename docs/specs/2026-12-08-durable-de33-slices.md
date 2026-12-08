@@ -806,6 +806,12 @@ checked against the release's `SHASUMS256.txt`, unpacked in the worker's
 folder, nothing installed globally),
 `scripts/durable_coding_tools_comparison.py` exited 0.
 Defaults unchanged: no product default; the built-in catalog stays native.
+Review (Opus 5.5, high, baseline `5fbdb838`): round 1 one Warning (the
+phase script compared the capture without key order, so it did not back
+the byte-for-byte declarations), fixed: the script compares the
+extension's declarations in their key order, with a test that a reordered
+schema key is a mismatch, and the phase reran with exit 0; round 2 (the
+delta) clean.
 
 ### DE33g decisions (2026-12-08)
 
