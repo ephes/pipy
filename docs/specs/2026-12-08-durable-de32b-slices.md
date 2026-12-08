@@ -96,7 +96,7 @@ or polling.
 | DE32b1 | The environment's types and the local file system: `env/results.py` (`Ok`/`Err`, `get_or_throw`, `FileError`, `ExecutionError` and their codes), `env/types.py` (`FileInfo`, `TextLine`, `DirPage`, the reader protocols and the `FileSystem` protocol; b3 adds `Shell` and `ExecutionEnv`, b5 the watch types, b6 the listing types), `env/decode.py` (Pi's `StreamDecoder`), `env/local.py` `LocalExecutionEnv` with every `FileSystem` method except `watch` and `list_files` (path resolution, text and binary reads, `open_binary_reader` with `info`/`read`/`scan_lines` on DE32a's scanner and `no_follow`, `open_text_line_reader`, `read_text_lines`, writes, append, truncate, flush, rename, `file_info` without following links, `list_dir`, `open_dir_reader` paging, `canonical_path`, `exists`, `create_dir`, `remove`, temp dirs and files, `cleanup`); the conformance case list for files and readers; the open-reader vector through the production reader. | DE32a | Implemented |
 | DE32b2 | The environment of a call: a Session option `env` (Pi `HarnessOptions.env`: a builder of `EnvTarget(conversation_id, cwd, read)` that returns an environment or `None`, called off the Session line, may be async), `ToolContext.env` built per call from the conversation's current agent `cwd` (a rerun after recovery builds it again), `require_env`, the prompt input's `env`, a builder that raises answered with a `tool_error` result and reported once as a host-callback failure (`env`); Memory and SQLite, reopen, a SIGKILL cut while a tool reads through the environment, a safe rerun with the environment of the `cwd` at rerun. | DE32b1 | Implemented |
 | DE32b3 | The local shell: `exec` of a string (the shell lookup: `shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`; `shell_unavailable`) and of an argv (no shell parsing; empty argv and a missing program are `spawn_error`), `cwd` checked before spawning, `env`/`inherit_env`, one decoder per stream (Pi's `StreamDecoder`), `on_output` with the stream and `callback_error`, timeout validation (finite, positive, at most 2147483.647 s), `timeout` against `aborted`, a signal exit as 128 + n, its own process group per command (a killed command leaves its siblings running), `cleanup` killing every live command, spill past `after_bytes`/`after_lines` with the exact raw bytes, backpressure, the spill of a command that times out or is aborted, a spill that cannot be written failing the call; the conformance exec cases (the local environment delivers everything and ignores `window`, as Pi's Node environment does); a durable cut: SIGKILL while a tool's command runs settles `interrupted` without a second run, and the command's group is gone or reported. | DE32b2 | Implemented |
-| DE32b4 | The fake remote environment: a second adapter with its own file-system id, served by a child process over a JSON line protocol (every request, result and error crosses the boundary as data; cancellation is a message), that implements the output `window` (omits what the caller drops, reports `skipped` with Pi's rules), and passes every conformance case of b1 and b3; equal ids share the mutation-queue key, different ids never do (what DE33d keys on); the remote's death answers pending calls with `unknown` errors and no hang; b4 defines no reconnect (a dead remote stays dead). | DE32b3 | Open |
+| DE32b4 | The fake remote environment: a second adapter with its own file-system id, served by a child process over a JSON line protocol (every request, result and error crosses the boundary as data; cancellation is a message), that implements the output `window` (omits what the caller drops, reports `skipped` with Pi's rules), and passes every conformance case of b1 and b3; equal ids share the mutation-queue key, different ids never do (what DE33d keys on); the remote's death answers pending calls with `unknown` errors and no hang; b4 defines no reconnect (a dead remote stays dead). | DE32b3 | Implemented |
 | DE32b5 | Watches: `watch(targets, on_change)` on both adapters; the local watcher polls (`mode == "polling"`, Python has no native watcher without a dependency), compares identity, size, mtime and the hash of recent small files, covers missing targets and ancestors, recursive targets with `exclude`, a watched symbolic link's file, replaced and recreated directories; coverage established on return (the watch-before-load race), `overflow` when a scan cannot complete, `failed` past `max_directories` (Pi's watch-limit case), `stop` idempotent and no call after it; b5 adds the remote's reconnect (a restarted server) and reports `overflow` after it. Reload docs: a host watches before it loads its resources. | DE32b3 | Open |
 | DE32b6 | Bounded listing: `list_files` on both adapters (depth first, byte order of names, `hidden`, `gitignore` inside work trees with the parents' rules and `.git/info/exclude`, `.git` never listed, `exclude` names, `max_entries`/`max_bytes`/`timeout_ms` with `truncated`, symbolic links listed not followed, `not_found`/`not_directory`/`aborted`/`invalid`), reusing `native/tools/ignore_walk.py` where its rules are Pi's, pinned by the conformance cases. | DE32b1 | Open |
 | DE32b7 | Per-conversation environments and the comparison: Pi example 28 (the builder reads a conversation document; a fork with `fork: "initial"` gets no environment until assigned), a task-owned child conversation's tools get the child's environment, the host selects a conversation's `cwd` through DE31h; the pinned reference phase `env-conformance-v1` (Pi's `createEnvConformance` on `NodeExecutionEnv` and the native cases on both native adapters, case by case); `docs/durable-env.md` final, P33 and the environment cells of P26/P27. | DE32b2–b6, DE31d, DE31h | Open |
@@ -500,3 +500,98 @@ extension). Round 3: the new test's writer forked `sleep`, so under load
 its gaps could pass the grace period (fixed: a writer that does not fork,
 and a teardown that tolerates the writer's SIGPIPE). The loop stopped at
 its round limit; the round-3 fix is test-only and was not re-reviewed.
+
+## DE32b4 acceptance
+
+`tests/durable/test_env_output_window.py` (Pi's `skipped` rules on the
+pure window buffer), `tests/durable/test_env_remote.py` (every conformance
+case of b1 and b3 on the fake remote, and the remote's own rules) and
+`tests/durable/test_env_remote_call.py` (durable calls through it):
+
+- **Window rules**: output that fits arrives unchanged, stream by stream;
+  an omission keeps the shortest suffix that is more than the window by a
+  byte or a line, reports `bytes`, `newlines` and `ends_with_newline` of
+  the omitted decoded text (U+FFFD three bytes, no character split),
+  spans both streams and names the last one, accumulates until the next
+  sample while the buffer holds no more than the window plus one
+  character; zero limits keep one character; random output reassembles
+  exactly; invalid windows are named.
+- **Remote**: the conformance cases (files, readers, symlinks, exec,
+  windowed exec, timeout against abort); ids (one remote shares one id
+  with all its environments, another remote has another, neither is
+  `local`, the `fs_id` option; equal ids with the same canonical path give
+  one mutation key, the same host path under the local id another);
+  errors with codes, messages and paths, values (bytes, lone surrogates,
+  `FileInfo`, `LineScan`) unchanged; readers held by the remote; a set
+  event before a call without side effects; invalid timeouts and windows
+  before spawning; a cancel message that kills one command's group while
+  a sibling runs; `cleanup` of one environment leaving another's command
+  running; `callback_error` killing the command; spill files in the
+  remote, also on a timeout; without a window every chunk; with a window
+  a 20 000-line burst omitted to the tail with exact counts; pacing by
+  sample size.
+- **Death**: a SIGKILL of the remote answers a pending `exec` and a read
+  blocked on a FIFO with `unknown` within seconds, later calls and
+  readers too, nothing reconnects, the dead remote's command outlives it;
+  `close` kills the remote's commands.
+- **Durable cuts** (`test_env_remote_call.py`): Memory and SQLite, a
+  Session close while a tool's remote command runs sends the cancel, the
+  group is killed, after the reopen the unsafe call ends interrupted and
+  the command ran once; the remote dying while a tool's command runs ends
+  the call with the tool's result for `unknown` and the run goes on.
+  SQLite in a child process, the host SIGKILLed while its remote command
+  runs (the output callback blocks after the kill): the remote kills the
+  silent command and exits, two reopens read the same `running` call,
+  which settles interrupted without a second run.
+
+Without the change every new case fails at import (no `env.remote`, no
+`env.output_window`). Defaults unchanged: nothing outside the tests
+starts a remote; the product passes no environment.
+
+### DE32b4 decisions (2026-12-08)
+
+31. **One child process, one connection.** `FakeRemote.start()` runs
+    `python -m pipy_harness.native.durable.env.remote_server` with pipes;
+    the server serves this host through `LocalExecutionEnv`s, one per
+    `remote.env(...)`, and runs each call on its own thread. Values JSON
+    lacks are tagged lists (`remote_wire`). There is no flow control
+    beyond the pipe: without a window a slow `on_output` queues output in
+    the client.
+32. **The id names the remote.** `fake-remote:<uuid>` per started remote
+    (or `fs_id`), shared by all its environments. The remote sees this
+    host's files under another id on purpose: it stands for another host,
+    so a mutation queue must not merge its files with local ones. The
+    mutation key itself stays DE33d's; b4 pins the ids and canonical paths
+    it will key on.
+33. **Cancellation crosses as data.** A `cancel` already set travels with
+    the call (the remote's local environment answers, so `aborted` names
+    the same path); one set while waiting sends a single `cancel` message.
+    `exec` answers a set `cancel`, an invalid timeout or window before
+    sending anything, so nothing is spawned.
+34. **Sampling.** With a window the remote sends the first sample when
+    output arrives, each later one after `min_interval_ms` or the previous
+    sample's bytes at `bytes_per_second`, whichever is longer, and the last
+    one as soon as the command ends (before the result). Between samples
+    it trims eagerly to the shortest suffix past the window, so memory is
+    bounded by the window, not by the output.
+35. **An invalid window is `unknown`.** Pi's interface defines no window
+    validation and no `invalid` execution code; the remote refuses
+    negative or fractional limits, a negative or non-finite interval and a
+    rate that is not positive with `unknown`, "Invalid output window: …".
+36. **Death answers, nothing reconnects.** When the server's output ends
+    every pending call answers `unknown` ("The remote environment is
+    gone"; a `FileError` for file calls, an `ExecutionError` for `exec`),
+    and every later call at once. A remote that was killed leaves its
+    commands running, as a killed host does. When its input ends (`close`,
+    or the client host died) the server kills its commands, waits up to a
+    second for running calls and exits: a host's SIGKILL takes its remote
+    commands with it. Reconnecting is b5's.
+37. **Callbacks and readers stay on the client's side of the rule.** A
+    raising `on_output` sends a cancel, receives nothing more and wins
+    over every other outcome, the remote's death included (Pi's order).
+    Readers are handles in the remote; a closed reader answers `invalid`
+    locally, after `aborted` for a set event, as the local readers order
+    them.
+38. **No durable record.** A remote's death is an error result of the
+    call, not an interruption: the tool decides what to tell the model.
+    b4 adds nothing to the Session; DE33e's launch guard covers commands.

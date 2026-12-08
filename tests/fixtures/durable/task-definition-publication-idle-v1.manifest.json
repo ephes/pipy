@@ -3,10 +3,10 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "16c137cb3ad3c631c4f462e68bbf61ad89a1ea644df16fbf213acff2c8c6ee3d"
+    "restart_policy_live": "3a842d55f281fec30d20631ddcd5049bf4ddaf97b4da0d392cb5d3096626116e"
   },
   "closure": {
-    "CHANGELOG.md": "aa9ff10e0b67d24e16125b0a589347e0fe2b0f11f04d5799ad6851e67ac40f8f",
+    "CHANGELOG.md": "ae24722f7940f6e0f349838f5c22ce85ac55a3f1f4e8c58ec918130f2e655127",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -839,7 +839,11 @@
     "src/pipy_harness/native/durable/background_lane.py": "1dd445af19ec796e06b8ac28a057c4b611af7989ca49e64fb55c3bb289f931aa",
     "src/pipy_harness/native/durable/live_tools.py": "0a032b6e998b98b8fced352b056faa0e68126e892fdb1ab0ac680b85082738ae",
     "src/pipy_harness/native/durable/env/local_shell.py": "193e66e13243d2026ad981444c21d9f2102eb2ac8af887cc158b145a21af72a3",
-    "src/pipy_harness/native/durable/search.py": "692aead03c757919540b3d542e3e63bcd2b54e27a38c82be8548a538d523b0fe"
+    "src/pipy_harness/native/durable/search.py": "692aead03c757919540b3d542e3e63bcd2b54e27a38c82be8548a538d523b0fe",
+    "src/pipy_harness/native/durable/env/output_window.py": "07fe3838748d5a3edeff660903b26e054b6ee553bfd32bd9384f31780095e322",
+    "src/pipy_harness/native/durable/env/remote.py": "150eebc56564d5eae9b8f3d903770061a0157b5598d01bd4631c85c77e443985",
+    "src/pipy_harness/native/durable/env/remote_server.py": "fa36f70faee635fe7820df002c8b95f2bc3a6958bfd0a8d36d58b5af9c66e329",
+    "src/pipy_harness/native/durable/env/remote_wire.py": "6c7979a463db75705155a14d002249238d56bd44426b739a9216a5f786362375"
   },
   "reference_sources": {
     "packages/durable/src/harness/agent.ts": "0f725e7f1d6ea98edf7f7f2f891b46e46491d87f7cc98aa0e129c473830da014",

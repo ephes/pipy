@@ -8,6 +8,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The fake remote execution environment (DE32b4), for tests and tools
+  that must not assume a local file system: `FakeRemote.start()` spawns a
+  child Python process that serves this host's files and commands over a
+  JSON line protocol under its own file-system id, and `remote.env(cwd=...)`
+  is an `ExecutionEnv` whose requests, results and errors cross the pipes as
+  data; cancellation is a message. With an output `window` it omits output
+  the caller would drop and reports it as `info.skipped` (Pi's rules). Pi's
+  file and shell conformance cases run on it. A remote that dies answers
+  every pending and later call with `unknown`; it does not reconnect.
+  Nothing in the product uses it; defaults are unchanged. See
+  `docs/durable-env.md`.
 - The local shell of Pi durable's execution environment (DE32b3),
   opt-in: `LocalExecutionEnv.exec` runs a string through the shell
   (`shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`) or an argv without

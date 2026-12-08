@@ -16,7 +16,7 @@ the file system and the shell (DE32b3).
 | DE32b1 | The types and the local file system: results and errors, readers on the scanner | Implemented |
 | DE32b2 | The environment of a call: the Session's `env` builder, `ToolContext.env`, `PromptInput.env` | Implemented |
 | DE32b3 | The local shell: `exec`, cancellation, spill, cleanup | Implemented |
-| DE32b4 | The fake remote environment and output windows | Open |
+| DE32b4 | The fake remote environment and output windows | Implemented |
 | DE32b5 | Watches and watching before loading | Open |
 | DE32b6 | Bounded listing (`list_files`) | Open |
 | DE32b7 | Per-conversation environments and the pinned comparison | Open |
@@ -199,7 +199,7 @@ result = env.exec(
   callback that raises ends the call with `callback_error` (the message
   is the exception's text), kills the command, and gets nothing more. The
   local environment delivers everything: it ignores `window`, and
-  `info.skipped` is always `None` (the remote adapter of DE32b4 omits).
+  `info.skipped` is always `None` (the fake remote of DE32b4 omits).
 - **Exit.** A non-zero exit is a result, not an error; a command killed
   by a signal exits with 128 + the signal's number. After the command
   exits, a descendant that keeps stdout or stderr open is read until the
@@ -244,10 +244,83 @@ next write (its pipe has no reader: SIGPIPE); a silent one keeps running.
 Reporting such a group after a restart is the durable `bash` tool's
 launch guard (DE16i, carried to the environment by DE33e).
 
+## The fake remote environment (DE32b4)
+
+A second adapter, for tests and for tools that must not assume a local
+file system. `FakeRemote.start(fs_id=None)` (`env/remote.py`) spawns a
+child Python process (`env/remote_server.py`) that serves this host's
+files and commands through `LocalExecutionEnv`s; `remote.env(cwd=...,
+shell_path=None, shell_env=None)` is an `ExecutionEnv` talking to it.
+
+```python
+from pipy_harness.native.durable.env.remote import FakeRemote
+
+remote = FakeRemote.start()
+try:
+    Conversations(session, env=lambda target: remote.env(cwd=target.cwd or "/"))
+    ...
+finally:
+    remote.close()
+```
+
+- **Identity.** Every environment of one remote has the remote's id
+  (`fake-remote:<uuid>` unless `fs_id` names one); two remotes never share
+  one and neither is `local`, although all of them see this host's files.
+  A mutation queue keyed by id and canonical path (DE33d) treats each
+  remote as its own file namespace.
+- **Everything crosses as data.** One JSON object per line in each
+  direction (`env/remote_wire.py`): requests, `Ok` values (bytes in
+  base64, `FileInfo`, `TextLine`, `DirPage`, `LineScan`,
+  `ShellExecResult` as tagged lists) and `FileError`/`ExecutionError`
+  with their codes, paths and spill paths. Strings keep lone surrogates.
+  The answers are the local environment's, computed in the remote.
+- **Calls** are synchronous on the caller's thread; the remote runs each
+  call on its own thread. A `cancel` set before the call is sent with it;
+  one set while the call waits sends a `cancel` message, and the remote
+  answers `aborted`. Readers live in the remote; the client holds their
+  handles, and a closed reader answers `invalid` without asking.
+- **Commands.** `exec` checks `cancel`, the timeout and the window before
+  sending anything, then runs the command in the remote with the local
+  shell's rules (process group, timeout, spill to a file in the remote,
+  `cleanup` of this environment's commands). Output arrives as messages;
+  `on_output` runs on the calling thread. A callback that raises sends a
+  cancel, gets nothing more, and the call is `callback_error`.
+- **Output windows.** Without `window` every chunk arrives. With one the
+  remote samples the output (`env/output_window.py`): the first sample
+  goes at once, each later one waits `min_interval_ms` and the previous
+  sample's size at `bytes_per_second`, and the last one goes when the
+  command ends. Between samples the remote keeps only the shortest tail
+  that is more than the window (more than `max_bytes` UTF-8 bytes or more
+  than `max_lines` newlines) and omits the rest; the next chunk carries
+  `info.skipped` (`bytes`, `newlines`, `ends_with_newline` of the omitted
+  decoded text, U+FFFD counting three bytes), holds all output after the
+  omission, spans both streams if the output did and names its last
+  stream. Output that fits arrives unchanged, stream by stream. An
+  invalid window (negative or fractional limits, a negative or infinite
+  interval, a rate that is not positive) is `unknown`, "Invalid output
+  window: …", before anything runs.
+- **Death.** When the remote process dies, every pending call answers
+  `unknown` ("The remote environment is gone") at once, and so does every
+  later call; nothing reconnects (DE32b5 adds reconnecting). The commands
+  of a remote that was killed outlive it, as a killed local host's do.
+  `remote.close()` ends the server's input: it kills every command it
+  still runs and exits; a host that dies (SIGKILL) ends that input too,
+  so its remote commands die with it, unlike local ones.
+
+### Limits
+
+- The fake remote is one connection: a call whose `on_output` is slower
+  than its command's output (without a window) queues the output in the
+  client; a window bounds it. The remote's answers share one pipe, so a
+  client that stops reading holds every call back.
+- It serves the host it runs on, under another id: a test can check files
+  directly, and a tool must not.
+
 ## Conformance
 
 `tests/durable/env_conformance.py` ports Pi's `createEnvConformance`
 cases, keeping their names. DE32b1 has the binary-reader and
-directory-reader cases, DE32b3 the exec cases; later slices add the watch
-and listing cases and run the same list on the fake remote environment
-(DE32b4).
+directory-reader cases, DE32b3 the exec cases; DE32b4 runs every one of
+them on the fake remote too (`tests/durable/test_env_remote.py`), where
+the windowed case meets an environment that omits. DE32b5 and DE32b6 add
+the watch and listing cases on both adapters.
