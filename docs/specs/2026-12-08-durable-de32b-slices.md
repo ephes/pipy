@@ -93,7 +93,7 @@ or polling.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE32b1 | The environment's types and the local file system: `env/results.py` (`Ok`/`Err`, `get_or_throw`, `FileError`, `ExecutionError` and their codes), `env/types.py` (`FileInfo`, `TextLine`, the reader, watch, listing and shell value types and the `ExecutionEnv` protocol), `env/local.py` `LocalExecutionEnv` with every `FileSystem` method except `watch` and `list_files` (path resolution, text and binary reads, `open_binary_reader` with `info`/`read`/`scan_lines` on DE32a's scanner and `no_follow`, `open_text_line_reader`, `read_text_lines`, writes, append, truncate, flush, rename, `file_info` without following links, `list_dir`, `open_dir_reader` paging, `canonical_path`, `exists`, `create_dir`, `remove`, temp dirs and files, `cleanup`); the conformance case list for files and readers; the open-reader vector through the production reader. | DE32a | Open |
+| DE32b1 | The environment's types and the local file system: `env/results.py` (`Ok`/`Err`, `get_or_throw`, `FileError`, `ExecutionError` and their codes), `env/types.py` (`FileInfo`, `TextLine`, `DirPage`, the reader protocols and the `FileSystem` protocol; b3 adds `Shell` and `ExecutionEnv`, b5 the watch types, b6 the listing types), `env/decode.py` (Pi's `StreamDecoder`), `env/local.py` `LocalExecutionEnv` with every `FileSystem` method except `watch` and `list_files` (path resolution, text and binary reads, `open_binary_reader` with `info`/`read`/`scan_lines` on DE32a's scanner and `no_follow`, `open_text_line_reader`, `read_text_lines`, writes, append, truncate, flush, rename, `file_info` without following links, `list_dir`, `open_dir_reader` paging, `canonical_path`, `exists`, `create_dir`, `remove`, temp dirs and files, `cleanup`); the conformance case list for files and readers; the open-reader vector through the production reader. | DE32a | Implemented |
 | DE32b2 | The environment of a call: a Session option `env` (Pi `HarnessOptions.env`: a builder of `EnvTarget(conversation_id, cwd, read)` that returns an environment or `None`, called off the Session line, may be async), `ToolContext.env` built per call from the conversation's current agent `cwd` (a rerun after recovery builds it again), `require_env`, the prompt input's `env`, a builder that raises answered with a `tool_error` result and reported once as a host-callback failure (`env`); Memory and SQLite, reopen, a SIGKILL cut while a tool reads through the environment, a safe rerun with the environment of the `cwd` at rerun. | DE32b1 | Open |
 | DE32b3 | The local shell: `exec` of a string (the shell lookup: `shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`; `shell_unavailable`) and of an argv (no shell parsing; empty argv and a missing program are `spawn_error`), `cwd` checked before spawning, `env`/`inherit_env`, one decoder per stream (Pi's `StreamDecoder`), `on_output` with the stream and `callback_error`, timeout validation (finite, positive, at most 2147483.647 s), `timeout` against `aborted`, a signal exit as 128 + n, its own process group per command (a killed command leaves its siblings running), `cleanup` killing every live command, spill past `after_bytes`/`after_lines` with the exact raw bytes, backpressure, the spill of a command that times out or is aborted, a spill that cannot be written failing the call; the conformance exec cases (the local environment delivers everything and ignores `window`, as Pi's Node environment does); a durable cut: SIGKILL while a tool's command runs settles `interrupted` without a second run, and the command's group is gone or reported. | DE32b2 | Open |
 | DE32b4 | The fake remote environment: a second adapter with its own file-system id, served by a child process over a JSON line protocol (every request, result and error crosses the boundary as data; cancellation is a message), that implements the output `window` (omits what the caller drops, reports `skipped` with Pi's rules), and passes every conformance case of b1 and b3; equal ids share the mutation-queue key, different ids never do (what DE33d keys on); the remote's death answers pending calls with `unknown` errors and no hang; b4 defines no reconnect (a dead remote stays dead). | DE32b3 | Open |
@@ -276,3 +276,24 @@ imports `env.local` outside the tests.
 
 Without the change every new case fails at import (no `env.results`,
 `env.types` or `env.local`).
+
+### DE32b1 decisions (2026-12-08)
+
+12. **Immutable result classes.** `Ok` and `Err` are slotted immutable
+    classes, covariant in their value and error, so an
+    `Ok[BinaryReader]` is an `Ok[object]`; equality of `Err` is identity
+    of the error.
+13. **Protocols grow with their slices.** `FileSystem` lists only what
+    b1 implements; `watch` (b5), `list_files` (b6) and the `Shell` half
+    (b3) are added by the slices that implement them, so the local
+    environment satisfies the protocol at every step.
+14. **The text line reader opens as Node's `open(path, "r")` does**:
+    without `O_NONBLOCK`, so a FIFO waits for a writer there as in Pi;
+    only the binary reader refuses non-regular files.
+15. **Temporary files** live in the system temporary directory
+    (`tempfile.gettempdir()`), a file in its own `tmp-` directory, as
+    Node's `os.tmpdir()`; `cleanup` does not remove them (Pi's does not
+    either). DE32b3 decides the spill files' lifetime.
+16. **A refused `rm`.** Removing a directory without `recursive` is
+    `unknown` ("Path is a directory"): Node raises `ERR_FS_EISDIR`, which
+    Pi's `toFileError` maps to `unknown`.
