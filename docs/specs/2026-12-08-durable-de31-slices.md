@@ -459,8 +459,10 @@ SUGGESTIONS_ONLY, one Suggestion (decision 28 named a stale
    stops a blocked call with `ToolApiCancelled` (the operation itself
    finishes or is refused by the gate). After the tool returned or threw,
    every call raises `RuntimeError`; calls still under way end before the
-   reporter's last flush (always joined, also when that wait is cancelled;
-   the calls are shielded, review round 1), as nested calls do (DE24c).
+   reporter's last flush, as nested calls do (DE24c). If that wait is
+   cancelled, the reporter is still joined and the calls left running are
+   not cancelled half-way: they end through the invocation's gate (review
+   rounds 1 and 2).
    `api.details` is
    `report_details`: it returns once `pi.tool.progress` stored the value.
 36. **What a tool task owns.** `tool_graph._foreign_work` counts only live
