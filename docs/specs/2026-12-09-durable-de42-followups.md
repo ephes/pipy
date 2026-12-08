@@ -39,7 +39,7 @@ the coordinator's gate, not a slice.
 | DE42u1 | A forked store in the TUI: the transcript feed paints a fork's inherited history (the ancestors' messages and displays through the fork entry) once as restored history, the fork's own facts through the unchanged event projection; `/clone` and bare `/fork` fork at the newest visible entry, `/fork <entry-id>` at that entry; the TUI then rebinds its transcript to the fork (stop the watch, clear the conversation rows, paint the fork's view from a new watch). The read-only viewer paints forks through the same feed. | DE30f | Open |
 | DE42u2 | `/tree`: a read-only listing of the bound conversation's path (root first, each fork entry) and its fork children with their active range (DE30e via `tree()`/`children()`); Pi's `/fork` selector over the bound view's committed prompts: forking before the chosen prompt and putting its text in the editor (a first prompt with nothing before it refuses). | DE42u1 | Open |
 | DE42u3 | `!cmd` and `!!cmd`: run the command as the RPC `bash` does (same `run_command`, workspace `CommandPolicy`, output bounds), Escape cancels it, record one `bashExecution` display entry through `product.commit`, and let the feed draw the record (no second row from the live run). Both stay display-only (the model does not see them, as RPC `bash`). | DE43f | Open |
-| DE42u4 | `/retry <nonce>` while a reopen found an authorized retry waiting: `resume(DurableRunSelection(task, nonce))` for the named task, painted as today's headless-resume reopen paints it; a wrong nonce shows the product's refusal and keeps the waiting notice; authorizing stays the headless operator command. | — | Open |
+| DE42u4 | `/retry <nonce>` while a reopen found an authorized retry waiting: `resume(DurableRunSelection(task, nonce))` for the named task (`/retry <task> <nonce>` when the reopen named several live generations; a bare nonce then shows the usage line), painted as today's headless-resume reopen paints it; a wrong nonce shows the product's refusal and keeps the waiting notice; authorizing stays the headless operator command. | — | Open |
 | DE42u5 | A migrated store paints its imported branch (the seed's messages before or after seeding) as restored history above the durable rows, once, through DE42u1's history painter; a product read of the seed messages (no write, no seeding on read). | DE42u1, DE41 seeding | Open |
 | DE42u6 | `/session` (store path, workspace, bound conversation, provider/model/thinking from the store's profile, entry and run counts from `inspect`), `/copy` (the last committed answer's text, as the ordinary `/copy`), `/hotkeys` (the keys the durable TUI honours). | — | Open |
 | DE42u7 | Streamed partials: a product watch of the running generation's held partial (DE26/DE28a task document) drawn as the tentative answer row, replaced by the committed answer; a reopen draws no tentative text; RPC `message_update` can reuse the read (DE43's decision). | DE28a, DE26 | Open |
@@ -110,8 +110,12 @@ records why.
    entry), `/fork <entry-id>` calls `fork(entry_id)` with a decimal entry
    ID. Pi's message selector is DE42u2. Refusals are one line each:
    `nothing to fork yet` (`invalid_request` of a clone), `no visible entry
-   N` (`invalid_request` of a fork), the product code otherwise
-   (`busy` with kept items, `closed`); the old binding and transcript stay.
+   N` (`invalid_request` of a fork), `send a prompt first` for
+   `imported_history` (a migrated store not seeded yet: `_rebind` checks
+   `product_forks.seeded`; its first prompt seeds it, so the store stays
+   writable and the TUI does not turn read-only as it does for a history
+   that cannot be seeded), the product code otherwise (`busy` with kept
+   items, `closed`); the old binding and transcript stay.
 5. **Rebinding the transcript.** After a fork commits, the TUI stops the
    old feed's watch, clears the conversation rows
    (`TranscriptComponent.replace_conversation(())`, Pi clears its chat
@@ -142,7 +146,9 @@ records why.
 - **Commands**: the `_prompts` routing sends `/fork`, `/fork 12`,
   `/clone` to the session and keeps `/tree` and others on the notice;
   `/fork x` shows the usage line; refusals (`/fork` of an unknown entry,
-  `/clone` of an empty store) show one line and keep the binding.
+  `/clone` of an empty store, `/clone` of a migrated store before its
+  first prompt) show one line, keep the binding and leave the session
+  writable.
 - **PTY** (private HOME, config, theme, session root, store; the fake
   wire): prompt A answered, `/clone`, prompt B answered: the screen shows
   A's prompt and answer once and B below; the provider's request for B

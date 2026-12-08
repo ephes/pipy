@@ -115,8 +115,10 @@ ones whose capability exists into slices.
   one shows the call's row naming its child, not the child's own
   transcript under it.
 - Steering or follow-up input while a run executes (busy admission).
-- Tree and fork (DE28/DE30: the product session's
-  `tree` and `fork` refuse), the session picker (a durable store is opened
+- Tree and fork (the product session has `fork`, `clone` and `tree`
+  since DE30f, but the transcript feed refuses a fork's inherited
+  history, so a forked store shows the "cannot show" notice; DE42u1–u2),
+  the session picker (a durable store is opened
   by its exact path; there is no catalog of durable stores), slash commands
   other than `/compact [instructions]` (DE29h: the product's `compact()`,
   its outcome shown as one notice or error line; the summary is not painted)
