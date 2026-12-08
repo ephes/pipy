@@ -473,6 +473,12 @@ and "bash" over a minimal call context, Pi's `fakeApi`) and
 Without the change both files fail at import (no `coding_tools.bash`, no
 `env.launch`). Defaults unchanged: no product catalog, native tool or
 provider changes; nothing installs the tools.
+Review (Opus 5.5, high, baseline `94010bb5`): round 1
+`SUGGESTIONS_ONLY`, one suggestion (a timeout below 1e-4 s printed in
+Python's exponent form, where JavaScript prints `0.00001`), fixed by
+reusing the ECMAScript formatter of `compaction.py`, with a test. The
+local shell's own `timeout:<n>` message has the same approximation; it
+belongs to the environment (DE32b) and is left there.
 
 ### DE33e decisions (2026-12-08)
 
