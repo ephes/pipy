@@ -738,7 +738,9 @@ records why.
 82. **A parked foreground run keeps its conversation's order.** While a
    parked foreground run lives (until it retires, also after its mark),
    the main drain does not reserve the foreground tasks of its
-   conversation's ordinary scope (`background_lane.held`, `_HOLDS`), as
+   conversation's ordinary scope (`background_lane.held`, `_HOLDS`, read
+   only for that scheduler's parked runs: conversation IDs of two Sessions
+   in one process collide, review round 1), as
    if the run still held the main slot: a second tool call or an ordinary
    task of the same conversation runs after it, as before. Pi runs those
    side by side too; native keeps the one-conversation order, because the
@@ -809,6 +811,10 @@ where state is read back):
 - **Pause**: `apause()` while a parked foreground task waits for its
   child's held request returns after the task completed; a task of
   another conversation created meanwhile stays pending until `resume`.
+- **Per scheduler** (review round 1): a parked foreground run of one
+  Session holds its conversation in its own scheduler only; a second
+  Session's task in the conversation with the same ID completes while the
+  first run waits.
 - **SIGKILL** (SQLite, the hook blocks after the kill and asserts the
   waiter is parked) inside the other conversation's request while the
   child's request is held: two reopens agree (the waiter `running` at its
@@ -816,14 +822,15 @@ where state is read back):
   restart each conversation is answered once and the waiter's keyed
   submit returns the same submission.
 
-Without the change 7 of the 9 cases fail (the other conversation's work
+Without the change 7 of the first 9 cases fail (the other conversation's work
 never runs while the child's request is held, the foreground waits refuse
 `not_supported`, the subprocess never reaches the other request); the
 abort-join case passed before as well, since the child's run was fenced
 by DE31c1's listener and ended quickly, and pins the join. Tests that
 pinned decision 71's foreground refusal on an ownerless conversation
 (`test_background_waits.py`, `test_conversation_drain.py`) now pin the
-served wait and the remaining refusal (own conversation).
+served wait and the remaining refusal (own conversation). Without the
+round-1 repair the two per-scheduler cases time out.
 
 ## DE31j acceptance
 

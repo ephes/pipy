@@ -238,8 +238,13 @@ async def held(
             if not owner.ended and not owner.mark_published
             for key in _AWAITED.get(owner, ())
         ]
-        # A parked foreground run's conversation, until it retires (DE31k).
-        awaited += [(cid, False) for cid in _HOLDS.values()]
+        # This scheduler's parked foreground runs' conversations, until
+        # they retire (DE31k).
+        awaited += [
+            (_HOLDS[owner], False)
+            for owner in _PARKED.get(scheduler, ())
+            if owner in _HOLDS
+        ]
         paused = not scheduler._enabled
         served = _beside(scheduler) if paused else []
     if not awaited and not paused:

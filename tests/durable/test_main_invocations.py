@@ -287,9 +287,10 @@ def test_a_foreground_run_waits_on_an_ownerless_conversation(rig):
 def test_a_host_abort_joins_a_child_run_on_an_owned_drain(rig):
     """The host aborts an ordinary task of the child conversation while it
     runs on the waiting task's owned drain: the mark fences and signals that
-    run, the abort joins its retirement (before, it refused ``Running abort
-    requires its actual run slot``), its abort handler runs and the waiter's
-    idle wait returns. A reopen reads the aborted child."""
+    run, the abort joins its retirement (before, it returned without the
+    join: the run was fenced by the awaited drain's listener only), its
+    abort handler runs and the waiter's idle wait returns. A reopen reads
+    the aborted child."""
     seen = {}
     started = threading.Event()
 
@@ -373,6 +374,54 @@ def test_a_pause_waits_for_a_parked_foreground_run(rig):
         return seen
 
     assert asyncio.run(main()) == ("terminal", "pending")
+    assert rig.session.failure is None
+
+
+def test_a_parked_run_holds_only_its_own_schedulers_conversation(rig, tmp_path):
+    """Two Sessions in one process number their conversations alike: a
+    parked foreground run of the first holds its conversation in the first
+    scheduler only, so the second scheduler runs a task of its conversation
+    with the same ID while the first run waits (review round 1)."""
+    seen = {}
+
+    async def phase(row, runtime, _context):
+        if row["input"] == "waiter":
+            handle = await runtime.conversation(child)
+            submission = await handle.submit({"type": "input", "content": CHILD})
+            await submission.wait()
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    task_def = define_task(
+        "lanes.work", 1, lambda _: {"phase": "start"}, {"start": phase}, cleanup
+    )
+    waiter = create(rig, task_def, "waiter", rig.conversation)
+    child = owned_child(rig, waiter)
+    scheduler = open_scheduler(rig, task_def)
+    (tmp_path / "second").mkdir()
+    second = Rig(rig.backend, tmp_path / "second")
+    try:
+        assert second.conversation == rig.conversation
+        task = create(second, task_def, "second", second.conversation)
+        second.scheduler = TaskScheduler(second.session, [task_def])
+        second.scheduler.open()
+
+        async def main():
+            done = asyncio.ensure_future(scheduler.await_task(waiter))
+            assert await asyncio.to_thread(rig.wire.child_entered.wait, 10)
+            await until(lambda: waiter in parked_ids(scheduler))
+            try:
+                record = await asyncio.wait_for(second.scheduler.await_task(task), 10)
+                seen["second"] = record.to_tree()["state"]
+                seen["waiter"] = await asyncio.to_thread(status, rig, waiter)
+            finally:
+                rig.wire.child_release.set()
+            return await asyncio.wait_for(done, 20)
+
+        record = asyncio.run(main())
+    finally:
+        second.close()
+    assert seen == {"second": DONE, "waiter": "running"}
+    assert record.to_tree()["state"] == DONE
     assert rig.session.failure is None
 
 

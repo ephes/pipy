@@ -620,7 +620,7 @@
     "src/pipy_harness/durable_rpc_viewer.py": "269864a8e88a2bfcd14cb96bfa207a8ca8a124e3cb2af180c1a11aa0afa87a9b",
     "src/pipy_harness/durable_tui_viewer.py": "dbfefe9c38d0e6ad39dd1ba82ade80ac0f0d2a77723982360bec9816b9d23977",
     "src/pipy_harness/native/durable/subagent_background.py": "c746382a660f1822b33724d0cd250540adca751a0ad0fcb8655d1587778fc29b",
-    "src/pipy_harness/native/durable/background_lane.py": "72b33a51ab53325954d52ad3c4d3c5f19f2843f6877a600f833de9fcf7e726d7",
+    "src/pipy_harness/native/durable/background_lane.py": "1efeb158dbbb1991c3319c1a3d21e264e89b517b75c519fb29162412abc793a4",
     "src/pipy_harness/native/durable/run_slots.py": "fbd920a716066474e0a272d2d9c159e2781dc81151da3f48bc05502f4bdefb3d",
     "src/pipy_harness/native/durable/live_tools.py": "0a032b6e998b98b8fced352b056faa0e68126e892fdb1ab0ac680b85082738ae",
     "src/pipy_harness/native/durable/search.py": "3db89796a2accefd375c08b39e7f7f04983762ff2778d71a65a1250124a4ca65",

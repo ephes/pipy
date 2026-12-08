@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "efbb3b1f0d24aad6a93e8dfff14ece354d1e50c396fca3816e39c5a57f57b834"
+    "headless": "cd3b6c443834eed7142eb85ce13106270366e702dbc9dcd9700e386e7bf91a59"
   },
   "closure": {
     "CHANGELOG.md": "5a2000a17025fbc333c756f61cec6652c5c0248b5789ed16003f58bdbc198b70",
@@ -777,7 +777,7 @@
     "src/pipy_harness/durable_tui_viewer.py": "dbfefe9c38d0e6ad39dd1ba82ade80ac0f0d2a77723982360bec9816b9d23977",
     "src/pipy_harness/native/durable/call_env.py": "f712730f747007abd41dd23fb1e791078744d26620afd68166c23ad54ae12f57",
     "src/pipy_harness/native/durable/subagent_background.py": "c746382a660f1822b33724d0cd250540adca751a0ad0fcb8655d1587778fc29b",
-    "src/pipy_harness/native/durable/background_lane.py": "72b33a51ab53325954d52ad3c4d3c5f19f2843f6877a600f833de9fcf7e726d7",
+    "src/pipy_harness/native/durable/background_lane.py": "1efeb158dbbb1991c3319c1a3d21e264e89b517b75c519fb29162412abc793a4",
     "src/pipy_harness/native/durable/run_slots.py": "fbd920a716066474e0a272d2d9c159e2781dc81151da3f48bc05502f4bdefb3d",
     "src/pipy_harness/native/durable/live_tools.py": "0a032b6e998b98b8fced352b056faa0e68126e892fdb1ab0ac680b85082738ae",
     "src/pipy_harness/native/durable/env/local_shell.py": "5aacec7d666ba395aa4968af91476712d904b106a364865100da3e18322e0f34",
