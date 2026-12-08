@@ -1,0 +1,1393 @@
+{
+  "schema_version": 1,
+  "startedAt": 1768471200000,
+  "seed": 1,
+  "scenarios": {
+    "cut/admission": {
+      "run": {
+        "start": {
+          "version": 1,
+          "startedAt": 1768471200000,
+          "seed": 1,
+          "tools": [
+            {
+              "name": "echo",
+              "jsName": "echo",
+              "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+            },
+            {
+              "name": "mcp__github__echo",
+              "jsName": "mcp__github__echo",
+              "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+            }
+          ],
+          "namespaces": [
+            {
+              "name": "github",
+              "description": "GitHub tools",
+              "instructions": "Use them.",
+              "tools": [
+                "mcp__github__echo"
+              ]
+            }
+          ],
+          "globals": [
+            {
+              "name": "search_tools"
+            },
+            {
+              "name": "describe_tool"
+            },
+            {
+              "name": "describe_namespace"
+            }
+          ],
+          "maxOutputTokens": 10000,
+          "store": {},
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+        }
+      },
+      "journal": {
+        "entries": []
+      },
+      "nestedKeys": [],
+      "status": "running",
+      "runs": [],
+      "rerun": {
+        "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again.",
+        "isError": true,
+        "stored": [
+          {
+            "output": [
+              {
+                "type": "text",
+                "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again."
+              }
+            ],
+            "isError": true
+          }
+        ],
+        "nestedKeys": [],
+        "runs": []
+      }
+    },
+    "cut/delivered": {
+      "run": {
+        "start": {
+          "version": 1,
+          "startedAt": 1768471200000,
+          "seed": 1,
+          "tools": [
+            {
+              "name": "echo",
+              "jsName": "echo",
+              "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+            },
+            {
+              "name": "mcp__github__echo",
+              "jsName": "mcp__github__echo",
+              "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+            }
+          ],
+          "namespaces": [
+            {
+              "name": "github",
+              "description": "GitHub tools",
+              "instructions": "Use them.",
+              "tools": [
+                "mcp__github__echo"
+              ]
+            }
+          ],
+          "globals": [
+            {
+              "name": "search_tools"
+            },
+            {
+              "name": "describe_tool"
+            },
+            {
+              "name": "describe_namespace"
+            }
+          ],
+          "maxOutputTokens": 10000,
+          "store": {},
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+        }
+      },
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c1"
+      ],
+      "status": "running",
+      "runs": [
+        "1"
+      ],
+      "rerun": {
+        "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again.",
+        "isError": true,
+        "stored": [
+          {
+            "output": [
+              {
+                "type": "text",
+                "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again."
+              }
+            ],
+            "isError": true
+          }
+        ],
+        "nestedKeys": [
+          "c1"
+        ],
+        "runs": [
+          "1"
+        ]
+      }
+    },
+    "cut/journal": {
+      "run": {
+        "start": {
+          "version": 1,
+          "startedAt": 1768471200000,
+          "seed": 1,
+          "tools": [
+            {
+              "name": "echo",
+              "jsName": "echo",
+              "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+            },
+            {
+              "name": "mcp__github__echo",
+              "jsName": "mcp__github__echo",
+              "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+            }
+          ],
+          "namespaces": [
+            {
+              "name": "github",
+              "description": "GitHub tools",
+              "instructions": "Use them.",
+              "tools": [
+                "mcp__github__echo"
+              ]
+            }
+          ],
+          "globals": [
+            {
+              "name": "search_tools"
+            },
+            {
+              "name": "describe_tool"
+            },
+            {
+              "name": "describe_namespace"
+            }
+          ],
+          "maxOutputTokens": 10000,
+          "store": {},
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+        }
+      },
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c1"
+      ],
+      "status": "running",
+      "runs": [
+        "1"
+      ],
+      "rerun": {
+        "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again.",
+        "isError": true,
+        "stored": [
+          {
+            "output": [
+              {
+                "type": "text",
+                "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again."
+              }
+            ],
+            "isError": true
+          }
+        ],
+        "nestedKeys": [
+          "c1"
+        ],
+        "runs": [
+          "1"
+        ]
+      }
+    },
+    "cut/result": {
+      "run": {
+        "start": {
+          "version": 1,
+          "startedAt": 1768471200000,
+          "seed": 1,
+          "tools": [
+            {
+              "name": "echo",
+              "jsName": "echo",
+              "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+            },
+            {
+              "name": "mcp__github__echo",
+              "jsName": "mcp__github__echo",
+              "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+            }
+          ],
+          "namespaces": [
+            {
+              "name": "github",
+              "description": "GitHub tools",
+              "instructions": "Use them.",
+              "tools": [
+                "mcp__github__echo"
+              ]
+            }
+          ],
+          "globals": [
+            {
+              "name": "search_tools"
+            },
+            {
+              "name": "describe_tool"
+            },
+            {
+              "name": "describe_namespace"
+            }
+          ],
+          "maxOutputTokens": 10000,
+          "store": {},
+          "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+        },
+        "result": {
+          "output": [
+            {
+              "type": "text",
+              "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
+            }
+          ],
+          "isError": false
+        }
+      },
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "status": "running",
+      "runs": [
+        "1",
+        "2"
+      ],
+      "rerun": {
+        "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2",
+        "isError": false,
+        "stored": [],
+        "nestedKeys": [
+          "c1",
+          "c2"
+        ],
+        "runs": [
+          "1",
+          "2"
+        ]
+      }
+    },
+    "durable/clock-and-randomness": {
+      "start": {
+        "version": 1,
+        "startedAt": 1768471200000,
+        "seed": 1,
+        "tools": [
+          {
+            "name": "echo",
+            "jsName": "echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          },
+          {
+            "name": "mcp__github__echo",
+            "jsName": "mcp__github__echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          }
+        ],
+        "namespaces": [
+          {
+            "name": "github",
+            "description": "GitHub tools",
+            "instructions": "Use them.",
+            "tools": [
+              "mcp__github__echo"
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "search_tools"
+          },
+          {
+            "name": "describe_tool"
+          },
+          {
+            "name": "describe_namespace"
+          }
+        ],
+        "maxOutputTokens": 10000,
+        "store": {},
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+      },
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ],
+        [
+          2,
+          "tool",
+          "echo",
+          {
+            "v": 2
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "launches": [
+        1,
+        2
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "runs": [
+        "1",
+        "2"
+      ],
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n[[1768471200.0, 0.0, 0.9969009425605475, \"7ea7523b-a500-457b-aed6-32cc928cf89d\"], [1768471201.0, 1.0, 0.9236890487612223], [1768471202.0, 2.0, 0.4369863211509053]]"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "durable/failing": {
+      "start": {
+        "version": 1,
+        "startedAt": 1768471200000,
+        "seed": 1,
+        "tools": [
+          {
+            "name": "echo",
+            "jsName": "echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          },
+          {
+            "name": "mcp__github__echo",
+            "jsName": "mcp__github__echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          }
+        ],
+        "namespaces": [
+          {
+            "name": "github",
+            "description": "GitHub tools",
+            "instructions": "Use them.",
+            "tools": [
+              "mcp__github__echo"
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "search_tools"
+          },
+          {
+            "name": "describe_tool"
+          },
+          {
+            "name": "describe_namespace"
+          }
+        ],
+        "maxOutputTokens": 10000,
+        "store": {},
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+      },
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": "fail"
+          }
+        ],
+        [
+          2,
+          "tool",
+          "echo",
+          {
+            "v": 2
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "launches": [
+        1,
+        2
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "runs": [
+        "\"fail\"",
+        "2"
+      ],
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script failed\nWall time <seconds> seconds\nOutput:\n<console_output>\ncaught echo refused\n</console_output>\nScript error:\nTraceback (most recent call last):\n  File \"<codemode>\", line 6, in <module>\n    raise RuntimeError(\"the script gives up\")\nRuntimeError: the script gives up\n\nTool calls made before the failure (they are not undone): echo (error), echo (ok)"
+          }
+        ],
+        "isError": true
+      }
+    },
+    "durable/globals": {
+      "start": {
+        "version": 1,
+        "startedAt": 1768471200000,
+        "seed": 1,
+        "tools": [
+          {
+            "name": "echo",
+            "jsName": "echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          },
+          {
+            "name": "mcp__github__echo",
+            "jsName": "mcp__github__echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          }
+        ],
+        "namespaces": [
+          {
+            "name": "github",
+            "description": "GitHub tools",
+            "instructions": "Use them.",
+            "tools": [
+              "mcp__github__echo"
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "search_tools"
+          },
+          {
+            "name": "describe_tool"
+          },
+          {
+            "name": "describe_namespace"
+          }
+        ],
+        "maxOutputTokens": 10000,
+        "store": {},
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+      },
+      "calls": [
+        [
+          1,
+          "global",
+          "search_tools",
+          {
+            "query": "github echo",
+            "limit": 1,
+            "namespace": null
+          }
+        ],
+        [
+          2,
+          "global",
+          "describe_namespace",
+          {
+            "name": "github"
+          }
+        ],
+        [
+          3,
+          "global",
+          "describe_tool",
+          {
+            "name": 1
+          }
+        ],
+        [
+          4,
+          "tool",
+          "mcp__github__echo",
+          {
+            "v": 3
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "launches": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          3
+        ],
+        [
+          4,
+          4
+        ]
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "global": {
+              "name": "search_tools",
+              "args": {
+                "query": "github echo",
+                "limit": 1,
+                "namespace": null
+              },
+              "outcome": {
+                "ok": true,
+                "value": [
+                  {
+                    "name": "mcp__github__echo",
+                    "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+                  }
+                ]
+              }
+            },
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000,
+            "global": {
+              "name": "describe_namespace",
+              "args": {
+                "name": "github"
+              },
+              "outcome": {
+                "ok": true,
+                "value": {
+                  "name": "github",
+                  "description": "GitHub tools",
+                  "instructions": "Use them.",
+                  "tools": [
+                    "mcp__github__echo"
+                  ]
+                }
+              }
+            },
+            "issuedAfter": 3
+          },
+          {
+            "id": 3,
+            "at": 1768471203000,
+            "global": {
+              "name": "describe_tool",
+              "args": {
+                "name": 1
+              },
+              "outcome": {
+                "ok": false,
+                "message": "describe_tool() expects a tool name"
+              }
+            },
+            "issuedAfter": 4
+          },
+          {
+            "id": 4,
+            "at": 1768471204000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c4"
+      ],
+      "runs": [
+        "3"
+      ],
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n[[{\"name\": \"mcp__github__echo\", \"description\": \"Echo a value back\\n\\ncodemode tool declaration:\\n```python\\ntools.mcp__github__echo(args: {\\n  # A value to echo\\n  \\\"v\\\"?: Any,\\n}) -> str\\n```\"}], \"echo 3\", true]\n<console_output>\nrefused describe_tool() expects a tool name\n</console_output>"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "durable/no-calls": {
+      "start": {
+        "version": 1,
+        "startedAt": 1768471200000,
+        "seed": 1,
+        "deadline": 1768471260000,
+        "tools": [
+          {
+            "name": "echo",
+            "jsName": "echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          },
+          {
+            "name": "mcp__github__echo",
+            "jsName": "mcp__github__echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          }
+        ],
+        "namespaces": [
+          {
+            "name": "github",
+            "description": "GitHub tools",
+            "instructions": "Use them.",
+            "tools": [
+              "mcp__github__echo"
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "search_tools"
+          },
+          {
+            "name": "describe_tool"
+          },
+          {
+            "name": "describe_namespace"
+          }
+        ],
+        "maxOutputTokens": 50,
+        "store": {},
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+      },
+      "calls": [],
+      "idles": [],
+      "launches": [],
+      "delivered": [],
+      "journal": null,
+      "nestedKeys": [],
+      "runs": [],
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\n0.9969009425605475"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "durable/refused-arguments": {
+      "start": {
+        "version": 1,
+        "startedAt": 1768471200000,
+        "seed": 1,
+        "tools": [
+          {
+            "name": "echo",
+            "jsName": "echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          },
+          {
+            "name": "mcp__github__echo",
+            "jsName": "mcp__github__echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          }
+        ],
+        "namespaces": [
+          {
+            "name": "github",
+            "description": "GitHub tools",
+            "instructions": "Use them.",
+            "tools": [
+              "mcp__github__echo"
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "search_tools"
+          },
+          {
+            "name": "describe_tool"
+          },
+          {
+            "name": "describe_namespace"
+          }
+        ],
+        "maxOutputTokens": 10000,
+        "store": {},
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+      },
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 9007199254740993
+          }
+        ],
+        [
+          2,
+          "global",
+          "describe_tool",
+          {
+            "name": 9007199254740993
+          }
+        ],
+        [
+          3,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "launches": [
+        1,
+        2,
+        3
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000,
+            "global": {
+              "name": "describe_tool",
+              "outcome": {
+                "ok": false,
+                "message": "describe_tool() arguments are not durable JSON: JSON number has no exact finite binary64 value"
+              }
+            },
+            "issuedAfter": 3
+          },
+          {
+            "id": 3,
+            "at": 1768471203000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c3"
+      ],
+      "runs": [
+        "1"
+      ],
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1\n<console_output>\ntool refused\nglobal refused\n</console_output>"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "durable/sequential": {
+      "start": {
+        "version": 1,
+        "startedAt": 1768471200000,
+        "seed": 1,
+        "tools": [
+          {
+            "name": "echo",
+            "jsName": "echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          },
+          {
+            "name": "mcp__github__echo",
+            "jsName": "mcp__github__echo",
+            "description": "Echo a value back\n\ncodemode tool declaration:\n```python\ntools.mcp__github__echo(args: {\n  # A value to echo\n  \"v\"?: Any,\n}) -> str\n```"
+          }
+        ],
+        "namespaces": [
+          {
+            "name": "github",
+            "description": "GitHub tools",
+            "instructions": "Use them.",
+            "tools": [
+              "mcp__github__echo"
+            ]
+          }
+        ],
+        "globals": [
+          {
+            "name": "search_tools"
+          },
+          {
+            "name": "describe_tool"
+          },
+          {
+            "name": "describe_namespace"
+          }
+        ],
+        "maxOutputTokens": 10000,
+        "store": {},
+        "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
+      },
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ],
+        [
+          2,
+          "tool",
+          "echo",
+          {
+            "v": 2
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "launches": [
+        1,
+        2
+      ],
+      "delivered": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ]
+      ],
+      "journal": {
+        "entries": [
+          {
+            "id": 1,
+            "at": 1768471201000,
+            "issuedAfter": 2
+          },
+          {
+            "id": 2,
+            "at": 1768471202000
+          }
+        ],
+        "firstIssued": 1
+      },
+      "nestedKeys": [
+        "c1",
+        "c2"
+      ],
+      "runs": [
+        "1",
+        "2"
+      ],
+      "result": {
+        "output": [
+          {
+            "type": "text",
+            "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
+          }
+        ],
+        "isError": false
+      }
+    },
+    "probes": {
+      "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456",
+      "calls": [
+        [
+          1,
+          "tool",
+          "echo",
+          {
+            "v": [
+              [
+                1768471200.0,
+                1768471200000000000,
+                0.0,
+                0.0,
+                0.0,
+                "2026-01-15T10:00:00",
+                "2026-01-15T10:00:00+00:00"
+              ],
+              [
+                0.9969009425605475,
+                "7ea7523ba500157b",
+                "aed632cc-928c-489d-b80d-209c5159ba6b",
+                "e895c642f08a78a4",
+                -535852194,
+                -392123681
+              ]
+            ]
+          }
+        ],
+        [
+          2,
+          "tool",
+          "echo",
+          {
+            "v": 0
+          }
+        ],
+        [
+          3,
+          "tool",
+          "echo",
+          {
+            "v": 1
+          }
+        ],
+        [
+          4,
+          "tool",
+          "echo",
+          {
+            "v": 2
+          }
+        ],
+        [
+          5,
+          "global",
+          "search_tools",
+          {
+            "query": "echo",
+            "limit": 8,
+            "namespace": null
+          }
+        ]
+      ],
+      "idles": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          5
+        ],
+        [
+          2,
+          5
+        ],
+        [
+          3,
+          5
+        ],
+        [
+          4,
+          5
+        ]
+      ],
+      "during": [
+        5,
+        5
+      ],
+      "output": {
+        "clocks": [
+          1768471200.0,
+          1768471200000000000,
+          0.0,
+          0.0,
+          0.0,
+          "2026-01-15T10:00:00",
+          "2026-01-15T10:00:00+00:00"
+        ],
+        "randomness": [
+          0.9969009425605475,
+          "7ea7523ba500157b",
+          "aed632cc-928c-489d-b80d-209c5159ba6b",
+          "e895c642f08a78a4",
+          -535852194,
+          -392123681
+        ],
+        "iteration": [
+          [
+            "beta",
+            "delta",
+            "alpha",
+            "epsilon",
+            "gamma"
+          ],
+          [
+            7,
+            30,
+            11,
+            6,
+            25,
+            9,
+            14,
+            12,
+            17,
+            21,
+            13,
+            15,
+            22,
+            3,
+            4,
+            8,
+            20,
+            0,
+            19,
+            10,
+            23,
+            31,
+            28,
+            16,
+            18,
+            1,
+            26,
+            24,
+            29,
+            5,
+            27,
+            2
+          ],
+          [
+            848,
+            3696,
+            2016,
+            2720
+          ]
+        ],
+        "imports": [
+          "__future__",
+          "__main__",
+          "_abc",
+          "_bisect",
+          "_codecs",
+          "_collections",
+          "_collections_abc",
+          "_datetime",
+          "_decimal",
+          "_frozen_importlib",
+          "_frozen_importlib_external",
+          "_functools",
+          "_hmac",
+          "_imp",
+          "_io",
+          "_json",
+          "_operator",
+          "_random",
+          "_signal",
+          "_sre",
+          "_stat",
+          "_struct",
+          "_thread",
+          "_types",
+          "_warnings",
+          "_weakref",
+          "abc",
+          "base64",
+          "binascii",
+          "bisect",
+          "builtins",
+          "codecs",
+          "collections",
+          "collections.abc",
+          "copyreg",
+          "datetime",
+          "decimal",
+          "encodings",
+          "encodings.aliases",
+          "encodings.utf_8",
+          "enum",
+          "errno",
+          "functools",
+          "gc",
+          "genericpath",
+          "hmac",
+          "io",
+          "itertools",
+          "json",
+          "json.decoder",
+          "json.encoder",
+          "json.scanner",
+          "keyword",
+          "linecache",
+          "marshal",
+          "math",
+          "numbers",
+          "operator",
+          "os",
+          "os.path",
+          "posix",
+          "posixpath",
+          "random",
+          "re",
+          "re._casefix",
+          "re._compiler",
+          "re._constants",
+          "re._parser",
+          "reprlib",
+          "secrets",
+          "stat",
+          "struct",
+          "sys",
+          "time",
+          "types",
+          "uuid",
+          "zipimport"
+        ],
+        "inputs": [
+          [
+            {
+              "name": "echo",
+              "description": ""
+            }
+          ],
+          [
+            1,
+            "two"
+          ],
+          [
+            "echo"
+          ]
+        ],
+        "values": [
+          {
+            "v": 0
+          },
+          {
+            "v": 1
+          },
+          {
+            "v": 2
+          }
+        ],
+        "found": [
+          {
+            "name": "echo",
+            "description": "Echo"
+          }
+        ],
+        "after": [
+          1768471205.0,
+          5.0,
+          0.9236890487612223,
+          [
+            7,
+            30,
+            11,
+            6,
+            25,
+            9,
+            14,
+            12,
+            17,
+            21,
+            13,
+            15,
+            22,
+            3,
+            4,
+            8,
+            20,
+            0,
+            19,
+            10,
+            23,
+            31,
+            28,
+            16,
+            18,
+            1,
+            26,
+            24,
+            29,
+            5,
+            27,
+            2
+          ]
+        ]
+      }
+    }
+  }
+}

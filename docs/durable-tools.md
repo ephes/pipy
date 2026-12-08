@@ -1173,6 +1173,49 @@ its delivery, after a delivery before the next count commit, after the
 outcome). See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35b-decisions-2026-12-08).
 
+## Durable codemode recovery (DE35c)
+
+What a durable `codemode` call finds after its process dies depends on the
+last commit before the death. Every case ends without running a finished
+tool call again:
+
+| Death after | Stored | The rerun |
+| --- | --- | --- |
+| The tool task started, before the first commit | nothing of the call | a first attempt: new start, clock and seed |
+| The start pin, before the fingerprint | `start` without `fingerprint` | the stored interim error; nothing admitted |
+| The fingerprint, before any admission | `start` with `fingerprint`, no journal entry | the stored interim error; nothing admitted |
+| A journal commit, before its delivery | the entry without `issuedAfter`; the nested call `c<id>` settled | the stored interim error; the settled call is not run again |
+| A delivery, before the next count commit | as above | as above |
+| The outcome | `result` | the stored outcome, without a worker |
+
+The interim error is "The script was interrupted by a restart and cannot
+resume: resuming a script is not supported yet. Run it again." Before it, a
+rerun checks the module version and the deadline, each a stored error of
+its own. Nested calls an earlier attempt left running end with the call's
+settlement (DE24c). DE36 replaces the interim error with replay: the
+journal's results in journal order, the recorded counts checked before any
+new call is admitted (P36 and P37 stay open until then).
+
+Two things make a replay possible. The start (`startedAt`, `seed`, the
+tools, namespaces, globals, `maxOutputTokens`, `store`) and the
+sandbox's fingerprint are stored before any call is admitted, and the
+deterministic run makes the same calls for the same start and results
+whatever the host: the native trace fixture `codemode-journal-v1`
+(`tests/fixtures/durable/codemode-journal-v1.expected.json`) pins the
+DE35a probes, six first-attempt traces on Memory and SQLite and the four
+SIGKILL cuts for one start, and passes unchanged under every supported
+host Python (3.11–3.15) with the pinned guest. Its manifest pins the Pi
+sources it follows, the native closure and the declared differences to
+Pi: Python instead of JavaScript, the fingerprint's parts, the random
+stream, the clock while the interpreter starts, weak references, the
+declared limits (file metadata under `/lib`, real sleeping), keyword
+arguments of the globals, the module version, the interim rerun (DE36),
+the result and store (DE37), error properties (DE37), model globals
+(DE38) and nested calls that run in turn (DE25e). Not a Pi capture: the
+pinned comparison of the durable tool is DE38c's. See the
+[work order](specs/2026-12-08-durable-de35-slices.md#de35c-acceptance) and
+[the fixture](durable-reference.md#native-codemode-journal-fixture-de35c).
+
 ## The pinned tool-search comparison (DE34e)
 
 Reference phase `tool-search-v1` compares DE34a's ranking and DE34b's tool

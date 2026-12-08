@@ -3,10 +3,10 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "00d8644046c15d86b6330e88f5d8da2c08a30513cd56dd958a7711ae768111af"
+    "product": "17677d025b39278dcff772c63b4719f69ee54944c94d4f8f6c46e62e7b7c6068"
   },
   "closure": {
-    "CHANGELOG.md": "8863f092d518d117b630e86769756f4819196b93f05fd0ab31e35c60a70025d6",
+    "CHANGELOG.md": "49a02b96d19fe4b6de0b66393a4867dd448d8687b80b9198470a8e4883be6003",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -16,17 +16,17 @@
     "docs/durable-headless.md": "d0e1ee2f60e3f2271bc540fde6492edcbe8e173d83f874435209b6765b0159f4",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "6b78dadd1a9114df13e200d4398daa92c45351955a24339e4c5ba83b6e020743",
-    "docs/durable-reference.md": "7adced7fd879aefbb5ad10b5171dd3508105dc56362b5c83b53abaabf3cf3ce0",
+    "docs/durable-reference.md": "b1a60d19ffdff949c2c8462800adff0c3fbfe4af0f04dce4c4b6530b9fd6dff5",
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "42ef1d44c98d68d2e6be5898f576dbfa6efadaf537a98e0528fb9777fb51a0ad",
-    "docs/durable-tools.md": "c27c78a5b0d8de1b359b2c77bddd0cdaa946ace4bcc677a99c3da6a448c51a10",
+    "docs/durable-tools.md": "dc64732a9deb4f6cead7e4cad244781e46f300d088ba9bb7dacbdadd90e74199",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "809e36cb5971319509c65a82287475c62f4d5688cbc1bcd4c55299cc022bfcd1",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "f4c48dfc646037ed1348ec67a91bf0426a8f4f36369d47058d3739839bc0c0da",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "ec01069332561d9885d95ce072f77c876ed5cc416cbb237846c0f97c9052ee94",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",

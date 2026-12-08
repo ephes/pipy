@@ -2161,6 +2161,32 @@ The script attests the Pi side; the pytest files of the manifest's closure
 compare native with the same fixtures and mask only the declared
 differences ([work order](specs/2026-12-08-durable-de34-slices.md#de34e-acceptance)).
 
+## Native codemode journal fixture (DE35c)
+
+`tests/fixtures/durable/codemode-journal-v1.expected.json` is a native
+fixture, not a Pi capture: Pi's durable code mode runs JavaScript, pipy's
+runs Python. Its manifest `codemode-journal-v1.manifest.json` has the
+comparison manifests' fields (`reference_commit`, `sources` with the
+SHA256 of the Pi files at the pin, `closure` with the native files) and
+`declared_differences`: per difference its `id`, the Pi source and what
+Pi does, what pipy does, and the owner (a DE35 decision or the slice that
+removes it). No reference run is needed:
+
+```sh
+uv run pytest -q tests/durable/test_codemode_journal_fixture.py
+PIPY_PI_SOURCE=/Users/jochen/src/pi-mono \
+  uv run pytest -q tests/durable/test_codemode_journal_fixture.py \
+  -k pi_sources
+```
+
+The tests need the codemode extra and the installed runtime
+([Python codemode](codemode.md)); the second command checks the `sources`
+pins against a Pi checkout that has the pinned commit. To rewrite the
+fixture after an intended change, run the file serially with
+`PIPY_CODEMODE_JOURNAL_FIXTURE=write`, run it again without it, and rehash
+the manifests. The pinned comparison of the durable tool with Pi is
+DE38c's ([work order](specs/2026-12-08-durable-de35-slices.md#de35c-acceptance)).
+
 ## Coding tools comparison (DE33g)
 
 Phase `coding-tools-v1` reruns Pi durable 1.5.0's `createCodingTools`

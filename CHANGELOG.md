@@ -31,6 +31,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `timeout_ms`. Pi's listing conformance cases run on both adapters.
   Nothing in the product calls it; defaults are unchanged. See
   `docs/durable-env.md`.
+- Evidence for durable code mode (DE35c): the native trace fixture
+  `codemode-journal-v1` pins the deterministic run's probes, the durable
+  codemode tool's first attempts on Memory and SQLite and its SIGKILL
+  cuts for one start, and passes unchanged under host Python 3.11–3.15;
+  its manifest lists the declared differences to Pi's JavaScript code
+  mode. `docs/durable-tools.md` describes what a durable codemode call
+  finds after a restart. Defaults unchanged; codemode stays opt-in.
 - The durable `codemode` tool's first attempt (DE35b):
   `pipy_harness.native.durable.codemode_tool` (`codemode_extension()`)
   ports Pi durable 1.5.0's model-only, replay-safe codemode tool over the

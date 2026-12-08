@@ -101,7 +101,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | --- | --- | --- | --- |
 | DE35a | Deterministic run mode of the Python sandbox, no Storage: `codemode/deterministic.py` `start_script(code, *, started_at, seed, tools, store, limits, on_started, on_call, on_idle, cancel, …) -> ScriptRun` (`deliver(seq, now, call_id, outcome)`, `finished`, `outcome` future); the worker shadows WASI `clock_time_get` and `random_get` (decisions 1–4) and reports the fingerprint (decision 7); the prelude in deterministic mode reads framed replies (decision 5), numbers results, reports `idle` before every blocking read and `during` in `done`; discovery helpers are the run's globals (decision 6). Pi `deterministic.test.ts` ported; determinism probes; a SIGKILLed host's run replayed in a fresh process gives the same issue trace. | main | Implemented |
 | DE35b | The durable `codemode` tool's first attempt: `durable/codemode_tool.py` (registration: `codemode`, implementation `pi.codemode.codemode`, `callers=("model",)`, `replay="safe"`, the `code` schema and options line), `durable/codemode_docs.py` (`pi.codemode.run`, `pi.codemode.journal`, task scope, retired with the task), `durable/codemode_journal.py` (the pump: one commit in flight, results and acknowledged counts in one commit, delivery after commit, the launch gate of item 4); the start pin from DE34c's record and the call's clock; fingerprint recorded before any admission; nested calls through the call's `DurableNestedCalls.execute(name, arguments, key=f"c{id}")` (`durable/tool_nested.py`); a decided outcome stored once and returned on rerun without a worker; version and deadline refusals. Interim (until DE36): a rerun that finds a start without an outcome ends with a stored error result and admits nothing. Memory and SQLite; SIGKILL cuts before the first admission, after a journal commit before delivery, after delivery before the next count commit; the stored journal is the exact issue trace. | DE35a, DE34c | Implemented |
-| DE35c | Evidence and docs: the DE35a probes and DE35b traces under every supported host Python (3.11–3.15) and the pinned guest, a native trace fixture (`codemode-journal-v1`) with the declared differences to Pi (Python, not JavaScript; decision 8), the durable codemode recovery section of [durable tools](../durable-tools.md); P36 stays OPEN for DE36. | DE35b | Open |
+| DE35c | Evidence and docs: the DE35a probes and DE35b traces under every supported host Python (3.11–3.15) and the pinned guest, a native trace fixture (`codemode-journal-v1`) with the declared differences to Pi (Python, not JavaScript; decision 8), the durable codemode recovery section of [durable tools](../durable-tools.md); P36 stays OPEN for DE36. | DE35b | Implemented |
 
 Order: a, then b (after DE34c lands), then c. Each slice is sized for
 about one worker run. DE35b depends on DE34c only for the tool and
@@ -449,3 +449,78 @@ call or an unjournalable global ended the whole call) and one Suggestion
 both fixed (decision 29); round 2 converged with one Suggestion (a
 catch of every `NestedCallRefused` would also turn DE36's key mismatch
 into a catchable error), taken: the attempt checks the arguments itself.
+
+## DE35c acceptance
+
+`tests/durable/test_codemode_journal_fixture.py` against the real runtime
+(skipped without `wasmtime` or the installed runtime) and the fixture
+`tests/fixtures/durable/codemode-journal-v1.expected.json` with its
+manifest `codemode-journal-v1.manifest.json`:
+
+- **The probes.** The DE35a determinism probes (clocks, randomness,
+  hashing, set and `id` iteration, imports, the input globals, then four
+  calls with `.submit()` and a discovery global) of one deterministic run,
+  started at Pi's `STARTED_AT` with seed 1 and answered in call order, with
+  their calls, idles, `during` and fingerprint, equal to the fixture.
+- **The traces.** Six first attempts of the durable tool on Memory and on
+  SQLite, both equal to one fixture value each: `sequential`, `globals`
+  (three discovery helpers, one failing, numbered with a tool call),
+  `clock-and-randomness`, `failing`, `no-calls` (an options line, nothing
+  journaled) and `refused-arguments`. Each pins the start with its
+  fingerprint, the calls, idles, launches and deliveries, the stored
+  journal, the nested-call keys, the tool runs and the stored outcome.
+- **The cuts.** The four DE35b SIGKILL cuts on SQLite (the hook blocks
+  after the kill): the stored run and journal, the nested keys and runs at
+  the cut, and the stored result of the rerun with the nested keys and runs
+  after it.
+- **The manifest.** Pi's sources at the pin (checked against a Pi checkout
+  when `PIPY_PI_SOURCE` names one), the native closure by content (a
+  changed closure file fails until the fixture is rerun and the manifests
+  rehashed) and the 13 declared differences to Pi, each with its Pi
+  source, Pi's behaviour, pipy's and its owner.
+- **Every host Python.** The DE35a, DE35b and DE35c test files pass
+  unchanged under CPython 3.11.15, 3.12.15, 3.13.12, 3.14.10 and 3.15.2
+  (`uv run --python 3.1x`, one at a time, each in its own environment;
+  wasmtime 49.0.0, runtime CPython 3.14.7 WASI `2e064d3f…`): 61 passed and
+  the Pi-source check skipped in each (2026-12-09). The fixture is the
+  same values under each, so the guest's trace does not depend on the host
+  Python.
+
+Without the change the test file fails: the fixture and its manifest do
+not exist.
+
+### DE35c decisions (2026-12-09)
+
+30. **A native fixture, pinned like a comparison.** Pi's durable code mode
+    runs JavaScript, so no Pi capture can equal a Python script's trace;
+    DE38c's pinned comparison of the durable tool compares what can be
+    compared. Until then the fixture is native, and its manifest carries
+    what a comparison manifest carries (`reference_commit`, `sources`,
+    `closure`) plus `declared_differences`. The fixture's values are made
+    repeatable through the attempt's seams only: the call's clock
+    (`codemode_journal._now`) is a counter, `startedAt` and then one second
+    per reading, and the seed is fixed. The fingerprint keeps the wasmtime
+    version to its major version (the lock pins 49.0.0, the extra allows
+    any 49.x), and the result layout's wall time, the host's real time, is
+    masked; nothing else is.
+31. **The fixture is rewritten, not edited.** A test run with
+    `PIPY_CODEMODE_JOURNAL_FIXTURE=write` (serially) writes each value;
+    a second run without it checks both backends against the one value.
+    The manifests are then rehashed.
+32. **Nested calls run in turn.** Native tool tasks run one at a time
+    until after DE26 (DE25e), so the nested calls of one script never
+    overlap and a later call's result cannot arrive before an earlier
+    one's; which of two calls a script submits together runs first depends
+    on which is admitted first. Pi's "replays results in the order they
+    arrived" scenario therefore has no native fixture value; it is the
+    declared difference `nested-calls-in-turn`, and the journal records
+    delivery order whatever it is. DE36's replay must deliver in journal
+    order, not in call order.
+33. **The host-Python matrix is evidence of the slice, not a gate.** The
+    worker runs the three test files once per supported host Python and
+    records the versions and counts here; the ordinary suite runs under the
+    project's Python. A change to the closure reruns the fixture under one
+    Python; a change to the worker, prelude or runtime pin reruns the
+    matrix.
+
+DE35c review: see below.
