@@ -42,6 +42,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
   Hidden tools never reach `ALL_TOOLS`, search or describe. Nothing uses it
   yet (DE35 adds the codemode tool); defaults unchanged. See
   `docs/durable-tools.md`.
+- Deterministic codemode runs (DE35a), the base of durable code mode:
+  `start_script()` in `codemode.deterministic` runs a Python script so that
+  the same start, seed and results in the same order make the same calls
+  and output. The worker gives the guest a virtual clock (the start, then
+  the clock value of each result, never backwards; UTC) and randomness,
+  hashing and set order from the seed; results are applied strictly in
+  their delivery order, one at a time; the worker reports a fingerprint
+  before the script runs and the script reports each wait with its call
+  count. Nothing in the product uses it yet; codemode stays opt-in and the
+  session's codemode tool is unchanged. See `docs/codemode.md`
+  (Deterministic runs).
 - The fake remote execution environment (DE32b4), for tests and tools
   that must not assume a local file system: `FakeRemote.start()` spawns a
   child Python process that serves this host's files and commands over a

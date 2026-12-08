@@ -356,16 +356,22 @@ def _precheck(
     return None
 
 
-def _run_request(paths: CodemodePaths, pin: RuntimePin, limits: ScriptLimits) -> str:
-    return json.dumps(
-        {
-            "runtime_dir": str(paths.runtime_dir(pin)),
-            "cache_dir": str(paths.cache_dir),
-            "memory_bytes": limits.memory_bytes,
-            "cpu_seconds": limits.cpu_seconds,
-            "host_pid": os.getpid(),
-        }
-    )
+def _run_request(
+    paths: CodemodePaths,
+    pin: RuntimePin,
+    limits: ScriptLimits,
+    deterministic: dict[str, Any] | None = None,
+) -> str:
+    request: dict[str, Any] = {
+        "runtime_dir": str(paths.runtime_dir(pin)),
+        "cache_dir": str(paths.cache_dir),
+        "memory_bytes": limits.memory_bytes,
+        "cpu_seconds": limits.cpu_seconds,
+        "host_pid": os.getpid(),
+    }
+    if deterministic is not None:
+        request["deterministic"] = deterministic
+    return json.dumps(request)
 
 
 def _worker_argv(python: str, status_fd: int, request: str) -> list[str]:
@@ -737,14 +743,16 @@ def _run_discovery(
 class _Worker:
     """The worker process; signals only its own group, only while unreaped."""
 
-    def __init__(self, argv: list[str], status_write: int) -> None:
+    def __init__(
+        self, argv: list[str], status_write: int, extra_fds: tuple[int, ...] = ()
+    ) -> None:
         self.process = subprocess.Popen(  # noqa: S603 - fixed argv: pipy's interpreter and its own worker file
             argv,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             bufsize=0,
-            pass_fds=(status_write,),
+            pass_fds=(status_write, *extra_fds),
             env={"PATH": os.environ.get("PATH", os.defpath)},
             start_new_session=True,
         )

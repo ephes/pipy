@@ -99,7 +99,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE35a | Deterministic run mode of the Python sandbox, no Storage: `codemode/deterministic.py` `start_script(code, *, started_at, seed, tools, store, limits, on_started, on_call, on_idle, cancel, …) -> ScriptRun` (`deliver(seq, now, call_id, outcome)`, `finished`, `outcome` future); the worker shadows WASI `clock_time_get` and `random_get` (decisions 1–4) and reports the fingerprint (decision 7); the prelude in deterministic mode reads framed replies (decision 5), numbers results, reports `idle` before every blocking read and `during` in `done`; discovery helpers are the run's globals (decision 6). Pi `deterministic.test.ts` ported; determinism probes; a SIGKILLed host's run replayed in a fresh process gives the same issue trace. | main | Open |
+| DE35a | Deterministic run mode of the Python sandbox, no Storage: `codemode/deterministic.py` `start_script(code, *, started_at, seed, tools, store, limits, on_started, on_call, on_idle, cancel, …) -> ScriptRun` (`deliver(seq, now, call_id, outcome)`, `finished`, `outcome` future); the worker shadows WASI `clock_time_get` and `random_get` (decisions 1–4) and reports the fingerprint (decision 7); the prelude in deterministic mode reads framed replies (decision 5), numbers results, reports `idle` before every blocking read and `during` in `done`; discovery helpers are the run's globals (decision 6). Pi `deterministic.test.ts` ported; determinism probes; a SIGKILLed host's run replayed in a fresh process gives the same issue trace. | main | Implemented |
 | DE35b | The durable `codemode` tool's first attempt: `durable/codemode_tool.py` (registration: `codemode`, implementation `pi.codemode.codemode`, `callers=("model",)`, `replay="safe"`, the `code` schema and options line), `durable/codemode_docs.py` (`pi.codemode.run`, `pi.codemode.journal`, task scope, retired with the task), `durable/codemode_journal.py` (the pump: one commit in flight, results and acknowledged counts in one commit, delivery after commit, the launch gate of item 4); the start pin from DE34c's record and the call's clock; fingerprint recorded before any admission; nested calls through the call's `DurableNestedCalls.execute(name, arguments, key=f"c{id}")` (`durable/tool_nested.py`); a decided outcome stored once and returned on rerun without a worker; version and deadline refusals. Interim (until DE36): a rerun that finds a start without an outcome ends with a stored error result and admits nothing. Memory and SQLite; SIGKILL cuts before the first admission, after a journal commit before delivery, after delivery before the next count commit; the stored journal is the exact issue trace. | DE35a, DE34c | Open |
 | DE35c | Evidence and docs: the DE35a probes and DE35b traces under every supported host Python (3.11–3.15) and the pinned guest, a native trace fixture (`codemode-journal-v1`) with the declared differences to Pi (Python, not JavaScript; decision 8), the durable codemode recovery section of [durable tools](../durable-tools.md); P36 stays OPEN for DE36. | DE35b | Open |
 
@@ -285,3 +285,53 @@ module. No Storage, so no Memory, SQLite or reopen cases.
 
 Without the change the test file fails at import (no
 `codemode.deterministic`).
+
+### DE35a decisions (2026-12-08)
+
+14. **Callbacks may run before `start_script` returns.** Pi's callbacks
+    run on the event loop after `start()` returned. Here they run on the
+    run's dispatcher thread as soon as the guest reports; a threaded
+    caller that needs the run object in a callback gates on
+    `on_started` (the tests do), and DE35b's asyncio tool schedules every
+    callback on its loop, which runs only after the coroutine stored the
+    run.
+15. **Unknown names on the wire are violations.** The ordinary host
+    answers a `call` line naming a tool the run does not have with an
+    error reply. A deterministic run cannot: an answer outside the
+    numbered results would break their order. The prelude never sends
+    such a line (it raises in the script), so a line that does is a
+    sandbox error, as are an `idle` line in any other form than the
+    prelude's (`{"type":"idle",...`), out of order or with the wrong
+    count, and a `done` line without its position.
+16. **Answers.** An answer that is not JSON raises `ValueError` from
+    `deliver` and the call keeps waiting (Pi). An answer over the 16 MiB
+    reply limit becomes an error answer with the ordinary host's text;
+    it depends only on the answer, so a replay gets the same. Clock values
+    are whole milliseconds, halves rounded up as Pi's `Math.round` does
+    (`math.floor(value + 0.5)`, not Python's half-to-even `round`).
+17. **Pinned values.** Seed 1's first `random.random()` after the
+    interpreter starts is `0.9969009425605475`; seed 0 gives
+    `[0.8824621153382276, 0.14123031833737765]`. A change to the worker's
+    stream or the runtime that changes them must bump
+    `DETERMINISTIC_VERSION` or the runtime pin, which the fingerprint
+    carries.
+18. **A failing callback** ends the run as a sandbox error, as a failing
+    tool callback of the ordinary host does.
+19. **The finalizer window is pinned by a unit test.** The window of
+    decision 4 is microseconds wide, so the runtime probe (cyclic garbage
+    whose finalizers read the clock across 40 results, delivered at
+    random real times) passes with or without the fix. A host-side test
+    of the prelude's `Wire` pins that the `idle` line is sent and the
+    reply read with the collector off, and that a script's own
+    `gc.disable()` is kept.
+20. **Host functions check guest ranges first.** wasmtime-py passes i32
+    parameters signed; the shadowed functions read addresses and lengths
+    unsigned and refuse (`EFAULT`) a range outside guest memory before
+    generating anything, and `random_get` generates and writes in 64 KiB
+    pieces, in time linear in its length and bounded host memory (DE35a
+    review rounds 1 and 2).
+
+DE35a review (Claude Opus, high): round 1 one Warning (quadratic
+`random_get`, guest-sized lengths) and two Suggestions (signed i32
+parameters, half-up rounding), fixed; round 2 one Warning (host memory
+for a guest-sized `random_get`), fixed; round 3 CLEAN.

@@ -1,0 +1,663 @@
+"""Deterministic codemode runs (DE35a; Pi pi-codemode ``start()``).
+
+:func:`start_script` runs a script so that the same start (``started_at``,
+``seed``, tools, store) and the same results in the same order make the
+same calls with the same arguments and the same output, on any worker with
+the same fingerprint. A host can therefore replay a script after a restart
+from a journal of its results (DE35b, DE36).
+
+- The worker defines the guest's WASI clocks and randomness
+  (:class:`.worker.VirtualClock`, :class:`.worker.RandomStream`): every clock
+  reads ``started_at`` and then the clock value of the result being
+  processed, never backwards; monotonic clocks count from ``started_at``;
+  randomness, ``str`` hashing and set order follow the seed.
+- The caller answers each call with :meth:`ScriptRun.deliver` as result
+  number ``seq`` (1, 2, ...). The host hands the guest result ``k + 1``
+  only after the guest reported ``idle(k)`` (it processed result ``k`` and
+  waits), and writes its clock value to the worker before the result, so
+  the guest reads that clock while it processes it.
+- Callbacks run on one dispatcher thread, in the order of the guest's lines:
+  ``on_started(fingerprint)`` before any call, ``on_call(call)`` for every
+  tool call and discovery global, ``on_idle(seq, issued)`` whenever the
+  guest processed result ``seq`` (0: its first run) and waits, having made
+  ``issued`` calls. They must not block. ``deliver`` and ``cancel`` may be
+  called from any thread, also from a callback.
+
+The ordinary :func:`.host.run_script` is unchanged; this module reuses its
+worker, I/O thread and cleanup.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import Future
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pipy_harness.native.codemode import host
+from pipy_harness.native.codemode.declarations import to_codemode_identifier
+from pipy_harness.native.codemode.outcome import (
+    CallStatus,
+    During,
+    ErrorKind,
+    ScriptError,
+    ScriptLimits,
+    ScriptOutcome,
+    ScriptTool,
+    StoreWrites,
+    ToolCallRecord,
+)
+from pipy_harness.native.codemode.prelude import DISCOVERY_NAMES
+from pipy_harness.native.codemode.runtime import (
+    RUNTIME_PIN,
+    CodemodePaths,
+    RuntimePin,
+    default_paths,
+)
+
+# Test seam: write the guest's stdin this many bytes at a time.
+_STDIN_WRITE_CHUNK: int | None = None
+_IDLE_LINE = b'{"type":"idle",'
+MAX_SEED = 0xFFFFFFFF
+
+
+@dataclass(frozen=True, slots=True)
+class HostCall:
+    """A call the script made (Pi ``CodemodeHostCall``): ``id`` counts
+    tools and globals together from 1; ``args`` is the JSON object the guest
+    sent (a global's arguments by parameter name)."""
+
+    id: int
+    target: Literal["tool", "global"]
+    name: str
+    args: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """A call's answer (Pi ``CodemodeOutcome``): ``value`` returns to the
+    script; an error raises ``ToolError`` (a tool) or ``ValueError`` (a
+    global) with ``message``."""
+
+    ok: bool
+    value: Any = None
+    message: str = ""
+
+    @classmethod
+    def of(cls, value: Any) -> Outcome:
+        return cls(True, value)
+
+    @classmethod
+    def error(cls, message: str) -> Outcome:
+        return cls(False, message=message)
+
+
+@dataclass(frozen=True, slots=True)
+class DeclaredTool:
+    """A tool as the run's script sees it. ``js_name`` is the identifier
+    the script writes, ``tools.<js_name>`` (default: the tool's
+    :func:`to_codemode_identifier`); a replay passes the one its run started
+    with."""
+
+    name: str
+    js_name: str | None = None
+    description: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class _Started:
+    fingerprint: str
+
+
+@dataclass(frozen=True, slots=True)
+class _Idle:
+    seq: int
+    issued: int
+
+
+@dataclass(frozen=True, slots=True)
+class _Delivery:
+    seq: int
+    now: float
+    call_id: int
+    line: bytes
+
+
+Event = _Started | HostCall | _Idle
+
+
+class ScriptRun:
+    """A running deterministic script (Pi ``CodemodeRun``)."""
+
+    def __init__(self, limits: ScriptLimits) -> None:
+        self._limits = limits
+        self._lock = threading.Lock()
+        self._waiting: dict[int, HostCall] = {}
+        self._used: set[int] = set()
+        self._records: dict[int, ToolCallRecord] = {}
+        self._channel: _DeterministicChannel | None = None
+        self._worker: host._Worker | None = None
+        self.outcome: Future[ScriptOutcome] = Future()
+
+    @property
+    def finished(self) -> bool:
+        """Whether the run has its outcome: the script ended, timed out or
+        failed, or the run was cancelled. Results can no longer be
+        delivered; the worker may still be exiting."""
+
+        channel = self._channel
+        return self.outcome.done() or (
+            channel is not None and channel.finished.is_set()
+        )
+
+    @property
+    def worker_pid(self) -> int | None:
+        """The worker's pid (and process group), for diagnostics."""
+
+        worker = self._worker
+        return None if worker is None else worker.process.pid
+
+    def deliver(self, seq: int, now: float, call_id: int, outcome: Outcome) -> None:
+        """Answer call ``call_id`` as result number ``seq``.
+
+        Results are numbered 1, 2, ... without gaps and applied strictly in
+        that order, whatever order they arrive in; while the guest processes
+        this one its clock reads ``now`` (ms since the epoch), or the earlier
+        value if ``now`` is earlier. Raises ``ValueError`` for a ``now`` that
+        is not finite, a ``seq`` used before or below 1, a call that is not
+        waiting for an answer and an answer that is not JSON; the call then
+        keeps waiting. After the run finished it does nothing.
+        """
+
+        if self.finished:
+            return
+        if (
+            not isinstance(now, int | float)
+            or isinstance(now, bool)
+            or not math.isfinite(now)
+        ):
+            raise ValueError(f"The clock value of result {seq} is not a finite number")
+        with self._lock:
+            if type(seq) is not int or seq < 1 or seq in self._used:
+                raise ValueError(
+                    f"Result number {seq} is not new: each number is used once, from 1"
+                )
+            call = self._waiting.get(call_id)
+            if call is None:
+                raise ValueError(f"Call {call_id} is not waiting for an answer")
+            line = _reply_frame(call, seq, outcome, self._limits.reply_bytes)
+            del self._waiting[call_id]
+            self._used.add(seq)
+            if call.target == "tool":
+                self._records[call_id] = ToolCallRecord(
+                    call.name, CallStatus.OK if outcome.ok else CallStatus.ERROR
+                )
+            channel = self._channel
+        if channel is not None:
+            channel.hand_over(_Delivery(seq, now, call_id, line))
+
+    def cancel(self, message: str | None = None) -> None:
+        """End the run as ``aborted`` with ``message``; the script cannot
+        catch it."""
+
+        channel = self._channel
+        if channel is not None:
+            channel.stop(
+                ScriptError(ErrorKind.ABORTED, message or host.ABORTED_MESSAGE)
+            )
+
+    # --- the I/O thread's side ---------------------------------------------------
+
+    def _issued(self, call: HostCall) -> None:
+        with self._lock:
+            self._waiting[call.id] = call
+            if call.target == "tool":
+                self._records[call.id] = ToolCallRecord(call.name, CallStatus.CANCELLED)
+
+    def _calls(self) -> tuple[ToolCallRecord, ...]:
+        with self._lock:
+            return tuple(self._records[key] for key in sorted(self._records))
+
+
+def start_script(
+    code: str,
+    *,
+    started_at: float,
+    seed: int,
+    on_call: Callable[[HostCall], None],
+    on_started: Callable[[str], None] | None = None,
+    on_idle: Callable[[int, int], None] | None = None,
+    tools: Iterable[ScriptTool | DeclaredTool] = (),
+    store: Mapping[str, Any] | None = None,
+    limits: ScriptLimits | None = None,
+    cancel: threading.Event | None = None,
+    paths: CodemodePaths | None = None,
+    pin: RuntimePin = RUNTIME_PIN,
+    python: str = sys.executable,
+) -> ScriptRun:
+    """Start ``code`` deterministically and return its run at once.
+
+    ``started_at`` is the clock's start in ms since the epoch (finite, not
+    negative), ``seed`` a 32-bit unsigned integer. ``limits.wall_seconds``
+    is the run's deadline (default: none). Raises ``ValueError`` for an
+    invalid start or two tools with the same name or script name; every
+    other failure is the run's outcome, as in :func:`.host.run_script`.
+    """
+
+    if (
+        not isinstance(started_at, int | float)
+        or isinstance(started_at, bool)
+        or not math.isfinite(started_at)
+        or started_at < 0
+    ):
+        raise ValueError(
+            "started_at must be a non-negative number of milliseconds since the epoch"
+        )
+    if type(seed) is not int or not 0 <= seed <= MAX_SEED:
+        raise ValueError("seed must be a 32-bit unsigned integer")
+    records = _tool_records(tools)
+    limits = limits or ScriptLimits()
+    cancel = cancel or threading.Event()
+    run = ScriptRun(limits)
+    started = time.monotonic()
+    early = host._precheck(code, limits, cancel)
+    if early is not None:
+        run.outcome.set_result(ScriptOutcome(early))
+        return run
+    snapshot = host._store_snapshot(store or {})
+    body = host._encode(
+        {"type": "run", "code": code, "tools": records, "store": snapshot}
+    ).rstrip(b"\n")
+    try:
+        status_read, status_write = os.pipe()
+    except OSError as exc:
+        run.outcome.set_result(ScriptOutcome(host._start_failed(exc).error))
+        return run
+    try:
+        clock_read, clock_write = os.pipe()
+    except OSError as exc:
+        os.close(status_read)
+        os.close(status_write)
+        run.outcome.set_result(ScriptOutcome(host._start_failed(exc).error))
+        return run
+    launch = host._Launch(
+        run_line=_frame(body),
+        request=host._run_request(
+            paths or default_paths(),
+            pin,
+            limits,
+            {"started_at": started_at, "seed": seed, "clock_fd": clock_read},
+        ),
+        python=python,
+        limits=limits,
+        pin=pin,
+        names=frozenset(record["name"] for record in records),
+        identifiers=(),
+        deadline=math.inf
+        if limits.wall_seconds is None
+        else started + limits.wall_seconds,
+        cancel=cancel,
+        tool_stop=None,
+        snapshot=snapshot,
+    )
+    callbacks = _Callbacks(on_call, on_started, on_idle)
+    thread = threading.Thread(
+        target=_supervise,
+        args=(
+            run,
+            launch,
+            callbacks,
+            (status_read, status_write, clock_read, clock_write),
+            started,
+        ),
+        name="codemode-deterministic",
+        daemon=True,
+    )
+    try:
+        _open(run, launch, status_read, status_write, clock_read, clock_write)
+        thread.start()
+    except (OSError, RuntimeError, ValueError) as exc:  # no worker or no thread
+        _finish(run, launch, None, (status_read, clock_write), started, exc)
+    return run
+
+
+@dataclass(frozen=True, slots=True)
+class _Callbacks:
+    on_call: Callable[[HostCall], None]
+    on_started: Callable[[str], None] | None
+    on_idle: Callable[[int, int], None] | None
+
+
+def _open(
+    run: ScriptRun,
+    launch: host._Launch,
+    status_read: int,
+    status_write: int,
+    clock_read: int,
+    clock_write: int,
+) -> None:
+    """Start the worker and the I/O thread; the pipes' child ends close."""
+
+    try:
+        run._worker = host._Worker(
+            host._worker_argv(launch.python, status_write, launch.request),
+            status_write,
+            (clock_read,),
+        )
+    finally:
+        os.close(status_write)
+        os.close(clock_read)
+    os.set_blocking(clock_write, False)
+    channel = _DeterministicChannel(launch, run._worker, status_read, run, clock_write)
+    run._channel = channel
+    channel.start()
+
+
+def _supervise(
+    run: ScriptRun,
+    launch: host._Launch,
+    callbacks: _Callbacks,
+    fds: tuple[int, int, int, int],
+    started: float,
+) -> None:
+    status_read, _, _, clock_write = fds
+    channel = run._channel
+    assert channel is not None
+    finished: host._Finished | None = None
+    try:
+        while finished is None:
+            event = host._take_live_activity(channel)
+            if event is None:
+                channel.activity.wait(host.POLL_SECONDS)
+                continue
+            if isinstance(event, host._Finished):
+                finished = event
+                break
+            _dispatch(channel, callbacks, event)
+    finally:
+        _finish(run, launch, finished, (status_read, clock_write), started, None)
+
+
+def _dispatch(
+    channel: _DeterministicChannel, callbacks: _Callbacks, event: object
+) -> None:
+    if channel.finished.is_set() and not channel.done:
+        return  # the run is over; its _Finished follows
+    try:
+        if isinstance(event, _Started):
+            if callbacks.on_started is not None:
+                callbacks.on_started(event.fingerprint)
+        elif isinstance(event, HostCall):
+            callbacks.on_call(event)
+        elif isinstance(event, _Idle):
+            if callbacks.on_idle is not None:
+                callbacks.on_idle(event.seq, event.issued)
+    except Exception as exc:  # noqa: BLE001 - a failing callback is a sandbox error
+        channel.stop(
+            ScriptError(
+                ErrorKind.SANDBOX,
+                f"a deterministic run callback failed: {type(exc).__name__}: {exc}",
+            )
+        )
+
+
+def _finish(
+    run: ScriptRun,
+    launch: host._Launch,
+    finished: host._Finished | None,
+    fds: tuple[int, int],
+    started: float,
+    failure: BaseException | None,
+) -> None:
+    status_read, clock_write = fds
+    channel = run._channel
+    # Read before the cleanup, whose own stop is not the run's.
+    stopped = None if channel is None else channel.stopped_with
+    try:
+        host._cleanup(run._worker, channel, status_read)
+    finally:
+        try:
+            os.close(clock_write)
+        except OSError:
+            pass
+    if finished is None:
+        detail = "the run ended without an outcome" if failure is None else str(failure)
+        finished = host._Finished(
+            ScriptError(ErrorKind.SANDBOX, f"Failed to run the worker: {detail}")
+        )
+    error = finished.error
+    if error is None and stopped is not None:
+        error = stopped
+    done = channel is not None and channel.done
+    outcome = ScriptOutcome(
+        error,
+        output=finished.output,
+        calls=run._calls(),
+        wall_seconds=time.monotonic() - started,
+        diagnostics=finished.diagnostics,
+        store_writes=finished.store_writes if error is None else StoreWrites(),
+        during=channel.during if done and channel is not None else None,
+    )
+    if not run.outcome.done():
+        run.outcome.set_result(outcome)
+
+
+def _tool_records(tools: Iterable[ScriptTool | DeclaredTool]) -> list[dict[str, str]]:
+    records: list[dict[str, str]] = []
+    names: set[str] = set()
+    for tool in tools:
+        js_name = getattr(tool, "js_name", None) or to_codemode_identifier(tool.name)
+        if tool.name in names or js_name in names:
+            raise ValueError("script names must be unique")
+        names.update((tool.name, js_name))
+        records.append(
+            {"name": tool.name, "id": js_name, "description": tool.description}
+        )
+    return records
+
+
+def _frame(body: bytes) -> bytes:
+    return b"%d\n" % len(body) + body
+
+
+def _reply_frame(call: HostCall, seq: int, outcome: Outcome, limit: int) -> bytes:
+    """The guest's frame for one answer; ``ValueError`` when it is not JSON."""
+
+    head: dict[str, Any] = {"type": "result", "id": call.id, "seq": seq}
+    if outcome.ok:
+        try:
+            line = host._encode(
+                head | {"ok": True, "value": outcome.value}, allow_nan=False
+            )
+            if not host._has_only_string_keys(outcome.value):
+                raise TypeError("object keys must be strings")
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise ValueError(
+                f"The answer to call {call.id} is not JSON: {type(exc).__name__}: {exc}"
+            ) from None
+    else:
+        line = host._encode(head | {"ok": False, "error": str(outcome.message)})
+    if len(line) > limit:
+        what = f'Tool "{call.name}"' if call.target == "tool" else f"{call.name}()"
+        line = host._encode(
+            head
+            | {
+                "ok": False,
+                "error": f"{what} returned a result of {len(line)} bytes, more than "
+                f"the {limit}-byte limit for one result",
+            }
+        )
+    return _frame(line.rstrip(b"\n"))
+
+
+class _DeterministicChannel(host._Channel):
+    """The I/O thread of a deterministic run: holds each result until the
+    guest waits for it and writes its clock value first."""
+
+    def __init__(
+        self,
+        launch: host._Launch,
+        worker: host._Worker,
+        status_read: int,
+        run: ScriptRun,
+        clock_write: int,
+    ) -> None:
+        super().__init__(launch, worker, status_read)
+        self._run_ref = run
+        self._clock_write = clock_write
+        self._held: dict[int, _Delivery] = {}
+        self._delivered = 0
+        self._idle_seq = -1
+        self._events: list[Event] = []
+        self.during: During | None = None
+
+    # --- the calling threads' side ----------------------------------------------
+
+    def hand_over(self, delivery: _Delivery) -> None:
+        self._commands.put(delivery)  # type: ignore[arg-type]
+        self._wake()
+
+    # --- the I/O thread -----------------------------------------------------------
+
+    def _take_commands(self) -> None:
+        import queue
+
+        while True:
+            try:
+                command = self._commands.get_nowait()
+            except queue.Empty:
+                break
+            if isinstance(command, host._StopRequest):
+                raise host._Stop(command.error)
+            if isinstance(command, _Delivery):
+                self._held[command.seq] = command
+        self._release()
+
+    def _release(self) -> None:
+        """Hand the guest the next result once it waits for it."""
+
+        while self._idle_seq == self._delivered:
+            delivery = self._held.pop(self._delivered + 1, None)
+            if delivery is None:
+                return
+            try:
+                os.write(self._clock_write, b"%s\n" % json.dumps(delivery.now).encode())
+            except OSError as exc:
+                raise host._Stop(
+                    ScriptError(
+                        ErrorKind.SANDBOX, f"cannot write the run's clock: {exc}"
+                    )
+                ) from None
+            self._queue_reply(delivery.call_id, delivery.line)
+            self._delivered = delivery.seq
+
+    def _write_stdin(self) -> None:
+        chunk = _STDIN_WRITE_CHUNK
+        if chunk is None:
+            super()._write_stdin()
+            return
+        rest = self._out[chunk:]
+        del self._out[chunk:]
+        try:
+            super()._write_stdin()
+        finally:
+            self._out += rest
+        time.sleep(0.0005)
+
+    def _post_handoffs(self) -> None:
+        for event in self._events:
+            self.post_activity(event)  # type: ignore[arg-type]
+        self._events.clear()
+
+    def _handle_line(self, line: bytes) -> None:
+        if line.startswith(_IDLE_LINE):
+            self._on_idle(line)
+            return
+        super()._handle_line(line)
+
+    def _on_idle(self, line: bytes) -> None:
+        if self._text_open:
+            raise host._violation("a text message in pieces was not continued")
+        try:
+            message = host._parse_guest_line(line)
+        except (ValueError, RecursionError):
+            raise host._violation("the guest sent a line that is not JSON") from None
+        seq = message.get("seq") if isinstance(message, dict) else None
+        issued = message.get("issued") if isinstance(message, dict) else None
+        if (
+            not self._ready
+            or type(seq) is not int
+            or type(issued) is not int
+            or seq != self._delivered
+            or seq <= self._idle_seq
+            or issued != self._next_id - 1
+        ):
+            raise host._violation("the guest sent a malformed idle message")
+        self._idle_seq = seq
+        self._events.append(_Idle(seq, issued))
+        self._release()
+
+    def _on_call(self, message: dict[str, Any]) -> None:
+        call_id, name, args = self._request(message, "tool")
+        if name not in self._launch.names:
+            raise host._violation("a tool call named a tool the run does not have")
+        self._issue(HostCall(call_id, "tool", name, args))
+
+    def _on_discover(self, message: dict[str, Any]) -> None:
+        call_id, name, args = self._request(message, "discovery")
+        if name not in DISCOVERY_NAMES:
+            raise host._violation("a discovery call named an unknown helper")
+        self._issue(HostCall(call_id, "global", name, args))
+
+    def _issue(self, call: HostCall) -> None:
+        self._awaiting.add(call.id)
+        self._next_id += 1
+        self._run_ref._issued(call)
+        self._events.append(call)
+
+    def _on_done(self, message: dict[str, Any]) -> None:
+        during = message.get("during")
+        seq = during.get("seq") if isinstance(during, dict) else None
+        issued = during.get("issued") if isinstance(during, dict) else None
+        if (
+            type(seq) is not int
+            or type(issued) is not int
+            or not 0 <= seq <= self._delivered
+            or issued != self._next_id - 1
+        ):
+            raise host._violation("the guest sent a done message without its position")
+        self.during = During(seq, issued)
+        super()._on_done(message)
+
+    def _on_status(self, line: bytes) -> None:
+        was_ready = self._ready
+        fingerprint: object = None
+        try:
+            message = json.loads(line)
+        except ValueError:
+            message = None
+        if isinstance(message, dict):
+            fingerprint = message.get("fingerprint")
+        super()._on_status(line)
+        if self._ready and not was_ready:
+            if not isinstance(fingerprint, str) or not fingerprint:
+                raise host._Stop(
+                    ScriptError(ErrorKind.SANDBOX, "the worker reported no fingerprint")
+                )
+            self.post_activity(_Started(fingerprint))  # type: ignore[arg-type]
+
+
+__all__ = [
+    "DeclaredTool",
+    "During",
+    "HostCall",
+    "Outcome",
+    "ScriptRun",
+    "start_script",
+]

@@ -600,6 +600,40 @@ remain readable later through normal tools. Spilling cannot restore output beyon
 the 16,777,216-character emission cap. Open/write/close failures report that full output could
 not be saved, publish no path and preserve the primary outcome and nested records.
 
+## Deterministic runs
+
+The durable code mode (DE35, not yet a tool) resumes a script after a
+restart by running it again from the same start and handing it the
+results it got before, in the same order. For that it runs scripts
+deterministically (`codemode/deterministic.py`, Pi's `start()`); the
+session's codemode tool above does not.
+
+- **Clock.** Every clock the script can read reads virtual time: the
+  run's start, and then the clock value the host recorded with the result
+  being processed, never going backwards. `time.time()`,
+  `datetime.now()` and `time.time_ns()` read it; `time.monotonic()`,
+  `time.perf_counter()` and `time.process_time()` count from the start.
+  The time zone is UTC. `time.sleep()` still waits, but the clock does not
+  move.
+- **Randomness.** `random`, `os.urandom`, `uuid.uuid4()`, `secrets`,
+  `str` and `bytes` hashing and therefore the order of sets of strings
+  follow the run's seed.
+- **Results in order.** Results are numbered in the order the host
+  delivers them, and the script processes them strictly in that order,
+  one at a time: the host hands over the next result only once the script
+  waits again. It reports each wait with the number of calls it has made,
+  so the host can check a rerun against the first run.
+- **Fingerprint.** Before the script runs, the worker reports a
+  fingerprint of what the script's behaviour depends on: the runtime's
+  sha256, the `wasmtime` version, the prelude, the version of the
+  deterministic rules and the memory limit. A rerun under another
+  fingerprint is refused (DE35b). The host's Python version is not part
+  of it: the guest is pinned.
+- **Not covered.** File metadata and directory order under `/lib` come
+  from the host's copy of the runtime; a script that depends on them, or
+  on real time passing, is not supported and a rerun of it ends with an
+  error before it does anything new (DE36).
+
 ## Nested evidence and availability
 
 Live children appear inside the parent row, as in Pi's codemode renderer:

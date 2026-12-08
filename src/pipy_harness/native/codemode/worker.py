@@ -37,6 +37,16 @@ Modes:
     exits at once (status 4, no report) when its parent changes: a host that
     was SIGKILLed cannot reap it, so it must not live on until the backstop.
 
+    With ``"deterministic": {"started_at", "seed", "clock_fd"}`` in the
+    request the run is deterministic (DE35a): the worker defines the WASI
+    ``clock_time_get`` and ``random_get`` imports itself over wasmtime's
+    (:class:`VirtualClock`, :class:`RandomStream`), the guest gets the extra
+    argv entry ``deterministic`` (its prelude removes it), and ``ready``
+    carries the run's ``fingerprint``. ``clock_fd`` is the read end of a
+    pipe on which the host writes the clock value of each result it
+    delivers, one decimal number of milliseconds per line, before it writes
+    the result to the guest.
+
     The worker reports its own status on the private fd, which the guest
     cannot reach (WASI only exposes the preopens and stdio): one
     ``{"type": "ready", "backend", "wasmtime", "runtime_sha256"}`` line just
@@ -59,6 +69,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
@@ -75,6 +86,18 @@ EXIT_ORPHANED = 4
 WASM32_MEMORY_MAX = 4 * 1024**3
 CPU_SECONDS_MAX = 25 * 24 * 3600.0
 MANIFEST_NAME = "manifest.json"
+# Bump when anything changes what a deterministic run's script sees for the
+# same start and results: the clock, the random stream, the reply framing.
+DETERMINISTIC_VERSION = 1
+DETERMINISTIC_ARG = "deterministic"
+RANDOM_DOMAIN = b"pipy-codemode-random\0"
+CLOCK_REALTIME = 0
+WASI_ESUCCESS = 0
+WASI_EFAULT = 21
+CLOCK_LINE_LIMIT = 64
+RANDOM_BLOCK = 32
+RANDOM_CHUNK = 64 * 1024
+U32 = 0xFFFFFFFF
 WASM_NAME = "python.wasm"
 
 # Every engine setting that changes generated code or its host contract. The
@@ -267,6 +290,7 @@ class RunConfig:
     memory_bytes: int
     cpu_seconds: float
     host_pid: int
+    deterministic: Deterministic | None = None
 
     @classmethod
     def from_request(cls, request: object) -> RunConfig:
@@ -279,6 +303,7 @@ class RunConfig:
                 memory_bytes=request["memory_bytes"],
                 cpu_seconds=request["cpu_seconds"],
                 host_pid=request["host_pid"],
+                deterministic=Deterministic.from_request(request.get("deterministic")),
             )
         except (KeyError, TypeError) as exc:
             raise WorkerError("malformed run request") from exc
@@ -293,6 +318,219 @@ class RunConfig:
         ):
             raise WorkerError("malformed run request")
         return config
+
+
+@dataclass(frozen=True)
+class Deterministic:
+    """A deterministic run's start: the clock's start in ms since the
+    epoch, the random seed and the fd the host's clock values arrive on."""
+
+    started_at: float
+    seed: int
+    clock_fd: int
+
+    @classmethod
+    def from_request(cls, value: object) -> Deterministic | None:
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise WorkerError("malformed run request")
+        started_at = value.get("started_at")
+        seed = value.get("seed")
+        clock_fd = value.get("clock_fd")
+        if (
+            not isinstance(started_at, int | float)
+            or isinstance(started_at, bool)
+            or not math.isfinite(started_at)
+            or started_at < 0
+            or type(seed) is not int
+            or not 0 <= seed <= 0xFFFFFFFF
+            or type(clock_fd) is not int
+            or clock_fd < 3
+        ):
+            raise WorkerError("malformed run request")
+        return cls(started_at, seed, clock_fd)
+
+
+class RandomStream:
+    """``random_get`` of a deterministic run: SHA-256 blocks over the seed.
+
+    Block ``i`` is ``sha256(RANDOM_DOMAIN + seed (4 bytes LE) + i (8 bytes
+    LE))``; the blocks are consumed in order across calls.
+    """
+
+    def __init__(self, seed: int) -> None:
+        self._prefix = RANDOM_DOMAIN + seed.to_bytes(4, "little")
+        self._counter = 0
+        self._buffer = b""
+
+    def take(self, length: int) -> bytes:
+        """The next ``length`` bytes (tests and small reads)."""
+
+        return b"".join(self.chunks(length))
+
+    def chunks(self, length: int) -> Iterator[bytes]:
+        """The next ``length`` bytes in pieces of at most
+        :data:`RANDOM_CHUNK` bytes: host memory stays bounded and the time
+        linear, whatever length the guest asks for."""
+
+        left = length
+        while left > 0:
+            size = min(left, RANDOM_CHUNK)
+            missing = max(0, size - len(self._buffer))
+            count = -(-missing // RANDOM_BLOCK)
+            piece = b"".join(
+                [
+                    self._buffer,
+                    *(
+                        hashlib.sha256(
+                            self._prefix + (self._counter + index).to_bytes(8, "little")
+                        ).digest()
+                        for index in range(count)
+                    ),
+                ]
+            )
+            self._counter += count
+            self._buffer = piece[size:]
+            left -= size
+            yield piece[:size]
+
+
+def in_memory(data_len: int, pointer: int, length: int) -> bool:
+    """Whether ``length`` bytes at ``pointer`` lie in guest memory of
+    ``data_len`` bytes (both already read as unsigned)."""
+
+    return 0 <= pointer and 0 <= length and pointer + length <= data_len
+
+
+def round_half_up(value: float) -> int:
+    """Whole milliseconds as JavaScript's ``Math.round`` gives them."""
+
+    return math.floor(value + 0.5)
+
+
+class VirtualClock:
+    """The clocks of a deterministic run.
+
+    ``CLOCK_REALTIME`` reads ``now`` (ms since the epoch); every other clock
+    reads ``now - started_at``. ``now`` starts at ``started_at`` and moves to
+    each value the host writes on ``fd``, never backwards, rounded half up
+    to whole milliseconds as ``Math.round``. Every reading
+    first takes what the host wrote (without blocking); the epoch ticker
+    also drains the pipe, so it never fills. Values are whole milliseconds.
+    """
+
+    def __init__(self, started_at: float, fd: int) -> None:
+        self._started_at = round_half_up(started_at)
+        self._now = self._started_at
+        self._fd = fd
+        self._partial = b""
+        self._lock = threading.Lock()
+        os.set_blocking(fd, False)
+
+    def take_written(self) -> None:
+        with self._lock:
+            while True:
+                try:
+                    chunk = os.read(self._fd, 4096)
+                except (BlockingIOError, InterruptedError):
+                    return
+                except OSError:
+                    return
+                if not chunk:
+                    return
+                lines = (self._partial + chunk).split(b"\n")
+                self._partial = lines.pop()
+                if len(self._partial) > CLOCK_LINE_LIMIT:
+                    self._partial = b""
+                for line in lines:
+                    try:
+                        value = float(line)
+                    except ValueError:
+                        continue
+                    if math.isfinite(value):
+                        self._now = max(self._now, round_half_up(value))
+
+    def nanoseconds(self, clock_id: int) -> int:
+        self.take_written()
+        with self._lock:
+            now = self._now
+        if clock_id == CLOCK_REALTIME:
+            return now * 1_000_000
+        return (now - self._started_at) * 1_000_000
+
+
+def fingerprint(runtime_sha256: str, memory_bytes: int) -> str:
+    """What a deterministic run's results depend on besides its start."""
+
+    prelude = hashlib.sha256(_read_regular(PRELUDE_PATH)).hexdigest()[:16]
+    return (
+        f"cpython-wasi {runtime_sha256}, wasmtime {wasmtime_version()}, "
+        f"prelude {prelude}, deterministic {DETERMINISTIC_VERSION}, "
+        f"memory {memory_bytes}"
+    )
+
+
+def _define_deterministic(
+    linker: wasmtime.Linker, clock: VirtualClock, stream: RandomStream
+) -> None:
+    """Define ``clock_time_get`` and ``random_get`` over wasmtime's WASI."""
+
+    import wasmtime
+
+    def memory(caller: wasmtime.Caller) -> wasmtime.Memory | None:
+        exported = caller.get("memory")
+        return exported if isinstance(exported, wasmtime.Memory) else None
+
+    # wasmtime-py hands i32 parameters over signed; guest addresses and
+    # lengths are unsigned.
+    def clock_time_get(
+        caller: wasmtime.Caller, clock_id: int, _precision: int, result: int
+    ) -> int:
+        target = memory(caller)
+        result &= U32
+        if target is None or not in_memory(target.data_len(caller), result, 8):
+            return WASI_EFAULT
+        value = clock.nanoseconds(clock_id & U32).to_bytes(8, "little")
+        try:
+            target.write(caller, value, result)
+        except (IndexError, ValueError, wasmtime.WasmtimeError):
+            return WASI_EFAULT
+        return WASI_ESUCCESS
+
+    def random_get(caller: wasmtime.Caller, buffer: int, length: int) -> int:
+        target = memory(caller)
+        buffer &= U32
+        length &= U32
+        # Checked before anything is generated: the guest picks the length.
+        if target is None or not in_memory(target.data_len(caller), buffer, length):
+            return WASI_EFAULT
+        try:
+            offset = buffer
+            for piece in stream.chunks(length):
+                target.write(caller, piece, offset)
+                offset += len(piece)
+        except (IndexError, ValueError, wasmtime.WasmtimeError):
+            return WASI_EFAULT
+        return WASI_ESUCCESS
+
+    i32, i64 = wasmtime.ValType.i32(), wasmtime.ValType.i64()
+    linker.allow_shadowing = True
+    linker.define_func(
+        "wasi_snapshot_preview1",
+        "clock_time_get",
+        wasmtime.FuncType([i32, i64, i32], [i32]),
+        clock_time_get,
+        access_caller=True,
+    )
+    linker.define_func(
+        "wasi_snapshot_preview1",
+        "random_get",
+        wasmtime.FuncType([i32, i32], [i32]),
+        random_get,
+        access_caller=True,
+    )
+    linker.allow_shadowing = False
 
 
 def _positive_number(value: object) -> bool:
@@ -335,7 +573,10 @@ def guest_wasi_config(config: RunConfig) -> wasmtime.WasiConfig:
     except (OSError, UnicodeDecodeError) as exc:
         raise WorkerError(f"cannot read the guest prelude: {exc}") from exc
     wasi = wasmtime.WasiConfig()
-    wasi.argv = ["python", "-I", "-S", "-B", "-c", prelude]
+    argv = ["python", "-I", "-S", "-B", "-c", prelude]
+    if config.deterministic is not None:
+        argv.append(DETERMINISTIC_ARG)
+    wasi.argv = argv
     wasi.env = []
     wasi.inherit_stdin()
     wasi.inherit_stdout()
@@ -365,9 +606,15 @@ def _stdlib_dir(runtime_dir: Path) -> Path:
 class _EpochTicker:
     """Advances the epoch with elapsed time and watches for the host's death."""
 
-    def __init__(self, engine: wasmtime.Engine, host_pid: int) -> None:
+    def __init__(
+        self,
+        engine: wasmtime.Engine,
+        host_pid: int,
+        clock: VirtualClock | None = None,
+    ) -> None:
         self._engine = engine
         self._host_pid = host_pid
+        self._clock = clock
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -380,6 +627,8 @@ class _EpochTicker:
             for _ in range(due - ticks):
                 self._engine.increment_epoch()
             ticks = max(ticks, due)
+            if self._clock is not None:
+                self._clock.take_written()
             if os.getppid() != self._host_pid:
                 os._exit(EXIT_ORPHANED)  # reparented: the host died
 
@@ -391,9 +640,16 @@ class _EpochTicker:
         self._stop.set()
 
 
-def _prepare(
-    config: RunConfig,
-) -> tuple[wasmtime.Engine, wasmtime.Store, wasmtime.Func, str]:
+@dataclass(frozen=True)
+class _Prepared:
+    engine: wasmtime.Engine
+    store: wasmtime.Store
+    start: wasmtime.Func
+    runtime_sha256: str
+    clock: VirtualClock | None
+
+
+def _prepare(config: RunConfig) -> _Prepared:
     import wasmtime
 
     engine = build_engine()
@@ -402,6 +658,15 @@ def _prepare(
     )
     linker = wasmtime.Linker(engine)
     linker.define_wasi()
+    clock: VirtualClock | None = None
+    if config.deterministic is not None:
+        try:
+            clock = VirtualClock(
+                config.deterministic.started_at, config.deterministic.clock_fd
+            )
+        except OSError as exc:
+            raise WorkerError(f"cannot use the clock pipe: {exc}") from exc
+        _define_deterministic(linker, clock, RandomStream(config.deterministic.seed))
     store = wasmtime.Store(engine)
     store.set_limits(memory_size=config.memory_bytes)
     store.set_wasi(guest_wasi_config(config))
@@ -415,27 +680,23 @@ def _prepare(
         ) from exc
     if not isinstance(start, wasmtime.Func):
         raise WorkerError("python.wasm exports no _start function")
-    return engine, store, start, runtime_sha256
+    return _Prepared(engine, store, start, runtime_sha256, clock)
 
 
 def _ticks(seconds: float) -> int:
     return max(1, int(seconds / EPOCH_TICK_SECONDS + 0.999))
 
 
-def _run_guest(
-    engine: wasmtime.Engine,
-    store: wasmtime.Store,
-    start: wasmtime.Func,
-    config: RunConfig,
-) -> dict[str, Any]:
+def _run_guest(prepared: _Prepared, config: RunConfig) -> dict[str, Any]:
     import wasmtime
 
+    store = prepared.store
     # The deadline counts from here, not from setup; the ticker's clock
     # starts after it is set.
     store.set_epoch_deadline(_ticks(config.cpu_seconds))
-    with _EpochTicker(engine, config.host_pid):
+    with _EpochTicker(prepared.engine, config.host_pid, prepared.clock):
         try:
-            start(store)
+            prepared.start(store)
         except wasmtime.ExitTrap as exc:
             if exc.code == 0:
                 return {"type": "exit", "reason": "ok", "code": 0}
@@ -482,23 +743,26 @@ def run(config_json: str, status: StatusChannel) -> int:
         config = RunConfig.from_request(request)
         if os.getppid() != config.host_pid:
             raise WorkerError("the host is gone")
-        engine, store, start, runtime_sha256 = _prepare(config)
+        prepared = _prepare(config)
+        ready: dict[str, Any] = {
+            "type": "ready",
+            "backend": BACKEND,
+            "wasmtime": wasmtime_version(),
+            "runtime_sha256": prepared.runtime_sha256,
+        }
+        if config.deterministic is not None:
+            ready["fingerprint"] = fingerprint(
+                prepared.runtime_sha256, config.memory_bytes
+            )
     except WorkerError as exc:
         status.send({"type": "exit", "reason": "error", "detail": str(exc)})
         return 1
     except Exception as exc:  # noqa: BLE001 - every setup failure is reported on the status fd
         status.send({"type": "exit", "reason": "error", "detail": _last_line(exc)})
         return 1
-    status.send(
-        {
-            "type": "ready",
-            "backend": BACKEND,
-            "wasmtime": wasmtime_version(),
-            "runtime_sha256": runtime_sha256,
-        }
-    )
+    status.send(ready)
     try:
-        outcome = _run_guest(engine, store, start, config)
+        outcome = _run_guest(prepared, config)
     except Exception as exc:  # noqa: BLE001 - a host-side failure is still an exit report
         outcome = {"type": "exit", "reason": "error", "detail": _last_line(exc)}
     status.send(outcome)

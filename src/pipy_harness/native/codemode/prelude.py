@@ -47,6 +47,17 @@ stdin and stdout carry it:
   deleted. A ``done`` line with writes may be longer than other lines (the
   host allows for the store's limits)
 
+Deterministic mode (DE35a): the worker passes the extra argument
+``deterministic`` (removed from ``sys.argv`` before the script runs). Every
+host message, the run request included, is then a frame,
+``<byte length>\n<JSON>``, read without a buffer that depends on how the pipe
+splits it. Each ``result`` carries ``"seq"``, its number in the order the
+host delivers results (1, 2, ...); the prelude processes them in that order.
+Before every blocking read of a result the guest sends ``{"type": "idle",
+"seq": int, "issued": int}``: the last result it processed (0: none) and the
+requests it has made so far, once per ``seq``. ``done`` adds ``"during":
+{"seq": int, "issued": int}``. Discovery requests are the run's globals.
+
 Lines are UTF-8 JSON in both directions; a guest line with a lone surrogate
 uses JSON's ASCII escapes, which carry it.
 
@@ -62,6 +73,7 @@ fd 1. The host treats every guest message as untrusted.
 from __future__ import annotations
 
 import builtins
+import gc
 import io
 import json
 import os
@@ -767,11 +779,24 @@ def _splits_a_pair(value: str, index: int) -> bool:
     )
 
 
+MAX_FRAME_HEADER = 12
+
+
 class Wire:
     """The prelude's end of the protocol: raw fds, unbuffered writes."""
 
-    def __init__(self, in_fd: int = 0, out_fd: int = 1) -> None:
-        self._in = open(in_fd, "rb", closefd=False)
+    def __init__(
+        self, in_fd: int = 0, out_fd: int = 1, deterministic: bool = False
+    ) -> None:
+        self._deterministic = deterministic
+        # Deterministic mode reads frames from the raw fd: a buffered reader
+        # would allocate by how the pipe splits the bytes.
+        self._in = open(
+            in_fd, "rb", buffering=0 if deterministic else -1, closefd=False
+        )
+        self._in_fd = in_fd
+        self._seq = 0
+        self._idle_seq = -1
         self._out_fd = out_fd
         self._next_id = 0
         # Requests whose reply has not been read, and replies read for a
@@ -790,6 +815,8 @@ class Wire:
         if self._finished:
             return
         self._finished = True
+        if self._deterministic:
+            done = {**done, "during": {"seq": self._seq, "issued": self._next_id}}
         self.send(done)
 
     def fail(self, error: BaseException) -> None:
@@ -811,7 +838,7 @@ class Wire:
             data = data[os.write(self._out_fd, data) :]
 
     def receive(self) -> dict[str, Any]:
-        line = self._in.readline()
+        line = self._frame() if self._deterministic else self._in.readline()
         if not line:
             protocol_failure("the host closed the channel")
         try:
@@ -821,6 +848,30 @@ class Wire:
         if not isinstance(message, dict):
             protocol_failure("the host sent a line that is not an object")
         return message
+
+    def _frame(self) -> bytearray:
+        """One ``<length>\\n<JSON>`` frame: the header byte by byte, the body
+        into one buffer of its size."""
+
+        header = b""
+        while True:
+            byte = os.read(self._in_fd, 1)
+            if not byte:
+                protocol_failure("the host closed the channel")
+            if byte == b"\n" and header:
+                break
+            if len(header) >= MAX_FRAME_HEADER or not byte.isdigit():
+                protocol_failure("the host sent a malformed frame")
+            header += byte
+        body = bytearray(int(header))
+        view = memoryview(body)
+        got = 0
+        while got < len(body):
+            count = self._in.readinto(view[got:])  # type: ignore[attr-defined]
+            if not count:
+                protocol_failure("the host closed the channel")
+            got += count
+        return body
 
     def text(self, value: str, console: bool = False) -> None:
         kind: dict[str, Any] = {"console": True} if console else {}
@@ -869,7 +920,10 @@ class Wire:
         return call_id
 
     def _read_reply(self) -> None:
-        reply = self.receive()
+        if self._deterministic:
+            reply = self._idle_and_receive()
+        else:
+            reply = self.receive()
         reply_id = reply.get("id")
         if (
             reply.get("type") != "result"
@@ -877,8 +931,30 @@ class Wire:
             or reply_id not in self._waiting
         ):
             protocol_failure("the host sent an unexpected reply to a tool call")
+        if self._deterministic:
+            seq = reply.get("seq")
+            if type(seq) is not int or seq != self._seq + 1:
+                protocol_failure("the host sent a result out of order")
+            self._seq = seq
         self._waiting.discard(reply_id)
         self._replies[reply_id] = reply
+
+    def _idle_and_receive(self) -> dict[str, Any]:
+        """Report ``idle`` and read the next result, with the cyclic garbage
+        collector off: once the host has the idle line, the worker's clock
+        may already read the next result's time, so no finalizer or weakref
+        callback may run (and read it) until the reply is here."""
+
+        enabled = gc.isenabled()
+        gc.disable()
+        try:
+            if self._idle_seq != self._seq:
+                self._idle_seq = self._seq
+                self.send({"type": "idle", "seq": self._seq, "issued": self._next_id})
+            return self.receive()
+        finally:
+            if enabled:
+                gc.enable()
 
     def _reply(self, call_id: int) -> dict[str, Any]:
         """Wait for the reply to request ``call_id``; replies to other
@@ -960,7 +1036,9 @@ def _run_request(
 
 
 def main() -> None:
-    wire = Wire()
+    deterministic = sys.argv[1:] == ["deterministic"]
+    del sys.argv[1:]
+    wire = Wire(deterministic=deterministic)
     code, records, snapshot = _run_request(wire.receive())
     keys, all_tools = tool_table(records)
     stream = TextStream(wire.console)

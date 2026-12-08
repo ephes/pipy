@@ -221,6 +221,16 @@ class ScriptError:
 
 
 @dataclass(frozen=True, slots=True)
+class During:
+    """In a deterministic run the script itself ended: the result it was
+    processing then (0: its first run) and the calls it had issued (Pi
+    ``CodemodeDuring``)."""
+
+    seq: int
+    issued: int
+
+
+@dataclass(frozen=True, slots=True)
 class ScriptOutcome:
     """The result of one run; the runner never raises, it returns this.
 
@@ -231,6 +241,7 @@ class ScriptOutcome:
     for humans only; it is never parsed and never shown to the model.
     ``store_writes`` is what the script changed with ``store()``; only a run
     without an error has any (Pi drops a failed script's writes).
+    ``during`` is set only by a deterministic run the script itself ended.
     """
 
     error: ScriptError | None
@@ -239,6 +250,7 @@ class ScriptOutcome:
     wall_seconds: float = 0.0
     diagnostics: str = ""
     store_writes: StoreWrites = field(default_factory=StoreWrites)
+    during: During | None = None
 
     @property
     def ok(self) -> bool:
