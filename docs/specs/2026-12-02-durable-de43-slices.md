@@ -477,7 +477,8 @@ Without the change all 13 first-round cases fail (the view has no
 Review (`claude-review-loop`, Opus 5.5, effort high, baseline `cc0ce586`):
 round 1 found one Warning (a generation-written result after a live start
 repeated the start; fixed above) and one Suggestion (the event writer's
-docstring; fixed).
+docstring; fixed). Round 2 (baseline `6302bd9e`, the fix): CLEAN, no
+findings; the loop converged.
 
 Not covered: the durable TUI's running rows (DE42), subagents in the
 product (a catalog for children, DE31e decision 53), a product SDK view of
