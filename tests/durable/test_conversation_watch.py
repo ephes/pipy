@@ -67,6 +67,7 @@ from pipy_harness.native.durable.conversation_views import (
 from pipy_harness.native.durable.delta_ops import apply_operations
 from pipy_harness.native.durable.document_observers import WatchEnd
 from pipy_harness.native.durable.inbox import INBOX
+from pipy_harness.native.durable.pending_ops import MAX_PENDING_OPS
 from pipy_harness.native.durable.session import (
     CancelLatch,
     SessionClosedError,
@@ -80,6 +81,8 @@ from pipy_harness.native.durable.storage import EntryQuery
 
 assert make is not None
 STOPPED, ENDED, ABORTED = WatchEnd("stopped"), WatchEnd("ended"), WatchEnd("aborted")
+# Inbox fields one overflow commit sets: one pending operation each.
+FIELDS = 4000
 
 
 class Listener:
@@ -223,9 +226,24 @@ def test_bounds_an_overflow_replacement_by_max(make):
     async def body():
         watch = await acquire(r, window=ConversationWindow(min=5, max=6))
         # Past 10,000 pending operations the next call is one root
-        # replacement: here an append per commit, and a splice and a
-        # ``before`` every other commit (about 2 per commit).
-        await notes(r, 6000)
+        # replacement. The appends fold first: an append per commit, and a
+        # splice and a ``before`` every other commit (about 2 per commit),
+        # never more than 3 per commit. The rest come from inbox commits, each
+        # setting ``FIELDS`` objects (one operation per field, under the
+        # draft's 4,096), and each with one more append. Few commits keep the
+        # test independent of machine speed: thousands of entry commits made
+        # it race ``run``'s deadline on a loaded machine.
+        await notes(r, 101)
+        await write(r, INBOX, "items", [])
+        for index in range(-(-MAX_PENDING_OPS // FIELDS)):
+
+            async def change(tx, index=index):
+                inbox = await tx.doc(INBOX, conversation_id=ROOT)
+                for field in range(FIELDS):
+                    inbox[f"f{index}.{field}"] = {"n": field}
+                await tx.append_entry(ROOT, {"kind": "note", "data": index})
+
+            await commit(r, change)
         listener = Listener()
         watch.start(listener)
         await flush(r, watch)
@@ -235,10 +253,6 @@ def test_bounds_an_overflow_replacement_by_max(make):
         assert call.value.thaw() == await committed(r, ROOT, len(call.value.entries))
         watch.stop()
 
-    if r.inner.__class__.__name__ != "MemoryStorage":
-        # Folding is the watch's, independent of Storage; SQLite and reopen
-        # fold the 101 commits above. 6,000 commits there take minutes.
-        pytest.skip("6,000 commits run over Memory only")
     run(r, body)
 
 
