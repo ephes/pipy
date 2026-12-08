@@ -1,0 +1,1654 @@
+{
+  "manual": {
+    "entries": [
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.compaction",
+        "head": 4,
+        "reason": "manual",
+        "texts": [
+          [
+            "user",
+            "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "next"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.system",
+        "texts": [
+          [
+            "system",
+            ""
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "done"
+          ]
+        ]
+      }
+    ],
+    "summaryRequests": [
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages.\n\nAdditional focus: focus on files"
+      }
+    ],
+    "agentRequests": [
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ],
+        [
+          "assistant",
+          "a3 <x397>"
+        ],
+        [
+          "user",
+          "next"
+        ]
+      ]
+    ],
+    "outcomes": [
+      {
+        "status": "completed",
+        "result": [
+          "submissionId"
+        ]
+      }
+    ],
+    "live": [
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      }
+    ],
+    "usage": [
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ],
+      [
+        [
+          40,
+          20,
+          60
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          80,
+          40,
+          120
+        ]
+      ],
+      [
+        [
+          100,
+          50,
+          150
+        ]
+      ]
+    ]
+  },
+  "nothing": {
+    "entries": [
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u1"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a1"
+          ]
+        ]
+      }
+    ],
+    "summaryRequests": [],
+    "agentRequests": [
+      [
+        [
+          "user",
+          "u1"
+        ]
+      ]
+    ],
+    "outcomes": [
+      {
+        "status": "completed",
+        "result": []
+      }
+    ],
+    "live": [
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      }
+    ],
+    "usage": [
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ],
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ]
+    ]
+  },
+  "retried": {
+    "entries": [
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.compaction",
+        "head": 4,
+        "reason": "manual",
+        "texts": [
+          [
+            "user",
+            "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+          ]
+        ]
+      }
+    ],
+    "summaryRequests": [
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      },
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      }
+    ],
+    "agentRequests": [
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ]
+      ]
+    ],
+    "outcomes": [
+      {
+        "status": "completed",
+        "result": [
+          "submissionId"
+        ]
+      }
+    ],
+    "live": [
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      }
+    ],
+    "usage": [
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ],
+      [
+        [
+          40,
+          20,
+          60
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          80,
+          40,
+          120
+        ]
+      ]
+    ]
+  },
+  "failed": {
+    "entries": [
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.compaction",
+        "head": 4,
+        "reason": "manual",
+        "texts": [
+          [
+            "user",
+            "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+          ]
+        ]
+      }
+    ],
+    "summaryRequests": [
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      },
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      }
+    ],
+    "agentRequests": [
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ]
+      ]
+    ],
+    "outcomes": [
+      {
+        "status": "failed",
+        "reason": "model_error",
+        "message": "Summarization failed: bad request"
+      },
+      {
+        "status": "completed",
+        "result": [
+          "submissionId"
+        ]
+      }
+    ],
+    "live": [
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": [],
+        "compactionFailure": "Summarization failed: bad request"
+      },
+      {
+        "compactions": []
+      }
+    ],
+    "usage": [
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ],
+      [
+        [
+          40,
+          20,
+          60
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          80,
+          40,
+          120
+        ]
+      ]
+    ]
+  },
+  "second": {
+    "entries": [
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.compaction",
+        "head": 4,
+        "reason": "manual",
+        "texts": [
+          [
+            "user",
+            "The conversation history before this point was compacted into the following summary:\n\n<summary>\nFIRST\n</summary>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u4 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.system",
+        "texts": [
+          [
+            "system",
+            ""
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a4 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u5 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a5 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.compaction",
+        "head": 10,
+        "reason": "manual",
+        "texts": [
+          [
+            "user",
+            "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSECOND\n</summary>"
+          ]
+        ]
+      }
+    ],
+    "summaryRequests": [
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      },
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: The conversation history before this point was compacted into the following summary:\n\n<summary>\nFIRST\n</summary>\n\n[User]: u3 <x397>\n\n[Assistant]: a3 <x397>\n\n[User]: u4 <x397>\n\n[Assistant]: a4 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      }
+    ],
+    "agentRequests": [
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "The conversation history before this point was compacted into the following summary:\n\n<summary>\nFIRST\n</summary>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ],
+        [
+          "assistant",
+          "a3 <x397>"
+        ],
+        [
+          "user",
+          "u4 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "The conversation history before this point was compacted into the following summary:\n\n<summary>\nFIRST\n</summary>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ],
+        [
+          "assistant",
+          "a3 <x397>"
+        ],
+        [
+          "user",
+          "u4 <x397>"
+        ],
+        [
+          "assistant",
+          "a4 <x397>"
+        ],
+        [
+          "user",
+          "u5 <x397>"
+        ]
+      ]
+    ],
+    "outcomes": [
+      {
+        "status": "completed",
+        "result": [
+          "submissionId"
+        ]
+      },
+      {
+        "status": "completed",
+        "result": [
+          "submissionId"
+        ]
+      }
+    ],
+    "live": [
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      }
+    ],
+    "usage": [
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ],
+      [
+        [
+          40,
+          20,
+          60
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          80,
+          40,
+          120
+        ]
+      ],
+      [
+        [
+          100,
+          50,
+          150
+        ]
+      ],
+      [
+        [
+          120,
+          60,
+          180
+        ]
+      ],
+      [
+        [
+          140,
+          70,
+          210
+        ]
+      ]
+    ]
+  },
+  "overflow": {
+    "entries": [
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u4 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "",
+            "error"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.compaction",
+        "head": 5,
+        "reason": "overflow",
+        "texts": [
+          [
+            "user",
+            "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.system",
+        "texts": [
+          [
+            "system",
+            ""
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "fits"
+          ]
+        ]
+      }
+    ],
+    "summaryRequests": [
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n\n[User]: u3 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      }
+    ],
+    "agentRequests": [
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ],
+        [
+          "assistant",
+          "a3 <x397>"
+        ],
+        [
+          "user",
+          "u4 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+        ],
+        [
+          "assistant",
+          "a3 <x397>"
+        ],
+        [
+          "user",
+          "u4 <x397>"
+        ]
+      ]
+    ],
+    "outcomes": [],
+    "live": [
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      }
+    ],
+    "usage": [
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ],
+      [
+        [
+          40,
+          20,
+          60
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          100,
+          50,
+          150
+        ]
+      ]
+    ]
+  },
+  "blocking": {
+    "entries": [
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u4 <x2397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.compaction",
+        "head": 6,
+        "reason": "threshold",
+        "texts": [
+          [
+            "user",
+            "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.system",
+        "texts": [
+          [
+            "system",
+            ""
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "fits"
+          ]
+        ]
+      }
+    ],
+    "summaryRequests": [
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n\n[User]: u3 <x397>\n\n[Assistant]: a3 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      }
+    ],
+    "agentRequests": [
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+        ],
+        [
+          "user",
+          "u4 <x2397>"
+        ]
+      ]
+    ],
+    "outcomes": [],
+    "live": [
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      }
+    ],
+    "usage": [
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ],
+      [
+        [
+          40,
+          20,
+          60
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          100,
+          50,
+          150
+        ]
+      ]
+    ]
+  },
+  "background": {
+    "entries": [
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a1 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a2 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "a3 <x397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.user",
+        "texts": [
+          [
+            "user",
+            "u4 <x2397>"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.assistant",
+        "texts": [
+          [
+            "assistant",
+            "fits"
+          ]
+        ]
+      },
+      {
+        "kind": "pi.compaction",
+        "head": 6,
+        "reason": "threshold",
+        "texts": [
+          [
+            "user",
+            "The conversation history before this point was compacted into the following summary:\n\n<summary>\nSUMMARY\n</summary>"
+          ]
+        ]
+      }
+    ],
+    "summaryRequests": [
+      {
+        "system": "You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.\n\nDo NOT continue the conversation. Do NOT respond to any questions in the conversation. ONLY output the structured summary.",
+        "prompt": "<conversation>\n[User]: u1 <x397>\n\n[Assistant]: a1 <x397>\n\n[User]: u2 <x397>\n\n[Assistant]: a2 <x397>\n\n[User]: u3 <x397>\n\n[Assistant]: a3 <x397>\n</conversation>\n\nThe messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise. Preserve exact file paths, function names, and error messages."
+      }
+    ],
+    "agentRequests": [
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ]
+      ],
+      [
+        [
+          "user",
+          "u1 <x397>"
+        ],
+        [
+          "assistant",
+          "a1 <x397>"
+        ],
+        [
+          "user",
+          "u2 <x397>"
+        ],
+        [
+          "assistant",
+          "a2 <x397>"
+        ],
+        [
+          "user",
+          "u3 <x397>"
+        ],
+        [
+          "assistant",
+          "a3 <x397>"
+        ],
+        [
+          "user",
+          "u4 <x2397>"
+        ]
+      ]
+    ],
+    "outcomes": [],
+    "live": [
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      },
+      {
+        "compactions": []
+      }
+    ],
+    "usage": [
+      [
+        [
+          20,
+          10,
+          30
+        ]
+      ],
+      [
+        [
+          40,
+          20,
+          60
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          60,
+          30,
+          90
+        ]
+      ],
+      [
+        [
+          100,
+          50,
+          150
+        ]
+      ]
+    ]
+  }
+}

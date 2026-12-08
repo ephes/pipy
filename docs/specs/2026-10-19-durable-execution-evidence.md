@@ -267,8 +267,8 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P15 | Rich canonical fields | DE06–08, DE24, DE33 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) |
 | P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) · [Model identity](#model-identity-2026-11-30) |
 | P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
-| P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
-| P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | [Fork usage after reopen](#fork-usage-after-reopen) |
+| P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | Overflow compaction passes the DE29i pinned comparison (compaction, the same attempt retried without the error entry; Memory/SQLite/reopen); DE17 retry/backoff and the layered SDK retry bound stay open · [DE29i compaction comparison](#de29i-compaction-comparison-2026-12-08) · [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
+| P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | Compaction spend passes the DE29i pinned comparison (each answered summarization charged once, error attempts nothing); divergence: stored `pi.usage` field spelling (`total_tokens` vs `totalTokens`) · [DE29i compaction comparison](#de29i-compaction-comparison-2026-12-08) · [Fork usage after reopen](#fork-usage-after-reopen) |
 | P20 | Tool validation/preparation/replay | DE08, DE21, DE24 | OPEN | None |
 | P21 | Unsafe interrupted-error continuation | DE13, DE16, DE24, DE31 | OPEN | None |
 | P22 | Tool rounds and controls | DE25, DE30 | OPEN | None |
@@ -279,7 +279,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P27 | Committed live progress | DE26, DE32–33 | OPEN | None |
 | P28 | Views and subscription baseline | DE09, DE28 | OPEN | Bounded DE09 completed projection; DE28a–e views, watches and graph; DE28f pinned Pi trace comparison (`watches-views`, Memory/SQLite/reopen) passes and publication budgets hold; Pi's `pi.live` run cases wait for a native `pi.live` (U33) · [Stored entry after observer failure](#stored-entry-after-observer-failure-2026-12-01) |
 | P29 | Task graph and cache bounds | DE27–28, DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) · [Round 4: sleep wake over parked owners](#sleep-wake-over-parked-owners) |
-| P30 | Compaction | DE29 | OPEN | None |
+| P30 | Compaction | DE29 | OPEN | Open for Esc only: DE29a–h native ports; DE29i pinned Pi trace comparison (`harness-compaction`, eight scenarios, Memory/SQLite/reopen) passes; Esc of a blocking compaction waits for DE16l/DE43c · [DE29i compaction comparison](#de29i-compaction-comparison-2026-12-08) |
 | P31 | Fork/reset/handoff | DE27, DE30 | OPEN | [Pi batch copy](#batch-copy-reference-2026-11-30) · [Document incarnations at four cutoffs](#document-incarnations-at-four-cutoffs) · [Fork usage after reopen](#fork-usage-after-reopen) |
 | P32 | Per-conversation agents and subagents | DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) |
 | P33 | Execution environments | DE32 | OPEN | [Open reader identity](#open-reader-identity-2026-11-30) |
@@ -10282,3 +10282,35 @@ uv run pytest -q tests/durable/test_context_cutoffs.py tests/durable/test_regist
   tests/durable/test_reload_handover.py tests/durable/test_deferred_progress_reopen.py \
   tests/durable/test_migration_failed_report.py
 ```
+
+### DE29i compaction comparison (2026-12-08)
+
+Branch evidence on top of `df98a34e` (DE29h). P18, P19 and P30 stay OPEN
+until a delivered revision carries `just test-full` and the pinned chain;
+the rows above name what this phase passed.
+[Work order](2026-12-07-durable-de29-slices.md#de29i-notes)
+
+| Criterion | DE29i evidence | Still open for this criterion |
+| --- | --- | --- |
+| P30 | Manual compaction with instructions, nothing to compact, a retried and a failed summarization with `compactionFailure` and its removal, a second compaction over the first summary, blocking and background thresholds: entries, heads, summarization prompts, next requests, outcomes, live status | Esc (DE16l/DE43c) |
+| P18 | Overflow compaction: the summary, the same attempt retried without the error entry, one charge for the retry | DE17 retry/backoff remainder, layered SDK retry bound |
+| P19 | Compaction spend in `pi.usage` per answered summarization attempt, none for error attempts, across reopen | Stored field spelling (divergence), DE26 partials, DE31 child spend |
+
+The [Pi case](../../scripts/durable_reference/cases/harness-compaction.mts)
+drives Pi's Harness through `Conversation.compact()` on MemoryStorage, Node
+SQLite and Node SQLite reopened before every step (one trace for all
+three). [Pi observations](../../tests/fixtures/durable/harness-compaction.expected.json)
+
+The [native test](../../tests/durable/test_compaction_comparison.py) runs
+the same steps through the durable product session on Memory and SQLite,
+with and without a product reopen before every step. Both wires report 20
+input and 10 output tokens per answer and nothing for an error. Declared
+differences: Pi's `pi.system` baseline entries (the product has no agent),
+the error text after `Summarization failed: ` (native's sanitized HTTP
+status text), and the stored `pi.usage` field names, a recorded divergence
+(native `cache_read`/`cache_write`/`total_tokens`, Pi
+`cacheRead`/`cacheWrite`/`totalTokens`). Pi's background summary is held
+until the run's answer, the order the native sequential scheduler always
+has. Negative controls: three fixture edits (a head, a removed
+`compactionFailure`, a usage step) and three product mutations (no
+summarizer spend, a changed focus line, no overflow classification) fail.

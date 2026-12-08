@@ -3,10 +3,10 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "9089ef0c22bac3accc61111630bc991fb13d6660fbf9916d22338df8b410a988"
+    "product": "2ddd8cfe82fe67516d838fb01b37ac453ce453ea32f7cf87c9e7a25f1d0bf625"
   },
   "closure": {
-    "CHANGELOG.md": "83dcd399cb3a1f042251e059ba751b4bb567c6ff00a4bf05d60950682a550184",
+    "CHANGELOG.md": "87d2321daaeec59cefa43628443546507cb6130049f820f375c952e0781adea6",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -26,7 +26,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "809e36cb5971319509c65a82287475c62f4d5688cbc1bcd4c55299cc022bfcd1",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "966f4986a292dc42c3ff678aa55f0acea891657dd81fd9e68e03c33dd9d42237",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "83fcd23c2b40f9981cf8f3ca4be85cc05313cfbb463a7c12732f312f941806d2",
     "docs/specs/2026-10-19-durable-execution-plan.md": "3cbc328cdc7d47eeca663c6792720b111f5fe12b4f653cf6d598896e6fa23fe9",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",

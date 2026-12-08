@@ -185,3 +185,22 @@ None has
 
 All 43 criteria remain OPEN.
 [Round 5 evidence](2026-10-19-durable-execution-evidence.md#round-5-evidence-2026-12-02)
+
+## DE29i (2026-12-08)
+
+Branch `durable-de29i-1208` on top of `df98a34e` (DE29h) adds the pinned
+compaction comparison: a Pi 1.5.0 `harness-compaction` capture in eight
+scenarios (Memory, SQLite, reopen) against the durable product's
+`compact()` on Memory and SQLite with and without reopen, with fixture
+edits and product mutations as negative controls.
+
+| Criterion | New paired evidence | Declared difference | Still missing |
+| --- | --- | --- | --- |
+| P30 | Manual, nothing to compact, retried, failed (`compactionFailure` and its removal), second, blocking and background compaction | `pi.system` baseline entries (product without agent); native error text after `Summarization failed: ` | Esc of a blocking compaction (DE16l/DE43c) |
+| P18 | Overflow compaction and the same attempt retried without the error entry | None | DE17 retry/backoff remainder, layered SDK retry bound |
+| P19 | Compaction spend per answered summarization attempt, none for errors | Stored `pi.usage` field spelling (`total_tokens` vs `totalTokens`), a divergence left open | DE26 partials, DE31 child spend, the spelling |
+
+**Closure check.** P30 passes everything but Esc; the compaction parts of
+P18 and P19 pass. None closes before a delivered revision carries
+`just test-full` and the pinned chain.
+[DE29i evidence](2026-10-19-durable-execution-evidence.md#de29i-compaction-comparison-2026-12-08)

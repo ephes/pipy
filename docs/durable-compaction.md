@@ -10,13 +10,16 @@ with the kept entries. The port follows Pi 1.5.0 `harness/compaction.ts`
 
 **Status.** DE29a (the pure core, `compaction.py`), DE29b (manual
 compaction when idle, `compaction_task.py`), DE29c (placement while the
-conversation is busy, `compaction_placement.py`), DE29d (hooks, retries,
+conversation is busy, `compaction_placement.py` over the write admission
+it shares with a reset, `write_admission.py`), DE29d (hooks, retries,
 the restart limit and recovery, `compaction_recovery.py`), DE29e (the
 background threshold, `generation_compaction.py`), DE29f1 (the blocking
 threshold, same module), DE29f2 (overflow compaction,
 `generation_overflow.py`), the observation half of DE29g (the status in
 conversation views and watches) and DE29h (the product session, RPC and
-TUI, `product_compaction.py`) have landed. A host defines
+TUI, `product_compaction.py`) have landed, and DE29i compares the
+product against a pinned Pi capture
+([Pinned comparison](#pinned-comparison-de29i)). A host defines
 the `pi.compaction` task with `define_compaction(...)`, registers it with
 its scheduler and calls `compact(session, definition, conversation_id,
 instructions)`; a registered definition also enables the background
@@ -489,3 +492,33 @@ knows it too.
   `get_state.isCompacting` reads the committed `pipy.live` status
   ([RPC](durable-rpc.md)). The durable TUI takes `/compact
   [instructions]` ([TUI](durable-tui.md)).
+
+## Pinned comparison (DE29i)
+
+`scripts/durable_reference/cases/harness-compaction.mts` captures Pi
+1.5.0's Harness in eight scenarios of `harness-compaction.test.ts`, driven
+through `Conversation.compact()`: manual compaction with instructions and
+the next request, nothing to compact, a retried and a failed summarization
+(with `compactionFailure` and its removal), a second compaction over the
+first summary, an overflow compaction that retries the same attempt, and a
+blocking and a background threshold compaction. Pi gives one trace on
+MemoryStorage, Node SQLite and Node SQLite reopened before every step
+(`tests/fixtures/durable/harness-compaction.expected.json`).
+`tests/durable/test_compaction_comparison.py` runs the same steps through
+the product session's `submit()`/`resume()` and `compact()` on Memory and
+SQLite, with and without a product reopen before every step, and compares
+entries, heads, the summarization prompts, the generation requests, the
+outcomes, the live status and the usage ledger. Both wires report the
+same usage per answer, so the ledger compares counted answers.
+
+Declared differences: Pi's `pi.system` baseline entries (the product runs
+without an agent), the error text after `Summarization failed: ` (native
+gives the adapter's sanitized HTTP status text), and the stored `pi.usage`
+field names, which are a recorded divergence: native writes `cache_read`,
+`cache_write` and `total_tokens` where Pi writes `cacheRead`, `cacheWrite`
+and `totalTokens` (values agree; open under P19). Pi's background summary
+runs beside the request and native's after it; the capture holds Pi's
+summary until the answer, the order native always has. Busy placement,
+stale placement, hooks, aborts, the restart limit and SIGKILL cuts stay
+with the per-case ports of DE29c–h; Esc stays open (DE16l/DE43c).
+Reproduction: [DE29i notes](specs/2026-12-07-durable-de29-slices.md#de29i-notes).

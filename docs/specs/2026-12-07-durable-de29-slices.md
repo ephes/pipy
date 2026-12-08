@@ -57,6 +57,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE29f2 | Overflow compaction: an overflow error starts a blocking compaction and retries the same attempt without the error entry; a second overflow, a disabled policy, a failed or aborted compaction fail the run with the overflow text; silent overflow and a `length` stop are ordinary answers; the retry budget is kept; estimates ignore usage measured before a summary placed mid-run. | DE29f1 | Implemented |
 | DE29g | Observation (needs DE28): compaction status in document watches and windowed conversation views, a late joiner sees a summarizing compaction and its retry backoff, the summary appended to the conversation view in place, the preparation commit listing a background compaction; product/RPC/TUI surfacing of `/compact` on a durable store; P30 pinned comparison phase. | DE28, DE29f2 | Observation implemented; product wiring moved to DE29h |
 | DE29h | Product wiring: the profile's `pi.compaction` definition registered by product schedulers and inspection, a `settings` policy option (default Pi's with `enabled: false`), the preflight admitting live compactions, `compact(instructions)` driving one to its outcome, sync SDK, RPC `compact`/`isCompacting`, TUI `/compact`, SIGKILL through the product. | DE29g, DE30d | Implemented |
+| DE29i | P30 comparison phase: a pinned Pi 1.5.0 `harness-compaction` trace (manual, nothing to compact, retried, failed, second, overflow, blocking and background) compared with the native product's `compact()` on Memory, SQLite and reopen; P30/P18/P19 ledger updates; the summary and reset admissions share one write admission (parked DE30d follow-up). | DE29h, DE30d | Implemented |
 
 Order: DE29a first (every later slice selects and serializes through it).
 DE29b before DE29c and DE29d (both need the task). DE29e needs DE29c's busy
@@ -651,13 +652,11 @@ default to Pi's `compaction.enabled: true` once `settings.json` is bridged
 (DE42/DE44)? Recommendation: yes at the DE44 default switch, together with
 the ordinary loop's switch, not before.
 
-### P30 comparison phase (open)
+### P30 comparison phase
 
-The pinned Pi 1.5.0 comparison phase for P30 (a captured
-`harness-compaction` trace compared on Memory, SQLite and reopen) is not
-part of this step; P30, P18 and the compaction part of P19 stay OPEN until
-it passes. It fits after the product wiring, whose `compact()` gives the
-scenario a native driver equal to Pi's `Conversation.compact`.
+Not part of DE29g; landed as DE29i (see the DE29i notes), after the product
+wiring, whose `compact()` gives the scenario a native driver equal to Pi's
+`Conversation.compact`.
 
 ### DE29g review
 
@@ -772,7 +771,116 @@ successors skipped (fixed in `fd221d9f`, with the read-order race the
 stronger drain test exposed); round 3 (baseline `04d026d2`) CLEAN, no
 items. Durable area and guards: 12179 passed, 23 skipped.
 
-Open: the P30 comparison phase (DE29g); bridging `settings.json` and the
+Open: the P30 comparison phase (landed in DE29i); bridging `settings.json` and the
 `enabled: true` default (DE42/DE44); `set_auto_compaction` and
 compaction events over RPC; a refusal of the busy-path drive's preflight
 comes after the write.
+
+## DE29i notes
+
+### Comparison phase
+
+The Pi case `scripts/durable_reference/cases/harness-compaction.mts`
+drives Pi's Harness with the faux provider through `Conversation.compact()`
+in eight scenarios of `harness-compaction.test.ts`: `manual` (three turns,
+`compact("focus on files")`, the next turn starts with the summary),
+`nothing` (one short turn), `retried` (an `overloaded` error, then the
+summary, with the pinned request resent), `failed` (a non-retryable error
+records `compactionFailure`, the next summary removes it), `second` (a
+second compaction summarizes the wrapped first summary), `overflow` (an
+overflow answer, the overflow compaction, the same attempt retried without
+the error entry), `blocking` and `background` (threshold compactions). Each
+runs on MemoryStorage, on Node SQLite, and on Node SQLite closed and
+reopened before every step; the case refuses to write a capture when the
+three differ. The capture is
+`tests/fixtures/durable/harness-compaction.expected.json`.
+`tests/durable/test_compaction_comparison.py` runs the same steps through
+the product session (`submit()`/`resume()` per turn, `compact()` per
+compaction, the `settings` getter for a policy change) on Memory and
+SQLite, each with and without a product close and reopen before every
+step (24 cases), and compares every entry (kind, head as a position,
+`reason`, messages, error answers), every summarization request (the
+system prompt and the whole serialized prompt), the non-system messages
+of every generation request, each `compact()` outcome, and after every
+step the live compaction triggers, `compactionFailure` and the usage
+ledger. Negative controls: fixture edits (a summary's head, a removed
+`compactionFailure`, a usage step) and product mutations (no summarizer
+spend in `pi.usage`, a changed focus line, no overflow classification)
+each fail.
+
+Decided here:
+
+1. **Usage is normalized at the wire.** Pi's faux provider estimates
+   usage from the prompt; native's fixture wire reports fixed usage. The
+   case gives every Pi answer the native wire's usage (20 input, 10
+   output, an error answer none) by wrapping `models.streamSimple`, so the
+   ledger compares counted answers: a summarizer answer is charged once;
+   an error answer (a retried attempt, a failed summarization, an
+   overflow) carries no usage on either wire and adds nothing.
+2. **Background placement.** Pi summarizes beside the run; native's
+   sequential scheduler summarizes after the run's request (DE29e decision
+   5), so Pi's background summary would land before or after the answer
+   depending on timing (Memory and SQLite differed). The case holds Pi's
+   summary until the run's answer settled, the order native always has:
+   the summary is then placed idle, at once, after the answer.
+3. **Declared differences** (masked in the test, each with its owner):
+   Pi's `pi.system` baseline entries (the product session runs without an
+   agent, DE29g decision 3, DE42); the error text after `Summarization
+   failed: ` (native's OpenAI adapter gives its sanitized HTTP status
+   text, no response body, DE17); and the `pi.usage` field spelling.
+4. **Divergence: `pi.usage` field names.** Native's ledger stores
+   `cache_read`, `cache_write` and `total_tokens` (and `cost.cache_read`,
+   `cost.cache_write`) where Pi's `UsageDoc` stores `cacheRead`,
+   `cacheWrite` and `totalTokens`; values agree. Renaming changes stored
+   documents and their readers (inspection, views), so it is not done
+   here; it stays open under P19 for the slice that aligns stored usage
+   (DE45 storage format or a U-row of its own).
+5. **What the trace does not cover.** Busy placement and competing
+   summaries, stale placement behind a reset, `beforeCompact`, aborts, the
+   restart limit and SIGKILL cuts need concurrent faux timing or a killed
+   process; their Pi cases are ported one by one in DE29c–f2/DE29h on
+   Memory and SQLite with reopen, which this phase does not repeat. Esc
+   (DE29f1 note 5) stays open with DE16l/DE43c.
+6. **Ledger.** P30 passes for everything but Esc, P18 for overflow
+   compaction, P19 for compaction spend (with decision 4 open). The
+   closure rule also needs `just test-full` and the pinned chain on one
+   delivered revision, which the coordinator's integration provides; the
+   ledger names what this phase passed and what stays open.
+
+Reproduce the capture from the pipy root, with `snapshot` the verified Pi
+1.5.0 snapshot ([reference runner](../durable-reference.md#reproduction));
+it ran on Node 26.14.0 (the pinned 26.13.0 is not installed on the worker
+host), and the same snapshot reproduced `watches-views` byte for byte:
+
+```sh
+cp scripts/durable_reference/cases/harness-compaction.mts "$snapshot/"
+(cd "$snapshot" && node --import ./packages/coding-agent/src/experimental/source-resolver.ts \
+  harness-compaction.mts) > "$snapshot/harness-compaction.json"
+diff -u tests/fixtures/durable/harness-compaction.expected.json \
+  "$snapshot/harness-compaction.json"
+uv run pytest -q tests/durable/test_compaction_comparison.py
+```
+
+### Shared write admission (parked DE30d follow-up)
+
+`admit_reset` (DE30d) repeated the admission of `admit_summary` (DE29c).
+Both now call `write_admission.admit_write` (new module; the busy check,
+the product binding read and `_run_active` moved there from
+`compaction_placement.py`): busy or idle with items but no binding, the
+write queues; idle with items, it queues and a final boundary runs in the
+same commit, starting the run of the users it selects; idle with an empty
+inbox, it is placed at once. Decided here:
+
+1. `check_head` is the one difference in the shared path: a summary
+   settles `unanswered`/`stale` behind a newer placed head, a reset (head
+   `self`) never does.
+2. The callers keep what differs around it: the summary's mandatory
+   `compaction:<taskId>` key and its returned ID; the reset's optional
+   request ID, its queue modes checked before any read, and the `done`
+   record it returns when the boundary placed it. `admit_write` returns
+   the created submission and the boundary's result.
+3. No behaviour change: every existing summary and reset test passes
+   unchanged (one race test patches the moved `_generating` at its new
+   module). `tests/durable/test_write_admission.py` pins that both take
+   the one function, with the head check only for a summary (Memory and
+   SQLite with a reopened file); without the change it fails at import.

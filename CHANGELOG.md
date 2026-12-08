@@ -17,6 +17,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   result is one image block with an `image` info diagnostic. The tools
   themselves follow in DE33c–g; defaults are unchanged. See
   `docs/durable-coding-tools.md`.
+- Pinned Pi 1.5.0 comparison for durable compaction (DE29i, parity P30,
+  P18, P19). `scripts/durable_reference/cases/harness-compaction.mts`
+  captures Pi's Harness in eight compaction scenarios (manual, nothing to
+  compact, retried, failed, second, overflow, blocking and background) on
+  Memory, SQLite and reopen, and `tests/durable/test_compaction_comparison.py`
+  compares the durable product session's `compact()` with it on Memory and
+  SQLite with and without reopen. One divergence is recorded: the stored
+  `pi.usage` ledger spells `cache_read`/`cache_write`/`total_tokens` where
+  Pi spells `cacheRead`/`cacheWrite`/`totalTokens`. Internally, a
+  compaction summary and a conversation reset now share one write
+  admission (`write_admission.py`); behaviour is unchanged. See
+  `docs/durable-compaction.md`.
 - Fork, reset and tree on the durable product session (DE30f). The opt-in
   `DurableProductSession` and the sync SDK no longer refuse `reset`,
   `handoff`, `fork`, `clone` and `tree`: `reset(handoff=None)` and
