@@ -3,11 +3,11 @@
 Runner-independent cases every execution environment must pass. A case
 takes a fresh environment whose ``cwd`` is an empty writable directory and
 the :class:`ConformanceOptions` of the adapter. DE32b1 ports the file and
-reader cases, DE32b3 the shell cases, DE32b5 the watch cases; the listing
-cases follow with DE32b6. Case names are Pi's. A watch case waits up to
-``WATCH_WAIT`` seconds per step for a change (Pi waits three; the extra
-room is for loaded test machines), so the adapter under test should poll
-well below a second.
+reader cases, DE32b3 the shell cases, DE32b5 the watch cases and DE32b6
+the listing cases (:func:`list_cases`). Case names are Pi's. A watch case
+waits up to ``WATCH_WAIT`` seconds per step for a change (Pi waits three;
+the extra room is for loaded test machines), so the adapter under test
+should poll well below a second.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import Any
 
 from pipy_harness.native.durable.env.results import (
     Err,
@@ -628,4 +629,143 @@ def cases(options: ConformanceOptions) -> dict[str, Case]:
     selected = dict(CASES)
     if options.symlink is not None:
         selected.update(SYMLINK_CASES)
+    return selected
+
+
+# DE32b6: Pi's listing cases (``options.listFiles``), run by
+# ``test_env_list_files`` on both adapters.
+
+
+def listed(env: FileSystem, path: str, **options: Any) -> tuple[list[str], bool]:
+    """A listing as ``<kind letter> <path>`` lines, with its truncation."""
+
+    listing = get_or_throw(env.list_files(path, **options))
+    letter = {"file": "f", "directory": "d", "symlink": "l"}
+    return (
+        [f"{letter[entry.kind]} {entry.path}" for entry in listing.entries],
+        listing.truncated,
+    )
+
+
+def _write_all(env: FileSystem, files: Sequence[str]) -> None:
+    for file in files:
+        get_or_throw(env.write_file(file, ""))
+
+
+def list_files_depth_first(env: FileSystem, _: ConformanceOptions) -> None:
+    _write_all(env, ["b.txt", "a/z.txt", "a/b/c.txt", ".hidden/x", "A.txt"])
+    get_or_throw(env.create_dir("empty"))
+    assert listed(env, ".") == (
+        [
+            "d .hidden",
+            "f .hidden/x",
+            "f A.txt",
+            "d a",
+            "d a/b",
+            "f a/b/c.txt",
+            "f a/z.txt",
+            "f b.txt",
+            "d empty",
+        ],
+        False,
+    )
+    assert listed(env, ".", hidden=False)[0] == [
+        "f A.txt",
+        "d a",
+        "d a/b",
+        "f a/b/c.txt",
+        "f a/z.txt",
+        "f b.txt",
+        "d empty",
+    ]
+    expected = (["d b", "f b/c.txt", "f z.txt"], False)
+    assert listed(env, "a") == expected
+    assert listed(env, get_or_throw(env.absolute_path("a"))) == expected
+    assert listed(env, "empty") == ([], False)
+
+
+def list_files_skips_ignored(env: FileSystem, _: ConformanceOptions) -> None:
+    _write_all(
+        env,
+        ["keep.txt", "out/x.js", "sub/keep.txt", "sub/drop.log", "node_modules/m/i.js"],
+    )
+    get_or_throw(env.write_file(".gitignore", "out/\n*.log\n"))
+    get_or_throw(env.write_file("sub/.gitignore", "!keep.txt\n"))
+    # Not a work tree yet: `.gitignore` files have no effect.
+    assert "f out/x.js" in listed(env, ".")[0]
+    get_or_throw(env.write_file(".git/HEAD", "ref: refs/heads/main\n"))
+    get_or_throw(env.write_file(".git/info/exclude", "keep.txt\n"))
+    assert listed(env, ".", exclude=["node_modules"])[0] == [
+        "f .gitignore",
+        "d sub",
+        "f sub/.gitignore",
+        "f sub/keep.txt",
+    ]
+    # A directory inside the work tree applies its parents' rules.
+    assert listed(env, "sub")[0] == ["f .gitignore", "f keep.txt"]
+    every = listed(env, ".", gitignore=False)[0]
+    assert "f out/x.js" in every
+    assert "f node_modules/m/i.js" in every
+    assert "f keep.txt" in every
+    assert not any(".git/" in entry or entry == "d .git" for entry in every)
+
+
+def list_files_bounds(env: FileSystem, _: ConformanceOptions) -> None:
+    _write_all(env, ["a", "b", "c"])
+    assert listed(env, ".", max_entries=2) == (["f a", "f b"], True)
+    assert listed(env, ".", max_entries=3) == (["f a", "f b", "f c"], False)
+    # Each entry counts its path plus two bytes.
+    assert listed(env, ".", max_bytes=6) == (["f a", "f b"], True)
+    assert listed(env, ".", max_entries=0) == ([], True)
+    assert error_code(env.list_files(".", max_entries=-1)) == "invalid"
+    assert error_code(env.list_files(".", timeout_ms=1.5)) == "invalid"  # type: ignore[arg-type]
+
+
+def list_files_failures(env: FileSystem, _: ConformanceOptions) -> None:
+    get_or_throw(env.write_file("file.txt", ""))
+    assert error_code(env.list_files("missing")) == "not_found"
+    assert error_code(env.list_files("file.txt")) == "not_directory"
+    assert error_code(env.list_files(".", cancel=aborted())) == "aborted"
+
+
+def list_files_symlinks(env: FileSystem, options: ConformanceOptions) -> None:
+    assert options.symlink is not None
+    get_or_throw(env.write_file("dir/inner.txt", ""))
+    options.symlink(env, "dir", "link")
+    options.symlink(env, "missing", "dangling")
+    options.symlink(env, "..", "dir/loop")
+    assert listed(env, ".")[0] == [
+        "l dangling",
+        "d dir",
+        "f dir/inner.txt",
+        "l dir/loop",
+        "l link",
+    ]
+    # The listed directory itself may be a link.
+    assert listed(env, "link")[0] == ["f inner.txt", "l loop"]
+
+
+LIST_CASES: dict[str, Case] = {
+    "listFiles lists files and directories depth first in name order": (
+        list_files_depth_first
+    ),
+    "listFiles skips what git ignores in work trees, .git, and excluded names": (
+        list_files_skips_ignored
+    ),
+    "listFiles stops at its bounds and reports truncated": list_files_bounds,
+    "listFiles fails on missing directories, files, and aborts": list_files_failures,
+}
+
+LIST_SYMLINK_CASES: dict[str, Case] = {
+    "listFiles lists symbolic links without following them": list_files_symlinks,
+}
+
+
+def list_cases(options: ConformanceOptions) -> dict[str, Case]:
+    """The listing cases (Pi ``listFiles: true``) for an adapter with
+    ``options``."""
+
+    selected = dict(LIST_CASES)
+    if options.symlink is not None:
+        selected.update(LIST_SYMLINK_CASES)
     return selected

@@ -19,7 +19,7 @@ the file system and the shell (DE32b3); its file system can watch paths
 | DE32b3 | The local shell: `exec`, cancellation, spill, cleanup | Implemented |
 | DE32b4 | The fake remote environment and output windows | Implemented |
 | DE32b5 | Watches on both adapters, the remote's reconnect, watching before loading | Implemented |
-| DE32b6 | Bounded listing (`list_files`) | Open |
+| DE32b6 | Bounded listing (`list_files`) on both adapters | Implemented |
 | DE32b7 | Per-conversation environments and the pinned comparison | Open |
 
 ## Calling an environment
@@ -101,7 +101,8 @@ class Read:
 ## The local file system (DE32b1)
 
 `LocalExecutionEnv(cwd=...)` implements every file-system method of Pi's
-`NodeExecutionEnv` except `watch` (DE32b5) and `list_files` (DE32b6).
+`NodeExecutionEnv`; `watch` (DE32b5) and `list_files` (DE32b6, which Pi's
+Node environment does not have) have sections of their own.
 Its `id` is `local`: every local environment sees the same files, so
 equal ids mean one file namespace whatever the `cwd` (the mutation queue
 of DE33d keys files by id and canonical path).
@@ -415,6 +416,76 @@ finally:
   [Reload](durable-reload.md#watching-before-loading-de32b5) says what to
   do with a change.
 
+## Bounded listing (DE32b6)
+
+`env.list_files(path, ...)` lists the files, directories and symbolic
+links below a directory at any depth, for indexes such as file
+completion (Pi's optional `FileSystem.listFiles`). Both native adapters
+implement it; the fake remote walks in the remote. Pi's environments
+list through the pi-env daemon, which walks with the `ignore` crate as
+`fd --hidden --exclude .git` does; `env/list_files.py` is that walk.
+
+```python
+listing = get_or_throw(env.list_files(".", exclude=["node_modules"]))
+for entry in listing.entries:  # FileListEntry(path, kind)
+    ...
+if listing.truncated:
+    ...  # a bound ended the listing early
+```
+
+- **Order and paths.** Depth first, a directory before its entries,
+  siblings in byte order of their names. Paths are relative to the
+  listed directory with `/`; a name that is not UTF-8 is decoded with
+  replacement characters.
+- **Kinds.** Files, directories and symbolic links; links are listed,
+  never followed (the listed directory itself may be a link to one).
+  Other kinds (FIFOs, sockets) are not listed. A directory that cannot
+  be read is listed without its entries; an unreadable listed directory
+  gives an empty listing.
+- **Skipped names.** `.git` (a directory or a worktree's file) is never
+  listed. `exclude` names are skipped with everything below them, at any
+  depth. `hidden=False` skips names starting with `.`, unless an ignore
+  rule re-includes them (the crate checks hidden names after the ignore
+  rules). The listed directory itself is never skipped.
+- **What git ignores** (`gitignore=True`, the default), only inside a
+  git work tree (a `.git` in the directory or a parent): the
+  `.gitignore` files of the listed directory, of its parents and of
+  every directory below it, the repository's `info/exclude` (a linked
+  worktree's common one) and the global excludes file, rooted at the
+  listed directory. A repository root ends the rules from above it,
+  also a nested one. The last matching line of the deepest `.gitignore`
+  wins, then `info/exclude`, then the global file. Lines compile as the
+  native `find` compiles them (`native/tools/ignore_walk.py`, the same
+  crate); `.ignore` and `.fdignore` files do not apply. An ignored
+  directory is skipped with its entries; listing it directly lists what
+  its rules leave. Outside a work tree `.gitignore` files have no effect.
+- **Bounds.** `max_entries` (50 000), `max_bytes` (4 MiB; each entry
+  counts its UTF-8 path plus two bytes; a larger value is lowered to
+  16 MiB less 64 KiB, the daemon's frame) and `timeout_ms` (10 000).
+  Before an entry is added, reaching `max_entries`, passing `max_bytes`
+  or passing the time ends the listing with `truncated`; a listing that
+  ends at exactly `max_entries` is not truncated. `None` is the default.
+- **Errors.** A bound that is not a non-negative integer of at most
+  2**53 − 1 (a bool, a float, a string) or an `exclude` that is not a
+  list of names is `invalid`, checked before `cancel` and before
+  anything is listed. A missing path is `not_found`, a path that is not
+  a directory (also a link to a file) `not_directory`, a set `cancel`
+  `aborted` (checked before every entry). Errors name the listed
+  directory.
+
+A durable tool lists through its call's environment
+(`require_env(context).list_files(...)`); the listing is a value like
+any other result, on Memory and SQLite alike.
+
+### Limits
+
+- The walk is in Python and slower than the daemon's, so `timeout_ms`
+  matters for very large trees or slow file systems.
+- A global excludes file whose path cannot be read is ignored; the file
+  is read once per listing, the `.gitignore` files once per directory.
+- Pi's `not_supported` (a daemon released before `listFiles`) has no
+  native counterpart: both adapters always list.
+
 ## Conformance
 
 `tests/durable/env_conformance.py` ports Pi's `createEnvConformance`
@@ -424,4 +495,6 @@ them on the fake remote too (`tests/durable/test_env_remote.py`), where
 the windowed case meets an environment that omits. DE32b5 adds Pi's nine
 watch cases on both adapters (polling every 100 ms, as Pi's polling
 conformance run does; a step waits up to six seconds where Pi waits
-three). DE32b6 adds the listing cases.
+three). DE32b6 adds Pi's listing cases (`list_cases`, Pi's `listFiles:
+true`), which `tests/durable/test_env_list_files.py` runs on both
+adapters.

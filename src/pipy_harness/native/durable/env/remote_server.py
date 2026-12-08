@@ -363,6 +363,7 @@ _FILE_OPS = frozenset(
         "rename_file",
         "file_info",
         "list_dir",
+        "list_files",
         "canonical_path",
         "exists",
         "create_dir",

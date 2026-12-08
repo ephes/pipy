@@ -8,6 +8,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Bounded listing on the execution environment (DE32b6):
+  `env.list_files(path, ...)` on `LocalExecutionEnv` and the fake remote
+  lists the files, directories and symbolic links below a directory as
+  Pi's environments do (depth first, siblings in byte order, links listed
+  but not followed, `.git` and `exclude` names skipped, `hidden`, and what
+  git ignores inside work trees: the `.gitignore` files of the directory,
+  below it and of its parents, `info/exclude` and the global excludes
+  file), stopping with `truncated` at `max_entries`, `max_bytes` or
+  `timeout_ms`. Pi's listing conformance cases run on both adapters.
+  Nothing in the product calls it; defaults are unchanged. See
+  `docs/durable-env.md`.
 - The durable `codemode` tool's first attempt (DE35b):
   `pipy_harness.native.durable.codemode_tool` (`codemode_extension()`)
   ports Pi durable 1.5.0's model-only, replay-safe codemode tool over the

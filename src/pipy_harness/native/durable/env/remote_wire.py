@@ -10,6 +10,7 @@ process boundary as data:
 * :class:`DirPage`: ``{"$page": [[<info>, ...], done]}``
 * :class:`LineScan`: ``{"$scan": [<its seven fields in order>]}``
 * :class:`ShellExecResult`: ``{"$exec": [exit_code, spill_path]}``
+* :class:`FileListing`: ``{"$listing": [[[path, kind], ...], truncated]}``
 * a reader held by the remote: ``{"$handle": id, "path": resolved}``
 
 Strings keep lone surrogates (JSON escapes them), floats keep their exact
@@ -42,6 +43,8 @@ from pipy_harness.native.durable.env.types import (
     FailedChange,
     FileChange,
     FileInfo,
+    FileListEntry,
+    FileListing,
     OverflowChange,
     PathsChange,
     ShellExecResult,
@@ -82,6 +85,13 @@ def encode_value(value: object) -> Any:
             return {tag: list(astuple(fields))}
     if isinstance(value, DirPage):
         return {"$page": [[encode_value(entry) for entry in value.entries], value.done]}
+    if isinstance(value, FileListing):
+        return {
+            "$listing": [
+                [[entry.path, entry.kind] for entry in value.entries],
+                value.truncated,
+            ]
+        }
     if isinstance(value, Handle):
         return {"$handle": value.id, "path": value.path}
     if isinstance(value, (list, tuple)):
@@ -91,7 +101,7 @@ def encode_value(value: object) -> Any:
     raise TypeError(f"Cannot send {type(value).__name__} to the remote environment")
 
 
-def decode_value(data: Any) -> Any:
+def decode_value(data: Any) -> Any:  # noqa: C901 - one branch per tag
     """The value :func:`encode_value` encoded."""
 
     if isinstance(data, list):
@@ -107,6 +117,11 @@ def decode_value(data: Any) -> Any:
     if "$page" in data:
         entries, done = data["$page"]
         return DirPage(tuple(decode_value(entry) for entry in entries), done)
+    if "$listing" in data:
+        entries, truncated = data["$listing"]
+        return FileListing(
+            tuple(FileListEntry(path, kind) for path, kind in entries), truncated
+        )
     if "$scan" in data:
         return LineScan(*data["$scan"])
     if "$exec" in data:

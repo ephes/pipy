@@ -1,8 +1,8 @@
 """The local execution environment's file system (Pi ``NodeExecutionEnv``).
 
-DE32b1: every ``FileSystem`` method except ``list_files`` (DE32b6);
-DE32b3: the shell (``exec`` and ``cleanup``, in ``local_shell``); DE32b5:
-``watch``, by polling (``local_watch``). Paths resolve as
+DE32b1: every ``FileSystem`` method; DE32b3: the shell (``exec`` and
+``cleanup``, in ``local_shell``); DE32b5: ``watch``, by polling
+(``local_watch``); DE32b6: ``list_files`` (the walk in ``list_files``). Paths resolve as
 Pi's Node environment resolves them; readers hold a descriptor, so they
 keep reading the file they opened after its path is renamed or replaced.
 """
@@ -22,6 +22,7 @@ from urllib.parse import unquote, urlsplit
 from pipy_harness.native.durable.env import local_shell
 from pipy_harness.native.durable.env.decode import StreamDecoder
 from pipy_harness.native.durable.env.line_scan import LineScan, LineScanner
+from pipy_harness.native.durable.env.list_files import list_options, list_tree
 from pipy_harness.native.durable.env.local_watch import (
     BudgetExceeded,
     LocalWatchOptions,
@@ -42,6 +43,7 @@ from pipy_harness.native.durable.env.types import (
     DirReader,
     FileInfo,
     FileKind,
+    FileListing,
     FileWatcher,
     OnChange,
     OnOutput,
@@ -725,6 +727,37 @@ class LocalExecutionEnv:
             watcher.stop()
             return aborted
         return Ok(watcher)
+
+    def list_files(
+        self,
+        path: str,
+        *,
+        hidden: bool = True,
+        gitignore: bool = True,
+        exclude: Sequence[str] = (),
+        max_entries: int | None = None,
+        max_bytes: int | None = None,
+        timeout_ms: int | None = None,
+        cancel: Cancel | None = None,
+    ) -> Ok[FileListing] | Err[FileError]:
+        """The bounded listing of a directory tree (``list_files``)."""
+
+        resolved = self._resolve(path)
+        options = list_options(
+            resolved,
+            hidden=hidden,
+            gitignore=gitignore,
+            exclude=exclude,
+            max_entries=max_entries,
+            max_bytes=max_bytes,
+            timeout_ms=timeout_ms,
+        )
+        if isinstance(options, Err):
+            return options
+        listed = list_tree(resolved, options.value, cancel=cancel)
+        if isinstance(listed, OSError):
+            return Err(file_error(listed, resolved))
+        return listed
 
     def canonical_path(
         self, path: str, *, cancel: Cancel | None = None

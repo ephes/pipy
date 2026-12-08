@@ -98,7 +98,7 @@ or polling.
 | DE32b3 | The local shell: `exec` of a string (the shell lookup: `shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`; `shell_unavailable`) and of an argv (no shell parsing; empty argv and a missing program are `spawn_error`), `cwd` checked before spawning, `env`/`inherit_env`, one decoder per stream (Pi's `StreamDecoder`), `on_output` with the stream and `callback_error`, timeout validation (finite, positive, at most 2147483.647 s), `timeout` against `aborted`, a signal exit as 128 + n, its own process group per command (a killed command leaves its siblings running), `cleanup` killing every live command, spill past `after_bytes`/`after_lines` with the exact raw bytes, backpressure, the spill of a command that times out or is aborted, a spill that cannot be written failing the call; the conformance exec cases (the local environment delivers everything and ignores `window`, as Pi's Node environment does); a durable cut: SIGKILL while a tool's command runs settles `interrupted` without a second run, and the command's group is gone or reported. | DE32b2 | Implemented |
 | DE32b4 | The fake remote environment: a second adapter with its own file-system id, served by a child process over a JSON line protocol (every request, result and error crosses the boundary as data; cancellation is a message), that implements the output `window` (omits what the caller drops, reports `skipped` with Pi's rules), and passes every conformance case of b1 and b3; equal ids share the mutation-queue key, different ids never do (what DE33d keys on); the remote's death answers pending calls with `unknown` errors and no hang; b4 defines no reconnect (a dead remote stays dead). | DE32b3 | Implemented |
 | DE32b5 | Watches: `watch(targets, on_change)` on both adapters; the local watcher polls (`mode == "polling"`, Python has no native watcher without a dependency), compares identity, size, mtime and the hash of recent small files, covers missing targets and ancestors, recursive targets with `exclude`, a watched symbolic link's file, replaced and recreated directories; coverage established on return (the watch-before-load race), `overflow` when a scan cannot complete, `failed` past `max_directories` (Pi's watch-limit case), `stop` idempotent and no call after it; b5 adds the remote's reconnect (a restarted server) and reports `overflow` after it. Reload docs: a host watches before it loads its resources. | DE32b3 | Implemented |
-| DE32b6 | Bounded listing: `list_files` on both adapters (depth first, byte order of names, `hidden`, `gitignore` inside work trees with the parents' rules and `.git/info/exclude`, `.git` never listed, `exclude` names, `max_entries`/`max_bytes`/`timeout_ms` with `truncated`, symbolic links listed not followed, `not_found`/`not_directory`/`aborted`/`invalid`), reusing `native/tools/ignore_walk.py` where its rules are Pi's, pinned by the conformance cases. | DE32b1 | Open |
+| DE32b6 | Bounded listing: `list_files` on both adapters (depth first, byte order of names, `hidden`, `gitignore` inside work trees with the parents' rules and `.git/info/exclude`, `.git` never listed, `exclude` names, `max_entries`/`max_bytes`/`timeout_ms` with `truncated`, symbolic links listed not followed, `not_found`/`not_directory`/`aborted`/`invalid`), reusing `native/tools/ignore_walk.py` where its rules are Pi's, pinned by the conformance cases. | DE32b1 | Implemented |
 | DE32b7 | Per-conversation environments and the comparison: Pi example 28 (the builder reads a conversation document; a fork with `fork: "initial"` gets no environment until assigned), a task-owned child conversation's tools get the child's environment, the host selects a conversation's `cwd` through DE31h; the pinned reference phase `env-conformance-v1` (Pi's `createEnvConformance` on `NodeExecutionEnv` and the native cases on both native adapters, case by case); `docs/durable-env.md` final, P33 and the environment cells of P26/P27. | DE32b2–b6, DE31d, DE31h | Open |
 
 Order: b1 → b2 → b3. DE33c (read) and DE33d (write, edit) can start once
@@ -721,4 +721,106 @@ Round 2: the round-1 fix compared hashes only when both snapshots had one,
 so an edit that kept the metadata and was first scanned after the window
 was missed (fixed: hash once more when the file ages out, with a test). Round 3:
 clean.
+
+
+## DE32b6 acceptance
+
+`tests/durable/env_conformance.py` (Pi's listing cases, `list_cases`:
+"listFiles lists files and directories depth first in name order", "…skips
+what git ignores in work trees, .git, and excluded names", "…stops at its
+bounds and reports truncated", "…fails on missing directories, files, and
+aborts", "…lists symbolic links without following them") and
+`tests/durable/test_env_list_files.py`, which runs them on both adapters
+with the native rules (Pi's daemon tests `list.rs` and `remote.test.ts`
+"cancels a listing in the daemon"):
+
+- **Values and options**: a `FileListing` of `FileListEntry` values; each
+  bound `invalid` for -1, 1.5, 2.0, NaN, infinity, 2**53, a bool and a
+  string, before a set `cancel`, naming the listed directory; 2**53 − 1
+  and `None` accepted; `exclude` that is a string or holds a non-string
+  `invalid`; Pi's defaults and the 16 MiB − 64 KiB cap; `max_bytes` counts
+  UTF-8 bytes of the path; a zero timeout truncates before the first
+  entry (an empty directory is not truncated); a timeout ends a listing
+  between entries.
+- **Order, kinds, names**: byte order of siblings; FIFOs not listed; a
+  name that is not UTF-8 replaced and counted so (not on APFS, which
+  refuses such names); an unreadable directory listed without entries,
+  and an unreadable listed directory empty; a link is its own kind (`out/`
+  does not ignore a link named `out`), a link to a file is
+  `not_directory`, a dangling one `not_found`.
+- **Skipped names**: `exclude` at any depth, never the listed directory;
+  `hidden=False` below the listed directory only, and a `!` rule
+  re-including a hidden name; `.git` as a directory and as a file, with
+  and without `gitignore`.
+- **What git ignores**: rules above a repository root do not apply (also
+  at a nested repository); a nested repository's `info/exclude`; a linked
+  worktree's common `info/exclude`; an ignored directory skipped with its
+  entries and listed directly with what its rules leave; the deepest
+  rule wins and anchored lines stay in their directory; `gitignore=False`
+  applies no rule; the global excludes file only inside a work tree,
+  below a `.gitignore` re-include, rooted at the listed directory.
+- **Cancellation**: a cancel during the local walk answers `aborted`
+  (checked before every entry); on the remote a set cancel crosses with
+  the call, and a 10 100-entry tree lists in full and truncates at 5 000.
+- **Durable call**: a tool lists through its call's environment (local and
+  fake remote) on Memory and SQLite; the listing honours `.gitignore`,
+  `.git` and `exclude` in the stored result.
+
+Without the change every case fails at import (no `env.list_files`),
+shown on the baseline 2f41b802.
+Defaults unchanged: nothing in the product lists; no Session, scheduler
+or tool change.
+
+### DE32b6 decisions (2026-12-08)
+
+44. **The walk is the pi-env daemon's.** Pi's `NodeExecutionEnv` has no
+    `listFiles`; Pi's environments list through the pi-env daemon
+    (`packages/env/daemon/src/list.rs`, the `ignore` crate's walk:
+    `hidden(!hidden)`, `ignore(false)`, `parents`, `git_ignore`,
+    `git_exclude` and `git_global` as `gitignore`, `require_git(true)`, no
+    link following, `current_dir(root)`, byte-ordered names, `.git` and
+    `exclude` as an entry filter), with the option checks of its client
+    (`packages/env/src/list-files.ts`). `env/list_files.py` ports that walk
+    and those checks; the conformance cases and the daemon's own tests pin
+    it.
+45. **Every native adapter lists.** Pi's `listFiles` is optional; the
+    native `FileSystem` protocol declares `list_files` and both adapters
+    implement it, so no native environment answers `not_supported` (Pi's
+    answer of a daemon released before `listFiles`). The listing types
+    `FileListEntry(path, kind)` and `FileListing(entries, truncated)` live
+    in `env/types.py` (decision 13); the walk is its own module, and the
+    adapters' shared files gain only the method and its wire tag
+    (`$listing`).
+46. **Options as keywords, checked first.** `hidden`, `gitignore`,
+    `exclude`, `max_entries`, `max_bytes`, `timeout_ms` (`None` is Pi's
+    absent option). A bound is an `int` from 0 to 2**53 − 1 (not a bool,
+    not a float, also not an integral one, as b1's reader offsets);
+    `exclude` is a list or tuple of `str`; only `False` turns `hidden` or
+    `gitignore` off (the daemon reads anything else as the default).
+    Invalid options are `invalid` ("<key> must be a non-negative safe
+    integer", "exclude must be a list of names") before `cancel` is
+    checked, as in Pi's client; the remote's client checks them before it
+    sends the call (decision 33).
+47. **Rules from `ignore_walk`, not its walk.** The lines compile with
+    `compile_gitignore_line` and the global file is found with
+    `global_excludes_path` (the same crate as rg and fd); a linked
+    worktree's `info/exclude` is found with its `_common_git_dir`.
+    `WalkIgnore` is not reused: it applies `.ignore` and tool files and
+    fd's `--no-require-git` mode, which the daemon turns off. The parents'
+    rules come from the canonical path of the listed directory (the crate
+    canonicalizes in `add_parents`); the global file is rooted at the
+    listed directory; a hidden name is checked only when no rule decided
+    (the crate's `matched_dir_entry`), so a `!` line re-includes it.
+48. **Errors and the root.** The listed path is resolved as every path
+    (decision 5) and followed (`stat`), so a link to a directory lists
+    the directory; its `OSError` maps by errno (decision 8), a root that
+    is not a directory is `not_directory` with the OS text. A root that
+    cannot be read lists empty, as the daemon skips the walk's errors.
+    Every error names the resolved listed directory.
+49. **Time and cancellation per entry.** The monotonic clock is read when
+    the walk starts and before each entry is added; the listing is
+    truncated when more time than `timeout_ms` has passed (the daemon's
+    `elapsed > timeout`). `cancel` is checked before every entry, as the
+    daemon checks its abort flag per walk item; the remote's cancel
+    message sets the same event in the remote.
 

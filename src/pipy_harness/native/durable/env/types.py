@@ -4,8 +4,8 @@ Methods are synchronous (native tools run on worker threads) and take a
 keyword ``cancel`` event, Pi's ``context.abortSignal``: a set event answers
 ``aborted``. Every fallible method returns ``Ok`` or ``Err``. DE32b1 covers
 files and readers; DE32b3 the shell (``Shell``, ``ExecutionEnv``); DE32b5
-watches (``WatchTarget``, ``FileChange``, ``FileWatcher``); bounded listing
-follows in DE32b6.
+watches (``WatchTarget``, ``FileChange``, ``FileWatcher``); DE32b6 the
+bounded listing (``list_files``, ``FileListing``).
 """
 
 from __future__ import annotations
@@ -53,6 +53,24 @@ class DirPage:
 
     entries: tuple[FileInfo, ...]
     done: bool
+
+
+@dataclass(frozen=True, slots=True)
+class FileListEntry:
+    """One entry of a listing: its path relative to the listed directory
+    with ``/`` separators; a symbolic link is listed as such."""
+
+    path: str
+    kind: FileKind
+
+
+@dataclass(frozen=True, slots=True)
+class FileListing:
+    """Depth first, parents before their entries, siblings in byte order of
+    their names; ``truncated`` when a bound ended the listing early."""
+
+    entries: tuple[FileListEntry, ...]
+    truncated: bool
 
 
 class TextLineReader(Protocol):
@@ -266,6 +284,33 @@ class FileSystem(Protocol):
         loads cannot miss a change made during the load."""
         ...
 
+    def list_files(
+        self,
+        path: str,
+        *,
+        hidden: bool = True,
+        gitignore: bool = True,
+        exclude: Sequence[str] = (),
+        max_entries: int | None = None,
+        max_bytes: int | None = None,
+        timeout_ms: int | None = None,
+        cancel: Cancel | None = None,
+    ) -> Ok[FileListing] | Err[FileError]:
+        """The files, directories and symbolic links below a directory, at
+        any depth, without following links (DE32b6, ``env.list_files``).
+
+        ``hidden`` lists names starting with ``.``; ``.git`` is never
+        listed. ``gitignore`` skips, inside a git work tree, what git
+        ignores (the ``.gitignore`` files of the directory, below it and
+        of its parents, ``info/exclude``, the global excludes file).
+        ``exclude`` names are skipped with everything below them. The
+        bounds (``None`` for the default) are entries (50 000), bytes of
+        the listing, each entry's UTF-8 path plus two (4 MiB, at most
+        16 MiB less 64 KiB) and milliseconds (10 000); reaching one ends
+        the listing ``truncated``. An environment that cannot list
+        answers ``not_supported``."""
+        ...
+
     def canonical_path(
         self, path: str, *, cancel: Cancel | None = None
     ) -> Ok[str] | Err[FileError]: ...
@@ -398,6 +443,8 @@ __all__ = [
     "FileChange",
     "FileInfo",
     "FileKind",
+    "FileListEntry",
+    "FileListing",
     "FileSystem",
     "FileWatcher",
     "OnChange",

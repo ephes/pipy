@@ -43,6 +43,8 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import IO, Any, Literal
 
 from pipy_harness.native.durable.env.line_scan import LineScan
+from pipy_harness.native.durable.env.list_files import list_options
+from pipy_harness.native.durable.env.local import resolve_path
 from pipy_harness.native.durable.env.local_shell import resolve_timeout
 from pipy_harness.native.durable.env.local_watch import LocalWatchOptions
 from pipy_harness.native.durable.env.output_window import window_error
@@ -71,6 +73,7 @@ from pipy_harness.native.durable.env.types import (
     FailedChange,
     FileChange,
     FileInfo,
+    FileListing,
     FileWatcher,
     OnChange,
     OnOutput,
@@ -769,6 +772,45 @@ class RemoteExecutionEnv:
             watcher.stop()
             return Err(FileError("aborted", "aborted"))
         return Ok(watcher)
+
+    def list_files(
+        self,
+        path: str,
+        *,
+        hidden: bool = True,
+        gitignore: bool = True,
+        exclude: Sequence[str] = (),
+        max_entries: int | None = None,
+        max_bytes: int | None = None,
+        timeout_ms: int | None = None,
+        cancel: Cancel | None = None,
+    ) -> Ok[FileListing] | Err[FileError]:
+        """Walked in the remote; the options are checked here first, as
+        Pi's client checks them before it asks its daemon."""
+
+        options = list_options(
+            resolve_path(self._cwd, path),
+            hidden=hidden,
+            gitignore=gitignore,
+            exclude=exclude,
+            max_entries=max_entries,
+            max_bytes=max_bytes,
+            timeout_ms=timeout_ms,
+        )
+        if isinstance(options, Err):
+            return options
+        checked = options.value
+        return self._file(
+            "list_files",
+            cancel,
+            path=path,
+            hidden=checked.hidden,
+            gitignore=checked.gitignore,
+            exclude=list(checked.exclude),
+            max_entries=checked.max_entries,
+            max_bytes=checked.max_bytes,
+            timeout_ms=checked.timeout_ms,
+        )
 
     def canonical_path(
         self, path: str, *, cancel: Cancel | None = None
