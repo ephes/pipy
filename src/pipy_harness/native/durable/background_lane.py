@@ -31,12 +31,16 @@ owned drain: the main drain runs that work beside it, as it runs any
 conversation's work. Only a background run the main drain executes can do
 that: a foreground run, or one that cannot park, would wait for work only
 the slot it holds could run, so the wait refuses ``not_supported`` (DE31k).
+A pause retains that work (``retained``): ``apause`` disables dispatch and
+waits for every run to retire, so the paused main drain still reserves the
+tasks of the scopes such waits are for, and nothing else (``held``).
 """
 
 from __future__ import annotations
 
 import asyncio
 import weakref
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
@@ -55,6 +59,10 @@ _DETACH: dict[_Invocation, asyncio.Event] = {}
 _PARKED: weakref.WeakKeyDictionary[TaskScheduler, set[_Invocation]] = (
     weakref.WeakKeyDictionary()
 )
+# The conversations parked invocations wait for beside the main drain
+# (DE31j), and whether the scope crosses background tasks, with a count per
+# wait. Changed under the scheduler's guard.
+_BESIDE: dict[_Invocation, Counter[tuple[int, bool]]] = {}
 
 
 async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
@@ -156,23 +164,63 @@ async def served(tx: AsyncTx, task_id: int, conversation_id: int) -> bool:
 
 
 async def beside(
-    scheduler: TaskScheduler, owner: _Invocation, wait: Callable[[], Awaitable[T]]
+    scheduler: TaskScheduler,
+    owner: _Invocation,
+    conversation_id: int,
+    wait: Callable[[], Awaitable[T]],
+    *,
+    background: bool = False,
 ) -> T:
     """Run ``wait`` parked, while the main drain runs the work it waits for
-    (DE31j). A run that cannot park refuses: nothing else would run it."""
+    in the conversation's scope (DE31j), also while paused. A run that
+    cannot park refuses: nothing else would run it."""
     from .product_values import DurableProductError
 
     if not park(scheduler, owner):
         scheduler._check(owner)
         raise DurableProductError("not_supported")
-    return await wait()
+    key = (conversation_id, background)
+    with scheduler._guard:
+        _BESIDE.setdefault(owner, Counter())[key] += 1
+    scheduler._wake.set()  # a paused main drain may reserve again
+    try:
+        return await wait()
+    finally:
+        with scheduler._guard:
+            counts = _BESIDE[owner]
+            counts[key] -= 1
+            if counts[key] == 0:
+                del counts[key]
+            if not counts:
+                del _BESIDE[owner]
+
+
+def _beside(scheduler: TaskScheduler) -> list[tuple[int, bool]]:
+    """The scopes live parked runs wait for beside the main drain; under
+    the guard."""
+    return [
+        key
+        for owner in _PARKED.get(scheduler, ())
+        if not owner.ended and not owner.mark_published
+        for key in _BESIDE.get(owner, ())
+    ]
+
+
+def retained(scheduler: TaskScheduler) -> bool:
+    """Whether a paused main drain still reserves: a parked run waits for
+    work only it runs (``_can_dispatch``); under the guard."""
+    return bool(_beside(scheduler))
 
 
 async def held(
-    scheduler: TaskScheduler, tx: AsyncTx, ownership: _AsyncOwnedLive | None
+    scheduler: TaskScheduler,
+    tx: AsyncTx,
+    ownership: _AsyncOwnedLive | None,
+    rows: list[dict[str, Any]],
 ) -> set[int]:
-    """The tasks of the scopes parked invocations await: only their owned
-    drains reserve them, never the main drain."""
+    """The tasks the main drain does not reserve: those of the scopes parked
+    invocations await, which only their owned drains reserve, and, while
+    paused, every task outside the scopes parked runs wait for beside it."""
     from .conversation_drain import _AWAITED
     from .ordinary_ownership import _capture_async
 
@@ -183,13 +231,20 @@ async def held(
             if not owner.ended and not owner.mark_published
             for key in _AWAITED.get(owner, ())
         ]
-    if not awaited:
+        paused = not scheduler._enabled
+        served = _beside(scheduler) if paused else []
+    if not awaited and not paused:
         return set()
     if ownership is None:
         ownership = await _capture_async(tx)
     scope: set[int] = set()
     for cid, crossing in awaited:
         scope.update(ownership.conversation_targets(cid, background=crossing))
+    if paused:
+        retain: set[int] = set()
+        for cid, crossing in served:
+            retain.update(ownership.conversation_targets(cid, background=crossing))
+        scope.update(row["id"] for row in rows if row["id"] not in retain)
     return scope
 
 

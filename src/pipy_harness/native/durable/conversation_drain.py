@@ -467,7 +467,7 @@ async def wait_submission(
         return await session._wait_on_line(lambda: owned_call(initial), settled)
 
     if runner == "main":
-        return await beside(scheduler, invocation, follow)
+        return await beside(scheduler, invocation, cid, follow)
     return await awaiting(scheduler, invocation, cid, follow)
 
 
@@ -518,7 +518,7 @@ async def wait_for_idle(
             return
         if not usable(scheduler, invocation, runner):
             raise DurableProductError("not_supported")
-        await beside(scheduler, invocation, until_idle)
+        await beside(scheduler, invocation, cid, until_idle)
         return
     await awaiting(scheduler, invocation, cid, until_idle)
 

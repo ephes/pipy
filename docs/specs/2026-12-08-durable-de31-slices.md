@@ -625,8 +625,8 @@ records why.
    otherwise. A main-drain wait parks the run (`background_lane.beside`)
    and registers nothing in `_AWAITED`, so `held` keeps nothing from the
    main drain, which runs that work as it runs any conversation's. No
-   module is added; `scheduler.py` (2439) and `session_core.py` (2451)
-   are unchanged.
+   module is added; `session_core.py` (2451) is unchanged and
+   `scheduler.py` stays at 2439 lines (decision 77).
 71. **Only a run that can park.** `background_lane.parkable`: a
    background run the main drain executes in the main slot (DE31i's
    conditions), or one already parked. A foreground run's wait there
@@ -668,6 +668,22 @@ records why.
    submission and the retried generation answers once. `TaskTx.entry` is
    unchanged (a read, not a wait: an ownerless conversation's entry still
    raises).
+77. **A pause retains the work a beside wait needs (review round 1).**
+   `apause()` disables dispatch and waits until the main drain stops, and
+   the main drain keeps running while a parked run lives (decision 68).
+   DE31i's parked runs need only their owned drains, which dispatch while
+   paused, but a run parked beside the main drain needs the main drain:
+   paused, it reserved nothing, the wait never settled and `apause` (which
+   the product calls before every admission) never returned. As a pause
+   already retains work an admitted owner needs (`_can_dispatch`), the
+   main drain now reserves while paused if a live parked run waits beside
+   it (`background_lane.retained`), and `held` then leaves it only the
+   tasks of those scopes (`_BESIDE`, the scopes `beside` registers). Its
+   sleep timer stays armed for them (`_arm_sleep` asks `_can_dispatch`,
+   and `apause` disarms it only once the drain stopped). The pause returns
+   after the parked run retired. `scheduler.py` changes in three lines
+   (the dispatch rule, the sleep rule, the `held` call) and one moved line
+   in `apause`.
 
 ## DE31j acceptance
 
@@ -695,10 +711,24 @@ where state is read back):
   is parked) inside the request the main drain runs beside the parked
   task: two reopens read the same state; the restarted task's keyed
   submit is answered once.
+- **Pause** (review round 1): `apause()` while the parked task waits for
+  its own conversation's held request, and while that run sleeps for a
+  retry backoff: the pause returns after the task completed, the wait
+  settled `done`; after `resume` the conversation is idle.
 
-Without the change 15 of the 19 cases fail (the waits and aborts refuse
-`not_supported`; the subprocess never reaches the request); the four
-refusal cases pin behavior that holds before and after.
+Without the change 15 of the first 19 cases fail (the waits and aborts
+refuse `not_supported`; the subprocess never reaches the request); the four
+refusal cases pin behavior that holds before and after. Without decision
+77 the two backoff pause cases hang (the held request was reserved before
+the pause and passes either way).
+
+### DE31j review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `94010bb5`, `ordinary_abort.py`, `scheduler.py` and Pi's
+`scheduler.ts` attached): round 1 ISSUES, one Critical (a pause while a
+run waits beside the main drain never returned, since the paused main
+drain reserved nothing), fixed by decision 77 with the pause cases.
 
 ## DE31i acceptance
 

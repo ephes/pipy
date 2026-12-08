@@ -117,7 +117,9 @@ async def phase(task, runtime, context):
 - Since DE31j a background task may also wait for its own conversation
   and for an ownerless one: the wait parks it (as DE31i parks a waiting
   reporter) and the main drain runs that work beside it, as it runs any
-  conversation's work. A foreground task's wait there still refuses
+  conversation's work, also while the scheduler is paused (a pause
+  retains that work and returns once the task retired). A foreground
+  task's wait there still refuses
   `not_supported` (several main invocations are DE31k), and so does a
   wait on a conversation another conversation's task owns.
 - An abort mark that reaches the waiting task rejects the wait with

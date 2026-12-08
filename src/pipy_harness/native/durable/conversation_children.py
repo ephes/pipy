@@ -182,7 +182,7 @@ async def abort_conversation(
 
         if runner == "main":
             # The main drain runs the reached tasks' cleanup (DE31j).
-            await beside(scheduler, invocation, until_ended)
+            await beside(scheduler, invocation, cid, until_ended, background=True)
         else:
             await awaiting(scheduler, invocation, cid, until_ended, background=True)
     await wait_for_idle(scheduler, invocation, cid)

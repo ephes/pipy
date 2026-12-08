@@ -1076,8 +1076,8 @@ class TaskScheduler(TaskGraphViewing):
                     raise SessionClosedError()
                 if enabled:
                     raise RuntimeError("Scheduler resumed during pause")
-                self._arm_sleep(None)
                 if not busy:
+                    self._arm_sleep(None)
                     return
                 await self._quiescent.wait()
 
@@ -1496,7 +1496,7 @@ class TaskScheduler(TaskGraphViewing):
         if self._on_wake is not None:
             return
         with self._guard:
-            if self._owner._line_sealed or not self._enabled:
+            if not self._can_dispatch(None):
                 at = None
         if self._sleep_timer is not None:
             previous, disarm = self._sleep_timer
@@ -1686,8 +1686,8 @@ class TaskScheduler(TaskGraphViewing):
         """Under the guard, pause retains work needed by an admitted owner."""
         if self._owner._line_sealed:
             return False
-        if owner is None:
-            return self._enabled
+        if owner is None:  # a pause retains work a parked run waits for (DE31j)
+            return self._enabled or background_lane.retained(self)
         return not owner.ended and not owner.mark_published and self._holds(owner)
 
     def _claim_slot(self, invocation: _Invocation, owner: _Invocation | None) -> bool:
@@ -1742,7 +1742,7 @@ class TaskScheduler(TaskGraphViewing):
 
         from .tool_graph import capture_entries
 
-        occupied |= await background_lane.held(self, tx, ownership)
+        occupied |= await background_lane.held(self, tx, ownership, rows)
         conversations = await _conversations(tx)
         graph_entries = (
             await capture_entries(tx, rows)

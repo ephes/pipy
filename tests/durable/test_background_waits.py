@@ -24,6 +24,7 @@ from contextlib import closing
 import pytest
 from generation_support import Wire, definition
 from task_migration_support import Rig
+from test_conversation_drain import Flaky
 from test_conversation_handles import ABORTED, DONE, history, reopen
 from test_conversation_inputs import text_of
 from test_product_session import isolated  # noqa: F401 - autouse fixture
@@ -350,6 +351,72 @@ def test_a_background_abort_of_its_own_conversation_reaches_the_task(rig):
     assert state == ABORTED
     assert isinstance(seen["error"], InvocationEnded)
     assert wire.calls == [] and rig.session.failure is None
+
+
+# -- a pause while a run is parked beside the main drain --------------------------
+
+
+@pytest.mark.parametrize("held", ["request", "backoff"])
+def test_a_pause_drains_the_work_a_parked_run_waits_for(rig, held):
+    """``apause()`` (which the product calls before every admission) while a
+    background task waits beside the main drain for its own conversation's
+    answer: a pause retains the work an admitted invocation needs, so the
+    paused main drain still runs the awaited request (or wakes the run
+    sleeping for its retry backoff), the wait settles, the task completes
+    and the pause returns; after ``resume`` nothing else is pending."""
+    seen = {}
+
+    async def phase(_row, runtime, _context):
+        own = await runtime.conversation(rig.conversation)
+        submission = await own.submit({"type": "input", "content": "own task"})
+        seen["settled"] = (await submission.wait())["status"]
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    if held == "request":
+        wire, retry = Wire(), NO_RETRY
+        wire.release.clear()
+    else:
+        wire, retry = Flaky(status=503), GenerationRetry(True, 1, 300)
+    task = start(rig, phase, wire, retry=retry)
+    scheduler = rig.scheduler
+
+    def sleeping():
+        return any(
+            r.to_tree()["kind"] == GENERATION_NAME
+            and r.to_tree()["state"]["status"] == "sleeping"
+            for r in scheduler.inspect()
+        )
+
+    async def main():
+        waiter = asyncio.ensure_future(scheduler.await_task(task))
+        if held == "request":
+            assert await asyncio.to_thread(wire.entered.wait, 10)
+        else:
+            # The failed first request (``Flaky`` answers it without
+            # ``entered``) puts the run to sleep for its backoff.
+            deadline = asyncio.get_running_loop().time() + 10
+            while not sleeping():
+                assert asyncio.get_running_loop().time() < deadline
+                await asyncio.sleep(0.01)
+        assert task in parked_ids(scheduler)
+        pause = asyncio.ensure_future(scheduler.apause())
+        await asyncio.sleep(0.05)
+        wire.release.set()
+        await asyncio.wait_for(pause, 10)
+        seen["after pause"] = (await asyncio.to_thread(rig.record, task))["state"]
+        record = await asyncio.wait_for(waiter, 10)
+        scheduler.resume()
+        await asyncio.wait_for(scheduler.await_idle(rig.conversation), 10)
+        return record
+
+    try:
+        record = asyncio.run(main())
+    finally:
+        wire.release.set()
+    assert record.to_tree()["state"] == DONE
+    assert seen == {"settled": "done", "after pause": DONE}
+    assert len(wire.calls) == (1 if held == "request" else 2)
+    assert rig.session.failure is None
 
 
 # -- what still refuses ----------------------------------------------------------
