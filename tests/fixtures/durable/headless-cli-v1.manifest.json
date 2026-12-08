@@ -3,10 +3,10 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "1e32c69c11727b9217fdd2e6ccbf21d73e8d71885035e0d270c55986bb5eb9b8"
+    "product": "548f530c9da8bad796cf322e10d184d62c3219d3a6912764c7d9e6eba6b99b7c"
   },
   "closure": {
-    "CHANGELOG.md": "ed28e35d6204b7b31ea36bdad305eb701fc085489fc76dbed0d8737ed8d9d1ae",
+    "CHANGELOG.md": "875ed09350ffe56e5fcb5c74225dc0a828a28c65b6ae8891717b6b98271750bd",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -725,7 +725,8 @@
     "src/pipy_harness/native/durable/generation_compaction.py": "536922ad3739dc85d44d7aae2466e22c97ac3f1d10c789b67ace3c834e50c808",
     "src/pipy_harness/native/durable/conversation_handles.py": "3443082904f87606a69795ed52a8f5c7c1337aee4176f3bbb991107fe09d9b38",
     "src/pipy_harness/native/durable/generation_overflow.py": "974011b03260e82a8b87fd589bd4db05498f71b041d9425e4447e7f6bca34397",
-    "src/pipy_harness/native/durable/fork_context.py": "8ba24a4ba3b9b3a0c5186cbb172916a3707ec5d22950e897579566c3f978b005"
+    "src/pipy_harness/native/durable/fork_context.py": "8ba24a4ba3b9b3a0c5186cbb172916a3707ec5d22950e897579566c3f978b005",
+    "src/pipy_harness/native/durable/conversation_tree.py": "0dbf5338bab8bb5e5cf7f17aba417ef0091e8adfd588e4b1f0344de76a58f0f9"
   },
   "reference_sources": {
     "packages/durable/src/harness/submissions.ts": "aeb4fa1fbe9fb843784f62e74359c95335e1051c2a4488cc00ffd89bf4ee08b0",

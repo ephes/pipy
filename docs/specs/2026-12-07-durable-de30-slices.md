@@ -63,7 +63,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE30b | Harness conversation creation: built-in creation hook in every creating commit (`pi.inbox`, `pi.usage`, `pi.provider` with a fresh session ID, `pi.agent` per `createAgent`: empty when ownerless, an owner copy when task-owned, the fork's as-of copy kept), then the host `conversation_created` hook; `create_conversation`/`fork`/root conveniences with `agent` and `init` applied in the creating commit; a conversation handle (`commit`, `context`, `entries`, `fork`, `reset`, sync and async). | DE30a | Implemented |
 | DE30c | Context and history at a fork entry: a fork's first generation sends the parent's context at the fork entry plus its own input, resets before and after the fork point (a parent reset after the point never reaches the child; a child reset cuts inherited entries; a fork at an entry before a parent reset reads the cut history without resurrecting it in the parent), fork-aware entry pages through deep ancestor caps and same-commit prefixes, a fork of a fork. | DE30b | Implemented |
 | DE30d | Reset races: a reset an idle conversation with kept items admits (Pi queues it and runs a final boundary at once), a reset a failed run kept (`harness-continue`), a reset that cut the run kept by the run its queued input starts (`harness-run-failure`), a reset queued while after-run tasks run (when native has them), an `onYield` continuation dropped for a queued reset, and the public reset against compaction summaries (stale while summarizing, in a fork, queued before and after a summary). | DE30c, DE29d | Implemented |
-| DE30e | Conversation tree: a read of a conversation's children with their fork entries and ownership, its ancestry chain to the root, and the active range of each branch (where its newest head marker cuts), over Memory and SQLite, page-bounded; the data a `/tree` view and a fork picker render. | DE30c | Open |
+| DE30e | Conversation tree: a read of a conversation's children with their fork entries and ownership, its ancestry chain to the root, and the active range of each branch (where its newest head marker cuts), over Memory and SQLite, page-bounded; the data a `/tree` view and a fork picker render. | DE30c | Implemented |
 | DE30f | Product surface: the opt-in durable product session and the sync SDK replace the `reset`, `handoff`, `fork`, `clone` and `tree` refusals: `reset(handoff)` on the bound conversation, `fork(entry_id)` creating a DE30b fork and rebinding the session's conversation in the same commit, `tree()` from DE30e; busy and closed refusals as for `submit`. | DE30e | Open |
 
 Order: DE30a first (it only adds a public spelling over the DE19 inbox and
@@ -210,6 +210,42 @@ records why.
     stays `unusable`; `compaction_placement.summary_head` is gone. The idle
     placement never checked the head's conversation, so an idle fork
     already compacted at an inherited cut; DE30d pins it.
+
+18. **The tree is a native read over the conversation records (DE30e).**
+    Pi 1.5 has no tree read and its `ConversationQuery` filters by owner
+    only. `conversation_tree.tree(session, cid, limit, order=...)` returns
+    the path (root first, the conversation last), one page of fork
+    children and each branch's active range from one `read_on_line` job,
+    so every part reads one committed state; `children(...)` continues the
+    page with a `ChildCursor` bound to the conversation and order. Module
+    functions over a Session, like `reset` and `compact`: the handle is
+    shared with DE31b's work, so a handle method waits for DE30f, which
+    wires `tree()` into the product surface anyway. Sync and async
+    (`atree`, `achildren`); an unknown conversation reads `None`.
+19. **Children are forks, found by a scan (DE30e).** A child is a
+    conversation whose `parent` names the conversation; a task-owned
+    conversation without a parent is not one (ownership edges are DE31's
+    subagent tree). Neither Storage indexes `parent` (the SQLite table has
+    no column for it) and adding a Storage query would diverge from Pi's
+    `ConversationQuery`, so a page scans the conversation records in pages
+    of 128, after the conversation's ID in ascending order and down to it
+    in descending order: a fork's ID is minted after its parent exists
+    and the root's reserved ID 1 has no parent. A page is bounded by
+    `1 <= limit <= 256` children (two visibility lookups each); the scan
+    itself is bounded by the conversations created after the parent. An
+    indexed lookup is a later Storage slice if a store grows large enough
+    to need it.
+20. **The active range is the newest visible head marker (DE30e).**
+    `ActiveRange(start, marker, latest)`: `marker` is Storage's
+    `find_latest_head_marker` (own or inherited through a fork point, a
+    reset, head write or compaction summary), `start` the entry its stored
+    `head` names, `latest` the newest visible entry; `start` and `marker`
+    are `None` without a marker. It is the range `read_context` starts at;
+    the tree derives no context itself.
+21. **The path is not paged (DE30e).** It is as deep as the fork chain,
+    which every visible-history read already walks; a broken ancestry
+    (raw Storage writes only; a Session refuses an unknown parent) raises
+    `RuntimeError` instead of looping.
 
 ## DE30a acceptance
 
@@ -392,3 +428,35 @@ over a plain Session (Memory and SQLite):
 Without the change the idle-with-kept-items, kept-write, queued fork
 summary and SIGKILL cases fail (10 of 28); the others pin behaviour the
 existing boundaries already gave.
+
+## DE30e acceptance
+
+`tests/durable/test_conversation_tree.py` over Memory, SQLite and a
+reopened SQLite Session (a fresh plain Session over the same file):
+
+- **Path and children**: the root, two forks (one ownerless, one
+  task-owned) and a grandchild; the grandchild's path is root, child,
+  grandchild with each fork point; the root's children carry their fork
+  entries and owners; a task-owned conversation without a parent is a root
+  of its own tree and nobody's child; an unknown conversation reads `None`.
+- **Plain Session**: bare conversations read the same tree; an empty
+  conversation has no active range, a fresh fork's `latest` is its fork
+  entry.
+- **Active ranges**: a root reset is the root's marker and start; a parent
+  reset before the fork point is the fork's inherited marker; a fork made
+  before the reset never sees it; a child reset is the child's own marker;
+  a numeric head marker starts at its target.
+- **Pages**: five forks interleaved with unrelated conversations and a
+  grandchild, every limit from 1 to past the end, both orders, a cursor
+  continuing a `tree()` page; refusals: a cursor of another conversation,
+  an order contradicting the cursor, limits outside 1–256, non-integer
+  limits and IDs, a foreign cursor object, an unknown order.
+- **Async and line**: `atree`/`achildren` read and continue pages; from
+  the line holder (sync and async) they raise `ReentrantSessionCall`;
+  after close `SessionClosedError`.
+- **SIGKILL** (SQLite, child process, the hook blocks after the kill): a
+  cut before and after `COMMIT` of a second fork of the root; two reopens
+  read the same tree with one or two children at the fork entry; a retry's
+  fork is listed after them.
+
+Without the change every case fails (`conversation_tree` is missing).

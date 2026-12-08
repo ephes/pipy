@@ -23,6 +23,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   task's `byTaskId`. After the invocation ends or its abort mark is
   published, every operation raises `InvocationEnded`. Inputs, waits and
   the subagent tool follow in DE31b–h; defaults are unchanged.
+- Conversation tree on durable stores (DE30e).
+  `conversation_tree.tree(session, conversation_id, limit)` reads, in one
+  read on the Session line, a conversation's path to its root, one page of
+  its forks with their fork entries and ownership, and for each branch
+  where its model context runs (the newest visible head marker, the entry
+  it starts at, the newest visible entry). `children(...)` continues the
+  page with a cursor; `atree` and `achildren` read from a task. The durable
+  product session, RPC and TUI still refuse tree.
 - Reset races on durable stores (DE30d). A reset admitted while the
   conversation is idle but holds items a failed run kept now places them
   at once, as Pi does: the kept writes land, the reset follows, and a kept

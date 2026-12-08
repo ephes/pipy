@@ -1,9 +1,9 @@
 # Durable forks, reset and handoff
 
 Status: DE30a (public conversation reset), DE30b (Harness conversation
-creation and the conversation handle), DE30c (context at a fork entry) and
-DE30d (reset races) are implemented. The conversation tree and the product
-surface follow in DE30e–f ([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
+creation and the conversation handle), DE30c (context at a fork entry),
+DE30d (reset races) and DE30e (the conversation tree) are implemented. The
+product surface follows in DE30f ([work orders](specs/2026-12-07-durable-de30-slices.md)). Forks of the
 store itself (document copies, as-of reads) are DE27c:
 [document history](durable-document-history.md#conversation-forks-de27c).
 The ordinary (non-durable) `pipy` loop, the durable product session, RPC
@@ -213,6 +213,59 @@ exactly once.
 Tests: `tests/durable/test_fork_context.py` (Memory, SQLite and a reopened
 SQLite Session).
 
+## Conversation tree (DE30e)
+
+Pi 1.5 stores a fork's `parent` (`{conversationId, at}`) and a task-owned
+conversation's `owner` on the conversation record, but has no tree read:
+its conversation query filters by owner only. `conversation_tree` derives
+the tree from those records, for a `/tree` view or a fork picker:
+
+```python
+found = conversation_tree.tree(session, conversation_id, limit, order="ascending")
+found.path        # Branch tuple: the root first, the conversation last
+found.children    # Children(items, next): one page of its forks
+page = conversation_tree.children(session, conversation_id, limit, found.children.next)
+```
+
+Each `Branch` has its `id`, its `parent` (`ForkPoint(conversation_id, at)`,
+`None` for a root), its `owner` (`Owner(conversation_id, task_id)`, `None`
+when ownerless) and its `active` range:
+
+| Field | Meaning |
+| --- | --- |
+| `marker` | the newest head marker visible from the conversation: a reset, a head write or a compaction summary, its own or inherited through a fork point; `None` without one |
+| `start` | the entry the marker's `head` names, where the model context starts (the marker itself for a reset); `None` without a marker, when the context runs from the first visible entry |
+| `latest` | the newest visible entry, `None` when the conversation sees none |
+
+So a parent reset before a fork point shows as the fork's inherited marker,
+one after the point does not reach the fork, and a fork's own reset is its
+marker.
+
+- The children of a conversation are its forks, in ID (creation) order or
+  `order="descending"`. A task-owned conversation without a parent is not a
+  child: the tree follows history, not ownership (subagents are DE31's).
+  An independent conversation is the root of its own tree.
+- A page holds `1 <= limit <= 256` children; `next` is a `ChildCursor`
+  bound to the conversation and the order, `None` on the last page. A
+  cursor of another conversation, or an `order` that contradicts the
+  cursor's, raises `ValueError`.
+- The whole read runs in one `read_on_line` job, so the path, the page and
+  every range come from one committed state. An unknown conversation reads
+  `None`. `atree` and `achildren` read from a task; from the line holder
+  they raise `ReentrantSessionCall`, after close `SessionClosedError`.
+- The path is not paged: it is as deep as the fork chain, which every
+  visible-history read already walks. A page scans the conversation records
+  after the conversation's ID (a fork's ID is minted after its parent's) and
+  reads two visibility lookups per child.
+- It works over any Session, plain or with `Conversations` installed.
+
+A SQLite SIGKILL cut before and after `COMMIT` of a fork: two reopens read
+the same tree; before, the root lists only the earlier fork, after, both;
+a retry's fork is listed after them.
+
+Tests: `tests/durable/test_conversation_tree.py` (Memory, SQLite and a
+reopened SQLite Session).
+
 ## Not yet
 
 - The generic write path (`inbox.admit`, DE19) keeps its native idle rule:
@@ -222,5 +275,8 @@ SQLite Session).
 - The handle's other Pi methods (`agent`, `submit`, `compact`, `abort`,
   `wait_for_idle`, `watch`; DE31h). The invocation-bound handle has
   started: [conversation handles](durable-conversation-handles.md) (DE31a).
-- The conversation tree (DE30e) and product, RPC and TUI fork/reset/tree
-  (DE30f, DE42, DE43).
+- Product, RPC and TUI fork/reset/tree (DE30f, DE42, DE43), and a tree
+  method on the conversation handle (DE30f).
+- An indexed children lookup: the tree finds a conversation's forks by
+  scanning the conversation records after its ID (neither Storage indexes
+  the parent; Pi has no parent query).
