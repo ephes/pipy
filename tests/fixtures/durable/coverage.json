@@ -2235,7 +2235,7 @@
       "plan_cells": [
         "DE35 / DE34",
         "Python WASI deterministic recovery capability and journal protocol foundation in `codemode/{host,worker,prelude}.py` plus durable task docs: start pin, clock/seed/fingerprint/deadline and issue acknowledgements.",
-        "Determinism probes for clock/random/import/iteration/input globals, all supported Python versions/guest pin; kill before first admission/after journal commit/before delivery and replay exact issue trace. Fail before effect on unsupported nondeterminism. Codemode recovery spec."
+        "Determinism probes for clock/random/import/iteration/input globals, all supported Python versions/guest pin; kill before first admission/after journal commit/before delivery and replay exact issue trace. Fail before effect on unsupported nondeterminism. Codemode recovery spec. Cut into DE35a–c ([slice spec](2026-12-08-durable-de35-slices.md)): DE35a the deterministic run of the sandbox (no Storage), DE35b the durable tool's start pin, journal and new-effect gate (after DE34c), DE35c evidence across host Pythons and docs; replay stays DE36."
       ],
       "current": {
         "kind": "source-only",
@@ -2244,7 +2244,7 @@
         "oracles": [],
         "observables": "DE35: no own executed implementation/test/crash evidence. Only the exact slice contract at source_anchor is available; required future behavior: Python WASI deterministic recovery capability and journal protocol foundation in `codemode/{host,worker,prelude}.py` plus durable task docs: start pin, clock/seed/fingerprint/deadline and issue acknowledgements."
       },
-      "future": "Determinism probes for clock/random/import/iteration/input globals, all supported Python versions/guest pin; kill before first admission/after journal commit/before delivery and replay exact issue trace. Fail before effect on unsupported nondeterminism. Codemode recovery spec.",
+      "future": "Determinism probes for clock/random/import/iteration/input globals, all supported Python versions/guest pin; kill before first admission/after journal commit/before delivery and replay exact issue trace. Fail before effect on unsupported nondeterminism. Codemode recovery spec. Cut into DE35a–c ([slice spec](2026-12-08-durable-de35-slices.md)): DE35a the deterministic run of the sandbox (no Storage), DE35b the durable tool's start pin, journal and new-effect gate (after DE34c), DE35c evidence across host Pythons and docs; replay stays DE36.",
       "status": "OPEN",
       "evidence": [
         "docs/specs/2026-10-19-durable-execution-plan.md#5-delivery-order-and-reviewable-slices"
