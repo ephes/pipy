@@ -93,7 +93,8 @@ def test_the_capture_compares_equal(monkeypatch, tmp_path):
     assert m.run(tmp_path / "reference", output) == 0
     assert seen == ["node-version", "coding-tools-cases", "node-coding-tools"]
     result = json.loads((output / "result.json").read_text())
-    assert result["equal"] and result["pi_side_only"]
+    assert result["equal"] and result["declarations_in_order"]
+    assert result["pi_side_only"]
 
 
 def test_a_changed_case_is_a_mismatch(monkeypatch, tmp_path):
@@ -110,6 +111,21 @@ def test_a_changed_declaration_is_a_mismatch(monkeypatch, tmp_path):
     captured["extension"]["tools"][3]["outputLimits"] = None
     fake(monkeypatch, tmp_path, captured=captured)
     assert m.run(tmp_path / "reference", tmp_path / "output") == 1
+
+
+def test_a_reordered_schema_key_is_a_mismatch(monkeypatch, tmp_path):
+    """The declarations count byte for byte: the same schema with its keys
+    in another order is a mismatch (review round 1)."""
+    captured = m.o.load(m.EXPECTED)
+    edit = captured["extension"]["tools"][2]
+    assert edit["name"] == "edit"
+    edits = edit["parameters"]["properties"]["edits"]
+    edit["parameters"]["properties"]["edits"] = dict(reversed(list(edits.items())))
+    assert m.same(captured, m.o.load(m.EXPECTED))
+    fake(monkeypatch, tmp_path, captured=captured)
+    assert m.run(tmp_path / "reference", tmp_path / "output") == 1
+    result = json.loads((tmp_path / "output/result.json").read_text())
+    assert not result["equal"] and not result["declarations_in_order"]
 
 
 def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):

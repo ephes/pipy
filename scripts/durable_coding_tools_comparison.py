@@ -7,7 +7,8 @@ in the pinned Node, this runs Pi's ``createCodingTools`` tools and
 ``durable_reference/coding_tools_cases.py`` with
 ``durable_reference/coding_tools_capture.mts`` (Pi's ``fakeApi`` and an
 in-memory environment, the Photon image processor) and compares the output
-with the committed capture ``coding-tools-v1.expected.json``. The native
+with the committed capture ``coding-tools-v1.expected.json`` (the
+extension's declarations also in their key order). The native
 side is pinned by the manifest's closure:
 ``tests/durable/test_coding_tools_comparison.py`` runs pipy's
 ``create_coding_tools`` over the same cases and a Python environment with
@@ -161,6 +162,14 @@ def same(left: Any, right: Any) -> bool:
     return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
 
 
+def declarations(value: Any) -> str | None:
+    """The extension's declarations as JSON in their own key order: the
+    model receives the schemas byte for byte, so their order counts."""
+    if type(value) is not dict:
+        return None
+    return json.dumps(value.get("extension"), ensure_ascii=False)
+
+
 def run(reference: Path, output: Path) -> int:
     config = manifest()
     manifest_hash = o.sha(MANIFEST)
@@ -200,7 +209,9 @@ def run(reference: Path, output: Path) -> int:
         ),
         "coding-tools",
     )
-    equal = same(captured, o.load(EXPECTED))
+    expected = o.load(EXPECTED)
+    in_order = declarations(captured) == declarations(expected)
+    equal = same(captured, expected) and in_order
     o.verify_sources(snapshot, config["sources"])
     if manifest() != config or o.sha(MANIFEST) != manifest_hash:
         raise o.EvidenceError("Coding-tools identity changed during execution")
@@ -208,6 +219,7 @@ def run(reference: Path, output: Path) -> int:
         output / "result.json",
         {
             "equal": equal,
+            "declarations_in_order": in_order,
             "reference_commit": o.PIN,
             "runtime": o.contract.RUNTIME,
             "sources": config["sources"],
