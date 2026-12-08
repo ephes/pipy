@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "d78e9429026e5e3ec3d91afad4e7c83df8fc736cd3dda0fd246edb331c0657bc"
+    "orphan_missing_definition": "0268e80baf383863f665e61784306ebce77abe5ed6f7eb20f110ebd53617d553"
   },
   "closure": {
     "CHANGELOG.md": "58c97d13bb0db630ebecb302847f23f14db1d3037c89a56f5a4cfff22cc0fd4c",
@@ -839,7 +839,7 @@
     "src/pipy_harness/native/durable/generation_overflow.py": "974011b03260e82a8b87fd589bd4db05498f71b041d9425e4447e7f6bca34397",
     "src/pipy_harness/native/durable/fork_context.py": "8ba24a4ba3b9b3a0c5186cbb172916a3707ec5d22950e897579566c3f978b005",
     "src/pipy_harness/native/durable/conversation_tree.py": "0dbf5338bab8bb5e5cf7f17aba417ef0091e8adfd588e4b1f0344de76a58f0f9",
-    "src/pipy_harness/native/durable/conversation_inputs.py": "a7b03b9f40ac1dd20075bd24722228ca5829cbe732c574bf4d7e9d9189c0d2c8"
+    "src/pipy_harness/native/durable/conversation_inputs.py": "ccbae72377428ae03ab72d64f4e55c9c6f70ec522e38aedade6a819e4f57f289"
   },
   "reference_sources": {
     "packages/agent/src/types.ts": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1",

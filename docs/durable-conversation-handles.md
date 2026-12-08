@@ -57,7 +57,8 @@ async def phase(task, runtime, context):
   generation; behind items a failed run kept it queues as a follow-up and
   a final boundary places the kept items first; a continue places the
   kept items and itself, and its run opens at the failed run's first
-  entry. Starting a run clears `runFailure`.
+  entry when that failure is the latest run's. Starting a run clears
+  `runFailure`.
 - That generation is seeded from the conversation's `pi.agent`: its model
   and `cwd`, no system prompt (the agent's sections render at prepare) and
   no advertised tools. A conversation whose agent names no model refuses

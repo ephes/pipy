@@ -61,15 +61,17 @@ class ProductAdmission(Protocol):
 
 
 # The product session that runs a scheduler, registered when it creates it.
-_PRODUCTS: weakref.WeakKeyDictionary[TaskScheduler, ProductAdmission] = (
-    weakref.WeakKeyDictionary()
-)
+# Both sides are weak: the product holds its scheduler, so a strong value
+# would keep both alive for the process.
+_PRODUCTS: weakref.WeakKeyDictionary[
+    TaskScheduler, weakref.ReferenceType[ProductAdmission]
+] = weakref.WeakKeyDictionary()
 
 
 def register_product(scheduler: TaskScheduler, product: ProductAdmission) -> None:
     """Route a handle's idle admission to the product conversation through
     ``product._admission`` for invocations of ``scheduler``."""
-    _PRODUCTS[scheduler] = product
+    _PRODUCTS[scheduler] = weakref.ref(product)
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,7 +162,8 @@ def _product(
 
     if binding is None or binding.get("conversation") != cid:
         return None
-    product = _PRODUCTS.get(scheduler)
+    found = _PRODUCTS.get(scheduler)
+    product = None if found is None else found()
     if product is None or product._conversation_id != cid:
         raise DurableProductError("not_supported")
     return product
@@ -281,8 +284,10 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
     Reads (the agent, the inbox and its boundary, ``runFailure``) come
     before the first table write.
     """
+    from .generation_tasks import GENERATION_NAME
     from .inbox import DEFAULT_QUEUE_MODES as MODES
     from .inbox import INBOX, apply_boundary, input_entry, prepare_boundary
+    from .storage import TaskQuery
     from .submissions import LIVE, doc_stored, open_run
 
     queued = doc_stored(tx, INBOX, cid) and bool(
@@ -304,6 +309,15 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
         )
         return opened.id
     boundary = await prepare_boundary(tx, cid, MODES)
+    # The latest run is the newest generation (``start_continue``'s header
+    # ``latest_generation`` for the product).
+    newest = await tx.scan_tasks(
+        TaskQuery(
+            {"conversationId": cid, "kind": GENERATION_NAME, "order": "descending"}
+        ),
+        1,
+    )
+    latest = newest.items[0].id if newest.items else None
     if draft.kind == "input":
         # Behind items a failed run kept: queued, then a final boundary.
         assert draft.message is not None
@@ -357,7 +371,9 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
         }
     )
     first = placed.first
-    if failure is not None and "first" in failure:
+    if failure is not None and "first" in failure and failure["taskId"] == latest:
+        # Only the latest run's failure: a later run that answered keeps an
+        # older one (DE19d).
         first = failure["first"]
     await _open(
         tx,

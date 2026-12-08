@@ -218,7 +218,12 @@ records why.
    The run is a `pipy.run` document keyed by the generation, as the
    product's; the session-scoped product header is never written for it.
    Queue modes are Pi's defaults (one at a time); per-conversation modes
-   come with DE31h.
+   come with DE31h. As `submissions.start_continue` does for the product,
+   a continue opens at `runFailure.first` only when the failure names the
+   latest run (the conversation's newest generation), since a later run
+   that answered keeps an older failure (DE19d; review round 1).
+   The product registry holds both the scheduler and the product weakly
+   (review round 1).
 12. **Admission only.** DE31b admits; nothing dispatches a non-product
    conversation's generation until DE31c, so it stays pending and the
    child stays busy. In a product store a live generation of another
@@ -248,7 +253,8 @@ reopen where state is read back):
   stored.
 - **Kept items** (`harness-continue`, admission half): an idle continue
   places the kept follow-up and itself in one run opened at the failed
-  run's first entry and clears `runFailure`; an idle input behind kept
+  run's first entry and clears `runFailure`, but at its own placed entry
+  when a later run ended after the failure; an idle input behind kept
   items queues and the boundary places the kept one first.
 - **Fix run** (`harness-after-run` "starts a fix run with a follow-up a
   task admits"): over a product session, a run-end task's handle queues a
@@ -261,13 +267,14 @@ reopen where state is read back):
   raises, the handle rejects afterwards, a reopen shows nothing.
 - **Product delegation**: the conversation the binding names admits
   through the registered product's `_admission(in_commit=True)`; without
-  one, and with an input entry, `not_supported`.
+  one, and with an input entry, `not_supported`; the registry keeps no
+  dropped product alive.
 - **SIGKILL** (SQLite, the hook blocks after the kill): cuts before and
   after `COMMIT` of a keyed input submit leave nothing or the whole
   admission over two reopens; the rerun phase submits again and the child
   holds one entry, one submission and one generation.
 
-Without the change 25 of the 27 cases fail; the two lifetime cases already
+Without the change 28 of the 30 cases fail; the two lifetime cases already
 passed because the invocation check precedes the draft.
 
 The running half of the `harness-continue` handle case (the child answers

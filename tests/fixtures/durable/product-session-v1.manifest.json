@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "67d8b833fca1a0a5e47bbf9d395b160fa0647b2baf5025a448709d2672879835"
+    "inspection": "ed8c6c985aa84f7a697636dc6fddd582d77d58e2a8f459d73257f3c5625226ca"
   },
   "closure": {
     "CHANGELOG.md": "58c97d13bb0db630ebecb302847f23f14db1d3037c89a56f5a4cfff22cc0fd4c",
@@ -703,7 +703,7 @@
     "src/pipy_harness/native/durable/generation_overflow.py": "974011b03260e82a8b87fd589bd4db05498f71b041d9425e4447e7f6bca34397",
     "src/pipy_harness/native/durable/fork_context.py": "8ba24a4ba3b9b3a0c5186cbb172916a3707ec5d22950e897579566c3f978b005",
     "src/pipy_harness/native/durable/conversation_tree.py": "0dbf5338bab8bb5e5cf7f17aba417ef0091e8adfd588e4b1f0344de76a58f0f9",
-    "src/pipy_harness/native/durable/conversation_inputs.py": "a7b03b9f40ac1dd20075bd24722228ca5829cbe732c574bf4d7e9d9189c0d2c8"
+    "src/pipy_harness/native/durable/conversation_inputs.py": "ccbae72377428ae03ab72d64f4e55c9c6f70ec522e38aedade6a819e4f57f289"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

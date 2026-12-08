@@ -24,6 +24,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from typing import Any
 
 import pytest
 from ordinary_abort_active_core_support import Active
@@ -88,12 +89,13 @@ def run(rig, phase):
 
 
 def generations(session, storage, cid):
-    """The child's generation tasks: id, byTaskId-free record fields, seed."""
+    """The conversation's live (not terminal) generation task records."""
 
     def read():
         query = TaskQuery({"conversationId": cid, "kind": GENERATION_NAME})
         page = storage.scan_tasks(query, 100)
-        return [row.to_tree() for row in page.items]
+        rows = [row.to_tree() for row in page.items]
+        return [row for row in rows if row["state"]["status"] != "terminal"]
 
     return session.read_on_line(read)
 
@@ -349,21 +351,37 @@ def test_idle_reject_and_refusals_write_nothing(rig):
         assert generations(rig.session, rig.storage, cid) == []
 
 
+ENDED: Any = define_task(GENERATION_NAME, 2, lambda _: {"phase": "x"}, {}, cleanup)
+
+
+def _ended(rig, cid):
+    """A generation of ``cid`` that already ended (completed)."""
+    task = rig.session.commit(
+        lambda tx: tx.create_task(
+            ENDED, None, ownership={"kind": "conversation"}, conversation_id=cid
+        )
+    )
+    rig.change(task, lambda row: row.update(state=DONE))
+    return task
+
+
 def _keep(rig, cid, *texts, failure=True):
     """An idle conversation whose failed run kept follow-ups queued
-    (afterFailedRun ``keep``): a placed first input, its run ended unanswered
-    with ``runFailure``, then ``texts`` queued."""
+    (afterFailedRun ``keep``): a placed first input, its run (an ended
+    generation) ended unanswered with ``runFailure``, then ``texts``
+    queued."""
+    generation = _ended(rig, cid)
 
     def change(tx):
         entry = tx.append_entry(cid, {"kind": "pi.user"})
-        start_run(tx, cid, entry.id, 7, None)
-        run = tx.doc(RUN, conversation_id=cid, key="7", seed=None)
+        start_run(tx, cid, entry.id, generation, None)
+        run = tx.doc(RUN, conversation_id=cid, key=str(generation), seed=None)
         run["active"] = False
         sid = run["inputs"][0]
         tx.settle_submission(sid, {"status": "unanswered", "reason": "model_error"})
         if failure:
             tx.doc(LIVE, conversation_id=cid)["runFailure"] = {
-                "taskId": 7,
+                "taskId": generation,
                 "inputs": [sid],
                 "reason": "model_error",
                 "first": entry.id,
@@ -410,6 +428,29 @@ def test_idle_continue_places_kept_items_and_itself(rig):
     assert runs[gid]["inputs"] == [kept, seen["continue"]]
     assert runs[gid]["first"] == first
     assert decode_canonical(generation["input"]).request.user_prompt == "kept"
+
+
+def test_idle_continue_ignores_an_older_runs_failure(rig):
+    """``submissions.start_continue`` (DE19d): only the latest run's failure
+    gives a continue its first entry; a later run that answered keeps an
+    older failure, and the continue opens at the entry it places."""
+    _first, (kept,) = _keep(rig, rig.child, "kept")
+    _ended(rig, rig.child)
+    seen = {}
+
+    async def phase(_row, runtime, _context):
+        handle = await runtime.conversation(rig.child)
+        seen["continue"] = (await handle.submit({"type": "continue"})).id
+        await runtime.commit(lambda _tx, _row: DONE)
+
+    run(rig, phase)
+    (generation,) = generations(rig.session, rig.storage, rig.child)
+    gid = generation["id"]
+    entries, _rows = history(rig.session, rig.storage, rig.child)
+    _items, failure, runs = documents(rig.session, rig.storage, rig.child, gid)
+    assert runs[gid]["inputs"] == [kept, seen["continue"]]
+    assert runs[gid]["first"] == entries[-1]["id"]
+    assert failure is None
 
 
 def test_idle_continue_without_kept_items_or_failure(rig):
@@ -678,6 +719,29 @@ def test_the_product_conversation_admits_through_its_product(rig, monkeypatch):
     ]
     assert history(rig.session, rig.storage, rig.child) == ([], {})
     assert generations(rig.session, rig.storage, rig.child) == []
+
+
+def test_the_product_registry_keeps_no_product_alive():
+    """The registry holds the product weakly: a product that references its
+    scheduler (the registry's key) is collected once dropped."""
+    import gc
+    import weakref
+
+    from pipy_harness.native.durable import conversation_inputs
+    from pipy_harness.native.durable.memory import MemoryStorage
+
+    session = Session(MemoryStorage())
+    try:
+        scheduler = TaskScheduler(session, [])
+        product = _Product(1)
+        product._scheduler = scheduler
+        conversation_inputs.register_product(scheduler, product)
+        gone = weakref.ref(product)
+        del product, scheduler
+        gc.collect()
+        assert gone() is None
+    finally:
+        session.close(timeout=5)
 
 
 # -- process death at an input submit -------------------------------------------
