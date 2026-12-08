@@ -8,7 +8,8 @@ durable 1.5.0 (`src/env/`), slice by slice
 passes `Conversations(env=...)` gives every tool call and prompt input of
 that Session an environment (DE32b2); without one nothing changes, and the
 product passes none. The environment a call gets is an `ExecutionEnv`:
-the file system and the shell (DE32b3).
+the file system and the shell (DE32b3); its file system can watch paths
+(DE32b5).
 
 | Slice | What it adds | Status |
 | --- | --- | --- |
@@ -17,7 +18,7 @@ the file system and the shell (DE32b3).
 | DE32b2 | The environment of a call: the Session's `env` builder, `ToolContext.env`, `PromptInput.env` | Implemented |
 | DE32b3 | The local shell: `exec`, cancellation, spill, cleanup | Implemented |
 | DE32b4 | The fake remote environment and output windows | Implemented |
-| DE32b5 | Watches and watching before loading | Open |
+| DE32b5 | Watches on both adapters, the remote's reconnect, watching before loading | Implemented |
 | DE32b6 | Bounded listing (`list_files`) | Open |
 | DE32b7 | Per-conversation environments and the pinned comparison | Open |
 
@@ -315,7 +316,8 @@ finally:
   window: …", before anything runs.
 - **Death.** When the remote process dies, every pending call answers
   `unknown` ("The remote environment is gone") at once, and so does every
-  later call; nothing reconnects (DE32b5 adds reconnecting). The commands
+  later call until `remote.reconnect()` (DE32b5, see
+  [Watches](#watches-de32b5)); nothing reconnects by itself. The commands
   of a remote that was killed outlive it, as a killed local host's do.
   `remote.close()` ends the server's input: it kills every command it
   still runs and exits; a host that dies (SIGKILL) ends that input too,
@@ -330,11 +332,94 @@ finally:
 - It serves the host it runs on, under another id: a test can check files
   directly, and a tool must not.
 
+## Watches (DE32b5)
+
+`env.watch(targets, on_change, cancel=None)` reports changes to files and
+directories, for hosts that load resources (skills, settings, extension
+code) from the environment. It follows Pi's `FileSystem.watch` and
+`NodeFileWatcher` in its `polling` mode (`env/local_watch.py`):
+
+```python
+from pipy_harness.native.durable.env.types import WatchExclude, WatchTarget
+
+def on_change(change):
+    if change.kind == "paths":  # PathsChange: what may have changed
+        reload(change.paths)
+    elif change.kind == "overflow":  # OverflowChange: rescan everything
+        reload_all()
+    else:  # FailedChange: stopped with change.error; no calls follow
+        report(change.error)
+
+watcher = get_or_throw(env.watch(
+    [WatchTarget("skills", recursive=True,
+                 exclude=WatchExclude(hidden=True, names=("node_modules",)))],
+    on_change,
+))
+try:
+    load_resources(env)  # after watch returned: no change can be missed
+finally:
+    watcher.stop()
+```
+
+- **Coverage on return.** `watch` takes its first snapshot before it
+  returns. A host that watches first and loads second cannot miss a change
+  made during or after the load: either the load read it, or a later
+  snapshot differs. Watching after loading leaves a gap.
+- **Targets.** A target may be missing (its creation, and that of its
+  ancestors, is a change). Every existing ancestor is compared by
+  identity, so a renamed or recreated parent reports the target below it.
+  A target that is a symbolic link is followed: changes to the file it
+  points to are reported as the target. A directory target covers its
+  entries, a `recursive` one everything below it, without following
+  links below it; `exclude` skips hidden names and listed names below the
+  target, neither watched nor reported.
+- **Polling.** Python has no native watcher without a dependency, so the
+  local environment always polls (`watcher.mode == "polling"`), every
+  `LocalWatchOptions.poll_interval_ms` (Pi's default 2000 ms), set with
+  `LocalExecutionEnv(cwd=..., watch=LocalWatchOptions(...))`. Files are
+  compared by kind, device and inode, size and modification time, and a
+  file of at most 256 KiB modified in the last five seconds also by the
+  SHA-256 of its content, so a second write within the timestamp
+  granularity is seen. A change undone between two polls can be missed.
+- **Reports.** `PathsChange.paths` are absolute paths sorted as JavaScript
+  sorts strings; a path covers its subtree. Reports may be spurious, never
+  missing while the watcher is healthy. `on_change` runs on the watcher's
+  thread; one that raises does not stop watching.
+- **Limits and failures.** A tree with more than
+  `LocalWatchOptions.max_directories` directories (default 10 000) is
+  refused with `invalid` ("Watched paths exceed N directories"), and a
+  watched tree that grows past it reports `FailedChange` with that error
+  and stops; a watched directory that cannot be read is
+  `permission_denied` in the same two ways. A scan that cannot complete
+  for another reason (out of descriptors, an I/O error) reports one
+  `OverflowChange` and keeps the last complete snapshot; the next complete
+  scan reports what differs from it.
+- **Stopping.** `watcher.stop()` is idempotent and returns once no
+  `on_change` call can start; a call already running finishes first. A
+  callback may stop its own watcher. A set `cancel` answers `aborted`
+  without starting a watcher.
+- **The fake remote** runs the same polling watch in the remote
+  (`remote.env(cwd=..., watch=LocalWatchOptions(...))`); changes cross as
+  `change` messages and `on_change` runs on a client thread of the
+  watcher. `remote.reconnect()` starts a new server in place of a dead
+  one (same id, same environments): every watch that was not stopped is
+  established again and then reports `OverflowChange`, because nothing
+  watched while no server ran; a watch that cannot be established again
+  reports `FailedChange`. Readers, calls and commands of the dead server
+  stay gone (`unknown`), and reconnecting a live or closed remote raises.
+- **Durable state.** Watches store nothing. After a restart the host
+  watches again before it loads, and so sees what changed while no host
+  ran (`tests/durable/test_env_watch_host.py`, Memory and SQLite, reopen).
+  [Reload](durable-reload.md#watching-before-loading-de32b5) says what to
+  do with a change.
+
 ## Conformance
 
 `tests/durable/env_conformance.py` ports Pi's `createEnvConformance`
 cases, keeping their names. DE32b1 has the binary-reader and
 directory-reader cases, DE32b3 the exec cases; DE32b4 runs every one of
 them on the fake remote too (`tests/durable/test_env_remote.py`), where
-the windowed case meets an environment that omits. DE32b5 and DE32b6 add
-the watch and listing cases on both adapters.
+the windowed case meets an environment that omits. DE32b5 adds Pi's nine
+watch cases on both adapters (polling every 100 ms, as Pi's polling
+conformance run does; a step waits up to six seconds where Pi waits
+three). DE32b6 adds the listing cases.

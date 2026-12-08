@@ -22,6 +22,7 @@ from env_conformance import ConformanceOptions, aborted, cases, error_code
 from pipy_harness.native.durable.env import local
 from pipy_harness.native.durable.env.decode import StreamDecoder
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
+from pipy_harness.native.durable.env.local_watch import LocalWatchOptions
 from pipy_harness.native.durable.env.results import Err, FileError, Ok, get_or_throw
 from pipy_harness.native.durable.env.types import FileSystem, TextLine
 
@@ -31,6 +32,7 @@ def _symlink(env: FileSystem, target: str, link: str) -> None:
 
 
 OPTIONS = ConformanceOptions(symlink=_symlink)
+FAST_WATCH = LocalWatchOptions(poll_interval_ms=100)
 
 
 @pytest.fixture
@@ -42,7 +44,8 @@ def root(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def env(root: Path) -> LocalExecutionEnv:
-    return LocalExecutionEnv(cwd=str(root))
+    # Watch cases poll fast, as Pi's polling conformance run does (100 ms).
+    return LocalExecutionEnv(cwd=str(root), watch=FAST_WATCH)
 
 
 def test_the_local_environment_is_a_file_system(env: LocalExecutionEnv) -> None:

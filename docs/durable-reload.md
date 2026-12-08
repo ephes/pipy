@@ -172,3 +172,15 @@ also `define_doc_family`; Pi `migrate(value, fromVersion)`). Code:
   changes, access with another version is refused and names
   `unload_documents()`, which stores them. Pi stores the held changes before
   it reloads.
+
+## Watching before loading (DE32b5)
+
+A host that loads extensions or other resources from files watches them
+through its environment first and loads second
+([watches](durable-env.md#watches-de32b5)): `env.watch` returns only once
+coverage is established, so an edit made while the host loads is either
+in what it loaded or reported afterwards. On a reported path the host
+loads again and installs the new extension object under the same name,
+which this page's rules then apply to; on `overflow` it loads everything
+again. Watches are host state: after a restart the host watches again
+before loading, which also picks up what changed while it was down.

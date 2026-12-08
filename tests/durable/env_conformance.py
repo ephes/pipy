@@ -3,14 +3,19 @@
 Runner-independent cases every execution environment must pass. A case
 takes a fresh environment whose ``cwd`` is an empty writable directory and
 the :class:`ConformanceOptions` of the adapter. DE32b1 ports the file and
-reader cases, DE32b3 the shell cases; the watch and listing cases follow
-with DE32b5 and DE32b6. Case names are Pi's.
+reader cases, DE32b3 the shell cases, DE32b5 the watch cases; the listing
+cases follow with DE32b6. Case names are Pi's. A watch case waits up to
+``WATCH_WAIT`` seconds per step for a change (Pi waits three; the extra
+room is for loaded test machines), so the adapter under test should poll
+well below a second.
 """
 
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from pipy_harness.native.durable.env.results import (
@@ -21,12 +26,18 @@ from pipy_harness.native.durable.env.results import (
 )
 from pipy_harness.native.durable.env.types import (
     ExecutionEnv,
+    FileChange,
     FileInfo,
     FileSystem,
+    PathsChange,
     ShellExecResult,
     ShellOutputInfo,
     ShellOutputWindow,
+    WatchExclude,
+    WatchTarget,
 )
+
+WATCH_WAIT = 6.0
 
 
 @dataclass(frozen=True)
@@ -235,6 +246,221 @@ def binary_reader_follows_symlinks(
     inner.close()
 
 
+# Watches (Pi: the ``watchCase`` cases and ``watching``).
+
+
+def covers(change: FileChange, path: str) -> bool:
+    """Whether a change reports ``path``: an overflow, or a reported path at
+    or above it."""
+
+    if change.kind == "overflow":
+        return True
+    if not isinstance(change, PathsChange):
+        return False
+    return any(
+        path == reported or path.startswith(reported + "/") for reported in change.paths
+    )
+
+
+class Watching:
+    """Changes reported to one watch, with Pi's ``expectChange``."""
+
+    def __init__(self, env: FileSystem) -> None:
+        self.env = env
+        self.changes: list[FileChange] = []
+        self._lock = threading.Lock()
+
+    def record(self, change: FileChange) -> None:
+        with self._lock:
+            self.changes.append(change)
+
+    def snapshot(self) -> list[FileChange]:
+        with self._lock:
+            return list(self.changes)
+
+    def absolute(self, path: str) -> str:
+        return get_or_throw(self.env.absolute_path(path))
+
+    def expect_change(self, path: str, change: Callable[[], None]) -> None:
+        """Run ``change``, then wait for a later change reporting ``path``."""
+
+        target = self.absolute(path)
+        start = len(self.snapshot())
+        change()
+        deadline = time.monotonic() + WATCH_WAIT
+        while not any(covers(entry, target) for entry in self.snapshot()[start:]):
+            if time.monotonic() > deadline:
+                raise AssertionError(
+                    f"No change reported {target}; got {self.snapshot()[start:]}"
+                )
+            time.sleep(0.02)
+
+
+@contextmanager
+def watching(env: FileSystem, targets: Sequence[WatchTarget]) -> Iterator[Watching]:
+    state = Watching(env)
+    watcher = get_or_throw(env.watch(targets, state.record))
+    try:
+        yield state
+    finally:
+        watcher.stop()
+
+
+def watch_reports_a_missing_files_lifecycle(
+    env: FileSystem, _: ConformanceOptions
+) -> None:
+    with watching(env, [WatchTarget("AGENTS.md")]) as w:
+        w.expect_change(
+            "AGENTS.md", lambda: get_or_throw(env.write_file("AGENTS.md", "one"))
+        )
+        w.expect_change(
+            "AGENTS.md", lambda: get_or_throw(env.write_file("AGENTS.md", "two!"))
+        )
+
+        # Editors replace a file by renaming a new one over it.
+        def replace() -> None:
+            get_or_throw(env.write_file("AGENTS.md.tmp", "three"))
+            get_or_throw(env.rename_file("AGENTS.md.tmp", "AGENTS.md"))
+
+        w.expect_change("AGENTS.md", replace)
+        w.expect_change(
+            "AGENTS.md", lambda: get_or_throw(env.write_file("AGENTS.md", "four"))
+        )
+        w.expect_change("AGENTS.md", lambda: get_or_throw(env.remove("AGENTS.md")))
+
+
+def watch_reports_a_missing_target_whose_ancestors_are_created(
+    env: FileSystem, _: ConformanceOptions
+) -> None:
+    with watching(env, [WatchTarget("a/b/c/AGENTS.md")]) as w:
+        w.expect_change(
+            "a/b/c/AGENTS.md",
+            lambda: get_or_throw(env.write_file("a/b/c/AGENTS.md", "x")),
+        )
+
+
+def watch_follows_directories_created_with_their_contents(
+    env: FileSystem, _: ConformanceOptions
+) -> None:
+    get_or_throw(env.create_dir("skills"))
+    with watching(env, [WatchTarget("skills", recursive=True)]) as w:
+        # Written before any watcher on the new directories can exist.
+        w.expect_change(
+            "skills/a/b/SKILL.md",
+            lambda: get_or_throw(env.write_file("skills/a/b/SKILL.md", "one")),
+        )
+        w.expect_change(
+            "skills/a/b/SKILL.md",
+            lambda: get_or_throw(env.write_file("skills/a/b/SKILL.md", "two!")),
+        )
+        w.expect_change(
+            "skills/a/b/c/SKILL.md",
+            lambda: get_or_throw(env.write_file("skills/a/b/c/SKILL.md", "deeper")),
+        )
+
+
+def watch_keeps_watching_a_path_whose_parent_is_renamed(
+    env: FileSystem, _: ConformanceOptions
+) -> None:
+    get_or_throw(env.write_file("proj/.pi/skills/x.md", "x"))
+    with watching(env, [WatchTarget("proj/.pi/skills", recursive=True)]) as w:
+        w.expect_change(
+            "proj/.pi/skills",
+            lambda: get_or_throw(env.rename_file("proj/.pi", "proj/old")),
+        )
+        w.expect_change(
+            "proj/.pi/skills/y.md",
+            lambda: get_or_throw(env.write_file("proj/.pi/skills/y.md", "y")),
+        )
+        w.expect_change(
+            "proj/.pi/skills/y.md",
+            lambda: get_or_throw(env.write_file("proj/.pi/skills/y.md", "yy")),
+        )
+
+
+def watch_skips_excluded_entries(env: FileSystem, _: ConformanceOptions) -> None:
+    get_or_throw(env.create_dir("skills"))
+    targets = [
+        WatchTarget(
+            "skills",
+            recursive=True,
+            exclude=WatchExclude(hidden=True, names=("node_modules",)),
+        )
+    ]
+    with watching(env, targets) as w:
+        get_or_throw(env.write_file("skills/node_modules/dep/SKILL.md", "dep"))
+        get_or_throw(env.write_file("skills/.SKILL.md.tmp", "draft"))
+        w.expect_change(
+            "skills/SKILL.md",
+            lambda: get_or_throw(
+                env.rename_file("skills/.SKILL.md.tmp", "skills/SKILL.md")
+            ),
+        )
+        hidden = [w.absolute("skills/node_modules"), w.absolute("skills/.SKILL.md.tmp")]
+        for change in w.snapshot():
+            if isinstance(change, PathsChange):
+                for path in change.paths:
+                    assert not any(path.startswith(excluded) for excluded in hidden), (
+                        path
+                    )
+
+
+def watch_keeps_recursive_coverage_where_targets_overlap(
+    env: FileSystem, _: ConformanceOptions
+) -> None:
+    get_or_throw(env.write_file("skills/a/one.md", "one"))
+    targets = [WatchTarget("skills"), WatchTarget("skills", recursive=True)]
+    with watching(env, targets) as w:
+        w.expect_change(
+            "skills/a/two.md",
+            lambda: get_or_throw(env.write_file("skills/a/two.md", "two")),
+        )
+
+
+def watch_follows_a_directory_replaced_at_the_same_path(
+    env: FileSystem, _: ConformanceOptions
+) -> None:
+    get_or_throw(env.write_file("skills/a/x.md", "x"))
+    with watching(env, [WatchTarget("skills", recursive=True)]) as w:
+
+        def replace() -> None:
+            get_or_throw(env.rename_file("skills/a", "skills-old"))
+            get_or_throw(env.create_dir("skills/a"))
+
+        w.expect_change("skills/a", replace)
+        w.expect_change(
+            "skills/a/y.md", lambda: get_or_throw(env.write_file("skills/a/y.md", "y"))
+        )
+        w.expect_change(
+            "skills/a/y.md", lambda: get_or_throw(env.write_file("skills/a/y.md", "yy"))
+        )
+
+
+def watch_stops_reporting_once_stopped(env: FileSystem, _: ConformanceOptions) -> None:
+    changes: list[FileChange] = []
+    watcher = get_or_throw(env.watch([WatchTarget("file.txt")], changes.append))
+    assert watcher.mode in ("native", "polling")
+    watcher.stop()
+    watcher.stop()
+    get_or_throw(env.write_file("file.txt", "x"))
+    time.sleep(0.3)
+    assert changes == []
+
+
+def watch_reports_changes_to_a_linked_file(
+    env: FileSystem, options: ConformanceOptions
+) -> None:
+    assert options.symlink is not None
+    get_or_throw(env.write_file("data/real.md", "one"))
+    get_or_throw(env.create_dir("config"))
+    options.symlink(env, "../data/real.md", "config/AGENTS.md")
+    with watching(env, [WatchTarget("config/AGENTS.md")]) as w:
+        w.expect_change(
+            "config/AGENTS.md",
+            lambda: get_or_throw(env.write_file("data/real.md", "two!")),
+        )
+
+
 @dataclass
 class Collected:
     result: Ok[ShellExecResult] | Err[ExecutionError]
@@ -362,11 +588,36 @@ CASES: dict[str, Case] = {
         windowed_exec_keeps_the_tail
     ),
     "argv exec distinguishes timeout from abort": argv_exec_timeout_and_abort,
+    "watch reports a missing file's creation, changes, replacement and removal": (
+        watch_reports_a_missing_files_lifecycle
+    ),
+    "watch reports a missing target whose ancestors are created": (
+        watch_reports_a_missing_target_whose_ancestors_are_created
+    ),
+    "watch follows directories created together with their contents": (
+        watch_follows_directories_created_with_their_contents
+    ),
+    "watch keeps watching a path whose parent is renamed and recreated": (
+        watch_keeps_watching_a_path_whose_parent_is_renamed
+    ),
+    "watch skips excluded entries and reports a rename out of them": (
+        watch_skips_excluded_entries
+    ),
+    "watch keeps recursive coverage where a non-recursive target overlaps": (
+        watch_keeps_recursive_coverage_where_targets_overlap
+    ),
+    "watch follows a directory replaced at the same path": (
+        watch_follows_a_directory_replaced_at_the_same_path
+    ),
+    "watch stops reporting once stopped": watch_stops_reporting_once_stopped,
 }
 
 SYMLINK_CASES: dict[str, Case] = {
     "binary reader follows symlinks unless noFollow refuses the final one": (
         binary_reader_follows_symlinks
+    ),
+    "watch reports changes to the file a watched symbolic link points to": (
+        watch_reports_changes_to_a_linked_file
     ),
 }
 

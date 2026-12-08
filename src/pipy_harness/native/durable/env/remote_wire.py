@@ -17,11 +17,15 @@ value, and an error is ``{"kind": "file" | "execution", "code", "message",
 "path" | "spill_path"}``.
 
 Client to server: ``open`` (an environment: ``env``, ``cwd``,
-``shell_path``, ``shell_env``), ``call`` (``id``, ``op``, ``env``,
-``handle``, ``args``, ``cancelled``) and ``cancel`` (``id``). Server to
-client: ``hello`` (the file-system ``fs_id``), ``output`` (``id``,
-``text``, ``stream``, ``skipped``) and ``result`` (``id`` with ``ok`` or
-``error``).
+``shell_path``, ``shell_env``, ``watch`` options), ``call`` (``id``,
+``op``, ``env``, ``handle``, ``args``, ``cancelled``) and ``cancel``
+(``id``). Server to client: ``hello`` (the file-system ``fs_id``),
+``output`` (``id``, ``text``, ``stream``, ``skipped``), ``result`` (``id``
+with ``ok`` or ``error``) and ``change`` (``watch``, the key the client
+chose in the ``watch`` call, and ``change``, a :class:`FileChange` as
+``{"kind": "paths", "paths": [...]}``, ``{"kind": "overflow"}`` or
+``{"kind": "failed", "error": <error>}``). Watch targets travel as
+``[path, recursive, hidden, names]``.
 """
 
 from __future__ import annotations
@@ -35,10 +39,16 @@ from pipy_harness.native.durable.env.line_scan import LineScan
 from pipy_harness.native.durable.env.results import ExecutionError, FileError
 from pipy_harness.native.durable.env.types import (
     DirPage,
+    FailedChange,
+    FileChange,
     FileInfo,
+    OverflowChange,
+    PathsChange,
     ShellExecResult,
     ShellOutputSkip,
     TextLine,
+    WatchExclude,
+    WatchTarget,
 )
 
 
@@ -142,6 +152,44 @@ def decode_skip(data: list[Any] | None) -> ShellOutputSkip | None:
     return ShellOutputSkip(bytes=data[0], newlines=data[1], ends_with_newline=data[2])
 
 
+def encode_targets(targets: list[WatchTarget]) -> list[list[Any]]:
+    return [
+        [
+            target.path,
+            target.recursive,
+            target.exclude is not None and target.exclude.hidden,
+            [] if target.exclude is None else list(target.exclude.names),
+        ]
+        for target in targets
+    ]
+
+
+def decode_targets(data: list[list[Any]]) -> list[WatchTarget]:
+    return [
+        WatchTarget(path, recursive, WatchExclude(hidden, tuple(names)))
+        for path, recursive, hidden, names in data
+    ]
+
+
+def encode_change(change: FileChange) -> dict[str, Any]:
+    if isinstance(change, PathsChange):
+        return {"kind": "paths", "paths": list(change.paths)}
+    if isinstance(change, FailedChange):
+        return {"kind": "failed", "error": encode_error(change.error)}
+    return {"kind": "overflow"}
+
+
+def decode_change(data: dict[str, Any]) -> FileChange:
+    if data["kind"] == "paths":
+        return PathsChange(tuple(data["paths"]))
+    if data["kind"] == "failed":
+        error = decode_error(data["error"])
+        if not isinstance(error, FileError):
+            error = FileError("unknown", error.message)
+        return FailedChange(error)
+    return OverflowChange()
+
+
 def dump_line(message: dict[str, Any]) -> bytes:
     """One message as a line; JSON escapes every newline inside it."""
 
@@ -157,12 +205,16 @@ def load_line(line: bytes) -> dict[str, Any]:
 
 __all__ = [
     "Handle",
+    "decode_change",
     "decode_error",
     "decode_skip",
+    "decode_targets",
     "decode_value",
     "dump_line",
+    "encode_change",
     "encode_error",
     "encode_skip",
+    "encode_targets",
     "encode_value",
     "load_line",
 ]

@@ -22,6 +22,7 @@ import pytest
 from env_conformance import ConformanceOptions, aborted, cases, error_code
 
 from pipy_harness.native.durable.env.local import LOCAL_ID, LocalExecutionEnv
+from pipy_harness.native.durable.env.local_watch import LocalWatchOptions
 from pipy_harness.native.durable.env.remote import FakeRemote, RemoteExecutionEnv
 from pipy_harness.native.durable.env.results import (
     Err,
@@ -45,6 +46,7 @@ def _symlink(env: FileSystem, target: str, link: str) -> None:
 
 
 OPTIONS = ConformanceOptions(symlink=_symlink)
+FAST_WATCH = LocalWatchOptions(poll_interval_ms=100)
 
 
 @pytest.fixture(scope="module")
@@ -65,7 +67,7 @@ def root(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def env(remote: FakeRemote, root: Path) -> Iterator[RemoteExecutionEnv]:
-    environment = remote.env(cwd=str(root))
+    environment = remote.env(cwd=str(root), watch=FAST_WATCH)
     try:
         yield environment
     finally:

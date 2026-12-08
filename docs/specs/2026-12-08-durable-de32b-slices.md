@@ -97,7 +97,7 @@ or polling.
 | DE32b2 | The environment of a call: a Session option `env` (Pi `HarnessOptions.env`: a builder of `EnvTarget(conversation_id, cwd, read)` that returns an environment or `None`, called off the Session line, may be async), `ToolContext.env` built per call from the conversation's current agent `cwd` (a rerun after recovery builds it again), `require_env`, the prompt input's `env`, a builder that raises answered with a `tool_error` result and reported once as a host-callback failure (`env`); Memory and SQLite, reopen, a SIGKILL cut while a tool reads through the environment, a safe rerun with the environment of the `cwd` at rerun. | DE32b1 | Implemented |
 | DE32b3 | The local shell: `exec` of a string (the shell lookup: `shell_path`, `/bin/bash`, `bash` on `PATH`, `sh`; `shell_unavailable`) and of an argv (no shell parsing; empty argv and a missing program are `spawn_error`), `cwd` checked before spawning, `env`/`inherit_env`, one decoder per stream (Pi's `StreamDecoder`), `on_output` with the stream and `callback_error`, timeout validation (finite, positive, at most 2147483.647 s), `timeout` against `aborted`, a signal exit as 128 + n, its own process group per command (a killed command leaves its siblings running), `cleanup` killing every live command, spill past `after_bytes`/`after_lines` with the exact raw bytes, backpressure, the spill of a command that times out or is aborted, a spill that cannot be written failing the call; the conformance exec cases (the local environment delivers everything and ignores `window`, as Pi's Node environment does); a durable cut: SIGKILL while a tool's command runs settles `interrupted` without a second run, and the command's group is gone or reported. | DE32b2 | Implemented |
 | DE32b4 | The fake remote environment: a second adapter with its own file-system id, served by a child process over a JSON line protocol (every request, result and error crosses the boundary as data; cancellation is a message), that implements the output `window` (omits what the caller drops, reports `skipped` with Pi's rules), and passes every conformance case of b1 and b3; equal ids share the mutation-queue key, different ids never do (what DE33d keys on); the remote's death answers pending calls with `unknown` errors and no hang; b4 defines no reconnect (a dead remote stays dead). | DE32b3 | Implemented |
-| DE32b5 | Watches: `watch(targets, on_change)` on both adapters; the local watcher polls (`mode == "polling"`, Python has no native watcher without a dependency), compares identity, size, mtime and the hash of recent small files, covers missing targets and ancestors, recursive targets with `exclude`, a watched symbolic link's file, replaced and recreated directories; coverage established on return (the watch-before-load race), `overflow` when a scan cannot complete, `failed` past `max_directories` (Pi's watch-limit case), `stop` idempotent and no call after it; b5 adds the remote's reconnect (a restarted server) and reports `overflow` after it. Reload docs: a host watches before it loads its resources. | DE32b3 | Open |
+| DE32b5 | Watches: `watch(targets, on_change)` on both adapters; the local watcher polls (`mode == "polling"`, Python has no native watcher without a dependency), compares identity, size, mtime and the hash of recent small files, covers missing targets and ancestors, recursive targets with `exclude`, a watched symbolic link's file, replaced and recreated directories; coverage established on return (the watch-before-load race), `overflow` when a scan cannot complete, `failed` past `max_directories` (Pi's watch-limit case), `stop` idempotent and no call after it; b5 adds the remote's reconnect (a restarted server) and reports `overflow` after it. Reload docs: a host watches before it loads its resources. | DE32b3 | Implemented |
 | DE32b6 | Bounded listing: `list_files` on both adapters (depth first, byte order of names, `hidden`, `gitignore` inside work trees with the parents' rules and `.git/info/exclude`, `.git` never listed, `exclude` names, `max_entries`/`max_bytes`/`timeout_ms` with `truncated`, symbolic links listed not followed, `not_found`/`not_directory`/`aborted`/`invalid`), reusing `native/tools/ignore_walk.py` where its rules are Pi's, pinned by the conformance cases. | DE32b1 | Open |
 | DE32b7 | Per-conversation environments and the comparison: Pi example 28 (the builder reads a conversation document; a fork with `fork: "initial"` gets no environment until assigned), a task-owned child conversation's tools get the child's environment, the host selects a conversation's `cwd` through DE31h; the pinned reference phase `env-conformance-v1` (Pi's `createEnvConformance` on `NodeExecutionEnv` and the native cases on both native adapters, case by case); `docs/durable-env.md` final, P33 and the environment cells of P26/P27. | DE32b2–b6, DE31d, DE31h | Open |
 
@@ -608,3 +608,104 @@ already gone (fixed). Not taken: trimming the window buffer walks up to
 the window's size in Python per push (memory is bounded, CPU per chunk is
 O(window); fine for a test adapter, a later slice may compute the cut in
 bulk). Round 2: clean.
+
+## DE32b5 acceptance
+
+`tests/durable/env_conformance.py` (Pi's nine watch cases: "watch reports
+a missing file's creation, changes, replacement and removal", "…a missing
+target whose ancestors are created", "watch follows directories created
+together with their contents", "watch keeps watching a path whose parent is
+renamed and recreated", "watch skips excluded entries and reports a rename
+out of them", "watch keeps recursive coverage where a non-recursive target
+overlaps", "watch follows a directory replaced at the same path", "watch
+stops reporting once stopped" and, with symbolic links, "watch reports
+changes to the file a watched symbolic link points to"; they run in
+`test_env_local.py` and `test_env_remote.py`),
+`tests/durable/test_env_watch.py` (both adapters unless noted) and
+`tests/durable/test_env_watch_host.py`:
+
+- **Limits** (Pi "NodeExecutionEnv watch limits"): a tree over
+  `max_directories` is refused `invalid`; a tree that grows past it reports
+  `failed` (`invalid`) and nothing after it. The defaults are Pi's (2000 ms,
+  10 000 directories); the mode is `polling`.
+- **The watch-before-load race**: a same-size write right after `watch`
+  returns is reported (15 rounds); a host that watches, reads a file and
+  sees it edited during the load gets the change. A recent small file whose
+  content changes with inode, size and modification time restored is
+  reported (the hash).
+- **Reports**: an ancestor renamed away reports the target below it, not
+  itself; paths are sorted.
+- **Overflow** (local): listing fails with `EMFILE` for several polls →
+  one `overflow`, no `failed`; once scans complete, the change made
+  meanwhile is reported; a later failure is a new `overflow`.
+- **Permission** (local): a watched directory that cannot be read is
+  refused `permission_denied`, and one that becomes unreadable reports
+  `failed` (`permission_denied`).
+- **Stop and callbacks**: a set `cancel` answers `aborted` and starts no
+  thread; a raising callback keeps watching; `stop` waits for a running
+  callback and no call starts after it; a callback may stop its own
+  watcher.
+- **Remote**: changes cross the boundary, `stop` stops the remote's watch;
+  a dead remote answers `watch` with `unknown`; `reconnect` refuses a live
+  remote and a closed one, starts a new server with the same id, and every
+  watch not stopped reports `overflow` and then later changes, while a
+  reader of the dead server answers `unknown` and a new one works; a
+  stopped watcher is not established again; a watch that cannot be
+  established again (its directory unreadable) reports `failed`.
+- **Host, Memory and SQLite, reopen** (`test_env_watch_host.py`): a host
+  builds its conversation's environment through `Conversations(env=...)`,
+  watches `skills` before loading `SKILL.md` into an extension section, an
+  edit during the load is reported and the host reinstalls the extension;
+  after the host stops watching and the Session reopens, an edit made while
+  closed is loaded by the new host (which watches first) and a later edit
+  is reported, while the stopped watcher gets nothing.
+
+No SIGKILL cut: watches store nothing durable (decision 43), so a killed
+host leaves nothing to recover; the next host watches before it loads.
+
+Without the change every new case fails at import (no `FileChange` in
+`env.types`, no `env.local_watch`), shown on the baseline 2ef531d4. Defaults unchanged: nothing outside the tests
+watches; the product passes no environment.
+
+### DE32b5 decisions (2026-12-08)
+
+39. **Polling, Pi's snapshot rules.** The local watcher is Pi's
+    `NodeFileWatcher` in `polling` mode, scan for scan: ancestors by
+    identity, the target followed, entries below it by kind, identity,
+    size, modification time (nanoseconds) and the SHA-256 of a file of at
+    most 256 KiB modified in the last 5 s; directories by identity only.
+    One daemon thread per watcher sleeps `poll_interval_ms` between scans
+    (after a scan, as Pi's timer). There is no `mode` option and no native
+    mode (decision 11).
+40. **Changes are dataclasses tagged by `kind`.** `PathsChange(paths)`,
+    `OverflowChange()` and `FailedChange(error)`, union `FileChange`;
+    `WatchTarget(path, recursive=False, exclude=WatchExclude(hidden,
+    names))`. `on_change` runs on the watcher's thread (the remote's: a
+    client thread per watcher), one call at a time; `stop()` takes no
+    `cancel` (Pi ignores its `Context`), returns once no call can start and
+    does not wait for itself when called from the callback.
+41. **`overflow` for a scan that cannot complete.** Pi fails the watcher
+    for any scan error other than a skipped entry; native keeps Pi's
+    `failed` for the directory limit and for a denied target, but an
+    `OSError` that only makes one scan incomplete (`EMFILE`, `EIO`, …)
+    keeps the last complete snapshot and reports one `overflow` until a
+    scan completes again, because a polling watcher can simply try again.
+    An unexpected exception is `failed` (`invalid`), as in Pi.
+42. **Reconnect is explicit.** `FakeRemote.reconnect()` starts a new
+    server (the same id and environments) after the old one died; nothing
+    reconnects by itself, so b4's death rules hold until the host decides.
+    Watches are keyed by the client (`w<n>`), established again in order,
+    and each then reports `overflow` (Pi: "lost events, reconnect"); a
+    watch that cannot be established again reports `failed`. Readers carry
+    the server that opened them and answer `unknown` after a reconnect, so
+    a handle never reaches another server's reader. A watch of a remote
+    that died and was not reconnected stays silent: the host learns of the
+    death from its calls.
+43. **Watches are host state.** Nothing about a watch is stored; a Session
+    does not stop a host's watchers. A reopened host watches again before
+    it loads (`docs/durable-reload.md`).
+
+### DE32b5 review (2026-12-08)
+
+Pending.
+

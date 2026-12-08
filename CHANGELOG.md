@@ -8,6 +8,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Watches of the execution environment (DE32b5): `env.watch(targets,
+  on_change)` on the local environment and the fake remote reports
+  `PathsChange`, `OverflowChange` and `FailedChange` as Pi durable does.
+  Python has no native watcher without a dependency, so both poll
+  (`LocalWatchOptions`: every 2 s and at most 10 000 directories by
+  default), comparing identity, size, modification time and the hash of
+  recently written small files. Coverage is established when `watch`
+  returns, so a host that watches before it loads cannot miss a change; a
+  scan that cannot complete reports `overflow`, a tree past the directory
+  limit is refused or fails. `FakeRemote.reconnect()` starts a new server
+  in place of a dead one, establishes every watch again and reports
+  `overflow`. Pi's watch conformance cases run on both adapters.
 - The fake remote execution environment (DE32b4), for tests and tools
   that must not assume a local file system: `FakeRemote.start()` spawns a
   child Python process that serves this host's files and commands over a

@@ -3,8 +3,9 @@
 Methods are synchronous (native tools run on worker threads) and take a
 keyword ``cancel`` event, Pi's ``context.abortSignal``: a set event answers
 ``aborted``. Every fallible method returns ``Ok`` or ``Err``. DE32b1 covers
-files and readers; DE32b3 the shell (``Shell``, ``ExecutionEnv``); watches
-and bounded listing follow in DE32b5 and DE32b6.
+files and readers; DE32b3 the shell (``Shell``, ``ExecutionEnv``); DE32b5
+watches (``WatchTarget``, ``FileChange``, ``FileWatcher``); bounded listing
+follows in DE32b6.
 """
 
 from __future__ import annotations
@@ -104,6 +105,74 @@ class DirReader(Protocol):
     def close(self) -> None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class WatchExclude:
+    """Entries below a watched path that are neither watched nor reported:
+    names starting with ``.`` (``hidden``), or these ``names``."""
+
+    hidden: bool = False
+    names: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class WatchTarget:
+    """A file or directory to watch (Pi ``WatchTarget``). It may be missing;
+    creating it is a change. ``recursive`` watches everything below a
+    directory, not only its entries; symbolic links below it are not
+    followed."""
+
+    path: str
+    recursive: bool = False
+    exclude: WatchExclude | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PathsChange:
+    """Something at or below each path may have changed (a directory path
+    covers its whole subtree). Calls may be spurious; a change is never
+    missed while the watcher is healthy."""
+
+    paths: tuple[str, ...]
+    kind: Literal["paths"] = "paths"
+
+
+@dataclass(frozen=True, slots=True)
+class OverflowChange:
+    """Coverage was uncertain for a while (a scan that could not complete, a
+    reconnect): rescan everything that is watched."""
+
+    kind: Literal["overflow"] = "overflow"
+
+
+@dataclass(frozen=True, slots=True)
+class FailedChange:
+    """The watcher stopped with ``error``; no calls follow."""
+
+    error: FileError
+    kind: Literal["failed"] = "failed"
+
+
+# Pi ``FileChange``, tagged by ``kind``.
+FileChange = PathsChange | OverflowChange | FailedChange
+OnChange = Callable[[FileChange], None]
+WatchMode = Literal["native", "polling"]
+
+
+class FileWatcher(Protocol):
+    """A running watch (Pi ``FileWatcher``)."""
+
+    @property
+    def mode(self) -> WatchMode:
+        """``polling``: the environment compares snapshots, so a change
+        undone between two snapshots can be missed."""
+        ...
+
+    def stop(self) -> None:
+        """Stop watching; no ``on_change`` call starts after this returns.
+        Idempotent."""
+        ...
+
+
 class FileSystem(Protocol):
     """Portable file-system capability; operations return failures.
 
@@ -184,6 +253,18 @@ class FileSystem(Protocol):
     def open_dir_reader(
         self, path: str, *, cancel: Cancel | None = None
     ) -> Ok[DirReader] | Err[FileError]: ...
+
+    def watch(
+        self,
+        targets: Sequence[WatchTarget],
+        on_change: OnChange,
+        *,
+        cancel: Cancel | None = None,
+    ) -> Ok[FileWatcher] | Err[FileError]:
+        """Report changes to files and directories. Once the watcher is
+        returned, coverage is established: a host that watches before it
+        loads cannot miss a change made during the load."""
+        ...
 
     def canonical_path(
         self, path: str, *, cancel: Cancel | None = None
@@ -313,11 +394,17 @@ __all__ = [
     "DirPage",
     "DirReader",
     "ExecutionEnv",
+    "FailedChange",
+    "FileChange",
     "FileInfo",
     "FileKind",
     "FileSystem",
+    "FileWatcher",
+    "OnChange",
     "OnOutput",
     "OutputStream",
+    "OverflowChange",
+    "PathsChange",
     "Shell",
     "ShellExecResult",
     "ShellOutputInfo",
@@ -326,4 +413,7 @@ __all__ = [
     "ShellSpillOptions",
     "TextLine",
     "TextLineReader",
+    "WatchExclude",
+    "WatchMode",
+    "WatchTarget",
 ]

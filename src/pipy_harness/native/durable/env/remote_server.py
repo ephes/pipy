@@ -14,8 +14,12 @@ at once, each later one waits ``min_interval_ms`` and its predecessor's
 size at ``bytes_per_second``, and what the caller would drop is omitted
 and reported as ``skipped``. The last sample goes before the result.
 
-When stdin ends (the client closed it or died) the server kills every
-command it still runs and exits.
+``watch`` runs a polling watch of the server's local environment under
+the key the client chose; each change crosses as a ``change`` message with
+that key, and ``unwatch`` stops it.
+
+When stdin ends (the client closed it or died) the server stops its
+watches, kills every command it still runs and exits.
 """
 
 from __future__ import annotations
@@ -29,11 +33,14 @@ from collections.abc import Callable
 from typing import Any, BinaryIO
 
 from pipy_harness.native.durable.env.local import LocalExecutionEnv, resolve_path
+from pipy_harness.native.durable.env.local_watch import LocalWatchOptions
 from pipy_harness.native.durable.env.output_window import OutputWindowBuffer
 from pipy_harness.native.durable.env.remote_wire import (
     Handle,
+    decode_targets,
     decode_value,
     dump_line,
+    encode_change,
     encode_error,
     encode_skip,
     encode_value,
@@ -49,6 +56,8 @@ from pipy_harness.native.durable.env.types import (
     BinaryReader,
     Cancel,
     DirReader,
+    FileChange,
+    FileWatcher,
     OnOutput,
     OutputStream,
     ShellOutputInfo,
@@ -131,6 +140,7 @@ class _Server:
         self._lock = threading.Lock()
         self._envs: dict[str, LocalExecutionEnv] = {}
         self._readers: dict[int, Reader] = {}
+        self._watchers: dict[str, FileWatcher] = {}
         self._handles = itertools.count(1)
         self._cancels: dict[int, Cancel] = {}
         self._calls: set[threading.Thread] = set()
@@ -150,10 +160,12 @@ class _Server:
             message = load_line(line)
             kind = message["type"]
             if kind == "open":
+                watch = message.get("watch")
                 env = LocalExecutionEnv(
                     cwd=message["cwd"],
                     shell_path=message.get("shell_path"),
                     shell_env=message.get("shell_env"),
+                    watch=None if watch is None else LocalWatchOptions(*watch),
                 )
                 with self._lock:
                     self._envs[message["env"]] = env
@@ -217,6 +229,14 @@ class _Server:
         if op == "cleanup":
             env.cleanup()
             return Ok(None)
+        if op == "watch":
+            return self._watch(env, args["key"], args["targets"], cancel)
+        if op == "unwatch":
+            with self._lock:
+                watcher = self._watchers.pop(args["key"], None)
+            if watcher is not None:
+                watcher.stop()
+            return Ok(None)
         if op in ("open_binary_reader", "open_text_line_reader", "open_dir_reader"):
             opened = getattr(env, op)(**args, cancel=cancel)
             if isinstance(opened, Err):
@@ -246,6 +266,22 @@ class _Server:
             raise ValueError(f"Unknown reader operation: {op}")
         result: Ok[object] | Err[FileError] = getattr(reader, op)(**args, cancel=cancel)
         return result
+
+    def _watch(
+        self, env: LocalExecutionEnv, key: str, targets: Any, cancel: Cancel
+    ) -> Ok[object] | Err[FileError]:
+        def on_change(change: FileChange) -> None:
+            self.send({"type": "change", "watch": key, "change": encode_change(change)})
+
+        opened = env.watch(decode_targets(targets), on_change, cancel=cancel)
+        if isinstance(opened, Err):
+            return opened
+        with self._lock:
+            previous = self._watchers.pop(key, None)
+            self._watchers[key] = opened.value
+        if previous is not None:
+            previous.stop()
+        return Ok(opened.value.mode)
 
     def _exec(
         self,
@@ -296,6 +332,10 @@ class _Server:
 
         with self._lock:
             envs = list(self._envs.values())
+            watchers = list(self._watchers.values())
+            self._watchers.clear()
+        for watcher in watchers:
+            watcher.stop()
         for env in envs:
             env.cleanup()
         deadline = time.monotonic() + _EXIT_GRACE

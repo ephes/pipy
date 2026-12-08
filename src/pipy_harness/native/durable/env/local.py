@@ -1,8 +1,8 @@
 """The local execution environment's file system (Pi ``NodeExecutionEnv``).
 
-DE32b1: every ``FileSystem`` method except ``watch`` (DE32b5) and
-``list_files`` (DE32b6); DE32b3: the shell (``exec`` and ``cleanup``, in
-``local_shell``). Paths resolve as
+DE32b1: every ``FileSystem`` method except ``list_files`` (DE32b6);
+DE32b3: the shell (``exec`` and ``cleanup``, in ``local_shell``); DE32b5:
+``watch``, by polling (``local_watch``). Paths resolve as
 Pi's Node environment resolves them; readers hold a descriptor, so they
 keep reading the file they opened after its path is renamed or replaced.
 """
@@ -22,6 +22,12 @@ from urllib.parse import unquote, urlsplit
 from pipy_harness.native.durable.env import local_shell
 from pipy_harness.native.durable.env.decode import StreamDecoder
 from pipy_harness.native.durable.env.line_scan import LineScan, LineScanner
+from pipy_harness.native.durable.env.local_watch import (
+    BudgetExceeded,
+    LocalWatchOptions,
+    PollingWatcher,
+    resolve_targets,
+)
 from pipy_harness.native.durable.env.results import (
     Err,
     ExecutionError,
@@ -36,12 +42,15 @@ from pipy_harness.native.durable.env.types import (
     DirReader,
     FileInfo,
     FileKind,
+    FileWatcher,
+    OnChange,
     OnOutput,
     ShellExecResult,
     ShellOutputWindow,
     ShellSpillOptions,
     TextLine,
     TextLineReader,
+    WatchTarget,
 )
 from pipy_harness.native.tools.fs_errors import node_encodable_text
 
@@ -405,7 +414,8 @@ class LocalExecutionEnv:
     """Files and processes of this host, with paths relative to ``cwd``.
 
     ``shell_path`` replaces the shell lookup; ``shell_env`` is laid over the
-    host's environment for every command that inherits it.
+    host's environment for every command that inherits it; ``watch`` sets
+    the poll interval and the directory limit of watches.
     """
 
     def __init__(
@@ -414,10 +424,12 @@ class LocalExecutionEnv:
         cwd: str,
         shell_path: str | None = None,
         shell_env: Mapping[str, str] | None = None,
+        watch: LocalWatchOptions | None = None,
     ) -> None:
         self._cwd = cwd
         self._shell_path = shell_path
         self._shell_env = None if shell_env is None else dict(shell_env)
+        self._watch_options = watch if watch is not None else LocalWatchOptions()
         self._groups = local_shell.CommandGroups()
 
     @property
@@ -687,6 +699,32 @@ class LocalExecutionEnv:
             entries.close()
             return aborted
         return Ok(LocalDirReader(entries, resolved))
+
+    def watch(
+        self,
+        targets: Sequence[WatchTarget],
+        on_change: OnChange,
+        *,
+        cancel: Cancel | None = None,
+    ) -> Ok[FileWatcher] | Err[FileError]:
+        """Watch ``targets`` by polling (``local_watch``); the first snapshot
+        is taken before this returns. ``on_change`` runs on the watcher's
+        thread."""
+
+        if (aborted := _aborted(cancel)) is not None:
+            return aborted
+        try:
+            watcher = PollingWatcher.open(
+                resolve_targets(targets, self._resolve), on_change, self._watch_options
+            )
+        except BudgetExceeded as exc:
+            return Err(FileError("invalid", str(exc)))
+        except OSError as exc:
+            return Err(file_error(exc, None))
+        if (aborted := _aborted(cancel)) is not None:
+            watcher.stop()
+            return aborted
+        return Ok(watcher)
 
     def canonical_path(
         self, path: str, *, cancel: Cancel | None = None
