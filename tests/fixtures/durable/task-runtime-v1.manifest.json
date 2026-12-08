@@ -577,9 +577,9 @@
     "src/pipy_harness/native/durable/context_retention.py": "3f9d5ef23ea58210d7a4900cc62b4807a92cf2561614d588f68efbfeb01adefa",
     "src/pipy_harness/native/durable/compaction.py": "6cda43c1c1f4801f380e8d1435b951de49219e0f2b74e87e80095d60463d485f",
     "src/pipy_harness/native/durable/compaction_task.py": "0c533509f17b5a82a9851031ce04c766bbb75263ed48bfc6a0f492b1d1066a03",
-    "src/pipy_harness/native/durable/compaction_placement.py": "9f45b2a4bfe7af4af0d64e4391417804f5bbb20c9ca8f0f523eb0f02bfff1a51",
+    "src/pipy_harness/native/durable/compaction_placement.py": "23fa9da06ce24b63fba589e61979d3ba1725722afff542978cdb60c97bd5202a",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
-    "src/pipy_harness/native/durable/conversation_reset.py": "811fb84c998c2f910cec4ba6ec8f863d0621fe5cdb52c9fbcdd2fbd4debac551",
+    "src/pipy_harness/native/durable/conversation_reset.py": "244a349fbd892caa9aa361404e615de66737e56712bf05115de2f79569b13917",
     "src/pipy_harness/native/durable/task_graph.py": "139e191f662d1f997fb9a13ca5be4f2429eeab7b12a9efde43c1cc03085bad1c",
     "src/pipy_harness/native/durable/conversations.py": "69f080fbaf94eef655a69f76a661162c28ee022b8a4c9de3fbc52edc5af47539",
     "src/pipy_harness/native/durable/generation_compaction.py": "536922ad3739dc85d44d7aae2466e22c97ac3f1d10c789b67ace3c834e50c808",
@@ -596,7 +596,8 @@
     "src/pipy_harness/native/durable/coding_tools/image_processor.py": "68da0a4595f7b242f9e8b39800a3b8d4a7b0ec802c8b21d823c3966ed7f23a8f",
     "src/pipy_harness/native/durable/coding_tools/pillow_images.py": "e0186be7421529a8b0f314c03eb1985a0340b14db33f669fa8be55043ff96653",
     "src/pipy_harness/native/durable/coding_tools/read_image.py": "d82a7f8f29235ff7f19678b9b298b8db6d955be6b71e20266257abd5e5955fac",
-    "src/pipy_harness/native/durable/conversation_children.py": "c6c87c61c5f3885acc994928a17823d4cc30a088be1db40227e845ff20e63e6a"
+    "src/pipy_harness/native/durable/conversation_children.py": "c6c87c61c5f3885acc994928a17823d4cc30a088be1db40227e845ff20e63e6a",
+    "src/pipy_harness/native/durable/write_admission.py": "fc6ccd52ecf2d125fa7071cff06cea6fb15af23dda21f343298ddd12dd030bf1"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

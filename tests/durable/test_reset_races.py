@@ -412,7 +412,7 @@ def test_a_summary_queued_in_a_fork_may_cut_at_a_parent_entry(
 ) -> None:
     """The boundary check of a queued summary's head follows the fork's
     visibility (DE30c's ``visible_entry``), as Pi places such a summary."""
-    from pipy_harness.native.durable import compaction_placement
+    from pipy_harness.native.durable import compaction_placement, write_admission
     from pipy_harness.native.durable.compaction import summary_entry
     from pipy_harness.native.durable.inbox import prepare_boundary
     from pipy_harness.native.durable.session_core import AsyncTx
@@ -426,7 +426,7 @@ def test_a_summary_queued_in_a_fork_may_cut_at_a_parent_entry(
     async def generating(_tx: AsyncTx, _cid: int) -> bool:
         return True  # a live generation in the fork: the summary queues
 
-    monkeypatch.setattr(compaction_placement, "_generating", generating)
+    monkeypatch.setattr(write_admission, "_generating", generating)
 
     async def admit(tx: AsyncTx) -> int:
         modes = inbox.DEFAULT_QUEUE_MODES

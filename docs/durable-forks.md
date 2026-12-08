@@ -49,7 +49,8 @@ an assistant message, stays `not_supported`. A tool's `handoff` control
 reads a plain reset as a head without a message.
 
 The admission is an `acommit()` transaction (`conversation_reset.admit_reset`,
-DE30d), because the boundary it may run and the run it may start are
+DE30d, over the write admission a compaction summary also takes,
+`write_admission.admit_write`, DE29i), because the boundary it may run and the run it may start are
 async. `conversation_reset.areset(...)` awaits it; the synchronous `reset`
 runs it on a private event loop of the calling thread and refuses a call
 from a running loop (use `areset`). Both take `queue_modes` (Pi's

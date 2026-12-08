@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "1fe8ea9d19ac9ca32656ddd1f6d070dd270ca10384095b367a2a9e15314f2f20"
+    "product": "9089ef0c22bac3accc61111630bc991fb13d6660fbf9916d22338df8b410a988"
   },
   "closure": {
     "CHANGELOG.md": "83dcd399cb3a1f042251e059ba751b4bb567c6ff00a4bf05d60950682a550184",
@@ -714,12 +714,12 @@
     "src/pipy_harness/native/durable/tool_adapters.py": "4f009b29308233009ccc8b4432d888cdead7e2b4275ec7faef4c5835439d926f",
     "src/pipy_harness/native/durable/compaction_task.py": "0c533509f17b5a82a9851031ce04c766bbb75263ed48bfc6a0f492b1d1066a03",
     "src/pipy_harness/native/durable/conversation_views.py": "f50ee5e702394c332c952c06849904cf93c6198b03d3d1243c942f1edc96847d",
-    "src/pipy_harness/native/durable/compaction_placement.py": "9f45b2a4bfe7af4af0d64e4391417804f5bbb20c9ca8f0f523eb0f02bfff1a51",
+    "src/pipy_harness/native/durable/compaction_placement.py": "23fa9da06ce24b63fba589e61979d3ba1725722afff542978cdb60c97bd5202a",
     "src/pipy_harness/durable_host_agent.py": "386a25e2536c4c9c89939d531dbff486a2613b422d1b20c12bb48e3642163c56",
     "src/pipy_harness/native/durable/conversation_watches.py": "2a219e4b33adac6fc5836dc24ae4cf2b8254ec9a1b1ba4ca93ff380d4db5d256",
     "src/pipy_harness/native/durable/conversation_transcript.py": "e39516e6faaf6d13ab331b1914f6d7490c4851db0631f5e88327c1cb05360b51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
-    "src/pipy_harness/native/durable/conversation_reset.py": "811fb84c998c2f910cec4ba6ec8f863d0621fe5cdb52c9fbcdd2fbd4debac551",
+    "src/pipy_harness/native/durable/conversation_reset.py": "244a349fbd892caa9aa361404e615de66737e56712bf05115de2f79569b13917",
     "src/pipy_harness/native/durable/task_graph.py": "139e191f662d1f997fb9a13ca5be4f2429eeab7b12a9efde43c1cc03085bad1c",
     "src/pipy_harness/native/durable/conversations.py": "69f080fbaf94eef655a69f76a661162c28ee022b8a4c9de3fbc52edc5af47539",
     "src/pipy_harness/native/durable/generation_compaction.py": "536922ad3739dc85d44d7aae2466e22c97ac3f1d10c789b67ace3c834e50c808",
@@ -737,7 +737,8 @@
     "src/pipy_harness/native/durable/coding_tools/image_processor.py": "68da0a4595f7b242f9e8b39800a3b8d4a7b0ec802c8b21d823c3966ed7f23a8f",
     "src/pipy_harness/native/durable/coding_tools/pillow_images.py": "e0186be7421529a8b0f314c03eb1985a0340b14db33f669fa8be55043ff96653",
     "src/pipy_harness/native/durable/coding_tools/read_image.py": "d82a7f8f29235ff7f19678b9b298b8db6d955be6b71e20266257abd5e5955fac",
-    "src/pipy_harness/native/durable/conversation_children.py": "c6c87c61c5f3885acc994928a17823d4cc30a088be1db40227e845ff20e63e6a"
+    "src/pipy_harness/native/durable/conversation_children.py": "c6c87c61c5f3885acc994928a17823d4cc30a088be1db40227e845ff20e63e6a",
+    "src/pipy_harness/native/durable/write_admission.py": "fc6ccd52ecf2d125fa7071cff06cea6fb15af23dda21f343298ddd12dd030bf1"
   },
   "reference_sources": {
     "packages/durable/src/harness/submissions.ts": "aeb4fa1fbe9fb843784f62e74359c95335e1051c2a4488cc00ffd89bf4ee08b0",

@@ -68,12 +68,12 @@ async def admit_reset(
     reset settles ``done``, as Pi reports it. Without a product binding
     nothing could start that run, so there the reset stays queued (as a
     summary does, DE29c). An idle conversation with an empty inbox appends
-    it at once.
+    it at once. The admission is the one a compaction's summary takes
+    (``write_admission``), without the summary's head check.
     """
-    from .compaction_placement import _binding, _generating, _run_active
-    from .inbox import INBOX, apply_boundary, prepare_boundary
     from .inbox import queue_modes as checked_modes
-    from .submissions import request_key, same_type, start_successor
+    from .submissions import request_key, same_type
+    from .write_admission import admit_write
 
     cid = conversation_id
     entry = reset_entry(handoff)
@@ -88,31 +88,12 @@ async def admit_reset(
         "type": "write",
         "requestId": key if key is not None else OMITTED,
     }
-    items = (await tx.doc(INBOX, conversation_id=cid))["items"]
-    binding = _binding(tx, cid)
-    busy = await _generating(tx, cid) or (
-        binding is not None and await _run_active(tx, cid, binding)
-    )
-    if busy or (items and binding is None):
-        row = await tx.create_submission({**fields, "status": "queued"})
-        items.append({"id": row.id, "mode": "write", "entry": entry})
+    row, placed = await admit_write(tx, cid, entry, fields, modes, check_head=False)
+    if placed is None:
         return row
-    if items:
-        boundary = await prepare_boundary(tx, cid, modes)
-        row = await tx.create_submission({**fields, "status": "queued"})
-        item = {"id": row.id, "mode": "write", "entry": entry}
-        boundary.items.append(item)
-        boundary.queued.append(item)
-        placed = await apply_boundary(tx, boundary, "final")
-        if placed.users:
-            await start_successor(tx, cid, placed.users, placed.first)
-        # A reset is never stale (its head is itself): the boundary placed it.
-        written = dict(placed.writes)[row.id]
-        return SubmissionRecord({**row.to_tree(), "status": "done", "entry": written})
-    written_entry = await tx.append_entry(cid, entry)
-    return await tx.create_submission(
-        {**fields, "status": "done", "entry": written_entry.id}
-    )
+    # A reset is never stale (its head is itself): the boundary placed it.
+    written = dict(placed.writes)[row.id]
+    return SubmissionRecord({**row.to_tree(), "status": "done", "entry": written})
 
 
 def reset(
