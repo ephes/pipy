@@ -17,6 +17,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   task's `byTaskId`. After the invocation ends or its abort mark is
   published, every operation raises `InvocationEnded`. Inputs, waits and
   the subagent tool follow in DE31b–h; defaults are unchanged.
+- Reset races on durable stores (DE30d). A reset admitted while the
+  conversation is idle but holds items a failed run kept now places them
+  at once, as Pi does: the kept writes land, the reset follows, and a kept
+  follow-up starts its run in the new context. A reset while a run waits
+  for its after-run tasks queues until they end. A compaction of a fork may
+  cut at an inherited parent entry. `conversation_reset.reset` and `areset`
+  take `queue_modes`; `reset` refuses a call from a running event loop.
+  The durable product session is unchanged.
 - Context at a fork entry on durable stores (DE30c). A fork's first
   provider request is its parent's context at the fork entry plus its own
   input, through forks of forks; parent resets after the fork point stay in

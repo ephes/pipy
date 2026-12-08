@@ -62,7 +62,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE30a | Public conversation reset: `reset(session, conversation_id, handoff=None, *, request_id=None)` admits Pi's `pi.reset` write (`head: "self"`, the handoff as one user message, else no model) through the inbox in one commit; idle → appended and `done`, busy → queued and placed by the existing boundaries; the inbox accepts exactly that `pi.reset` shape; the completed projection reads a plain reset as nothing; request-ID replay. | main | Implemented |
 | DE30b | Harness conversation creation: built-in creation hook in every creating commit (`pi.inbox`, `pi.usage`, `pi.provider` with a fresh session ID, `pi.agent` per `createAgent`: empty when ownerless, an owner copy when task-owned, the fork's as-of copy kept), then the host `conversation_created` hook; `create_conversation`/`fork`/root conveniences with `agent` and `init` applied in the creating commit; a conversation handle (`commit`, `context`, `entries`, `fork`, `reset`, sync and async). | DE30a | Implemented |
 | DE30c | Context and history at a fork entry: a fork's first generation sends the parent's context at the fork entry plus its own input, resets before and after the fork point (a parent reset after the point never reaches the child; a child reset cuts inherited entries; a fork at an entry before a parent reset reads the cut history without resurrecting it in the parent), fork-aware entry pages through deep ancestor caps and same-commit prefixes, a fork of a fork. | DE30b | Implemented |
-| DE30d | Reset races: a reset an idle conversation with kept items admits (Pi queues it and runs a final boundary at once), a reset a failed run kept (`harness-continue`), a reset that cut the run kept by the run its queued input starts (`harness-run-failure`), a reset queued while after-run tasks run (when native has them), an `onYield` continuation dropped for a queued reset, and the public reset against compaction summaries (stale while summarizing, in a fork, queued before and after a summary). | DE30c, DE29d | Open |
+| DE30d | Reset races: a reset an idle conversation with kept items admits (Pi queues it and runs a final boundary at once), a reset a failed run kept (`harness-continue`), a reset that cut the run kept by the run its queued input starts (`harness-run-failure`), a reset queued while after-run tasks run (when native has them), an `onYield` continuation dropped for a queued reset, and the public reset against compaction summaries (stale while summarizing, in a fork, queued before and after a summary). | DE30c, DE29d | Implemented |
 | DE30e | Conversation tree: a read of a conversation's children with their fork entries and ownership, its ancestry chain to the root, and the active range of each branch (where its newest head marker cuts), over Memory and SQLite, page-bounded; the data a `/tree` view and a fork picker render. | DE30c | Open |
 | DE30f | Product surface: the opt-in durable product session and the sync SDK replace the `reset`, `handoff`, `fork`, `clone` and `tree` refusals: `reset(handoff)` on the bound conversation, `fork(entry_id)` creating a DE30b fork and rebinding the session's conversation in the same commit, `tree()` from DE30e; busy and closed refusals as for `submit`. | DE30e | Open |
 
@@ -116,7 +116,8 @@ records why.
    timestamp is the native user-message timestamp (Pi: `host.now()`).
 6. **Idle admission with kept items stays native for DE30a.** Native queues
    any write when the inbox holds items, without running Pi's immediate
-   final boundary; DE30d ports Pi's rule with the `harness-continue` cases.
+   final boundary; DE30d ports Pi's rule with the `harness-continue` cases
+   (for the reset; see decision 15).
 7. **Product defaults unchanged until DE30f.** The durable product session,
    RPC and TUI keep refusing reset, fork and tree until DE30f; the ordinary
    (non-durable) loop is untouched.
@@ -142,10 +143,9 @@ records why.
    Harness, and a plain Session (the product session's) creates bare
    conversations, as Pi's `Session`. `session_core.py` keeps its 2451
    lines: only four call sites gained an argument.
-10. **Async reset on a worker thread (DE30b).** `inbox.admit` is
-    synchronous, so `areset` runs `reset` through `asyncio.to_thread` after
-    refusing a call from the line holder; an async port of the admission
-    would duplicate the DE19 rules.
+10. **Async reset on a worker thread (DE30b; superseded by DE30d,
+    decision 16).** `inbox.admit` is synchronous, so `areset` ran `reset`
+    through `asyncio.to_thread` after refusing a call from the line holder.
 11. **DE30c is evidence over existing visibility.** Storage scans,
     `find_latest_head_marker`, `read_context` and a generation's
     `TaskTx.entries()` already follow fork ancestry (DE20, DE27), so a fork's
@@ -164,9 +164,9 @@ records why.
     `entry(id, conversation_id=…)` behind the read-phase rule and, in an
     `acommit()`, the backend driver), so `session_core.py` is unchanged; an entry past a fork point stays `invalid_request`
     (`unusable` at a boundary). Pi checks no target. A compaction summary's
-    head (`compaction_placement.summary_head`) still needs an own entry:
-    that rule is DE29's, and Pi's "compacts a fork whose cut falls on a
-    parent entry" moves to DE30d with a DE29 follow-up.
+    head (then `compaction_placement.summary_head`) still needed an own
+    entry; DE30d takes Pi's "compacts a fork whose cut falls on a parent
+    entry" (decision 17).
 13. **The round index stays `initial` in a fork (DE30c).** Native's DE08
     `pi.tool.round-order` index is not copied: inherited rounds order their
     results by Pi's call-order window, so a fork's first request equals the
@@ -177,6 +177,39 @@ records why.
     `initial` and the busy check reads the conversation's own generation
     tasks, so a parent's run or queue never queues the fork's writes, and
     the reverse.
+
+15. **The reset admits as Pi's `admitSubmission` (DE30d).**
+    `conversation_reset.admit_reset` is the compaction summary's admission
+    (DE29c `admit_summary`) for the reset's draft: busy is a live
+    generation or the product's latest run still active (Pi `live.run`: a
+    run held for after-run tasks or an operator retry), so the reset
+    queues; idle with queued items and a product binding, it queues behind
+    them and a `final` boundary runs in the same commit (writes in ID
+    order, the reset last; the users it selects start one run through
+    `start_successor`, which clears `runFailure` as Pi's `startRun` does);
+    idle with queued items and no product binding (no run template), it
+    stays queued; idle with an empty inbox, it is appended. The reset's
+    submission is `done` in every placed case (Pi reports a placed write
+    `done`; `BoundaryResult.writes` names its entry). The generic write path
+    `inbox.admit` (DE19) is unchanged: porting Pi's idle rule to every write
+    needs an async write admission, which the product's write entry point
+    (DE30f/DE43) would own. Alternative rejected: a synchronous copy of
+    `prepare_boundary`/`apply_boundary`/`start_successor` (three async
+    functions duplicated for one caller).
+16. **`reset` runs the async admission on a private loop (DE30d).** The
+    boundary and the run start are async, so `areset` awaits
+    `Session.acommit` directly and the synchronous `reset` runs the same
+    coroutine with `asyncio.run` on the calling thread; it refuses a call
+    from a running loop (as `Session.commit` does) and from the line
+    holder. Both take `queue_modes` (Pi's steering and follow-up modes,
+    default `one-at-a-time`); DE30f passes the product session's.
+17. **A queued summary's head may be inherited (DE30d).** The boundary
+    reads a queued `pi.compaction` head through
+    `fork_context.avisible_entry` (the DE30c `visible_entry` read), so a
+    fork's summary may cut at a parent entry and one past the fork point
+    stays `unusable`; `compaction_placement.summary_head` is gone. The idle
+    placement never checked the head's conversation, so an idle fork
+    already compacted at an inherited cut; DE30d pins it.
 
 ## DE30a acceptance
 
@@ -322,3 +355,40 @@ through deep ancestor caps and same-commit prefixes"):
 Only the two head-write cases fail without the change (`invalid_request` at
 an inherited input); the other cases pin behaviour that storage visibility
 already gave (decision 11).
+
+## DE30d acceptance
+
+`tests/durable/test_reset_races.py`, product cases over Memory and SQLite
+through the `stores` fixture with dispatch-free reopens, compaction cases
+over a plain Session (Memory and SQLite):
+
+- **Idle with kept items** (Pi `admitSubmission`): after a failed run kept
+  a follow-up, `reset()` (plain and with a handoff) places the reset and
+  the follow-up in one commit; the follow-up's run opens at the reset,
+  `runFailure` is gone, and its request carries only the handoff and the
+  follow-up. Only a kept write queued: both writes land in ID order, no run
+  starts, the request ID replays.
+- **Continue** (`harness-continue` "places a reset a failed run kept"):
+  the continue's boundary places the kept reset and the run ends
+  `nothing_to_answer` with one provider request in all.
+- **Run failure** (`harness-run-failure`): a reset at `postTools` ends the
+  run `reset`; the follow-up queued after it runs in the same commit and
+  `runFailure` names the first input until the next run starts.
+- **After-run tasks** (`harness-after-run`): a reset during the tasks
+  queues and lands after the tasks' entry.
+- **onYield** (`harness-inbox` "drops an onYield continuation for a queued
+  reset"): one provider request; the reset lands after the answer.
+- **Summaries** (`harness-compaction`): a public reset while summarizing,
+  in the root and in a fork, makes the summary `stale`; a reset queued
+  after a queued summary lands last, one before it makes it stale; a fork
+  compacts with a cut on a parent entry; a summary queued in a busy fork
+  with an inherited head is usable at the boundary, one past the fork
+  point is not.
+- **SIGKILL** (SQLite, child process, the hook blocks after the kill): a
+  cut before and after `COMMIT` of the idle reset that places a kept
+  follow-up; two reopens read the same state; a retry with the request ID
+  leaves one reset, and the follow-up's request is sent once.
+
+Without the change the idle-with-kept-items, kept-write, queued fork
+summary and SIGKILL cases fail (10 of 26); the others pin behaviour the
+existing boundaries already gave.

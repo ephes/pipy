@@ -17,7 +17,7 @@ from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserM
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import Doc, define_doc
-from .fork_context import avisible_input, visible_input
+from .fork_context import avisible_entry, avisible_input, visible_input
 from .generation_tasks import GENERATION_NAME
 from .legacy_import import SEED_KIND
 from .product_values import DurableProductError
@@ -122,7 +122,9 @@ def admit(
 
 
 def _write_entry(tx: SyncTx, cid: int, payload: object) -> dict[str, object]:
-    """A placeable write whose numeric head names a committed entry here."""
+    """A placeable write whose numeric head names a committed ``pi.user``
+    input visible from the conversation (in a fork also an inherited one,
+    DE30c ``visible_input``)."""
     entry = entry_draft(payload)
     if not supported_write(entry):
         raise DurableProductError("not_supported")
@@ -288,6 +290,8 @@ class BoundaryResult:
     users: tuple[PlacedUser, ...]
     first: int | None
     reset: bool
+    # (submission ID, entry ID) of each write placed, in placement order.
+    writes: tuple[tuple[int, int], ...] = ()
 
 
 def queue_modes(value: object) -> QueueModes:
@@ -317,10 +321,13 @@ async def prepare_boundary(tx: AsyncTx, cid: int, modes: QueueModes) -> Boundary
         target = item["entry"].get("head")
         if item["entry"].get("kind") == "pi.compaction":
             # DE29c: a summary the compaction's internal admission queued.
-            from .compaction_placement import summary_head, summary_write
+            # DE30d: its head is an entry visible here, in a fork also an
+            # inherited one (Pi "compacts a fork whose cut falls on a parent
+            # entry").
+            from .compaction_placement import summary_write
 
-            if not summary_write(item["entry"]) or not summary_head(
-                await tx.entry(target), cid
+            if not summary_write(item["entry"]) or not await avisible_entry(
+                tx, target, cid
             ):
                 unusable.add(item["id"])
         elif not supported_write(item["entry"]):
@@ -377,6 +384,7 @@ async def apply_boundary(
         users += pick("followUp", boundary.follow_up)
     users.sort()
     first: int | None = None
+    written_writes: list[tuple[int, int]] = []
     for index in writes:
         item = items[index]
         draft = item["entry"]
@@ -390,6 +398,7 @@ async def apply_boundary(
         if head is not None:
             boundary.head = written.id if head == "self" else head
         tx.place_submission(item["id"], written.id)
+        written_writes.append((item["id"], written.id))
         first = written.id if first is None else first
     placed: list[PlacedUser] = []
     for index in users:
@@ -400,4 +409,4 @@ async def apply_boundary(
         first = written.id if first is None else first
     for index in sorted(dropped + writes + users, reverse=True):
         del boundary.items[index]
-    return BoundaryResult(tuple(placed), first, reset)
+    return BoundaryResult(tuple(placed), first, reset, tuple(written_writes))

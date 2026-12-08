@@ -81,11 +81,6 @@ def summary_write(entry: Tree) -> bool:
     )
 
 
-def summary_head(found: Any, cid: int) -> bool:
-    """A summary's head is a committed entry of its own conversation."""
-    return found is not None and found.to_tree()["conversationId"] == cid
-
-
 async def _generating(tx: AsyncTx, cid: int) -> bool:
     query = TaskQuery(
         {"conversationId": cid, "kind": GENERATION_NAME, "order": "descending"}

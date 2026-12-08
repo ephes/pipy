@@ -37,5 +37,12 @@ async def avisible_input(tx: AsyncTx, target: int, cid: int) -> bool:
     return _input(await _op(tx._core.visible_entry(target, cid)))
 
 
+async def avisible_entry(tx: AsyncTx, target: int, cid: int) -> bool:
+    """Whether ``target`` is a committed entry visible from conversation
+    ``cid`` (any kind), read like :func:`avisible_input` (DE30d: a queued
+    compaction summary's head)."""
+    return await _op(tx._core.visible_entry(target, cid)) is not None
+
+
 def _input(found: Any) -> bool:
     return found is not None and found.to_tree()["kind"] == INPUT_KIND
