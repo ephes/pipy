@@ -325,3 +325,4 @@ DE34b review (`claude-review-loop`, Opus 5.5, effort high, baseline
 `f0430380`): round 1 SUGGESTIONS_ONLY, one suggestion: the mark rule of
 decision 14 also joined `ー` to Thai, Lao, Khmer and Myanmar runs; it now
 applies after Hiragana and Han only, pinned by a Thai and a Khmer case.
+Round 2 CLEAN, no findings; the loop converged.
