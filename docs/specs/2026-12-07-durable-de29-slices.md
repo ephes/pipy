@@ -884,3 +884,12 @@ inbox, it is placed at once. Decided here:
    module). `tests/durable/test_write_admission.py` pins that both take
    the one function, with the head check only for a summary (Memory and
    SQLite with a reopened file); without the change it fails at import.
+
+### DE29i review
+
+The Opus review harness (`claude-review-loop`, claude-opus-5-5, effort
+high, baseline `df98a34e`) over `12898f6d` and `5fb1a5cc`: round 1 CLEAN,
+no items. Checks: the new comparison (24 cases) and admission tests five
+times; the durable area and the repo-wide guards pass (the first durable
+run found the ledger status cell and the pinned closures, fixed before
+the commits).
