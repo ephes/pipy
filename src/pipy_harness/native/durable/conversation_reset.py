@@ -133,7 +133,7 @@ def reset(
     are async), run to completion on a private event loop of the calling
     thread; a call from a running loop is refused, use :func:`areset`.
     """
-    reset_entry(handoff)  # argument errors before the line
+    _arguments(handoff, request_id, queue_modes)  # errors before the line
     session._refuse_reentry("reset")
     try:
         asyncio.get_running_loop()
@@ -160,9 +160,20 @@ async def areset(
     caller retries with its ``request_id``. A call from the transaction
     holding the Session line is refused at once.
     """
-    reset_entry(handoff)  # argument errors before the line
+    _arguments(handoff, request_id, queue_modes)  # errors before the line
     session._refuse_reentry("reset")
     return await _commit(session, conversation_id, handoff, request_id, queue_modes)
+
+
+def _arguments(
+    handoff: str | None, request_id: str | None, queue_modes: QueueModes
+) -> None:
+    from .inbox import queue_modes as checked_modes
+    from .submissions import request_key
+
+    reset_entry(handoff)
+    request_key(request_id)
+    checked_modes(queue_modes)
 
 
 async def _commit(

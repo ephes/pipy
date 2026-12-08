@@ -591,3 +591,24 @@ def test_sigkill_around_an_idle_reset_that_starts_a_kept_follow_up(
             assert len(wire.bodies) == 1 and wire.texts(0) == [("user", "f1")]
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_bad_queue_modes_and_request_ids_are_refused_before_the_line(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipy_harness.native.durable.product_values import DurableProductError
+
+    cid = conversation(rig.session, "1")
+    before = rig.entries(cid)
+
+    async def no_commit(*_args: object) -> None:
+        raise AssertionError("the Session line was taken")
+
+    monkeypatch.setattr(conversation_reset, "_commit", no_commit)
+    with pytest.raises(ValueError):
+        conversation_reset.reset(rig.session, cid, queue_modes=("x", "y"))  # type: ignore[arg-type]
+    with pytest.raises(DurableProductError):
+        conversation_reset.reset(rig.session, cid, request_id=1)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        asyncio.run(conversation_reset.areset(rig.session, cid, queue_modes="all"))  # type: ignore[arg-type]
+    assert rig.entries(cid) == before

@@ -579,7 +579,7 @@
     "src/pipy_harness/native/durable/compaction_task.py": "0c533509f17b5a82a9851031ce04c766bbb75263ed48bfc6a0f492b1d1066a03",
     "src/pipy_harness/native/durable/compaction_placement.py": "9f45b2a4bfe7af4af0d64e4391417804f5bbb20c9ca8f0f523eb0f02bfff1a51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
-    "src/pipy_harness/native/durable/conversation_reset.py": "79f9b6eb66dd0d6bcaf13d823a0807928676bea211f4b2e8023c534188077a81",
+    "src/pipy_harness/native/durable/conversation_reset.py": "811fb84c998c2f910cec4ba6ec8f863d0621fe5cdb52c9fbcdd2fbd4debac551",
     "src/pipy_harness/native/durable/task_graph.py": "139e191f662d1f997fb9a13ca5be4f2429eeab7b12a9efde43c1cc03085bad1c",
     "src/pipy_harness/native/durable/conversations.py": "4de4e292e5d57824f6c0eb821a2bdeaa136762f7de6de33348a7a810e4e12bf7",
     "src/pipy_harness/native/durable/generation_compaction.py": "536922ad3739dc85d44d7aae2466e22c97ac3f1d10c789b67ace3c834e50c808",

@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "5e915cbedc55b14ff8b98d74306f29a0c1fa987aa51d7bdf454cf17d45c530fe"
+    "orphan_missing_migration": "52576f1d7a879ca1fa27811c3cb47a66acc2e511d908f29c1174cc77db2aeb28"
   },
   "closure": {
     "CHANGELOG.md": "a83b70726725f9429c3d44cf4ad79511ae54ccba5b333e2744631193f2fe4bac",
@@ -870,7 +870,7 @@
     "src/pipy_harness/native/durable/conversation_watches.py": "2a219e4b33adac6fc5836dc24ae4cf2b8254ec9a1b1ba4ca93ff380d4db5d256",
     "src/pipy_harness/native/durable/conversation_transcript.py": "e39516e6faaf6d13ab331b1914f6d7490c4851db0631f5e88327c1cb05360b51",
     "src/pipy_harness/native/durable/compaction_recovery.py": "d206ed5805e700c423b8b00aefce246867f957e74e2101ef7b6d7b7d9be69a09",
-    "src/pipy_harness/native/durable/conversation_reset.py": "79f9b6eb66dd0d6bcaf13d823a0807928676bea211f4b2e8023c534188077a81",
+    "src/pipy_harness/native/durable/conversation_reset.py": "811fb84c998c2f910cec4ba6ec8f863d0621fe5cdb52c9fbcdd2fbd4debac551",
     "src/pipy_harness/native/durable/task_graph.py": "139e191f662d1f997fb9a13ca5be4f2429eeab7b12a9efde43c1cc03085bad1c",
     "src/pipy_harness/native/durable/conversations.py": "4de4e292e5d57824f6c0eb821a2bdeaa136762f7de6de33348a7a810e4e12bf7",
     "src/pipy_harness/native/durable/generation_compaction.py": "536922ad3739dc85d44d7aae2466e22c97ac3f1d10c789b67ace3c834e50c808",

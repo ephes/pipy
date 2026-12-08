@@ -390,5 +390,5 @@ over a plain Session (Memory and SQLite):
   leaves one reset, and the follow-up's request is sent once.
 
 Without the change the idle-with-kept-items, kept-write, queued fork
-summary and SIGKILL cases fail (10 of 26); the others pin behaviour the
+summary and SIGKILL cases fail (10 of 28); the others pin behaviour the
 existing boundaries already gave.
