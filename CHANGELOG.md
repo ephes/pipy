@@ -8,6 +8,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Conversation handles for durable tasks (DE31a).
+  `TaskRuntime.conversation(id)` returns an invocation-bound handle of a
+  committed conversation (Pi 1.5 `runtime.conversation`). Its
+  `submit(draft)` admits a Pi `write` draft in its own commit and
+  `submit_in(tx, draft)` inside the task's (or a host's) commit, with the
+  inbox's idle, queued, stale and request-ID rules; entries carry the
+  task's `byTaskId`. After the invocation ends or its abort mark is
+  published, every operation raises `InvocationEnded`. Inputs, waits and
+  the subagent tool follow in DE31b–h; defaults are unchanged.
 - Harness conversation creation on durable stores (DE30b).
   `conversations.Conversations(session)` gives a Session Pi 1.5's
   creation hook: every commit that creates or forks a conversation also

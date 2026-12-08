@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 from .codec import OwnedJson
 from .context_retention import ContextView as View
 from .context_retention import KeptContexts
+from .conversation_handles import TaskConversations
 from .definition_generation import (
     DefinitionBinding,
     DefinitionGeneration,
@@ -337,7 +338,7 @@ def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -
     )
 
 
-class TaskRuntime(TaskWatching):
+class TaskRuntime(TaskWatching, TaskConversations):
     """Invocation-scoped async commits and first-writer memos."""
 
     def __init__(self, scheduler: TaskScheduler, invocation: _Invocation) -> None:

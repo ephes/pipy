@@ -664,9 +664,11 @@ finishes its own cleanup and a fresh abort reservation captures the replacement.
 
 The native Memory and SQLite cases use the transaction behind `TaskRuntime`.
 Their destination conversation belongs to a separate task so the marked run
-satisfies the DE16d strict-leaf rule. The literal handle-submit replay needs
-a DE31 invocation-bound conversation handle that runs DE18d's shared in-commit
-admission (landed) inside the invocation's gated commit. DE16e/j extend the fence to marked foreground descendants. P10 remains open.
+satisfies the DE16d strict-leaf rule. DE31a replays the case through the
+invocation-bound handle (`runtime.conversation(id).submit(draft)` with a
+write draft, `test_conversation_handles.py`): the queued submit raises
+`InvocationEnded` at grant with the same zero counts. The replay with an
+input draft through DE18d's shared admission follows in DE31b. DE16e/j extend the fence to marked foreground descendants. P10 remains open.
 
 To reproduce both traces, start in the pipy checkout with the [reference
 runner prerequisites](durable-reference.md#reproduction). The upstream checkout

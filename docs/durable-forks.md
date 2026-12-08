@@ -144,6 +144,7 @@ reopened SQLite Session).
   failed run kept (native queues the reset; DE30d).
 - A fork's first request and resets around a fork point (DE30c).
 - The handle's other Pi methods (`agent`, `submit`, `compact`, `abort`,
-  `wait_for_idle`, `watch`) and the invocation-bound handle (DE31).
+  `wait_for_idle`, `watch`; DE31h). The invocation-bound handle has
+  started: [conversation handles](durable-conversation-handles.md) (DE31a).
 - The conversation tree (DE30e) and product, RPC and TUI fork/reset/tree
   (DE30f, DE42, DE43).

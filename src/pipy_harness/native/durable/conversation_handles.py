@@ -1,0 +1,242 @@
+"""Invocation-bound conversation handles (DE31a; Pi ``ConversationHandle``).
+
+``TaskRuntime.conversation(id)`` returns a handle of an existing
+conversation. Every operation, and every operation of a submission it
+returns, checks the invocation first and runs in its gated transaction
+(D1): once the invocation ended or its abort mark was published, it raises
+``InvocationEnded`` and writes nothing. Admitted work stays durable.
+
+DE31a admits Pi ``write`` drafts: ``submit(draft)`` in the invocation's own
+gated commit, ``submit_in(tx, draft)`` in the caller's commit through
+``admit_in``. The write admission is an ``AsyncTx`` port of
+``inbox.admit``'s write branch over the same helpers, pinned equal to it by
+``tests/durable/test_conversation_handles.py``. Inputs and continues come
+with DE31b.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast, final
+
+from .codec import OwnedJson
+from .records import OMITTED, SubmissionRecord, entry_draft, safe_integer
+from .storage import TaskQuery
+
+if TYPE_CHECKING:
+    from .scheduler import TaskRuntime, TaskScheduler, _Invocation
+    from .session_core import AsyncTx
+
+# ``scheduler`` imports this module; the inbox and submission modules import
+# the scheduler back, so they load on first use.
+
+_WRITE_FIELDS = frozenset({"type", "entry", "requestId"})
+
+
+def write_draft(draft: object) -> tuple[object, str | None]:
+    """Pi ``SubmissionDraft`` of type ``write``: its entry and request key.
+
+    Checked before the line: a malformed draft is ``invalid_request``, an
+    input or continue (DE31b) and an entry native cannot place are
+    ``not_supported``.
+    """
+    from .inbox import supported_write
+    from .product_values import DurableProductError
+    from .submissions import request_key
+
+    if type(draft) is not dict:
+        raise DurableProductError("invalid_request")
+    kind = draft.get("type")
+    if kind in ("input", "continue"):
+        raise DurableProductError("not_supported")
+    if kind != "write" or "entry" not in draft or not draft.keys() <= _WRITE_FIELDS:
+        raise DurableProductError("invalid_request")
+    key = request_key(cast("str | None", draft.get("requestId")))
+    payload = draft["entry"]
+    if not supported_write(entry_draft(OwnedJson(payload).thaw())):
+        raise DurableProductError("not_supported")
+    return payload, key
+
+
+async def _busy(tx: AsyncTx, cid: int) -> bool:
+    """``inbox._busy``: a live generation of this conversation."""
+    from .generation_tasks import GENERATION_NAME
+
+    query = TaskQuery(
+        {"conversationId": cid, "kind": GENERATION_NAME, "order": "descending"}
+    )
+    cursor = None
+    while True:
+        page = await tx.scan_tasks(query, 64, cursor)
+        if any(
+            cast(dict[str, Any], row.to_tree()["state"])["status"] != "terminal"
+            for row in page.items
+        ):
+            return True
+        cursor = page.next
+        if cursor is None:
+            return False
+
+
+async def admit_write(
+    tx: AsyncTx, cid: int, payload: object, key: str | None
+) -> SubmissionRecord:
+    """``inbox.admit(tx, cid, "write", payload, request_id=key)`` on an ``AsyncTx``.
+
+    A known request ID returns its submission; an idle conversation, or a
+    display-only entry with no reset queued, appends at once (``done``, or
+    ``unanswered``/``stale`` behind a newer head); otherwise it queues.
+    """
+    from .inbox import INBOX, head_target, supported_write
+    from .product_values import DurableProductError
+    from .submissions import same_type
+
+    if key is not None:
+        known = same_type(await tx.submission_by_request(cid, key), "write")
+        if known is not None:
+            return known
+    payload = OwnedJson(payload).thaw()
+    fields = {
+        "conversationId": cid,
+        "type": "write",
+        "requestId": key if key is not None else OMITTED,
+    }
+    items = (await tx.doc(INBOX, conversation_id=cid))["items"]
+    entry = entry_draft(payload)
+    if not supported_write(entry):
+        raise DurableProductError("not_supported")
+    head = entry.get("head")
+    if type(head) is int and not head_target(await tx.entry(head), cid):
+        raise DurableProductError("invalid_request")
+    reset_queued = any(
+        item["mode"] == "write" and item["entry"].get("head") == "self"
+        for item in items
+    )
+    display_only = not ({"model", "head", "edits"} & entry.keys())
+    if (display_only and not reset_queued) or (not items and not await _busy(tx, cid)):
+        if type(head) is int:
+            marker = await tx.latest_head_marker(cid)
+            if marker is not None and head < safe_integer(marker.to_tree()["head"]):
+                return await tx.create_submission(
+                    {**fields, "status": "unanswered", "reason": "stale"}
+                )
+        written = await tx.append_entry(cid, entry)
+        return await tx.create_submission(
+            {**fields, "status": "done", "entry": written.id}
+        )
+    row = await tx.create_submission({**fields, "status": "queued"})
+    items.append({"id": row.id, "mode": "write", "entry": payload})
+    return row
+
+
+@final
+class BoundSubmission:
+    """A submission a handle admitted, bound to the same invocation."""
+
+    __slots__ = ("_id", "_invocation", "_scheduler")
+
+    def __init__(
+        self, scheduler: TaskScheduler, invocation: _Invocation, id: int
+    ) -> None:
+        self._scheduler = scheduler
+        self._invocation = invocation
+        self._id = id
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    def __repr__(self) -> str:
+        return f"BoundSubmission({self._id})"
+
+    async def status(self) -> dict[str, Any]:
+        """The committed submission record, read in a gated transaction."""
+
+        async def read(tx: AsyncTx, _current: dict[str, Any]) -> dict[str, Any]:
+            record = await tx.submission(self._id)
+            assert record is not None, "admitted submissions are never deleted"
+            return record.to_tree()
+
+        return await self._scheduler._gated(self._invocation, read)
+
+
+@final
+class ConversationHandle:
+    """Pi ``ConversationHandle`` of one invocation (DE31a: write drafts)."""
+
+    __slots__ = ("_id", "_invocation", "_scheduler")
+
+    def __init__(
+        self, scheduler: TaskScheduler, invocation: _Invocation, id: int
+    ) -> None:
+        self._scheduler = scheduler
+        self._invocation = invocation
+        self._id = id
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    def __repr__(self) -> str:
+        return f"ConversationHandle({self._id})"
+
+    async def submit(self, draft: object) -> BoundSubmission:
+        """Admit ``draft`` in its own commit, gated by the invocation."""
+        from .submissions import admit_in
+
+        scheduler, invocation, cid = self._scheduler, self._invocation, self._id
+        scheduler._check(invocation)
+        payload, key = write_draft(draft)
+        session = scheduler._session
+
+        async def change(tx: AsyncTx, _current: dict[str, Any]) -> SubmissionRecord:
+            return await admit_in(
+                session, tx, lambda owned: admit_write(owned, cid, payload, key)
+            )
+
+        record: SubmissionRecord = await scheduler._gated(invocation, change)
+        return BoundSubmission(scheduler, invocation, record.id)
+
+    async def submit_in(self, tx: object, draft: object) -> int:
+        """Admit ``draft`` in the caller's commit (Pi ``submit(tx, draft)``).
+
+        ``tx`` is the ``TaskTx`` of this invocation's ``runtime.commit()`` or
+        an ``acommit()`` transaction of the same Session. The admission must
+        precede that commit's first table write; it is stored or lost with it.
+        """
+        from .scheduler import TaskTx
+        from .submissions import ForeignTransaction, admit_in
+
+        scheduler, invocation, cid = self._scheduler, self._invocation, self._id
+        scheduler._check(invocation)
+        payload, key = write_draft(draft)
+        if type(tx) is TaskTx:
+            if tx._task_id != invocation.task_id:
+                raise ForeignTransaction()
+            tx = tx._tx
+        record = await admit_in(
+            scheduler._session,
+            tx,
+            lambda owned: admit_write(owned, cid, payload, key),
+        )
+        return record.id
+
+
+class TaskConversations:
+    """``TaskRuntime`` base: ``conversation`` (Pi ``TaskRuntime.conversation``)."""
+
+    __slots__ = ()
+
+    async def conversation(self, conversation_id: int) -> ConversationHandle | None:
+        """An invocation-bound handle of a committed conversation, or ``None``."""
+        runtime = cast("TaskRuntime", self)
+        scheduler, invocation = runtime._scheduler, runtime._invocation
+        scheduler._check(invocation)
+        cid = safe_integer(conversation_id)
+
+        async def read(tx: AsyncTx, _current: dict[str, Any]) -> bool:
+            return await tx.conversation(cid) is not None
+
+        found: bool = await scheduler._gated(invocation, read)
+        if not found:
+            return None
+        return ConversationHandle(scheduler, invocation, cid)
