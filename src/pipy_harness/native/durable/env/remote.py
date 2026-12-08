@@ -471,10 +471,15 @@ class RemoteWatcher:
         return Ok(None)
 
     def _open(self, cancel: Cancel | None) -> Ok[None] | Err[FileError]:
-        self._remote._register(self)
-        opened = self._watch(self._remote.connection(), cancel)
+        # Under the reconnect lock: a reconnect either runs before (this
+        # watch starts on the new server) or after (it establishes this
+        # watch again), never in between.
+        with self._remote._reconnect_lock:
+            self._remote._register(self)
+            opened = self._watch(self._remote.connection(), cancel)
+            if isinstance(opened, Err):
+                self._remote._unregister(self)
         if isinstance(opened, Err):
-            self._remote._unregister(self)
             return opened
         self._thread.start()
         return opened

@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 from env_conformance import WATCH_WAIT, aborted, covers, error_code
 
+from pipy_harness.native.durable.env import local_watch
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
 from pipy_harness.native.durable.env.local_watch import (
     DEFAULT_MAX_DIRECTORIES,
@@ -192,6 +193,25 @@ def test_a_recent_small_file_is_compared_by_content(
     os.utime(root / "note.md", ns=(stat_before.st_atime_ns, stat_before.st_mtime_ns))
     target = str(root / "note.md")
     changes.wait(lambda change: covers(change, target))
+    watcher.stop()
+
+
+def test_a_file_that_ages_out_of_the_hash_window_is_not_a_change(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(local_watch, "HASH_RECENT_MS", 300)
+    env = LocalExecutionEnv(cwd=str(root), watch=FAST)
+    get_or_throw(env.write_file("note.md", "aaa"))
+    changes = Changes()
+    # Hashed while recent, then no longer: nothing about the file changed.
+    watcher = get_or_throw(env.watch([WatchTarget("note.md")], changes))
+    time.sleep(1.0)
+    assert changes.all() == []
+    get_or_throw(env.write_file("note.md", "bbbb"))
+    target = str(root / "note.md")
+    changes.wait(lambda change: covers(change, target))
+    time.sleep(1.0)
+    assert len(changes.all()) == 1
     watcher.stop()
 
 

@@ -632,7 +632,8 @@ changes to the file a watched symbolic link points to"; they run in
   returns is reported (15 rounds); a host that watches, reads a file and
   sees it edited during the load gets the change. A recent small file whose
   content changes with inode, size and modification time restored is
-  reported (the hash).
+  reported (the hash); a file that ages out of the hash window is not
+  reported again.
 - **Reports**: an ancestor renamed away reports the target below it, not
   itself; paths are sorted.
 - **Overflow** (local): listing fails with `EMFILE` for several polls →
@@ -676,7 +677,9 @@ watches; the product passes no environment.
     most 256 KiB modified in the last 5 s; directories by identity only.
     One daemon thread per watcher sleeps `poll_interval_ms` between scans
     (after a scan, as Pi's timer). There is no `mode` option and no native
-    mode (decision 11).
+    mode (decision 11). One deviation (review round 1): a hash is compared
+    only when both snapshots have one, so a file that ages out of the 5 s
+    window is not reported a second time, as Pi's `sameEntry` would.
 40. **Changes are dataclasses tagged by `kind`.** `PathsChange(paths)`,
     `OverflowChange()` and `FailedChange(error)`, union `FileChange`;
     `WatchTarget(path, recursive=False, exclude=WatchExclude(hidden,
@@ -707,5 +710,8 @@ watches; the product passes no environment.
 
 ### DE32b5 review (2026-12-08)
 
-Pending.
+Opus 5.5 high. Round 1: a file that aged out of the hash window was
+reported once more (fixed: decision 39's deviation, with a test); a watch
+opened while a reconnect ran could leave a watch polling on the new server
+(fixed: `watch` registers and establishes under the reconnect lock).
 

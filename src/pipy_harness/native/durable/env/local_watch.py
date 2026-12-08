@@ -9,7 +9,9 @@ to) and the entries below a target directory (all levels for a recursive
 target, without following links, skipping excluded names). Files are
 compared by kind, identity, size and modification time, and recently
 modified small files by the hash of their content, because a second write
-within the timestamp granularity can keep size and time.
+within the timestamp granularity can keep size and time. A hash is compared
+only when both snapshots have one, so a file that ages out of the hash
+window is not reported again (Pi reports it once more).
 
 * :meth:`PollingWatcher.open` takes the first snapshot before it returns,
   so a host that watches before it loads cannot miss a change made during
@@ -114,6 +116,21 @@ def _entry(st: os.stat_result, digest: str | None = None) -> _Entry:
         # Directories are compared by identity; their entries say the rest.
         return _Entry(kind, st.st_dev, st.st_ino, 0, 0)
     return _Entry(kind, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, digest)
+
+
+def _same(before: _Entry, after: _Entry) -> bool:
+    """Pi ``sameEntry``, except that a hash counts only when both snapshots
+    have one: a file that ages out of the hash window is not a change."""
+
+    if before.hash is not None and after.hash is not None:
+        return before == after
+    return (before.kind, before.dev, before.ino, before.size, before.mtime_ns) == (
+        after.kind,
+        after.dev,
+        after.ino,
+        after.size,
+        after.mtime_ns,
+    )
 
 
 def _ancestors(path: str) -> list[str]:
@@ -272,7 +289,8 @@ class PollingWatcher:
     ) -> set[str]:
         changed: set[str] = set()
         for path, entry in following.items():
-            if previous.get(path) != entry:
+            before = previous.get(path)
+            if before is None or not _same(before, entry):
                 changed.add(self._reported(path))
         for path in previous:
             if path not in following:

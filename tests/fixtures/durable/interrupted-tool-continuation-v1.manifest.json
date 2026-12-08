@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "e2db248ba484cf7fb398ee40d102603be6fbf6444ae17115735fce2231c79c03"
+    "retained_reporting": "4ecf33dc338ab091de77057dd9fd2ef6c3aa8257686afe9b167b43ed522bdfbd"
   },
   "closure": {
     "CHANGELOG.md": "0ab50555c477f5d3103f170eeae235a600d66c55392779db1bd1c4bcd695610d",
@@ -814,7 +814,7 @@
     "src/pipy_harness/native/durable/env/local_shell.py": "5aacec7d666ba395aa4968af91476712d904b106a364865100da3e18322e0f34",
     "src/pipy_harness/native/durable/search.py": "3db89796a2accefd375c08b39e7f7f04983762ff2778d71a65a1250124a4ca65",
     "src/pipy_harness/native/durable/env/output_window.py": "07fe3838748d5a3edeff660903b26e054b6ee553bfd32bd9384f31780095e322",
-    "src/pipy_harness/native/durable/env/remote.py": "526a7c9e195a93d4bd50fa0a7740b7df6d9e4c74bedd5db33b0dc909a8e79053",
+    "src/pipy_harness/native/durable/env/remote.py": "f1a6c24978cefa358ea0a613ac31619d572204859708c3673f2360070289c379",
     "src/pipy_harness/native/durable/env/remote_server.py": "2c0c612039f87c1b696cf476b3de87cc90f777ee08e39d9d6f3efd826d968cd1",
     "src/pipy_harness/native/durable/env/remote_wire.py": "733139fbea9902e55e415ff697d302bc26b64aa7469b75d173ed8ecb9e6959bd",
     "src/pipy_harness/native/durable/coding_tools/file_tools.py": "eff96218ea662c7e79d1e2603a8f47c5efbcc76ced34650cccb3a8ce4c105e6b",
@@ -825,7 +825,7 @@
     "src/pipy_harness/native/durable/coding_tools/read.py": "e79fbc4227c39d78b6c20edc3c781e857b8e86d7f36ea1c980324a0e3f480980",
     "src/pipy_harness/native/durable/coding_tools/truncate.py": "a661af3b89d0b200435b4c4248dacb8fe7d8320d01d2ed74f07e73e9ddd3db4d",
     "src/pipy_harness/native/durable/tool_search.py": "7b9aad6e8779a29f916b06903724d3a5f8fe09b850371c6f3b113431612bc377",
-    "src/pipy_harness/native/durable/env/local_watch.py": "32caa420a06ece31c86ddfcf5642bafbef4a7daaaad33eb843552b0058912e7a"
+    "src/pipy_harness/native/durable/env/local_watch.py": "2ecc77eb98a7c936adb6d83fc32ca13f5a9a7691d321afc055ff9789eb59d9e7"
   },
   "reference_sources": {
     "packages/durable/src/harness/generation.ts": "f1b78b84f7476b1d604d3ae04e11a2d61b2edb6983cfabe850cc6f0736e3ece7",
