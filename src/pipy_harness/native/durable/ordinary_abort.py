@@ -285,9 +285,16 @@ async def mark_conversation(
                     raise UnsupportedTaskExecution(
                         "Conversation abort requires matching task versions"
                     )
-        # Reserved work currently has cleanup authority only in an ordinary
-        # owner's cascade. Validate against all staged marks before settlement.
-        if any(not ownership.refuses(id, cascade_only=True) for id in reserved):
+        # Reserved work has cleanup authority in an ordinary owner's cascade
+        # or, in a task-owned conversation, from its plain mark (DE31c2's
+        # ``owner_aborted``; DE31h). Validate against all staged marks.
+        from .conversation_children import in_task_owned
+
+        if any(
+            not ownership.refuses(id, cascade_only=True)
+            and not in_task_owned(cast(Tree, records[id].to_tree()), ownership)
+            for id in reserved
+        ):
             raise UnsupportedTaskExecution(
                 "Conversation abort requires ordinary task roots"
             )

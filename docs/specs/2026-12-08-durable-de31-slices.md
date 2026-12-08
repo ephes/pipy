@@ -95,7 +95,7 @@ the way examples 21 and 22 build theirs.
 | DE31e | Native foreground `subagent` tool (opt-in extension; defaults unchanged), Pi example 21: a task-owned child with the parent's agent minus the subagent extension, `requestId` `subagent:<taskId>`, the child's answer as the result, `details.conversationId`; child usage on the child's `pi.usage` only (P19); SIGKILL and reopen while the child's provider or a child tool runs. | DE31d | Open |
 | DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Open |
 | DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Implemented |
-| DE31h | Host conversation handle methods on DE30b's `Conversation`: `agent`, `submit`, `compact` (DE29b's `compact`), `abort`, `wait_for_idle`, `watch` (DE28d); conversation selection APIs (scan by owner, per-conversation agent and environment selection for DE32b, example 28). | DE31b, DE29b | Open |
+| DE31h | Host conversation handle methods on DE30b's `Conversation`: `agent`, `submit`, `compact` (DE29b's `compact`), `abort`, `wait_for_idle`, `watch` (DE28d); conversation selection APIs (scan by owner, per-conversation agent and environment selection for DE32b, example 28). | DE31b, DE29b | Implemented |
 
 Order: a → b → c → d → e → f. DE31g needs only DE31c and can run beside
 d–f; DE31h needs only DE31b. Each slice is sized for about three hours;
@@ -308,8 +308,8 @@ records why.
    derived from durable state after a restart. Tool tasks of a marked
    child generation are in the conversation's scope, so the same commit
    marks them and they have the same authority. The host
-   `aabort_conversation` keeps DE16j's refusal for reserved targets
-   without a cascade (DE31h's host `abort` decides).
+   `aabort_conversation` kept DE16j's refusal for reserved targets
+   without a cascade; DE31h decided it (decision 37).
 23. **Owned subtree only.** As with waits (decision 15), the abort refuses
    `not_supported` before any write when its scope has live work and the
    conversation is not in the task's owned subtree (its own conversation
@@ -401,6 +401,107 @@ records why.
    ports are open. Pi's `wake()` "reads only sleeping tasks while work is
    active" is a cost bound; native ports its results, and the wake
    projection still reads every record (with the mirror above).
+
+### DE31h decisions (2026-12-08)
+
+34. **The scheduler is attached, the logic has its own module.**
+   `Conversations.attach(scheduler)` binds the Session's `TaskScheduler`
+   once (another Session's refuses); Pi's Harness owns its scheduler,
+   native constructs the two separately. `conversation_host.py` holds the
+   methods; `conversations.py` adds thin delegating methods and the
+   `env` option. `scheduler.py` and `session_core.py` are unchanged.
+   Methods that schedule work resume the scheduler first, as Pi's do, so
+   without an attached, opened scheduler they raise before any write;
+   `agent` only reads and needs an attached scheduler with an agent source
+   (review round 1).
+35. **Spellings.** Host methods that only exist as coroutines use the
+   scheduler's host spellings: `asubmit`, `asubmit_in`, `aabort`,
+   `await_idle`; a `HostSubmission` has `status()`/`astatus()`,
+   `await_settled()` and `aabort()`. `agent`, `env`, `compact`, `watch`
+   and `scan` have a sync form and an `a` form, like the DE30b methods.
+   `acompact` runs DE29b's sync admission on a worker thread (DE31 does
+   not change `compaction*.py`).
+36. **One admission.** `asubmit` and `asubmit_in` run
+   `conversation_handles._admission` inside `admit_in`, the function a
+   phase's handle uses (DE31a/b), so the product conversation still
+   admits through its registered product and a child through its
+   `pi.agent`. `asubmit_in` takes only an `acommit()` transaction of the
+   Session: a task's `TaskTx` refuses `ForeignTransaction`, since a phase
+   uses its invocation-bound handle and its gate.
+37. **The host abort reaches a child's reserved work (DE31c2's open
+   point).** `mark_conversation` accepts a reserved target (generation,
+   tool task) when an ordinary owner's cascade reaches it, as before, or
+   when its conversation has a task owner: DE31c2's `owner_aborted` then
+   grants its cleanup authority from the plain mark, derived from durable
+   state after a restart (tested with a SIGKILL after the mark's
+   `COMMIT`). Pi aborts a child conversation's runs from the host; a
+   refusal would leave the host no way to stop a runaway subagent short
+   of aborting its parent. An ownerless conversation's live generation
+   keeps DE16j's refusal: the product aborts its own through its leaf
+   abort, and giving every plainly marked generation authority would
+   change that path's semantics (registry drift of a standalone leaf). The
+   reserved work runs wherever it would have run: on the owner's awaited
+   drain, or on the main drain while no invocation holds the slot.
+38. **Selection seam only.** `agent()` resolves the committed `pi.agent`
+   with the attached scheduler's `AgentSource` (Pi resolves with the
+   Harness registry and settings); without one it raises. `env()` calls
+   the host's `env` builder with an `EnvTarget` (`conversation_id`, the
+   agent's `cwd`, `read`: the Session) at each call and returns its
+   result, `None` without a builder; a sync `env()` refuses an awaitable
+   result (`aenv()` awaits it). Nothing calls the builder yet: DE32b wires
+   it into tool execution. `scan` is Pi's `scanConversations` over
+   committed records, with `ownerTaskId`, `ownerConversationId` and
+   `order` only; it returns records, not handles.
+39. **Queue modes stay harness-wide.** Decision 11 deferred
+   "per-conversation modes" here. Pi has none: `steeringMode` and
+   `followUpMode` are Harness settings. Child runs keep Pi's defaults
+   until a slice passes the settings to `conversation_inputs` (DE31e
+   decides what a subagent child runs with).
+
+## DE31h acceptance
+
+`tests/durable/test_conversation_host.py` over Memory and SQLite (reopen
+where state is read back):
+
+- **Attach**: without a scheduler, and with an unopened one, every
+  scheduling method raises and nothing is written; a non-scheduler,
+  another Session's scheduler and a second attach refuse.
+- **Submit**: an input to an ownerless conversation with a model runs and
+  `await_settled` returns `done` with the answer; the same request ID
+  returns the known submission; a display-only write appends at once;
+  after reopen the history is the same. While busy a follow-up queues and
+  `whenBusy: reject` refuses `busy`; `aabort` withdraws the queued one,
+  a placed one is `already_placed`, later `settled`. `asubmit_in` in a
+  host `acommit()` stores nothing when the callback raises, refuses a
+  second admission and a sync transaction.
+- **Compact**: a manual compaction with instructions completes and places
+  its summary (`acompact` too); without `pi.compaction`, and with
+  non-text instructions, nothing is written.
+- **Abort**: the host's abort of a child conversation while its owner
+  waits on it ends the child generation `aborted`, the owner's wait
+  returns `unanswered` (`aborted`) and the owner completes; an ownerless
+  conversation's running generation refuses and stays unmarked, the
+  queued input stays and the run answers. A host input to a child whose
+  owner sleeps runs on the main drain and settles.
+- **Selection**: `agent()` per conversation (model, cwd, instructions,
+  offered tools) and again after `configure`; without an agent source it
+  raises. `env()` returns each conversation's sandbox from a document its
+  `init` set (example 28), `None` without one; the target carries the
+  agent `cwd` and the Session; an async builder works through `aenv()`
+  only. `scan` by owner task and owner conversation, in pages and in
+  descending order, also after reopen; unknown keys raise.
+- **Watch**: `watch()` delivers a later entry; `awatch()` starts with it.
+- **SIGKILL** (SQLite, the hook blocks after the kill): cuts before and
+  after `COMMIT` of a keyed host input leave nothing or the whole
+  admission over two reopens, and a repeated `asubmit` admits once; cuts
+  before and after `COMMIT` of the host's abort mark of a child whose
+  request runs: unmarked, the restarted owner's retried child answers;
+  marked, the child run is aborted without a request and the input
+  settles `unanswered` (`aborted`); one submission either way.
+
+Without the change the file does not import (`EnvTarget`,
+`HostSubmission`); with the host module but without decision 37 the
+child-abort case and both abort cuts fail (4 cases).
 
 ## DE31g acceptance
 

@@ -343,8 +343,8 @@ product's store, the sync SDK, SIGKILL cuts) and the handle case in
   the reset (DE30d) and a compaction summary (DE29c) run Pi's immediate
   final boundary.
 - The handle's other Pi methods (`agent`, `submit`, `compact`, `abort`,
-  `wait_for_idle`, `watch`; DE31h). The invocation-bound handle has
-  started: [conversation handles](durable-conversation-handles.md) (DE31a–b).
+  `wait_for_idle`, `watch`) landed with DE31h, see
+  [conversation handles](durable-conversation-handles.md#host-handle-methods-and-selection-de31h).
 - RPC and TUI fork/reset/tree (`fork`, `get_fork_messages`, `/tree`, the
   fork picker: DE43, DE42), and the committed event projection of a forked
   product conversation: `CommittedEventProjection` refuses a snapshot with

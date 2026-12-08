@@ -78,6 +78,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   commit that ends it, a late joiner starts with a summarizing compaction
   and its retry backoff, the value that ends a compaction appends its
   summary or records `compactionFailure`. See `docs/durable-compaction.md`.
+- Host conversation handle methods (DE31h, Pi 1.5 `Conversation`). After
+  `Conversations.attach(scheduler)`, a host `Conversation` admits any
+  draft (`asubmit`, `asubmit_in`; the returned `HostSubmission` reads,
+  waits with `await_settled` and withdraws with `aabort`), admits a manual
+  compaction (`compact`), aborts and waits for its work (`aabort`,
+  `await_idle`), resolves its agent (`agent`) and watches its view
+  (`watch`). `Conversations.scan` selects conversations by owner and
+  `Conversations(env=...)` with `Conversation.env()` selects one
+  environment per conversation (Pi example 28; DE32b builds them). The
+  host's conversation abort now aborts a child conversation's generations
+  and tool tasks, also after a restart; an ownerless conversation's live
+  generation still refuses. Defaults are unchanged.
 - Scoped idle checks for durable schedulers (DE31g, Pi 1.5
   `harness-idle-scopes`). The scheduler keeps, per conversation, the live
   ordinary foreground work below it, updated only for the conversations

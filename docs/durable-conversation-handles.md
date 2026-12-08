@@ -1,4 +1,4 @@
-# Conversation handles for tasks and tools (DE31a–d)
+# Conversation handles (DE31a–d, g, h)
 
 A running task can reach another conversation through an
 invocation-bound handle, as Pi 1.5's `runtime.conversation(id)`. This is
@@ -166,13 +166,77 @@ async def phase(task, runtime, context):
   one returns after withdrawing its queued inputs.
 - Generations and tool tasks get abort cleanup authority only from an
   ordinary owner's cascade (DE16j). A plainly marked task in a
-  task-owned conversation now has it too: only its owner's handle or a
-  cascade can mark it, so the authority is derived from durable state and
-  a mark that survives a restart is still cleaned up.
+  task-owned conversation now has it too: only its owner's handle, the
+  host's conversation abort (DE31h) or a cascade can mark it, so the
+  authority is derived from durable state and a mark that survives a
+  restart is still cleaned up.
 - `submission.abort()` (Pi `Submission.abort`) withdraws a queued
   submission (`aborted`; it settles `unanswered` and leaves the inbox); a
   placed one returns `already_placed`, a settled one `settled`. It is
   `inbox.withdraw` on the async transaction.
+
+## Host handle methods and selection (DE31h)
+
+The host's `Conversation` handle (DE30b, `conversations.py`) has Pi's
+scheduling methods once its `Conversations` has the Session's scheduler:
+
+```python
+conversations = Conversations(session, env=build_env)  # env is optional
+scheduler = TaskScheduler(session, definitions, agent=source)
+scheduler.open()
+conversations.attach(scheduler)
+
+chat = conversations.create_conversation({"kind": "ownerless"}, agent=change)
+submission = await chat.asubmit({"type": "input", "content": "hi"})
+record = await submission.await_settled()   # done or unanswered
+await chat.await_idle()                     # Pi waitForIdle
+await chat.aabort(background=False)         # Pi abort
+task_id = chat.compact("focus on tests")    # DE29b manual compaction
+agent = chat.agent()                        # resolved pi.agent
+env = chat.env()                            # the host's env for it
+watch = chat.watch()                        # DE28d watch
+page = conversations.scan({"ownerTaskId": task_id}, 50)
+```
+
+- `Conversations.attach(scheduler)` binds the Session's `TaskScheduler`
+  once (Pi's Harness owns one). Without it, or before the scheduler is
+  opened, `asubmit`, `asubmit_in`, `compact`, `aabort` and `await_idle`
+  raise `RuntimeError` before anything is written; as in Pi, each of them
+  resumes the scheduler. `agent` reads only and needs an attached
+  scheduler with an `AgentSource`.
+- `asubmit(draft)` admits a Pi `write`, `input` or `continue` draft in its
+  own commit with the handle rules above (one admission function; the
+  product conversation through its registered product) and returns a
+  `HostSubmission`: `status()`/`astatus()` read the record,
+  `await_settled()` waits until it is `done` or `unanswered`, `aabort()`
+  withdraws it while queued (`aborted`, `already_placed`, `settled`).
+  `asubmit_in(tx, draft)` admits inside the caller's `acommit()`
+  transaction of the same Session, before its first table write; a sync
+  transaction or a task's `TaskTx` raises `ForeignTransaction` (a task
+  uses its invocation-bound handle).
+- `compact(instructions=None)` (`acompact` from a task) admits DE29b's
+  manual compaction with the scheduler's registered `pi.compaction`
+  definition and returns its task ID; without that definition it raises.
+- `aabort(background=False)` and `await_idle()` are the scheduler's
+  `aabort_conversation` and `await_idle` for the conversation. A child
+  conversation's generations and tool tasks are now aborted too: the
+  plain mark in a task-owned conversation carries their cleanup
+  authority, also after a restart. An ownerless conversation's live
+  generation still refuses (`UnsupportedTaskExecution`, nothing marked):
+  the product aborts its own through its leaf abort.
+- `agent()`/`aagent()` resolve the committed `pi.agent` with the
+  scheduler's `AgentSource` (its registry's current snapshot and
+  settings), per conversation (Pi `Conversation.agent`).
+- `env()`/`aenv()` call the host's `env` builder with an `EnvTarget`
+  (`conversation_id`, the agent's `cwd`, `read`: the Session for committed
+  document reads) and return what it builds, `None` without a builder
+  (Pi `buildEnv`, example 28: one sandbox per conversation). This is the
+  selection seam; DE32b builds and uses the environments.
+- `Conversations.scan(query, limit, cursor)`/`ascan` page committed
+  conversation records by `ownerTaskId` or `ownerConversationId` (Pi
+  `scanConversations`) in ID order (`order` as Storage's).
+- `watch()`/`awatch()` are DE28d's `watch_conversation` for the
+  conversation.
 
 ## Idle scopes (DE31g)
 
@@ -279,6 +343,16 @@ held-mark case).
 
 ## Evidence
 
+`tests/durable/test_conversation_host.py` (Memory and SQLite, reopen):
+the host methods (DE31h): attach and refusals, input runs, request-ID
+replay, busy queueing and withdrawal, in-commit admission, manual
+compaction, the host abort of a child conversation while its owner waits
+and the refusal for an ownerless run, a host input to a sleeping owner's
+child, per-conversation agents and environments, owner scans and the
+watch; SQLite SIGKILL cuts before and after `COMMIT` of a keyed host
+input and of the host's abort mark of a child (after it, the restarted
+owner's child run is aborted without a request).
+
 `tests/durable/test_conversation_handles.py` (Memory and SQLite): the
 ports of Pi's handle cases with write drafts, the held-mark replay, an
 equality check of the async write admission against `inbox.admit` on
@@ -349,6 +423,9 @@ unsafe one ends interrupted and aborts the child.
 
 ## Not yet
 
-A host `aabort_conversation` of a child
-conversation's generations (DE31h's host `abort`), the `subagent` tool (DE31e, DE31f), a bounded scheduler record mirror
-(P29, after DE31g), and the host handle methods (DE31h).
+The `subagent` tool (DE31e, DE31f), a
+bounded scheduler record mirror (P29, after DE31g), the host abort of an
+ownerless conversation's live generations (outside the product, which
+aborts its own), building and using per-conversation environments
+(DE32b), and a host `submit` from a sync caller (the host submission
+methods are async).

@@ -15,8 +15,10 @@ task commit's ``createConversation`` with task ownership.
 * Reserved work (generations, tool tasks) a direct mark reaches has no
   cleanup authority of its own (DE16j): only an ordinary owner's cascade
   grants it. ``owner_aborted`` grants it to a plainly marked task in a
-  task-owned conversation, which only the owner's handle or a cascade can
-  mark, so the authority is derived from durable state after a restart.
+  task-owned conversation, which only the owner's handle, the host's
+  conversation abort (DE31h, ``ordinary_abort.mark_conversation``) or a
+  cascade can mark, so the authority is derived from durable state after
+  a restart.
 * ``withdraw`` is ``inbox.withdraw`` on an ``AsyncTx``: ``aborted``,
   ``already_placed``, ``settled`` (pinned equal by
   ``tests/durable/test_conversation_children.py``).
@@ -43,18 +45,24 @@ if TYPE_CHECKING:
 Withdrawn = Literal["not_found", "already_placed", "settled", "aborted"]
 
 
-def owner_aborted(row: Tree, ownership: _AsyncOwnedLive) -> bool:
-    """Cleanup authority of a plainly marked task in a task-owned
-    conversation: its owner's handle abort (or a cascade) marked it."""
+def in_task_owned(row: Tree, ownership: _AsyncOwnedLive) -> bool:
+    """The task's conversation has a task owner (a child conversation)."""
     from .ordinary_ownership import _view
 
-    if not row["abortRequested"] or "abortReason" in row:
-        return False
     _tasks, conversations = _view(
         ownership.tx, ownership.tasks, ownership.conversations
     )
     found = conversations.get(row["conversationId"])
     return found is not None and found.owner is not None
+
+
+def owner_aborted(row: Tree, ownership: _AsyncOwnedLive) -> bool:
+    """Cleanup authority of a plainly marked task in a task-owned
+    conversation: its owner's handle abort, the host's conversation abort
+    (DE31h) or a cascade marked it."""
+    if not row["abortRequested"] or "abortReason" in row:
+        return False
+    return in_task_owned(row, ownership)
 
 
 async def _mark(

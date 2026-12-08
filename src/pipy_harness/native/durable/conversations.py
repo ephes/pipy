@@ -22,17 +22,31 @@ The hook runs through the commit's own transaction view: a ``SyncTx`` in
 ``commit()``, where the host hook must not return an awaitable, and an
 ``AsyncTx`` in ``acommit()``, where an awaitable is awaited. Its raise
 rejects the creating operation.
+
+DE31h adds Pi's scheduling handle methods (``agent``, ``submit``,
+``compact``, ``abort``, ``wait_for_idle``, ``watch``) and the selection
+APIs (``scan``, ``env``) through ``conversation_host``; the scheduler comes
+from ``Conversations.attach``.
 """
 
 from __future__ import annotations
 
 import inspect
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 from uuid import uuid4
 
-from .agent import AGENT_DOC, AgentChange, aconfigure, configure, validated_change
+from . import conversation_host as host
+from .agent import (
+    AGENT_DOC,
+    Agent,
+    AgentChange,
+    aconfigure,
+    configure,
+    validated_change,
+)
 from .context import ContextView, aread_session_context, read_session_context
+from .conversation_host import EnvBuilder, EnvTarget, HostSubmission
 from .conversation_reset import areset, reset, reset_entry
 from .conversation_tree import (
     ChildCursor,
@@ -44,6 +58,8 @@ from .conversation_tree import (
     children,
     tree,
 )
+from .conversation_views import ConversationWindow
+from .conversation_watches import ConversationWatch
 from .generation import PROVIDER_DOC, USAGE_DOC
 from .inbox import INBOX
 from .records import ConversationId, ConversationRecord, EntryRecord, SubmissionRecord
@@ -52,12 +68,18 @@ from .session_core import AsyncTx, CommitPersistence, Session, SyncTx, _op, _val
 from .storage import Cursor, EntryQuery, Page
 from .tx import ROOT_CONVERSATION_ID
 
+if TYPE_CHECKING:
+    from .scheduler import TaskScheduler
+
 __all__ = [
     "ROOT_CONVERSATION_ID",
     "Conversation",
     "ConversationCreated",
     "ConversationInit",
     "Conversations",
+    "EnvBuilder",
+    "EnvTarget",
+    "HostSubmission",
 ]
 
 T = TypeVar("T")
@@ -171,18 +193,21 @@ class Conversations:
     transaction; a Session takes one installation.
     """
 
-    __slots__ = ("_session",)
+    __slots__ = ("_env", "_scheduler", "_session")
 
     def __init__(
         self,
         session: Session,
         *,
         conversation_created: ConversationCreated | None = None,
+        env: EnvBuilder | None = None,
     ) -> None:
         if not isinstance(session, Session):
             raise TypeError("Expected a Session")
         if conversation_created is not None and not callable(conversation_created):
             raise TypeError("conversation_created must be callable")
+        self._env = host.checked_env(env)
+        self._scheduler: TaskScheduler | None = None
         cache = session._cache
         if cache.conversation_created is not None:
             raise RuntimeError("The Session already creates conversations")
@@ -192,6 +217,40 @@ class Conversations:
     @property
     def session(self) -> Session:
         return self._session
+
+    # -- scheduler and selection (DE31h) ------------------------------------
+
+    def attach(self, scheduler: TaskScheduler) -> None:
+        """Bind the Session's ``TaskScheduler`` (Pi's Harness owns one): the
+        handle methods that schedule work use it. Once per Conversations."""
+        checked = host.checked_scheduler(self._session, scheduler)
+        if self._scheduler is not None:
+            raise RuntimeError("A scheduler is already attached")
+        self._scheduler = checked
+
+    @property
+    def scheduler(self) -> TaskScheduler | None:
+        return self._scheduler
+
+    def scan(
+        self,
+        query: Mapping[str, object] | None,
+        limit: int,
+        cursor: Cursor | None = None,
+    ) -> Page[ConversationRecord]:
+        """Pi ``scanConversations``: one committed page of conversation
+        records in ID order, filtered by ``ownerTaskId`` or
+        ``ownerConversationId``; ``order`` as Storage's."""
+        return host.scan(self._session, query, limit, cursor)
+
+    async def ascan(
+        self,
+        query: Mapping[str, object] | None,
+        limit: int,
+        cursor: Cursor | None = None,
+    ) -> Page[ConversationRecord]:
+        """:meth:`scan` from a task."""
+        return await host.ascan(self._session, query, limit, cursor)
 
     # -- creation (Pi ``root``, ``createConversation``, ``#create``) ---------
 
@@ -469,3 +528,80 @@ class Conversation:
     ) -> Children | None:
         """:meth:`children` from a task."""
         return await achildren(self._session, self.id, limit, cursor, order=order)
+
+    # -- scheduling handle methods (DE31h, Pi ``Conversation``) -------------
+
+    @property
+    def _scheduler(self) -> TaskScheduler | None:
+        return self._host._scheduler
+
+    def agent(self) -> Agent[Any]:
+        """Pi ``Conversation.agent``: the committed ``pi.agent`` resolved with
+        the attached scheduler's agent source (its current registry snapshot
+        and settings)."""
+        return host.agent(self._session, self._scheduler, self.id)
+
+    async def aagent(self) -> Agent[Any]:
+        """:meth:`agent` from a task."""
+        return await host.aagent(self._session, self._scheduler, self.id)
+
+    def env(self) -> object:
+        """Pi ``buildEnv``: the host's environment for this conversation
+        (``Conversations(env=...)`` called with an ``EnvTarget``), or
+        ``None`` without a builder."""
+        return host.env(self._session, self._host._env, self.id)
+
+    async def aenv(self) -> object:
+        """:meth:`env` from a task; an awaitable builder result is awaited."""
+        return await host.aenv(self._session, self._host._env, self.id)
+
+    async def asubmit(self, draft: object) -> HostSubmission:
+        """Pi ``Conversation.submit(draft)``: admit a write, input or continue
+        draft in its own commit (DE31a/b rules) and resume the scheduler."""
+        return await host.asubmit(self._scheduler, self.id, draft)
+
+    async def asubmit_in(self, tx: object, draft: object) -> int:
+        """Pi ``Conversation.submit(tx, draft)``: admit in the caller's
+        ``acommit()`` transaction before its first table write; the
+        submission ID."""
+        return await host.asubmit_in(self._scheduler, self.id, tx, draft)
+
+    def compact(self, instructions: str | None = None) -> int:
+        """Pi ``Conversation.compact``: admit a manual compaction (DE29b) with
+        the scheduler's ``pi.compaction`` definition; its task ID."""
+        return host.compact(self._scheduler, self.id, instructions)
+
+    async def acompact(self, instructions: str | None = None) -> int:
+        """:meth:`compact` from a task."""
+        return await host.acompact(self._scheduler, self.id, instructions)
+
+    async def aabort(self, *, background: bool = False) -> None:
+        """Pi ``Conversation.abort``: withdraw queued inputs, mark the
+        ordinary scope's live work (background work too when
+        ``background``) and wait until it drained."""
+        await host.aabort(self._scheduler, self.id, background)
+
+    async def await_idle(self) -> None:
+        """Pi ``Conversation.waitForIdle``: no live foreground task in the
+        conversation's ordinary scope."""
+        await host.await_idle(self._scheduler, self.id)
+
+    def watch(
+        self,
+        *,
+        window: ConversationWindow | None = None,
+        cancel: CancelView | None = None,
+    ) -> ConversationWatch:
+        """Pi ``Conversation.watch`` (DE28d ``watch_conversation``)."""
+        return self._session.watch_conversation(self.id, window=window, cancel=cancel)
+
+    async def awatch(
+        self,
+        *,
+        window: ConversationWindow | None = None,
+        cancel: CancelView | None = None,
+    ) -> ConversationWatch:
+        """:meth:`watch` from a task."""
+        return await self._session.awatch_conversation(
+            self.id, window=window, cancel=cancel
+        )
