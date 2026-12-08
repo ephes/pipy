@@ -443,7 +443,9 @@ async def handoff(scheduler: TaskScheduler, invocation: _Invocation) -> None:
     async def change(tx: AsyncTx) -> None:
         record = await tx.task(invocation.task_id)
         with scheduler._guard:
-            same = scheduler._invocation is invocation
+            # The main slot, or an owned drain's slot: a child run an owner
+            # awaited (DE31c) hands its mark over like a main run.
+            same = scheduler._holds(invocation)
         if not same:
             raise RuntimeError("Run handoff lost its physical slot")
         if record is None:

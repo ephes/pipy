@@ -11,7 +11,9 @@ invocation's own gated commit, ``submit_in(tx, draft)`` in the caller's
 commit through ``admit_in``. The write admission (DE31a) is an ``AsyncTx``
 port of ``inbox.admit``'s write branch over the same helpers, pinned equal
 to it by ``tests/durable/test_conversation_handles.py``; inputs and
-continues (DE31b) admit through ``conversation_inputs.admit_input``.
+continues (DE31b) admit through ``conversation_inputs.admit_input``. A bound submission's ``wait`` and the
+handle's ``wait_for_idle`` run awaited child work on the invocation's owned
+drain (DE31c, ``conversation_drain``).
 """
 
 from __future__ import annotations
@@ -202,6 +204,15 @@ class BoundSubmission:
 
         return await self._scheduler._gated(self._invocation, read)
 
+    async def wait(self) -> dict[str, Any]:
+        """The settled record (``done`` or ``unanswered``), Pi
+        ``Submission.wait``. While it waits, the invocation's owned drain runs
+        the conversation's work (DE31c); a conversation outside the task's
+        owned subtree refuses ``not_supported`` unless already settled."""
+        from .conversation_drain import wait_submission
+
+        return await wait_submission(self._scheduler, self._invocation, self._id)
+
 
 @final
 class ConversationHandle:
@@ -263,6 +274,15 @@ class ConversationHandle:
         else:
             raise ForeignTransaction()
         return await admit_in(scheduler._session, tx, admit)
+
+    async def wait_for_idle(self) -> None:
+        """Pi ``waitForIdle``: no live foreground task in the conversation's
+        ordinary scope. The invocation's owned drain runs that work while it
+        waits (DE31c); a conversation outside the task's owned subtree refuses
+        ``not_supported`` unless it is idle."""
+        from .conversation_drain import wait_for_idle
+
+        await wait_for_idle(self._scheduler, self._invocation, self._id)
 
 
 class TaskConversations:

@@ -1034,7 +1034,12 @@ class _Generation:
         return replace(request, messages=without_tool_result_images(request.messages))
 
     async def _run_of(self, tx: TaskTx, current: Tree) -> bool:
-        """Whether this product generation controls the conversation's latest run."""
+        """Whether this generation controls the conversation's latest run:
+        the product's, or a child run outside the product conversation (DE31c)."""
+        from .conversation_inputs import child_run
+
+        if await child_run(tx._tx, current):
+            return True
         if self.catalog is None:
             return False
         binding = await tx.doc(HEADER)
@@ -1060,8 +1065,10 @@ class _Generation:
 
         A recovery resume under a narrowed catalog must not seed a successor
         with the saved tools; its run leaves the inbox for a later boundary.
+        A generation without a product catalog keeps none: it consumes the
+        inbox of a run it controls, a child run (DE31c).
         """
-        return self.catalog is not None and self.catalog.unchanged
+        return self.catalog is None or self.catalog.unchanged
 
     def _source(self, runtime: TaskRuntime) -> AgentSource | None:
         """The agent source of the scheduler running this generation, which

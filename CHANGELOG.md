@@ -56,6 +56,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   the parent and a fork's reset cuts inherited history for the fork only.
   A numeric head write in a fork may now start at an inherited input
   instead of being refused. The durable product session is unchanged.
+- Awaited child work for a task's conversation handle (DE31c1). A bound
+  submission's `wait()` returns its settled record and the handle's
+  `wait_for_idle()` returns once the conversation's foreground work is
+  done; while a task waits for a conversation it owns, its owned drain
+  runs that work (the child's runs, their successors and retries). A wait
+  elsewhere refuses `not_supported` unless already satisfied. Runs outside
+  the product conversation settle their inputs at their end and start the
+  next run from the conversation's agent; a generation in a task-owned
+  conversation is no longer refused, and an owner's abort cascade signals
+  a child run on the drain. Defaults are unchanged.
 - Inputs and continues through a task's conversation handle (DE31b). A
   handle admits Pi `input` drafts (`content` text, optional `entry`,
   `whenBusy` steer/followUp/reject, `whenIdle: reject`, `requestId`) and

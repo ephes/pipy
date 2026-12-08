@@ -422,3 +422,51 @@ async def _open(
     )
     if failure is not None:
         del (await tx.doc(LIVE, conversation_id=cid))["runFailure"]
+
+
+# -- child runs (DE31c) ---------------------------------------------------------
+
+
+def product_conversation(tx: AsyncTx, cid: int) -> bool:
+    """Whether the store's product binding header names ``cid``."""
+    binding = _binding(tx)
+    return binding is not None and binding.get("conversation") == cid
+
+
+async def child_run(tx: AsyncTx, current: dict[str, Any]) -> bool:
+    """Whether a generation controls the active run of a conversation other
+    than the product's: a run ``_start`` opened for it, or a successor."""
+    from .submissions import RUN, doc_stored
+
+    cid, task_id = current["conversationId"], current["id"]
+    if product_conversation(tx, cid) or not doc_stored(tx, RUN, cid, str(task_id)):
+        return False
+    run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
+    return bool(run["taskId"] == task_id and run["active"] is True)
+
+
+async def child_successor(
+    tx: AsyncTx, cid: int, users: tuple[Any, ...], first: int | None, keep: bool
+) -> int:
+    """``start_successor`` for a child run: the next generation takes the
+    placed users, seeded from the conversation's ``pi.agent``; the product
+    header is never written. ``keep`` keeps ``runFailure``."""
+    from .submissions import LIVE, doc_stored
+
+    seed = await _seed(tx, cid, users[0].message)
+    task_id = await _generation(tx, cid, seed)
+    for user in users:
+        tx.place_submission(user.id, user.entry, run_id=task_id)
+    failure = None
+    if not keep and doc_stored(tx, LIVE, cid):
+        live = await tx.doc(LIVE, conversation_id=cid)
+        failure = live.get("runFailure")
+    await _open(
+        tx,
+        cid,
+        task_id,
+        [user.id for user in users],
+        users[0].entry if first is None else first,
+        failure,
+    )
+    return task_id

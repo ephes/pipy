@@ -616,10 +616,14 @@ async def start_successor(
     It is created after their entries, so the run ID follows its inputs.
     """
     from .canonical_codec import decode_canonical, encode_canonical
+    from .conversation_inputs import child_successor, product_conversation
     from .product_binding import seed
     from .recovery_catalog import HEADER
     from .resolution import GENERATION_ADMISSION
 
+    if not product_conversation(tx, cid):
+        # A child run's successor is seeded from its agent (DE31c).
+        return await child_successor(tx, cid, users, first, keep_failure)
     binding = await tx.doc(HEADER)
     template = decode_canonical(cast(Tree, binding.snapshot().thaw())["template"])
     task_id = await tx.create_task(

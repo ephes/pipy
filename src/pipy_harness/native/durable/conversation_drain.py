@@ -1,0 +1,385 @@
+"""Awaited child work on an invocation's owned drain (DE31c).
+
+Pi runs a conversation's work beside the invocation that waits for it. The
+native scheduler runs one main invocation at a time, so a phase that waits
+for work in a conversation its task owns (a handle's ``wait_for_idle``, a
+bound submission's ``wait``) registers that conversation here; while it
+waits, the invocation's owned drain (DE16, DE24b) reserves the live tasks
+of the conversation's ordinary scope as it reserves nested calls. Waiting
+for a conversation outside the task's owned subtree, which nothing could
+run while the invocation holds the slot, refuses ``not_supported`` unless
+the wait is already satisfied.
+
+A generation in a conversation a task owns is a child run: it runs like a
+generation of an ownerless conversation (the DE15 boundary in ``_owned``
+no longer refuses it). Its owner stays ``completing`` until it ends (DE16).
+"""
+
+from __future__ import annotations
+
+import weakref
+from collections import Counter
+from collections.abc import Awaitable, Callable, Iterable
+from typing import TYPE_CHECKING, Any, TypeVar, cast
+
+from .storage import StorageWrite
+
+if TYPE_CHECKING:
+    from .definition_generation import DefinitionGeneration
+    from .ordinary_ownership import _AsyncOwnedLive
+    from .restart_policy import RestartPolicy
+    from .scheduler import TaskScheduler, _Invocation
+    from .scheduler_timers import Disarm
+    from .session_core import AsyncTx, CommitPublication
+    from .tasks import Task
+
+    Tree = dict[str, Any]
+
+T = TypeVar("T")
+
+_LIVE = ("pending", "running", "waiting", "sleeping", "completing")
+_SETTLED = ("done", "unanswered")
+
+# Conversations each invocation currently awaits, with a count per wait.
+# Only the phase host changes it; an entry lives as long as one wait.
+_AWAITED: dict[_Invocation, Counter[int]] = {}
+# The timer that wakes an owned drain for a sleeping awaited task.
+_TIMERS: dict[_Invocation, Disarm] = {}
+# Per scheduler: the tasks awaited drains reserved, whose runs a published
+# abort mark signals as the main run's is (``_observe``), and the commit
+# subscription that does it.
+_CHILDREN: weakref.WeakKeyDictionary[TaskScheduler, set[int]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -> bool:
+    """Conservative DE15 boundary, before a handler or terminal transition.
+
+    A task owning live work or a conversation, or an owned task, is refused
+    unless its own authority admits it. A generation in a conversation a
+    task owns is a child run (DE31c) and is not refused for that.
+    """
+    from .generation_tasks import GENERATION_NAME
+
+    id = record["id"]
+    if "owner" in record:
+        return True
+    if any(t.get("owner") == id and t["state"]["status"] in _LIVE for t in tasks):
+        return True
+    child_run = record["kind"] == GENERATION_NAME
+    return any(
+        c.get("owner", {}).get("taskId") == id
+        or (c["id"] == record["conversationId"] and "owner" in c and not child_run)
+        for c in conversations
+    )
+
+
+def owned_pending(owner: _Invocation) -> bool:
+    """Whether an owned drain still has requested work; under the guard."""
+    return bool(owner.owned_requests or owner.nested_requests or _AWAITED.get(owner))
+
+
+async def owns(tx: AsyncTx, task_id: int, conversation_id: int) -> bool:
+    """Whether walking up from the conversation reaches the task: the
+    conversation is in the task's owned subtree."""
+    cid: int | None = conversation_id
+    seen: set[int] = set()
+    while cid is not None:
+        found = await tx.conversation(cid)
+        owner = None if found is None else cast("Tree", found.to_tree()).get("owner")
+        if owner is None:
+            return False
+        tid: int | None = owner["taskId"]
+        cid = None
+        while tid is not None:
+            if tid == task_id:
+                return True
+            if tid in seen:
+                return False
+            seen.add(tid)
+            row = await tx.task(tid)
+            if row is None:
+                return False
+            tree = cast("Tree", row.to_tree())
+            if "owner" in tree:
+                tid = tree["owner"]
+            else:
+                tid, cid = None, tree["conversationId"]
+    return False
+
+
+def _start(scheduler: TaskScheduler, owner: _Invocation) -> None:
+    """Run the owner's drain (``_start_owned_drain`` without a request)."""
+    import asyncio
+
+    with scheduler._guard:
+        if (
+            owner.ended
+            or owner.mark_published
+            or not scheduler._holds(owner)
+            or scheduler._owner._line_sealed
+        ):
+            return
+    if owner not in scheduler._owned_drains:
+        work = scheduler._drive_owned(owner)
+        try:
+            driver = asyncio.create_task(work)
+        except BaseException as error:  # noqa: BLE001 - the wait loses its driver
+            work.close()
+            scheduler._session.fail(error)
+            return
+        if not driver.done():
+            scheduler._owned_drains[owner] = driver
+    owner.owned_wake.set()
+
+
+async def awaiting(
+    scheduler: TaskScheduler,
+    owner: _Invocation,
+    conversation_id: int,
+    wait: Callable[[], Awaitable[T]],
+) -> T:
+    """Run ``wait`` while the owner's drain reserves the conversation's work."""
+    with scheduler._guard:
+        _AWAITED.setdefault(owner, Counter())[conversation_id] += 1
+    try:
+        _start(scheduler, owner)
+        return await wait()
+    finally:
+        with scheduler._guard:
+            counts = _AWAITED[owner]
+            counts[conversation_id] -= 1
+            if counts[conversation_id] == 0:
+                del counts[conversation_id]
+            if not counts:
+                del _AWAITED[owner]
+                disarm = _TIMERS.pop(owner, None)
+            else:
+                disarm = None
+        if disarm is not None:
+            disarm()
+        owner.owned_wake.set()
+
+
+def _arm(scheduler: TaskScheduler, owner: _Invocation, until: float | None) -> None:
+    """Wake the owner's drain when its earliest awaited sleeper is due."""
+
+    def arm() -> None:
+        previous = _TIMERS.pop(owner, None)
+        if previous is not None:
+            previous()
+        with scheduler._guard:
+            waiting = owner in _AWAITED
+        if until is None or not waiting:
+            return
+        delay = max(0.0, until - scheduler._now())
+        _TIMERS[owner] = scheduler._timers.arm(owner.owned_wake.set, delay)
+
+    scheduler._loop.call_soon_threadsafe(arm)
+
+
+async def awaited_candidate(
+    scheduler: TaskScheduler,
+    tx: AsyncTx,
+    owner: _Invocation,
+    rows: list[Tree],
+    occupied: set[int],
+    policy: RestartPolicy,
+    generation: DefinitionGeneration,
+    ownership: _AsyncOwnedLive | None,
+) -> tuple[Task[Any, Any, Any], Tree] | None:
+    """The next live task of an awaited conversation's ordinary scope."""
+    from .generation_run_end import reconcile_run_end
+    from .scheduler import _conversations, _due_rows
+
+    with scheduler._guard:
+        awaited = tuple(_AWAITED.get(owner, ()))
+    if not awaited or ownership is None:
+        return None
+    scope: set[int] = set()
+    for cid in awaited:
+        scope.update(ownership.conversation_targets(cid, background=False))
+    scoped = [row for row in rows if row["id"] in scope]
+    # The main drain's run-end reconciliation and owner finalization,
+    # limited to the awaited scope.
+    scoped = reconcile_run_end(tx, scoped)
+    scoped = scheduler._finalize_owned(tx, scoped, ownership)
+    due, next_sleep = _due_rows(scoped, scheduler._now())
+    _arm(scheduler, owner, next_sleep)
+    conversations: list[Tree] | None = None
+    for row in due:
+        if row["id"] in occupied or row["state"]["status"] == "terminal":
+            continue
+        if conversations is None:
+            conversations = await _conversations(tx)
+        selected = await scheduler._candidate(
+            tx, row, rows, conversations, {}, policy, generation, ownership
+        )
+        if selected is not None:
+            _reserved(scheduler, row["id"])
+            return selected
+    return None
+
+
+def _reserved(scheduler: TaskScheduler, task_id: int) -> None:
+    """Remember an awaited child; the first one subscribes to marks."""
+    children = _CHILDREN.get(scheduler)
+    if children is None:
+        children = _CHILDREN[scheduler] = set()
+        ref = weakref.ref(scheduler)
+        scheduler._session._follow_commits(lambda publication: _marks(ref, publication))
+    with scheduler._guard:
+        children.add(task_id)
+
+
+def _marks(
+    ref: weakref.ref[TaskScheduler], publication: CommitPublication
+) -> Callable[[], None] | None:
+    """Fence and signal an awaited child's run when its mark is published,
+    as ``_observe`` does for the main run; forget children that ended."""
+    scheduler = ref()
+    children = None if scheduler is None else _CHILDREN.get(scheduler)
+    if scheduler is None or not children:
+        return None
+    signals = []
+    for change in publication.changes:
+        if (
+            type(change) is StorageWrite
+            and change.head.type == "task"
+            and change.head.id in children
+        ):
+            value = cast("Tree", change.to_tree()["value"])
+            fenced = _fence(scheduler, children, value)
+            if fenced is not None:
+                signals.append(fenced)
+    if not signals:
+        return None
+    loop = scheduler._loop
+
+    def signal() -> None:
+        for invocation in signals:
+            scheduler._stop_timers(invocation)
+            invocation.context.signal._signal()
+
+    def post() -> None:
+        loop.call_soon_threadsafe(signal)
+
+    return post
+
+
+def _fence(
+    scheduler: TaskScheduler, children: set[int], value: Tree
+) -> _Invocation | None:
+    """Mark a marked child's running invocation as fenced; forget an
+    ended child. Under the guard, as ``_observe`` fences the main run."""
+    with scheduler._guard:
+        if value["state"]["status"] == "terminal":
+            children.discard(value["id"])
+            return None
+        invocation = scheduler._owned_invocations.get(value["id"])
+        if (
+            not value["abortRequested"]
+            or invocation is None
+            or invocation.execution.mode != "run"
+            or invocation.mark_published
+        ):
+            return None
+        invocation.mark_published = True
+        return invocation
+
+
+async def wait_submission(
+    scheduler: TaskScheduler, invocation: _Invocation, sid: int
+) -> dict[str, Any]:
+    """A bound submission's ``wait``: its settled record (Pi
+    ``Submission.wait``), running the conversation's work while it waits."""
+    from .product_values import DurableProductError
+    from .submissions import scoped_record
+
+    scheduler._check(invocation)
+
+    async def read(tx: AsyncTx, _current: Tree) -> tuple[Tree, bool]:
+        record = await tx.submission(sid)
+        assert record is not None, "admitted submissions are never deleted"
+        tree = cast("Tree", record.to_tree())
+        if tree["status"] in _SETTLED:
+            return tree, True
+        return tree, await owns(tx, invocation.task_id, tree["conversationId"])
+
+    sample: tuple[Tree, bool] = await scheduler._gated(invocation, read)
+    tree, runnable = sample
+    if tree["status"] in _SETTLED:
+        return tree
+    if not runnable:
+        raise DurableProductError("not_supported")
+    cid = tree["conversationId"]
+    session = scheduler._session
+
+    def initial() -> Tree | None:
+        scheduler._check(invocation)
+        record = scoped_record(session._owner.storage, cid, sid)
+        assert record is not None, "admitted submissions are never deleted"
+        value = cast("Tree", record.to_tree())
+        return value if value["status"] in _SETTLED else None
+
+    def settled(publication: Any) -> Tree | None:
+        scheduler._check(invocation)
+        return _settled_write(publication, sid)
+
+    async def follow() -> Tree:
+        from .generation_transport import owned_call
+
+        return await session._wait_on_line(lambda: owned_call(initial), settled)
+
+    return await awaiting(scheduler, invocation, cid, follow)
+
+
+def _settled_write(publication: Any, sid: int) -> Tree | None:
+    """The submission's settled record a publication writes, if any."""
+    for change in publication.changes:
+        if (
+            isinstance(change, StorageWrite)
+            and change.head.type == "submission"
+            and change.head.id == sid
+        ):
+            write = change.to_tree()
+            value = write["value"]
+            if (
+                write["type"] == "submission"
+                and isinstance(value, dict)
+                and value["status"] in _SETTLED
+            ):
+                return cast("Tree", value)
+    return None
+
+
+async def wait_for_idle(
+    scheduler: TaskScheduler, invocation: _Invocation, cid: int
+) -> None:
+    """A handle's ``wait_for_idle`` (Pi ``ConversationHandle.waitForIdle``):
+    no live foreground task in the conversation's ordinary scope."""
+    from .ordinary_ownership import ordinary_idle
+    from .product_values import DurableProductError
+
+    scheduler._check(invocation)
+
+    async def read(tx: AsyncTx, _current: Tree) -> bool:
+        return await owns(tx, invocation.task_id, cid)
+
+    runnable: bool = await scheduler._gated(invocation, read)
+
+    def idle() -> bool | None:
+        scheduler._check(invocation)
+        with scheduler._guard:
+            records = tuple(scheduler._index.values())
+            conversations = scheduler._conversation_scopes.copy()
+        return True if ordinary_idle(records, conversations, cid) else None
+
+    if not runnable:
+        if idle():
+            return
+        raise DurableProductError("not_supported")
+    await awaiting(
+        scheduler, invocation, cid, lambda: scheduler._session._wait_for_commit(idle)
+    )

@@ -44,6 +44,12 @@ from pipy_harness.native.durable.generation import (
     define_generation,
     message_entry,
 )
+
+# A generation's run check reaches this lazily, and ``submissions`` below:
+# whether it controls a child run (DE31c) peeks the run document and header.
+from pipy_harness.native.durable.inspection_read import (  # noqa: E402,F401
+    peek_document,
+)
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import (
@@ -52,6 +58,7 @@ from pipy_harness.native.durable.session_core import (
 )
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import EntryQuery, TaskQuery
+from pipy_harness.native.durable.submissions import RUN  # noqa: E402,F401
 from pipy_harness.native.durable.tool_execution import (
     ToolRegistration,
     define_tool_task,

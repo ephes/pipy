@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 from .codec import OwnedJson
 from .context_retention import ContextView as View
 from .context_retention import KeptContexts
+from .conversation_drain import _owned as _owned
+from .conversation_drain import owned_pending
 from .conversation_handles import TaskConversations
 from .definition_generation import (
     DefinitionBinding,
@@ -322,20 +324,6 @@ def _model_tool(record: Tree) -> bool:
     from .generation_tasks import TOOL_NAME
 
     return bool(record["kind"] == TOOL_NAME)
-
-
-def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -> bool:
-    """Conservative DE15 boundary, before a handler or terminal transition."""
-    id = record["id"]
-    if "owner" in record:
-        return True
-    if any(t.get("owner") == id and t["state"]["status"] in LIVE for t in tasks):
-        return True
-    return any(
-        c.get("owner", {}).get("taskId") == id
-        or (c["id"] == record["conversationId"] and "owner" in c)
-        for c in conversations
-    )
 
 
 class TaskRuntime(TaskWatching, TaskConversations):
@@ -1645,7 +1633,7 @@ class TaskScheduler(TaskGraphViewing):
                 child = await self._reserve(owner)
                 if child is None:
                     with self._guard:
-                        pending = bool(owner.owned_requests or owner.nested_requests)
+                        pending = owned_pending(owner)
                     if not pending:
                         return
                     await owner.owned_wake.wait()

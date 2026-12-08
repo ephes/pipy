@@ -87,7 +87,9 @@ async def nested_candidate(
     ownership: _AsyncOwnedLive | None,
 ) -> tuple[Task[Any, Any, Any], Tree] | None:
     """A nested call the running tool waits for, run by its phase host
-    while the tool holds the sequential slot (DE24b)."""
+    while the tool holds the sequential slot (DE24b), else work in a
+    conversation the owner awaits (DE31c)."""
+    from .conversation_drain import awaited_candidate
     from .scheduler import _conversations
     from .tool_graph import nested_child
     from .tool_values import blocked_record
@@ -95,7 +97,9 @@ async def nested_candidate(
     with scheduler._guard:
         requested = owner.nested_requests.copy()
     if not requested:
-        return None
+        return await awaited_candidate(
+            scheduler, tx, owner, rows, occupied, policy, generation, ownership
+        )
     settled = set()
     conversations: list[Tree] | None = None
     for row in rows:
@@ -121,7 +125,10 @@ async def nested_candidate(
         owner.nested_requests.difference_update(
             settled | (requested - {r["id"] for r in rows})
         )
-    return None
+    # Work in a conversation the owner awaits (DE31c).
+    return await awaited_candidate(
+        scheduler, tx, owner, rows, occupied, policy, generation, ownership
+    )
 
 
 def marked_callers(rows: list[Tree]) -> bool:
