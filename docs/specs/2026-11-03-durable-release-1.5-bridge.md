@@ -229,7 +229,7 @@ v1.5.0, and test names are files under `packages/durable/test/` without the
 | U51 | Compaction: `CompactionStatus.reason` and `CompactionFailure.reason` become `trigger` (`pi.live` version 2 migrates them), recovery resends the request until the restart limit, and a summary is placed at the boundary that ends a run waiting for after-run tasks. | CL Breaking; §§8.2, 8.7 | A: DE29 | P30. |
 | U52 | The `FileSystem.watch()` change type is renamed `FileChange` and tagged by `kind` (`paths`, `overflow`, `failed`), and `FileWatcher.close()` becomes `stop()`. | CL Breaking | A: DE32b | Python names may differ; the semantics are unchanged. P33. |
 | U53 | The built-in `read` declares a `structuredOutputSchema` (a text file's text or an image's content), so Code Mode receives images from it. | CL Fixed | A: DE33, DE37 | P34, P38. |
-| U54 | `tool_search` and Code Mode `searchTools()` rank with the tool name as a separate BM25 field, coverage first and a whole-name bonus, and tokenize words in any script, including segmentation of unspaced text and canonical equivalence. | CL Fixed; §7.3; `search`, `tool-search` | A: DE34 | P35. |
+| U54 | `tool_search` and Code Mode `searchTools()` rank with the tool name as a separate BM25 field, coverage first and a whole-name bonus, and tokenize words in any script, including segmentation of unspaced text and canonical equivalence. | CL Fixed; §7.3; `search`, `tool-search` | A: DE34 | P35. Passes DE34e's pinned comparison (`tool-search-v1`); unspaced-script tokenization is a declared difference. |
 | U55 | The Code Mode extension no longer loads the QuickJS WASM runtime it does not use. | CL Fixed | X | JavaScript packaging; pipy uses its own Python WASI runtime. |
 
 ### Host options, adapters and adjacent packages

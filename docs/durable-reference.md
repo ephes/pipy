@@ -2132,3 +2132,30 @@ driver records the provider calls before each host, the first and last
 generation record each host reads and the final submission status.
 `tests/durable/test_uncharged_sleep.py` compares them with native host death
 on Memory and SQLite.
+
+## Tool search comparison (DE34e)
+
+Phase `tool-search-v1` reruns the two Pi captures of tool search over a
+verified reference (the `reference` command above, with Node 26.13.0 first
+on `PATH`) and compares them with the committed fixtures:
+
+```sh
+uv run python scripts/durable_tool_search_comparison.py \
+  --reference "$scratch/reference" --output "$scratch/tool-search"
+uv run pytest -q tests/durable/test_durable_search.py \
+  tests/durable/test_tool_search_comparison.py tests/durable/test_tool_search_phase.py
+```
+
+The script checks the reference receipt and inventories, the runtime pin,
+the Pi sources and native closure of
+`tests/fixtures/durable/tool-search-v1.manifest.json`, then runs
+`scripts/durable_reference/search_capture.mts` over
+`search_cases.py`'s cases and
+`scripts/durable_reference/cases/tool-search.mts` (copied into the
+snapshot root for the run and removed after) and compares their output
+with `tool-search-rank-v1.expected.json` and
+`tool-search-v1.expected.json`. Exit 0 means both equal, 1 a mismatch,
+2 invalid evidence. `result.json` records the hashes of what it compared.
+The script attests the Pi side; the pytest files of the manifest's closure
+compare native with the same fixtures and mask only the declared
+differences ([work order](specs/2026-12-08-durable-de34-slices.md#de34e-acceptance)).

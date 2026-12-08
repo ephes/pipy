@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "sources": {
+    "packages/coding-agent/src/experimental/source-resolver.ts": "c584d52fb68860c0c6ae5dfbbcb6052fa104d6e34c7ef231b9e6eb7e0ec5b2a6",
+    "packages/durable/src/search.ts": "918f0098bced4c32c8fb6abd9f62a3884bb6d89be4c528cfee5e0ea5ba84e18f",
+    "packages/durable/src/storage/sqlite/node.ts": "a71180a69e8d9225ccdba50f8eb7e908a3454b6b537657ba18a964d891f29e1c",
+    "packages/durable/src/tool-search/index.ts": "cf2482d58fcdd6a708e2bfd07cf7413786978a053ff9074ac2bc443e98ca5337",
+    "packages/durable/src/tool-search/tool-search.ts": "dfcd54da5bf0f8f2bc5c329161d0118a6dbac5a04b1239478394f574a1868872",
+    "packages/durable/test/chat-support.ts": "6c42a37aa4b4dc578e150e8644bcecdd77f281de66b11da5c544e05768e4f98c",
+    "packages/durable/test/harness-support.ts": "c15c15f38cece43076e80700f726535f851b761a22eeea0d0e81f34d557b7f71",
+    "packages/durable/test/search.test.ts": "28ed0ce624cfc27c117c90e09446450657e55571ed59b581a351f3dabd74e48b",
+    "packages/durable/test/session-support.ts": "bfa32d6f0cf7427c94b0933fdca72cfe95cdc40b8616e913aca19e133a6e428b",
+    "packages/durable/test/tool-search.test.ts": "4a8fbef1199bb5ce44288365e9981abfb45c383c8716e30ec8288ee1d4f9dd12"
+  },
+  "closure": {
+    "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
+    "scripts/durable_reference/cases/tool-search.mts": "60546dbad1555a93b86614e1f9e19d5aa280dab7a3b21c16ecdf12172b0286a3",
+    "scripts/durable_reference/search_capture.mts": "600781a2c1d856beeb3dfd66daac7d61f8794afcb9108f9c1b09734e3642c0d1",
+    "scripts/durable_reference/search_cases.py": "91070b8307701b5d35bd6052db8c7aec18643e36cb57e7fd1cd3deac746a9b96",
+    "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
+    "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
+    "scripts/durable_tool_search_comparison.py": "f444498407a88b3e0785ee00b81aba953ecb5746f584bbe87630e4fe18528bdf",
+    "src/pipy_harness/native/durable/search.py": "3db89796a2accefd375c08b39e7f7f04983762ff2778d71a65a1250124a4ca65",
+    "src/pipy_harness/native/durable/tool_search.py": "7b9aad6e8779a29f916b06903724d3a5f8fe09b850371c6f3b113431612bc377",
+    "tests/durable/test_durable_search.py": "5204400f9b4aefa5e8b261a7335b5376b9938ac871e249017681f3a3ac0f4933",
+    "tests/durable/test_durable_tool_search.py": "4533a5cebb126828d67ece47000719c096a67be39124b314e1422a71995a8c38",
+    "tests/durable/test_tool_search_comparison.py": "6006a284108e39d4a7f7c33a72d144838b6399930184c7e4bd58205f88d7113b",
+    "tests/durable/test_tool_search_phase.py": "7042abe1cce8232890a3f88f3a3d0446bb81196069b885544650f6e81b08df69",
+    "tests/fixtures/durable/tool-search-rank-v1.expected.json": "0c83f448b54625a6f732816b22b81389a4c2722970933176c8f3e080f2ef54ef",
+    "tests/fixtures/durable/tool-search-v1.expected.json": "c01a46d568bf82cfb4b57ea0d4bab24dabaa3d8dc169faf7ca9bf83ec5765bf3"
+  }
+}

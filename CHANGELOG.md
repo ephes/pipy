@@ -8,6 +8,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Pinned tool-search comparison (DE34e): reference phase `tool-search-v1`
+  (`scripts/durable_tool_search_comparison.py`) reruns Pi durable 1.5.0's
+  ranking cases and its `tool-search.test.ts` scenarios in the pinned Node
+  over a verified reference, and native tests compare the durable
+  `tool_search` with them on Memory and SQLite with a reopen. Declared
+  differences: unspaced-script tokenization, the form of a thrown error
+  and its task ending, the Python spelling of code mode discovery. The
+  ranking capture now records the pinned runtime (values unchanged).
 - Watches of the execution environment (DE32b5): `env.watch(targets,
   on_change)` on the local environment and the fake remote reports
   `PathsChange`, `OverflowChange` and `FailedChange` as Pi durable does.

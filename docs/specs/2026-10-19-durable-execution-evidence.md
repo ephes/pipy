@@ -284,7 +284,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P32 | Per-conversation agents and subagents | DE31 | OPEN | [Owned conversation after completion](#owned-conversation-after-completion) |
 | P33 | Execution environments | DE32 | OPEN | [Open reader identity](#open-reader-identity-2026-11-30) |
 | P34 | Built-in tools and images | DE33 | OPEN | None |
-| P35 | Deferred discovery | DE34 | OPEN | None |
+| P35 | Deferred discovery | DE34 | OPEN | Passes; closes with the delivered gates: DE34a–c ports and the DE34e pinned comparison (`tool-search-v1`: ranking, Pi's six `tool-search` scenarios and the errors, Memory/SQLite/reopen; discovery record across SIGKILL); declared differences listed in the work order · [DE34e tool-search comparison](#de34e-tool-search-comparison-2026-12-08) |
 | P36 | Codemode deterministic replay | DE35–36 | OPEN | None |
 | P37 | Codemode divergence and cleanup | DE35–36 | OPEN | None |
 | P38 | Codemode globals/store/outputs | DE34, DE37 | OPEN | None |
@@ -10314,3 +10314,25 @@ until the run's answer, the order the native sequential scheduler always
 has. Negative controls: three fixture edits (a head, a removed
 `compactionFailure`, a usage step) and three product mutations (no
 summarizer spend, a changed focus line, no overflow classification) fail.
+
+### DE34e tool-search comparison (2026-12-08)
+
+Branch evidence on top of `253be719` (DE34c). P35 and U54 pass this phase
+and close when a delivered revision carries `just test-full` and the
+pinned chain; P38's discovery half waits for DE35–DE37.
+[Work order](2026-12-08-durable-de34-slices.md#de34e-acceptance)
+
+| Criterion | DE34e evidence | Still open for this criterion |
+| --- | --- | --- |
+| P35 | Deferred activation through `tool_search` (Pi's six scenarios: load, load order, loads by name, extension gone, branches and reset, no match), its errors and limits, the declaration byte for byte; restart-stable discovery record (DE34c, fixture tool, SIGKILL before/after its commit) | Host installation (DE34d); code mode's script-facing discovery (DE35–DE38) |
+| U54 | All 118 captured rankings equal Pi's; `tokenize` equal except the nine declared unspaced-script inputs | None (declared difference) |
+
+`scripts/durable_tool_search_comparison.py` over a verified reference
+(Node 26.13.0 from the official darwin-arm64 archive, SHA256
+`6f5b3187d9df9fc007e881167905bc7d69ad26450ddc377c83d63256a2495b6e`) exited
+0: the [ranking capture](../../tests/fixtures/durable/tool-search-rank-v1.expected.json)
+and the [scenario capture](../../tests/fixtures/durable/tool-search-v1.expected.json)
+reproduce. The [native test](../../tests/durable/test_tool_search_comparison.py)
+compares every scenario on Memory and SQLite with a reopen; the declared
+difference (a thrown error's form and its task ending) is masked and
+counted.

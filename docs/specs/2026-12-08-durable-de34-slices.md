@@ -14,8 +14,9 @@ Plan row
 [DE34 / DE33](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 parity row P35 (deferred discovery) and the discovery half of P38
 (codemode globals), and bridge row U54 (ranking with a separate name
-field, Unicode tokenization). P35 and U54 stay OPEN until the pinned
-comparison of DE34e closes them; P38 stays OPEN until DE37. Docs:
+field, Unicode tokenization). DE34e's pinned comparison passes for P35
+and U54; they close with the delivered revision's gates (see the DE34e
+acceptance); P38 stays OPEN until DE37. Docs:
 [durable tools](../durable-tools.md) and
 [durable agent](../durable-agent.md).
 
@@ -85,7 +86,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE34b | The durable `tool_search` tool and `tool-search` extension on DE34a: Pi `tool-search.ts` (schema, fixed description, `callers=("model",)`, `replay="safe"`, the search text of a registration, the empty-query and limit errors, the loaded text, `details.loaded`, `add_tools`); Pi `tool-search.test.ts`'s six cases on Memory and SQLite; SQLite reopen offers the loaded tools; SIGKILL after the search result's commit (no second search, loaded once) and after the intent before the result (the replay-safe rerun loads the same tools once). | DE34a | Implemented |
 | DE34c | Durable codemode discovery values: Pi `describe.ts` (`CodemodeNamespace` by prefix, `namespace_of`, `declaration_of`/`sample_of`, `codemode_section` with `DEFAULT_CODEMODE_INLINE_BUDGET`), the start record (`tools` with `jsName`, sample, `structured`, `hidden`; `namespaces`) built from `agent.callable`, and `discover()` answering `searchTools`/`describeTool`/`describeNamespace` from the record with DE34a's ranker. A fixture tool stores the record in its task document in its first commit: SIGKILL after that commit, the registry then changes (tool removed, added, redeclared; namespace changed), and the rerun answers from the record (Memory and SQLite). Hidden tools never reach `ALL_TOOLS`, search or describe. | DE34a | Implemented |
 | DE34d | Host exposure: the durable host installs the `tool-search` extension when it loads deferred MCP or extension tools (decision 7), MCP `codemode` stays as DE24e2a left it until DE35's tool exists (decision 25); headless and RPC tests where a model loads an MCP tool through `tool_search` and calls it, also after a reopen. | DE34b | Implemented |
-| DE34e | The pinned comparison: reference phase `tool-search-v1` (Pi's ranking cases and the `tool-search.test.ts` scenarios on Pi and native over the faux provider), declared differences for decision 3, docs; closes P35 and U54 (P38 waits for DE37). | DE34b, DE34c | Open |
+| DE34e | The pinned comparison: reference phase `tool-search-v1` (Pi's ranking cases and the `tool-search.test.ts` scenarios on Pi and native over the faux provider), declared differences for decision 3, docs; closes P35 and U54 (P38 waits for DE37). | DE34b, DE34c | Implemented |
 
 Order: a first; b and c can run in parallel after it; d follows b; e
 closes DE34. Each slice is sized for about one worker run. DE34c's
@@ -394,7 +395,7 @@ Coordinator (2026-12-08): decisions 15 (Python spelling of the
 discovery values; DE34e declares it) and 16 (the `pi_codemode__` prefix,
 which DE38 takes over) are accepted. With DE34b's `DurableToolApi.agent()`
 the fixture task of decision 18 can become the tool form; that is left to
-DE34e.
+DE34e. (DE34e did it: decision 22.)
 
 ## DE34d acceptance
 
@@ -452,3 +453,97 @@ DE34d review (`claude-review-loop`, Opus 5.5, effort high, baseline
 `ce0af861`, both commits including the `read` switch): round 1
 SUGGESTIONS_ONLY, one suggestion: the slice row still said `codemode`
 "stays `deferred`"; reworded to point at decision 25. The loop converged.
+
+## DE34e acceptance
+
+Phase `tool-search-v1`: the manifest
+`tests/fixtures/durable/tool-search-v1.manifest.json` pins the Pi sources
+(`search.ts`, `tool-search/*.ts`, `search.test.ts`, `tool-search.test.ts`,
+the test support modules, Node SQLite, the source resolver) and the native
+closure; `scripts/durable_tool_search_comparison.py` reruns both Pi
+captures over a verified reference in the pinned runtime and compares them
+with the committed fixtures (0 equal, 1 mismatch, 2 invalid); the native
+tests of the closure compare native with the same fixtures.
+
+- **Ranking.** `tool-search-rank-v1.expected.json` (DE34a's 40 `tokenize`
+  inputs and 118 rankings) is recaptured on Node 26.13.0 (ICU 78.3,
+  Unicode 17.0); every value equals the 26.14.0 capture, only the recorded
+  runtime changes. `tests/durable/test_durable_search.py` compares native
+  with it as before: all 118 rankings exactly, the `tokenize` terms except
+  the nine declared inputs of decision 3.
+- **The scenarios.** `scripts/durable_reference/cases/tool-search.mts` runs
+  Pi `tool-search.test.ts`'s six cases and an `errors` case (empty and
+  blank query, limits `0`, `-2`, `1.5`, then limit 2 with an extra
+  argument) over the faux provider on MemoryStorage and Node SQLite (the
+  SQLite transcript read again after a reopen; the case refuses to print
+  when they differ). The capture is
+  `tests/fixtures/durable/tool-search-v1.expected.json`.
+  `tests/durable/test_tool_search_comparison.py` runs the same steps
+  through the native durable host on Memory and SQLite (its transcript
+  read again after a reopen) and compares, per scenario, each request's
+  offered tool names, the `tool_search` declaration the model receives
+  (name, description and parameters, byte for byte: decision 13), the
+  offered, deferred and callable tools and `modelTools` at each step, every
+  tool result (text, `isError`, `details`), the `pi.system` tool changes,
+  the `pi.tool` task endings and the Harness reports (none).
+- **Negative controls.** An edited capture (a `modelTools` step, a
+  request's offered tools) fails; without the declared-difference mask the
+  `errors` case fails; the phase script's tests turn a changed ranking or
+  scenario into exit 1, and a drifted runtime, an unverified reference, an
+  existing output entry or invalid Pi output (not JSON, duplicate keys,
+  `NaN`) into exit 2, leaving no driver copy in the snapshot.
+- **The fixture tool.** DE34c's cut tests run with a model-only fixture
+  tool instead of a fixture task (decision 22), on Memory and SQLite with
+  the SIGKILL before and after the record's commit.
+
+Without the change `test_tool_search_comparison.py` and
+`test_tool_search_phase.py` fail at collection (no capture, no script); a
+native mutation that renders the error as Pi does, without the mask
+adjusted, fails the declared-difference count.
+
+P35 (deferred discovery) and U54 pass: DE34a–c port the ranking, the tool
+and the discovery values, and this phase compares them with Pi. They close
+when a delivered revision carries `just test-full` and the pinned chain
+(the coordinator's integration). P38's discovery half (globals in a
+running script) stays with DE35–DE37.
+
+### DE34e decisions (2026-12-08)
+
+19. **The phase attests Pi; the closure's tests attest native.** As the
+    selected model cases and DE29i, the phase script reruns the Pi side
+    over a verified reference and compares it with the committed captures;
+    native equality is what the closure's tests assert under `pytest`. The
+    script does not run native pytest itself (the coordinator's gates do),
+    which keeps its child processes to the two Node runs.
+20. **The pinned Node.** The runner's Node is 26.13.0; the host had
+    26.14.0. As R15-3, the official `node-v26.13.0-darwin-arm64.tar.xz`
+    (SHA256 `6f5b3187d9df9fc007e881167905bc7d69ad26450ddc377c83d63256a2495b6e`,
+    the release's `SHASUMS256.txt` entry) first on `PATH` ran the
+    reference and both captures. This supersedes decision 10: the ranking
+    fixture now records the pinned runtime; its values did not change.
+21. **Declared differences, closing.** Everything Pi and native compare in
+    this phase is equal except:
+    - Tokenization of unspaced scripts (decisions 3, 9, 14): the nine
+      `tokenize` inputs pinned in `test_durable_search.py`; the declared
+      ranking differences are an empty list.
+    - Thrown errors (decision 11): Pi renders `[error] <message>` and ends
+      the tool task `failed`; native renders `[error (tool_error)]
+      <message>` and ends it `completed`. The test masks exactly these and
+      requires five of each in the `errors` case.
+    - Python spelling of code mode discovery (decisions 15 and 16):
+      Python declarations, identifiers with a keyword's trailing `_`,
+      `search_tools`/`describe_tool`/`describe_namespace` with keyword
+      arguments and snake_case error messages, the section's Python
+      wording, and `pi_codemode__` for `pi.codemode.`. These values are not
+      in the phase's capture (Pi's are TypeScript text); DE34c's tests port
+      Pi's cases structurally, and DE35–DE38 own the script-facing side.
+    Decision 13 is not a difference: the declaration is Pi's byte for byte.
+22. **The fixture tool form.** DE34c's fixture task (decision 18) is now a
+    model-only, replay-safe registry tool: its call reads
+    `api.agent().callable`, stores the start record in the `pi.tool` task's
+    document with `api.commit` in its first commit and answers from the
+    stored record (as `details`). The model calls it through the durable
+    host of DE34b's tests; a rerun after the cut is the replay-safe tool
+    task's rerun, which reads the record stored before the SIGKILL or, cut
+    before, records the changed registry. The test is the closer stand-in
+    for DE35's codemode tool; the change stayed in the test.

@@ -1108,9 +1108,38 @@ that reruns after a restart answers what its first run answered, even
 when tools were removed, added or redeclared or a namespace changed in
 between; a cut before the record's commit records the registry the rerun
 sees. Tests pin both on Memory and SQLite (a real SIGKILL right after the
-commit). The ordinary loop's code mode discovery
-(`coding/codemode_discovery.py`) is unchanged. Differences from Pi, which
-DE34e declares: Python declarations instead of TypeScript, Python
-identifiers (a keyword gets a trailing `_`), snake_case helper names, and
-the internal prefix `pi_codemode__` instead of `pi.codemode.`; see the
+commit) with a model-only fixture tool that stands in for DE35's codemode
+tool: its call reads `api.agent().callable` and stores the record in its
+`pi.tool` task's document with `api.commit`. The ordinary loop's code mode
+discovery (`coding/codemode_discovery.py`) is unchanged. Declared
+differences from Pi (DE34e): Python declarations instead of TypeScript,
+Python identifiers (a keyword gets a trailing `_`), snake_case helper
+names, and the internal prefix `pi_codemode__` instead of `pi.codemode.`;
+see the
 [work order](specs/2026-12-08-durable-de34-slices.md#de34c-decisions-2026-12-08).
+
+## The pinned tool-search comparison (DE34e)
+
+Reference phase `tool-search-v1` compares DE34a's ranking and DE34b's tool
+with Pi durable 1.5.0 at its pin, in the pinned Node (26.13.0):
+
+- **Ranking.** Pi's `rankDocuments` and `tokenize` over DE34a's cases
+  (`tool-search-rank-v1.expected.json`): every ranking is Pi's; `tokenize`
+  differs only for the nine inputs in scripts written without spaces
+  (character bigrams instead of ICU's dictionary words).
+- **The tool.** Pi `tool-search.test.ts`'s six scenarios and the tool's
+  errors and limits, captured on Pi's MemoryStorage and Node SQLite over the
+  faux provider (`tool-search-v1.expected.json`), run natively on Memory
+  and SQLite with a reopen: the tools each request offers, the
+  `tool_search` declaration (Pi's, byte for byte), offered, deferred and
+  callable tools and `modelTools` at each step, the tool results with their
+  `details`, the `pi.system` tool changes and the tool task endings are
+  equal. The one declared difference is a thrown error's form: Pi shows
+  `[error] <message>` and ends the tool task `failed`; native shows
+  `[error (tool_error)] <message>` and ends it `completed`.
+
+Run it over a verified reference
+([reproduction](durable-reference.md#tool-search-comparison-de34e)); the
+[work order](specs/2026-12-08-durable-de34-slices.md#de34e-acceptance)
+lists every declared difference, including the Python spelling of code mode
+discovery.

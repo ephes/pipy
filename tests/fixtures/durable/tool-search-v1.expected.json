@@ -1,0 +1,985 @@
+{
+ "offers-after-load": {
+  "requests": [
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "github_get_issue"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "github_get_issue"
+   ]
+  ],
+  "declaration": {
+   "name": "tool_search",
+   "description": "# Tool discovery\n\nSearches over deferred tool metadata with BM25 and exposes matching tools for the next model call.\n\nSome of the tools, such as tools of MCP servers, may not have been provided to you upfront, and you should use this tool (`tool_search`) to search for the required tools. For MCP tool discovery, always use `tool_search`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search query for deferred tools."
+     },
+     "limit": {
+      "type": "number",
+      "description": "Maximum number of tools to return. Defaults to 8."
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  "steps": [
+   [
+    "before",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search"
+     ],
+     "deferred": [
+      "github_get_issue",
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": null
+    }
+   ],
+   [
+    "after",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "github_get_issue"
+     ],
+     "deferred": [
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": {
+      "add": [
+       "github_get_issue"
+      ]
+     }
+    }
+   ]
+  ],
+  "results": [
+   {
+    "text": "Loaded 1 tool. They are available from your next call:\n- github_get_issue: Get a GitHub issue by number",
+    "isError": false,
+    "details": {
+     "loaded": [
+      "github_get_issue"
+     ]
+    }
+   },
+   {
+    "text": "github_get_issue ran",
+    "isError": false,
+    "details": null
+   }
+  ],
+  "system": [
+   {
+    "added": [
+     "alpha",
+     "omega",
+     "tool_search"
+    ],
+    "removed": null
+   },
+   {
+    "added": [
+     "github_get_issue"
+    ],
+    "removed": null
+   }
+  ],
+  "toolTasks": [
+   "completed",
+   "completed"
+  ],
+  "reports": []
+ },
+ "load-order": {
+  "requests": [
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "github_list_repos"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "github_list_repos",
+    "github_get_issue"
+   ]
+  ],
+  "declaration": {
+   "name": "tool_search",
+   "description": "# Tool discovery\n\nSearches over deferred tool metadata with BM25 and exposes matching tools for the next model call.\n\nSome of the tools, such as tools of MCP servers, may not have been provided to you upfront, and you should use this tool (`tool_search`) to search for the required tools. For MCP tool discovery, always use `tool_search`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search query for deferred tools."
+     },
+     "limit": {
+      "type": "number",
+      "description": "Maximum number of tools to return. Defaults to 8."
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  "steps": [
+   [
+    "after",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "github_list_repos",
+      "github_get_issue"
+     ],
+     "deferred": [],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": {
+      "add": [
+       "github_list_repos",
+       "github_get_issue"
+      ]
+     }
+    }
+   ]
+  ],
+  "results": [
+   {
+    "text": "Loaded 1 tool. They are available from your next call:\n- github_list_repos: List the repositories of a user",
+    "isError": false,
+    "details": {
+     "loaded": [
+      "github_list_repos"
+     ]
+    }
+   },
+   {
+    "text": "Loaded 1 tool. They are available from your next call:\n- github_get_issue: Get a GitHub issue by number",
+    "isError": false,
+    "details": {
+     "loaded": [
+      "github_get_issue"
+     ]
+    }
+   }
+  ],
+  "system": [
+   {
+    "added": [
+     "alpha",
+     "omega",
+     "tool_search"
+    ],
+    "removed": null
+   },
+   {
+    "added": [
+     "github_list_repos"
+    ],
+    "removed": null
+   },
+   {
+    "added": [
+     "github_get_issue"
+    ],
+    "removed": null
+   }
+  ],
+  "toolTasks": [
+   "completed",
+   "completed"
+  ],
+  "reports": []
+ },
+ "loads-by-name": {
+  "requests": [
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "grow"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "grow",
+    "github_get_issue"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "grow"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "grow",
+    "github_get_issue"
+   ]
+  ],
+  "declaration": {
+   "name": "tool_search",
+   "description": "# Tool discovery\n\nSearches over deferred tool metadata with BM25 and exposes matching tools for the next model call.\n\nSome of the tools, such as tools of MCP servers, may not have been provided to you upfront, and you should use this tool (`tool_search`) to search for the required tools. For MCP tool discovery, always use `tool_search`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search query for deferred tools."
+     },
+     "limit": {
+      "type": "number",
+      "description": "Maximum number of tools to return. Defaults to 8."
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  "steps": [
+   [
+    "grown",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "grow",
+      "github_get_issue"
+     ],
+     "deferred": [
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega",
+      "grow"
+     ],
+     "modelTools": {
+      "add": [
+       "github_get_issue",
+       "alpha",
+       "ghost"
+      ]
+     }
+    }
+   ],
+   [
+    "removed",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "grow"
+     ],
+     "deferred": [
+      "github_get_issue",
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega",
+      "grow"
+     ],
+     "modelTools": {
+      "remove": [
+       "github_get_issue"
+      ],
+      "add": [
+       "github_get_issue"
+      ]
+     }
+    }
+   ],
+   [
+    "lifted",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "grow",
+      "github_get_issue"
+     ],
+     "deferred": [
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega",
+      "grow"
+     ],
+     "modelTools": {
+      "add": [
+       "github_get_issue",
+       "alpha",
+       "ghost"
+      ]
+     }
+    }
+   ]
+  ],
+  "results": [
+   {
+    "text": "",
+    "isError": false,
+    "details": null
+   },
+   {
+    "text": "",
+    "isError": false,
+    "details": null
+   }
+  ],
+  "system": [
+   {
+    "added": [
+     "alpha",
+     "omega",
+     "tool_search",
+     "grow"
+    ],
+    "removed": null
+   },
+   {
+    "added": [
+     "github_get_issue"
+    ],
+    "removed": null
+   },
+   {
+    "added": null,
+    "removed": [
+     "github_get_issue"
+    ]
+   },
+   {
+    "added": [
+     "github_get_issue"
+    ],
+    "removed": null
+   }
+  ],
+  "toolTasks": [
+   "completed",
+   "completed"
+  ],
+  "reports": []
+ },
+ "extension-gone": {
+  "requests": [
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "github_get_issue"
+   ],
+   [
+    "alpha",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "tool_search",
+    "github_list_repos"
+   ]
+  ],
+  "declaration": {
+   "name": "tool_search",
+   "description": "# Tool discovery\n\nSearches over deferred tool metadata with BM25 and exposes matching tools for the next model call.\n\nSome of the tools, such as tools of MCP servers, may not have been provided to you upfront, and you should use this tool (`tool_search`) to search for the required tools. For MCP tool discovery, always use `tool_search`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search query for deferred tools."
+     },
+     "limit": {
+      "type": "number",
+      "description": "Maximum number of tools to return. Defaults to 8."
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  "steps": [
+   [
+    "gone",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search"
+     ],
+     "deferred": [
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": {
+      "add": [
+       "github_get_issue"
+      ]
+     }
+    }
+   ],
+   [
+    "back",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "github_get_issue"
+     ],
+     "deferred": [
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": {
+      "add": [
+       "github_get_issue"
+      ]
+     }
+    }
+   ],
+   [
+    "explicit",
+    {
+     "offered": [
+      "alpha",
+      "tool_search"
+     ],
+     "deferred": [
+      "github_get_issue",
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": [
+      "alpha",
+      "tool_search"
+     ]
+    }
+   ],
+   [
+    "appended",
+    {
+     "offered": [
+      "alpha",
+      "tool_search",
+      "github_list_repos"
+     ],
+     "deferred": [
+      "github_get_issue"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": [
+      "alpha",
+      "tool_search",
+      "github_list_repos"
+     ]
+    }
+   ]
+  ],
+  "results": [
+   {
+    "text": "Loaded 1 tool. They are available from your next call:\n- github_get_issue: Get a GitHub issue by number",
+    "isError": false,
+    "details": {
+     "loaded": [
+      "github_get_issue"
+     ]
+    }
+   },
+   {
+    "text": "Loaded 1 tool. They are available from your next call:\n- github_list_repos: List the repositories of a user",
+    "isError": false,
+    "details": {
+     "loaded": [
+      "github_list_repos"
+     ]
+    }
+   }
+  ],
+  "system": [
+   {
+    "added": [
+     "alpha",
+     "omega",
+     "tool_search"
+    ],
+    "removed": null
+   },
+   {
+    "added": [
+     "github_get_issue"
+    ],
+    "removed": null
+   },
+   {
+    "added": null,
+    "removed": [
+     "omega",
+     "github_get_issue"
+    ]
+   },
+   {
+    "added": [
+     "github_list_repos"
+    ],
+    "removed": null
+   }
+  ],
+  "toolTasks": [
+   "completed",
+   "completed"
+  ],
+  "reports": []
+ },
+ "branches-and-reset": {
+  "requests": [
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "github_get_issue"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "github_get_issue"
+   ]
+  ],
+  "declaration": {
+   "name": "tool_search",
+   "description": "# Tool discovery\n\nSearches over deferred tool metadata with BM25 and exposes matching tools for the next model call.\n\nSome of the tools, such as tools of MCP servers, may not have been provided to you upfront, and you should use this tool (`tool_search`) to search for the required tools. For MCP tool discovery, always use `tool_search`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search query for deferred tools."
+     },
+     "limit": {
+      "type": "number",
+      "description": "Maximum number of tools to return. Defaults to 8."
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  "steps": [
+   [
+    "fork-before",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search"
+     ]
+    }
+   ],
+   [
+    "fork-after",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "github_get_issue"
+     ]
+    }
+   ],
+   [
+    "reset",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "github_get_issue"
+     ],
+     "deferred": [
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": {
+      "add": [
+       "github_get_issue"
+      ]
+     }
+    }
+   ]
+  ],
+  "results": [
+   {
+    "text": "Loaded 1 tool. They are available from your next call:\n- github_get_issue: Get a GitHub issue by number",
+    "isError": false,
+    "details": {
+     "loaded": [
+      "github_get_issue"
+     ]
+    }
+   }
+  ],
+  "system": [
+   {
+    "added": [
+     "alpha",
+     "omega",
+     "tool_search"
+    ],
+    "removed": null
+   },
+   {
+    "added": [
+     "github_get_issue"
+    ],
+    "removed": null
+   },
+   {
+    "added": [
+     "alpha",
+     "omega",
+     "tool_search",
+     "github_get_issue"
+    ],
+    "removed": null
+   }
+  ],
+  "toolTasks": [
+   "completed"
+  ],
+  "reports": []
+ },
+ "no-match": {
+  "requests": [
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ]
+  ],
+  "declaration": {
+   "name": "tool_search",
+   "description": "# Tool discovery\n\nSearches over deferred tool metadata with BM25 and exposes matching tools for the next model call.\n\nSome of the tools, such as tools of MCP servers, may not have been provided to you upfront, and you should use this tool (`tool_search`) to search for the required tools. For MCP tool discovery, always use `tool_search`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search query for deferred tools."
+     },
+     "limit": {
+      "type": "number",
+      "description": "Maximum number of tools to return. Defaults to 8."
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  "steps": [
+   [
+    "after",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search"
+     ],
+     "deferred": [
+      "github_get_issue",
+      "github_list_repos"
+     ],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": null
+    }
+   ]
+  ],
+  "results": [
+   {
+    "text": "No matching tools found.",
+    "isError": false,
+    "details": {
+     "loaded": []
+    }
+   }
+  ],
+  "system": [
+   {
+    "added": [
+     "alpha",
+     "omega",
+     "tool_search"
+    ],
+    "removed": null
+   }
+  ],
+  "toolTasks": [
+   "completed"
+  ],
+  "reports": []
+ },
+ "errors": {
+  "requests": [
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search"
+   ],
+   [
+    "alpha",
+    "omega",
+    "tool_search",
+    "github_get_issue",
+    "github_list_repos"
+   ]
+  ],
+  "declaration": {
+   "name": "tool_search",
+   "description": "# Tool discovery\n\nSearches over deferred tool metadata with BM25 and exposes matching tools for the next model call.\n\nSome of the tools, such as tools of MCP servers, may not have been provided to you upfront, and you should use this tool (`tool_search`) to search for the required tools. For MCP tool discovery, always use `tool_search`.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search query for deferred tools."
+     },
+     "limit": {
+      "type": "number",
+      "description": "Maximum number of tools to return. Defaults to 8."
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  },
+  "steps": [
+   [
+    "after",
+    {
+     "offered": [
+      "alpha",
+      "omega",
+      "tool_search",
+      "github_get_issue",
+      "github_list_repos"
+     ],
+     "deferred": [],
+     "callable": [
+      "alpha",
+      "github_get_issue",
+      "github_list_repos",
+      "omega"
+     ],
+     "modelTools": {
+      "add": [
+       "github_get_issue",
+       "github_list_repos"
+      ]
+     }
+    }
+   ]
+  ],
+  "results": [
+   {
+    "text": "<harness>\n[error] query must not be empty\n</harness>",
+    "isError": true,
+    "details": null
+   },
+   {
+    "text": "<harness>\n[error] query must not be empty\n</harness>",
+    "isError": true,
+    "details": null
+   },
+   {
+    "text": "<harness>\n[error] limit must be a positive integer\n</harness>",
+    "isError": true,
+    "details": null
+   },
+   {
+    "text": "<harness>\n[error] limit must be a positive integer\n</harness>",
+    "isError": true,
+    "details": null
+   },
+   {
+    "text": "<harness>\n[error] limit must be a positive integer\n</harness>",
+    "isError": true,
+    "details": null
+   },
+   {
+    "text": "Loaded 2 tools. They are available from your next call:\n- github_get_issue: Get a GitHub issue by number\n- github_list_repos: List the repositories of a user",
+    "isError": false,
+    "details": {
+     "loaded": [
+      "github_get_issue",
+      "github_list_repos"
+     ]
+    }
+   }
+  ],
+  "system": [
+   {
+    "added": [
+     "alpha",
+     "omega",
+     "tool_search"
+    ],
+    "removed": null
+   },
+   {
+    "added": [
+     "github_get_issue",
+     "github_list_repos"
+    ],
+    "removed": null
+   }
+  ],
+  "toolTasks": [
+   "failed",
+   "failed",
+   "failed",
+   "failed",
+   "failed",
+   "completed"
+  ],
+  "reports": []
+ }
+}

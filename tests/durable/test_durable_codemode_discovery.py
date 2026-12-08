@@ -9,10 +9,11 @@ deferred tool in ``ALL_TOOLS`` and the hidden tools of
 ``codemode-models.test.ts``, in pipy's Python spelling (decision 15 of the
 DE34 spec).
 
-Then the record across a cut: a fixture task stands in for DE35's codemode
-tool. Its phase resolves the conversation's agent, builds the start record
-from ``agent.callable`` and stores it in its task document in its first
-commit. The process dies right after that commit (SIGKILL on SQLite; on
+Then the record across a cut: a model-only fixture tool stands in for
+DE35's codemode tool (decision 18; a tool since DE34e). Its call reads the
+agent its tool task's phase resolved (``api.agent()``), builds the start
+record from ``agent.callable`` and stores it in the tool task's document in
+its first commit (``api.commit``). The process dies right after that commit (SIGKILL on SQLite; on
 Memory the state as of that commit), the registry changes (a tool removed,
 one added, one redeclared, a namespace changed), and the rerun answers from
 the stored record. A cut before the commit records the changed registry.
@@ -32,12 +33,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from test_durable_tool_search import DONE, Host, call, entries, tool_results
+from test_tool_boundaries import isolated
 
 from pipy_harness.native.codemode.declarations import (
     render_tool_sample,
     to_codemode_identifier,
 )
-from pipy_harness.native.durable.agent import AGENT_DOC, resolve_agent
 from pipy_harness.native.durable.canonical_codec import (
     decode_canonical,
     encode_canonical,
@@ -59,18 +61,17 @@ from pipy_harness.native.durable.codemode_discovery import (
 )
 from pipy_harness.native.durable.documents import Doc, define_doc
 from pipy_harness.native.durable.generation_agent import (
-    AgentSource,
     DurableTool,
-    phase_snapshot,
 )
+from pipy_harness.native.durable.generation_tasks import TOOL_NAME
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Registry
-from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import TaskQuery
-from pipy_harness.native.durable.tasks import define_task
-from pipy_harness.native.tools.base import ToolDefinition
+from pipy_harness.native.durable.tool_execution import ToolRegistration
+from pipy_harness.native.durable.tool_resolution import executable_tool
+from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
 PATH = {
     "type": "object",
@@ -426,6 +427,7 @@ START_DOC: Doc[Any] = define_doc(
     lambda: {},
     checkpoint_when=lambda _value, _ops, _info: False,
 )
+DISCOVER = "discover"
 QUERIES = [
     ("search_tools", {"query": "issues"}),
     ("search_tools", {"query": "echo"}),
@@ -483,88 +485,82 @@ def expected_record(version):
     return discovery_record(callable_tools, namespaces)
 
 
-async def resolved(session, registry, conversation_id):
-    """Pi ``api.agent()``: the committed agent against the current registry."""
-    found = await session.asnapshot(AGENT_DOC, conversation_id=conversation_id)
-    state = None if found is None else found.value.thaw()
-    inputs = phase_snapshot(AgentSource(registry))
-    return resolve_agent(state, inputs.registry, inputs.settings, lambda *_: None)
+class Discover:
+    """The stand-in for DE35's codemode tool (decision 18, tool form since
+    DE34e): a model-only tool whose call builds the start record from
+    ``api.agent().callable`` (Pi ``api.agent()``, the agent the tool task's
+    phase resolved), stores it in the tool task's document in its first
+    commit (``api.commit``) and answers every query from the stored record."""
 
-
-async def _abort(_row, runtime, _context):
-    await runtime.commit(
-        lambda _tx, _row: {"status": "terminal", "outcome": {"status": "aborted"}}
+    definition = ToolDefinition(
+        DISCOVER,
+        "Discover the callable tools.",
+        {"type": "object"},
+        schema_mode="foreign",
     )
 
+    def __init__(self, namespaces, cut):
+        self.namespaces, self.cut = namespaces, cut
 
-def fixture_task(session, version, cut=lambda _when: None):
-    """The stand-in for DE35's codemode tool: the start record is written
-    once, in the task's first commit, and every answer comes from it."""
-    registry, namespaces = registry_for(version)
+    def invoke(self, request, context):
+        api = context.api
+        record = discovery_record(api.agent().callable, self.namespaces)
+        self.cut("before")
 
-    async def start(_row, runtime, _context):
-        agent = await resolved(session, registry, runtime.conversation_id)
-        record = discovery_record(agent.callable, namespaces)
-        cut("before")
-        stored: list[Any] = []
-
-        async def first(tx, _current):
+        async def first(tx):
             doc = await tx.doc(START_DOC)
             if "start" not in doc:
                 doc["start"] = record
-            stored.append(doc.snapshot().thaw()["start"])
+            return doc.snapshot().thaw()["start"]
 
-        await runtime.commit(first)
-        cut("after")
-        answers = run_queries(stored[0])
-        await runtime.commit(
-            lambda _tx, _row: {
-                "status": "terminal",
-                "outcome": {
-                    "status": "completed",
-                    "result": {"start": stored[0], "answers": answers},
-                },
-            }
+        stored = api.commit(first)
+        self.cut("after")
+        return ToolExecutionResult(
+            request.tool_request_id,
+            "discovered",
+            provider_correlation_id=request.provider_correlation_id,
+            details={"start": stored, "answers": run_queries(stored)},
         )
 
-    return define_task(
-        "test.codemode-discovery",
-        1,
-        lambda _: {"phase": "start"},
-        {"start": start},
-        _abort,
+
+def discover_tool(namespaces, cut) -> DurableTool:
+    registration = ToolRegistration(
+        Discover(namespaces, cut), "test.codemode-discovery", "1", "safe"
     )
+    return executable_tool(registration, callers=("model",))
 
 
-def create_task(session, definition):
-    cid = session.commit(lambda tx: tx.create_conversation({"kind": "ownerless"})).id
-    return session.commit(
-        lambda tx: tx.create_task(
-            definition, None, ownership={"kind": "conversation"}, conversation_id=cid
-        )
-    )
+def host(session, root, version, cut=lambda _when: None):
+    """A durable host whose model calls the discovery tool once, over the
+    ``version`` registry and the tool."""
+    registry, namespaces = registry_for(version)
+    registry.install(Extension("discover", tools=(discover_tool(namespaces, cut),)))
+    return Host(session, root, [call(DISCOVER), DONE], registry)
 
 
-def fixture_task_id(session):
+def task_id(session, kind):
     storage = session._owner.storage
     rows = session.read_on_line(
-        lambda: storage.scan_tasks(TaskQuery({"kind": "test.codemode-discovery"}), 10)
+        lambda: storage.scan_tasks(TaskQuery({"kind": kind}), 10)
     )
     (row,) = rows.items
     return row.id
 
 
-def finish(session, version, task_id):
-    """Open a scheduler with the ``version`` registry and run the task to its end."""
-    definition = fixture_task(session, version)
-    scheduler = TaskScheduler(session, [definition])
-    scheduler.open()
-    record = asyncio.run(asyncio.wait_for(scheduler.await_task(task_id), 10))
-    state = record.to_tree()["state"]
-    assert state["outcome"]["status"] == "completed"
-    # The record the rerun read from its task document, and its answers.
-    result = state["outcome"]["result"]
-    return result["answers"], {"start": result["start"]}
+def stored_start(session):
+    found = session.snapshot(START_DOC, task_id=task_id(session, TOOL_NAME))
+    return None if found is None else found.value.thaw()
+
+
+def finish(session, root, version):
+    """Reopen with the ``version`` registry and run the generation, and with
+    it the discovery call, to its end; the call's record and answers."""
+    generation = task_id(session, "pi.generation")
+    scheduler = host(session, root, version).open()
+    record = asyncio.run(asyncio.wait_for(scheduler.await_task(generation), 30))
+    assert record.to_tree()["state"]["outcome"]["status"] == "completed"
+    (result,) = tool_results(entries(session, record.to_tree()["conversationId"]))
+    return result.details["answers"], {"start": result.details["start"]}
 
 
 def test_the_registries_differ_in_every_answer_the_cut_checks():
@@ -581,7 +577,10 @@ def test_the_registries_differ_in_every_answer_the_cut_checks():
 
 
 @pytest.mark.parametrize("when", ["before", "after"])
-def test_memory_rerun_after_a_cut_answers_from_the_stored_record(when):
+def test_memory_rerun_after_a_cut_answers_from_the_stored_record(
+    tmp_path, monkeypatch, when
+):
+    isolated(monkeypatch, tmp_path)
     storage = MemoryStorage()
     session = Session(storage)
     held: list[Any] = []
@@ -592,11 +591,8 @@ def test_memory_rerun_after_a_cut_answers_from_the_stored_record(when):
                 # Published states do not change: this is the store as of the cut.
                 held.append(storage._state)
 
-    definition = fixture_task(session, "a", cut)
-    task_id = create_task(session, definition)
-    scheduler = TaskScheduler(session, [definition])
-    scheduler.open()
-    asyncio.run(asyncio.wait_for(scheduler.await_task(task_id), 10))
+    first = host(session, tmp_path, "a", cut)
+    first.submit(first.create())
     session.close(timeout=5)
     assert len(held) == 1
 
@@ -605,10 +601,8 @@ def test_memory_rerun_after_a_cut_answers_from_the_stored_record(when):
     session = Session(reopened)
     try:
         if when == "after":
-            assert session.snapshot(START_DOC, task_id=task_id).value.thaw() == {
-                "start": expected_record("a")
-            }
-        answers, stored = finish(session, "b", task_id)
+            assert stored_start(session) == {"start": expected_record("a")}
+        answers, stored = finish(session, tmp_path, "b")
     finally:
         session.close(timeout=5)
     version = "a" if when == "after" else "b"
@@ -617,10 +611,10 @@ def test_memory_rerun_after_a_cut_answers_from_the_stored_record(when):
 
 
 CHILD = r"""
-import asyncio, os, signal, sys, threading
+import os, signal, sys, threading
+from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-from test_durable_codemode_discovery import create_task, fixture_task
-from pipy_harness.native.durable.scheduler import TaskScheduler
+from test_durable_codemode_discovery import host
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 path, when = sys.argv[2:]
@@ -633,12 +627,8 @@ def cut(at):
         threading.Event().wait(30)
         raise AssertionError("SIGKILL was not delivered")
 
-definition = fixture_task(session, "a", cut)
-create_task(session, definition)
-scheduler = TaskScheduler(session, [definition])
-scheduler.open()
-scheduler.resume()
-threading.Event().wait(30)
+first = host(session, Path(path).parent, "a", cut)
+first.submit(first.create())
 raise AssertionError("the cut did not stop the process")
 """
 
@@ -649,7 +639,18 @@ def test_sqlite_rerun_after_sigkill_answers_from_the_stored_record(tmp_path, whe
     result = subprocess.run(
         [sys.executable, "-c", CHILD, str(Path(__file__).parent), str(path), when],
         timeout=60,
-        env={**os.environ, "HOME": str(tmp_path)},
+        env={
+            **os.environ,
+            **{
+                name: str(tmp_path / name.lower())
+                for name in (
+                    "HOME",
+                    "PIPY_AUTH_DIR",
+                    "PIPY_CONFIG_HOME",
+                    "XDG_STATE_HOME",
+                )
+            },
+        },
         check=False,
     )
     assert result.returncode == -signal.SIGKILL
@@ -661,18 +662,16 @@ def test_sqlite_rerun_after_sigkill_answers_from_the_stored_record(tmp_path, whe
     for _ in range(2):
         session = Session(open_sqlite_storage(str(path), mode="open"))
         try:
-            task_id = fixture_task_id(session)
-            stored = session.snapshot(START_DOC, task_id=task_id)
+            stored = stored_start(session)
             if when == "after":
-                assert stored is not None
-                assert stored.value.thaw() == {"start": expected_record("a")}
+                assert stored == {"start": expected_record("a")}
             else:
-                assert stored is None or stored.value.thaw() == {}
+                assert stored is None or stored == {}
         finally:
             session.close(timeout=5)
     session = Session(open_sqlite_storage(str(path), mode="open"))
     try:
-        answers, stored = finish(session, "b", task_id)
+        answers, stored = finish(session, tmp_path, "b")
     finally:
         session.close(timeout=5)
     assert stored == {"start": expected_record(version)}

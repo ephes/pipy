@@ -4,9 +4,9 @@
   "sources": [
    "packages/durable/src/search.ts"
   ],
-  "node": "v26.14.0",
-  "icu": "79.1",
-  "unicode": "18.0",
+  "node": "v26.13.0",
+  "icu": "78.3",
+  "unicode": "17.0",
   "capture": "scripts/durable_reference/search_capture.mts"
  },
  "tokenize": [
