@@ -380,9 +380,9 @@ finally:
   compared by kind, device and inode, size and modification time, and a
   file of at most 256 KiB modified in the last five seconds also by the
   SHA-256 of its content, so a second write within the timestamp
-  granularity is seen; a hash is compared only when both snapshots have
-  one, so a file that ages out of that window is not reported again. A
-  change undone between two polls can be missed.
+  granularity is seen. A file that ages out of that window with unchanged
+  metadata is hashed once more, so it is not reported again unless its
+  content changed. A change undone between two polls can be missed.
 - **Reports.** `PathsChange.paths` are absolute paths sorted as JavaScript
   sorts strings; a path covers its subtree. Reports may be spurious, never
   missing while the watcher is healthy. `on_change` runs on the watcher's

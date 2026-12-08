@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "b792f2f0dd7d474338a9d1f2a78a5a530de7e3f4193707c35097047e764d77d7"
+    "headless": "58360f43f3a6df0326f5a04f61154318c5fd25fdd6203e948d13acbc9b2d5e3d"
   },
   "closure": {
     "CHANGELOG.md": "0ab50555c477f5d3103f170eeae235a600d66c55392779db1bd1c4bcd695610d",
@@ -793,7 +793,7 @@
     "src/pipy_harness/native/durable/coding_tools/read.py": "e79fbc4227c39d78b6c20edc3c781e857b8e86d7f36ea1c980324a0e3f480980",
     "src/pipy_harness/native/durable/coding_tools/truncate.py": "a661af3b89d0b200435b4c4248dacb8fe7d8320d01d2ed74f07e73e9ddd3db4d",
     "src/pipy_harness/native/durable/tool_search.py": "7b9aad6e8779a29f916b06903724d3a5f8fe09b850371c6f3b113431612bc377",
-    "src/pipy_harness/native/durable/env/local_watch.py": "2ecc77eb98a7c936adb6d83fc32ca13f5a9a7691d321afc055ff9789eb59d9e7"
+    "src/pipy_harness/native/durable/env/local_watch.py": "f38ee769dfeb62b21fde16afdad9986c03dcfceeb38e7d5c3c2125e4d35b4984"
   },
   "reference_sources": {
     "packages/ai/src/api/openai-codex-responses.ts": "2c9c21a87387e3547ab1095eed73ff3b8cfe43fc26c5964128eb65de9162fdc5",

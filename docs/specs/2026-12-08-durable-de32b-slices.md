@@ -633,7 +633,8 @@ changes to the file a watched symbolic link points to"; they run in
   sees it edited during the load gets the change. A recent small file whose
   content changes with inode, size and modification time restored is
   reported (the hash); a file that ages out of the hash window is not
-  reported again.
+  reported again, and such an edit seen only after the window (polls 800 ms
+  apart, a 300 ms window) still is.
 - **Reports**: an ancestor renamed away reports the target below it, not
   itself; paths are sorted.
 - **Overflow** (local): listing fails with `EMFILE` for several polls →
@@ -677,9 +678,11 @@ watches; the product passes no environment.
     most 256 KiB modified in the last 5 s; directories by identity only.
     One daemon thread per watcher sleeps `poll_interval_ms` between scans
     (after a scan, as Pi's timer). There is no `mode` option and no native
-    mode (decision 11). One deviation (review round 1): a hash is compared
-    only when both snapshots have one, so a file that ages out of the 5 s
-    window is not reported a second time, as Pi's `sameEntry` would.
+    mode (decision 11). One deviation (review rounds 1 and 2): a file that ages
+    out of the 5 s window with unchanged metadata is hashed once more and
+    compared with its last hash, so it is not reported a second time (Pi's
+    `sameEntry` reports it, hash against none) and an edit that kept its
+    metadata is still reported when the next poll comes after the window.
 40. **Changes are dataclasses tagged by `kind`.** `PathsChange(paths)`,
     `OverflowChange()` and `FailedChange(error)`, union `FileChange`;
     `WatchTarget(path, recursive=False, exclude=WatchExclude(hidden,
@@ -714,4 +717,7 @@ Opus 5.5 high. Round 1: a file that aged out of the hash window was
 reported once more (fixed: decision 39's deviation, with a test); a watch
 opened while a reconnect ran could leave a watch polling on the new server
 (fixed: `watch` registers and establishes under the reconnect lock).
+Round 2: the round-1 fix compared hashes only when both snapshots had one,
+so an edit that kept the metadata and was first scanned after the window
+was missed (fixed: hash once more when the file ages out, with a test).
 

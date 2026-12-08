@@ -215,6 +215,27 @@ def test_a_file_that_ages_out_of_the_hash_window_is_not_a_change(
     watcher.stop()
 
 
+def test_an_edit_seen_only_after_the_file_aged_out_is_still_reported(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Polls further apart than the hash window: the next scan no longer
+    # hashes the file, and its metadata is unchanged.
+    monkeypatch.setattr(local_watch, "HASH_RECENT_MS", 300)
+    env = LocalExecutionEnv(
+        cwd=str(root), watch=LocalWatchOptions(poll_interval_ms=800)
+    )
+    get_or_throw(env.write_file("note.md", "aaa"))
+    before = os.stat(root / "note.md")
+    changes = Changes()
+    watcher = get_or_throw(env.watch([WatchTarget("note.md")], changes))
+    with open(root / "note.md", "r+b") as handle:
+        handle.write(b"bbb")
+    os.utime(root / "note.md", ns=(before.st_atime_ns, before.st_mtime_ns))
+    target = str(root / "note.md")
+    changes.wait(lambda change: covers(change, target))
+    watcher.stop()
+
+
 def test_reports_sorted_paths_and_a_moved_ancestor_as_the_target(
     make_env: MakeEnv,
 ) -> None:

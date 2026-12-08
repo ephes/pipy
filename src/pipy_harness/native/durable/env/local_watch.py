@@ -9,9 +9,10 @@ to) and the entries below a target directory (all levels for a recursive
 target, without following links, skipping excluded names). Files are
 compared by kind, identity, size and modification time, and recently
 modified small files by the hash of their content, because a second write
-within the timestamp granularity can keep size and time. A hash is compared
-only when both snapshots have one, so a file that ages out of the hash
-window is not reported again (Pi reports it once more).
+within the timestamp granularity can keep size and time. A file that ages
+out of that window with unchanged metadata is hashed once more and
+compared, so it is not reported again (Pi reports it once more) and an
+edit that kept its metadata is still seen.
 
 * :meth:`PollingWatcher.open` takes the first snapshot before it returns,
   so a host that watches before it loads cannot miss a change made during
@@ -118,19 +119,23 @@ def _entry(st: os.stat_result, digest: str | None = None) -> _Entry:
     return _Entry(kind, st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, digest)
 
 
-def _same(before: _Entry, after: _Entry) -> bool:
-    """Pi ``sameEntry``, except that a hash counts only when both snapshots
-    have one: a file that ages out of the hash window is not a change."""
+def _same(path: str, before: _Entry, after: _Entry) -> bool:
+    """Pi ``sameEntry``, except for a file that aged out of the hash window
+    with its metadata unchanged: its content is hashed once more and
+    compared, so neither an unchanged file is reported again nor an edit
+    that kept the metadata is missed."""
 
-    if before.hash is not None and after.hash is not None:
+    if before.hash is None or after.hash is not None:
         return before == after
-    return (before.kind, before.dev, before.ino, before.size, before.mtime_ns) == (
+    if (before.kind, before.dev, before.ino, before.size, before.mtime_ns) != (
         after.kind,
         after.dev,
         after.ino,
         after.size,
         after.mtime_ns,
-    )
+    ):
+        return False
+    return _digest(path) == before.hash
 
 
 def _ancestors(path: str) -> list[str]:
@@ -290,7 +295,7 @@ class PollingWatcher:
         changed: set[str] = set()
         for path, entry in following.items():
             before = previous.get(path)
-            if before is None or not _same(before, entry):
+            if before is None or not _same(path, before, entry):
                 changed.add(self._reported(path))
         for path in previous:
             if path not in following:
@@ -322,12 +327,16 @@ def _recorded(path: str, st: os.stat_result) -> _Entry:
         and st.st_size <= HASH_MAX_BYTES
         and time.time() * 1000 - st.st_mtime_ns / 1e6 < HASH_RECENT_MS
     ):
-        try:
-            with open(path, "rb") as handle:
-                digest = hashlib.sha256(handle.read(HASH_MAX_BYTES + 1)).hexdigest()
-        except OSError:
-            digest = None
+        digest = _digest(path)
     return _entry(st, digest)
+
+
+def _digest(path: str) -> str | None:
+    try:
+        with open(path, "rb") as handle:
+            return hashlib.sha256(handle.read(HASH_MAX_BYTES + 1)).hexdigest()
+    except OSError:
+        return None
 
 
 class _Scan:
