@@ -65,7 +65,10 @@ of DE33d keys files by id and canonical path).
 - **Text** reads as Node reads it: `read_text_file` replaces invalid
   UTF-8 and keeps a leading U+FEFF; the text line reader drops only a
   byte-order mark at the start of the file, keeps carriage returns and
-  reports whether a newline ended each line. Writing a `str` encodes it
+  reports whether a newline ended each line. It reads 64 KiB chunks and
+  searches and copies each character once, so its time is linear in the
+  file even for one very long line; a cancelled `read_line` keeps what it
+  read, and the next call continues from there. Writing a `str` encodes it
   as Node encodes a JavaScript string: an adjacent surrogate pair is one
   character, a lone surrogate becomes U+FFFD. `write_file` and
   `append_file` create missing parent directories.
@@ -83,7 +86,9 @@ of DE33d keys files by id and canonical path).
 - **Directories**: `list_dir` reads a whole directory; `open_dir_reader`
   pages it (`next(max_entries)` returns a `DirPage(entries, done)`),
   skipping entries removed before their metadata is read and entries of
-  other kinds. `file_info` and both listings report links as `symlink`
+  other kinds. A page that is cancelled or fails keeps the entries it
+  took, and the next `next` returns them first, so a retry still pages
+  every entry exactly once. `file_info` and both listings report links as `symlink`
   without following them.
 - **Other operations**: `truncate_file` to an exact size (never creating
   a file), `flush_file` (`fsync` through an opened descriptor, which is

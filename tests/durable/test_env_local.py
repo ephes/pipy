@@ -9,14 +9,18 @@ Ports Pi durable 1.5.0 ``env-node.test.ts`` ("NodeExecutionEnv filesystem",
 from __future__ import annotations
 
 import errno
+import operator
 import os
 import threading
 from pathlib import Path
+from typing import SupportsIndex
 from urllib.request import pathname2url
 
 import pytest
 from env_conformance import ConformanceOptions, aborted, cases, error_code
 
+from pipy_harness.native.durable.env import local
+from pipy_harness.native.durable.env.decode import StreamDecoder
 from pipy_harness.native.durable.env.local import LocalExecutionEnv
 from pipy_harness.native.durable.env.results import Err, FileError, Ok, get_or_throw
 from pipy_harness.native.durable.env.types import FileSystem, TextLine
@@ -495,6 +499,113 @@ def test_a_cancelled_read_does_not_consume_its_bytes(
         reader.close()
 
 
+class _Work:
+    copied = 0
+    searched = 0
+
+
+class _Tracked(str):
+    """Decoded text that counts the characters copied and searched."""
+
+    def __getitem__(self, key: SupportsIndex | slice) -> str:
+        result = str.__getitem__(self, key)
+        _Work.copied += len(result)
+        return _Tracked(result)
+
+    def __add__(self, other: str) -> str:
+        result = str.__add__(self, other)
+        _Work.copied += len(result)
+        return _Tracked(result)
+
+    def __radd__(self, other: str) -> str:
+        result = str.__add__(other, self)
+        _Work.copied += len(result)
+        return _Tracked(result)
+
+    def find(
+        self,
+        sub: str,
+        start: SupportsIndex | None = None,
+        end: SupportsIndex | None = None,
+    ) -> int:
+        result = str.find(self, sub, start, end)
+        first = 0 if start is None else operator.index(start)
+        last = len(self) if result == -1 else result + len(sub)
+        _Work.searched += max(0, last - first)
+        return result
+
+
+class _TrackingDecoder(StreamDecoder):
+    def decode(self, data: bytes | None = None) -> str:
+        return _Tracked(super().decode(data))
+
+
+def _read_tracked(
+    env: LocalExecutionEnv, path: str, monkeypatch: pytest.MonkeyPatch
+) -> list[TextLine]:
+    monkeypatch.setattr(local, "StreamDecoder", _TrackingDecoder)
+    _Work.copied = _Work.searched = 0
+    lines = _lines(env, path)
+    return [TextLine(str(line.text), line.terminated) for line in lines]
+
+
+def test_reading_many_short_lines_copies_each_character_once(
+    env: LocalExecutionEnv, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Re-slicing the rest of a 64 KiB chunk for each 16-byte line copies
+    # about 2000 times the file; consuming the chunk by offset copies it once.
+    line = "x" * 15
+    data = f"{line}\n".encode() * (16 * 1024)
+    (root / "short.txt").write_bytes(data)
+    lines = _read_tracked(env, "short.txt", monkeypatch)
+    assert len(lines) == 16 * 1024
+    assert set(lines) == {TextLine(line, True)}
+    assert _Work.copied <= 2 * len(data)
+    assert _Work.searched <= 2 * len(data)
+
+
+def test_reading_a_line_over_many_chunks_copies_each_character_once(
+    env: LocalExecutionEnv, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A 1 MiB line in 4 KiB chunks: concatenating and searching the whole
+    # buffer per chunk touches about 128 times the line.
+    monkeypatch.setattr(local, "_LINE_CHUNK", 4 * 1024)
+    text = "y" * (1024 * 1024)
+    data = f"{text}\nend".encode()
+    (root / "long.txt").write_bytes(data)
+    lines = _read_tracked(env, "long.txt", monkeypatch)
+    assert lines == [TextLine(text, True), TextLine("end", False)]
+    assert _Work.copied <= 2 * len(data)
+    assert _Work.searched <= 2 * len(data)
+
+
+def test_a_cancelled_read_inside_a_long_line_keeps_its_start(
+    env: LocalExecutionEnv, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(local, "_LINE_CHUNK", 4)
+    (root / "lines.txt").write_bytes(b"abcdefghij\nk")
+    reader = get_or_throw(env.open_text_line_reader("lines.txt"))
+    cancel = threading.Event()
+    real = os.pread
+    calls = 0
+
+    def pread(fd: int, length: int, offset: int) -> bytes:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            cancel.set()  # aborted in the second chunk of the first line
+        return real(fd, length, offset)
+
+    try:
+        monkeypatch.setattr(os, "pread", pread)
+        assert error_code(reader.read_line(cancel=cancel)) == "aborted"
+        assert get_or_throw(reader.read_line()) == TextLine("abcdefghij", True)
+        assert get_or_throw(reader.read_line()) == TextLine("k", False)
+        assert get_or_throw(reader.read_line()) is None
+    finally:
+        reader.close()
+
+
 def test_rejects_reads_after_close(env: LocalExecutionEnv, root: Path) -> None:
     get_or_throw(env.write_file("lines.txt", "one\n"))
     reader = get_or_throw(env.open_text_line_reader("lines.txt"))
@@ -517,3 +628,63 @@ def test_reports_missing_files_when_opening_a_reader(
         "not_found",
         str(root / "missing.txt"),
     )
+
+
+# Directory reader cancellation
+
+
+class _CancelAfter(threading.Event):
+    """Set once ``is_set`` has been asked ``checks`` times."""
+
+    def __init__(self, checks: int) -> None:
+        super().__init__()
+        self._left = checks
+
+    def is_set(self) -> bool:
+        if self._left == 0:
+            return True
+        self._left -= 1
+        return False
+
+
+def test_a_cancelled_directory_page_keeps_its_entries_for_a_retry(
+    env: LocalExecutionEnv,
+) -> None:
+    names = [f"{index}.txt" for index in range(7)]
+    for name in names:
+        get_or_throw(env.write_file(f"dir/{name}", name))
+    # One check before the page, then one before each entry it takes.
+    for checks in range(1, 4):
+        reader = get_or_throw(env.open_dir_reader("dir"))
+        try:
+            seen: list[str] = []
+            # Cancelled part way through the first page.
+            assert error_code(reader.next(3, cancel=_CancelAfter(checks))) == (
+                "aborted"
+            )
+            for _ in range(10):
+                page = get_or_throw(reader.next(3))
+                assert len(page.entries) <= 3
+                seen.extend(entry.name for entry in page.entries)
+                if page.done:
+                    break
+            assert sorted(seen) == sorted(names), checks
+        finally:
+            reader.close()
+
+
+def test_a_retry_with_a_smaller_page_keeps_the_rest(env: LocalExecutionEnv) -> None:
+    names = [f"{index}.txt" for index in range(5)]
+    for name in names:
+        get_or_throw(env.write_file(f"dir/{name}", name))
+    reader = get_or_throw(env.open_dir_reader("dir"))
+    try:
+        assert error_code(reader.next(5, cancel=_CancelAfter(5))) == "aborted"
+        first = get_or_throw(reader.next(1))
+        assert (len(first.entries), first.done) == (1, False)
+        rest = get_or_throw(reader.next(10))
+        assert rest.done
+        seen = [entry.name for entry in (*first.entries, *rest.entries)]
+        assert sorted(seen) == sorted(names)
+    finally:
+        reader.close()

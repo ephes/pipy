@@ -13,7 +13,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   resolves paths, reads and writes text as Node does, opens binary
   readers that keep reading the opened file after a rename and scan
   lines with the DE32a scanner, pages directories, and returns `Ok`/`Err`
-  results with Pi's `FileError` codes instead of raising. Nothing uses it
+  results with Pi's `FileError` codes instead of raising. Text line
+  readers take linear time, and a cancelled directory page keeps its
+  entries for a retry. Nothing uses it
   yet; defaults are unchanged. See `docs/durable-env.md`.
 - The edit core of Pi durable's coding tools (DE33b), opt-in:
   `pipy_harness.native.durable.coding_tools.edit` repairs `edit`

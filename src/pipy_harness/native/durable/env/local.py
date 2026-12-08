@@ -172,7 +172,12 @@ class LocalTextLineReader:
         self._path = path
         self._decoder = StreamDecoder()
         self._offset = 0
-        self._buffered = ""
+        # The last decoded chunk, consumed from ``_position`` on; ``_parts``
+        # holds the start of a line that runs past earlier chunks. Each
+        # character is searched and copied once.
+        self._chunk = ""
+        self._position = 0
+        self._parts: list[str] = []
         self._ended = False
 
     def read_line(
@@ -184,16 +189,10 @@ class LocalTextLineReader:
             return _closed("Text line reader", self._path)
         try:
             while True:
-                newline = self._buffered.find("\n")
-                if newline != -1:
-                    text = self._buffered[:newline]
-                    self._buffered = self._buffered[newline + 1 :]
-                    return Ok(TextLine(text, True))
+                if (line := self._buffered_line()) is not None:
+                    return Ok(line)
                 if self._ended:
-                    if self._buffered == "":
-                        return Ok(None)
-                    text, self._buffered = self._buffered, ""
-                    return Ok(TextLine(text, False))
+                    return Ok(None)
                 # Explicit positions: an aborted read is retried without
                 # skipping bytes.
                 data = os.pread(self._fd, _LINE_CHUNK, self._offset)
@@ -201,16 +200,35 @@ class LocalTextLineReader:
                     return aborted
                 self._offset += len(data)
                 if data:
-                    self._buffered += self._decoder.decode(data)
+                    self._chunk = self._decoder.decode(data)
                 else:
-                    self._buffered += self._decoder.decode()
+                    self._chunk = self._decoder.decode()
                     self._ended = True
         except OSError as exc:
             return Err(file_error(exc, self._path))
 
+    def _buffered_line(self) -> TextLine | None:
+        """The next line of the decoded text, or ``None`` if it needs more."""
+
+        newline = self._chunk.find("\n", self._position)
+        if newline != -1:
+            text = self._chunk[self._position : newline]
+            self._position = newline + 1
+            if self._parts:
+                self._parts.append(text)
+                text, self._parts = "".join(self._parts), []
+            return TextLine(text, True)
+        if self._position < len(self._chunk):
+            self._parts.append(self._chunk[self._position :])
+        self._chunk, self._position = "", 0
+        if self._ended and self._parts:
+            text, self._parts = "".join(self._parts), []
+            return TextLine(text, False)
+        return None
+
     def close(self) -> None:
         fd, self._fd = self._fd, None
-        self._buffered = ""
+        self._chunk, self._position, self._parts = "", 0, []
         if fd is not None:
             try:
                 os.close(fd)
@@ -312,6 +330,9 @@ class LocalDirReader:
         self._path = path
         self._done = False
         self._closed = False
+        # Entries taken for a page that was cancelled or failed; the next
+        # call returns them first, so every entry is paged exactly once.
+        self._pending: list[FileInfo] = []
 
     def next(
         self, max_entries: int, *, cancel: Cancel | None = None
@@ -326,23 +347,24 @@ class LocalDirReader:
                     "invalid", "maxEntries must be a positive safe integer", self._path
                 )
             )
-        entries: list[FileInfo] = []
+        pending = self._pending
         try:
-            while not self._done and len(entries) < max_entries:
+            while not self._done and len(pending) < max_entries:
+                if (aborted := _aborted(cancel, self._path)) is not None:
+                    return aborted
                 entry = next(self._entries, None)
                 if entry is None:
                     self._done = True
                     break
-                if (aborted := _aborted(cancel, self._path)) is not None:
-                    return aborted
                 info = self._entry(entry.name)
                 if isinstance(info, Err):
                     return info
                 if info is not None:
-                    entries.append(info)
-            return Ok(DirPage(tuple(entries), self._done))
+                    pending.append(info)
         except OSError as exc:
             return Err(file_error(exc, self._path))
+        page, self._pending = pending[:max_entries], pending[max_entries:]
+        return Ok(DirPage(tuple(page), self._done and not self._pending))
 
     def _entry(self, name: str) -> FileInfo | Err[FileError] | None:
         entry_path = posixpath.join(self._path, name)
@@ -361,6 +383,7 @@ class LocalDirReader:
         if self._closed:
             return
         self._closed = True
+        self._pending = []
         close = getattr(self._entries, "close", None)
         if close is not None:
             close()

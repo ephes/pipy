@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "958433720c9891799e5c97b7673b6bbbfd25d5dcd8956434f821a11e3c833fe0"
+    "canonical-checkpoint": "8fd9440201f62c6fc452b3d3871ac57555a3c84064bdcd49fc8abcc994b08243"
   },
   "closure": {
-    "CHANGELOG.md": "81743e49d4e906c36951ab39d2b91fcc8ad0511d98e4fcad2ad506f6bf4f5f33",
+    "CHANGELOG.md": "055ee5551d8bc2f74c911e9f1e05815bf1dbdd2d344ce465f6081342ec85257e",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "c51c1ec9e062ad7f5b0b654fecf2ecc13beb0f38b5aeeddd0beacf4bb5859e30",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -646,7 +646,11 @@
     "src/pipy_harness/native/durable/coding_tools/edit_diff.py": "e0c33dc2005079198e744fb9628ba72350cc39523983c87772de82188a3d59ed",
     "src/pipy_harness/native/durable/idle_scopes.py": "5df3e377b031f1a0b3aa7f719d679200377c03f619111f00144b31ca7ee42669",
     "src/pipy_harness/native/durable/tool_conversations.py": "e10e32e91fee680884c3dcd65578ff654d382232445e560c7c56921c9fa4ef36",
-    "src/pipy_harness/native/durable/conversation_host.py": "d132d9b9c4bbe8e7ee7d450e18e811c09130f2fda81e4c5bb2d419013479c13b"
+    "src/pipy_harness/native/durable/conversation_host.py": "d132d9b9c4bbe8e7ee7d450e18e811c09130f2fda81e4c5bb2d419013479c13b",
+    "src/pipy_harness/native/durable/env/decode.py": "46f8881fc588d52f08daca093e3c2c960b689efbf609be5d285b4e3f2f223136",
+    "src/pipy_harness/native/durable/env/local.py": "c1752907506e21caf142b443788c1c02d7afae5a1994ae617de4d4fdbf198ff7",
+    "src/pipy_harness/native/durable/env/results.py": "245ead967000fdd91fd43721dc11a7230a4fa2cd9b4d2513adb419a1373bdddd",
+    "src/pipy_harness/native/durable/env/types.py": "87fc128ca8318a946ca2d5701269907e272224dab53603e6ab41de97bf056e6e"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",
