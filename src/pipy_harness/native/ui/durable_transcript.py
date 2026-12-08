@@ -15,18 +15,35 @@ Other display-only entries are the host's own and draw nothing.
 The ordinary loop echoes a prompt when it is typed; here the committed input
 entry draws it, so a prompt that was never admitted is never shown as sent,
 and a reopened prompt appears once, above its run.
+
+A running tool round is drawn as the ordinary TUI draws one (DE42t): the
+projection follows the round (``live=True``, DE43f2's derived slots), a
+call's row is pending from its start, shows the call's current committed
+output (each progress replaces the previous output, as Pi's partial results
+do), a ``codemode`` call's nested calls, and the child conversation a
+subagent call names in its details, and is committed with its result. The
+transcript has one live row, so in a parallel round the next call's row
+waits, with its latest progress, until the earlier call settles (results
+settle in call order).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+from pipy_harness.native.agent.content import ToolPartialResult
 from pipy_harness.native.agent.events import (
     AgentEvent,
     AgentRunCompleted,
     AgentRunSettled,
     MessageCompleted,
     MessageStarted,
+    NestedToolCallCompleted,
+    NestedToolCallStarted,
+    NestedToolCallUpdated,
+    ToolCallCompleted,
+    ToolCallStarted,
+    ToolCallUpdated,
 )
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentUserMessage
 from pipy_harness.native.agent.results import AgentRunOutcome
@@ -108,6 +125,11 @@ class DurableTranscriptSink:
         self._adapter = RenderingAgentEventAdapter(_CommittedReplay(self._renderer))
         self._transcript = transcript
         self._live = False
+        # The call whose row is the transcript's live row, and the later
+        # calls of a parallel round whose rows wait for it (their start,
+        # nested events and latest progress, in call order).
+        self._row: str | None = None
+        self._waiting: dict[str, list[AgentEvent]] = {}
         # Set when the renderer raised, so the feed does not mistake a paint
         # failure for a projection refusal.
         self.render_failed = False
@@ -151,14 +173,84 @@ class DurableTranscriptSink:
             if isinstance(event, MessageCompleted):
                 self._renderer.render_user_message(event.message.content.value)
             return
+        if self._tool_event(event):
+            return
         self._adapter.emit(event)
         if isinstance(event, (AgentRunCompleted, AgentRunSettled)):
+            self._row = None
+            self._waiting.clear()
             if isinstance(event, AgentRunCompleted):
                 self._run_failure(event)
             self._renderer.stop_working()
             return
         if self._live:
             self._renderer.show_working()
+
+    def _tool_event(self, event: AgentEvent) -> bool:
+        """Route a tool event to the live row or a waiting one; True when
+        it is handled here (held, or drawn as replaced output)."""
+        if isinstance(event, ToolCallStarted):
+            return self._started(event)
+        if isinstance(event, ToolCallUpdated):
+            self._updated(event)
+            return True
+        if isinstance(
+            event,
+            (NestedToolCallStarted, NestedToolCallUpdated, NestedToolCallCompleted),
+        ):
+            top = event.parent_correlation_id.split("/", 1)[0]
+            if top in self._waiting:
+                self._waiting[top].append(event)
+                return True
+            # The reducer draws nested starts and ends; a nested call's
+            # progress has no place in its caller's row.
+            return isinstance(event, NestedToolCallUpdated)
+        if isinstance(event, ToolCallCompleted):
+            self._completed(event)
+            return True
+        return False
+
+    def _started(self, event: ToolCallStarted) -> bool:
+        call = event.call.provider_correlation_id
+        if self._row is not None and self._row != call:
+            self._waiting.setdefault(call, []).append(event)
+            return True
+        self._row = call
+        return False
+
+    def _updated(self, event: ToolCallUpdated) -> None:
+        call = event.call.provider_correlation_id
+        held = self._waiting.get(call)
+        if held is not None:
+            held[:] = [e for e in held if not isinstance(e, ToolCallUpdated)]
+            held.append(event)
+        elif call == self._row:
+            self._transcript.replace_tool_output(_progress_text(event))
+
+    def _completed(self, event: ToolCallCompleted) -> None:
+        call = event.result.provider_correlation_id
+        held = self._waiting.pop(call, None)
+        if held is not None:
+            # Settled before the live row (not expected: results settle in
+            # call order): its row follows the live one as it stands.
+            self._row = None
+            self._replay(held)
+        self._adapter.emit(event)
+        if self._row == call or held is not None:
+            self._row = None
+            self._next_row()
+        if self._live:
+            self._renderer.show_working()
+
+    def _next_row(self) -> None:
+        """The first waiting call's row becomes live, with what it held."""
+        if self._waiting:
+            self._replay(self._waiting.pop(next(iter(self._waiting))))
+
+    def _replay(self, held: list[AgentEvent]) -> None:
+        for event in held:
+            if not self._tool_event(event):
+                self._adapter.emit(event)
 
     def _run_failure(self, event: AgentRunCompleted) -> None:
         """A failed run's cause, unless its stopped answer already shows one.
@@ -177,6 +269,26 @@ class DurableTranscriptSink:
         ):
             return
         self._transcript.add_error("Error: " + result.failure.message.value)
+
+
+SUBAGENT_LINE = "Subagent conversation {}"
+
+
+def _progress_text(event: ToolCallUpdated) -> str:
+    """The running row's output: the call's committed output so far, and
+    the child conversation a subagent call names in its details (Pi
+    example 21: a UI finds the child through the running call's details)."""
+    update = event.update
+    if not isinstance(update, ToolPartialResult):
+        return update.value
+    text = update.content
+    details = update.details
+    child = details.get("conversationId") if isinstance(details, dict) else None
+    if type(child) is int:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += SUBAGENT_LINE.format(child) + "\n"
+    return text
 
 
 @dataclass(slots=True)
@@ -229,7 +341,7 @@ def attach_transcript(
     feed = DurableTranscriptFeed(
         watch,
         CommittedEventProjection(
-            snapshot.conversation_id, sink, on_display=sink.display
+            snapshot.conversation_id, sink, on_display=sink.display, live=True
         ),
         sink,
         transcript,
@@ -257,7 +369,9 @@ def viewer_feed(
 
     return DurableTranscriptFeed(
         None,
-        CommittedEventProjection(conversation_id, sink, on_display=sink.display),
+        CommittedEventProjection(
+            conversation_id, sink, on_display=sink.display, live=True
+        ),
         sink,
         transcript,
     )

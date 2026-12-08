@@ -440,8 +440,9 @@ the slice:
    accepted. The product still does not install the extension (DE31e
    decision 53); tests run it on a plain Session.
 9. **Defaults unchanged.** Only the RPC writer (and the read-only RPC, which
-   shares it) projects live; the durable TUI's projection is unchanged
-   (its running rows are DE42), and the ordinary modes are untouched.
+   shares it) projects live; the durable TUI's projection was unchanged
+   here (its running rows landed in DE42t, which projects live in both
+   TUI feeds), and the ordinary modes are untouched.
 
 Acceptance (Memory and SQLite unless noted):
 
@@ -480,7 +481,7 @@ repeated the start; fixed above) and one Suggestion (the event writer's
 docstring; fixed). Round 2 (baseline `6302bd9e`, the fix): CLEAN, no
 findings; the loop converged.
 
-Not covered: the durable TUI's running rows (DE42), subagents in the
+Not covered: the durable TUI's running rows (since DE42t), subagents in the
 product (a catalog for children, DE31e decision 53), a product SDK view of
 a child conversation (the SDKs observe the product conversation only;
 `capture(storage, child)` works below the product), background subagents
@@ -532,7 +533,7 @@ cut call settles alone and `later` runs once after it. What waits for
 DE25b–d: aborting a run during its tool round from any mode (round abort,
 nested abort) and the tool-round controls (DE43c's `abort` keeps refusing
 `incompatible`); tool progress is in RPC's events since DE43f2, the TUI's
-running rows wait for DE42.
+running rows landed in DE42t.
 Defaults are unchanged: `pipy`, `pipy repl --mode rpc` and the ordinary
 SDK keep the JSONL tree.
 

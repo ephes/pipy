@@ -961,6 +961,29 @@ class TranscriptComponent:
                     ]
         self._repaint()
 
+    def replace_tool_output(self, text: str) -> None:
+        """Show ``text`` as the running row's whole output (Pi: a partial
+        result replaces the previous one).
+
+        The durable TUI (DE42t) draws a call's current committed progress,
+        which is the output so far, not a chunk; without a running row this
+        draws nothing. Only the bounded tail is kept live, as for streamed
+        output.
+        """
+
+        with self._paint_lock:
+            state = self.pending_tool
+            if state is None:
+                return
+            kept = text[-_TOOL_STREAM_LIVE_MAX_CHARS:]
+            if state.partial_output == kept:
+                return
+            self._settle_reasoning_locked()
+            self.working_text = ""
+            state.partial_output = kept
+            self.pending_tool_lines = self._tool_row_lines(state)
+        self._repaint()
+
     def add_tool_result(
         self,
         *,

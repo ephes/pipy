@@ -162,7 +162,8 @@ that cannot be seeded losslessly keeps refusing with its reason
 ([seeding](../durable-legacy-migration.md#seeding-the-imported-history)).
 The reverse export after new writes stays open. Steps 1–4 of the process acceptance below pass on
 macOS in `tests/durable/test_tui_process.py` (Linux not run yet); step 5
-runs its stored-stream and retry-after-B cases (below); its subagent call,
+runs its stored-stream and retry-after-B cases (below); a subagent call's
+running row is DE42t (below; the product does not install the extension),
 abort, picker and tree/fork parts stay open, as do busy input, compaction and
 queue projection, which the durable side does not provide yet.
 [Opt-in durable TUI](../durable-tui.md)
@@ -178,6 +179,70 @@ and paints the reissued answer once. Still open, each waiting for a durable
 capability: abort (no product abort over DE16l/DE19d), a subagent tool call
 (DE31), the picker (stores open by exact path, no durable catalog) and
 tree/fork (DE28/DE30); Linux is not run yet.
+
+**Order 7, DE42t: running tool rows (implemented).** The durable TUI
+shows a running tool round as Pi's TUI does, built on DE43f2's derived
+slots (`CompletedSnapshot.tools` / `nested_tools`); no new stored
+document, no change to scheduler, session or tool commits.
+Decisions (Pi reference: coding-agent `ToolExecutionComponent`, durable
+`harness/live.ts` and example 21 at the pin):
+
+1. **Live projection for both TUI feeds.** `attach_transcript` (writer)
+   and `viewer_feed` (read-only TUI) build the committed event projection
+   with `live=True`, as the RPC writer does. Starts (`tool:<task>`) and
+   nested starts/ends stay keyed facts, so a reopen paints a call that was
+   running exactly once from its stored slot; progress updates are not
+   facts and show the current state once per change.
+2. **Progress replaces.** Pi's partial result replaces the previous one;
+   the durable update is the call's whole committed output so far, so the
+   sink replaces the running row's output (`TranscriptComponent.replace_tool_output`)
+   instead of the ordinary reducer's append (which stays unchanged for the
+   ordinary loop). A replay-safe rerun after a reopen starts with empty
+   progress and replaces the stored output in the same row. The row's
+   renderer draws the output as for a live call (a `bash` output window,
+   other tools' text); output shows at the throttled deferred progress
+   commit, not per chunk.
+3. **One live row.** The ordinary transcript has a single pending row and
+   the projection settles results in call order, so in a parallel round
+   the sink keeps later calls' starts, nested events and latest progress
+   and makes the next call's row live when the earlier call's result is
+   drawn (Pi shows all rows of a parallel round at once; the order of
+   results under their calls is the same).
+4. **Nested calls** are drawn by the ordinary reducer and renderer: under a
+   running `codemode` row (unfinished, then ok/error/cancelled), kept with
+   the result. Nested calls of other callers, and nested progress, have no
+   place in the ordinary row and are not drawn (RPC and the SDK view carry
+   them).
+5. **Subagent call.** Pi example 21: a UI finds the child through the
+   running call's details. A running row whose details carry an integer
+   `conversationId` shows `Subagent conversation <id>` after its output.
+   The child's own transcript under the call is not drawn: the product
+   does not install the subagent extension (DE31e decision 53) and the
+   product view has no child conversation.
+6. **No `Elapsed`.** A running `bash` row has no ticking time: the slot
+   carries no start time, and a reopen cannot know it. The result row's
+   `Took` comes from the result as before.
+7. **Defaults unchanged.** Plain `pipy`, the ordinary TUI's reducer and
+   the other durable modes are untouched; the new transcript verb is used
+   only by the durable sink.
+
+Acceptance (`tests/durable/test_tui_running_tools.py`, Memory and SQLite
+except the PTY case): a running call's pending row with its committed
+output, unchanged on a repeated state, replaced by the next progress and
+committed once with its result; a fresh feed over the running state (a
+reopen's baseline) paints the row once and the result once; a parallel
+round draws both rows in call order with their own results (today's
+scheduler left the fixture's second call pending while the first ran, so
+its running slot is synthetic; a sink case also feeds two running calls
+directly: the waiting row becomes live with its latest output); a `codemode`
+call's nested call (unfinished, ok, kept with the result); a subagent
+call's row names its child; the writer feed's watch paints the row from
+the progress commit alone; a finished round replays as before. PTY:
+SIGKILL of `pipy durable tui` while a slow replay-safe tool runs (its
+output on screen, no result), one reopen paints the stored running row,
+reruns the call in the same row and ends with one row, one result and one
+answer (two invocations, no JSONL tree). Without the change 14 of the 16
+cases fail (the two finished-round cases pass).
 
 **Order 8, first slice landed.** The synchronous durable SDK (DE43a)
 serves the same store as the async SDK and the TUI; a SIGKILL during an

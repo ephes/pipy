@@ -49,6 +49,22 @@ host entries draw nothing. A tool result is the same committed result the
 RPC and SDK modes return: a long `bash` output shows the ordinary collapsed
 box with its tail and the `Full output:` spill file.
 
+A running tool call is drawn as in the ordinary TUI (DE42t): its row is
+pending from the commit that starts the call and shows the call's current
+committed output (a `bash` call's output window, the latest progress of
+any other tool; each stored progress replaces the previous output), the
+nested calls of a running `codemode` call with their status, and, for a
+subagent call, the child conversation it names (`Subagent conversation
+<id>`). The row turns into the ordinary result row when the result
+commits. Output appears as it is stored (tool progress is a throttled
+deferred commit), not chunk by chunk. A parallel round has one live row at
+a time: the next call's row waits, with its latest output, until the
+earlier call's result is drawn, so results stay under their calls in call
+order. A reopen paints a call that was running when the TUI died once,
+with its stored output; a replay-safe call that then runs again replaces
+that output in the same row, and an interrupted unsafe call settles there.
+The read-only viewer draws running rows the same way.
+
 A kill while an answer streams loses only what was not stored yet: the
 reopen turns the stored partial into one aborted answer row, asks the
 provider again and paints the new answer once.
@@ -92,7 +108,10 @@ Each item names the durable capability it waits for.
   inputs, but no product call settles the run's submissions through them.
   Escape shows a notice; Ctrl+C disconnects and reopening resumes.
 - Running an authorized retry from the TUI (it needs the nonce; see above).
-- Subagent tool calls: no owned native subagents yet (DE31).
+- Subagent tool calls in the product: the product does not install the
+  opt-in `subagent` extension (DE31e decision 53); a store whose runs made
+  one shows the call's row naming its child, not the child's own
+  transcript under it.
 - Steering or follow-up input while a run executes (busy admission).
 - Tree and fork (DE28/DE30: the product session's
   `tree` and `fork` refuse), the session picker (a durable store is opened
@@ -103,10 +122,11 @@ Each item names the durable capability it waits for.
   shows a notice and is never sent to the model. Of the editor hotkeys only
   Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
   since the store keeps the profile it was started with.
-- Streamed partials and tool progress on screen: rows appear when they
+- Streamed answer partials on screen: answer rows appear when they
   commit. Held partials reach document observers and watches
-  (DE28a–b); the conversation view (DE28c) mounts no task document, and tool
-  output progress is DE25/DE26.
+  (DE28a–b); the conversation view (DE28c) mounts no task document. Tool
+  progress is drawn (DE42t, above), without the `Elapsed` time of a running
+  `bash` row (the stored progress has no start time).
 - Painting the imported history of a migrated store (DE41). Its first
   prompt runs on the imported branch, seeded as the model context exactly
   as the ordinary loop would send it
@@ -134,7 +154,14 @@ waiting-retry notice, no admitted prompt, then A's retry answer painted once
 on A's run with nothing run on reopen), and SIGKILL after a streamed partial
 was stored (one aborted partial, one answer, a second reopen runs nothing).
 `tests/durable/test_tui_transcript.py` covers the transcript feed on Memory
-and SQLite. `tests/durable/test_durable_viewer_modes.py` runs the read-only
+and SQLite. `tests/durable/test_tui_running_tools.py` (DE42t) covers running
+rows on Memory and SQLite (progress replacing the row's output, a reopen
+painting the running row once, a parallel round in call order (one running
+slot synthetic: the scheduler ran the fixture's calls one at a time), a
+`codemode` call's nested call, a subagent call's child, the writer feed's
+watch) and runs a PTY case: SIGKILL of the TUI while a slow tool runs, one
+reopen that paints the stored running row, reruns the replay-safe call in
+the same row and shows one result and one answer. `tests/durable/test_durable_viewer_modes.py` runs the read-only
 TUI in a PTY beside a writer process blocked in a tool call: no typed line
 is sent, the writer's SIGKILL leaves the store and its WAL unchanged, and the
 next writer's recovery is painted once.

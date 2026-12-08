@@ -18,6 +18,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   written. `cleanup` kills every running command. `DurableToolContext.env`
   is now an `ExecutionEnv`. Nothing in the product uses it; defaults are
   unchanged. See `docs/durable-env.md`.
+- Running tool rows in `pipy durable tui` (DE42t): a call's row is pending
+  from the commit that starts it and shows its committed output (each
+  stored progress replaces the previous one), a running `codemode` call's
+  nested calls and the child conversation a subagent call names; the row
+  becomes the result row when the result commits. A reopen paints a call
+  that was running when the TUI died once, with its stored output. A
+  parallel round shows one live row at a time, in call order. The
+  read-only viewer draws them too; other modes are unchanged.
 - The environment of a durable call (DE32b2), opt-in: the builder passed
   as `Conversations(env=...)` now also builds `DurableToolContext.env`
   for each tool call as it executes (from the conversation's current

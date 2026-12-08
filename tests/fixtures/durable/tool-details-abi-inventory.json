@@ -2242,7 +2242,7 @@
     },
     {
       "path": "src/pipy_harness/native/ui/components/transcript.py",
-      "current_sha256": "0ea6dde46e49d714657f67161408cc627842e6c54c0d4cb6048c3c5ed8914b11",
+      "current_sha256": "bef4bb6ba5c5cc1bcfeeab27ecfcf23104df5b5d98591ce0858bec0277111fad",
       "disposition": "Completed row explicitly selects typed evidence with original details; actual component regression catches missing selection."
     },
     {
