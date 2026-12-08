@@ -149,12 +149,19 @@ records why.
    character bigrams (a combining mark stays with its base; a
    one-character run is its own term), the usual dictionary-free CJK
    search technique. So `tokenize` differs from Pi's exactly for text with
-   those scripts, which the fixture lists and DE34e declares; ranking
-   agrees on every captured case (a query word of such a script matches a
-   document containing it). Known limits: a one-character query term of
-   such a script inside a longer run finds nothing, and a query of several
-   such words counts its bigrams as terms, so coverage can order
-   documents differently from Pi.
+   those scripts, which the fixture lists and DE34e declares. Bigrams
+   change term counts and text lengths, so scores of documents with such
+   text differ from Pi's, and orders can too: a one-character query term
+   of such a script inside a longer run finds nothing, and a query of
+   several such words counts its bigrams as terms. The acceptance
+   therefore splits the captured rankings: every case whose query and
+   documents use only spaced scripts must give Pi's names in Pi's order
+   (the seeded random sets draw only spaced-script words); a case with
+   unspaced-script text must give Pi's names in Pi's order or appear in
+   the test's list of declared ranking differences with the native order
+   pinned. Pi's own Unicode cases (one query word of such a script against
+   one document containing it) are expected to agree; a declared ranking
+   difference is a DE34e declaration as well.
 4. **Pi's values, captured.** As DE33b: the case list is a Python script
    under `scripts/durable_reference/`, a Node script runs Pi's
    `search.ts` (it imports nothing) on a pinned checkout by hand, and the
