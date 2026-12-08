@@ -656,3 +656,8 @@ The pinned Pi 1.5.0 comparison phase for P30 (a captured
 part of this step; P30, P18 and the compaction part of P19 stay OPEN until
 it passes. It fits after the product wiring, whose `compact()` gives the
 scenario a native driver equal to Pi's `Conversation.compact`.
+
+### DE29g review
+
+The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
+baseline `75c88298`) over the observation commit: round 1 CLEAN, no items.
