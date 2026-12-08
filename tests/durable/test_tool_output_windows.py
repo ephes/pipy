@@ -580,3 +580,31 @@ def test_a_raising_tool_s_cut_window_says_so(session, tmp_path):
         "\n<harness>\n[warning (truncated)] Output truncated to its beginning: "
         "100 lines, 200 bytes dropped\nTool failed (invocation_exception).\n</harness>"
     )
+
+
+def test_a_settled_window_that_then_fails_says_it_once(session, tmp_path):
+    """A result that omits its output and is then refused (``invalid_result``)
+    keeps the one ``truncated`` row its window reported (review round 2)."""
+
+    class Wrong:
+        definition = ToolDefinition("wrong", "wrong", SCHEMA)
+
+        def invoke(self, request, context):
+            for _ in range(2100):
+                context.output_sink("l\n")
+            return ToolExecutionResult(
+                request.tool_request_id,
+                RETAINED_OUTPUT,
+                provider_correlation_id="not-this-call",
+            )
+
+    tools = [
+        executable_tool(ToolRegistration(Wrong(), "fixture.wrong", "1", "unsafe", PI))
+    ]
+    conversation, rows = run(session, tmp_path, tools, calls=("wrong",))
+    assert completed(rows)
+    (result,) = tool_results(session, conversation)
+    assert result.content.value == "l\n" * 2000 + (
+        "\n<harness>\n[warning (truncated)] Output truncated to its beginning: "
+        "100 lines, 200 bytes dropped\nTool failed (invalid_result).\n</harness>"
+    )

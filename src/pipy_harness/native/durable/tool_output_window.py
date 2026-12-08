@@ -406,8 +406,14 @@ def slot_truncation(
 ) -> list[dict[str, Any]]:
     """Pi ``finalResult`` for a thrown tool under Pi's limits: its result is
     the retained window, which says what it dropped while the hooks
-    ``kept`` that output. Native limits add nothing."""
-    if not is_pi(limits) or not kept or retained["droppedBytes"] <= 0:
+    ``kept`` that output, unless the window already said so when the tool
+    returned (``settle``). Native limits add nothing."""
+    if (
+        not is_pi(limits)
+        or not kept
+        or retained["droppedBytes"] <= 0
+        or any(row.get("code") == "truncated" for row in retained["diagnostics"])
+    ):
         return []
     assert limits is not None
     return [

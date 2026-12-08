@@ -981,8 +981,9 @@ class _Tool:
                 replace(result, details=detail_value(tree["details"])),
                 execution_seconds=error.seconds,
             )
-            # Under Pi's limits the window says what it dropped (DE33f).
-            cut = slot_truncation(registration.limits, tree, True)
+            # Under Pi's limits the window says what it dropped (DE33f),
+            # while the hooks keep it.
+            limits = registration.limits
             outcome, output = await after_tool(
                 hooks,
                 call,
@@ -992,18 +993,27 @@ class _Tool:
                 lambda value: native_tool_output(
                     value,
                     datetime.now(timezone.utc),
-                    diagnostics=[*tree["diagnostics"], *cut],
+                    diagnostics=[
+                        *tree["diagnostics"],
+                        *slot_truncation(
+                            limits, tree, value.result.content.value == tree["output"]
+                        ),
+                    ],
                     failure=category,
                 ),
             )
-            kept = outcome.result.content.value == tree["output"]
             outcome, output = _structured(
                 runtime,
                 record,
                 registration,
                 outcome,
                 output,
-                [*tree["diagnostics"], *(cut if kept else [])],
+                [
+                    *tree["diagnostics"],
+                    *slot_truncation(
+                        limits, tree, outcome.result.content.value == tree["output"]
+                    ),
+                ],
                 failure=category,
             )
         except ProgressEnded:

@@ -729,7 +729,9 @@ tool or ordinary-host change; nothing installs the coding tools (DE33g).
     that raises gets its retained window as before, and under Pi's limits
     the window's `truncated` diagnostic with the kept end (Pi's thrown
     tool keeps the retained output and says what it dropped; review
-    round 1).
+    round 1), once: not when the window already reported it on return and
+    the result was refused afterwards, and not when a hook replaced the
+    output (review round 2).
 42. **Text blocks are bounded as native slices them.** A result with
     several text blocks is bounded over its joined text and sliced back
     into the blocks (`_projected_blocks`), as for native limits; Pi
