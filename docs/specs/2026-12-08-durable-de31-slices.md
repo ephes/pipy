@@ -612,14 +612,14 @@ SUGGESTIONS_ONLY, one Suggestion (decision 28 named a stale
 
 ### DE31e decisions (2026-12-08)
 
-41. **Own module, opt-in.** `subagent_tool.py` ports example 21:
+47. **Own module, opt-in.** `subagent_tool.py` ports example 21:
    `subagent_extension()` is the `subagent` extension with one registry
    tool that runs its own replay-safe registration
    (`pipy.durable.subagent`, revision 1; DE24e1), so a host's tool task
    needs no registration of the name. Nothing installs it: the built-in
    registrations, the product's host agent and every default stay as they
    were. `scheduler.py` and `session_core.py` are unchanged.
-42. **What a child is offered.** Decision 11 seeded every non-product
+48. **What a child is offered.** Decision 11 seeded every non-product
    conversation without tools. A conversation a model tool call owns now
    seeds its generations with the calling generation's seed tools
    (available, hidden and undeclared names) and its `cwd` when the child's
@@ -634,29 +634,29 @@ SUGGESTIONS_ONLY, one Suggestion (decision 28 named a stale
    the extension (or a catalog-less generation, which reads no agent, as
    the DE31d fixture) is offered the caller's tools including the one
    that spawned it, as Pi's copy without `configure`.
-43. **Removing the extension.** `TaskTx.configure(conversation_id, change)`
+49. **Removing the extension.** `TaskTx.configure(conversation_id, change)`
    is Pi's `configure(tx, id, change)` in a task commit, for the task's own
    conversation or one in its owned subtree; a child the same commit
    created is recognized from the staged records, since the ownership walk
    is a table read after the creation's write. The tool stores
    `extensions: {remove: ["subagent"]}` on the child in the commit that
    creates it; a rerun that finds the child does not configure it again.
-44. **Arguments and failures.** The tool takes exactly `{task: string}`
+50. **Arguments and failures.** The tool takes exactly `{task: string}`
    (schema `required`, no other properties); anything else fails the call
    before its first commit, so no child exists. A child input that does
    not settle `done` throws `Subagent failed: <status>`; native reports a
    tool exception as `invocation_exception` without its text (unchanged),
    and the `failed` ending aborts the child's remaining work (P21,
    decision 38).
-45. **Usage (P19).** A generation records its spend into its own
+51. **Usage (P19).** A generation records its spend into its own
    conversation's `pi.usage`, so the child's requests land on the child
    and the parent's ledger holds only the parent's. The tool adds nothing
    to either.
-46. **Restart.** As decision 40. A child tool killed mid-call follows its
+52. **Restart.** As decision 40. A child tool killed mid-call follows its
    own replay policy (safe reruns, unsafe ends interrupted with an error
    result for the child) and the child's run continues; the replay-safe
    subagent call gets its child and submission back.
-47. **Not in the product yet.** The product's host agent does not install
+53. **Not in the product yet.** The product's host agent does not install
    the extension, and a child under the product's recovery catalog still
    faults at prepare (decision 19). Offering subagents in the product
    needs a catalog for children (or none) and the RPC/TUI views of
@@ -696,7 +696,7 @@ tool, and example 21's faux script:
   the answer; the child's spend stays on the child.
 
 Without `subagent_tool.py` the file does not import; with the module but
-without the child authority (decision 42), 7 of the 18 cases fail (the
+without the child authority (decision 48), 7 of the 18 cases fail (the
 child is offered no tools, so it never calls `probe`).
 
 ### DE31e review
