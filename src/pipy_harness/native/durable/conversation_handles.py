@@ -86,7 +86,8 @@ async def admit_write(
     display-only entry with no reset queued, appends at once (``done``, or
     ``unanswered``/``stale`` behind a newer head); otherwise it queues.
     """
-    from .inbox import INBOX, head_target, supported_write
+    from .fork_context import avisible_input
+    from .inbox import INBOX, supported_write
     from .product_values import DurableProductError
     from .submissions import same_type
 
@@ -105,7 +106,7 @@ async def admit_write(
     if not supported_write(entry):
         raise DurableProductError("not_supported")
     head = entry.get("head")
-    if type(head) is int and not head_target(await tx.entry(head), cid):
+    if type(head) is int and not await avisible_input(tx, head, cid):
         raise DurableProductError("invalid_request")
     reset_queued = any(
         item["mode"] == "write" and item["entry"].get("head") == "self"

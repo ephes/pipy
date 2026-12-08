@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "66332cc18a454167a4a81117d9ca62844be02295fe2d56008ec5155be8b05baf"
+    "task-runtime": "7800e278ed3a6c62b05dfbf4744f238143af379b9bcc1f170ffefebc317d31bf"
   },
   "closure": {
     "CHANGELOG.md": "a83b70726725f9429c3d44cf4ad79511ae54ccba5b333e2744631193f2fe4bac",
@@ -616,7 +616,7 @@
     "src/pipy_harness/native/durable/task_graph.py": "139e191f662d1f997fb9a13ca5be4f2429eeab7b12a9efde43c1cc03085bad1c",
     "src/pipy_harness/native/durable/conversations.py": "4de4e292e5d57824f6c0eb821a2bdeaa136762f7de6de33348a7a810e4e12bf7",
     "src/pipy_harness/native/durable/generation_compaction.py": "536922ad3739dc85d44d7aae2466e22c97ac3f1d10c789b67ace3c834e50c808",
-    "src/pipy_harness/native/durable/conversation_handles.py": "9083f78b174ce07f562dd7d9f63d4040fa294ab40c0db3a641b2e275906f7302",
+    "src/pipy_harness/native/durable/conversation_handles.py": "3443082904f87606a69795ed52a8f5c7c1337aee4176f3bbb991107fe09d9b38",
     "src/pipy_harness/native/durable/generation_overflow.py": "974011b03260e82a8b87fd589bd4db05498f71b041d9425e4447e7f6bca34397",
     "src/pipy_harness/native/durable/fork_context.py": "8ba24a4ba3b9b3a0c5186cbb172916a3707ec5d22950e897579566c3f978b005"
   },
