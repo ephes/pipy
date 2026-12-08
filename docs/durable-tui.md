@@ -101,7 +101,9 @@ read), an error line says so; disconnect and reopen to continue.
 
 ## Not yet
 
-Each item names the durable capability it waits for.
+Each item names the durable capability it waits for; the
+[DE42u follow-ups](specs/2026-12-09-durable-de42-followups.md) cut the
+ones whose capability exists into slices.
 
 - Abort while a run executes: the product session has no abort yet. DE16l
   aborts a conversation's tasks on the scheduler, and DE19d withdraws queued

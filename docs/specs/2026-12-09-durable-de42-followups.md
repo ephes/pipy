@@ -1,0 +1,155 @@
+# DE42u — the durable TUI's "Not yet" items
+
+Target: the opt-in `pipy durable tui` ([durable TUI](../durable-tui.md),
+`durable_tui.py`, `native/ui/durable_transcript.py`) against Pi coding
+agent 1.5.0 (`f9a26365568127461c47a07a37dcb42c140a3ac5`): interactive mode
+`/fork`, `/clone`, `/tree`, `!`/`!!`, the session selector and
+`renderSessionItems` (restored history). Plan row
+[DE42 / DE41](2026-10-19-durable-execution-plan.md#milestone-d-native-adoption-migration-and-final-parity-gate)
+(evidence row DE42 stays IN_PROGRESS); work order
+[DE42 order 7](2026-12-01-durable-tui-path.md#separately-deliverable-work).
+The TUI stays opt-in: plain `pipy` and the other durable modes do not
+change in any slice below (DE44 switches defaults).
+
+Paths below are relative to `src/pipy_harness/`.
+
+## Where each "Not yet" item stands (2026-12-09)
+
+| Item | Capability on this stack | Verdict |
+| --- | --- | --- |
+| Abort while a run executes | `DurableProductSession.abort` still raises `UnsupportedDurableCapability` (also through RPC, DE43c). DE16l aborts a conversation's tasks on the scheduler but refuses a bare generation root; DE19d withdraws queued inputs; DE25's round abort is scheduler-side. No product call settles a run through them. | **Waits** for a product abort (DE43c's `abort` row). |
+| Running an authorized retry | `resume(DurableRunSelection(task, resolution_nonce))` exists (DE19c) and is what headless `resume --task --resolution-nonce` calls. The TUI only lacks a way to take the nonce. | **Doable**: DE42u4. |
+| Subagent calls | The running row names the child (DE42t). The product's host agent does not install the `subagent` extension and a child under the product's recovery catalog faults at prepare (DE31e decision 53). | **Waits** for subagents in the product (a catalog for children, DE31e decision 53 / DE31f). |
+| Steering and follow-up input | `steer`/`follow_up` refuse (`UnsupportedDurableCapability`); busy product admission over the DE19 inbox is DE43c's open row; `reset` and `fork` refuse `busy` too (DE30f decisions 22, 24). | **Waits** for busy product admission (DE43c). |
+| Tree and fork | DE30f: `fork(entry_id)`, `clone()`, `tree()`, `children()`, `reset()`, `handoff()` on the product session and both SDKs (`durable_product_api.py`, `native/durable/product_forks.py`, `conversation_tree.py`). The completed view of a fork is inherited plus own (DE30f decision 27), but `CommittedEventProjection.apply` refuses a snapshot with inherited messages (`native/durable/event_projection.py`), so a forked store shows the "cannot show" notice and takes no input. Switching to another existing conversation of the store has no product call (a fork always creates a child). | **Doable**: DE42u1 (fork, clone, forked-store view), DE42u2 (`/tree` listing and the Pi fork selector). **Waits**: `/tree` branch switching (a product rebind to an existing conversation). |
+| Session picker | Stores open by exact path; there is no catalog of durable stores. | **Waits** for a durable store catalog (DE44 decides where stores live by default). |
+| Slash commands | `/compact` (DE29h) and `/quit`/`/exit` work. `/fork`, `/clone`, `/tree` follow from DE30f (above). `/session` and `/copy` need only reads the product already has (`inspect`, `observe_completed`). `/model`, `/thinking`, `/settings`, `/scoped-models` and the model/thinking hotkeys need a durable configuration document (DE18 policy, the RPC "busy controls" table). `/new`, `/resume`, `/name`, `/import`, `/export`, `/share` need the store catalog. `/login`, `/logout`, `/trust`, `/reload`, `/mcp` act on the host, not the store. | **Doable**: DE42u1–u2 (fork family), DE42u6 (`/session`, `/copy`, `/hotkeys`). **Waits**: the rest, each on the named capability. |
+| `!` shell lines | DE43f: the RPC `bash` runs a command through `run_command` with the workspace `CommandPolicy` and records a display-only `bashExecution` entry in one host commit (`product.commit`, DE43e); the TUI already draws such a record as a restored `!` row. | **Doable**: DE42u3. Model-visible `!` (Pi sends it as text) waits for a durable model-visible write and busy admission, as in RPC. |
+| Streamed answer partials | The Session holds generation partials as deferred commits and publishes them to document observers and task document watches (DE26, DE28a–b). The product session exposes neither (only `observe_completed`, which reads committed entries), and RPC has no `message_update` either. | **Doable** with a product read: DE42u7 (a product watch of the running generation's held partial, shared with RPC). |
+| Imported history of a migrated store | DE41 seeding builds the imported branch as canonical messages (`pipy.legacy.context`, `docs/durable-legacy-migration.md` step 1) and appends it at the first admission; the completed view projects nothing for it. | **Doable**: DE42u5 (paint it as restored history; a product read of the seed messages). |
+
+`Elapsed` on a running `bash` row keeps waiting for a start time in the
+stored progress (DE42t decision 6); Linux PTY runs of the DE42 cases are
+the coordinator's gate, not a slice.
+
+## Slices
+
+| Slice | Scope | Depends on | Status |
+| --- | --- | --- | --- |
+| DE42u1 | A forked store in the TUI: the transcript feed paints a fork's inherited history (the ancestors' messages and displays through the fork entry) once as restored history, the fork's own facts through the unchanged event projection; `/clone` and bare `/fork` fork at the newest visible entry, `/fork <entry-id>` at that entry; the TUI then rebinds its transcript to the fork (stop the watch, clear the conversation rows, paint the fork's view from a new watch). The read-only viewer paints forks through the same feed. | DE30f | Open |
+| DE42u2 | `/tree`: a read-only listing of the bound conversation's path (root first, each fork entry) and its fork children with their active range (DE30e via `tree()`/`children()`); Pi's `/fork` selector over the bound view's committed prompts: forking before the chosen prompt and putting its text in the editor (a first prompt with nothing before it refuses). | DE42u1 | Open |
+| DE42u3 | `!cmd` and `!!cmd`: run the command as the RPC `bash` does (same `run_command`, workspace `CommandPolicy`, output bounds), Escape cancels it, record one `bashExecution` display entry through `product.commit`, and let the feed draw the record (no second row from the live run). Both stay display-only (the model does not see them, as RPC `bash`). | DE43f | Open |
+| DE42u4 | `/retry <nonce>` while a reopen found an authorized retry waiting: `resume(DurableRunSelection(task, nonce))` for the named task, painted as today's headless-resume reopen paints it; a wrong nonce shows the product's refusal and keeps the waiting notice; authorizing stays the headless operator command. | — | Open |
+| DE42u5 | A migrated store paints its imported branch (the seed's messages before or after seeding) as restored history above the durable rows, once, through DE42u1's history painter; a product read of the seed messages (no write, no seeding on read). | DE42u1, DE41 seeding | Open |
+| DE42u6 | `/session` (store path, workspace, bound conversation, provider/model/thinking from the store's profile, entry and run counts from `inspect`), `/copy` (the last committed answer's text, as the ordinary `/copy`), `/hotkeys` (the keys the durable TUI honours). | — | Open |
+| DE42u7 | Streamed partials: a product watch of the running generation's held partial (DE26/DE28a task document) drawn as the tentative answer row, replaced by the committed answer; a reopen draws no tentative text; RPC `message_update` can reuse the read (DE43's decision). | DE28a, DE26 | Open |
+
+Order: DE42u1 first (its product capability exists, and every store a
+fork touched is unusable in the TUI until it lands); DE42u2 builds on its
+fork path and history painter; DE42u3 and DE42u4 are independent and may
+run in parallel with u2; DE42u5 reuses u1's painter; DE42u6 is small and
+independent; DE42u7 last (it adds a product read and touches the live
+path). Each slice is sized for about one worker run.
+
+### What still waits, and on what
+
+| Item | Waits for |
+| --- | --- |
+| Abort (Escape while a run executes) | A product `abort` over DE16l/DE19d/DE25 (DE43c). |
+| Steering and follow-up input, `/fork` or reset while busy | Busy product admission over the DE19 inbox (DE43c). |
+| A subagent child's transcript under its call | Subagents in the product (DE31e decision 53, DE31f). |
+| `/tree` branch switching | A product rebind to an existing conversation of the store (not scheduled; DE43's `new_session`/switch would share it). |
+| Session picker, `/new`, `/resume`, `/name`, `/import`, `/export`, `/share` | A durable store catalog (DE44). |
+| `/model`, `/thinking`, `/settings`, `/scoped-models`, model/thinking hotkeys | A durable configuration document (DE18 submission policy; RPC busy-controls table). |
+| Model-visible `!` | A durable model-visible write and busy admission (as RPC `bash`). |
+| `Elapsed` on a running `bash` row | A start time in stored tool progress. |
+
+### Overlaps
+
+| Area | Other milestone | Who takes what |
+| --- | --- | --- |
+| Event projection of a fork for RPC | DE43 | DE42u1 does not change `CommittedEventProjection`: RPC keeps refusing a fork's snapshot until DE43 decides how `get_messages` and the events show inherited history. The TUI feed splits the snapshot before the projection. |
+| Fork, clone, tree on the product | DE30f | Used as is; no product change in DE42u1–u2. |
+| Bash record | DE43f | DE42u3 reuses the record shape and the host commit; the RPC runner stays RPC's. |
+| Partials | DE26, DE28, DE43 | DE42u7 adds the product read; RPC's `message_update` is DE43's. |
+
+## Design decisions
+
+Decided here without an owner question; a later slice that changes one
+records why.
+
+1. **Inherited history is restored history.** A fork's snapshot carries
+   its ancestors' messages through the fork entry, but their runs,
+   outcomes and usage are the parent's and not in the fork's view (DE30f
+   decision 27). Instead of inventing run events, the feed draws them as
+   Pi draws a forked session file: `renderSessionItems`, pipy's
+   `SessionHistoryRenderer` message rendering (prompts, answers with
+   thinking, tool calls with their results, a stopped turn's error, an
+   unanswered call left pending). The own messages go through the event
+   projection as before. Consequence: an inherited answer has no run-level
+   failure line and a tool result no `Took` (as a restored ordinary
+   session).
+2. **The split is by message conversation.** Inherited messages are the
+   leading messages whose `conversation_id` is not the bound one; one after
+   an own message is refused (`ValueError`, the existing notice).
+   Inherited rounds are those of inherited answers. Displays with fewer
+   preceding messages than the inherited count are inherited; the others,
+   including a display between the last inherited and the first own
+   message (whose place is the same either way), go to the projection with
+   their `after` shifted. The inherited part is painted once, with the
+   first snapshot that has it; later snapshots repeat the same prefix
+   (entries through the fork entry never change) and are not painted
+   again.
+3. **The event projection is unchanged.** It keeps refusing inherited
+   messages, so RPC and SDK consumers see no change (DE43 owns RPC's
+   fork view).
+4. **Pipy's `/fork` and `/clone` spelling.** Ordinary pipy forks bare
+   `/fork` and `/clone` at the current leaf and `/fork <ref>` at a
+   referenced entry (`docs/session-tree.md` D6c6). The durable TUI does
+   the same: `/clone` and bare `/fork` call `clone()` (the newest visible
+   entry), `/fork <entry-id>` calls `fork(entry_id)` with a decimal entry
+   ID. Pi's message selector is DE42u2. Refusals are one line each:
+   `nothing to fork yet` (`invalid_request` of a clone), `no visible entry
+   N` (`invalid_request` of a fork), the product code otherwise
+   (`busy` with kept items, `closed`); the old binding and transcript stay.
+5. **Rebinding the transcript.** After a fork commits, the TUI stops the
+   old feed's watch, clears the conversation rows
+   (`TranscriptComponent.replace_conversation(())`, Pi clears its chat
+   container after a fork), attaches a new sink and feed to a watch of the
+   fork (`observe_completed()` reads the rebound header) and adds one
+   notice naming the fork. The editor is idle: the TUI takes no input
+   while a run executes, so the product's `busy` is only the kept-items
+   case.
+6. **Defaults unchanged.** No new store record, no product change; a
+   store that never forks paints exactly as before.
+
+## DE42u1 acceptance
+
+`tests/durable/test_tui_forks.py`:
+
+- **Feed** (Memory and SQLite, through the product session's store; a
+  real `DurableTranscriptSink` on a scratch transcript): after prompt A
+  answered (with a tool round) and a `clone()`, a fresh feed over the
+  fork paints A, its tool call with its result and its answer once, in
+  order; prompt B's run then paints B and its answer once below them,
+  and a repeated snapshot paints nothing; a fork at A's input entry
+  paints only A; a fork of a fork at an inherited entry paints the
+  grandparent's prefix once; a display recorded before the fork
+  (`bashExecution`) is drawn at its place and one recorded in the fork
+  after it; reopen (a new product session on the same store, a fresh
+  feed) paints the same rows. An inherited message after an own one is
+  refused with the existing notice.
+- **Commands**: the `_prompts` routing sends `/fork`, `/fork 12`,
+  `/clone` to the session and keeps `/tree` and others on the notice;
+  `/fork x` shows the usage line; refusals (`/fork` of an unknown entry,
+  `/clone` of an empty store) show one line and keep the binding.
+- **PTY** (private HOME, config, theme, session root, store; the fake
+  wire): prompt A answered, `/clone`, prompt B answered: the screen shows
+  A's prompt and answer once and B below; the provider's request for B
+  carries A, A's answer and B; EOF exits 0 with the terminal mode
+  restored. A reopen of the store paints A, A's answer and B's answer
+  once each, runs nothing (no request), and EOF exits cleanly.
+
+Without the change the feed cases fail (the projection refuses the fork's
+snapshot: the "cannot show" notice) and the command cases fail (`/fork`
+and `/clone` show the commands notice).
