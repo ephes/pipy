@@ -523,4 +523,4 @@ not exist.
     Python; a change to the worker, prelude or runtime pin reruns the
     matrix.
 
-DE35c review: see below.
+DE35c review (Claude Opus, high): round 1 CLEAN, no findings.
