@@ -114,6 +114,12 @@ async def phase(task, runtime, context):
   there refuses `not_supported`, unless the submission is already settled
   or the conversation idle. Since DE31f a task-owned conversation below
   the task's own conversation (a background subagent's) is awaitable too.
+- Since DE31j a background task may also wait for its own conversation
+  and for an ownerless one: the wait parks it (as DE31i parks a waiting
+  reporter) and the main drain runs that work beside it, as it runs any
+  conversation's work. A foreground task's wait there still refuses
+  `not_supported` (several main invocations are DE31k), and so does a
+  wait on a conversation another conversation's task owns.
 - An abort mark that reaches the waiting task rejects the wait with
   `InvocationEnded`. When the mark's cascade reaches a child run on the
   drain, that run is signalled like the main run, its run is handed back
@@ -165,7 +171,14 @@ async def phase(task, runtime, context):
 - Only a conversation in the task's owned subtree has work the drain can
   run: elsewhere (the task's own conversation included) an abort whose
   scope has live work refuses `not_supported` and marks nothing; an idle
-  one returns after withdrawing its queued inputs.
+  one returns after withdrawing its queued inputs. A background task may
+  abort its own or an ownerless conversation (DE31j): it parks and the
+  main drain runs the abort handlers of the marked tasks. Reserved work
+  there without cleanup authority (a generation of an ownerless
+  conversation, see below) refuses `not_supported` and marks nothing, as
+  the host's conversation abort refuses it. With `background=True` on its
+  own conversation the abort reaches the calling task too: its invocation
+  ends (`InvocationEnded`) and its abort handler runs, as in Pi.
 - Generations and tool tasks get abort cleanup authority only from an
   ordinary owner's cascade (DE16j). A plainly marked task in a
   task-owned conversation now has it too: only its owner's handle, the
@@ -403,7 +416,9 @@ registry.install(background_subagent_extension())  # "subagent-tools"
   created, and `configure` of a conversation the commit created.
 - A phase may now wait for, abort and read entries of a conversation
   below its own conversation (one an anchor there owns), not only its
-  owned subtree. Its own conversation and ownerless ones still refuse.
+  owned subtree. Its own conversation and ownerless ones refused until
+  DE31j, which lets a background task wait for them beside the main
+  drain.
 - A reporter runs beside the main conversation (DE31i). It starts in
   the scheduler's main slot after the main agent's answer; when it begins
   to wait for its subagent it parks: it leaves the main slot for an owned
@@ -539,6 +554,17 @@ parked reporter; SQLite SIGKILL inside the subagent's request after the
 main agent answered beside it and inside the main agent's request beside
 the held subagent: one answer, one report.
 
+`tests/durable/test_background_waits.py` (Memory and SQLite, reopen;
+DE31j): a background task waits for an input's answer and for the idle of
+its own conversation and of an ownerless one, parked while the main drain
+runs the request; it aborts ordinary work of both (the marked task's
+handler runs, its phase never does); its abort of an ownerless
+generation, a foreground task's waits there and a wait on a foreign
+task-owned conversation refuse `not_supported`; `abort(background=True)`
+of its own conversation ends the task `aborted`; SQLite SIGKILL inside the
+request the main drain runs beside the parked task: two reopens agree and
+the restarted task's keyed submit is answered once.
+
 `tests/durable/test_subagent_tool.py` (Memory and SQLite, reopen; DE31e):
 example 21 with the opt-in extension (the child offered the parent's tools
 minus `subagent`, its agent without the extension, the answer and
@@ -550,9 +576,9 @@ submission, one answer.
 
 ## Not yet
 
-Waits of a parked background run on its own or an ownerless
-conversation (DE31j), foreground work of several conversations side by
-side (several main invocations, DE31k), tools for background subagents, subagents in the product (a child catalog,
+Foreground waits on the task's own or an ownerless conversation and
+foreground work of several conversations side by side (several main
+invocations, DE31k), tools for background subagents, subagents in the product (a child catalog,
 RPC and TUI views), a bounded scheduler record mirror (P29, after DE31g),
 the host abort of an ownerless conversation's live generations (outside
 the product, which aborts its own), per-conversation environments beyond

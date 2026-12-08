@@ -7,14 +7,16 @@ bound submission's ``wait``) registers that conversation here; while it
 waits, the invocation's owned drain (DE16, DE24b) reserves the live tasks
 of the conversation's ordinary scope as it reserves nested calls. A
 conversation below the task's own conversation (DE31f, ``reaches``) is
-awaited the same way. Waiting for any other conversation (the task's own,
-an ownerless one), whose work nothing could run while the invocation
-holds the slot, refuses ``not_supported`` unless the wait is already
-satisfied.
+awaited the same way.
 
 A background invocation in the main slot parks when its wait starts
 (DE31i, ``background_lane``): it moves to an owned slot and the main drain
-goes on beside it, leaving the awaited scopes to its owned drain.
+goes on beside it, leaving the awaited scopes to its owned drain. A
+background run's wait on its own conversation or an ownerless one parks it
+too, and the main drain runs that work (DE31j, ``background_lane.beside``).
+Waiting for any other conversation, or a foreground run's wait outside its
+reach, whose work nothing could run while the invocation holds the slot,
+refuses ``not_supported`` unless the wait is already satisfied.
 
 A generation in a conversation a task owns is a child run: it runs like a
 generation of an ownerless conversation (the DE15 boundary in ``_owned``
@@ -26,7 +28,7 @@ from __future__ import annotations
 import weakref
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from .storage import ConversationQuery, StorageWrite
 
@@ -45,6 +47,9 @@ T = TypeVar("T")
 
 _LIVE = ("pending", "running", "waiting", "sleeping", "completing")
 _SETTLED = ("done", "unanswered")
+# Who runs the work a wait is for: the waiting invocation's owned drain, the
+# main drain beside the parked invocation (DE31j), or nothing.
+Route = Literal["owned", "main"] | None
 
 # Conversations each invocation currently awaits, and whether the scope
 # crosses background tasks (a handle's ``abort(background=True)``, DE31c2),
@@ -422,24 +427,25 @@ async def wait_submission(
 ) -> dict[str, Any]:
     """A bound submission's ``wait``: its settled record (Pi
     ``Submission.wait``), running the conversation's work while it waits."""
+    from .background_lane import beside
     from .product_values import DurableProductError
     from .submissions import scoped_record
 
     scheduler._check(invocation)
 
-    async def read(tx: AsyncTx, _current: Tree) -> tuple[Tree, bool]:
+    async def read(tx: AsyncTx, _current: Tree) -> tuple[Tree, Route]:
         record = await tx.submission(sid)
         assert record is not None, "admitted submissions are never deleted"
         tree = cast("Tree", record.to_tree())
         if tree["status"] in _SETTLED:
-            return tree, True
-        return tree, await reaches(tx, invocation.task_id, tree["conversationId"])
+            return tree, "owned"
+        return tree, await route(tx, invocation.task_id, tree["conversationId"])
 
-    sample: tuple[Tree, bool] = await scheduler._gated(invocation, read)
-    tree, runnable = sample
+    sample: tuple[Tree, Route] = await scheduler._gated(invocation, read)
+    tree, runner = sample
     if tree["status"] in _SETTLED:
         return tree
-    if not runnable:
+    if not usable(scheduler, invocation, runner):
         raise DurableProductError("not_supported")
     cid = tree["conversationId"]
     session = scheduler._session
@@ -460,6 +466,8 @@ async def wait_submission(
 
         return await session._wait_on_line(lambda: owned_call(initial), settled)
 
+    if runner == "main":
+        return await beside(scheduler, invocation, follow)
     return await awaiting(scheduler, invocation, cid, follow)
 
 
@@ -487,24 +495,48 @@ async def wait_for_idle(
 ) -> None:
     """A handle's ``wait_for_idle`` (Pi ``ConversationHandle.waitForIdle``):
     no live foreground task in the conversation's ordinary scope."""
+    from .background_lane import beside
     from .product_values import DurableProductError
 
     scheduler._check(invocation)
 
-    async def read(tx: AsyncTx, _current: Tree) -> bool:
-        return await reaches(tx, invocation.task_id, cid)
+    async def read(tx: AsyncTx, _current: Tree) -> Route:
+        return await route(tx, invocation.task_id, cid)
 
-    runnable: bool = await scheduler._gated(invocation, read)
+    runner: Route = await scheduler._gated(invocation, read)
 
     def idle() -> bool | None:
         scheduler._check(invocation)
         with scheduler._guard:
             return True if scheduler._scopes.idle(cid) else None
 
-    if not runnable:
+    def until_idle() -> Awaitable[bool]:
+        return scheduler._session._wait_for_commit(idle)
+
+    if runner != "owned":
         if idle():
             return
-        raise DurableProductError("not_supported")
-    await awaiting(
-        scheduler, invocation, cid, lambda: scheduler._session._wait_for_commit(idle)
-    )
+        if not usable(scheduler, invocation, runner):
+            raise DurableProductError("not_supported")
+        await beside(scheduler, invocation, until_idle)
+        return
+    await awaiting(scheduler, invocation, cid, until_idle)
+
+
+async def route(tx: AsyncTx, task_id: int, conversation_id: int) -> Route:
+    """Who runs the conversation's work while the task waits: its owned
+    drain (``reaches``), the main drain beside the parked run (its own or an
+    ownerless conversation, DE31j), or nothing (``None``)."""
+    from .background_lane import served
+
+    if await reaches(tx, task_id, conversation_id):
+        return "owned"
+    return "main" if await served(tx, task_id, conversation_id) else None
+
+
+def usable(scheduler: TaskScheduler, invocation: _Invocation, runner: Route) -> bool:
+    """Whether a wait with this route can proceed: the owned drain always,
+    the main drain only for a run that is or can be parked."""
+    from .background_lane import parkable
+
+    return runner == "owned" or (runner == "main" and parkable(scheduler, invocation))

@@ -96,7 +96,7 @@ the way examples 21 and 22 build theirs.
 | DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Implemented |
 | DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Implemented |
 | DE31i | Background work beside the main conversation, Pi example 22: a background invocation that starts an awaited wait parks (leaves the main slot for an owned slot), so the main conversation answers while a reporter waits and its `stop` reaches the work the reporter waits for; the main drain leaves the parked wait's scopes to its owned drain; host aborts of a parked task join its run; Memory, SQLite, reopen, SIGKILL while the reporter waits and while the main agent answers beside it. | DE31f | Implemented |
-| DE31j | Waits of a parked background run on its own or an ownerless conversation (decisions 15, 56): the main drain runs that work beside it, so the wait need not refuse `not_supported`. | DE31i | Open |
+| DE31j | Waits of a parked background run on its own or an ownerless conversation (decisions 15, 56): the main drain runs that work beside it, so the wait need not refuse `not_supported`. | DE31i | Implemented |
 | DE31k | Several main invocations (Pi `#invocations`): foreground work of different conversations side by side, a foreground invocation that waits releasing the main slot; one fence and abort-join model for every slot (the main-run-only paths `_observe`, leaf abort admission, `apause`, definition publication). | DE31i | Open |
 | DE31h | Host conversation handle methods on DE30b's `Conversation`: `agent`, `submit`, `compact` (DE29b's `compact`), `abort`, `wait_for_idle`, `watch` (DE28d); conversation selection APIs (scan by owner, per-conversation agent and environment selection for DE32b, example 28). | DE31b, DE29b | Implemented |
 
@@ -255,7 +255,8 @@ records why.
    conversation's work while the invocation waits: such a wait (the
    task's own conversation included) refuses `not_supported` unless the
    submission is already settled or the conversation idle. Pi waits
-   there, since its scheduler runs conversations side by side.
+   there, since its scheduler runs conversations side by side. DE31j
+   lifts this for a background run that parks (decisions 70–76).
 16. **Child runs.** A generation controls a run when the run document
    keyed by it is active, outside the product conversation
    (`conversation_inputs.child_run`); `_run_of` checks that first, so a
@@ -611,7 +612,93 @@ records why.
    run that conversation's work on their own drain, whichever reserves a
    task first runs it. Defaults are unchanged: nothing parks without a
    background task that waits, and only the opt-in `subagent-tools`
-   extension creates one.
+   extension creates one. DE31j lifts the first sentence (decisions
+   70–76).
+
+### DE31j decisions (2026-12-08)
+
+70. **The main drain serves the wait, in `background_lane`.** A wait
+   (a bound submission's `wait`, a handle's `wait_for_idle` or `abort`)
+   on a conversation the owned drain does not reach is routed
+   (`conversation_drain.route`): to the main drain when the conversation
+   is the task's own or ownerless (`background_lane.served`), to nothing
+   otherwise. A main-drain wait parks the run (`background_lane.beside`)
+   and registers nothing in `_AWAITED`, so `held` keeps nothing from the
+   main drain, which runs that work as it runs any conversation's. No
+   module is added; `scheduler.py` (2439) and `session_core.py` (2451)
+   are unchanged.
+71. **Only a run that can park.** `background_lane.parkable`: a
+   background run the main drain executes in the main slot (DE31i's
+   conditions), or one already parked. A foreground run's wait there
+   still refuses `not_supported` (it holds the main slot, so nothing would
+   run that work; several main invocations are DE31k), checked before any
+   write and before parking. A satisfied wait (a settled submission, an
+   idle conversation) returns without parking, as before.
+72. **Other conversations still refuse.** A conversation another
+   conversation's task owns is neither the task's own, nor ownerless,
+   nor below its own: its work may be held by another parked run's awaited
+   scope or by its owner's completing hold, and Pi's ownership examples
+   never wait there. The wait refuses `not_supported` without parking.
+73. **Aborts keep the host's authority rule.** A handle abort routed to
+   the main drain marks the scope in the task's commit; the main drain
+   then runs the marked tasks' abort handlers. Reserved work (a
+   generation, a tool task) gets cleanup authority only from an ordinary
+   owner's cascade or a task-owned conversation (DE16j, decision 44), so a
+   main-drain abort that reaches reserved work without it refuses
+   `not_supported` in the same commit, which then writes nothing, as
+   `ordinary_abort.mark_conversation` refuses the host's abort of an
+   ownerless conversation's live generation. Without the rule a pending
+   generation stayed marked with no drain allowed to clean it up and the
+   abort's idle wait never returned. Lifting it is the open host-abort
+   question of decision 44, not DE31j's.
+74. **`abort(background=True)` of the task's own conversation reaches the
+   task.** The crossing walk reaches the calling background task itself,
+   as in Pi (`abortConversation` marks every task the walk reaches): the
+   mark is published, the invocation ends with `InvocationEnded` and the
+   task's abort handler runs. The crossing wait for the reached tasks is
+   served by the main drain too (`beside` instead of `awaiting`).
+75. **Order and the single writer.** As decision 64: the run reaches its
+   first main-drain wait in the main slot, so the work it waits for is
+   reserved only after it parked. Commits stay gated transactions on the
+   Session line and reservations stay transactional over `occupied`.
+76. **Crash.** Parking writes nothing (decision 68): a SIGKILL inside the
+   request the main drain runs beside the parked run leaves the task
+   `running` at its phase, the input placed and its generation `running`;
+   recovery reruns the phase, its keyed submit returns the admitted
+   submission and the retried generation answers once. `TaskTx.entry` is
+   unchanged (a read, not a wait: an ownerless conversation's entry still
+   raises).
+
+## DE31j acceptance
+
+`tests/durable/test_background_waits.py` over Memory and SQLite (reopen
+where state is read back):
+
+- **Own conversation**: a background task submits a keyed input to its own
+  conversation and waits for its answer, then for idle; while the request
+  is held the task is parked and the generation holds the main slot; the
+  wait settles `done`; reopen reads the same history. A submitted input
+  without a wait: `wait_for_idle` returns after the answer.
+- **Ownerless conversation**: an input and a queued follow-up settle
+  `done` on the main drain beside the parked task, `wait_for_idle`
+  returns; reopen.
+- **Aborts**: the abort of its own and of an ownerless conversation marks
+  a pending ordinary task, whose abort handler runs (its phase never
+  does), and returns; reopen. The abort of an ownerless conversation's
+  generation refuses `not_supported`, marks nothing, and the following
+  wait is answered. `abort(background=True)` of its own conversation ends
+  the task `aborted` through `InvocationEnded`.
+- **Refusals kept**: a foreground task's waits and abort on an ownerless
+  conversation; a background task's wait on a conversation another
+  conversation's task owns, without parking.
+- **SIGKILL** (SQLite, the hook blocks after the kill, asserting the task
+  is parked) inside the request the main drain runs beside the parked
+  task: two reopens read the same state; the restarted task's keyed
+  submit is answered once.
+
+Without the change 15 of the 19 cases fail (the waits and aborts refuse
+`not_supported`; the subprocess never reaches the request); the four
+refusal cases pin behavior that holds before and after.
 
 ## DE31i acceptance
 

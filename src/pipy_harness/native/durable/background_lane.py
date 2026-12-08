@@ -24,18 +24,28 @@ child's provider request never takes the main slot. Every reservation stays
 a transaction on the Session line (the single writer), and parking writes
 nothing: a crash leaves the reporter ``running`` exactly as before, and
 recovery reruns it.
+
+A parked run may also wait for work in its own conversation or in an
+ownerless one (DE31j, ``beside``). Nothing registers such a scope for its
+owned drain: the main drain runs that work beside it, as it runs any
+conversation's work. Only a background run the main drain executes can do
+that: a foreground run, or one that cannot park, would wait for work only
+the slot it holds could run, so the wait refuses ``not_supported`` (DE31k).
 """
 
 from __future__ import annotations
 
 import asyncio
 import weakref
-from typing import TYPE_CHECKING
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 if TYPE_CHECKING:
     from .ordinary_ownership import _AsyncOwnedLive
     from .scheduler import TaskScheduler, _Invocation
     from .session_core import AsyncTx
+
+T = TypeVar("T")
 
 # Invocations the main drain runs through ``execute``, with the event that
 # detaches them. Only the phase host changes it.
@@ -81,23 +91,37 @@ async def execute(scheduler: TaskScheduler, invocation: _Invocation) -> None:
     run.add_done_callback(retired)
 
 
-def park(scheduler: TaskScheduler, owner: _Invocation) -> None:
+def parkable(scheduler: TaskScheduler, owner: _Invocation) -> bool:
+    """Whether ``owner`` is parked, or would park at its next wait: a
+    background run the main drain executes in the main slot."""
+    detach = _DETACH.get(owner)
+    if detach is None:
+        return False
+    with scheduler._guard:
+        if detach.is_set():
+            return owner in _PARKED.get(scheduler, ())
+        record = scheduler._index.get(owner.task_id)
+        return (
+            scheduler._invocation is owner
+            and record is not None
+            and record.to_tree()["background"] is True
+            and owner.execution.mode == "run"
+        )
+
+
+def park(scheduler: TaskScheduler, owner: _Invocation) -> bool:
     """Called on the phase host when ``owner`` starts an awaited wait: a
-    background run in the main slot leaves it for an owned slot."""
+    background run in the main slot leaves it for an owned slot. Whether
+    the run is parked afterwards."""
     from .conversation_drain import _reserved
 
     detach = _DETACH.get(owner)
-    if detach is None or detach.is_set():
-        return
-    with scheduler._guard:
-        record = scheduler._index.get(owner.task_id)
-        if (
-            scheduler._invocation is not owner
-            or record is None
-            or record.to_tree()["background"] is not True
-            or owner.execution.mode != "run"
-        ):
-            return
+    if detach is None:
+        return False
+    if detach.is_set():
+        return True
+    if not parkable(scheduler, owner):
+        return False
     # Subscribe the mark listener before the move, so a mark published on
     # either side of it is fenced: by ``_observe`` while the invocation is
     # the main run (then it stays there), by ``_marks`` once it is owned.
@@ -109,12 +133,39 @@ def park(scheduler: TaskScheduler, owner: _Invocation) -> None:
             or owner.mark_published
             or scheduler._owner._line_sealed
         ):
-            return
+            return False
         scheduler._invocation = None
         scheduler._owned_invocations[owner.task_id] = owner
         _PARKED.setdefault(scheduler, set()).add(owner)
     detach.set()
     scheduler._wake.set()
+    return True
+
+
+async def served(tx: AsyncTx, task_id: int, conversation_id: int) -> bool:
+    """Whether the main drain serves a parked run's wait on the
+    conversation (DE31j): the task's own conversation or an ownerless one.
+    Called for a conversation the owned drain does not reach."""
+    me = await tx.task(task_id)
+    if me is None:
+        return False
+    if cast("dict[str, Any]", me.to_tree())["conversationId"] == conversation_id:
+        return True
+    found = await tx.conversation(conversation_id)
+    return found is not None and "owner" not in cast("dict[str, Any]", found.to_tree())
+
+
+async def beside(
+    scheduler: TaskScheduler, owner: _Invocation, wait: Callable[[], Awaitable[T]]
+) -> T:
+    """Run ``wait`` parked, while the main drain runs the work it waits for
+    (DE31j). A run that cannot park refuses: nothing else would run it."""
+    from .product_values import DurableProductError
+
+    if not park(scheduler, owner):
+        scheduler._check(owner)
+        raise DurableProductError("not_supported")
+    return await wait()
 
 
 async def held(

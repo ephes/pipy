@@ -11,8 +11,9 @@ task commit's ``createConversation`` with task ownership.
   the invocation's owned drain (DE31c) for the reached background tasks and
   for the conversation's foreground idle. Only a conversation in the task's
   owned subtree, or below the task's own conversation (DE31f), has work
-  the drain can run: elsewhere, a scope with live work refuses
-  ``not_supported`` before any write.
+  the drain can run; a background run that parks has the main drain run
+  the work of its own or an ownerless conversation (DE31j). Elsewhere a
+  scope with live work refuses ``not_supported`` before any write.
 * Reserved work (generations, tool tasks) a direct mark reaches has no
   cleanup authority of its own (DE16j): only an ordinary owner's cascade
   grants it. ``owner_aborted`` grants it to a plainly marked task in a
@@ -38,7 +39,10 @@ from .records import safe_integer
 from .storage import ConversationQuery
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+
     from .agent import AgentChange
+    from .conversation_drain import Route
     from .ordinary_ownership import _AsyncOwnedLive
     from .records import ConversationRecord, EntryRecord
     from .scheduler import TaskScheduler, TaskTx, _Invocation
@@ -69,15 +73,29 @@ def owner_aborted(row: Tree, ownership: _AsyncOwnedLive) -> bool:
     return in_task_owned(row, ownership)
 
 
+def _unauthorized(row: Tree, ownership: _AsyncOwnedLive) -> bool:
+    """Reserved work (a generation, a tool task) a plain mark gives no
+    cleanup authority: no ordinary owner's cascade reaches it and its
+    conversation has no task owner (``ordinary_abort.mark_conversation``)."""
+    from .scheduler import _ordinary
+
+    return (
+        not _ordinary(row)
+        and not ownership.refuses(row["id"], cascade_only=True)
+        and not in_task_owned(row, ownership)
+    )
+
+
 async def _mark(
     scheduler: TaskScheduler,
     invocation: _Invocation,
     tx: AsyncTx,
     cid: int,
     background: bool,
-) -> tuple[int, ...]:
-    """Pi ``abortConversation``'s commit, inside the invocation's gate."""
-    from .conversation_drain import reaches
+) -> tuple[tuple[int, ...], Route]:
+    """Pi ``abortConversation``'s commit, inside the invocation's gate; the
+    reached tasks and who runs their cleanup."""
+    from .conversation_drain import route, usable
     from .generation_tasks import generation_migrates
     from .inbox import withdraw_queued_inputs
     from .ordinary_abort import _mark_row
@@ -90,7 +108,8 @@ async def _mark(
     records: dict[int, TaskRecord] = {}
     ownership = await _capture_async(tx, records=records)
     reached = ownership.conversation_targets(cid, background=background)
-    if reached and not await reaches(tx, invocation.task_id, cid):
+    runner = await route(tx, invocation.task_id, cid) if reached else "owned"
+    if not usable(scheduler, invocation, runner):
         # Nothing could run that work while the invocation holds the slot.
         raise DurableProductError("not_supported")
     records.update((r.id, r) for r in tx.staged_tasks())
@@ -110,17 +129,26 @@ async def _mark(
                     "Conversation abort requires matching task versions"
                 )
         _mark_row(tx, row)
+    if runner == "main" and any(
+        _unauthorized(cast("Tree", records[id].to_tree()), ownership) for id in reached
+    ):
+        # As the host's abort (DE31h decision 44): the main drain could not
+        # clean up reserved work without an ordinary owner's cascade, such
+        # as a generation of an ownerless conversation (DE16j). Checked
+        # against all staged marks; the refused commit writes nothing.
+        raise DurableProductError("not_supported")
     # The mark's commit withdraws the queued inputs of every conversation in
     # scope; queued writes stay.
     for scope in ownership.conversations_in_scope(cid, background=background):
         await withdraw_queued_inputs(tx, scope)
-    return reached
+    return reached, runner
 
 
 async def abort_conversation(
     scheduler: TaskScheduler, invocation: _Invocation, cid: int, background: object
 ) -> None:
     """A handle's ``abort`` (Pi ``ConversationHandle.abort``)."""
+    from .background_lane import beside
     from .conversation_drain import awaiting, wait_for_idle
 
     if type(background) is not bool:
@@ -128,10 +156,11 @@ async def abort_conversation(
     crossing = background
     scheduler._check(invocation)
 
-    async def change(tx: AsyncTx, _current: Tree) -> tuple[int, ...]:
+    async def change(tx: AsyncTx, _current: Tree) -> tuple[tuple[int, ...], Route]:
         return await _mark(scheduler, invocation, tx, cid, crossing)
 
-    reached: tuple[int, ...] = await scheduler._gated(invocation, change)
+    marked: tuple[tuple[int, ...], Route] = await scheduler._gated(invocation, change)
+    reached, runner = marked
     if crossing and reached:
 
         def ended() -> bool | None:
@@ -148,13 +177,14 @@ async def abort_conversation(
                 else None
             )
 
-        await awaiting(
-            scheduler,
-            invocation,
-            cid,
-            lambda: scheduler._session._wait_for_commit(ended),
-            background=True,
-        )
+        def until_ended() -> Awaitable[bool]:
+            return scheduler._session._wait_for_commit(ended)
+
+        if runner == "main":
+            # The main drain runs the reached tasks' cleanup (DE31j).
+            await beside(scheduler, invocation, until_ended)
+        else:
+            await awaiting(scheduler, invocation, cid, until_ended, background=True)
     await wait_for_idle(scheduler, invocation, cid)
 
 

@@ -147,6 +147,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   work the reporter waits for. Host aborts of a waiting reporter join its
   run as before. Defaults are unchanged. See
   `docs/durable-conversation-handles.md`.
+- A background task may now wait for, and abort, work of its own
+  conversation or of an ownerless one (DE31j): the wait parks it beside
+  the main conversation and the main drain runs that work, where it used
+  to refuse `not_supported`. Foreground tasks still refuse there (DE31k).
+  Defaults are unchanged. See `docs/durable-conversation-handles.md`.
 - Opt-in background subagents for durable sessions (DE31f, Pi example
   22): `pipy_harness.native.durable.subagent_background.background_subagent_extension()`
   offers a `subagent` tool with `spawn`, `send`, `stop` and `status`. Each
