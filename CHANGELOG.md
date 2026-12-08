@@ -113,6 +113,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   store a killed writer left is shown as committed until the next writer
   recovers it, and that recovery is shown once. The SDK viewer adds
   `model` and `compacting()`.
+- Pi durable's `read` tool on the execution environment (DE33c), opt-in:
+  `pipy_harness.native.durable.coding_tools.read.create_read_tool()` reads
+  text and images only through the call's environment, gives exactly what
+  Pi durable's `read` gives (checked against its captured output),
+  reports truncation and continuation as diagnostics, rereads a file that
+  changed once, takes the image limits from the agent's model and returns
+  the text or image as structured output. Defaults are unchanged. See
+  `docs/durable-coding-tools.md`.
 - The edit core of Pi durable's coding tools (DE33b), opt-in:
   `pipy_harness.native.durable.coding_tools.edit` repairs `edit`
   arguments as Pi does (reading JSON as `JSON.parse` does), validates

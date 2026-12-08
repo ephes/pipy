@@ -71,9 +71,10 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
   diagnostics and retained output (DE13b, P16 S1/S2), images and signed text
   in stored results (P15 S4).
 - **DE32a**: the pure line scanner `env/line_scan.py` (`LineScan`).
-- Not on main: the `ExecutionEnv` (DE32b, OPEN), any durable tool that
-  reaches files through it, Pi's durable image rules, an `ImageProcessor`
-  seam, per-tool live output windows.
+- Not on main when this order was written: the `ExecutionEnv` (DE32b,
+  OPEN; b1–b3 have landed since), any durable tool that reaches files
+  through it, Pi's durable image rules, an `ImageProcessor` seam, per-tool
+  live output windows.
 
 ## Slices
 
@@ -81,7 +82,7 @@ agent's tools (which pipy's `native/tools/` port, at pi-mono `a447ba11`):
 | --- | --- | --- | --- |
 | DE33a | Image semantics without an environment: Pi `image.ts` (streamed detection over a byte source with the 64 KiB APNG chunk walk, header dimensions for PNG/GIF/WebP VP8/VP8L/VP8X/JPEG SOF), `image-processor.ts` (`ImageLimits`, `DEFAULT_IMAGE_LIMITS`, `PreparedImage`, the `ImageProcessor` protocol, inline types, base64 length), `exif.ts` (orientation of JPEG APP1 and WebP EXIF), an optional Pillow `ImageProcessor` with Pi's `createPhotonImages` algorithm, and `read`'s image result (`readImage`: pass-through, refusals, processor notes, the model-without-images note) as a native tool result with diagnostics; the result round-trips through a durable receipt. | main | Implemented |
 | DE33b | Edit core without an environment: Pi `edit-diff.ts` at 1.5 against native `tools/edit_diff.py` (fuzzy match, overlap and uniqueness errors, BOM, CRLF, diff and unified patch, `firstChangedLine`), `prepareEditArguments` (JSON-string, single-object and top-level `oldText`/`newText` repair on a copy), `validateEditInput`, the edit and write result shapes and `EditToolDetails`. A differential test drives both implementations over Pi's `tools.test.ts` edit cases; differences are fixed in a durable module, never in the shared native one. | main | Implemented |
-| DE33c | Durable `read` on the DE32b environment: path resolution (`resolveReadToolPath`: Unicode spaces, `@`, AM/PM narrow space, NFD, curly apostrophe), the binary reader with DE32a's scan (`readText`/`readHead`, Pi `tools-read-differential`: exactly what decoding the whole file gives, fractional and negative offsets/limits, the BOM), the `truncated` diagnostics (`info`; `warn` with the `sed` hint for a first line over the byte limit), offset past the end, a growing log, the image branch of DE33a with the reread-once rule (`changed while it was read`), the model's image input from the call's agent, U53 `structuredOutputSchema`, `requireEnv`. | DE32b, DE33a | Open |
+| DE33c | Durable `read` on the DE32b environment: path resolution (`resolveReadToolPath`: Unicode spaces, `@`, AM/PM narrow space, NFD, curly apostrophe), the binary reader with DE32a's scan (`readText`/`readHead`, Pi `tools-read-differential`: exactly what decoding the whole file gives, fractional and negative offsets/limits, the BOM), the `truncated` diagnostics (`info`; `warn` with the `sed` hint for a first line over the byte limit), offset past the end, a growing log, the image branch of DE33a with the reread-once rule (`changed while it was read`), the model's image input from the call's agent, U53 `structuredOutputSchema`, `requireEnv`. | DE32b, DE33a | Implemented |
 | DE33d | Durable `write` and `edit` on the environment with Pi's mutation queue: key = file-system id + canonical path (a missing file: canonical parent + name), shared across environment objects of one file system, never across file systems; the slot taken before awaiting; aborted calls keep the slot until they settle; symlinks; BOM/CRLF kept; DE33b's edit core. Restart: both `unsafe`; SIGKILL after the intent and after the file write but before the receipt settles `interrupted` without a second write, the file holds the whole old or whole new content (the environment's write), and the queue is process-local (empty after reopen). | DE32b, DE33b | Implemented |
 | DE33e | Durable `bash` and `powershell` on `env.exec`: `commandPrefix`, `prepare(execution, api)`, timeout validation (finite, positive, at most 2147483.647 s), the program fallback on `spawn_error` (`pwsh`, then `powershell`, UTF-8 output prelude, one argv), streaming to the retained output with the window passed to the environment and its skipped counts, spill and the `full_output` diagnostic, `exit_code` error result, timeout and abort as thrown errors that keep the output, structured output. The DE16i guard (close stops the process group, SIGKILL takeover refusal) carries over to `env.exec`. | DE32b, DE33a | Implemented |
 | DE33f | Per-tool live output windows: the retained window while a tool runs follows the registration's `outputLimits` (Pi's default keeps the head, `bash`/`powershell` declare `tail`), Pi's `truncated` diagnostic replaces native's `[tool output truncated]` notice for the durable coding tools, and the declared raw differences of `retained-tool-reporting-v1` that name DE33 are removed. | DE33e | Open |
@@ -323,6 +324,108 @@ Defaults unchanged: no product catalog, native tool or provider changes.
     phase makes the whole tool comparison a reference phase with manifest.
     Text encoding of the edited content (lone surrogates, which Node writes
     as U+FFFD) belongs to the environment's write (DE33d).
+
+## DE33c acceptance
+
+`tests/durable/test_coding_tools_read.py` (the tool's function and port)
+and `tests/durable/test_coding_tools_read_receipt.py` (the durable tool on
+the call's environment, Memory and SQLite):
+
+- **Pi's values, captured.** `scripts/durable_reference/read_text_capture.mts`
+  runs Pi durable 1.5.0's own `createReadTool()` on a `NodeExecutionEnv`
+  over the cases of `tools-read-differential.test.ts` (400 seeded random
+  files with BOMs, invalid and split UTF-8, CRLF, astral characters, files
+  over the line and byte limits and one huge line; four offset/limit pairs
+  each from `[undefined, 0, 1, 2, 3, 2.5, -4, 50, 2001, 3000, 1e20, NaN]`
+  and `[undefined, 0, 1, 2, -3, -1e20, 1.5, 7, 2000, 2500, 1e20, NaN]`);
+  the output is `tests/fixtures/durable/coding-read-v1.expected.json`
+  (the shown text by SHA-256 and UTF-8 size, the rest literally). The
+  durable `read_file` gives every one of the 1600 values exactly: the
+  error message, the text, whether the structured output is that text, the
+  details and the diagnostics. The same cases also run against a Python
+  port of Pi's whole-file `referenceRead` (JavaScript `slice` semantics),
+  as Pi's test does, and must reach every branch (error, `info` and `warn`
+  truncation, continuation).
+- **Pi's `tools.test.ts` read cases**: continuation as a diagnostic without
+  code, truncation by line count with `details.truncation` (no `content`),
+  no truncation for 2000 lines plus a trailing newline, the first line over
+  the byte limit (`é` x 40000: 25600 characters shown and the `warn` with
+  the `sed` hint), an offset past the end, a log that grows on every read
+  (the scanned lines stay), an image by content, no environment; and the
+  animated PNG whose `acTL` lies 200 kB beyond the header (text, as Pi).
+- **Bounded reads**: a 20 MB file read from line 1000 reads at most 128 KiB
+  as bytes besides the scan.
+- **Reread once**: an image or text whose size or mtime changed between the
+  two `info` calls is read again, and `<path> changed while it was read`
+  after the second change; a grown text file is not reread.
+- **Paths** (`resolveReadToolPath`): Unicode spaces, a leading `@`, then the
+  variants in Pi's order (narrow no-break space before `AM.`/`PM.` in any
+  case, NFD, curly apostrophe, NFD with curly apostrophe), the first that
+  exists wins, else the plain resolved path, each variant asked once.
+- **The tool**: Pi's schema (`foreign`: `offset`/`limit` are numbers), Pi's
+  description (BMP only with a processor), `READ_STRUCTURED_OUTPUT_SCHEMA`;
+  a thrown error (offset, missing file, no environment) is an error result
+  without output and with a `tool_error` diagnostic; after cancellation the
+  error propagates.
+- **Durable** (Memory and SQLite): the stored text result with the
+  rendered `truncated` diagnostic and its details, the continuation note,
+  the error results (also for an offset of `2.5e20`, shown as JavaScript
+  prints it) with the call ending `completed`; the image note follows the
+  agent's model resolved through `models` (text-only: the placeholder note
+  and the provider's placeholder; vision: the image; an agent without a
+  model: no lookup, images within the defaults); a nested call gets the
+  text as structured output within the declared schema; a SQLite reopen
+  projects the same result; a SIGKILL inside the tool's first read through
+  the environment leaves the same running call over two reopens, and the
+  resumed run settles the `unsafe` call `interrupted` without reading again.
+
+Without the change both files fail at import (no `coding_tools.read`).
+Defaults unchanged: no product catalog, native tool or provider changes.
+
+### DE33c decisions (2026-12-08)
+
+30. **The model comes from the agent, resolved by a lookup.** Pi asks
+    `api.agent(context).model` and `api.models.getModel`. The tool reads
+    the `model` of the call's conversation's committed `pi.agent` through
+    the call's tool API (a read on the scheduler's loop that the call's
+    cancellation stops) only when the file is an image, and resolves it with
+    `models.find(provider, model_id)`: `create_read_tool(images=None,
+    models=None)` takes any lookup and defaults to the built-in catalog.
+    Without an agent model, a tool API (the ordinary loop) or a catalog row,
+    the model takes images within the defaults, as Pi's. Native rows have
+    no per-model image limits (decision 6).
+31. **Thrown errors as DE33b.** An offset past the end, a file that keeps
+    changing, an environment `FileError` and a missing environment are
+    returned as Pi's Harness stores them (error result, `tool_error`
+    diagnostic with the message), so the task ends `completed` where Pi's
+    ends `failed`: the same open question as decision 14, still DE33d's.
+    Other exceptions propagate (the fixed `invocation_exception` cause).
+    Once the call is cancelled the error propagates and the call settles
+    `interrupted`. A `FileError`'s message is the environment's (the local
+    one gives `strerror`, Node gives `ENOENT: ...`); the comparison covers
+    only `read`'s own messages.
+32. **Pi's truncation, in the durable package.** Pi durable's
+    `truncateHeadOf` differs from the coding agent's `truncateHead` (which
+    native ports) when only a final newline crosses the byte limit
+    (`bytes`, not `lines`); `coding_tools/truncate.py` has Pi durable's
+    rule and `characterEnd`, and native's `truncate.py` is unchanged.
+33. **Numbers as JavaScript reads them.** The input schema is Pi's (open
+    object, `number` offsets and limits), so the definition is `foreign`. A
+    JSON number becomes a double before any arithmetic (an integer beyond
+    the double range is `Infinity`), selection follows `slice`, and every
+    number in a message is printed as `String(number)` does.
+34. **The capture is a test fixture.** As decision 17, the capture runs on
+    a pinned checkout by hand (`node --conditions=source`, the checkout's
+    workspace packages resolvable); `coding-tools-v1` (DE33g) makes the
+    tool comparison a reference phase.
+35. **Paths are the tools'.** `coding_tools/path_utils.py` ports
+    `path-utils.ts` on the environment (`resolve_tool_path` for DE33d,
+    `resolve_read_tool_path`); native's `path_utils` is not used, since the
+    durable rule resolves through `env.absolute_path` and asks
+    `env.exists`.
+36. **One result type.** DE33a's `ReadResult` also carries a text block and
+    `details`; `as_tool_result` makes text the unsigned output text and an
+    image the result's one block, as before.
 
 ## DE33d acceptance
 

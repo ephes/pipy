@@ -974,8 +974,8 @@ Pi's opt-in `coding-tools` extension (`read`, `write`, `edit`, `bash`,
 `powershell`) is ported slice by slice in `durable/coding_tools`; the
 built-in catalog above keeps the native tools. DE33a adds the image rules
 of `read` and the optional Pillow processor, DE33b the edit core (Pi's
-argument repair, the unified patch in `edit`'s details, the result shapes);
-see
+argument repair, the unified patch in `edit`'s details, the result shapes),
+DE33c the `read` tool on the call's environment; see
 [durable coding tools](durable-coding-tools.md) and the
 [work order](specs/2026-12-08-durable-de33-slices.md).
 

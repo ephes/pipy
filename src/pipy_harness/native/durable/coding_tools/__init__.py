@@ -6,9 +6,10 @@ tools are an opt-in extension, as in Pi, where nothing installs
 ``edit`` and ``bash`` (``native/tools``) stay the ordinary loop's tools and
 the durable product's built-in catalog. DE33a adds the image semantics
 (``image``, ``image_processor``, ``exif``, ``pillow_images``,
-``read_image``), DE33b the edit core (``edit_diff``, ``edit``), DE33d
-``write`` and ``edit`` on the environment (``file_tools``) with the file
-mutation queue (``mutation_queue``), DE33e ``bash`` and ``powershell`` on
-the call's environment (``bash``); the other tools follow in DE33c, DE33f
-and DE33g.
+``read_image``), DE33b the edit core (``edit_diff``, ``edit``), DE33c the
+``read`` tool on the call's environment (``read``, ``path_utils``,
+``truncate``), DE33d ``write`` and ``edit`` on the environment
+(``file_tools``) with the file mutation queue (``mutation_queue``), DE33e
+``bash`` and ``powershell`` on the call's environment (``bash``); the
+other tools follow in DE33f and DE33g.
 """

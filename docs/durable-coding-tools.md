@@ -13,8 +13,8 @@ changes a default.
 
 ## Images (DE33a)
 
-What `read` does with an image, without an environment yet (the `read`
-tool itself is DE33c):
+What `read` does with an image (the `read` tool below uses these rules
+for a file whose content is an image):
 
 - **Detection** reads a byte source (`size`, `read(offset, length)`):
   the first 32 bytes, and for a PNG its chunk headers up to the first
@@ -71,6 +71,69 @@ tool itself is DE33c):
 Not ported: Pi's Node worker thread and idle timer
 (`createNodePhotonImages`) and the Cloudflare module; native tools run on
 a worker thread already, so `prepare` is synchronous.
+
+## Read (DE33c)
+
+`read.create_read_tool(images=None, models=None)` is Pi durable's `read`
+as a native tool port (`read`, schema mode `foreign`: `offset` and `limit`
+are any numbers). It reaches the file only through the call's
+environment (`ToolContext.env`, DE32b2); without one the call is an error
+result `No execution environment is configured`. Install it as a registry
+tool, for example
+`executable_tool(ToolRegistration(create_read_tool(), "pi.coding.read", "1", "unsafe"))`;
+nothing installs it by default (DE33g adds the extension).
+
+- **The path** (`path_utils.resolve_read_tool_path`): Unicode spaces become
+  spaces, one leading `@` goes, the environment makes it absolute; then the
+  first of these that exists is read: the path, a narrow no-break space
+  before `AM.`/`PM.` (macOS screenshot names), its NFD form, a curly
+  apostrophe, both.
+- **The text** equals decoding the whole file as UTF-8 (a leading BOM
+  dropped, invalid bytes as U+FFFD), splitting on `\n` and selecting the
+  lines from `offset` (1-based) for `limit` lines as JavaScript's `slice`
+  does, bounded to 2000 lines or 50 KB. It is read from one binary reader:
+  one line scan (DE32a) and the head of the selection, so a large file
+  costs a scan plus about 64 KiB.
+- **Remarks are diagnostics**, the content is only the text:
+
+  ```text
+  Line 1
+  ...
+  Line 2000
+  <harness>
+  [info (truncated)] Showing lines 1-2000 of 2500. Use offset=2001 to continue.
+  </harness>
+  ```
+
+  `details.truncation` holds Pi's truncation values (without the text). A
+  first line over 50 KB shows its first 50 KB (on a character boundary)
+  with a `warning`: `Line 1 is 78.1KB, exceeds the 50.0KB limit; showing
+  its first 50.0KB. Use bash: sed -n '1p' long.txt | tail -c +51201`. A
+  `limit` that leaves lines gives `[info] 40 more lines in file. Use
+  offset=61 to continue.`
+- **The structured output** is the text, or for an image its block
+  (`READ_STRUCTURED_OUTPUT_SCHEMA`, bridge U53).
+- **Images** follow the rules above. Whether the model takes images comes
+  from the `model` of the conversation's agent, resolved with
+  `models.find(provider, model_id)` (default: the built-in catalog);
+  without one, images are taken within the defaults.
+- **A file that changes while it is read** (size or mtime) is read once
+  more; a text file that only grew (a log) keeps the lines scanned first.
+  A second change is an error: `a.png changed while it was read`.
+- **Errors** (an offset past the end: `Offset 100 is beyond end of file (3
+  lines total)`, a file the environment cannot open, a second change) are
+  error results without output and with a `tool_error` diagnostic, as Pi's
+  Harness stores a thrown error; once the call is cancelled the error
+  propagates and the call settles interrupted.
+
+The stored result keeps its text, diagnostics and details across a reopen,
+and a crash while the tool reads leaves the `unsafe` call to settle
+interrupted without reading again. Tests:
+`tests/durable/test_coding_tools_read.py` (the values of Pi durable's own
+`read` over its differential cases, captured with
+`scripts/durable_reference/read_text_capture.mts` into
+`tests/fixtures/durable/coding-read-v1.expected.json`),
+`tests/durable/test_coding_tools_read_receipt.py`.
 
 ## Edit core (DE33b)
 

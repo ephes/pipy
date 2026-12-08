@@ -13,7 +13,8 @@ Native tool results have no diagnostics field: ``as_tool_result`` reports
 the diagnostics through the tool context, which the durable projection
 renders after the content in its ``<harness>`` block (DE13b). The change
 check around the reads (``changed while it was read``) belongs to the
-``read`` tool (DE33c), which owns the reader.
+``read`` tool (DE33c, ``read.py``), which owns the reader and also returns
+its text result as a :class:`ReadResult`.
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
-from pipy_harness.native.agent.content import ImageContent
+from pipy_harness.native.agent.content import ImageContent, TextContent
+from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.tools.base import (
     ToolContext,
     ToolExecutionResult,
@@ -74,12 +76,13 @@ class ToolDiagnostic:
 class ReadResult:
     """What a coding tool returns, before it becomes a native result:
     Pi's ``output`` blocks, ``structuredOutput`` (``None`` for none),
-    ``diagnostics`` and ``isError``."""
+    ``details`` (``None`` for none), ``diagnostics`` and ``isError``."""
 
-    output: tuple[ImageContent, ...] = ()
+    output: tuple[TextContent | ImageContent, ...] = ()
     structured: Any = None
     diagnostics: tuple[ToolDiagnostic, ...] = ()
     is_error: bool = False
+    details: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,8 +203,9 @@ def as_tool_result(
     result: ReadResult, request: ToolRequest, context: ToolContext
 ) -> ToolExecutionResult:
     """``result`` as a native tool result: the diagnostics are reported
-    through ``context`` in order, the image is the result's one block, and
-    the structured value is set when there is one."""
+    through ``context`` in order, an image is the result's one block, text
+    alone is its (unsigned) output text, and the structured value and the
+    details are set when there are some."""
 
     for diagnostic in result.diagnostics:
         context.report_diagnostic(
@@ -212,12 +216,15 @@ def as_tool_result(
     extra: dict[str, Any] = {}
     if result.structured is not None:
         extra["structured_content"] = result.structured
+    imaged = any(isinstance(block, ImageContent) for block in result.output)
+    text = "\n".join(b.text for b in result.output if isinstance(b, TextContent))
     return ToolExecutionResult(
         tool_request_id=request.tool_request_id,
-        output_text="",
+        output_text=text,
         is_error=result.is_error,
         provider_correlation_id=request.provider_correlation_id,
-        blocks=result.output,
+        blocks=result.output if imaged else (),
+        details=NO_TOOL_DETAILS if result.details is None else result.details,
         **extra,
     )
 
