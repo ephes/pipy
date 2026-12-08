@@ -213,6 +213,19 @@ class BoundSubmission:
 
         return await wait_submission(self._scheduler, self._invocation, self._id)
 
+    async def abort(self) -> str:
+        """Pi ``Submission.abort``: withdraw a queued submission (``aborted``);
+        a placed one is ``already_placed``, a settled one ``settled``
+        (DE31c2)."""
+        from .conversation_children import withdraw
+
+        async def change(tx: AsyncTx, _current: dict[str, Any]) -> str:
+            return await withdraw(tx, self._id)
+
+        result: str = await self._scheduler._gated(self._invocation, change)
+        assert result != "not_found", "admitted submissions are never deleted"
+        return result
+
 
 @final
 class ConversationHandle:
@@ -283,6 +296,19 @@ class ConversationHandle:
         from .conversation_drain import wait_for_idle
 
         await wait_for_idle(self._scheduler, self._invocation, self._id)
+
+    async def abort(self, *, background: bool = False) -> None:
+        """Pi ``ConversationHandle.abort``: mark the conversation's live work
+        (background work too when ``background``), withdraw its queued
+        inputs, then wait on the invocation's owned drain for the reached
+        background tasks and the foreground idle (DE31c2). A conversation
+        outside the task's owned subtree refuses ``not_supported`` unless its
+        scope has no live work."""
+        from .conversation_children import abort_conversation
+
+        await abort_conversation(
+            self._scheduler, self._invocation, self._id, background
+        )
 
 
 class TaskConversations:

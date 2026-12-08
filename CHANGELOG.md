@@ -77,6 +77,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   the parent and a fork's reset cuts inherited history for the fork only.
   A numeric head write in a fork may now start at an inherited input
   instead of being refused. The durable product session is unchanged.
+- Aborts and owned children for a task's conversation handles (DE31c2).
+  A task's commit creates a conversation it owns
+  (`TaskTx.create_conversation()`, which copies the owner conversation's
+  agent on a harness Session) and lists them (`scan_conversations`); the
+  commit that ends the task refuses a new one. `handle.abort()` marks the
+  conversation's live work (`background=True`: its background work too),
+  withdraws its queued inputs and waits while the task's owned drain runs
+  the cleanup; outside the task's owned subtree it refuses
+  `not_supported` unless nothing is live. `submission.abort()` withdraws a
+  queued submission (`aborted`, `already_placed`, `settled`). Generations
+  and tool tasks in a task-owned conversation now accept an abort mark
+  their owner set. Defaults are unchanged.
 - Awaited child work for a task's conversation handle (DE31c1). A bound
   submission's `wait()` returns its settled record and the handle's
   `wait_for_idle()` returns once the conversation's foreground work is

@@ -505,16 +505,19 @@ def _nested_marked(row: Tree, ownership: _AsyncOwnedLive) -> bool:
 
 
 def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
+    from .conversation_children import owner_aborted
     from .scheduler import _ordinary
 
     # A conversation can explicitly mark an ordinary task independently of
-    # its ancestors and incoming waits. Reserved tasks need DE16j authority.
+    # its ancestors and incoming waits. Reserved tasks need DE16j authority,
+    # or their conversation's owner marked them (DE31c2).
     return not ownership.has(row["id"]) and (
         _ordinary(row)
         or row.get("abortReason") == "restart"
         or row.get("abandonOnRestart")
         or _nested_marked(row, ownership)
         or ownership.refuses(row["id"], cascade_only=True)
+        or owner_aborted(row, ownership)
     )
 
 

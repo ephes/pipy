@@ -1,0 +1,205 @@
+"""Aborts and owned creation from a phase (DE31c2).
+
+Pi durable v1.5.0 (f9a26365): ``boundConversation``'s ``abort`` and a bound
+submission's ``abort`` (harness/harness.ts), ``abortConversation``
+(harness/scheduler.ts), ``Submissions.abort`` (harness/submissions.ts) and a
+task commit's ``createConversation`` with task ownership.
+
+* ``abort_conversation`` marks the live work of a conversation's scope
+  (background work too when asked) and withdraws the queued inputs of the
+  conversations in scope, in the invocation's gated commit; then it waits on
+  the invocation's owned drain (DE31c) for the reached background tasks and
+  for the conversation's foreground idle. Only a conversation in the task's
+  owned subtree has work the drain can run: outside it, a scope with live
+  work refuses ``not_supported`` before any write.
+* Reserved work (generations, tool tasks) a direct mark reaches has no
+  cleanup authority of its own (DE16j): only an ordinary owner's cascade
+  grants it. ``owner_aborted`` grants it to a plainly marked task in a
+  task-owned conversation, which only the owner's handle or a cascade can
+  mark, so the authority is derived from durable state after a restart.
+* ``withdraw`` is ``inbox.withdraw`` on an ``AsyncTx``: ``aborted``,
+  ``already_placed``, ``settled`` (pinned equal by
+  ``tests/durable/test_conversation_children.py``).
+* ``TaskConversationTx`` gives ``TaskTx`` ``create_conversation`` (owned by
+  the task; the DE30b creation hook runs) and ``scan_conversations`` by
+  owner task.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Literal, cast
+
+from .records import safe_integer
+from .storage import ConversationQuery
+
+if TYPE_CHECKING:
+    from .ordinary_ownership import _AsyncOwnedLive
+    from .records import ConversationRecord
+    from .scheduler import TaskScheduler, TaskTx, _Invocation
+    from .session_core import AsyncTx
+
+    Tree = dict[str, Any]
+
+Withdrawn = Literal["not_found", "already_placed", "settled", "aborted"]
+
+
+def owner_aborted(row: Tree, ownership: _AsyncOwnedLive) -> bool:
+    """Cleanup authority of a plainly marked task in a task-owned
+    conversation: its owner's handle abort (or a cascade) marked it."""
+    from .ordinary_ownership import _view
+
+    if not row["abortRequested"] or "abortReason" in row:
+        return False
+    _tasks, conversations = _view(
+        ownership.tx, ownership.tasks, ownership.conversations
+    )
+    found = conversations.get(row["conversationId"])
+    return found is not None and found.owner is not None
+
+
+async def _mark(
+    scheduler: TaskScheduler,
+    invocation: _Invocation,
+    tx: AsyncTx,
+    cid: int,
+    background: bool,
+) -> tuple[int, ...]:
+    """Pi ``abortConversation``'s commit, inside the invocation's gate."""
+    from .conversation_drain import owns
+    from .generation_tasks import generation_migrates
+    from .inbox import withdraw_queued_inputs
+    from .ordinary_abort import _mark_row
+    from .ordinary_ownership import _capture_async
+    from .product_values import DurableProductError
+    from .records import TaskRecord
+    from .scheduler import UnsupportedTaskExecution
+    from .task_values import identity
+
+    records: dict[int, TaskRecord] = {}
+    ownership = await _capture_async(tx, records=records)
+    reached = ownership.conversation_targets(cid, background=background)
+    if reached and not await owns(tx, invocation.task_id, cid):
+        # Nothing could run that work while the invocation holds the slot.
+        raise DurableProductError("not_supported")
+    records.update((r.id, r) for r in tx.staged_tasks())
+    scheduler._sync_registry()
+    with scheduler._guard:
+        generation = scheduler._definition_generation
+    for id in reached:
+        row = cast("Tree", records[id].to_tree())
+        if row["state"]["status"] != "completing":
+            definition = generation.definitions.get(identity(row["kind"]))
+            if (
+                definition is not None
+                and definition.version != row["version"]
+                and not generation_migrates(row, definition)
+            ):
+                raise UnsupportedTaskExecution(
+                    "Conversation abort requires matching task versions"
+                )
+        _mark_row(tx, row)
+    # The mark's commit withdraws the queued inputs of every conversation in
+    # scope; queued writes stay.
+    for scope in ownership.conversations_in_scope(cid, background=background):
+        await withdraw_queued_inputs(tx, scope)
+    return reached
+
+
+async def abort_conversation(
+    scheduler: TaskScheduler, invocation: _Invocation, cid: int, background: object
+) -> None:
+    """A handle's ``abort`` (Pi ``ConversationHandle.abort``)."""
+    from .conversation_drain import awaiting, wait_for_idle
+
+    if type(background) is not bool:
+        raise TypeError("background must be a bool")
+    crossing = background
+    scheduler._check(invocation)
+
+    async def change(tx: AsyncTx, _current: Tree) -> tuple[int, ...]:
+        return await _mark(scheduler, invocation, tx, cid, crossing)
+
+    reached: tuple[int, ...] = await scheduler._gated(invocation, change)
+    if crossing and reached:
+
+        def ended() -> bool | None:
+            scheduler._check(invocation)
+            with scheduler._guard:
+                rows = [scheduler._index.get(id) for id in reached]
+            return (
+                True
+                if all(
+                    row is None
+                    or cast("Tree", row.to_tree())["state"]["status"] == "terminal"
+                    for row in rows
+                )
+                else None
+            )
+
+        await awaiting(
+            scheduler,
+            invocation,
+            cid,
+            lambda: scheduler._session._wait_for_commit(ended),
+            background=True,
+        )
+    await wait_for_idle(scheduler, invocation, cid)
+
+
+async def withdraw(tx: AsyncTx, sid: int, cid: int | None = None) -> Withdrawn:
+    """``inbox.withdraw`` on an ``AsyncTx`` (Pi ``Submissions.abort``): a
+    queued submission settles ``unanswered`` (``aborted``) and leaves the
+    inbox; a placed one is ``already_placed``, a settled one ``settled``."""
+    from .inbox import INBOX
+    from .product_values import DurableProductError
+
+    record = await tx.submission(sid)
+    tree = None if record is None else cast("Tree", record.to_tree())
+    if tree is None or (cid is not None and tree["conversationId"] != cid):
+        return "not_found"
+    status = tree["status"]
+    if status == "placed":
+        return "already_placed"
+    if status != "queued":
+        return "settled"
+    items = (await tx.doc(INBOX, conversation_id=tree["conversationId"]))["items"]
+    for index, item in enumerate(items):
+        if item["id"] == sid:
+            del items[index]
+            tx.settle_submission(sid, {"status": "unanswered", "reason": "aborted"})
+            return "aborted"
+    raise DurableProductError("incompatible")
+
+
+class TaskConversationTx:
+    """``TaskTx`` base: conversations the task owns (DE31c2)."""
+
+    __slots__ = ()
+
+    def create_conversation(self) -> Any:
+        """Pi ``tx.createConversation({ownership: {kind: "task", taskId}})``:
+        a conversation this task owns; the DE30b creation hook runs (a
+        task-owned conversation copies its owner conversation's agent). The
+        commit that ends the task refuses it."""
+        tx = cast("TaskTx", self)
+        return tx._tx.create_conversation({"kind": "task", "taskId": tx._task_id})
+
+    async def scan_conversations(
+        self, owner_task_id: object = None
+    ) -> tuple[ConversationRecord, ...]:
+        """Pi ``scanConversations({ownerTaskId})``: the conversations a task
+        (by default this one) owns, in ID order."""
+        tx = cast("TaskTx", self)
+        if owner_task_id is None:
+            owner_task_id = tx._task_id
+        if type(owner_task_id) is not int:
+            raise TypeError("owner_task_id must be an int")
+        query = ConversationQuery({"ownerTaskId": safe_integer(owner_task_id)})
+        found: list[ConversationRecord] = []
+        cursor = None
+        while True:
+            page = await tx._tx.scan_conversations(query, 128, cursor)
+            found.extend(page.items)
+            cursor = page.next
+            if cursor is None:
+                return tuple(found)

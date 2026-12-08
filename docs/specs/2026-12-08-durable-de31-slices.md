@@ -90,7 +90,7 @@ the way examples 21 and 22 build theirs.
 | --- | --- | --- | --- |
 | DE31a | Invocation-bound handle with write submissions: `TaskRuntime.conversation(id)` (a gated read; `None` when absent), `ConversationHandle.submit(draft)` in the invocation's gated commit and `submit_in(tx, draft)` in the task's own commit or a host commit of the same Session, for Pi `write` drafts (an async port of the DE19 write admission, pinned equal to `inbox.admit`); the returned submission's `status()`; rejection after the invocation ended or its mark was published; the literal held-mark handle-submit replay (D1). Input and continue drafts refuse `not_supported`. | main | Implemented |
 | DE31b | Inputs and continues through the handle: one input admission for any conversation (the product conversation through DE18d's `_admission`, any other through a conversation admission seeded from its `pi.agent`), `whenBusy` steer/followUp queueing, `whenIdle: reject`, continue; the entries carry the task's `byTaskId`; the four `harness-submit-in-commit` handle cases, the `harness-continue` and `harness-after-run` handle cases, a handle submit on a failing Storage; the held-mark replay with an input draft. | DE31a | Implemented |
-| DE31c | Awaited child work: while an invocation awaits work in a conversation it owns (handle `wait_for_idle`, a bound submission's `wait`), the scheduler dispatches that conversation's work on the invocation's owned drain (as DE24b does for nested calls); handle `abort(background=)` and a bound submission's `abort` (withdraw) from a phase; `TaskTx.create_conversation` owned by the task and `scan_conversations(owner_task_id)`; ordinary-task ports of `harness-ownership` "invocation-bound handle…", "aborts a subagent run with its parent's conversation…", "lets a running tool abort its owned child…", "lets a background supervisor resubmit after a restart…". | DE31b | c1 (drain, waits, child runs) implemented; c2 (abort, owned creation) open |
+| DE31c | Awaited child work: while an invocation awaits work in a conversation it owns (handle `wait_for_idle`, a bound submission's `wait`), the scheduler dispatches that conversation's work on the invocation's owned drain (as DE24b does for nested calls); handle `abort(background=)` and a bound submission's `abort` (withdraw) from a phase; `TaskTx.create_conversation` owned by the task and `scan_conversations(owner_task_id)`; ordinary-task ports of `harness-ownership` "invocation-bound handle…", "aborts a subagent run with its parent's conversation…", "lets a running tool abort its owned child…", "lets a background supervisor resubmit after a restart…". | DE31b | Implemented (c1: drain, waits, child runs; c2: abort, owned creation) |
 | DE31d | Tool-owned child conversations: a `pi.tool` task may own conversations its call creates (lift `_foreign_work` for them), the tool API's `conversation(id)`, `commit` and running `details`; the tool's terminal result holds (`completing`) until its owned children's foreground work ends; cleanup of the children of a tool call that throws or is interrupted while the run continues (P21); a replay-safe rerun with the same child and submission. | DE31c | Open |
 | DE31e | Native foreground `subagent` tool (opt-in extension; defaults unchanged), Pi example 21: a task-owned child with the parent's agent minus the subagent extension, `requestId` `subagent:<taskId>`, the child's answer as the result, `details.conversationId`; child usage on the child's `pi.usage` only (P19); SIGKILL and reopen while the child's provider or a child tool runs. | DE31d | Open |
 | DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Open |
@@ -287,20 +287,95 @@ records why.
    drains the child again; an interrupted child request is retried under
    the generation's retry settings.
 
-### DE31c2 notes (open, 2026-12-08)
+### DE31c2 decisions (2026-12-08)
 
-- `handle.abort(background=)` cannot reuse `mark_conversation` as is: it
-  refuses a reserved (generation) target without an ordinary owner's
-  cascade intent ("Conversation abort requires ordinary task roots"), and
-  `ordinary_abort._drained` gives a directly marked generation no abort
-  authority. A child conversation's abort needs that authority for a
-  generation in a conversation the aborting task owns, then waits on the
-  awaited drain (registered with `background` crossing when asked).
-- `submission.abort()` is Pi's withdraw (`inbox.withdraw`, a sync port to
-  `AsyncTx`): `aborted`, `already_placed`, `settled`.
-- `TaskTx.create_conversation()` (owned by the task; the DE30b hook runs)
-  and `TaskTx.scan_conversations(owner_task_id=…)` need a mixin base on
-  `TaskTx` (`scheduler.py` has 13 free lines after c1).
+21. **Own module.** `conversation_children.py` holds the handle abort,
+   the async withdraw, the abort authority rule and `TaskConversationTx`,
+   a base of `TaskTx`. `scheduler.py` changes in its base list, one import
+   and one authority line in `_finalize_owned` (2440 lines);
+   `ordinary_abort._drained` gets the same rule; `conversation_drain`
+   registers awaited scopes with a background flag.
+22. **Abort authority of a child's reserved work.** The c1 obstacle:
+   `mark_conversation` refuses a reserved target without an ordinary
+   owner's cascade, and `_drained` gives a directly marked generation no
+   cleanup authority. The handle abort marks in its own gated commit
+   (not through `mark_conversation`), and `owner_aborted` grants cleanup
+   and finalization authority to a plainly marked task (no
+   `abortReason`) whose conversation has a task owner. Nothing else marks
+   reserved work there plainly (public and leaf marks need an ordinary or
+   root-leaf target; nested and restart marks have their own authority),
+   so the rule says "its owner's handle or a cascade marked it" and is
+   derived from durable state after a restart. Tool tasks of a marked
+   child generation are in the conversation's scope, so the same commit
+   marks them and they have the same authority. The host
+   `aabort_conversation` keeps DE16j's refusal for reserved targets
+   without a cascade (DE31h's host `abort` decides).
+23. **Owned subtree only.** As with waits (decision 15), the abort refuses
+   `not_supported` before any write when its scope has live work and the
+   conversation is not in the task's owned subtree (its own conversation
+   included); an idle scope only withdraws its queued inputs (Pi's
+   commit) and returns.
+24. **Waiting.** As Pi's `abortConversation`: with `background`, wait
+   until every reached task is terminal, then for the conversation's
+   foreground idle. Both waits run on the owned drain (DE31c1); an awaited
+   scope now carries whether it crosses background tasks. A child run the
+   drain reserved is signalled by c1's mark listener. A version mismatch
+   refuses as the host's conversation abort does.
+25. **Withdraw.** `submission.abort()` is `inbox.withdraw` ported to
+   `AsyncTx` (pinned equal on the same states), in the invocation's gated
+   commit; it returns `aborted`, `already_placed` or `settled` (a bound
+   submission is never `not_found`).
+26. **Owned creation.** `TaskTx.create_conversation()` takes no ownership
+   argument: the task is the owner, as `TaskTx.create_task` fixes its
+   owner. The DE30b creation hook runs when the Session is a harness
+   (`Conversations`); a plain Session's child is bare. The ending commit
+   is refused by the existing owner validation ("Conversation owner task
+   N is terminal"), so the task faults as in Pi.
+   `scan_conversations(owner_task_id=None)` returns every conversation a
+   task owns (default: this task) as a tuple; Pi's tx scans any query,
+   native reads by owner only.
+
+## DE31c2 acceptance
+
+`tests/durable/test_conversation_children.py` over Memory and SQLite
+(reopen where state is read back):
+
+- **Owned creation**: a task-created child copies the owner's agent, is
+  found by `scan_conversations` (and by `ownerTaskId` after reopen) and
+  answers while the task waits; a conversation created in the commit that
+  ends the task faults the task (`Conversation owner task N is terminal`)
+  and nothing is created.
+- **Running child** ("lets a running tool abort its owned child and
+  continue"): while the child's request runs on the drain, `abort()`
+  settles the wait `unanswered` (`aborted`), the generation ends
+  `aborted`, `runFailure` names the abort; a later input answers and the
+  task completes.
+- **Parent abort** ("aborts a subagent run with its parent's
+  conversation…", with the child the task's commit created): the host's
+  conversation abort rejects the wait; the child generation ends
+  `aborted`, its input `unanswered`, no queued input remains.
+- **Pending child**: a never-started generation and its queued follow-up
+  are aborted and withdrawn; no request is sent.
+- **Background**: `abort()` keeps a background task of the child;
+  `abort(background=True)` runs its cleanup and returns after it ended.
+- **Outside the owned subtree**: the task's own and a busy ownerless
+  conversation refuse `not_supported` with nothing marked; an idle one
+  returns; after the task ended `abort` and `submission.abort` raise
+  `InvocationEnded`.
+- **Withdraw**: `aborted`, `already_placed`, `settled`; equal to
+  `inbox.withdraw` (also `incompatible` and `not_found`).
+- **SIGKILL** (SQLite, the hook blocks after the kill): a background
+  supervisor ("lets a background supervisor resubmit after a restart…")
+  killed inside the child's request finds its child by owner after two
+  reopens, resubmits once and completes; the root's idle wait does not
+  wait for it. Cuts before and after `COMMIT` of the abort mark: the
+  retried child answers, or the marked child is aborted after the restart
+  and the input settles `unanswered`; one submission either way.
+
+Without the wiring 18 of the 21 cases fail (the parent-abort case was
+added after that run and needs `create_conversation`) and the
+running-child case hangs; the withdraw pin compares the new module with the inbox and
+passes. Without the module the file does not import.
 
 ## DE31c1 acceptance
 

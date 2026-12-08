@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 from .codec import OwnedJson
 from .context_retention import ContextView as View
 from .context_retention import KeptContexts
+from .conversation_children import TaskConversationTx, owner_aborted
 from .conversation_drain import _owned as _owned
 from .conversation_drain import owned_pending
 from .conversation_handles import TaskConversations
@@ -633,7 +634,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
         return await self._scheduler._gated(self._invocation, apply)
 
 
-class TaskTx:
+class TaskTx(TaskConversationTx):
     """Scoped entry/document mutation; no raw task replacement or foreign IDs."""
 
     def __init__(self, tx: AsyncTx, conversation_id: int, task_id: int) -> None:
@@ -1904,6 +1905,7 @@ class TaskScheduler(TaskGraphViewing):
                             row.get("abandonOnRestart")
                             or row.get("abortReason") == "restart"
                             or ownership.refuses(id, cascade_only=True)
+                            or owner_aborted(row, ownership)
                         )
                     )
                     and not ownership.has(id)

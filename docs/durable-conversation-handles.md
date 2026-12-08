@@ -1,4 +1,4 @@
-# Conversation handles for tasks (DE31a–c1)
+# Conversation handles for tasks (DE31a–c2)
 
 A running task can reach another conversation through an
 invocation-bound handle, as Pi 1.5's `runtime.conversation(id)`. This is
@@ -120,9 +120,63 @@ async def phase(task, runtime, context):
   request thread, so a signalled request returns before the abort
   finishes.
 
+## Children, aborts and withdrawals (DE31c2)
+
+```python
+async def phase(task, runtime, context):
+    created = []
+
+    async def spawn(tx, current):
+        # A replay finds the child it made before (Pi ``scanConversations``).
+        found = await tx.scan_conversations()  # owned by this task
+        created.append(found[0].id if found else (await tx.create_conversation()).id)
+
+    await runtime.commit(spawn)
+    child = await runtime.conversation(created[0])
+    submission = await child.submit({"type": "input", "content": "work"})
+    await submission.abort()          # "aborted" while queued, else
+                                      # "already_placed" or "settled"
+    await child.abort()               # abort its foreground work, then wait
+    await child.abort(background=True)  # its background work too
+```
+
+- `TaskTx.create_conversation()` creates a conversation the task owns in
+  the task's commit (Pi `tx.createConversation({ownership: {kind: "task",
+  taskId}})`). On a harness Session (`Conversations`) the DE30b creation
+  hook runs, so the child copies its owner conversation's `pi.agent` and
+  can run with the owner's model; on a plain Session the child is bare
+  and an idle input refuses `not_supported` until its agent names a
+  model. The commit that ends the task refuses it (`Conversation owner
+  task N is terminal`), so the task faults. `TaskTx.scan_conversations(
+  owner_task_id=None)` lists the conversations a task (by default this
+  one) owns, in ID order.
+- `handle.abort(background=False)` (Pi `ConversationHandle.abort`, which
+  is `abortConversation`) marks the live work of the conversation's scope
+  in the invocation's gated commit and withdraws the queued inputs of
+  every conversation in scope (queued writes stay); with `background=True`
+  the scope crosses background tasks. It then runs the reached work's
+  cleanup on the invocation's owned drain: it waits for the reached
+  background tasks to end, then for the conversation's foreground idle. A
+  child run on the drain is signalled at once; its inputs settle
+  `unanswered` (`aborted`) and `runFailure` names the abort. The child
+  stays usable: a later input starts a new run.
+- Only a conversation in the task's owned subtree has work the drain can
+  run: elsewhere (the task's own conversation included) an abort whose
+  scope has live work refuses `not_supported` and marks nothing; an idle
+  one returns after withdrawing its queued inputs.
+- Generations and tool tasks get abort cleanup authority only from an
+  ordinary owner's cascade (DE16j). A plainly marked task in a
+  task-owned conversation now has it too: only its owner's handle or a
+  cascade can mark it, so the authority is derived from durable state and
+  a mark that survives a restart is still cleaned up.
+- `submission.abort()` (Pi `Submission.abort`) withdraws a queued
+  submission (`aborted`; it settles `unanswered` and leaves the inbox); a
+  placed one returns `already_placed`, a settled one `settled`. It is
+  `inbox.withdraw` on the async transaction.
+
 ## Lifetime
 
-Every handle operation, and `status()` and `wait()` of a submission it returned,
+Every handle operation, and `status()`, `wait()` and `abort()` of a submission it returned,
 checks the invocation first and runs in its gated transaction; `submit_in`
 on a host transaction runs the same in-transaction checks (a running,
 unmarked task and its execution authority, such as an owner's
@@ -173,11 +227,26 @@ resubmit after a restart without submitting twice"): two reopens read the
 admitted input; the rerun phase submits again with the same request ID
 and the child ends with one input, one submission and one answer.
 
+`tests/durable/test_conversation_children.py` (Memory and SQLite, reopen;
+DE31c2): a task-created child found by owner that answers while the task
+waits; Pi's "rejects a conversation created in the commit that ends its
+owner task"; "aborts a subagent run with its parent's conversation" with
+a task-created child; "lets a running tool abort its owned child and continue"
+(the child's request runs on the drain, the abort settles the wait
+`unanswered`, a later input answers); an abort of a child that never
+started, with its queued follow-up withdrawn; background work kept by
+`abort()` and aborted by `abort(background=True)`; aborts outside the
+owned subtree; `submission.abort` results and their equality with
+`inbox.withdraw`; Pi "lets a background supervisor resubmit after a
+restart without submitting twice" with a background supervisor that
+finds its child by owner (a SQLite SIGKILL inside the child's request);
+and SQLite SIGKILL cuts before and after `COMMIT` of the abort mark (the
+retried child answers, or the marked child is aborted on restart and the
+input settles `unanswered`).
+
 ## Not yet
 
-Aborting a child's work (`handle.abort`) and withdrawing a queued
-submission (`submission.abort`) from a phase, and task-created owned
-conversations with `scan_conversations` (DE31c2), tool-owned
-children (DE31d), the `subagent` tool (DE31e, DE31f), scoped idle checks
+Tool-owned children (DE31d), a host `aabort_conversation` of a child
+conversation's generations (DE31h's host `abort`), the `subagent` tool (DE31e, DE31f), scoped idle checks
 and the forgotten task-chain index (DE31g), and the host handle methods
 (DE31h).

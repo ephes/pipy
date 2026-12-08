@@ -40,9 +40,11 @@ T = TypeVar("T")
 _LIVE = ("pending", "running", "waiting", "sleeping", "completing")
 _SETTLED = ("done", "unanswered")
 
-# Conversations each invocation currently awaits, with a count per wait.
-# Only the phase host changes it; an entry lives as long as one wait.
-_AWAITED: dict[_Invocation, Counter[int]] = {}
+# Conversations each invocation currently awaits, and whether the scope
+# crosses background tasks (a handle's ``abort(background=True)``, DE31c2),
+# with a count per wait. Only the phase host changes it; an entry lives as
+# long as one wait.
+_AWAITED: dict[_Invocation, Counter[tuple[int, bool]]] = {}
 # The timer that wakes an owned drain for a sleeping awaited task.
 _TIMERS: dict[_Invocation, Disarm] = {}
 # Per scheduler: the tasks awaited drains reserved, whose runs a published
@@ -139,19 +141,23 @@ async def awaiting(
     owner: _Invocation,
     conversation_id: int,
     wait: Callable[[], Awaitable[T]],
+    *,
+    background: bool = False,
 ) -> T:
-    """Run ``wait`` while the owner's drain reserves the conversation's work."""
+    """Run ``wait`` while the owner's drain reserves the conversation's work
+    (its background work too when ``background``)."""
+    key = (conversation_id, background)
     with scheduler._guard:
-        _AWAITED.setdefault(owner, Counter())[conversation_id] += 1
+        _AWAITED.setdefault(owner, Counter())[key] += 1
     try:
         _start(scheduler, owner)
         return await wait()
     finally:
         with scheduler._guard:
             counts = _AWAITED[owner]
-            counts[conversation_id] -= 1
-            if counts[conversation_id] == 0:
-                del counts[conversation_id]
+            counts[key] -= 1
+            if counts[key] == 0:
+                del counts[key]
             if not counts:
                 del _AWAITED[owner]
                 disarm = _TIMERS.pop(owner, None)
@@ -199,8 +205,8 @@ async def awaited_candidate(
     if not awaited or ownership is None:
         return None
     scope: set[int] = set()
-    for cid in awaited:
-        scope.update(ownership.conversation_targets(cid, background=False))
+    for cid, crossing in awaited:
+        scope.update(ownership.conversation_targets(cid, background=crossing))
     scoped = [row for row in rows if row["id"] in scope]
     if not scoped:
         return None
