@@ -48,6 +48,7 @@ from .hooks import (
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .tasks import Task, define_task
+from .tool_conversations import DurableToolApi, tool_api
 from .tool_hooks import (
     after_tool,
     decide_arguments,
@@ -115,6 +116,9 @@ class DurableToolContext(ToolContext):
     _reporter: RetainedToolProgress | None = field(
         default=None, kw_only=True, repr=False
     )
+    # The call's task API (Pi ``ToolExecutionApi``, DE31d): commits,
+    # running details and conversation handles from the tool's thread.
+    api: DurableToolApi | None = field(default=None, kw_only=True, repr=False)
 
     def report_details(self, value: object) -> None:
         """Wait for committed-prefix details, or raise a fixed refusal/end."""
@@ -281,6 +285,8 @@ def _invoke(
     finally:
         if context.nested_tools is not None:
             context.nested_tools.end()  # type: ignore[attr-defined]
+        if context.api is not None:
+            context.api.end()
 
 
 async def _transport(
@@ -323,6 +329,9 @@ async def _transport(
 
     reporter = RetainedToolProgress(initial, commit, runtime._reporting_preflight)
     flusher = asyncio.create_task(reporter.flush())
+    api = tool_api(
+        runtime, call.provider_correlation_id, reporter.report_details, cancelled
+    )
     failure: FailureCategory | None = None
     seconds: float | None = None
     outcome: ToolExecutionOutcome | None = None
@@ -336,6 +345,7 @@ async def _transport(
             if call.tool_name == "bash"
             else None,
             nested_tools=nested,
+            api=api,
         )
         try:
             outcome = await owned_call(
@@ -346,6 +356,8 @@ async def _transport(
         except Exception:  # noqa: BLE001 - returned/normalized result failed after real invoke
             failure = "invalid_result"
     finally:
+        # API calls a thread of the tool still has under way end first.
+        await api.join()
         await _join_reporter(reporter, flusher, watcher)
     retained, domain_failure = reporter.result()
     if context.signal.cancelled:

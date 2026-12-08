@@ -1,4 +1,4 @@
-# Conversation handles for tasks (DE31a–c2)
+# Conversation handles for tasks and tools (DE31a–d)
 
 A running task can reach another conversation through an
 invocation-bound handle, as Pi 1.5's `runtime.conversation(id)`. This is
@@ -200,6 +200,65 @@ across a background task) is kept incrementally by the scheduler
   lists the child conversation, the child's tasks name it and no owner,
   and once the route's work ends only its background work stays.
 
+## Tool-owned children (DE31d)
+
+A running durable tool reaches the same handles through Pi's tool API,
+`context.api` (Pi `ToolExecutionApi`, example `21-subagent-foreground.ts`).
+A native tool runs on a worker thread, so every call blocks until its
+work on the phase loop is done:
+
+```python
+def invoke(self, request, context):
+    api = context.api
+
+    async def spawn(tx):
+        # A rerun finds the child it made before (Pi ``scanConversations``).
+        found = await tx.scan_conversations()  # owned by this call's task
+        return found[0].id if found else (await tx.create_conversation()).id
+
+    child = api.commit(spawn)
+    api.details({"conversationId": child})  # running details, committed
+    handle = api.conversation(child)
+    draft = {"type": "input", "content": "task", "requestId": f"subagent:{api.task_id}"}
+    settled = handle.submit(draft).wait()  # the call's drain runs the child
+
+    async def read(tx):
+        return await tx.entry(settled["answer"])  # an entry of an owned child
+
+    answer = api.commit(read)
+    ...
+```
+
+- `api.task_id`, `api.conversation_id` and `api.call_id` name the call.
+  `api.commit(change)` runs `change(tx)` (a `TaskTx`; a coroutine function
+  is awaited) in one commit of the call's task and returns its value.
+  `api.details(value)` is `report_details`: it returns once a progress
+  commit stored the value. `api.conversation(id)` returns a
+  `ToolConversation` (`submit`, `submit_in` inside a commit's change,
+  `wait_for_idle`, `abort(background=)`) whose submissions have
+  `status`, `wait` and `abort`, or `None`. Each call is gated like the
+  task's own commits; after the tool returned or threw it raises
+  `RuntimeError`, and a call a thread of the tool still has under way
+  ends before the result is stored.
+- A tool task may own the conversations its call creates; it still owns
+  no tasks but its nested calls. `TaskTx.entry` reads an entry of the
+  task's conversation or of a conversation in its owned subtree.
+- The call's terminal result holds as `completing` while foreground work
+  of its conversations is live (Pi `#commitState`), so the parent's run
+  continues only after the child's run ended; the held result then
+  becomes terminal.
+- A tool task's `failed` ending (it threw, or it was interrupted and is
+  not replay-safe) is cancellation intent, as Pi's: while the result
+  holds, the work of the conversations the call owns is marked and
+  aborted, their queued inputs are withdrawn (they settle `unanswered`,
+  `aborted`), and then the error result reaches the parent's run (P21).
+  A tool task's abort mark is cancellation intent the same way; a
+  conversation abort that marks the call already marks that work, since
+  it is in the marked scope.
+- A replay-safe call killed while its child runs reruns after the
+  restart, finds its child by owner and gets its keyed submission back:
+  one child, one submission, one answer.
+
 ## Lifetime
 
 Every handle operation, and `status()`, `wait()` and `abort()` of a submission it returned,
@@ -277,8 +336,17 @@ work, `wake()`), and `tests/durable/test_scheduler_retention.py` the
 forgotten-chain cases of `harness-scheduler-retention` and the task graph
 over a subagent route.
 
+`tests/durable/test_tool_conversations.py` (Memory and SQLite, reopen;
+DE31d): example 21's foreground subagent tool (owned child, running
+details, keyed input, the child's answer as the result, the API ended
+with the call); a call that returns while its child runs holds
+`completing` until the child answered; a throwing call aborts its child
+and the run continues; and SQLite SIGKILL inside the child's provider
+request: a replay-safe call reruns with the same child and submission, an
+unsafe one ends interrupted and aborts the child.
+
 ## Not yet
 
-Tool-owned children (DE31d), a host `aabort_conversation` of a child
+A host `aabort_conversation` of a child
 conversation's generations (DE31h's host `abort`), the `subagent` tool (DE31e, DE31f), a bounded scheduler record mirror
 (P29, after DE31g), and the host handle methods (DE31h).

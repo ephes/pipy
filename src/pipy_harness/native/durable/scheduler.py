@@ -24,7 +24,13 @@ from .context_retention import ContextView as View
 from .context_retention import KeptContexts
 from .conversation_children import TaskConversationTx, owner_aborted
 from .conversation_drain import _owned as _owned
-from .conversation_drain import owned_pending
+from .conversation_drain import (
+    hold_terminal,
+    holds_outcome,
+    owned_pending,
+    tool_capture,
+    tool_owners,
+)
 from .conversation_handles import TaskConversations
 from .definition_generation import (
     DefinitionBinding,
@@ -263,7 +269,7 @@ async def _ordinary_capture(tx: AsyncTx, rows: list[Tree]) -> _AsyncOwnedLive | 
     if any(
         _ordinary(row) or row.get("abandonOnRestart") or row.get("abortReason")
         for row in rows
-    ) or marked_callers(rows):
+    ) or (marked_callers(rows) or await tool_owners(tx, rows)):
         return await _capture_async(tx)
     return None
 
@@ -504,7 +510,9 @@ class TaskRuntime(TaskWatching, TaskConversations):
     ) -> None:
         async def apply(tx: AsyncTx, current: Tree) -> None:
             tasks, conversations = await _tasks(tx), await _conversations(tx)
-            ownership = await _ordinary_capture(tx, tasks)
+            ownership = await _ordinary_capture(tx, tasks) or await tool_capture(
+                tx, current
+            )
             from .tool_graph import capture_entries
 
             graph_entries = await capture_entries(tx, tasks)
@@ -565,16 +573,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
             ):
                 raise UnsupportedTaskExecution("Unsupported task state transition")
             _validate_deadline(state)
-            if (
-                _ordinary(current)
-                and ownership is not None
-                and state["status"] == "terminal"
-                and ownership.has(current["id"])
-            ):
-                # Validate the original terminal intent before translating it;
-                # holding must not erase malformed/extra state fields.
-                TaskRecord(_state(current, state))
-                state = {"status": "completing", "outcome": state["outcome"]}
+            state = hold_terminal(current, state, ownership)
             tx.set_task(
                 _state(current, state, progress=not json_equal(current["state"], state))
             )
@@ -658,15 +657,6 @@ class TaskTx(TaskConversationTx):
             modes,
             boundary=boundary,
         )
-
-    async def entry(self, id: int) -> EntryRecord | None:
-        record = await self._tx.entry(id)
-        if (
-            record is not None
-            and record.to_tree()["conversationId"] != self._conversation_id
-        ):
-            raise UnsupportedTaskExecution("Entry is outside the task conversation")
-        return record
 
     async def entries(self) -> tuple[EntryRecord, ...]:
         result: list[EntryRecord] = []
@@ -1906,7 +1896,7 @@ class TaskScheduler(TaskGraphViewing):
                         )
                     )
                     and (
-                        _ordinary(row)
+                        holds_outcome(row)
                         or row["abortRequested"]
                         and (
                             row.get("abandonOnRestart")

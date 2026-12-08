@@ -366,7 +366,7 @@ Intent = Literal["cascade", "restart", "hold"]
 
 
 def _cancellation_intent(record: TaskRecord) -> Intent | None:
-    from .generation_tasks import GENERATION_NAME, TOOL_NAME
+    from .generation_tasks import GENERATION_NAME
 
     # Literal release 1.4 scheduler.ts2399–2407: decided non-completed
     # outcomes and explicit marks are intent; terminal ancestors never cascade.
@@ -377,7 +377,10 @@ def _cancellation_intent(record: TaskRecord) -> Intent | None:
         return None
     if row.get("abortReason") == "restart":
         return "cascade" if failed else "restart"
-    if row["kind"] in (GENERATION_NAME, TOOL_NAME):
+    # A tool task's mark or failed ending cancels what its call owns: its
+    # nested calls and the work of the conversations it created (Pi
+    # ``failed`` records cancellation intent, DE31d).
+    if row["kind"] == GENERATION_NAME:
         return "hold"
     return "cascade"
 

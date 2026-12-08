@@ -34,7 +34,7 @@ from .storage import ConversationQuery
 
 if TYPE_CHECKING:
     from .ordinary_ownership import _AsyncOwnedLive
-    from .records import ConversationRecord
+    from .records import ConversationRecord, EntryRecord
     from .scheduler import TaskScheduler, TaskTx, _Invocation
     from .session_core import AsyncTx
 
@@ -183,6 +183,22 @@ class TaskConversationTx:
         commit that ends the task refuses it."""
         tx = cast("TaskTx", self)
         return tx._tx.create_conversation({"kind": "task", "taskId": tx._task_id})
+
+    async def entry(self, id: int) -> EntryRecord | None:
+        """An entry of the task's conversation or of a conversation in its
+        owned subtree, such as a child's answer (DE31d; Pi's ``tx.entry``
+        reads any)."""
+        from .conversation_drain import owns
+        from .scheduler import UnsupportedTaskExecution
+
+        tx = cast("TaskTx", self)
+        record = await tx._tx.entry(id)
+        if record is None:
+            return None
+        cid = cast("Tree", record.to_tree())["conversationId"]
+        if cid != tx._conversation_id and not await owns(tx._tx, tx._task_id, cid):
+            raise UnsupportedTaskExecution("Entry is outside the task conversation")
+        return record
 
     async def scan_conversations(
         self, owner_task_id: object = None

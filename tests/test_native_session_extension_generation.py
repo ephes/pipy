@@ -2999,7 +2999,9 @@ def test_r3c2_production_authority_and_renderer_wiring_inventory_is_exact() -> N
         "_install_candidate_route=1 accept=2 finalize_retirement=3 "
         "install_candidate_route=1 mark_retired_locked=3 release_pending=1 "
         "release_pending_route=0 retire=2 retire_route=1 "
-        "route_drain=1 submit=2"
+        # DE31d: a durable tool's conversation view submits through its
+        # invocation-bound handle (tool_conversations.ToolConversation).
+        "route_drain=1 submit=3"
     )
     built = {
         name: [
@@ -3182,6 +3184,13 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
         # This legitimate durable abort callback is unrelated to reload;
         # the package-wide call inventory remains exhaustive by name.
         ("abort", "native/durable/ordinary_abort.py", ("function:run",)),
+        # DE31d: a durable tool's conversation view aborts through its
+        # invocation-bound handle.
+        (
+            "abort",
+            "native/durable/tool_conversations.py",
+            ("class:ToolConversation", "function:abort"),
+        ),
         # DE42 waits for the durable transcript watch to paint committed facts.
         ("drain", "durable_tui.py", ("function:_settle_view",)),
         # DE43b: the durable RPC server waits for its watch before views and resumes.

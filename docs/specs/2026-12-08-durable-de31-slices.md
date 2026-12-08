@@ -91,7 +91,7 @@ the way examples 21 and 22 build theirs.
 | DE31a | Invocation-bound handle with write submissions: `TaskRuntime.conversation(id)` (a gated read; `None` when absent), `ConversationHandle.submit(draft)` in the invocation's gated commit and `submit_in(tx, draft)` in the task's own commit or a host commit of the same Session, for Pi `write` drafts (an async port of the DE19 write admission, pinned equal to `inbox.admit`); the returned submission's `status()`; rejection after the invocation ended or its mark was published; the literal held-mark handle-submit replay (D1). Input and continue drafts refuse `not_supported`. | main | Implemented |
 | DE31b | Inputs and continues through the handle: one input admission for any conversation (the product conversation through DE18d's `_admission`, any other through a conversation admission seeded from its `pi.agent`), `whenBusy` steer/followUp queueing, `whenIdle: reject`, continue; the entries carry the task's `byTaskId`; the four `harness-submit-in-commit` handle cases, the `harness-continue` and `harness-after-run` handle cases, a handle submit on a failing Storage; the held-mark replay with an input draft. | DE31a | Implemented |
 | DE31c | Awaited child work: while an invocation awaits work in a conversation it owns (handle `wait_for_idle`, a bound submission's `wait`), the scheduler dispatches that conversation's work on the invocation's owned drain (as DE24b does for nested calls); handle `abort(background=)` and a bound submission's `abort` (withdraw) from a phase; `TaskTx.create_conversation` owned by the task and `scan_conversations(owner_task_id)`; ordinary-task ports of `harness-ownership` "invocation-bound handle…", "aborts a subagent run with its parent's conversation…", "lets a running tool abort its owned child…", "lets a background supervisor resubmit after a restart…". | DE31b | Implemented (c1: drain, waits, child runs; c2: abort, owned creation) |
-| DE31d | Tool-owned child conversations: a `pi.tool` task may own conversations its call creates (lift `_foreign_work` for them), the tool API's `conversation(id)`, `commit` and running `details`; the tool's terminal result holds (`completing`) until its owned children's foreground work ends; cleanup of the children of a tool call that throws or is interrupted while the run continues (P21); a replay-safe rerun with the same child and submission. | DE31c | Open |
+| DE31d | Tool-owned child conversations: a `pi.tool` task may own conversations its call creates (lift `_foreign_work` for them), the tool API's `conversation(id)`, `commit` and running `details`; the tool's terminal result holds (`completing`) until its owned children's foreground work ends; cleanup of the children of a tool call that throws or is interrupted while the run continues (P21); a replay-safe rerun with the same child and submission. | DE31c | Implemented |
 | DE31e | Native foreground `subagent` tool (opt-in extension; defaults unchanged), Pi example 21: a task-owned child with the parent's agent minus the subagent extension, `requestId` `subagent:<taskId>`, the child's answer as the result, `details.conversationId`; child usage on the child's `pi.usage` only (P19); SIGKILL and reopen while the child's provider or a child tool runs. | DE31d | Open |
 | DE31f | Background subagents, Pi example 22: anchor and reporter background tasks, spawn/send/stop/status, reports as follow-up inputs, survival of the parent's ordinary abort, `abort(background=True)` reaching them, completed children queryable and usable later; restart mid-answer. | DE31e | Open |
 | DE31g | Scoped idle checks and the forgotten task-chain index (P29): Pi `harness-idle-scopes` and the forgotten-chain cases of `harness-scheduler-retention`; DE27f kept contexts switch to scoped checks; the DE28e graph shows subagent routes. | DE31c | Implemented |
@@ -438,6 +438,87 @@ The Opus review harness (`claude-review-loop`, Opus 5.5, effort high,
 baseline `db440540`, Pi's two test files attached): round 1
 SUGGESTIONS_ONLY, one Suggestion (decision 28 named a stale
 `scheduler.py` line count), fixed; the loop converged in round 1.
+
+### DE31d decisions (2026-12-08)
+
+34. **Own modules.** `tool_conversations.py` holds the tool API
+   (`DurableToolApi`, Pi `ToolExecutionApi`) on a new
+   `DurableToolContext.api` field; the scheduler-side rules live in
+   `conversation_drain.py` (`tool_capture`, `tool_owners`,
+   `hold_terminal`, `holds_outcome`). `scheduler.py` changes only in its
+   imports, the hold line of `_commit_run`, the capture conditions and the
+   finalize predicate, and `TaskTx.entry` moves to `TaskConversationTx`
+   (2430 lines).
+35. **A blocking API.** A native tool runs on a worker thread, so
+   `api.commit(change)`, `api.details(value)`, `api.conversation(id)` and
+   the handle and submission methods block while their work runs on the
+   phase loop through the task's runtime (gated like the task's own
+   commits). `commit`'s change gets a `TaskTx` and may be a coroutine
+   function; it returns the change's value. `submit_in(tx, draft)` is only
+   usable inside a change and returns its awaitable. A set call signal
+   stops a blocked call with `ToolApiCancelled` (the operation itself
+   finishes or is refused by the gate). After the tool returned or threw,
+   every call raises `RuntimeError`; calls still under way end before the
+   reporter's last flush, as nested calls do (DE24c). `api.details` is
+   `report_details`: it returns once `pi.tool.progress` stored the value.
+36. **What a tool task owns.** `tool_graph._foreign_work` counts only live
+   owned tasks other than the call's nested calls: the conversations the
+   call creates are its own. A generation still refuses owning a
+   conversation (`_parent_leaf_round`).
+37. **Holding the result.** As Pi's `#commitState`, a tool task's terminal
+   state holds as `completing` while foreground work below it is live. A
+   commit of a tool task that owns a conversation reads the ownership
+   graph before its writes (`tool_capture`, one indexed conversation scan
+   otherwise); `hold_terminal` serves ordinary and tool tasks. A
+   `completing` tool task becomes terminal with its held outcome once that
+   work ended (`holds_outcome` in `_finalize_owned`), and only then does
+   its generation's round reconcile. The drains read the graph while a
+   tool task holds, or is marked and owns a conversation (`tool_owners`),
+   and the awaited drain reads it itself when no ordinary task asked.
+38. **Cancellation intent (P21).** `_cancellation_intent` gives a tool
+   task `cascade` instead of `hold` (`hold` fenced without marking, so a
+   held child would never end): a `failed` held outcome (it threw, or was
+   interrupted and is not replay-safe) or a mark cascades to the work of
+   the conversations the call owns, which gets cleanup authority from the
+   cascade and whose queued inputs are withdrawn; the nested-call cascade
+   (`_mark_nested`) is unchanged. A generation keeps `hold`. A conversation
+   abort that marks a tool already marks its children (they are in scope).
+39. **Reading a child's answer.** Pi's `tx.entry` reads any entry; native's
+   `TaskTx.entry` stays scoped and now also reads entries of conversations
+   in the task's owned subtree (`conversation_drain.owns`).
+40. **Restart.** The call holds nothing in memory. A replay-safe rerun
+   finds its child by owner and gets its keyed submission back; the child's
+   interrupted request is retried by its generation. An unsafe call ends
+   interrupted (`failed`), so its child's work is aborted before the
+   parent's run continues.
+
+## DE31d acceptance
+
+`tests/durable/test_tool_conversations.py` over Memory and SQLite, with a
+fixture `subagent` model tool on a plain Session with the DE30b creation
+hook:
+
+- **Example 21** (foreground subagent): the call creates its child in
+  `api.commit`, `api.details` stores `{"conversationId": child}` while it
+  runs, `api.conversation` returns `None` for an unknown ID, the keyed
+  input (`subagent:<taskId>`) settles `done` and the result carries the
+  child's answer and details; the parent's run continues
+  (parent, child, parent requests); after the call every API call raises;
+  the child stays owned and unchanged after reopen.
+- **Hold**: a call that returns while its child's request runs is
+  `completing` during that request; the parent's second request follows
+  the child's answer and the call ends `completed`.
+- **Throw** (P21): the call fails, its child's generation ends `aborted`
+  without a request, the input settles `unanswered` (`aborted`), and the
+  parent's run answers after the error result.
+- **SIGKILL** (SQLite, the hook blocks after the kill) inside the child's
+  provider request: two reopens read the running call, one child input
+  and one submission. Replay-safe: the rerun gets the same submission, the
+  child answers once and the result is the answer. Unsafe: the call ends
+  interrupted (`failed`), the child is aborted without a request, and the
+  parent's run continues with the error result.
+
+Without the change all 8 cases fail (`context.api` is missing).
 
 ## DE31c2 acceptance
 

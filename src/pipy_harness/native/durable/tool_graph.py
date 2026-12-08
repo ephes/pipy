@@ -416,15 +416,17 @@ def nested_child(row: Tree, owner: int) -> bool:
 
 
 def _foreign_work(current: Tree, rows: list[Tree], conversations: list[Tree]) -> bool:
-    """Live owned work other than the tool task's own nested calls, or an
-    owned conversation: a tool task never owns either. A tool of a child
-    run, in a conversation a task owns, is not foreign for that (DE31c)."""
+    """Live owned tasks other than the tool task's own nested calls: a tool
+    task never owns them. The conversations its calls created are its own
+    (DE31d), and a tool of a child run, in a conversation a task owns, is
+    not foreign for that (DE31c)."""
+    del conversations
     return any(
         r.get("owner") == current["id"]
         and r["state"]["status"] in LIVE
         and not nested_child(r, current["id"])
         for r in rows
-    ) or any(c.get("owner", {}).get("taskId") == current["id"] for c in conversations)
+    )
 
 
 def _descendants(current: Tree, rows: list[Tree]) -> bool:

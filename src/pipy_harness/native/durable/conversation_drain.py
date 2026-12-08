@@ -22,7 +22,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
-from .storage import StorageWrite
+from .storage import ConversationQuery, StorageWrite
 
 if TYPE_CHECKING:
     from .definition_generation import DefinitionGeneration
@@ -75,6 +75,72 @@ def _owned(record: Tree, tasks: Iterable[Tree], conversations: Iterable[Tree]) -
         or (c["id"] == record["conversationId"] and "owner" in c and not child_run)
         for c in conversations
     )
+
+
+async def _owns_conversation(tx: AsyncTx, task_id: int) -> bool:
+    """Whether a conversation names the task as its owner."""
+    query = ConversationQuery({"ownerTaskId": task_id})
+    return bool((await tx.scan_conversations(query, 1)).items)
+
+
+async def tool_capture(tx: AsyncTx, current: Tree) -> _AsyncOwnedLive | None:
+    """The ownership graph for a commit of a tool task that owns a
+    conversation (DE31d), read before the commit's writes."""
+    from .generation_tasks import TOOL_NAME
+    from .ordinary_ownership import _capture_async
+
+    if current["kind"] != TOOL_NAME or not await _owns_conversation(tx, current["id"]):
+        return None
+    return await _capture_async(tx)
+
+
+async def tool_owners(tx: AsyncTx, rows: list[Tree]) -> bool:
+    """Whether a tool task holds its outcome for the conversations it owns,
+    or has a mark that reaches them (DE31d): a drain then reads the
+    ownership graph to cascade and finalize."""
+    from .generation_tasks import TOOL_NAME
+
+    for row in rows:
+        if row["kind"] != TOOL_NAME or row["state"]["status"] == "terminal":
+            continue
+        if row["state"]["status"] == "completing" or (
+            row["abortRequested"] and await _owns_conversation(tx, row["id"])
+        ):
+            return True
+    return False
+
+
+def hold_terminal(
+    current: Tree, state: Tree, ownership: _AsyncOwnedLive | None
+) -> Tree:
+    """Pi ``#commitState``: a terminal state holds as ``completing`` while
+    the task's ordinary owned work is live, for an ordinary task or a tool
+    task whose call created conversations (DE31d)."""
+    from .generation_tasks import TOOL_NAME
+    from .records import TaskRecord
+    from .scheduler import _ordinary, _state
+
+    if (
+        state["status"] != "terminal"
+        or ownership is None
+        or not (_ordinary(current) or current["kind"] == TOOL_NAME)
+        or not ownership.has(current["id"])
+    ):
+        return state
+    # Validate the original terminal intent before translating it; holding
+    # must not erase malformed/extra state fields.
+    TaskRecord(_state(current, state))
+    return {"status": "completing", "outcome": state["outcome"]}
+
+
+def holds_outcome(row: Tree) -> bool:
+    """A ``completing`` task whose held outcome becomes terminal once its
+    owned foreground work ended: an ordinary task, or a tool task holding
+    for the conversations its call created (DE31d)."""
+    from .generation_tasks import TOOL_NAME
+    from .scheduler import _ordinary
+
+    return _ordinary(row) or row["kind"] == TOOL_NAME
 
 
 def owned_pending(owner: _Invocation) -> bool:
@@ -197,13 +263,17 @@ async def awaited_candidate(
 ) -> tuple[Task[Any, Any, Any], Tree] | None:
     """The next live task of an awaited conversation's ordinary scope."""
     from .generation_run_end import reconcile_run_end
+    from .ordinary_ownership import _capture_async
     from .scheduler import _conversations, _due_rows
     from .tool_graph import capture_entries, overlay, reconcile
 
     with scheduler._guard:
         awaited = tuple(_AWAITED.get(owner, ()))
-    if not awaited or ownership is None:
+    if not awaited:
         return None
+    if ownership is None:
+        # A tool task's child: no ordinary task asked for the graph (DE31d).
+        ownership = await _capture_async(tx)
     scope: set[int] = set()
     for cid, crossing in awaited:
         scope.update(ownership.conversation_targets(cid, background=crossing))

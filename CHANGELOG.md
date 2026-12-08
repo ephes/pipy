@@ -16,6 +16,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (jsdiff 8.0.4 format); a failed edit is an error result with a
   `tool_error` diagnostic. The tools on an environment follow in DE33d;
   defaults are unchanged. See `docs/durable-coding-tools.md`.
+- Tool-owned child conversations (DE31d). A running durable tool gets
+  Pi's tool API as `context.api` (`DurableToolContext.api`): `commit(change)`
+  in its task's commit (where `tx.create_conversation()` creates a
+  conversation the call owns and `tx.scan_conversations()` finds it again),
+  `details(value)` for running details, and `conversation(id)` for a
+  blocking view of the invocation-bound handle (`submit`, `wait`,
+  `wait_for_idle`, `abort`). The call's result holds as `completing` until
+  its children's foreground work ended; a tool that throws or is
+  interrupted aborts that work while the run continues, and a replay-safe
+  rerun finds the same child and submission. A task commit reads entries
+  of the conversations it owns. Defaults are unchanged. See
+  `docs/durable-conversation-handles.md`.
 - Image semantics for Pi durable's coding tools (DE33a), opt-in:
   `pipy_harness.native.durable.coding_tools` detects images over a byte
   source, reads header dimensions and EXIF orientation, passes a
