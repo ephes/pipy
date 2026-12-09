@@ -36,11 +36,11 @@ from pipy_harness.native.durable import document_observers as observers_module
 from pipy_harness.native.durable.document_observers import WatchEnd, WatchValue
 from pipy_harness.native.durable.documents import define_doc, define_doc_family
 from pipy_harness.native.durable.documents import resolve as resolve_address
+from pipy_harness.native.durable.reports import Report
 from pipy_harness.native.durable.session import (
     CancelLatch,
     SessionClosedError,
     SessionFailed,
-    SessionReport,
     WaitCancelled,
 )
 from pipy_harness.native.durable.session_core import (
@@ -131,9 +131,9 @@ def make(backend, mode):
             {"type": "task", "value": task()},
         )
         store = Store(inner)
-        reports: list[SessionReport] = []
+        reports: list[Report] = []
         session = Session(
-            store, reporter=reports.append, document_retention_ms=retention
+            store, on_report=reports.append, document_retention_ms=retention
         )
         r = SimpleNamespace(
             session=session, inner=inner, store=store, mode=mode, reports=reports
@@ -498,7 +498,7 @@ def test_gets_nothing_more_of_the_commit_once_it_throws_on_the_retirement(make):
         assert shown(calls) == [("value", {"count": 1}, [], True)]
         assert calls[0].value is observation.value
         assert ends == [WatchEnd("listener_error", bug)]
-        assert r.reports == [SessionReport("listener_error", bug)]
+        assert r.reports == [Report("listener_error", bug)]
         assert attached(r) == 0
         observation.detach()
         assert attached(r) == 0 and r.session.failure is None
@@ -659,7 +659,7 @@ def test_reports_a_throwing_observer_and_the_commit_and_others_go_on(make):
         await observe(r, COUNTER, healthy)
         await bump(r)
         await bump(r)
-        assert r.reports == [SessionReport("listener_error", bug)]
+        assert r.reports == [Report("listener_error", bug)]
         assert ends == [WatchEnd("listener_error", bug)]
         assert len(healthy.calls) == 2
         assert (await snapshot(r)).value.thaw() == {"count": 3}
@@ -693,7 +693,7 @@ def test_reports_an_observer_whose_awaitable_raises_and_an_end_that_raises(make)
         await wait_for(r, ended)
         await bump(r)
         assert len(calls) == 1
-        assert r.reports == [SessionReport("listener_error", bug)]
+        assert r.reports == [Report("listener_error", bug)]
         assert ends == [WatchEnd("listener_error", bug)]
 
         broken = RuntimeError("end bug")
@@ -704,7 +704,7 @@ def test_reports_an_observer_whose_awaitable_raises_and_an_end_that_raises(make)
 
         await observe(r, COUNTER, BrokenEnd())
         await close(r)
-        assert r.reports[1:] == [SessionReport("listener_error", broken)]
+        assert r.reports[1:] == [Report("listener_error", broken)]
         assert len(ends) == 1
 
     run(r, body)

@@ -310,7 +310,7 @@ async def native_case(id: str, inner: Any, config: Any) -> Any:  # noqa: C901 - 
     session = Session(
         storage,
         now=lambda: config["clock"],
-        reporter=lambda report: reports.append(
+        on_report=lambda report: reports.append(
             {
                 "name": type(report.error).__name__,
                 "message": str(report.error),

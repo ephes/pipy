@@ -49,6 +49,7 @@ from pipy_harness.native.durable.codec import OwnedJson  # noqa: E402
 from pipy_harness.native.durable.delta_ops import own_operations  # noqa: E402
 from pipy_harness.native.durable.memory import MemoryStorage  # noqa: E402
 from pipy_harness.native.durable.records import Record, safe_integer  # noqa: E402
+from pipy_harness.native.durable.reports import Report  # noqa: E402
 from pipy_harness.native.durable.storage import (  # noqa: E402
     ConversationQuery,
     EntryQuery,
@@ -1491,7 +1492,7 @@ class _Run:
             name: self._doc(name, item) for name, item in value["docs"].items()
         }
         self.session = M.core.Session(
-            self.backend, reporter=self.report, now=lambda: clock
+            self.backend, on_report=self.report, now=lambda: clock
         )
 
     # -- primitives ------------------------------------------------------------------
@@ -1562,7 +1563,7 @@ class _Run:
         carries = "message" in REFS[label][0]
         return {"kind": label} | ({"message": str(error)} if carries else {})
 
-    def report(self, report: real_session.SessionReport) -> None:
+    def report(self, report: Report) -> None:
         self.backend.log(
             {
                 "e": "report",

@@ -14,6 +14,11 @@ from typing import Any
 
 import pytest
 from generation_support import admit, agent_of
+from report_routes import (
+    listen,
+    report_routes_reset,  # noqa: F401 - autouse
+    route,
+)
 from test_agent_generation import Rig, entries, requests, session_fixture
 from test_de17_generation import owners
 from test_tool_boundaries import isolated, run_idle
@@ -135,7 +140,7 @@ def test_a_cancelled_hook_dispatches_nothing_and_reruns_on_recovery(
 
     rig = Rig(tmp_path, ((),))
     rig.registry.install(generation_hooks(beforeProviderRequest=waits))
-    session = Session(open_sqlite_storage(path, mode="create"))
+    session = Session(open_sqlite_storage(path, mode="create"), on_report=route)
     try:
         _, _, task = admit(session, rig.generation, rig.seed)
         scheduler = TaskScheduler(
@@ -158,7 +163,7 @@ def test_a_cancelled_hook_dispatches_nothing_and_reruns_on_recovery(
 
     rig = Rig(tmp_path, ((),))
     rig.registry.install(generation_hooks(beforeProviderRequest=replays))
-    session = Session(open_sqlite_storage(path, mode="open"))
+    session = Session(open_sqlite_storage(path, mode="open"), on_report=route)
     try:
         scheduler = run_idle(session, [rig.generation, rig.tool])
         record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
@@ -215,10 +220,9 @@ def _deferred_rig(tmp_path, remote, *extensions):
         Wire(),
         retry=GenerationRetry(False, 0, 0),
         deferred=remote,
-        agent=AgentSource(
-            registry, report=lambda error, ext: reports.append((str(error), ext))
-        ),
+        agent=AgentSource(registry),
     )
+    listen(lambda error, ext: reports.append((str(error), ext)))
     return task, registry, Timers(), reports
 
 
@@ -304,7 +308,8 @@ def test_a_catalog_spec_with_read_only_mappings_reaches_the_hook(tmp_path, monke
 
     registry.install(generation_hooks(beforeProviderRequest=observe))
     wire = Wire()
-    source = AgentSource(registry, report=lambda e, x: reports.append(str(e)))
+    source = AgentSource(registry)
+    listen(lambda e, x: reports.append(str(e)))
     task = define_generation(
         replace(SPEC, thinking_level_map=MappingProxyType({"high": "high"})),
         auth_path=tmp_path / "auth.json",
@@ -313,7 +318,7 @@ def test_a_catalog_spec_with_read_only_mappings_reaches_the_hook(tmp_path, monke
         http_client=wire,
         agent=True,
     )
-    session = Session(MemoryStorage())
+    session = Session(MemoryStorage(), on_report=route)
     try:
         admit(session, task, seed(tmp_path))
         run_idle(session, [task], agent=source)
@@ -360,7 +365,8 @@ def test_a_nested_read_only_compat_mapping_reaches_the_hook(tmp_path, monkeypatc
     registry.install(generation_hooks(beforeProviderRequest=observe))
     wire = Wire()
     compat = MappingProxyType({"routing": MappingProxyType({"order": ("a",)})})
-    source = AgentSource(registry, report=lambda e, x: reports.append(str(e)))
+    source = AgentSource(registry)
+    listen(lambda e, x: reports.append(str(e)))
     task = define_generation(
         replace(SPEC, compat=compat),
         auth_path=tmp_path / "auth.json",
@@ -369,7 +375,7 @@ def test_a_nested_read_only_compat_mapping_reaches_the_hook(tmp_path, monkeypatc
         http_client=wire,
         agent=True,
     )
-    session = Session(MemoryStorage())
+    session = Session(MemoryStorage(), on_report=route)
     try:
         admit(session, task, seed(tmp_path))
         run_idle(session, [task], agent=source)
@@ -407,7 +413,8 @@ def test_a_compat_sequence_reaches_each_hook_detached(tmp_path, monkeypatch, kin
     registry.install(generation_hooks("a", beforeProviderRequest=mutate))
     registry.install(generation_hooks("b", beforeProviderRequest=observe))
     live = {"routing": "first"}
-    source = AgentSource(registry, report=lambda e, x: reports.append(str(e)))
+    source = AgentSource(registry)
+    listen(lambda e, x: reports.append(str(e)))
     task = define_generation(
         replace(SPEC, compat=kind([live])),
         auth_path=tmp_path / "auth.json",
@@ -416,7 +423,7 @@ def test_a_compat_sequence_reaches_each_hook_detached(tmp_path, monkeypatch, kin
         http_client=Wire(),
         agent=True,
     )
-    session = Session(MemoryStorage())
+    session = Session(MemoryStorage(), on_report=route)
     try:
         admit(session, task, seed(tmp_path))
         run_idle(session, [task], agent=source)

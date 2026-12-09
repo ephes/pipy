@@ -24,6 +24,10 @@ from pathlib import Path
 
 import pytest
 from generation_support import admit, agent_of, definition, seed
+from report_routes import (
+    report_routes_reset,  # noqa: F401 - autouse
+    route,
+)
 from test_tool_boundaries import isolated
 from tool_support import CountedWire, Keyed, counts, database
 
@@ -224,7 +228,8 @@ def session_fixture(tmp_path, monkeypatch, request):
     session = Session(
         MemoryStorage()
         if request.param == "memory"
-        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create")
+        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create"),
+        on_report=route,
     )
     yield session
     session.close(timeout=10)

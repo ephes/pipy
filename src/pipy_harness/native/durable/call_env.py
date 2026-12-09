@@ -17,9 +17,9 @@ The Session's builder is the one ``Conversations(env=...)`` takes (Pi
   raises fails the call as a raising tool does (``tool_error``, the fixed
   ``invocation_exception`` cause); the tool does not run.
 * A generation builds one for each preparation, before the sections
-  render. A builder that raises is reported to the agent source's sink as a
-  :class:`HostCallbackError` (``callback == "env"``) and the sections render
-  without an environment.
+  render. A builder that raises is reported (``host_error`` with callback
+  ``env`` and the task, the builder's own exception as ``error``, DE39b)
+  and the sections render without an environment.
 
 The builder runs on the scheduler's loop, never on the Session line; it may
 return an awaitable. Only the builder's own raise gets this handling: the
@@ -35,22 +35,10 @@ from typing import TYPE_CHECKING, cast
 
 from . import conversation_host as host
 from .env.types import ExecutionEnv
+from .reports import ReportFrom
 
 if TYPE_CHECKING:
     from .scheduler import TaskRuntime
-
-ENV_CALLBACK = "env"
-
-
-class HostCallbackError(Exception):
-    """A host callback raised (Pi report kind ``host_error``): ``callback``
-    names it and ``error`` (also ``__cause__``) is what it raised."""
-
-    def __init__(self, callback: str, error: BaseException) -> None:
-        super().__init__(f"Host callback {callback} failed")
-        self.callback = callback
-        self.error = error
-        self.__cause__ = error
 
 
 async def _builder(
@@ -94,9 +82,7 @@ async def tool_env(runtime: TaskRuntime) -> object:
         return NO_ENV
 
 
-async def prompt_env(
-    runtime: TaskRuntime, report: Callable[[BaseException, str | None], None]
-) -> ExecutionEnv | None:
+async def prompt_env(runtime: TaskRuntime) -> ExecutionEnv | None:
     """The environment of one preparation; a raising builder is reported
     (an error after cancellation propagates) and gives ``None``."""
     call = await _builder(runtime)
@@ -107,7 +93,7 @@ async def prompt_env(
     except Exception as error:
         if runtime.signal.cancelled:
             raise
-        report(HostCallbackError(ENV_CALLBACK, error), None)
+        runtime.report(error, ReportFrom("host", callback="env"))
         return None
 
 

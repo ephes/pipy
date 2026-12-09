@@ -472,7 +472,7 @@ after `close()` every call refuses `closed`. See the
 ## Agent source (DE25c1)
 
 Both factories (and the sync variants) take `agent=AgentSource(registry,
-settings=..., report=...)`. It is captured like the profile and never
+settings=...)`. It is captured like the profile and never
 stored; anything else refuses `UnsupportedDurableCapability` before a
 store exists. With an agent source the product's scheduler runs with it
 (its registry supplies the extension tasks) and the generation reads the

@@ -129,7 +129,7 @@ class Rig:
             return page
 
         backing.scan_entries = counting
-        self.session = Session(backing, reporter=self.reports.append)
+        self.session = Session(backing, on_report=self.reports.append)
         if conversation is None:
             self.cid = self.session.commit(
                 lambda tx: tx.create_conversation({"kind": "ownerless"})

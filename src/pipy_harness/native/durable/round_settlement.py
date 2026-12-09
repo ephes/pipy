@@ -66,7 +66,7 @@ async def round_agent(source: AgentSource | None, runtime: TaskRuntime) -> Round
     from .generation_tasks import GENERATION_NAME
     from .hooks import _resolve, agent_selects
 
-    agent, _, _ = await _resolve(source, runtime)
+    agent, _ = await _resolve(source, runtime)
     return RoundAgent(
         agent.max_turns, agent_selects(agent, GENERATION_NAME, "afterRun")
     )

@@ -339,12 +339,11 @@ async def _end_cut_off(
 ) -> None:
     """Pi ``endAnsweredCutOff``: the run answered, so a ``finish`` or
     ``drain`` cut off the restart limit times ends ``completed``, without the
-    tasks it would still have waited for. Pi reports ``task_interrupted``;
-    native reports the text to the agent source's report sink."""
+    tasks it would still have waited for, and reports ``task_interrupted``
+    (``restart_limit``, with the stored restart count) once that stored."""
     from .restart_policy import cut_off_count
+    from .scheduler_reports import interrupted
 
-    # Read before the ending commit, so a refusal ends nothing.
-    source = driver._source(runtime)
     checkpoint = record["state"]["checkpoint"]
     text = (
         "The generation was interrupted "
@@ -354,11 +353,14 @@ async def _end_cut_off(
         + " phase"
     )
     await _end_answered(driver, runtime, checkpoint, answer, boundary=False)
-    if source is not None:
-        try:
-            source.report(RuntimeError(text), None)
-        except Exception:  # noqa: BLE001 - a failing report sink never fails the task
-            pass
+    restarts = record.get("restarts", 0)
+    interrupted(
+        runtime._scheduler,
+        runtime._invocation,
+        text,
+        "restart_limit",
+        restarts if type(restarts) is int else 0,
+    )
 
 
 def run_end_wait(

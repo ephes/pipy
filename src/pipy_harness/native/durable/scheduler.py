@@ -20,6 +20,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from . import background_lane, run_slots
+from . import scheduler_reports as reports
 from .codec import OwnedJson
 from .context_retention import ContextView as View
 from .context_retention import KeptContexts
@@ -52,6 +53,7 @@ from .ordinary_ownership import (
     _failed_outcome,
 )
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
+from .reports import Report, ReportFrom, safe_now
 from .restart_policy import RestartPolicy
 from .scheduler_nested import (
     marked_callers,
@@ -395,6 +397,12 @@ class TaskRuntime(TaskWatching, TaskConversations):
         self._scheduler._check(self._invocation)
         return self._scheduler._now()
 
+    def report(self, error: BaseException, from_: ReportFrom | None = None) -> None:
+        """Pi ``runtime.report``: a non-fatal failure about this task's code,
+        or, with ``from_``, an extension's or a host callback's."""
+        self._scheduler._check(self._invocation)
+        reports.runtime_report(self._scheduler, self._invocation, error, from_)
+
     def set_timer(self, callback: Callable[[], None], delay_ms: float) -> Disarm:
         """Arm and cancel on the phase loop. Host delivery may use any thread.
 
@@ -557,6 +565,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
             ):
                 raise UnsupportedTaskExecution("Unsupported task state transition")
             _validate_deadline(state)
+            ended[:] = [reports.interruption(current, state)]
             state = hold_terminal(current, state, ownership)
             tx.set_task(
                 _state(current, state, progress=not json_equal(current["state"], state))
@@ -570,12 +579,15 @@ class TaskRuntime(TaskWatching, TaskConversations):
                 )
             reconcile_run_end(tx, tasks)
 
+        ended: list[Any] = []
         ignored: object = await self._scheduler._gated(
             self._invocation,
             cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply),
             persistence=persistence,
         )
         del ignored
+        if ended and ended[0] is not None:
+            reports.interrupted(self._scheduler, self._invocation, *ended[0])
 
     async def outcomes(
         self, ids: Iterable[int], context: TaskContext | None = None
@@ -775,8 +787,10 @@ class TaskScheduler(TaskGraphViewing):
         self._host_done = False
         self._startup_failed = False
         self._loop = asyncio.new_event_loop()
-        self._now = now if now is not None else lambda: time.time_ns() // 1_000_000
-        self._timers = ForegroundTimers(self._loop, set_timer, session._listener_error)
+        clock = now if now is not None else lambda: time.time_ns() // 1_000_000
+        self._now = safe_now(clock, session._report)
+        self._stored_reports: dict[AsyncTx, list[Report]] = {}  # per reservation tx
+        self._timers = ForegroundTimers(self._loop, set_timer, self._timer_error)
         self._kept = KeptContexts(self, context_retention_ms)
         self._on_wake = on_wake
         self._resume_requested = False
@@ -819,6 +833,9 @@ class TaskScheduler(TaskGraphViewing):
             raise
         self._ready.wait()
         subscribe(self)
+
+    def _timer_error(self, error: BaseException) -> None:
+        reports.report(self, Report("host_error", error, callback="setTimer"))
 
     def _sync_registry(self) -> None:
         sync_registry(self)
@@ -1449,7 +1466,9 @@ class TaskScheduler(TaskGraphViewing):
                         on_wake(wake.copy())
                         self._last_wake = wake
                     except Exception as error:  # noqa: BLE001 - retry next kick
-                        self._session._listener_error(error)
+                        reports.report(
+                            self, Report("host_error", error, callback="onWake")
+                        )
                     finally:
                         self._delivering_wake = False
         except SessionClosedError:
@@ -1739,10 +1758,13 @@ class TaskScheduler(TaskGraphViewing):
     async def _reserve(self, owner: _Invocation | None = None) -> _Invocation | None:
         tentative: _Invocation | None = None
         deadline: list[float] = []
+        queued: list[Report] = []  # reports of what this reservation stores
 
         async def change(tx: AsyncTx) -> None:
             nonlocal tentative
             deadline.clear()
+            queued.clear()
+            self._stored_reports[tx] = queued
             used: list[DefinitionGeneration] = []
             candidate = await self._next_candidate(tx, owner, deadline, used)
             if candidate is None:
@@ -1779,12 +1801,14 @@ class TaskScheduler(TaskGraphViewing):
                 cast(Callable[[AsyncTx], Awaitable[object]], change)
             )
             del ignored
+            reports.deliver_stored(self, queued, True)
             if owner is None:
                 # The sequential slot cannot dispatch a sleeper during a phase.
                 # Owned cleanup reservations take marked rows only.
                 self._arm_sleep(deadline[0] if deadline and tentative is None else None)
             return tentative
         except BaseException as error:
+            reports.deliver_stored(self, queued, False)
             if tentative is not None:
                 self._retire(tentative, error)
             if type(error) is SessionClosedError and self._session.failure is None:
@@ -1982,9 +2006,8 @@ class TaskScheduler(TaskGraphViewing):
             self._fault_cut_off(tx, row, ownership)
         return True
 
-    @staticmethod
     def _fault_cut_off(
-        tx: AsyncTx, row: Tree, ownership: _AsyncOwnedLive | None
+        self, tx: AsyncTx, row: Tree, ownership: _AsyncOwnedLive | None
     ) -> None:
         """Fault a generic task at the restart limit when it is reserved.
 
@@ -1998,6 +2021,7 @@ class TaskScheduler(TaskGraphViewing):
             f"{number_text(row['restarts'])} times without progress"
         )
         held = _ordinary(row) and ownership is not None and ownership.has(row["id"])
+        reports.cut_off(self, tx, row, message)
         tx.set_task(
             _state(
                 row,
@@ -2220,6 +2244,7 @@ class TaskScheduler(TaskGraphViewing):
                     if error is not None
                     else f"Task {current['kind']} phase {cast(Tree, previous).get('phase')} returned without durable progress"
                 )
+                fault.append(error if error is not None else RuntimeError(message))
                 ending = await _run_ending(tx, current, message)
                 tx.set_task(
                     _state(
@@ -2262,6 +2287,7 @@ class TaskScheduler(TaskGraphViewing):
             return current
 
         outdated: Outdated = []
+        fault: list[BaseException] = []
         try:
             stepped: Tree | None = await self._session.acommit(change)
         except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
@@ -2272,6 +2298,8 @@ class TaskScheduler(TaskGraphViewing):
                 self._session.fail(error)
             return None
         report_outdated(self, invocation, outdated)
+        if fault:  # Pi: reported once the fault is durable
+            reports.faulted(self, invocation, fault[0])
         return stepped
 
     async def _run(self, invocation: _Invocation) -> None:

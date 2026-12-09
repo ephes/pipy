@@ -44,11 +44,11 @@ from pipy_harness.native.durable.document_observers import WatchEnd
 from pipy_harness.native.durable.documents import define_doc
 from pipy_harness.native.durable.generation import PROVIDER_DOC, USAGE_DOC
 from pipy_harness.native.durable.inbox import INBOX
+from pipy_harness.native.durable.reports import Report
 from pipy_harness.native.durable.session import (
     CancelLatch,
     SessionClosedError,
     SessionFailed,
-    SessionReport,
     WaitCancelled,
 )
 from pipy_harness.native.durable.session_core import (
@@ -92,8 +92,8 @@ def make(backend, mode):
             {"type": "conversation", "value": {"id": OTHER}},
         )
         store = Store(inner)
-        reports: list[SessionReport] = []
-        session = Session(store, reporter=reports.append)
+        reports: list[Report] = []
+        session = Session(store, on_report=reports.append)
         r = SimpleNamespace(
             session=session, inner=inner, store=store, mode=mode, reports=reports
         )
@@ -734,7 +734,7 @@ def test_reports_a_throwing_observer_detaches_it_and_keeps_the_view_going(make):
         healthy = Recorder()
         await observe(r, healthy)
         await notes(r, 2)
-        assert r.reports == [SessionReport("listener_error", bug)]
+        assert r.reports == [Report("listener_error", bug)]
         assert ends == [WatchEnd("listener_error", bug)]
         assert len(healthy.calls) == 2
         await close(r)
@@ -769,7 +769,7 @@ def test_reports_an_observer_whose_awaitable_raises(make):
             assert await asyncio.to_thread(ended.wait, WAIT)
         await notes(r, 1)
         assert len(calls) == 1
-        assert r.reports == [SessionReport("listener_error", bug)]
+        assert r.reports == [Report("listener_error", bug)]
         assert ends == [WatchEnd("listener_error", bug)]
 
     run(r, body)

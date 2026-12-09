@@ -72,7 +72,7 @@ async def round_mode(source: AgentSource | None, runtime: TaskRuntime) -> RoundM
         return RoundMode()
     from .hooks import _resolve
 
-    agent, inputs, _ = await _resolve(source, runtime)
+    agent, inputs = await _resolve(source, runtime)
     return RoundMode(
         inputs.settings.tool_execution == "sequential",
         frozenset(

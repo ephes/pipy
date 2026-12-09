@@ -43,13 +43,17 @@ class Rig:
     def __init__(self, kind, tmp_path):
         self.kind = kind
         self.path = str(tmp_path / "reload.sqlite")
+        self.reports = []
+        self.sink = None
         self.session = self._open("create")
         self.registry = Registry()
-        self.reports = []
-        self.source = AgentSource(
-            self.registry, report=lambda error, ext: self.reports.append((error, ext))
-        )
+        self.source = AgentSource(self.registry)
         self.scheduler = None
+
+    def _report(self, report):
+        if self.sink is not None:
+            self.sink(report)
+        self.reports.append((report.error, report.extension))
 
     def _open(self, mode):
         storage = (
@@ -57,7 +61,7 @@ class Rig:
             if self.kind == "memory"
             else open_sqlite_storage(self.path, mode=mode)
         )
-        return Session(storage)
+        return Session(storage, on_report=self._report)
 
     def own(self):
         self.scheduler = TaskScheduler(self.session, [], agent=self.source)
@@ -69,9 +73,7 @@ class Rig:
         self.session.close(timeout=5)
         self.session = self._open("open")
         self.registry = Registry()
-        self.source = AgentSource(
-            self.registry, report=lambda error, ext: self.reports.append((error, ext))
-        )
+        self.source = AgentSource(self.registry)
         return self.own()
 
     def row(self, task_id):
@@ -520,10 +522,10 @@ def test_a_failing_listener_does_not_keep_the_scheduler_asleep(rig):
 
 
 def test_a_report_sink_raising_cancelled_error_does_not_fail_the_session(rig):
-    def cancel(error, extension):
+    def cancel(report):
         raise asyncio.CancelledError
 
-    rig.source = AgentSource(rig.registry, report=cancel)
+    rig.sink = cancel
     log, row = reload_during_a(rig, lambda log: rig.registry.uninstall("jobs"))
     assert row["state"]["outcome"]["result"] == "v1"
     assert rig.session.failure is None

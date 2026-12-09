@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from generation_support import Wire, admit, completion, definition, seed
+from report_routes import route
 from test_de17_scheduler_sleep import Timers
 from test_generation import entries
 
@@ -71,7 +72,7 @@ def owners(request, tmp_path, monkeypatch):
                 str(tmp_path / "store.sqlite"), mode="open" if opened else "create"
             )
         )
-        session = Session(store)
+        session = Session(store, on_report=route)
         opened.append(session)
         from generation_support import agent_of
 

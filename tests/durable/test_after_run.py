@@ -24,6 +24,11 @@ from typing import Any
 
 import pytest
 from generation_support import admit, agent_of
+from report_routes import (
+    SINKS,
+    report_routes_reset,  # noqa: F401 - autouse
+    route,
+)
 from test_agent_generation import Rig, entries
 from test_tool_boundaries import isolated, run_idle
 
@@ -154,7 +159,7 @@ def test_the_run_stays_busy_until_its_tasks_end(backend, tmp_path):
     probe.gate = threading.Event()
     task = install(rig, probe)
     storage = store(backend, tmp_path)
-    session = Session(storage)
+    session = Session(storage, on_report=route)
     try:
         conversation, source, generation = admit(session, rig.generation, rig.seed)
         scheduler = TaskScheduler(
@@ -216,7 +221,7 @@ def test_without_a_task_the_answer_ends_the_run(backend, tmp_path):
         return None
 
     install(rig, probe, nothing)
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
         scheduler = run_idle(session, [rig.generation, rig.tool])
@@ -234,7 +239,7 @@ def test_a_tool_calling_answer_does_not_ask(backend, tmp_path):
     rig = Rig(tmp_path, (("read",), ()))
     probe = Probe()
     install(rig, probe)
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         conversation, source, generation = admit(session, rig.generation, rig.seed)
         scheduler = run_idle(session, [rig.generation, rig.tool])
@@ -300,7 +305,7 @@ def test_broken_requests_and_hooks_are_reported_and_the_rest_created(backend, tm
     rig.registry.install(
         Extension("d", hooks=(Hook("pi.generation", {"afterRun": asks_badly}),))
     )
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
         run_idle(session, [rig.generation, rig.tool])
@@ -333,7 +338,7 @@ def test_a_hook_reads_the_runs_history(backend, tmp_path):
         return None
 
     install(rig, probe, reads)
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         admit(session, rig.generation, rig.seed)
         run_idle(session, [rig.generation, rig.tool])
@@ -349,7 +354,7 @@ def test_a_task_aborted_on_its_own_ends_the_run_normally(backend, tmp_path):
     probe = Probe()
     probe.gate = threading.Event()
     install(rig, probe)
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         _, _, generation = admit(session, rig.generation, rig.seed)
         scheduler = TaskScheduler(
@@ -378,7 +383,7 @@ def test_a_cut_in_drain_keeps_the_tasks_and_never_asks_again(backend, tmp_path):
     probe.gate = threading.Event()
     install(rig, probe)
     storage = store(backend, tmp_path)
-    session = Session(storage)
+    session = Session(storage, on_report=route)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
         scheduler = TaskScheduler(
@@ -392,7 +397,7 @@ def test_a_cut_in_drain_keeps_the_tasks_and_never_asks_again(backend, tmp_path):
     assert len(rig.wire.calls) == 1
 
     probe.gate = None
-    session = Session(reopened(backend, storage, tmp_path))
+    session = Session(reopened(backend, storage, tmp_path), on_report=route)
     try:
         run_idle(session, [rig.generation, rig.tool])
         wait_for(lambda: row(session, generation)["state"]["status"] == "terminal")
@@ -418,7 +423,7 @@ def test_a_cut_in_finish_asks_the_hooks_again(backend, tmp_path):
 
     task = install(rig, probe, waits)
     storage = store(backend, tmp_path)
-    session = Session(storage)
+    session = Session(storage, on_report=route)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
         scheduler = TaskScheduler(
@@ -450,7 +455,7 @@ def test_a_cut_in_finish_asks_the_hooks_again(backend, tmp_path):
             hooks=(Hook("pi.generation", {"afterRun": replays}),),
         )
     )
-    session = Session(reopened(backend, storage, tmp_path))
+    session = Session(reopened(backend, storage, tmp_path), on_report=route)
     try:
         run_idle(session, [rig.generation, rig.tool])
         wait_for(lambda: row(session, generation)["state"]["status"] == "terminal")
@@ -463,7 +468,7 @@ def test_a_cut_in_finish_asks_the_hooks_again(backend, tmp_path):
 
 
 def row_after(backend, storage, tmp_path, task_id):
-    session = Session(reopened(backend, storage, tmp_path))
+    session = Session(reopened(backend, storage, tmp_path), on_report=route)
     try:
         return row(session, task_id)
     finally:
@@ -494,7 +499,7 @@ def test_finish_cut_off_at_the_limit_completes_without_asking(tmp_path, monkeypa
 
     task = install(rig, probe, waits)
     storage = MemoryStorage()
-    session = Session(storage)
+    session = Session(storage, on_report=route)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
         scheduler = TaskScheduler(
@@ -507,11 +512,13 @@ def test_finish_cut_off_at_the_limit_completes_without_asking(tmp_path, monkeypa
     finally:
         session.close(timeout=10)
     assert_limit_ends_answered(
-        rig, probe, task, Session(died), generation, conversation
+        rig, probe, task, Session(died, on_report=route), generation, conversation
     )
 
 
 def assert_limit_ends_answered(rig, probe, task, session, generation, conversation):
+    tagged: list[Any] = []
+    SINKS.append(tagged.append)
     try:
         scheduler = TaskScheduler(
             session,
@@ -531,9 +538,18 @@ def assert_limit_ends_answered(rig, probe, task, session, generation, conversati
         }
         assert len(answers) == 1 and len(scheduler.inspect()) == 1
         assert probe.runs == [] and len(probe.asked) <= 1
-        assert rig.reports == [
-            ("The generation was interrupted once in its finish phase", None)
-        ]
+        # DE39b: the cut-off is a tagged task report, not an agent report.
+        assert rig.reports == []
+        interrupted = [r for r in tagged if r.kind == "task_interrupted"]
+        assert len(interrupted) == 1, tagged
+        assert str(interrupted[0].error) == (
+            "The generation was interrupted once in its finish phase"
+        )
+        assert (interrupted[0].task.id, interrupted[0].reason) == (
+            generation,
+            "restart_limit",
+        )
+        assert interrupted[0].restarts == 1
     finally:
         session.close(timeout=10)
 
@@ -600,7 +616,8 @@ def test_sigkill_in_after_run_asks_again_with_the_memo(tmp_path, monkeypatch):
 
     task_holder.append(install(rig, probe, replays))
     session = Session(
-        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open"),
+        on_report=route,
     )
     try:
         scheduler = run_idle(session, [rig.generation, rig.tool])
@@ -639,7 +656,8 @@ def test_sigkill_in_after_run_at_the_limit_ends_answered(tmp_path, monkeypatch):
 
     task = install(rig, probe, never)
     session = Session(
-        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open"),
+        on_report=route,
     )
     generation, conversation = next(
         (r.id, r.to_tree()["conversationId"])
@@ -664,7 +682,7 @@ def test_a_version_1_record_in_a_run_end_phase_is_refused(backend, tmp_path):
         dict(rig.generation.phases),
         rig.generation.abort,
     )
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         _, _, generation = admit(session, forged, rig.seed)
         support = InspectionSupport((rig.generation, rig.tool, task))

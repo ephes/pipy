@@ -27,6 +27,7 @@ from pipy_harness.native.durable.delta_ops import apply_operations
 from pipy_harness.native.durable.documents import define_doc
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.records import DocumentId
+from pipy_harness.native.durable.reports import Report, safe_now
 from pipy_harness.native.durable.session import FailedSessionEnd
 from pipy_harness.native.durable.session_core import (
     DEFERRED,
@@ -1064,10 +1065,17 @@ def test_a_clock_failing_after_adoption_arms_the_timer_at_once(rig):
             raise RuntimeError("second read")
         return rig.clock
 
-    rig.session._now = clock
+    # DE39b: the Session wraps the host clock with ``safe_now``; a raising
+    # clock is reported once (``host_error``, ``now``) and wall time serves,
+    # which is past the fake clock's due time, so the timer arms at once.
+    seen: list[Report] = []
+    rig.session._now = safe_now(clock, seen.append)
     rig.append("held")
     assert rig.session.failure is None
     assert rig.armed() == [0]
+    assert [(r.kind, r.callback, str(r.error)) for r in seen] == [
+        ("host_error", "now", "second read")
+    ]
     rig.session._now = lambda: rig.clock
     rig.fire()
     assert rig.stored_value() == {"text": "held"}

@@ -145,7 +145,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE39a | The telemetry contract, no Session: package `telemetry/` (decision 1) with the protocols, Python spelling (decision 2), `NOOP_*`, `InMemoryTelemetryContext`, propagation and links, metrics and `create_typed_metrics`, schema values and a schema validator (decision 4), the adapter conformance suite; `durable/telemetry_schema.py` `DURABLE_TELEMETRY_SCHEMA` equal to Pi's (captured). pi-telemetry's tests and conformance ported. | main | Implemented; review CLEAN (gpt-6.2-sol high, round 6, 2026-12-09) |
-| DE39b | Tagged reports and one sink: `durable/reports.py` (`Report`, `ReportTask`, the kinds, reasons and callbacks of item 5, `ReportFrom`), the Session's `on_report` replacing `reporter` and `SessionReport`, every report site of decision 7 routed through it (`AgentSource.report` removed), `TaskRuntime.report(error, from_=...)`, `safe_report` and `safe_now` containment; Pi `harness-reports.test.ts` and a kind-by-kind matrix on Memory and SQLite, `task_interrupted` with `restarts` after real SIGKILLs. | main | Open |
+| DE39b | Tagged reports and one sink: `durable/reports.py` (`Report`, `ReportTask`, the kinds, reasons and callbacks of item 5, `ReportFrom`), the Session's `on_report` replacing `reporter` and `SessionReport`, every report site of decision 7 routed through it (`AgentSource.report` removed), `TaskRuntime.report(error, from_=...)`, `safe_report` and `safe_now` containment; Pi `harness-reports.test.ts` and a kind-by-kind matrix on Memory and SQLite, `task_interrupted` with `restarts` after real SIGKILLs. | main | Done |
 | DE39c | Submit spans and stored traces: the `telemetry` keyword of the public entry points (decision 3), `pi.durable.submit` for input, continue and write admissions with root/child/link relations, the carrier written to the submission and the run's task, queued, steer and in-turn links, entry and submission events after storage only, the report event and counter wired to DE39b's sink. | DE39a, DE39b | Open |
 | DE39d | Phase spans: `pi.durable.phase` under the task's stored trace, `resumed` after reopen, attempt, outcome and status, tool name and call ID, checkpoint and replay events, compaction and subagent parenting, the phase span carried to nested calls and providers' call sites (decision 3); the sentinel test (decision 10). | DE39c | Open |
 | DE39e | Metrics, lifetime and containment: phase duration, `tasks.active` counted at creation, load, terminal settlement, close and reopen; a throwing adapter at every call site reported as `host_error`/`telemetry` with the commit standing; a chaos adapter run that gives the same stored state as NOOP (decision 11); SIGKILL and reopen with the gauge and the resumed parents. | DE39d | Open |
@@ -568,6 +568,36 @@ Defaults unchanged: nothing uses the package yet.
 - **The old channels are gone.** No `SessionReport`, `Reporter` or
   `AgentSource.report` remains; the existing R15-4 and DE22 report tests
   assert the tagged values instead.
+
+### DE39b decisions (worker, 2026-12-09)
+
+- **Sites native lacks** (decision 7's notes; DE39f declares them):
+  `registry` (native's registry is a value, not a callback),
+  `telemetry` (no adapter until DE39c/e), `task_error` for a failing run
+  (native's runs end through their own failure paths; `task_error`
+  comes only from `runtime.report` without a source), and a failing
+  progress commit (it fails the Session: `storage_failed`).
+- **Pi's hook case uses `beforeProviderRequest`.** Native does not adapt
+  `afterResponse`; the case asserts the same routing (the hook's
+  extension, distinct from a failing environment builder).
+- **`migration_failed.error` is what `migrate` raised**, or
+  `MigrationFailed` when it returned no usable value, as Pi passes the
+  migration's own exception.
+- **Timer disarm failures are `setTimer`**, a deferred-cancel failure in
+  a generation is `models`: the host callback that threw.
+- **Clocks.** The Session and the scheduler each wrap the host's `now`
+  with `safe_now`; each reports its first failure once and serves wall
+  time after (they can be different callables).
+- **`restarts` after SIGKILL.** Restart counts reset on progress ("in a
+  row"), so the restart-limit case uses a limit of 1 and one kill; the
+  interrupted case kills a generation with restarts off. Memory has no
+  process to kill: its case restores the committed image as a crash
+  would and runs the same assertions.
+- **The scheduler drops a sink's `CancelledError`** as `safe_report`
+  drops `Exception`, so a report never cancels the step that sent it.
+- **Reports of a reservation's cut-off are queued per transaction** and
+  delivered after the outcome is known, so a rolled-back cut-off
+  reports nothing.
 
 ## DE39c acceptance
 

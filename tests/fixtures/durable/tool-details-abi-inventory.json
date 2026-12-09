@@ -2077,8 +2077,8 @@
     },
     {
       "path": "src/pipy_harness/native/durable/generation.py",
-      "current_sha256": "8dc65dfbf60346c260e4cc814f55c59a98580ca0c69132304073931bd2d1e8c7",
-      "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged; DE24e2d moves the aborted round's result-less ending to tool_rounds.ended_result, whose details keep the code; details ABI unchanged"
+      "current_sha256": "f8af5985979a5d61ab1280291fe5db5e61617f5e59d52e34845b6ec455403deb",
+      "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged"
     },
     {
       "path": "src/pipy_harness/native/durable/tool_graph.py",

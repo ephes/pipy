@@ -24,7 +24,7 @@ the handlers of the conversation's selected extensions in extension order.
 
 | Rule | Behaviour |
 | --- | --- |
-| A handler raises | The error is reported to the `AgentSource` report sink with the extension's name; the next handler runs. A hook may define its own rule instead: a throwing `beforeTool` blocks the call and is not reported (Pi). |
+| A handler raises | The error is reported to the Session's `on_report` as an `extension_error` with the task and the extension's name ([reports](durable-reports.md)); the next handler runs. A hook may define its own rule instead: a throwing `beforeTool` blocks the call and is not reported (Pi). |
 | A handler raises while the invocation is cancelled | The error propagates and ends the phase. Nothing the hooks decided is committed. |
 | `asyncio.CancelledError` | A real cancellation of the phase's asyncio task propagates. A handler that raises `CancelledError` itself counts as a handler error (`HookCancelled`): reported (or, for `beforeTool`, a block), or ending the phase while the invocation is cancelled, so an abort still finishes and the Session does not fail. |
 | What a value means | The hook's own rule (for example the first `block` of `beforeTool` wins). |

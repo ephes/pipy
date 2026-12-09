@@ -19,6 +19,10 @@ from dataclasses import replace
 
 import pytest
 from generation_support import admit, definition, seed
+from report_routes import (
+    listen,
+    report_routes_reset,  # noqa: F401 - autouse
+)
 from test_tool_boundaries import isolated
 from test_tool_nested import drain, session_fixture, tool_results
 from tool_support import CountedWire, database
@@ -133,12 +137,12 @@ def definitions(root, called, *, nested=(), hooks=(), reports=None):
     registry.install(Extension("coding", tools=(DurableTool(declared[0]), *others)))
     if hooks:
         registry.install(Extension("audit", hooks=(Hook("pi.tool", dict(hooks)),)))
-    source = AgentSource(
-        registry,
-        report=(lambda error, extension: reports.append((str(error), extension)))
-        if reports is not None
-        else AgentSource.__dataclass_fields__["report"].default,
-    )
+    if reports is not None:
+        listen(
+            lambda error, extension: reports.append((str(error), extension)),
+            ("extension_error",),
+        )
+    source = AgentSource(registry)
     generation = definition(root, CountedWire(root, (called,)), agent=source)
     snapshot = snapshot_provider_request(
         replace(seed(root).request, available_tools=declared)

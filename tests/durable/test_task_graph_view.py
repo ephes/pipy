@@ -32,11 +32,11 @@ from pipy_harness.native.durable.delta_ops import apply_operations
 from pipy_harness.native.durable.document_observers import WatchEnd
 from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.registry import Extension, Registry
+from pipy_harness.native.durable.reports import Report
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session import (
     CancelLatch,
     SessionClosedError,
-    SessionReport,
     WaitCancelled,
 )
 from pipy_harness.native.durable.session_core import Session
@@ -74,8 +74,8 @@ class Rig:
     def __init__(self, inner, definitions=(), *, agent=None):
         self.inner = inner
         self.store = Store(inner)
-        self.reports: list[SessionReport] = []
-        self.session = Session(self.store, reporter=self.reports.append)
+        self.reports: list[Report] = []
+        self.session = Session(self.store, on_report=self.reports.append)
         self.root = self.session.commit(
             lambda tx: tx.create_conversation({"kind": "ownerless"})
         ).id
@@ -716,7 +716,7 @@ def _missing():
 def test_advances_a_graph_observer_with_a_blocked_refresh_outside_any_commit(make):
     missing = _missing()
     registry = Registry()
-    r = make(agent=AgentSource(registry, report=lambda *_: None))
+    r = make(agent=AgentSource(registry))
     graph = Recorder(check=lambda call: r.session._owner._line_holder() is not None)
     observation = r.scheduler.observe_task_graph(graph)
     # Scheduling is not resumed: the task stays pending, blocked while its
@@ -749,7 +749,7 @@ def test_a_registry_change_while_the_first_mount_builds_refreshes_it(make, monke
     missing = _missing()
     registry = Registry()
     registry.install(Extension("jobs", tasks=(missing,)))
-    r = make(agent=AgentSource(registry, report=lambda *_: None))
+    r = make(agent=AgentSource(registry))
     id = r.create(missing)
     key = str(id)
     heard = threading.Event()

@@ -138,7 +138,8 @@ requests.
 `define_generation(..., agent=True)` makes each prepare phase read the
 conversation's agent (`generation_agent.py`) through the agent source of the
 scheduler that runs it, `TaskScheduler(..., agent=AgentSource(registry,
-settings, report))` (DE23b); its tool tasks take their hooks from the same
+settings))` (DE23b; wrapper and section failures go to the Session's
+`on_report`, see [reports](durable-reports.md)); its tool tasks take their hooks from the same
 source ([hooks](durable-hooks.md)). On a scheduler without a source the
 generation faults before any provider request:
 

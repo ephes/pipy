@@ -49,6 +49,7 @@ from .hooks import (
     scheduler_source,
 )
 from .recovery_catalog import HEADER, RecoveryCatalog
+from .reports import ReportFrom
 from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .task_signal import TaskSignal
 from .tasks import Task, define_task
@@ -1022,7 +1023,7 @@ class _Tool:
                 ),
             )
             outcome, output = _structured(
-                runtime, record, registration, outcome, output, reported
+                runtime, record, registration, outcome, output, reported, hooks
             )
         except _ToolDomainFailure as error:
             retained = error.retained
@@ -1066,6 +1067,7 @@ class _Tool:
                         limits, tree, outcome.result.content.value == tree["output"]
                     ),
                 ],
+                hooks,
                 failure=category,
             )
         except ProgressEnded:
@@ -1243,6 +1245,7 @@ def _structured(
     outcome: ToolExecutionOutcome,
     output: Tree,
     reported: list[Tree],
+    hooks: Any = None,
     *,
     failure: str | None = None,
 ) -> tuple[ToolExecutionOutcome, Tree]:
@@ -1260,12 +1263,15 @@ def _structured(
     if broken is not None:
         # The model never reads structured output, so a model-issued call
         # stands; the host learns of the broken tool (Pi reports it).
-        source = scheduler_source(runtime)
-        if source is not None:
-            try:
-                source.report(StructuredOutputBroken(broken), None)
-            except Exception:  # noqa: BLE001 - a failing report sink never fails the task
-                pass
+        # Pi names the extension whose tool it resolved to, when known.
+        from .agent import tool_extension
+
+        agent = None if hooks is None else hooks.agent
+        name = registration.port.definition.name
+        extension = None if agent is None else tool_extension(agent, name)
+        runtime.report(
+            StructuredOutputBroken(broken), ReportFrom("extension", extension=extension)
+        )
     if checked is outcome and not harness and registration.limits is None:
         return outcome, output
     return checked, native_tool_output(

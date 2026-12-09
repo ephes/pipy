@@ -396,7 +396,7 @@ def test_foreign_initializer_result_never_runs_attribute_or_cleanup_hooks():
 @pytest.mark.parametrize("action", ["close", "fail"])
 def test_initializer_health_and_accepted_close(action):
     store = Recording(MemoryStorage())
-    session = Session(store, reporter=lambda *_: None)
+    session = Session(store, on_report=lambda *_: None)
     failure = RuntimeError("initializer failed owner")
     conversation = session.commit(
         lambda tx: tx.create_conversation({"kind": "ownerless"})

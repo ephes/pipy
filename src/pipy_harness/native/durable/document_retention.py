@@ -44,6 +44,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Final
 
 from .documents import Key as _Key
+from .reports import Report
 from .session import SessionClosedError, SessionFailed
 from .tx import _clock
 
@@ -286,7 +287,7 @@ class DocumentRetention:
         try:
             sweep.disarm()
         except Exception as error:  # noqa: BLE001 - its job is fenced anyway
-            self._session._listener_error(error)
+            self._session._report(Report("host_error", error, callback="setTimer"))
 
     def _due(self, sweep: _Sweep) -> None:
         """A sweep timer fired: queue one empty line job, whose exit sweeps."""

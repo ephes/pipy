@@ -276,9 +276,7 @@ def run(kind, root, name, scenario):
     registry: Registry[DurableTool] = Registry()
     for each in tools:
         registry.install(Extension(f"tool:{each.name}", tools=(each,)))
-    source = AgentSource(
-        registry, report=lambda error, extension: reports.append(str(error))
-    )
+    source = AgentSource(registry)
     from pipy_harness.native.durable.tool_execution import define_tool_task
 
     task = define_tool_task({}, workspace_root=root)
@@ -300,7 +298,8 @@ def run(kind, root, name, scenario):
     session = Session(
         MemoryStorage()
         if kind == "memory"
-        else open_sqlite_storage(str(path), mode="create")
+        else open_sqlite_storage(str(path), mode="create"),
+        on_report=lambda report: reports.append(str(report.error)),
     )
     try:
         conversation, _, _ = admit(session, generation, snapshot)

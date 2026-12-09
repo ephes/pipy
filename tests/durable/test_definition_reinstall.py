@@ -12,8 +12,8 @@ Pi's task graph names why a task is blocked; so does native's (DE28e), and
 ``BLOCKED`` maps onto Pi's vocabulary (a reason that is not a blocked
 definition, an abort mark, is no block), must agree with it.
 
-Pi's reports are compared by kind: native reports ``MigrationFailed`` to the
-scheduler's ``AgentSource.report``.
+Pi's reports are compared by kind: native reports a tagged ``Report`` to the
+Session's ``on_report`` (DE39b).
 """
 
 import asyncio
@@ -27,10 +27,6 @@ from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.scheduler_registry import (
-    MigrationFailed,
-    TaskOutdated,
-)
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tasks import define_task
@@ -65,14 +61,14 @@ class Store:
         monkeypatch.setattr(self.memory, "close", lambda: None)
         self.opened = 0
 
-    def session(self):
+    def session(self, on_report=None):
         if self.backend == "memory":
             storage = self.memory
         else:
             mode = "open" if self.opened else "create"
             storage = open_sqlite_storage(self.path, mode=mode)
         self.opened += 1
-        return Session(storage)
+        return Session(storage, on_report=on_report)
 
 
 class Latest:
@@ -92,19 +88,21 @@ class Host:
     """A Session with a registry-bound scheduler, as Pi's Harness."""
 
     def __init__(self, store, registry=None):
-        self.session = store.session()
-        self.registry = registry if registry is not None else Registry()
         self.reports = []
+        self.session = store.session(on_report=self._report)
+        self.registry = registry if registry is not None else Registry()
         self.wakes = []
-        source = AgentSource(
-            self.registry, report=lambda e, ext: self.reports.append((e, ext))
-        )
+        source = AgentSource(self.registry)
         self.scheduler = TaskScheduler(
             self.session, [], agent=source, on_wake=self.wakes.append
         )
         self.scheduler.open()
         self.graph = Latest()
         self.graph.value = self.scheduler.observe_task_graph(self.graph).value
+
+    def _report(self, report):
+        if report.kind in ("migration_failed", "task_outdated"):
+            self.reports.append(report)
 
     def create(self, definition):
         def write(tx):
@@ -172,8 +170,7 @@ class Host:
         return asyncio.run(self.scheduler.aabort_task(task_id))
 
     def report_kinds(self):
-        kinds = {MigrationFailed: "migration_failed", TaskOutdated: "task_outdated"}
-        return [kinds.get(type(e), type(e).__name__) for e, _ in self.reports]
+        return [report.kind for report in self.reports]
 
     def close(self):
         self.session.close(timeout=5)

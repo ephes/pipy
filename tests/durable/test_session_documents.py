@@ -94,7 +94,7 @@ def rig(backend, mode):
     reports, publications = [], []
     session = Session(
         store,
-        reporter=reports.append,
+        on_report=reports.append,
         now=lambda: 1000,
     )
     session._follow_commits(publications.append)

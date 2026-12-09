@@ -112,15 +112,15 @@ from .records import (
     SubmissionRecord,
     TaskRecord,
 )
+from .reports import OnReport, Report, safe_now, safe_report
+from .reports import report_listener as _report_listener
 from .scheduler_timers import SetTimer
 from .session import (
     CancelView,
-    Reporter,
     SessionClosedError,
     SessionEnd,
     SessionFailed,
     SessionLifecycle,
-    SessionReport,
     _LineTicket,
     _view,
 )
@@ -326,19 +326,11 @@ class CommitObservation:
                 _end_observer(observer, end, loop, session._reporter)
 
 
-def _report_listener(reporter: Reporter | None, error: BaseException) -> None:
-    if reporter is not None:
-        try:
-            reporter(SessionReport("listener_error", error))
-        except Exception:  # noqa: BLE001 - reporter callbacks are contained
-            pass
-
-
 def _end_observer(
     observer: CommitObserver,
     end: CommitObserverEnd,
     loop: asyncio.AbstractEventLoop | None,
-    reporter: Reporter | None,
+    reporter: OnReport | None,
 ) -> None:
     try:
         result = observer.end(end)
@@ -1104,7 +1096,7 @@ class Session(ConversationWatching):
         self,
         storage: Storage,
         *,
-        reporter: Reporter | None = None,
+        on_report: OnReport | None = None,
         now: Callable[[], float] = _clock,
         set_timer: SetTimer | None = None,
         persist_within_ms: float | None = None,
@@ -1119,12 +1111,12 @@ class Session(ConversationWatching):
         # Held documents by incarnation; only line jobs read or write them.
         self._holds: dict[int, HeldDocument] = {}
         self._hold_timer: _HoldTimer | None = None
-        self._reporter = reporter
+        self._reporter = on_report
         self._phase_loop: asyncio.AbstractEventLoop | None = None
-        self._now = now
-        self._owner = SessionLifecycle(storage, reporter)
+        self._now = safe_now(now, self._report)
+        self._owner = SessionLifecycle(storage, on_report)
         self._cache = _DocumentCache(
-            DocumentRetention(self, now, document_retention_ms)
+            DocumentRetention(self, self._now, document_retention_ms)
         )
         self._commit_listeners: dict[CommitObservation, None] = {}
         self._internal_listeners = _Listeners()
@@ -1681,9 +1673,7 @@ class Session(ConversationWatching):
         now = at
         if at != math.inf:
             try:
-                now = self._now()
-            except Exception as error:  # noqa: BLE001 - store as soon as possible
-                self._listener_error(error)
+                now = self._now()  # safe_now: a raising host clock is reported
             except BaseException as error:  # noqa: BLE001 - re-raised once armed
                 interrupted = error
         self._hold_timer = None
@@ -1717,7 +1707,7 @@ class Session(ConversationWatching):
         try:
             timer.disarm()
         except Exception as error:  # noqa: BLE001 - its job is fenced anyway
-            self._listener_error(error)
+            self._report(Report("host_error", error, callback="setTimer"))
 
     def _arm(
         self, callback: Callable[[], None], delay: float
@@ -1736,7 +1726,7 @@ class Session(ConversationWatching):
                 disarm = self._set_timer(callback, delay)
             except Exception as error:  # noqa: BLE001 - fall back to an own timer
                 try:
-                    self._listener_error(error)
+                    self._report(Report("host_error", error, callback="setTimer"))
                 except BaseException as report:  # noqa: BLE001 - raised once armed
                     interrupted = report
             except BaseException as error:  # noqa: BLE001 - re-raised once armed
@@ -2307,6 +2297,10 @@ class Session(ConversationWatching):
 
     def _listener_error(self, error: BaseException) -> None:
         _report_listener(self._reporter, error)
+
+    def _report(self, report: Report) -> None:
+        """Deliver one report to the Session's sink (Pi ``safeReport``)."""
+        safe_report(self._reporter, report)
 
     # -- close ---------------------------------------------------------------------
 

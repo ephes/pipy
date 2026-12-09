@@ -7,9 +7,9 @@ migration). Each scenario runs on Memory and SQLite. Where Pi closes and
 reopens, a fresh Session opens the same store: SQLite reopens its file,
 Memory keeps its last committed image.
 
-Pi reports to ``onReport``; native reports ``TaskOutdated`` and
-``MigrationFailed`` to the scheduler's ``AgentSource.report`` with the
-installing extension.
+Pi reports to ``onReport``; native reports tagged ``task_outdated`` and
+``migration_failed`` reports to the Session's ``on_report`` with the
+installing extension (DE39b).
 """
 
 import asyncio
@@ -25,10 +25,6 @@ from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.scheduler import TaskScheduler
-from pipy_harness.native.durable.scheduler_registry import (
-    MigrationFailed,
-    TaskOutdated,
-)
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.tasks import define_task
@@ -65,28 +61,30 @@ class Store:
         monkeypatch.setattr(self.memory, "close", lambda: None)
         self.opened = 0
 
-    def session(self):
+    def session(self, on_report=None):
         if self.backend == "memory":
             storage = self.memory
         else:
             mode = "open" if self.opened else "create"
             storage = open_sqlite_storage(self.path, mode=mode)
         self.opened += 1
-        return Session(storage)
+        return Session(storage, on_report=on_report)
 
 
 class Host:
     """A Session with a registry-bound scheduler, as Pi's Harness."""
 
     def __init__(self, store, registry):
-        self.session = store.session()
-        self.registry = registry
         self.reports = []
-        source = AgentSource(
-            registry, report=lambda e, ext: self.reports.append((e, ext))
-        )
+        self.session = store.session(on_report=self._report)
+        self.registry = registry
+        source = AgentSource(registry)
         self.scheduler = TaskScheduler(self.session, [], agent=source)
         self.scheduler.open()
+
+    def _report(self, report):
+        if report.kind in ("migration_failed", "task_outdated"):
+            self.reports.append(report)
 
     def create(self, definition):
         def write(tx):
@@ -119,18 +117,10 @@ class Host:
         asyncio.run(run())
 
     def report_rows(self):
-        rows = []
-        for e, ext in self.reports:
-            if type(e) is MigrationFailed:
-                rows.append(
-                    {"kind": "migration_failed", "reason": None, "extension": ext}
-                )
-            else:
-                assert type(e) is TaskOutdated
-                rows.append(
-                    {"kind": "task_outdated", "reason": e.reason, "extension": ext}
-                )
-        return rows
+        return [
+            {"kind": r.kind, "reason": r.reason, "extension": r.extension}
+            for r in self.reports
+        ]
 
     def finish(self, task_id, log):
         self.wait(task_id)

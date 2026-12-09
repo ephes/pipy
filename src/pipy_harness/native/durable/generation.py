@@ -727,10 +727,19 @@ async def _adopt_handle(
                     provider, response.handle, TaskContext(TaskSignal())
                 )
             except (Exception, asyncio.CancelledError):  # noqa: BLE001 - payload-free host report
-                runtime._scheduler._session._listener_error(
-                    GenerationError("Deferred provider cancellation failed")
-                )
+                _cancel_failed(runtime)
         raise
+
+
+def _cancel_failed(runtime: TaskRuntime) -> None:
+    """Pi ``cancelDeferred``: a provider cancellation that failed is a
+    ``host_error`` about ``models`` with the task (payload-free error)."""
+    from .reports import ReportFrom
+    from .scheduler_reports import runtime_report
+
+    error = GenerationError("Deferred provider cancellation failed")
+    from_ = ReportFrom("host", callback="models")
+    runtime_report(runtime._scheduler, runtime._invocation, error, from_)
 
 
 async def _sleep_if_early(
@@ -1423,9 +1432,7 @@ class _Generation:
             await runtime.commit(lambda tx, current: _current(current, frame))
             await remote.cancel(provider, attempt.handle, context)
         except (Exception, asyncio.CancelledError):  # noqa: BLE001 - best effort, retryable after a crash
-            runtime._scheduler._session._listener_error(
-                GenerationError("Deferred provider cancellation failed")
-            )
+            _cancel_failed(runtime)
 
     async def retry(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext

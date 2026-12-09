@@ -618,14 +618,14 @@ async def candidate(
         # no termination authority while live children still hold this task.
         from .compaction_recovery import settle_compaction_outcome
         from .restart_policy import number_text
+        from .scheduler_reports import cut_off
 
+        message = f"Abort handler of task {row['id']} ({row['kind']}) was cut off {number_text(row['restarts'])} times"
         outcome = {
             "status": "faulted",
-            "error": {
-                "message": f"Abort handler of task {row['id']} ({row['kind']}) was cut off {number_text(row['restarts'])} times",
-                "detail": {"reason": "restart_limit"},
-            },
+            "error": {"message": message, "detail": {"reason": "restart_limit"}},
         }
+        cut_off(scheduler, tx, row, message)
         tx.set_task(_state(row, {"status": "terminal", "outcome": outcome}))
         await settle_compaction_outcome(tx, row, outcome)
         return None
@@ -691,7 +691,10 @@ async def _step(
 ) -> Tree | None:
     from .scheduler import _run_ending, _state
 
+    fault: list[BaseException] = []
+
     async def change(tx: AsyncTx) -> Tree | None:
+        fault.clear()
         record = await tx.task(invocation.task_id)
         row = None if record is None else cast(Tree, record.to_tree())
         with scheduler._guard:
@@ -724,6 +727,7 @@ async def _step(
             if failure is not None
             else f"Abort handler of task {row['id']} returned without a terminal outcome"
         )
+        fault.append(failure if failure is not None else RuntimeError(message))
         ending = await _run_ending(tx, row, message)
         tx.set_task(
             _state(
@@ -742,7 +746,7 @@ async def _step(
         return None
 
     try:
-        return await scheduler._session.acommit(change)
+        stepped: Tree | None = await scheduler._session.acommit(change)
     except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
         scheduler._end(invocation)
         with scheduler._guard:
@@ -750,6 +754,11 @@ async def _step(
         if not closing:
             scheduler._session.fail(error)
         return None
+    if fault:  # Pi: reported once the fault is durable
+        from .scheduler_reports import faulted
+
+        faulted(scheduler, invocation, fault[0])
+    return stepped
 
 
 async def run(scheduler: TaskScheduler, invocation: _Invocation) -> None:

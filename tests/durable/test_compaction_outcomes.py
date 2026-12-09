@@ -75,10 +75,10 @@ class Rig:
             if kind == "memory"
             else open_sqlite_storage(str(self.path), mode="create")
         )
-        self.session = Session(store)
+        self.reports: list[tuple[str, str | None]] = []
+        self.session = Session(store, on_report=self._report)
         self.tracker = Tracker(self.session)
         self.registry: Registry[Any] = Registry()
-        self.reports: list[tuple[str, str | None]] = []
         self.scheduler: TaskScheduler | None = None
 
     def install(
@@ -88,13 +88,12 @@ class Rig:
             Extension(name, tasks=tasks, hooks=(Hook("pi.compaction", handlers),))
         )
 
+    def _report(self, report: Any) -> None:
+        if report.kind == "extension_error":
+            self.reports.append((str(report.error), report.extension))
+
     def source(self) -> AgentSource:
-        return AgentSource(
-            self.registry,
-            report=lambda error, extension: self.reports.append(
-                (str(error), extension)
-            ),
-        )
+        return AgentSource(self.registry)
 
     def run(self, task: Any, *, agent: bool = False, **options: Any) -> TaskScheduler:
         self.scheduler = TaskScheduler(
@@ -112,9 +111,10 @@ class Rig:
             with self.memory._lock:
                 fresh._state = self.memory._state
             self.memory = fresh
-            self.session = Session(fresh)
+            self.session = Session(fresh, on_report=self._report)
         else:
-            self.session = Session(open_sqlite_storage(str(self.path), mode="open"))
+            store = open_sqlite_storage(str(self.path), mode="open")
+            self.session = Session(store, on_report=self._report)
         self.tracker = Tracker(self.session)
 
     def entries(self, cid: int) -> list[dict[str, Any]]:

@@ -22,6 +22,7 @@ import pytest
 from pipy_harness.native.durable import session as real_session
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.records import RecordError
+from pipy_harness.native.durable.reports import Report
 from pipy_harness.native.durable.storage import (
     CommitResult,
     ConversationQuery,
@@ -315,13 +316,13 @@ class Rig:
         self.inner: Any = seeded()
         self.state = self.inner._state
         self.store = Controlled(self.inner)
-        self.reports: list[tuple[real_session.SessionReport, str]] = []
+        self.reports: list[tuple[Report, str]] = []
         self.report_hook: Callable[[BaseException], None] | None = None
         self.owner = S.SessionLifecycle(self.store, reporter or self._report)
         self.guard = self.owner.storage
         self.workers: list[Worker] = []
 
-    def _report(self, report: real_session.SessionReport) -> None:
+    def _report(self, report: Report) -> None:
         self.reports.append((report, threading.current_thread().name))
         if self.report_hook is not None:
             self.report_hook(report.error)

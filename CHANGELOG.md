@@ -125,6 +125,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Native telemetry adapter contract with explicit spans, propagation, metrics,
   NOOP and in-memory adapters, conformance checks and Pi durable’s v1 schema
   (DE39a). See `docs/durable-telemetry.md`.
+- Tagged durable reports (DE39b): `Session(on_report=...)` is the one
+  report sink and receives Pi durable 1.5.0's tagged `Report` values
+  (`durable.reports`): Session failures, listener, phase and migration
+  failures, restart-limit and interrupted task endings with `restarts`,
+  kept old definitions, extension failures (hooks, wrappers, sections,
+  invalid structured output) and host callback failures (`now`,
+  `settings`, `env`, `models`, `setTimer`, `onWake`).
+  `TaskRuntime.report(error, from_=...)` routes a task's own report by
+  source. A raising sink is dropped; a raising clock is reported once and
+  wall time serves. Breaking for embedders: `SessionReport`, the
+  `reporter` argument and `AgentSource(report=...)` are removed. Product
+  hosts pass no sink yet. See `docs/durable-reports.md`.
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a

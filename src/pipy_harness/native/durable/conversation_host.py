@@ -137,21 +137,18 @@ def _agent_state(found: Any) -> Tree | None:
     return None if found is None else cast(Tree, found.value.thaw())
 
 
-def _resolve(scheduler: TaskScheduler | None, state: Tree | None) -> Agent[Any]:
+def _resolve(
+    scheduler: TaskScheduler | None, state: Tree | None, cid: int
+) -> Agent[Any]:
     from .agent import resolve_agent
     from .generation_agent import phase_snapshot
+    from .scheduler_reports import wrapper_sink
 
-    source = None if scheduler is None else scheduler._agent
-    if source is None:
+    if scheduler is None or scheduler._agent is None:
         raise RuntimeError("The attached scheduler has no agent source")
-    inputs = phase_snapshot(source)
-
-    def report(error: BaseException, extension: str | None) -> None:
-        try:
-            source.report(error, extension)
-        except Exception:  # noqa: BLE001 - a failing report sink never fails the read
-            return
-
+    inputs = phase_snapshot(scheduler._agent)
+    # Wrapper failures outside a task name the conversation (Pi resolveAgent).
+    report = wrapper_sink(scheduler, cid)
     return resolve_agent(state, inputs.registry, inputs.settings, report)
 
 
@@ -167,7 +164,7 @@ def agent(session: Session, scheduler: TaskScheduler | None, cid: int) -> Agent[
 
     _require_agent_source(scheduler)
     state = _agent_state(session.snapshot(AGENT_DOC, conversation_id=cid))
-    return _resolve(scheduler, state)
+    return _resolve(scheduler, state, cid)
 
 
 async def aagent(
@@ -177,7 +174,7 @@ async def aagent(
 
     _require_agent_source(scheduler)
     state = _agent_state(await session.asnapshot(AGENT_DOC, conversation_id=cid))
-    return _resolve(scheduler, state)
+    return _resolve(scheduler, state, cid)
 
 
 def _target(session: Session, cid: int, state: Tree | None) -> EnvTarget:

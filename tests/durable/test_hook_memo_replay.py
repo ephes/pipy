@@ -19,6 +19,10 @@ from typing import Any
 
 import pytest
 from generation_support import admit, agent_of
+from report_routes import (
+    report_routes_reset,  # noqa: F401 - autouse
+    route,
+)
 from test_de17_generation import cut
 from test_tool_boundaries import isolated, run_idle
 from test_tool_hooks import hooked, model, results
@@ -124,7 +128,7 @@ def observe(backend: str, replay: str, root: Path) -> dict[str, Any]:
         )
         store = memory if backend == "memory" else open_sqlite_storage(path, mode=mode)
         hosts.reports = reports  # type: ignore[assignment]
-        return Session(store), generation, tool, snapshot
+        return Session(store, on_report=route), generation, tool, snapshot
 
     session, generation, tool, snapshot = open_host("create")
     conversation, _, _ = admit(session, generation, snapshot)

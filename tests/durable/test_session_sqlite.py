@@ -80,7 +80,7 @@ def rig(tmp_path, backend="sqlite"):
         reports = []
         session = Session(
             recording,
-            reporter=reports.append,
+            on_report=reports.append,
             now=lambda: 1000.0,
         )
 

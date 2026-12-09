@@ -68,11 +68,11 @@ from pipy_harness.native.durable.delta_ops import apply_operations
 from pipy_harness.native.durable.document_observers import WatchEnd
 from pipy_harness.native.durable.inbox import INBOX
 from pipy_harness.native.durable.pending_ops import MAX_PENDING_OPS
+from pipy_harness.native.durable.reports import Report
 from pipy_harness.native.durable.session import (
     CancelLatch,
     SessionClosedError,
     SessionFailed,
-    SessionReport,
     WaitCancelled,
 )
 from pipy_harness.native.durable.session_core import Session
@@ -445,7 +445,7 @@ def test_a_raising_listener_ends_only_its_own_watch(make):
         await notes(r, 2)
         assert await closed(r, failing) == WatchEnd("listener_error", bug)
         await flush(r, healthy)
-        assert r.reports == [SessionReport("listener_error", bug)]
+        assert r.reports == [Report("listener_error", bug)]
         assert kinds(healthy.value) == ["note", "note"]
         assert r.session.failure is None
         healthy.stop()

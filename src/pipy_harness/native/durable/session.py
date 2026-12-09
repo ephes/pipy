@@ -34,7 +34,7 @@ Python spelling, documented decisions:
   again ONE locked step, so a failure latched while a call is registered always
   ends that call with ``SessionFailed`` (Pi runs catch/finally/assert in one
   synchronous step). Report and close claim follow outside the lock.
-  No backend call, reporter, waiter wake-up or foreign exception inspection runs
+  No backend call, report sink, waiter wake-up or foreign exception inspection runs
   under the lock.
 * Classification mirrors ``GuardedStorage.#call``: after a backend exception,
   an already failed owner raises ``SessionFailed(first cause)``; a read that
@@ -51,12 +51,12 @@ Python spelling, documented decisions:
   none is underway, runs backend ``close()`` exactly once outside the lock.
   ``fail`` never waits for drain. No cleanup thread is started.
 * The first failure is reported once, outside the lock, after the seal and after
-  the failing call retired, so a reporter that calls back finds the owner failed
+  the failing call retired, so a report sink that calls back finds the owner failed
   and may itself request or perform close without waiting on its own call.
-  Reporter ``Exception``s are contained (as Pi's Harness ``safeReport``); other
+  Sink ``Exception``s are contained (as Pi's Harness ``safeReport``); other
   ``BaseException``s propagate. A healthy backend-close failure becomes the
   first cause and is reported once after the close outcome is published, so a
-  reporter calling ``close`` cannot wait on its own cleanup. Pi reports before
+  sink calling ``close`` cannot wait on its own cleanup. Pi reports before
   its asynchronous backend close; here the reporting thread reports before it
   may claim close, but another thread may close a drained backend concurrently.
 * Arguments, DTOs and results pass through unchanged: no admission, coercion,
@@ -77,7 +77,7 @@ Python spelling, documented decisions:
 * Backend ``close()`` is synchronous and runs on the thread that claims it; it
   must not itself wait for this owner's close. A close error never replaces an
   exception the claiming thread is already raising (a guarded call's original
-  error, ``SessionFailed`` or a reporter's exception): it is recorded as the
+  error, ``SessionFailed`` or a sink's exception): it is recorded as the
   first cause if none exists, reported once then, and raised to every
   ``close()`` caller. A process-control (non-``Exception``) close error is also
   raised by a claimer with nothing else to raise (``fail``, ``request_close``,
@@ -108,6 +108,7 @@ from .records import (
     TaskId,
     TaskRecord,
 )
+from .reports import OnReport, Report, safe_report
 from .storage import (
     CommitResult,
     ConversationQuery,
@@ -131,17 +132,6 @@ if TYPE_CHECKING:
     from .bash_guard import BashInvocation
 
 T = TypeVar("T")
-
-
-@dataclass(frozen=True, slots=True)
-class SessionReport:
-    """Pi 1.5 Session report carrying the original exception."""
-
-    kind: Literal["storage_failed", "listener_error"]
-    error: BaseException
-
-
-Reporter = Callable[[SessionReport], None]
 
 
 class SessionFailed(Exception):
@@ -351,7 +341,7 @@ class SessionLifecycle:
         "_underway",
     )
 
-    def __init__(self, backend: Storage, reporter: Reporter | None = None) -> None:
+    def __init__(self, backend: Storage, reporter: OnReport | None = None) -> None:
         self._backend = backend
         self._reporter = reporter
         self._cond = Condition(Lock())
@@ -708,13 +698,7 @@ class SessionLifecycle:
                     view._latch._unwatch(cond)
 
     def _report(self, error: BaseException) -> None:
-        reporter = self._reporter
-        if reporter is None:
-            return
-        try:
-            reporter(SessionReport("storage_failed", error))
-        except Exception:  # noqa: BLE001 - reports never fail what ran them
-            pass
+        safe_report(self._reporter, Report("storage_failed", error))
 
     # -- the Session line (DE02b2b) ---------------------------------------------
 

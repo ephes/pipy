@@ -23,6 +23,10 @@ from pathlib import Path
 
 import pytest
 from generation_support import admit
+from report_routes import (
+    report_routes_reset,  # noqa: F401 - autouse
+    route,
+)
 from test_after_run import Probe, after_run_task, reopened, store
 from test_agent_generation import Rig, entries, requests
 from test_inbox_boundaries import queue, state
@@ -87,7 +91,7 @@ def texts(request):
 
 def test_a_continuation_appends_a_user_message_and_the_run_goes_on(backend, tmp_path):
     rig, asked = yield_rig(tmp_path)
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         conversation, record = rig.run(session)
         rows = entries(session, conversation)
@@ -120,7 +124,7 @@ def test_without_a_continue_the_answer_ends_the_run(backend, tmp_path):
         return None
 
     rig, _ = yield_rig(tmp_path, ((),), hook=none)
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         conversation, record = rig.run(session)
         assert record["state"]["outcome"]["status"] == "completed"
@@ -147,7 +151,7 @@ def test_an_invalid_continue_is_reported_and_the_next_hook_is_asked(backend, tmp
             hooks=(Hook("pi.generation", {"onYield": continue_once(asked)}),),
         )
     )
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         conversation, record = rig.run(session)
         assert record["state"]["outcome"]["status"] == "completed"
@@ -161,7 +165,7 @@ def test_a_continuation_starts_the_turn_count_over(backend, tmp_path):
     """maxTurns 2: answer (continued), then two tool rounds; without the
     reset the first round after the continuation would be the second turn."""
     rig, _ = yield_rig(tmp_path, ((), ("read",), ("read",), ()))
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         conversation, record = rig.run(session, AgentChange(max_turns=2))
         assert record["state"]["outcome"]["status"] == "completed"
@@ -188,7 +192,7 @@ def test_a_taken_continuation_asks_no_after_run_for_its_answer(backend, tmp_path
             ),
         ),
     )
-    session = Session(store(backend, tmp_path))
+    session = Session(store(backend, tmp_path), on_report=route)
     try:
         conversation, _, generation = admit(session, rig.generation, rig.seed)
         scheduler = run_idle(session, [rig.generation, rig.tool])
@@ -259,7 +263,7 @@ def test_sigkill_around_the_continuation_continues_once(tmp_path, monkeypatch, c
     )
     assert result.returncode == -signal.SIGKILL
     rig, asked = yield_rig(tmp_path)
-    session = Session(reopened("sqlite", None, tmp_path))
+    session = Session(reopened("sqlite", None, tmp_path), on_report=route)
     try:
         scheduler = run_idle(session, [rig.generation, rig.tool])
         (record,) = [r.to_tree() for r in scheduler.inspect()]

@@ -37,6 +37,7 @@ v = m.v
 o = m.o
 from pipy_harness.native.durable import session as real_session  # noqa: E402
 from pipy_harness.native.durable.memory import MemoryStorage  # noqa: E402
+from pipy_harness.native.durable.reports import Report  # noqa: E402
 from pipy_harness.native.durable.storage import (  # noqa: E402
     Cursor,
     StorageRequestError,
@@ -949,7 +950,7 @@ class _Run:
             "message": str(error),
         }
 
-    def report(self, report: real_session.SessionReport) -> None:
+    def report(self, report: Report) -> None:
         visible = self.owner.failure is not None
         self.backend.log(
             {

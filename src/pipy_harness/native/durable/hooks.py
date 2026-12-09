@@ -281,10 +281,7 @@ class HookRunner:
             except Exception as error:  # noqa: BLE001 - reported, the next hook runs
                 if self._context.signal.cancelled:
                     raise
-                try:
-                    self._report(error, hooks.extension)
-                except Exception:  # noqa: BLE001 - a failing report sink never fails the task
-                    pass
+                self._report(error, hooks.extension)
 
     async def call(self, handler: Callable[..., Any], *args: object) -> object:
         """Call one handler with ``args``, the api and the context."""
@@ -309,12 +306,14 @@ async def phase_hooks(
 
     if source is None:
         return HookRunner(runtime, context, (), _ignore)
-    agent, inputs, report = await _resolve(source, runtime)
+    from .scheduler_reports import phase_sink
+
+    agent, inputs = await _resolve(source, runtime)
     return HookRunner(
         runtime,
         context,
         select_hooks(agent, task_name),
-        report,
+        phase_sink(runtime),
         inputs.registry,
         agent,
     )
@@ -328,7 +327,7 @@ async def selects_hook(
     refuses nothing: the phase that runs the hook checks it."""
     if source is None:
         return False
-    agent, _, _ = await _resolve(source, runtime)
+    agent, _ = await _resolve(source, runtime)
     return agent_selects(agent, task_name, name)
 
 
@@ -340,17 +339,10 @@ def agent_selects(agent: Any, task_name: str, name: str) -> bool:
     )
 
 
-async def _resolve(
-    source: AgentSource, runtime: TaskRuntime
-) -> tuple[Any, Any, Report]:
+async def _resolve(source: AgentSource, runtime: TaskRuntime) -> tuple[Any, Any]:
     from .agent import AGENT_DOC, resolve_agent
     from .generation_agent import phase_snapshot
-
-    def report(error: BaseException, extension: str | None) -> None:
-        try:
-            source.report(error, extension)
-        except Exception:  # noqa: BLE001 - a failing report sink never fails the task
-            return
+    from .scheduler_reports import wrapper_sink
 
     inputs = phase_snapshot(source, runtime)
     state: list[Any] = []
@@ -359,8 +351,9 @@ async def _resolve(
         state.append((await tx.doc(AGENT_DOC)).snapshot().thaw())
 
     await runtime.commit(read)
+    report = wrapper_sink(runtime._scheduler, runtime.conversation_id)
     agent = resolve_agent(state[0], inputs.registry, inputs.settings, report)
-    return agent, inputs, report
+    return agent, inputs
 
 
 def scheduler_source(runtime: TaskRuntime) -> AgentSource | None:

@@ -51,10 +51,6 @@ if TYPE_CHECKING:
     from .scheduler import TaskRuntime, TaskTx
 
 
-def _ignore(_error: BaseException, _extension: str | None) -> None:
-    return None
-
-
 @dataclass(frozen=True, slots=True)
 class DurableTool:
     """A registry tool: its model declaration, who may call it and, when it
@@ -79,17 +75,16 @@ class DurableTool:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class AgentSource:
-    """Where a generation reads its agent: the host registry, the host
-    settings (a value or a getter, read at each prepare) and the report sink
-    for wrapper and section failures (with the extension's name)."""
+    """Where a generation reads its agent: the host registry and the host
+    settings (a value or a getter, read at each prepare). Wrapper, section
+    and hook failures go to the Session's report sink (DE39b)."""
 
     registry: Registry[DurableTool]
     settings: SettingsSource = None
-    report: Callable[[BaseException, str | None], None] = _ignore
 
     def __post_init__(self) -> None:
-        if type(self.registry) is not Registry or not callable(self.report):
-            raise TypeError("AgentSource takes a Registry and a report callable")
+        if type(self.registry) is not Registry:
+            raise TypeError("AgentSource takes a Registry")
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,14 +232,10 @@ async def prepare_agent(
     """Resolve the agent at the phase snapshot and render its sections with
     the prompt input of this preparation (its environment built first)."""
     from .call_env import prompt_env
+    from .scheduler_reports import phase_sink, wrapper_sink
 
-    def report(error: BaseException, extension: str | None) -> None:
-        try:
-            source.report(error, extension)
-        except Exception:  # noqa: BLE001 - a failing report sink never fails the task
-            return
-
-    agent = resolve_agent(state, inputs.registry, inputs.settings, report)
+    wrappers = wrapper_sink(runtime._scheduler, runtime.conversation_id)
+    agent = resolve_agent(state, inputs.registry, inputs.settings, wrappers)
     # DE22: a selected hook of the generation or of the tool tasks it
     # creates that native does not run refuses the run before any request.
     for task_name in (GENERATION_NAME, TOOL_NAME):
@@ -259,15 +250,17 @@ async def prepare_agent(
 
     failures: set[str] = set()
 
+    sections = phase_sink(runtime)
+
     def failed(error: BaseException, section: PromptSection) -> None:
         failures.add(section.key)
-        report(error, section_extension(agent, section.key))
+        sections(error, section_extension(agent, section.key))
 
     shown = replay_sections(messages)
     prompt = PromptInput(
         runtime.conversation_id,
         agent,
-        await prompt_env(runtime, report),
+        await prompt_env(runtime),
         MappingProxyType(dict(shown)),
         runtime._scheduler._session,
     )

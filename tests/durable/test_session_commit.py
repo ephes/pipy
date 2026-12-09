@@ -42,6 +42,7 @@ from pipy_harness.native.durable import session as real_session
 from pipy_harness.native.durable import session_core as real_core
 from pipy_harness.native.durable import tx as real_tx
 from pipy_harness.native.durable.memory import MemoryStorage
+from pipy_harness.native.durable.reports import OnReport, Report
 from pipy_harness.native.durable.session_core import CommitCallback
 from pipy_harness.native.durable.storage import (
     EntryQuery,
@@ -383,11 +384,11 @@ class Rig:
         self.M = M
         self.inner = MemoryStorage()
         self.store = Store(self.inner)
-        self.reports: list[real_session.SessionReport] = []
+        self.reports: list[Report] = []
         self.log: list[str] = []
-        self.on_report: real_session.Reporter | None = None
+        self.on_report: OnReport | None = None
         self.session: Any = M.core.Session(
-            self.store, reporter=self._report, now=lambda: 1000.0
+            self.store, on_report=self._report, now=lambda: 1000.0
         )
         self.publications: list[Any] = []
         self.session.observe_commits(CommitCallback(self.publications.append))
@@ -395,7 +396,7 @@ class Rig:
         self.events: list[threading.Event] = []
         self.inits: dict[str, int] = {}
 
-    def _report(self, report: real_session.SessionReport) -> None:
+    def _report(self, report: Report) -> None:
         self.reports.append(report)
         self.log.append("report")
         if self.on_report is not None:
@@ -1490,7 +1491,7 @@ def _ack_cut(after: bool, request: bool = False) -> Callable[[Mods, Mode], None]
                     await mode.commit(rig, partial(note, conv=conv))
                 end = await mode.closed(rig)
                 assert end.kind == "failed" and end.error is error
-                assert rig.reports == [M.session.SessionReport("storage_failed", error)]
+                assert rig.reports == [Report("storage_failed", error)]
 
             mode.run(body)
 
@@ -1526,7 +1527,7 @@ def _adopt_failure(M: Mods, mode: Mode) -> None:
             assert len(rig.publications) == published
             end = await mode.closed(rig)
             assert end.kind == "failed" and end.error is bug
-            assert rig.reports == [M.session.SessionReport("storage_failed", bug)]
+            assert rig.reports == [Report("storage_failed", bug)]
 
         mode.run(body)
 
@@ -1584,7 +1585,7 @@ def _h328(M: Mods, mode: Mode) -> None:
             assert seen == ["host"]  # the rest of the publication is delivered
             end = await mode.closed(rig)
             assert end.kind == "failed" and end.error is bug
-            assert rig.reports == [M.session.SessionReport("storage_failed", bug)]
+            assert rig.reports == [Report("storage_failed", bug)]
 
         mode.run(body)
 
@@ -1615,8 +1616,8 @@ def _h466(M: Mods, mode: Mode) -> None:
             await mode.close(rig)
             assert seen == ["commit", "close"]
             assert rig.reports == [
-                M.session.SessionReport("listener_error", commit_error),
-                M.session.SessionReport("listener_error", close_error),
+                Report("listener_error", commit_error),
+                Report("listener_error", close_error),
             ]
             assert rig.session.end.kind == "closed"
 
@@ -2502,7 +2503,7 @@ class Stop(BaseException):
 
 
 def _reporter_stop(rig: Rig, broken: RuntimeError) -> None:
-    def on_report(report: real_session.SessionReport) -> None:
+    def on_report(report: Report) -> None:
         if report.error is broken:
             raise Stop
 
@@ -2552,7 +2553,7 @@ def _off_loop_reporter(M: Mods, cancel: bool) -> Callable[[Mods, Mode], None]:
             # Exactly once, and it is the reporter's process-control exception.
             assert [type(c["exception"]) for c in handled.contexts] == [Stop]
             assert rig.session.end == M.session.FailedSessionEnd(broken)
-            assert rig.reports == [M.session.SessionReport("storage_failed", broken)]
+            assert rig.reports == [Report("storage_failed", broken)]
 
     return run
 
@@ -2575,7 +2576,7 @@ def _closed_loop_outcome(failing_hook: bool) -> Callable[[Mods, Mode], None]:
             _reporter_stop(rig, broken)
             stop = Stop(marker)
 
-            def on_report(report: real_session.SessionReport) -> None:
+            def on_report(report: Report) -> None:
                 if report.error is broken:
                     raise stop
 

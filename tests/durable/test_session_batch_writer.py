@@ -82,7 +82,7 @@ def session(backend: Any) -> tuple[Session, list[Any], list[Any]]:
     published: list[Any] = []
     owned = Session(
         backend,
-        reporter=reports.append,
+        on_report=reports.append,
         now=lambda: 1000.0,
     )
     owned.observe_commits(
@@ -285,7 +285,7 @@ def test_listener_report_interrupt_cannot_skip_the_storage_failure():
         if event.kind == "listener_error":
             raise KeyboardInterrupt
 
-    owned = Session(backend, reporter=report)
+    owned = Session(backend, on_report=report)
 
     def broken(publication):
         raise RuntimeError("observer broke")
@@ -304,7 +304,7 @@ def test_commit_observation_dispatch_and_single_end(finish):
 
     backend = Scripted()
     reports = []
-    owned = Session(backend, reporter=reports.append)
+    owned = Session(backend, on_report=reports.append)
     events = []
     ends = []
     bug = RuntimeError("observer fault")
@@ -401,7 +401,7 @@ def test_observer_rejection_after_advance_reports_original_error(detach):
             reports.append(value)
             reported.set()
 
-        owned = Session(Scripted(), reporter=report)
+        owned = Session(Scripted(), on_report=report)
         observation = owned.observe_commits(
             SimpleNamespace(advance=lambda pub, ctx: reject(), end=ends.append)
         )
@@ -428,7 +428,7 @@ def test_phase_observer_waiting_for_close_cannot_block_scheduler_join(as_task):
 
     async def run():
         reports, ends = [], []
-        owned = Session(Scripted(), reporter=reports.append)
+        owned = Session(Scripted(), on_report=reports.append)
         scheduler = TaskScheduler(owned, [])
         done = asyncio.Event()
         loop = asyncio.get_running_loop()
@@ -468,7 +468,7 @@ def test_coroutine_end_after_sync_registration_reports_original_exception():
     async def end(reason):
         raise bug
 
-    owned = Session(Scripted(), reporter=report)
+    owned = Session(Scripted(), on_report=report)
     owned.observe_commits(SimpleNamespace(advance=lambda *_: None, end=end))
     owned.close(timeout=WAIT)
     assert reported.wait(WAIT)
@@ -496,7 +496,7 @@ def test_reporter_interrupt_during_observer_end_still_finishes_join(monkeypatch)
     def broken(end):
         raise ValueError("end failed")
 
-    owned = Session(Scripted(), reporter=report)
+    owned = Session(Scripted(), on_report=report)
     TaskScheduler(owned, [])
     owned.observe_commits(SimpleNamespace(advance=lambda *_: None, end=broken))
     owned.request_close()

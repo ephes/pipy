@@ -16,6 +16,11 @@ from typing import Any, cast
 
 import pytest
 from generation_support import admit, definition, seed
+from report_routes import (
+    listen,
+    report_routes_reset,  # noqa: F401 - autouse
+    route,
+)
 from test_tool_boundaries import MultiRound, isolated, run_idle
 from test_tool_execution import KeyedTool
 
@@ -44,7 +49,8 @@ def session_fixture(tmp_path, monkeypatch, request):
     session = Session(
         MemoryStorage()
         if request.param == "memory"
-        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create")
+        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create"),
+        on_report=route,
     )
     yield session
     session.close(timeout=10)
@@ -73,16 +79,10 @@ class Rig:
             )
         )
         self.reports: list[Any] = []
+        listen(lambda error, extension: self.reports.append((str(error), extension)))
         self.wire = MultiRound(rounds)
         self.generation = definition(
-            tmp_path,
-            self.wire,
-            agent=AgentSource(
-                self.registry,
-                report=lambda error, extension: self.reports.append(
-                    (str(error), extension)
-                ),
-            ),
+            tmp_path, self.wire, agent=AgentSource(self.registry)
         )
         self.tool = define_tool_task(
             {

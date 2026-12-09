@@ -141,7 +141,7 @@ def make(backend, mode):
         reports = []
         session = Session(
             store,
-            reporter=reports.append,
+            on_report=reports.append,
             now=now or (lambda: clock.now),
             set_timer=timers.set_timer,
             document_retention_ms=retention,
@@ -554,7 +554,10 @@ def test_a_raising_clock_never_changes_a_commit_outcome(make):
         assert await snapshot(r, COUNTER) == {"count": 42}
         state.fail = False
         assert await snapshot(r, COUNTER) == {"count": 42}
-        assert r.reports == []
+        # DE39b (Pi safeNow): the first raise is reported once, wall time serves.
+        assert [(x.kind, x.callback, str(x.error)) for x in r.reports] == [
+            ("host_error", "now", "clock")
+        ]
 
     run(r, body)
 

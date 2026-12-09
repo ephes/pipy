@@ -22,6 +22,11 @@ from pathlib import Path
 
 import pytest
 from generation_support import admit, agent_of, definition, seed
+from report_routes import (
+    listen,
+    report_routes_reset,  # noqa: F401 - autouse
+    route,
+)
 from test_tool_boundaries import isolated, run_idle
 from test_tool_sqlite import cut_store
 from tool_support import CountedWire, Keyed, counts, database
@@ -65,10 +70,12 @@ def hooked(
     registry.install(Extension("coding", tools=(DurableTool(declared),)))
     for extension in extensions:
         registry.install(extension)
-    sink = reports if reports is not None else []
-    source = AgentSource(
-        registry, report=lambda error, extension: sink.append((str(error), extension))
-    )
+    if reports is not None:
+        listen(
+            lambda error, extension: reports.append((str(error), extension)),
+            ("extension_error",),
+        )
+    source = AgentSource(registry)
     tool = define_tool_task(
         {"keyed": ToolRegistration(port, "fixture.keyed", "1", replay)},
         workspace_root=root,
@@ -98,7 +105,8 @@ def session_fixture(tmp_path, monkeypatch, request):
     session = Session(
         MemoryStorage()
         if request.param == "memory"
-        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create")
+        else open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="create"),
+        on_report=route,
     )
     yield session
     session.close(timeout=10)
@@ -319,7 +327,8 @@ def test_interrupted_result_passes_after_tool(tmp_path, monkeypatch):
         reports=reports,
     )
     session = Session(
-        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open")
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open"),
+        on_report=route,
     )
     try:
         before = counts(tmp_path)

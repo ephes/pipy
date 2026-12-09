@@ -6,9 +6,10 @@ Node SQLite (scheduler.ts ``#resolve``). Each scenario runs on Memory and
 SQLite. Where Pi closes and reopens, a fresh Session opens the same store:
 SQLite reopens its file, Memory keeps its last committed image.
 
-Pi reports to ``onReport``; native reports a ``MigrationFailed`` to the
-scheduler's ``AgentSource.report`` with the installing extension. Both logs
-interleave the reports with the task changes a commit observer sees.
+Pi reports to ``onReport``; native reports a tagged ``Report``
+(``migration_failed`` with the task and the installing extension, DE39b) to
+the Session's ``on_report``. Both logs interleave the reports with the task
+changes a commit observer sees.
 """
 
 import asyncio
@@ -23,7 +24,6 @@ from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Registry
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.scheduler_registry import (
-    MigrationFailed,
     TaskOutdated,
 )
 from pipy_harness.native.durable.session_core import CommitCallback, Session
@@ -58,14 +58,14 @@ class Store:
         self.labels = {}
         self.next = None
 
-    def session(self):
+    def session(self, on_report=None):
         if self.backend == "memory":
             storage = self.memory
         else:
             mode = "open" if self.opened else "create"
             storage = open_sqlite_storage(self.path, mode=mode)
         self.opened += 1
-        return Session(storage)
+        return Session(storage, on_report=on_report)
 
     def label(self, task_id):
         if task_id not in self.labels and self.next is not None:
@@ -84,13 +84,13 @@ class Host:
 
     def __init__(self, store, registry=None, sink=None):
         self.store = store
-        self.session = store.session()
+        self.session = store.session(on_report=sink or self.report)
         self.registry = registry if registry is not None else Registry()
         self.log = []
         self.shapes = []
         self.errors = []
         self.session.observe_commits(CommitCallback(self.observe))
-        source = AgentSource(self.registry, report=sink or self.report)
+        source = AgentSource(self.registry)
         self.scheduler = TaskScheduler(self.session, [], agent=source)
         self.scheduler.open()
 
@@ -104,18 +104,21 @@ class Host:
                 f"commit {self.store.label(row['id'])} {status(row['state'])}"
             )
 
-    def report(self, error, extension):
+    def report(self, report):
+        error, extension, kind = report.error, report.extension, report.kind
+        if kind not in ("migration_failed", "task_outdated"):
+            return  # Pi's capture records these two kinds
         self.errors.append(error)
-        if type(error) is MigrationFailed:
-            kind, reason = "migration_failed", None
+        if kind == "migration_failed":
+            reason = None
             task = {
-                "id": self.store.label(error.task_id),
-                "kind": error.kind,
+                "id": self.store.label(report.task.id),
+                "kind": report.task.kind,
                 "conversation": "root",
             }
         else:
-            assert type(error) is TaskOutdated, error
-            kind, reason, task = "task_outdated", error.reason, None
+            assert kind == "task_outdated" and type(error) is TaskOutdated, report
+            reason, task = report.reason, None
         self.log.append(f"report {kind} {task['id']}" if task else f"report {kind}")
         self.shapes.append(
             {
@@ -124,7 +127,7 @@ class Host:
                 "extension": extension,
                 "reason": reason,
                 "message": str(error),
-                "thrown": getattr(error, "cause", None) in THROWN,
+                "thrown": error in THROWN,
             }
         )
 
@@ -319,8 +322,8 @@ def test_the_report_keeps_the_cause_and_a_failing_sink_changes_nothing(store):
 
     calls = []
 
-    def sink(error, extension):
-        calls.append((error, extension))
+    def sink(report):
+        calls.append(report)
         if len(calls) == 1:
             host.session.commit(lambda tx: None)  # re-entry from the line
         raise RuntimeError("sink failed")
@@ -333,12 +336,12 @@ def test_the_report_keeps_the_cause_and_a_failing_sink_changes_nothing(store):
     host.scheduler.resume()
     host.wait(b)
     host.settle()
-    [(error, extension)] = calls
-    assert type(error) is MigrationFailed and extension == "jobs"
-    assert (error.task_id, error.kind) == (a, "test.a")
-    assert error.cause is THROWN[-1] and error.__cause__ is error.cause
-    assert error.cause.__traceback__ is None
-    assert str(error) == "cannot migrate test.a"
+    [report] = calls
+    assert report.kind == "migration_failed" and report.extension == "jobs"
+    assert (report.task.id, report.task.kind) == (a, "test.a")
+    # Pi reports the error migrate raised itself, its traceback detached.
+    assert report.error is THROWN[-1] and report.error.__traceback__ is None
+    assert str(report.error) == "cannot migrate test.a"
     assert host.scheduler.inspect_task(a).reason == "migration_failed"
     assert host.state(a) == {"version": 1, "status": "pending"}
     host.close()

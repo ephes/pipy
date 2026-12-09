@@ -189,7 +189,11 @@ class KeptContexts:
         try:
             value = self._source()
         except Exception as error:  # noqa: BLE001 - kept contexts are only a cache
-            self._scheduler._session._listener_error(error)
+            from .reports import Report
+
+            self._scheduler._session._report(
+                Report("host_error", error, callback="settings")
+            )
             return 0.0
         return context_retention(value)
 

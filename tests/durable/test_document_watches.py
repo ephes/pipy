@@ -58,10 +58,10 @@ from pipy_harness.native.durable.pending_ops import (
     REPLACE,
     PendingOps,
 )
+from pipy_harness.native.durable.reports import Report
 from pipy_harness.native.durable.scheduler import InvocationEnded, TaskScheduler
 from pipy_harness.native.durable.session import (
     CancelLatch,
-    SessionReport,
     WaitCancelled,
 )
 from pipy_harness.native.durable.session_core import (
@@ -725,7 +725,7 @@ def test_a_raising_listener_ends_only_its_own_watch(make):
         assert await closed(r, failed) == WatchEnd("listener_error", bug)
         await flush(r, healthy)
         assert len(listener.calls) == 1
-        assert r.reports == [SessionReport("listener_error", bug)]
+        assert r.reports == [Report("listener_error", bug)]
         await put(r, 2)
         await flush(r, healthy)
         assert len(listener.calls) == 2 and r.session.failure is None

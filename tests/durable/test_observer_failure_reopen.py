@@ -37,7 +37,7 @@ def test_observed_entry_survives_the_failed_session(tmp_path, lost_ack):
     def report(value):
         events.append(f"{value.kind}:{sources[value.error]}")
 
-    with closing(Session(store, reporter=report)) as session:
+    with closing(Session(store, on_report=report)) as session:
         conversation = session.commit(
             lambda tx: tx.create_conversation({"kind": "ownerless"})
         ).id

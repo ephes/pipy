@@ -35,9 +35,20 @@ def rig(request, tmp_path):
         else open_sqlite_storage(str(tmp_path / "hooks.sqlite"), mode="create")
     )
     store = CaptureClose(store)
-    session = Session(store)
+    SINKS.clear()
+    session = Session(store, on_report=route)
     yield session, store
     session.close(timeout=5)
+
+
+# The Session's report sink routes to the latest source's sink (DE39b: the
+# Session holds the one sink; an AgentSource has none).
+SINKS: list = []
+
+
+def route(report):
+    if SINKS:
+        SINKS[-1](report)
 
 
 def source_of(*extensions, reports=None):
@@ -45,9 +56,8 @@ def source_of(*extensions, reports=None):
     for extension in extensions:
         registry.install(extension)
     sink = reports if reports is not None else []
-    return AgentSource(
-        registry, report=lambda error, extension: sink.append((str(error), extension))
-    )
+    SINKS.append(lambda report: sink.append((str(report.error), report.extension)))
+    return AgentSource(registry)
 
 
 def create(session, definition):
@@ -130,10 +140,11 @@ def test_a_failing_report_sink_does_not_fail_the_phase(rig):
     registry = Registry()
     registry.install(Extension("a", hooks=(Hook(TASK, {"step": broken}),)))
 
-    def report(error, extension):
+    def report(report):
         raise RuntimeError("sink broke")
 
-    source = AgentSource(registry, report=report)
+    SINKS.append(report)
+    source = AgentSource(registry)
 
     async def phase(task, runtime, context):
         hooks = await phase_hooks(source, runtime, context, TASK)

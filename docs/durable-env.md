@@ -94,9 +94,10 @@ class Read:
   (`conversation_id`, the resolved `agent`, `env`, the `shown` sections and
   `read`): `PromptSection(key, render)` calls `await render(input)`. Each
   preparation builds the environment once, before its sections render; a
-  builder that raises is reported to the `AgentSource` sink as
-  `HostCallbackError` (`callback == "env"`, the original error as `error`
-  and `__cause__`, no extension) and the sections render with `env=None`.
+  builder that raises is reported to the Session's `on_report` as a
+  `host_error` with `callback == "env"`, the generation task and the
+  builder's own exception as `error` ([reports](durable-reports.md), DE39b)
+  and the sections render with `env=None`.
 - The builder runs on the scheduler's event loop, never on the Session
   line. It has no cancel argument: a slow builder delays the call.
 

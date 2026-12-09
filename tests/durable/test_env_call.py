@@ -32,6 +32,11 @@ from typing import Any
 
 import pytest
 from generation_support import admit, definition, seed
+from report_routes import (
+    SINKS,
+    report_routes_reset,  # noqa: F401 - autouse
+    route,
+)
 from test_conversation_handles import history
 from test_tool_boundaries import MultiRound, isolated
 
@@ -39,7 +44,6 @@ from pipy_harness.native.agent.request import snapshot_provider_request
 from pipy_harness.native.durable.agent import AgentChange, configure
 from pipy_harness.native.durable.call_env import (
     NO_ENV,
-    HostCallbackError,
     prompt_env,
     require_env,
     tool_env,
@@ -53,6 +57,7 @@ from pipy_harness.native.durable.generation_tasks import TOOL_NAME
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.prompt import PromptInput, PromptSection
 from pipy_harness.native.durable.registry import Extension, Registry
+from pipy_harness.native.durable.reports import Report, ReportFrom
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -109,11 +114,9 @@ class Rig:
                 "coding", tools=(DurableTool(Probe.definition),), sections=sections
             )
         )
-        self.reports: list[tuple[BaseException, str | None]] = []
-        self.source = AgentSource(
-            self.registry,
-            report=lambda error, extension: self.reports.append((error, extension)),
-        )
+        self.reports: list[Report] = []
+        SINKS.append(self.reports.append)
+        self.source = AgentSource(self.registry)
         self.wire = MultiRound(rounds)
         self.generation = definition(root, self.wire, agent=self.source)
         self.tool = define_tool_task(
@@ -180,7 +183,7 @@ class Store:
             if backend == "memory"
             else open_sqlite_storage(str(self.path), mode="create")
         )
-        self.session = Session(self.storage)
+        self.session = Session(self.storage, on_report=route)
 
     def reopen(self) -> Session:
         self.session.close(timeout=10)
@@ -190,7 +193,7 @@ class Store:
             storage = MemoryStorage()
             with self.storage._lock:
                 storage._state = self.storage._state
-        self.storage, self.session = storage, Session(storage)
+        self.storage, self.session = storage, Session(storage, on_report=route)
         return self.session
 
 
@@ -333,13 +336,19 @@ def test_a_raising_builder_fails_the_call_and_is_reported_per_preparation(
     assert seen_env == [None, None]
     # Two preparations and one call built (and failed) it.
     assert built == [rig.dir("one")] * 3
-    reported = [(e, x) for e, x in rig.reports if isinstance(e, HostCallbackError)]
-    assert len(reported) == 2 == len(rig.reports)
-    for error, extension in reported:
-        assert extension is None
-        assert error.callback == "env"
-        assert str(error.error) == "no sandbox"
-        assert error.__cause__ is error.error
+    # DE39b: Pi's tagged host_error with the generation task; the error is
+    # the builder's own.
+    assert len(rig.reports) == 2
+    for report in rig.reports:
+        assert (report.kind, report.callback, report.extension) == (
+            "host_error",
+            "env",
+            None,
+        )
+        assert report.task is not None and report.task.kind == "pi.generation"
+        assert report.task.conversation_id == conversation
+        assert type(report.error) is RuntimeError
+        assert str(report.error) == "no sandbox"
     assert last_kind(session, conversation) == "pi.assistant"
 
 
@@ -544,12 +553,14 @@ class _FakeSession:
         return None
 
 
-def _runtime(build, failing=False):
+def _runtime(build, failing=False, reports=None):
     session = _FakeSession(build, failing)
+    sink = reports if reports is not None else []
     return SimpleNamespace(
         _scheduler=SimpleNamespace(_session=session),
         conversation_id=7,
         signal=SimpleNamespace(cancelled=False),
+        report=lambda error, from_=None: sink.append((error, from_)),
     )
 
 
@@ -565,20 +576,20 @@ def test_a_failing_cwd_read_propagates_and_is_no_builder_failure(path):
         calls.append(target)
         raise AssertionError("not reached")
 
-    runtime = _runtime(build, failing=True)
+    runtime = _runtime(build, failing=True, reports=reports)
     with pytest.raises(RuntimeError, match="read failed"):
         if path == "tool":
             asyncio.run(tool_env(runtime))
         else:
-            asyncio.run(prompt_env(runtime, lambda e, x: reports.append(e)))
+            asyncio.run(prompt_env(runtime))
     assert calls == [] and reports == []
 
 
 def test_the_builders_own_raise_is_the_failure():
-    """The same raise from the builder: ``NO_ENV`` for a call, one
-    ``HostCallbackError`` and ``None`` for a preparation; the target has
-    no ``cwd`` without an agent document."""
-    reports: list[tuple[BaseException, str | None]] = []
+    """The same raise from the builder: ``NO_ENV`` for a call, one report
+    from the host callback ``env`` and ``None`` for a preparation; the
+    target has no ``cwd`` without an agent document."""
+    reports: list[tuple[BaseException, ReportFrom | None]] = []
     targets: list[object] = []
 
     def build(target):
@@ -586,9 +597,8 @@ def test_the_builders_own_raise_is_the_failure():
         raise ValueError("no sandbox")
 
     assert asyncio.run(tool_env(_runtime(build))) is NO_ENV
-    report = lambda e, x: reports.append((e, x))  # noqa: E731
-    assert asyncio.run(prompt_env(_runtime(build), report)) is None
+    assert asyncio.run(prompt_env(_runtime(build, reports=reports))) is None
     assert targets == [(7, None), (7, None)]
-    ((error, extension),) = reports
-    assert isinstance(error, HostCallbackError) and extension is None
-    assert str(error.error) == "no sandbox"
+    ((error, from_),) = reports
+    assert from_ == ReportFrom("host", callback="env")
+    assert type(error) is ValueError and str(error) == "no sandbox"

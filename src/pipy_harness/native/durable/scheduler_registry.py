@@ -11,7 +11,6 @@ Based on Pi durable 1.5.0 scheduler.ts (f9a26365), MIT, Mario Zechner.
 
 from __future__ import annotations
 
-import asyncio
 from typing import TYPE_CHECKING, Any, cast
 
 from .definition_generation import RESERVED, DefinitionBinding, DefinitionGeneration
@@ -74,7 +73,8 @@ def migration_failed(
     cause: Exception | None = None,
 ) -> None:
     """Remember that ``row`` cannot migrate to ``binding`` (Pi
-    ``#failedMigrations``) and report it to the agent source, once per task
+    ``#failedMigrations``) and report it (``migration_failed``, the error
+    ``migrate`` raised, else a ``MigrationFailed``), once per task
     and definition. Called on the Session line where the migration was
     tried, so the report precedes the commit trying it, as in Pi; a sink
     cannot call the Session from there (``ReentrantSessionCall``)."""
@@ -84,17 +84,24 @@ def migration_failed(
     if previous is not binding:
         # Blocked now without a commit: the task graph must hear it (Pi).
         blocked_changed(scheduler)
-    if previous is binding or scheduler._agent is None:
+    if previous is binding:
         return
     del previous
     if cause is not None:
         # A kept report must not keep the scheduler's frames alive.
         cause.__traceback__ = None
-    error = MigrationFailed(row, binding.captured.version, cause)
-    try:
-        scheduler._agent.report(error, extension)
-    except (Exception, asyncio.CancelledError):  # noqa: BLE001 - a failing report sink never fails the line
-        pass
+    error: Exception = (
+        cause
+        if cause is not None
+        else MigrationFailed(row, binding.captured.version, None)
+    )
+    from .reports import Report
+    from .scheduler_reports import report, row_task
+
+    report(
+        scheduler,
+        Report("migration_failed", error, task=row_task(row), extension=extension),
+    )
 
 
 def generic_migration(
@@ -318,9 +325,16 @@ def report_outdated(
             f"{current['kind']} definition",
             reason,
         )
-        source = scheduler._agent
-        assert source is not None
-        try:
-            source.report(error, invocation.extension)
-        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - a failing report sink never fails the task
-            pass
+        from .reports import Report
+        from .scheduler_reports import report, row_task
+
+        report(
+            scheduler,
+            Report(
+                "task_outdated",
+                error,
+                task=row_task(current),
+                extension=invocation.extension,
+                reason=reason,
+            ),
+        )
