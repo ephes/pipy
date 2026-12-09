@@ -319,15 +319,20 @@ records why.
     unknown phase (which `TaskRuntime.commit` stores before the
     scheduler refuses it) emits `unresolved`. The sentinel test adds a
     checkpoint whose phase is a sentinel and a stored task whose name is
-    a sentinel. IDs are no exception: an ID attribute (`entry.id`,
+    a sentinel. Record IDs are the one deliberate exception to the
+    string rule, decided here: an ID attribute (`entry.id`,
     `submission.id`, `answer.entry_id`, `task.id`, `conversation.id`)
-    is emitted only when it names a record of that type in the state
-    the event describes (the commit's stored state), else it is
-    omitted; `Session.commit` can settle a submission with a
-    caller-supplied `answer` that names no entry, so `answer.entry_id`
-    is checked against the stored entries. The sentinel test settles a
-    submission whose `answer` is a sentinel number naming no entry and
-    asserts the number appears nowhere. Numbers follow the same rule: `attempt` is not read from
+    is the stored record's field as is, a safe integer the record
+    validator already checked, as Pi emits it. The storage port lets a
+    caller choose an ID (`StorageWrite` without `mint_id`), so an ID is
+    caller-influenced, but it is an identifier in a 53-bit integer
+    space, not text, and telemetry exists to correlate exactly these
+    IDs; durable does no store lookup to prove an ID's provenance
+    (that would add reads, and their failures, to every publication
+    for no closed guarantee). The content-free promise is therefore:
+    no string, and no number other than a record ID, schema value,
+    count or duration, comes from stored or caller data; the docs say
+    so. Other numbers follow the string rule: `attempt` is not read from
     the checkpoint (Pi forwards the checkpoint's field, which native
     storage accepts as any JSON) but is the scheduler's own count of
     this task's invocations of the phase in this process, starting at 1
@@ -401,13 +406,15 @@ records why.
     supplies the link of an input or continue admission and the parent
     of a write. A task created through `Tx.create_task` follows Pi's
     three cases with a Python spelling: `trace` omitted (the default
-    sentinel `INHERIT_TRACE`) stores the validated `inject` result of
+    sentinel `INHERIT_TRACE`, the default of the core and of both
+    `SyncTx.create_task` and `AsyncTx.create_task`, which pass it
+    through unchanged instead of today's `None`) stores the validated `inject` result of
     the commit caller's span (nothing when it has none or `inject`
     gives nothing); `trace=None` is an explicit root and stores no
     carrier; `trace=<carrier>` stores that string-to-string dict,
     checked with the same rule. DE39c's "inherits omitted or undefined
     task traces and stores no carrier for an explicit root" covers all
-    three. Durable
+    three, each through `Session.commit` and `Session.acommit`. Durable
     hands a stored carrier back to `extract` unchanged. Durable never puts a value it
     composed from content into a carrier, and never copies a carrier
     into an attribute, event, status or measurement, so the content-free
