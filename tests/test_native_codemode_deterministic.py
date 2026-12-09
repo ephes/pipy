@@ -643,6 +643,55 @@ def test_reports_a_worker_a_foreign_signal_ended(
     assert other.outcome().killed_by is None
 
 
+@needs_runtime
+def test_a_failed_clock_write_to_a_killed_worker_reports_the_signal(
+    paths: CodemodePaths, pids: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Through the run's own I/O loop: the worker is killed while the
+    script waits, the loop does not read the pipes' end yet, and the next
+    result's clock write fails first; the outcome still reports the
+    signal (review round 2)."""
+    dead = threading.Event()
+    seen: list[ScriptError | None] = []
+    real_service = deterministic._DeterministicChannel._service
+    real_ended = deterministic._DeterministicChannel._ended_from_outside
+
+    def service(self: Any, selector: Any, key: Any) -> None:
+        if dead.is_set():
+            time.sleep(0.001)
+            return  # the pipes' end is not read yet
+        real_service(self, selector, key)
+
+    def ended(self: Any, error: ScriptError | None) -> ScriptError | None:
+        seen.append(error)
+        return real_ended(self, error)
+
+    monkeypatch.setattr(deterministic._DeterministicChannel, "_service", service)
+    monkeypatch.setattr(
+        deterministic._DeterministicChannel, "_ended_from_outside", ended
+    )
+    recorded = _start(paths, "tools.wait(v=1)", answer=None)
+    recorded.wait_for(lambda r: r.idles == [(0, 1)])
+    pid = recorded.run.worker_pid
+    assert pid is not None
+    dead.set()
+    os.kill(pid, signal.SIGKILL)
+    deadline = time.monotonic() + WAIT
+    while deterministic._exit_of(pid) is None:
+        assert time.monotonic() < deadline, "the worker never ended"
+        time.sleep(0.005)
+    recorded.run.deliver(1, STARTED_AT, 1, Outcome.of(None))
+    outcome = recorded.outcome()
+    (error,) = seen
+    assert error is not None and error.message.startswith(
+        "cannot write the run's clock"
+    )
+    assert outcome.killed_by == signal.SIGKILL
+    assert outcome.error == ScriptError(
+        ErrorKind.SANDBOX, f"the worker ended by signal {int(signal.SIGKILL)}"
+    )
+
+
 def _ended_channel(pid: int, exit_report: dict[str, Any] | None = None) -> Any:
     """What ``_ended_from_outside`` reads of a channel."""
     from types import SimpleNamespace

@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "da1a537abcd54beba072d775c1a7e9cc629da5ea7f3125dd9501de841bbf346e"
+    "headless": "957ef74ebe6a3b11e90e59b599962474df1b91c52d6a643a500a2927938bffd0"
   },
   "closure": {
     "CHANGELOG.md": "97cbcc1b80daca6e0bf4e1ca885ead5b737a2f2c6feff4749b38b1a7e0329dd3",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "c7be161af6bb78a2d08ff42c4df09cfa11067d10792c3fbf3b360b1091374592",
-    "docs/durable-tools.md": "198cf9bad61bdcaad858b7a2d271aa51117090c675e215f636946ffe4519ee03",
+    "docs/durable-tools.md": "4204905436b7971ccaf4172d3c87c98a5743b5406fdc1d7a0d8ee0d071067daa",
     "docs/harness-spec.md": "57b75a6c4b9a11ca25a918722cdd6f28cbbccb91910dc0371c34210aaa6f84ac",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "1c66bf66904c189cc2b0a187ad3ce0e12a6ea9c5f538d7cbbc2906d239b1fb3a",

@@ -1336,8 +1336,10 @@ error "The script took a different path when resumed after a restart:
   call's cancel event. If it fires, the host is closing: nothing is stored
   and the reopen replays the script. Otherwise the host lives on and the
   call ends with the script's sandbox failure "the worker ended by signal
-  <n>", so it does not hang. A sandbox error with a regular exit (a memory
-  trap, a protocol violation) is the script's outcome at once.
+  <n>", so it does not hang. A sandbox error from a worker that did not
+  end by a signal (a memory trap, a protocol violation) is the script's
+  outcome without that grace; when the worker sent no exit report, the
+  run first looks for up to a second whether a signal ended it.
 - **Another module version.** A rerun whose start names another code mode
   version is refused before any worker starts, its journal untouched.
 
