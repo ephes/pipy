@@ -254,7 +254,10 @@ refuses just before the admission lets that prompt in (answered as usual,
 the stderr notice marks where the events stop). Checking in the commit would
 run the event projection inside the Session line for every busy prompt; the
 input itself is durable and readable either way (documented in
-`docs/durable-rpc.md`). On a
+`docs/durable-rpc.md`). Only a `resume()` or a compaction drive owns
+execution for the admission chain; a reset or another holder of the product
+control executes nothing, so a `submit()` beside it queues on the control at
+once and keeps its place ahead of a later `resume()` (round 22). On a
 legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
 Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
 reservation, under which a different request ID was `busy` at once. The

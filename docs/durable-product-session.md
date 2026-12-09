@@ -320,7 +320,9 @@ admissions run in call order (DE43c3): each waits for the one before it, then
 meets the run on the Session line as Pi's admission does. A known key replays
 and an active run queues the input, also on a run an idle `compact()` drives.
 While a `resume()` or an idle `compact()` executes, an idle result waits for it
-and admits afterwards; a continue during a `resume()` stays `busy`. A fresh
+and admits afterwards; a continue during a `resume()` stays `busy`. Beside a
+`reset()` or another operation that executes nothing, an admission queues on
+the product control at once, so a `resume()` called after it runs it. A fresh
 start admitted while a `compact()` called during a `resume()` is still pending
 is never run by that compaction: it drives only once the latest run is
 inactive and otherwise waits for the next explicit `resume()`. A

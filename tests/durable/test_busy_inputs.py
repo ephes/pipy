@@ -540,6 +540,49 @@ def test_admissions_commit_in_call_order_and_keep_the_first_payload(tmp_path):
 
 
 @pytest.mark.usefixtures("stores")
+def test_a_submit_beside_a_reset_keeps_its_place_ahead_of_a_later_resume(
+    tmp_path,
+):
+    """DE43c3 round 22: a ``reset()`` holding the product control mutates
+    state but executes nothing. A ``submit()`` called meanwhile queues on the
+    control at once, so a ``resume()`` called after it runs what it admits
+    (as at 409464a1)."""
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            await product.submit("earlier")
+            await product.resume()
+            commit, entered, gate = (
+                product._paused_commit,
+                asyncio.Event(),
+                asyncio.Event(),
+            )
+
+            async def held(admit):
+                entered.set()
+                await gate.wait()
+                return await commit(admit)
+
+            product._paused_commit = held
+            resetting = asyncio.create_task(product.reset())
+            await asyncio.wait_for(entered.wait(), 10)
+            submitting = asyncio.create_task(product.submit("next"))
+            await asyncio.sleep(0)
+            running = asyncio.create_task(product.resume())
+            await asyncio.sleep(0)
+            gate.set()
+            await asyncio.wait_for(resetting, 10)
+            admitted = await asyncio.wait_for(submitting, 10)
+            result = await asyncio.wait_for(running, 10)
+            assert result.task_id == admitted.generation_task_id
+            assert result.inspection.outcome == "completed"
+            assert "next" in texts(result.completed)
+
+    asyncio.run(asyncio.wait_for(run(), 25))
+
+
+@pytest.mark.usefixtures("stores")
 def test_finished_admissions_release_their_tasks(tmp_path):
     """The call-order chain keeps neither a finished tail nor, through a
     failure's traceback, the admissions ahead of it."""

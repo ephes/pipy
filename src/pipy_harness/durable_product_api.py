@@ -514,6 +514,9 @@ class DurableProductSession:
         self._resume_waiters: list[asyncio.Future[None]] = []
         # Handoff drives of such compactions in progress (private for RPC).
         self._handoff_drives = 0
+        # Compaction drives under the control (idle ``compact()`` and
+        # handoffs): they execute runs, unlike a reset or a host commit.
+        self._compaction_drives = 0
         # Host queue settings for the inbox boundaries (Pi steeringMode and
         # followUpMode). Changing them requires durable configuration.
         self._queue_modes: tuple[str, str] = DEFAULT_QUEUE_MODES
@@ -827,9 +830,11 @@ class DurableProductSession:
         return [work for work in self._compaction_work if not work.done()]
 
     def _executing(self) -> bool:
-        """A ``resume()`` or another holder of the product control owns
-        execution."""
-        return self._resuming() or self._control.locked()
+        """A ``resume()`` or a compaction drive owns execution. Another
+        holder of the product control (a reset, a host or idle admission)
+        executes nothing: an admission queues behind it on the control, ahead
+        of a later ``resume()``."""
+        return self._resuming() or self._compaction_drives > 0
 
     async def _lookup(self, kind: str, key: str) -> SubmissionRecord | None:
         def lookup() -> SubmissionRecord | None:
@@ -2132,7 +2137,11 @@ class DurableProductSession:
         """Run the scheduler until the compaction is terminal (under the
         control). No deferred boundary is committed first: a summary that
         drains kept items starts their run itself (DE29c)."""
-        await self._run(None, (task_id,), boundary=False)
+        self._compaction_drives += 1
+        try:
+            await self._run(None, (task_id,), boundary=False)
+        finally:
+            self._compaction_drives -= 1
         storage = self._session._owner.storage
         done = await self._read(lambda: terminal_compaction(storage, task_id))
         if done is None:

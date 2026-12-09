@@ -231,7 +231,10 @@ can provoke once the hold works. DE25c2 covers the first and the last
   the task, placed by the final boundary after the task's entry (with a
   queued write before it), starting the next run; a display-only write
   lands at once; `submit` refuses `already_admitted` (also with
-  `when_idle="reject"`), `submit_continue` refuses `busy`.
+  `when_idle="reject"`), `submit_continue` refuses `busy`. Superseded by
+  DE43c3: `submit` now queues the input as a follow-up by default (`steer`
+  with `when_busy="steer"`) and refuses `busy` only with
+  `when_busy="reject"`; `submit_continue` still refuses `busy`.
 - **Marked task** (coordinator decision 2026-12-03): a run-end task marked
   for abort whose abort handler waits; `resume()` sees it
   `abort_requested` and keeps waiting, then reports the run `terminal`.
