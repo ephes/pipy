@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "a95ea2a390c3064286b7e1f07d48e4ed8d89ce0e91c036ecce574a228bf01c20"
+    "canonical-checkpoint": "16e9d56e0682e10df730e6d3827bfd8441604db182e6a0fbc1aec5f969dfe80e"
   },
   "closure": {
-    "CHANGELOG.md": "0f41aa26d34397d557b2b8c2040e20297e04baddf6b9b6f087f93af29f4026d8",
+    "CHANGELOG.md": "7b60eee999979e8e93433a418e435aa1a5adb7abdbc2a967139d635c7502c783",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",

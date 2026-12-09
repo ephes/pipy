@@ -1947,6 +1947,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `python -m uv` so pip's executable directory need not be on `PATH`.
   Contributor instructions cover setup and local reproduction of the build.
 
+- `just gate` runs the lint, format and type checks once and then every test
+  once. Use it when `just check` and `just test-full` are both due: the pair
+  runs the tests of an escalated default gate twice. See CONTRIBUTING.md
+  "Test tiers".
+
 ### Changed
 
 - The durable usage ledger `pi.usage` is stored in Pi 1.5's spelling

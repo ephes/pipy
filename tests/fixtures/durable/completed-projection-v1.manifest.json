@@ -3,10 +3,10 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "7f14cf01e9d0decad408f86c0acf5ec5b9634c5eb6f68e14a3296b6107a914f9"
+    "tools": "c85a1a5e9dce7bdcd37465681daff43d44295e4fe4b2a53da29c86c75909ae29"
   },
   "closure": {
-    "CHANGELOG.md": "0f41aa26d34397d557b2b8c2040e20297e04baddf6b9b6f087f93af29f4026d8",
+    "CHANGELOG.md": "7b60eee999979e8e93433a418e435aa1a5adb7abdbc2a967139d635c7502c783",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",

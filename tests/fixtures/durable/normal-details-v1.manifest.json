@@ -3,10 +3,10 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "e8028524307d5657ecd5d5674eac5dcdeb123fd6171d992c08bcbca320634935"
+    "headless": "86ca55dead909f9e9b110d99ee2ab092d10a720517bbd4981cfeef3b39d1936a"
   },
   "closure": {
-    "CHANGELOG.md": "0f41aa26d34397d557b2b8c2040e20297e04baddf6b9b6f087f93af29f4026d8",
+    "CHANGELOG.md": "7b60eee999979e8e93433a418e435aa1a5adb7abdbc2a967139d635c7502c783",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
