@@ -93,10 +93,6 @@ from pipy_harness.native.durable.tool_nested import DurableNestedCalls
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
 WAIT = 30.0
-# A foreign end is told apart only with ``os.waitid`` (DE36c decisions).
-needs_waitid = pytest.mark.skipif(
-    not hasattr(os, "waitid"), reason="needs os.waitid to tell a foreign end apart"
-)
 ENDED_EARLY = "it ended after result {seq}, where it went on before"
 
 
@@ -517,11 +513,12 @@ def test_a_call_made_before_the_end_but_not_launched_is_never_launched(
     before ending": a call whose count was never committed (the script
     returns at once), and one whose count commit is held until the run
     timed out, never launch: no key, the tool never runs."""
+    held: list[Any] = []
     if ending == "returns":
         code = 'h = tools.echo.submit({"v": 1})\ntext("done")\n'
     else:
         code = (
-            '// @options: {"timeout_ms": 1500}\n'
+            '// @options: {"timeout_ms": 4000}\n'
             'h = tools.echo.submit({"v": 1})\nsearch_tools("echo")\n'
         )
 
@@ -530,6 +527,7 @@ def test_a_call_made_before_the_end_but_not_launched_is_never_launched(
                 run = hooks.attempt._run
                 assert run is not None
                 assert run.outcome.exception(timeout=WAIT) is None
+                held.append(run.outcome.result().error)
             return real(change)
 
         hooks.commit = commit
@@ -539,6 +537,9 @@ def test_a_call_made_before_the_end_but_not_launched_is_never_launched(
         assert output_of(result) == "done"
     else:
         assert result.is_error and "timed out" in result.content.value
+        # The count commit was held until the run had timed out.
+        (error,) = held
+        assert error is not None and error.kind.value == "timeout"
     assert nested_keys(session) == []
     assert runs(tmp_path) == []
 
@@ -639,7 +640,6 @@ def kill_worker(hooks: Hooks) -> int:
 
 
 @needs_runtime
-@needs_waitid
 def test_a_worker_killed_from_outside_with_the_host_alive_is_the_sandbox_failure(
     session, tmp_path, hooks, monkeypatch
 ):
@@ -683,7 +683,6 @@ def receipt_of(path: Path, task_id: int) -> Any:
 
 
 @needs_runtime
-@needs_waitid
 def test_a_worker_killed_while_the_host_closes_stores_nothing_and_replays(
     tmp_path, monkeypatch
 ):

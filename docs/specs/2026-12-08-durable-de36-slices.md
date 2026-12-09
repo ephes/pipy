@@ -1105,20 +1105,24 @@ Without the change the fixture and its manifest do not exist.
     result 0, where it went on before". "A journaled entry after it" is
     read as the entries after position `during.seq`; the entries before it
     were delivered, so their ids never exceed `during.issued`.
-  - *How the run tells a foreign end apart* (decision 10). The run's I/O
-    loop ends with an exit error only when every worker pipe closed; the
-    run signals its worker only after that loop (`_Worker.kill` in
-    `_Channel._run`, the reap in `_cleanup`) and sets no rlimit. So a
-    worker that closed its pipes without an exit report and ended by a
-    signal was ended by someone else (a kill, or its own crash, which the
-    spec's "a signal the run did not send" includes). The run looks with
-    `os.waitid(..., WNOWAIT)` for up to 1 s (the pipes close before the
-    process can be waited for) and never reaps there, so its process group
-    is still signalled only while unreaped. The error is the sandbox error
-    "the worker ended by signal <n>" and the host-side flag
-    `ScriptOutcome.killed_by`. Without `os.waitid` (macOS before Python
-    3.13) nothing is told apart: the end is the sandbox failure at once, as
-    before DE36c, and the tests that kill a worker are skipped there.
+  - *How the run tells a foreign end apart* (decision 10). The run
+    signals its worker only after its I/O loop (`_Worker.kill` in
+    `_Channel._run`, the reap in `_cleanup`) and sets no rlimit. So when
+    that loop ends with a sandbox error and no exit report, however it
+    noticed the death first (every pipe at its end, a failed write of a
+    result or of its clock; review round 1), and the worker ended by a
+    signal, someone else ended it (a kill, or its own crash, which the
+    spec's "a signal the run did not send" includes). The run's own ends
+    (its stop, a timeout) and a script's own error are never looked at. The
+    run looks with `waitid(P_PID, pid, WEXITED | WNOHANG | WNOWAIT)` for up
+    to 1 s (the pipes close before the process can be waited for; a live
+    worker's sandbox error, such as a protocol violation, waits that long)
+    and never reaps there, so its process group is still signalled only
+    while unreaped. `os.waitid` where Python has it; macOS before Python
+    3.13 lacks it, so libc's `waitid` through `ctypes` there (review round
+    1; `durable/ownership.py` reads macOS's `statfs` the same way). The
+    error is the sandbox error "the worker ended by signal <n>" and the
+    host-side flag `ScriptOutcome.killed_by`.
   - *The grace* (`_FOREIGN_END_GRACE_SECONDS`, 2 s) is waited after the
     attempt's own decisions (a divergence already stored stays) and before
     the rerun's checks and the run's outcome; a cancel event that fires

@@ -1337,9 +1337,7 @@ error "The script took a different path when resumed after a restart:
   and the reopen replays the script. Otherwise the host lives on and the
   call ends with the script's sandbox failure "the worker ended by signal
   <n>", so it does not hang. A sandbox error with a regular exit (a memory
-  trap, a protocol violation) is the script's outcome at once. Telling the
-  signal apart needs `os.waitid` (Linux; macOS from Python 3.13); without
-  it a killed worker is the sandbox failure at once.
+  trap, a protocol violation) is the script's outcome at once.
 - **Another module version.** A rerun whose start names another code mode
   version is refused before any worker starts, its journal untouched.
 

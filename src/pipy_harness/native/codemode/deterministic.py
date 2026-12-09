@@ -577,7 +577,7 @@ class _DeterministicChannel(host._Channel):
 
     def _loop(self) -> ScriptError | None:
         try:
-            return super()._loop()
+            error = super()._loop()
         finally:
             # The run is over: before the worker is killed, diagnostics are
             # read or ``finished`` is set (DE36 decision 4 (b)).
@@ -585,6 +585,27 @@ class _DeterministicChannel(host._Channel):
             seam = _after_finish
             if seam is not None:
                 seam()
+        return self._ended_from_outside(error)
+
+    def _ended_from_outside(self, error: ScriptError | None) -> ScriptError | None:
+        """A sandbox error without an exit report from a worker that a
+        signal ended: the run signals its worker only after this loop, so
+        someone else ended it (DE36 decision 10). Every such error counts,
+        however the loop noticed the death first (the pipes' end, a failed
+        write of a result or its clock). The run's own ends (its stop, a
+        timeout) and a script's own result do not."""
+
+        if (
+            error is None
+            or error.kind is not ErrorKind.SANDBOX
+            or self._exit is not None
+        ):
+            return error
+        killed_by = _killed_by(self._worker.process.pid)
+        if killed_by is None:
+            return error
+        self.killed_by = killed_by
+        return ScriptError(ErrorKind.SANDBOX, f"the worker ended by signal {killed_by}")
 
     def _take_commands(self) -> None:
         import queue
@@ -698,20 +719,6 @@ class _DeterministicChannel(host._Channel):
         self.during = During(seq, issued)
         super()._on_done(message)
 
-    def _exit_error(self) -> ScriptError:
-        """The worker's pipes all closed. Without an exit report, a worker
-        that a signal ended was ended from outside: the run signals its
-        worker only after this loop (DE36 decision 10)."""
-
-        if self._exit is None:
-            killed_by = _killed_by(self._worker.process.pid)
-            if killed_by is not None:
-                self.killed_by = killed_by
-                return ScriptError(
-                    ErrorKind.SANDBOX, f"the worker ended by signal {killed_by}"
-                )
-        return super()._exit_error()
-
     def _on_status(self, line: bytes) -> None:
         was_ready = self._ready
         fingerprint: object = None
@@ -733,27 +740,87 @@ class _DeterministicChannel(host._Channel):
 
 def _killed_by(pid: int) -> int | None:
     """The signal that ended process ``pid``, or ``None`` when it exited
-    by itself or is still running after :data:`_EXIT_WAIT_SECONDS`. Looks
+    by itself, is still running after :data:`_EXIT_WAIT_SECONDS` (a live
+    worker's sandbox error waits that long) or cannot be looked at. Looks
     without reaping (``WNOWAIT``): only the worker's own cleanup reaps it,
-    so its process group is never signalled after the pid could be reused.
-    Without ``os.waitid`` (macOS before Python 3.13) nothing is told apart."""
+    so its process group is never signalled after the pid could be reused."""
 
-    waitid = getattr(os, "waitid", None)
-    if waitid is None:
-        return None
-    flags = os.WEXITED | os.WNOHANG | os.WNOWAIT  # type: ignore[attr-defined,unused-ignore]
-    killed = {getattr(os, "CLD_KILLED", None), getattr(os, "CLD_DUMPED", None)}
     deadline = time.monotonic() + _EXIT_WAIT_SECONDS
     while True:
         try:
-            info = waitid(os.P_PID, pid, flags)  # type: ignore[attr-defined,unused-ignore]
+            ended = _exit_of(pid)
         except OSError:
             return None
-        if info is not None and info.si_pid == pid:
-            return int(info.si_status) if info.si_code in killed else None
+        if ended is not None:
+            code, status = ended
+            return status if code in (_CLD_KILLED, _CLD_DUMPED) else None
         if time.monotonic() >= deadline:
             return None
         time.sleep(0.005)
+
+
+# ``si_code`` of a child a signal ended (``<sys/wait.h>``, Linux and macOS).
+_CLD_KILLED = 2
+_CLD_DUMPED = 3
+
+
+def _exit_of(pid: int) -> tuple[int, int] | None:
+    """``(si_code, si_status)`` of ended process ``pid``, ``None`` while it
+    runs; never reaps. ``os.waitid`` where Python has it; macOS before
+    Python 3.13 lacks it, so libc's ``waitid`` there."""
+
+    waitid = getattr(os, "waitid", None)
+    if waitid is not None:
+        info = waitid(
+            os.P_PID,  # type: ignore[attr-defined,unused-ignore]
+            pid,
+            os.WEXITED | os.WNOHANG | os.WNOWAIT,  # type: ignore[attr-defined,unused-ignore]
+        )
+        if info is None or info.si_pid != pid:
+            return None
+        return int(info.si_code), int(info.si_status)
+    if sys.platform == "darwin":
+        return _darwin_exit_of(pid)
+    raise OSError("waitid is not available")
+
+
+def _darwin_exit_of(pid: int) -> tuple[int, int] | None:
+    """libc ``waitid(P_PID, pid, &info, WEXITED | WNOHANG | WNOWAIT)`` with
+    macOS's ``<sys/wait.h>`` values and ``siginfo_t`` layout."""
+
+    import ctypes
+
+    class SigInfo(ctypes.Structure):
+        _fields_ = (
+            ("si_signo", ctypes.c_int),
+            ("si_errno", ctypes.c_int),
+            ("si_code", ctypes.c_int),
+            ("si_pid", ctypes.c_int32),
+            ("si_uid", ctypes.c_uint32),
+            ("si_status", ctypes.c_int),
+            ("si_addr", ctypes.c_void_p),
+            ("si_value", ctypes.c_void_p),
+            ("si_band", ctypes.c_long),
+            ("pad", ctypes.c_ulong * 7),
+        )
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    waitid = libc.waitid
+    waitid.argtypes = (
+        ctypes.c_int,
+        ctypes.c_uint32,
+        ctypes.POINTER(SigInfo),
+        ctypes.c_int,
+    )
+    waitid.restype = ctypes.c_int
+    info = SigInfo()
+    p_pid, wexited, wnohang, wnowait = 1, 0x04, 0x01, 0x20
+    if waitid(p_pid, pid, ctypes.byref(info), wexited | wnohang | wnowait) != 0:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number))
+    if info.si_pid != pid:
+        return None
+    return int(info.si_code), int(info.si_status)
 
 
 __all__ = [

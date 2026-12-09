@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "3515e7a5536317058168e2fea7a13fb05ed143f9e26d5809a102223451d74387"
+    "product": "5301b3fb0ff1f9fd822a83f42eedf3c3fedddb7d68b69846a602f21a11f8c5b3"
   },
   "closure": {
     "CHANGELOG.md": "97cbcc1b80daca6e0bf4e1ca885ead5b737a2f2c6feff4749b38b1a7e0329dd3",
@@ -21,7 +21,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "c7be161af6bb78a2d08ff42c4df09cfa11067d10792c3fbf3b360b1091374592",
-    "docs/durable-tools.md": "09f74e2482750f886f046d565d95d0bdae845583e5b059535e2153b27b65ef4b",
+    "docs/durable-tools.md": "198cf9bad61bdcaad858b7a2d271aa51117090c675e215f636946ffe4519ee03",
     "docs/harness-spec.md": "57b75a6c4b9a11ca25a918722cdd6f28cbbccb91910dc0371c34210aaa6f84ac",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "1c66bf66904c189cc2b0a187ad3ce0e12a6ea9c5f538d7cbbc2906d239b1fb3a",
@@ -772,7 +772,7 @@
     "src/pipy_harness/native/durable/tool_search.py": "7b9aad6e8779a29f916b06903724d3a5f8fe09b850371c6f3b113431612bc377",
     "src/pipy_harness/native/durable/env/local_watch.py": "3e909b5710506fd9fc4fe4bfd67984bd82dcc5627caacb222d6ab689d06bc150",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
-    "src/pipy_harness/native/codemode/deterministic.py": "77108e1a23607c55aa5a2881518f925f40013a609564250856cad2c28b10fec0",
+    "src/pipy_harness/native/codemode/deterministic.py": "9a96ad53cc4763030d0bc3f74eb1385b4821ea53ec2f3dc0d36d52321f2c6136",
     "src/pipy_harness/native/durable/tool_output_window.py": "69fa50adeff229f5700f0438c64923c5cadeddc496e5509f4ea2265a593e1c22",
     "src/pipy_harness/native/durable/codemode_docs.py": "b5971b42766cb35c53460054218215e4beff0d215df6c6ae530a51596dd02121",
     "src/pipy_harness/native/durable/codemode_journal.py": "c1846ba742b63706e7019ee47e1721a13da98ef3bcac5f9a77442e4f4782b1cb",

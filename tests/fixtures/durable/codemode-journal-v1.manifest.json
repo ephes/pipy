@@ -11,7 +11,7 @@
     "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
   },
   "closure": {
-    "src/pipy_harness/native/codemode/deterministic.py": "77108e1a23607c55aa5a2881518f925f40013a609564250856cad2c28b10fec0",
+    "src/pipy_harness/native/codemode/deterministic.py": "9a96ad53cc4763030d0bc3f74eb1385b4821ea53ec2f3dc0d36d52321f2c6136",
     "src/pipy_harness/native/codemode/host.py": "0983b0a7435ad75951ea7b03f631e311ed003e578d6c80885005b5c039c95b36",
     "src/pipy_harness/native/codemode/outcome.py": "679dbef64dcf8eafc39afd8170853eaca5eb07971e7643b292b6662b2e193daf",
     "src/pipy_harness/native/codemode/prelude.py": "7177ae0337e21c944cab78e2a1a96ba3bcdb631fae99131fca5f4fd58d3f6a43",

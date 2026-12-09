@@ -621,7 +621,6 @@ def test_ends_with_an_error_the_script_cannot_catch_when_the_caller_cancels(
 
 
 @needs_runtime
-@pytest.mark.skipif(not hasattr(os, "waitid"), reason="needs os.waitid")
 def test_reports_a_worker_a_foreign_signal_ended(
     paths: CodemodePaths, pids: list[int]
 ) -> None:
@@ -642,6 +641,86 @@ def test_reports_a_worker_a_foreign_signal_ended(
     other.wait_for(lambda r: len(r.calls) == 1)
     other.run.cancel("stopped")
     assert other.outcome().killed_by is None
+
+
+def _ended_channel(pid: int, exit_report: dict[str, Any] | None = None) -> Any:
+    """What ``_ended_from_outside`` reads of a channel."""
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        _exit=exit_report,
+        _worker=SimpleNamespace(process=SimpleNamespace(pid=pid)),
+        killed_by=None,
+    )
+
+
+def _killed_process() -> subprocess.Popen[bytes]:
+    process = subprocess.Popen(["sleep", "30"], start_new_session=True)
+    os.kill(process.pid, signal.SIGKILL)
+    return process
+
+
+CLOCK_FAILED = ScriptError(
+    ErrorKind.SANDBOX, "cannot write the run's clock: [Errno 32] Broken pipe"
+)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX processes")
+@pytest.mark.parametrize("waitid", ["os", "libc"])
+def test_any_sandbox_error_of_a_worker_a_signal_ended_is_a_foreign_end(
+    monkeypatch: pytest.MonkeyPatch, waitid: str
+) -> None:
+    """However the loop noticed the death first (here a failed clock
+    write), a sandbox error without an exit report from a worker a signal
+    ended reports the signal; the worker is not reaped by the look. The
+    ``libc`` variant is macOS's path before Python 3.13."""
+    if waitid == "libc":
+        if sys.platform != "darwin":
+            pytest.skip("libc waitid is the macOS fallback")
+        monkeypatch.delattr(os, "waitid", raising=False)
+    elif not hasattr(os, "waitid"):
+        pytest.skip("os.waitid needs Python 3.13 on macOS")
+    process = _killed_process()
+    channel = _ended_channel(process.pid)
+    try:
+        error = deterministic._DeterministicChannel._ended_from_outside(
+            channel, CLOCK_FAILED
+        )
+        assert error == ScriptError(
+            ErrorKind.SANDBOX, f"the worker ended by signal {int(signal.SIGKILL)}"
+        )
+        assert channel.killed_by == signal.SIGKILL
+        # Not reaped: the worker's cleanup still owns its process group.
+        assert deterministic._exit_of(process.pid) is not None
+    finally:
+        assert process.wait(timeout=WAIT) == -signal.SIGKILL
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX processes")
+def test_the_runs_own_ends_and_live_or_reported_workers_are_no_foreign_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(deterministic, "_EXIT_WAIT_SECONDS", 0.05)
+    killed = _killed_process()
+    alive = subprocess.Popen(["sleep", "30"], start_new_session=True)
+    ended = deterministic._DeterministicChannel._ended_from_outside
+    try:
+        for error in (
+            None,
+            ScriptError(ErrorKind.TIMEOUT, "Execution timed out after 1 s"),
+            ScriptError(ErrorKind.ABORTED, "diverged"),
+        ):
+            assert ended(_ended_channel(killed.pid), error) == error
+        reported = _ended_channel(killed.pid, {"type": "exit", "code": 1})
+        assert ended(reported, CLOCK_FAILED) == CLOCK_FAILED
+        assert reported.killed_by is None
+        live = _ended_channel(alive.pid)
+        assert ended(live, CLOCK_FAILED) == CLOCK_FAILED
+        assert live.killed_by is None
+    finally:
+        alive.kill()
+        alive.wait(timeout=WAIT)
+        killed.wait(timeout=WAIT)
 
 
 @needs_runtime
