@@ -25,6 +25,7 @@ Steps (every one records what it observed, see the runner):
   ``Storage.commit`` call. ``{"$invalid": true}`` in a write is a value the
   storage port refuses (Pi's ``1n``).
 - ``{"do": "read", "read": ...}``: ``conversation``, ``entry``, ``task``,
+  ``submission``,
   ``document`` (with ``at``) or ``findDocument`` (with ``address``, ``at``),
   or ``{"read": "mint"}``.
 - ``{"do": "edit", "file", "edit": "append" | "write", "hex"}`` and
@@ -558,6 +559,45 @@ def recovery() -> dict[str, list[dict[str, Any]]]:
         OPEN,
         FILES,
     ]
+    source = {
+        "id": 3,
+        "kind": "notes",
+        "scope": {"kind": "conversation", "conversationId": ROOT},
+        "history": "rewindable",
+        "fork": "asOf",
+    }
+    copied = {**source, "id": 4, "scope": {"kind": "conversation", "conversationId": 5}}
+    cases["submission-and-copy"] = [
+        OPEN,
+        ROOT_COMMIT,
+        commit(
+            [
+                {
+                    "type": "submission",
+                    "value": {
+                        "id": 2,
+                        "conversationId": ROOT,
+                        "type": "input",
+                        "status": "queued",
+                        "requestId": "request-1",
+                    },
+                },
+                create(source, base({"n": 0})),
+            ]
+        ),
+        commit([change(3, delta([["s", ["n"], 1]]))]),
+        commit(
+            [{"type": "conversation", "value": {"id": 5}}],
+            [{"type": "document.copy", "record": copied, "source": {"id": 3, "at": 2}}],
+        ),
+        FILES,
+        CLOSE,
+        OPEN,
+        read("submission", id=2),
+        doc(4),
+        doc(3),
+        FILES,
+    ]
     entries = [3, 4, 5]
     cases["batch-markers-one-write"] = [
         OPEN,
@@ -616,6 +656,11 @@ CORRUPT_LINES: dict[str, tuple[str, bytes]] = {
         _line({"format": 1, "type": "commit", "seq": 2, "writes": {}}),
     ),
     "write-shape": ("main.jsonl", _marker(1)),
+    "conversation-write": (
+        "main.jsonl",
+        _marker({"type": "conversation", "value": {}}),
+    ),
+    "submission-write": ("main.jsonl", _marker({"type": "submission", "value": []})),
     "entry-write": ("main.jsonl", _marker({"type": "entry", "value": {"id": "3"}})),
     "terminal-task-write": (
         "main.jsonl",

@@ -35,22 +35,43 @@ def test_manifest_is_closed_and_current():
     assert config["reference_commit"] == m.o.PIN
 
 
-def test_the_closure_holds_every_module_the_jsonl_backend_imports():
-    """A durable module the two JSONL modules import joins the closure."""
+def _imports(module: str) -> set[str]:
+    """The durable modules ``module`` imports relatively (paths under the
+    package)."""
 
-    imported = set()
-    for name in ("jsonl.py", "jsonl_format.py"):
-        tree = ast.parse((DURABLE / name).read_text())
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.level == 1:
-                if node.module is None:
-                    imported |= {f"{alias.name}.py" for alias in node.names}
-                else:
-                    imported.add(node.module.replace(".", "/") + ".py")
+    found = set()
+    package = Path(module).parent
+    for node in ast.walk(ast.parse((DURABLE / module).read_text())):
+        if not isinstance(node, ast.ImportFrom) or node.level == 0:
+            continue
+        directory = package
+        for _ in range(node.level - 1):
+            directory = directory.parent
+        names = [node.module] if node.module else [a.name for a in node.names]
+        for name in names:
+            target = directory / name.replace(".", "/")
+            for candidate in (target.with_suffix(".py"), target / "__init__.py"):
+                if (DURABLE / candidate).is_file():
+                    found.add(str(candidate))
+                    break
+    return found
+
+
+def test_the_closure_holds_every_module_the_jsonl_backend_imports():
+    """Every durable module the JSONL modules reach, transitively, is pinned."""
+
+    reached: set[str] = set()
+    pending = ["jsonl.py", "jsonl_format.py"]
+    while pending:
+        module = pending.pop()
+        if module not in reached:
+            reached.add(module)
+            pending.extend(_imports(module))
+    assert {"codec.py", "delta_ops.py", "memory.py"} <= reached
     closure = {
         path.removeprefix("src/pipy_harness/native/durable/") for path in m.CLOSURE
     }
-    assert imported <= closure
+    assert reached <= closure
 
 
 def test_a_changed_closure_file_refuses(monkeypatch):
@@ -138,7 +159,20 @@ def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "raw", [b"not json", b'{"a": 1, "a": 2}', b"[NaN]", b'{"cases": {}}']
+    "raw",
+    [
+        b"not json",
+        b'{"a": 1, "a": 2}',
+        b"[NaN]",
+        b'{"cases": {}}',
+        b'{"pin": null, "node": null, "cases": null, "onNative": null}',
+        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b' "cases": {"a": [1]}, "onNative": {"a": {}}}',
+        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b' "cases": {"a": []}, "onNative": {"a": {"x": [{}]}}}',
+        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b' "cases": {"a": []}, "onNative": {}}',
+    ],
 )
 def test_invalid_output_is_invalid(monkeypatch, tmp_path, raw):
     fake(monkeypatch, tmp_path, raw=raw)

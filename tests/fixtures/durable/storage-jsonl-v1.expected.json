@@ -3847,6 +3847,120 @@
     "ops": []
    }
   ],
+  "submission-and-copy": [
+   {
+    "before": {},
+    "outcome": "ok",
+    "ops": []
+   },
+   {
+    "outcome": {
+     "stored": 1,
+     "refused": false,
+     "receipts": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ops": [
+     "append:main.jsonl"
+    ]
+   },
+   {
+    "outcome": {
+     "stored": 1,
+     "refused": false,
+     "receipts": [
+      [
+       0,
+       2
+      ]
+     ]
+    },
+    "ops": [
+     "append:doc-3.jsonl",
+     "append:main.jsonl"
+    ]
+   },
+   {
+    "outcome": {
+     "stored": 1,
+     "refused": false,
+     "receipts": [
+      [
+       0,
+       3
+      ]
+     ]
+    },
+    "ops": [
+     "append:doc-3.jsonl",
+     "append:main.jsonl"
+    ]
+   },
+   {
+    "outcome": {
+     "stored": 2,
+     "refused": false,
+     "receipts": [
+      [
+       0,
+       4
+      ],
+      [
+       1,
+       5
+      ]
+     ]
+    },
+    "ops": [
+     "append:doc-4.jsonl",
+     "append:main.jsonl"
+    ]
+   },
+   {
+    "files": {
+     "doc-3.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":2,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n{\"format\":1,\"type\":\"record\",\"seq\":3,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"delta\",\"version\":1,\"ops\":[[\"s\",[\"n\"],1]]}}}\n",
+     "doc-4.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":5,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":4,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n",
+     "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":{\"id\":2,\"conversationId\":1,\"type\":\"input\",\"status\":\"queued\",\"requestId\":\"request-1\"}},{\"type\":\"document.create\",\"record\":{\"id\":3,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":1},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":3,\"writes\":[{\"type\":\"document.change\",\"id\":3,\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":4,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":5}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":5,\"writes\":[{\"type\":\"document.create\",\"record\":{\"id\":4,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":5},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n"
+    },
+    "ops": []
+   },
+   {
+    "ops": []
+   },
+   {
+    "before": {
+     "doc-3.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":2,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n{\"format\":1,\"type\":\"record\",\"seq\":3,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"delta\",\"version\":1,\"ops\":[[\"s\",[\"n\"],1]]}}}\n",
+     "doc-4.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":5,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":4,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n",
+     "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":{\"id\":2,\"conversationId\":1,\"type\":\"input\",\"status\":\"queued\",\"requestId\":\"request-1\"}},{\"type\":\"document.create\",\"record\":{\"id\":3,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":1},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":3,\"writes\":[{\"type\":\"document.change\",\"id\":3,\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":4,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":5}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":5,\"writes\":[{\"type\":\"document.create\",\"record\":{\"id\":4,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":5},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n"
+    },
+    "outcome": "ok",
+    "ops": []
+   },
+   {
+    "value": "{\"id\":2,\"conversationId\":1,\"type\":\"input\",\"status\":\"queued\",\"requestId\":\"request-1\"}",
+    "ops": []
+   },
+   {
+    "value": "{\"record\":{\"id\":4,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":5},\"history\":\"rewindable\",\"fork\":\"asOf\",\"createdAt\":5},\"version\":1,\"value\":{\"n\":0},\"deltasSinceBase\":0}",
+    "ops": []
+   },
+   {
+    "value": "{\"record\":{\"id\":3,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":1},\"history\":\"rewindable\",\"fork\":\"asOf\",\"createdAt\":2},\"version\":1,\"value\":{\"n\":1},\"deltasSinceBase\":1}",
+    "ops": []
+   },
+   {
+    "files": {
+     "doc-3.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":2,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n{\"format\":1,\"type\":\"record\",\"seq\":3,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"delta\",\"version\":1,\"ops\":[[\"s\",[\"n\"],1]]}}}\n",
+     "doc-4.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":5,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":4,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n",
+     "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":{\"id\":2,\"conversationId\":1,\"type\":\"input\",\"status\":\"queued\",\"requestId\":\"request-1\"}},{\"type\":\"document.create\",\"record\":{\"id\":3,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":1},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":3,\"writes\":[{\"type\":\"document.change\",\"id\":3,\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":4,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":5}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":5,\"writes\":[{\"type\":\"document.create\",\"record\":{\"id\":4,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":5},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n"
+    },
+    "ops": []
+   }
+  ],
   "batch-markers-one-write": [
    {
     "before": {},
@@ -4129,6 +4243,94 @@
    {
     "files": {
      "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[1]}\n"
+    },
+    "ops": []
+   }
+  ],
+  "corrupt-conversation-write": [
+   {
+    "before": {},
+    "outcome": "ok",
+    "ops": []
+   },
+   {
+    "outcome": {
+     "stored": 1,
+     "refused": false,
+     "receipts": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ops": [
+     "append:main.jsonl"
+    ]
+   },
+   {
+    "ops": []
+   },
+   {
+    "ops": []
+   },
+   {
+    "before": {
+     "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"conversation\",\"value\":{}}]}\n"
+    },
+    "outcome": {
+     "error": "JsonlCorruptionError",
+     "message": "Invalid conversation write in main.jsonl line 2"
+    },
+    "ops": []
+   },
+   {
+    "files": {
+     "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"conversation\",\"value\":{}}]}\n"
+    },
+    "ops": []
+   }
+  ],
+  "corrupt-submission-write": [
+   {
+    "before": {},
+    "outcome": "ok",
+    "ops": []
+   },
+   {
+    "outcome": {
+     "stored": 1,
+     "refused": false,
+     "receipts": [
+      [
+       0,
+       1
+      ]
+     ]
+    },
+    "ops": [
+     "append:main.jsonl"
+    ]
+   },
+   {
+    "ops": []
+   },
+   {
+    "ops": []
+   },
+   {
+    "before": {
+     "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":[]}]}\n"
+    },
+    "outcome": {
+     "error": "JsonlCorruptionError",
+     "message": "Invalid submission write in main.jsonl line 2"
+    },
+    "ops": []
+   },
+   {
+    "files": {
+     "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":[]}]}\n"
     },
     "ops": []
    }
@@ -6429,6 +6631,39 @@
     }
    ]
   },
+  "submission-and-copy": {
+   "7": [
+    {
+     "before": {
+      "doc-3.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":2,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n{\"format\":1,\"type\":\"record\",\"seq\":3,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"delta\",\"version\":1,\"ops\":[[\"s\",[\"n\"],1]]}}}\n",
+      "doc-4.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":5,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":4,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n",
+      "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":{\"id\":2,\"conversationId\":1,\"type\":\"input\",\"status\":\"queued\",\"requestId\":\"request-1\"}},{\"type\":\"document.create\",\"record\":{\"id\":3,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":1},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":3,\"writes\":[{\"type\":\"document.change\",\"id\":3,\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":4,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":5}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":5,\"writes\":[{\"type\":\"document.create\",\"record\":{\"id\":4,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":5},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n"
+     },
+     "outcome": "ok",
+     "ops": []
+    },
+    {
+     "value": "{\"id\":2,\"conversationId\":1,\"type\":\"input\",\"status\":\"queued\",\"requestId\":\"request-1\"}",
+     "ops": []
+    },
+    {
+     "value": "{\"record\":{\"id\":4,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":5},\"history\":\"rewindable\",\"fork\":\"asOf\",\"createdAt\":5},\"version\":1,\"value\":{\"n\":0},\"deltasSinceBase\":0}",
+     "ops": []
+    },
+    {
+     "value": "{\"record\":{\"id\":3,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":1},\"history\":\"rewindable\",\"fork\":\"asOf\",\"createdAt\":2},\"version\":1,\"value\":{\"n\":1},\"deltasSinceBase\":1}",
+     "ops": []
+    },
+    {
+     "files": {
+      "doc-3.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":2,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n{\"format\":1,\"type\":\"record\",\"seq\":3,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":3,\"content\":{\"kind\":\"delta\",\"version\":1,\"ops\":[[\"s\",[\"n\"],1]]}}}\n",
+      "doc-4.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":5,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":4,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"n\":0}}}}\n",
+      "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":{\"id\":2,\"conversationId\":1,\"type\":\"input\",\"status\":\"queued\",\"requestId\":\"request-1\"}},{\"type\":\"document.create\",\"record\":{\"id\":3,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":1},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":3,\"writes\":[{\"type\":\"document.change\",\"id\":3,\"ordinal\":0}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":4,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":5}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":5,\"writes\":[{\"type\":\"document.create\",\"record\":{\"id\":4,\"kind\":\"notes\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":5},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n"
+     },
+     "ops": []
+    }
+   ]
+  },
   "batch-markers-one-write": {
    "9": [
     {
@@ -6562,6 +6797,46 @@
     {
      "files": {
       "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[1]}\n"
+     },
+     "ops": []
+    }
+   ]
+  },
+  "corrupt-conversation-write": {
+   "4": [
+    {
+     "before": {
+      "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"conversation\",\"value\":{}}]}\n"
+     },
+     "outcome": {
+      "error": "JsonlCorruptionError",
+      "message": "Invalid conversation write in main.jsonl line 2"
+     },
+     "ops": []
+    },
+    {
+     "files": {
+      "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"conversation\",\"value\":{}}]}\n"
+     },
+     "ops": []
+    }
+   ]
+  },
+  "corrupt-submission-write": {
+   "4": [
+    {
+     "before": {
+      "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":[]}]}\n"
+     },
+     "outcome": {
+      "error": "JsonlCorruptionError",
+      "message": "Invalid submission write in main.jsonl line 2"
+     },
+     "ops": []
+    },
+    {
+     "files": {
+      "main.jsonl": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}}]}\n{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"submission\",\"value\":[]}]}\n"
      },
      "ops": []
     }

@@ -203,10 +203,10 @@ def observed(
         for start, end in segments(steps, pi):
             mine = run_on(pi[start]["before"], steps[start:end])
             found |= differences("native-on-pi", case, start, mine, pi[start:end])
-        for start, records in EXPECTED["onNative"][case].items():
-            first = int(start)
+        runs = EXPECTED["onNative"][case]
+        for start, end in segments(steps, native["cases"][case]):
             found |= differences(
-                "pi-on-native", case, first, records, pi[first : first + len(records)]
+                "pi-on-native", case, start, runs[str(start)], pi[start:end]
             )
     return found
 
@@ -229,8 +229,10 @@ def test_pi_opened_every_native_directory(native):
     for case, steps in CASES.items():
         starts = {start for start, _ in segments(steps, native["cases"][case])}
         assert {int(start) for start in EXPECTED["onNative"][case]} == starts, case
-        for start, records in EXPECTED["onNative"][case].items():
-            assert records[0]["before"] == native["cases"][case][int(start)]["before"]
+        for start, end in segments(steps, native["cases"][case]):
+            records = EXPECTED["onNative"][case][str(start)]
+            assert len(records) == end - start, (case, start)
+            assert records[0]["before"] == native["cases"][case][start]["before"]
 
 
 def test_every_difference_is_declared(observed):
@@ -266,6 +268,7 @@ def test_the_pinned_cases_cover_pis_test_file():
         "malformed-main-line",
         "malformed-sidecar-line",
         "batch-markers-one-write",
+        "submission-and-copy",
         "task-live-terminal-live-one-call",
         "task-live-terminal-live-three-calls",
         "values-outside-shared-subset",
@@ -275,7 +278,7 @@ def test_the_pinned_cases_cover_pis_test_file():
     assert sum(name.startswith("append-") for name in names) == 8
     assert sum(name.startswith("flush-") and "order" not in name for name in names) == 4
     assert sum(name.startswith("reclaim-") for name in names) == 7
-    assert sum(name.startswith("corrupt-") for name in names) == 19
+    assert sum(name.startswith("corrupt-") for name in names) == 21
 
 
 def test_pi_flush_order_is_native_flush_order():

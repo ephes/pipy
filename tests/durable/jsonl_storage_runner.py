@@ -211,6 +211,8 @@ def _read(storage: JsonlStorage, step: dict[str, Any]) -> Json:
         return {"entry": lookup.entry.to_tree(), "commitSeq": lookup.commit_seq}
     elif what == "task":
         found = storage.task(step["id"])
+    elif what == "submission":
+        found = storage.submission(step["id"])
     elif what == "document":
         found = storage.document(step["id"], step["at"])
     elif what == "findDocument":

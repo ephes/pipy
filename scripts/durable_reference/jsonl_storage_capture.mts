@@ -30,7 +30,8 @@ type Files = Record<string, Json>;
 
 function encodeBytes(bytes: Uint8Array): Json {
 	try {
-		return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		// A leading byte order mark stays part of the snapshot.
+		return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 	} catch {
 		return { hex: Buffer.from(bytes).toString("hex") };
 	}
@@ -168,6 +169,8 @@ async function readValue(storage: any, step: Step): Promise<unknown> {
 			return storage.entry(step.id, context);
 		case "task":
 			return storage.task(step.id, context);
+		case "submission":
+			return storage.submission(step.id, context);
 		case "document":
 			return storage.document(step.id, step.at, context);
 		case "findDocument":

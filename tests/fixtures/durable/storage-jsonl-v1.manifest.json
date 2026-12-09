@@ -18,11 +18,14 @@
   },
   "closure": {
     "scripts/durable_pi_comparison.py": "dff7851979a327a2d8d853984923e092875a462ebbf81a65ab6940ae81fc39b7",
-    "scripts/durable_reference/jsonl_storage_capture.mts": "49aff705f0c96f186fc17d19bd8601d5f31dc03aaf1af4eef9aebf985393b38d",
-    "scripts/durable_reference/jsonl_storage_cases.py": "d386f3cdea633f76eea7239b29781549079882fdf4199f5d56802b42ecc30545",
+    "scripts/durable_reference/jsonl_storage_capture.mts": "5323a5288a4276f36b4ae72859c7a8499e6c67e953c9a30c4517bc5eb055f62f",
+    "scripts/durable_reference/jsonl_storage_cases.py": "c7b96fec7d301658e75feba80f4538aa55541904507818a41a0b9ba3d46e82c3",
     "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
-    "scripts/durable_storage_jsonl_comparison.py": "876d05cd2a6c093698dc62f7fdd2573c4501ed24885434acbe4039bdea59206e",
+    "scripts/durable_storage_jsonl_comparison.py": "ac7ca3948d772c07b62a7b88f320591c7ae1537b29c914d3d450c11a97169da8",
+    "src/pipy_harness/native/durable/bash_guard.py": "0e53255a635421bca601c3f6d289bdcb74786c4d185c0c804aa14f4e9a9433aa",
+    "src/pipy_harness/native/durable/codec.py": "6ceedbcb552b811bda5cb6956a31ad32b7a0ff1d3ca2eaf6d11fe46a3f47be24",
+    "src/pipy_harness/native/durable/delta_ops.py": "a372dfaef63ccfdb84d9ab28bcfdb73290205e198255e47edd0db382da83d255",
     "src/pipy_harness/native/durable/env/local.py": "057926536f2aac98ee0de10946f865233ab02282854ee3d39338be5f845b5f27",
     "src/pipy_harness/native/durable/env/results.py": "245ead967000fdd91fd43721dc11a7230a4fa2cd9b4d2513adb419a1373bdddd",
     "src/pipy_harness/native/durable/env/types.py": "c1aa581beba5392091f644d823eff5c13cc976105e88eff6d47aa4dae45d4681",
@@ -32,13 +35,14 @@
     "src/pipy_harness/native/durable/ownership.py": "7d47eada65480d43fcb1f421885ede755c413c970338f46de669b965bd9a5ea9",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
     "src/pipy_harness/native/durable/sqlite.py": "2882ab7ab3d55fb1d3de2d6e25e408f19c1a5eeb0a5d4405f9e9121ccb3a2568",
+    "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
-    "tests/durable/jsonl_storage_runner.py": "181712a3de29daef301eb83a03b6f7e496291fa4d2c7531a3836148c78a67924",
-    "tests/durable/test_jsonl_storage_comparison.py": "28674428f8691609768a7bd3f467d8a55b7ff00c96f0b2941719a075f1db5b89",
-    "tests/durable/test_storage_jsonl_phase.py": "d9979ac2c368f36d7d7b1a1f318f2be6dd2c44ca22044986b569cacde5930fe1",
+    "tests/durable/jsonl_storage_runner.py": "0e36fd526e9578c27ac05b5585ed97521c3f5919c3e698ad56c76fb808c192df",
+    "tests/durable/test_jsonl_storage_comparison.py": "0c532029256b6f458a86aac734c17949fa09527ed0173add82e8139100e5f028",
+    "tests/durable/test_storage_jsonl_phase.py": "e3fd87cd74b5d3d8cf3c039cb69702fc67ca443ce206f5d53b49608f796dc946",
     "tests/fixtures/durable/storage-jsonl-v1.declared.json": "ff69d047cc621bbbabf61dfbe21117efd1dc56f968335801b69a4f45aa943edc",
-    "tests/fixtures/durable/storage-jsonl-v1.expected.json": "e89a73a0647f5bcbf1934075671580119db50b848bdd5fcc080f1c51658f75bd",
-    "tests/fixtures/durable/storage-jsonl-v1.native.json": "4aace6b8e1595dcd9ff753506ee7983b16eacf861c06a74cdbbd3b9f676eba26"
+    "tests/fixtures/durable/storage-jsonl-v1.expected.json": "06e5c97581323a1814a8bee7ce308032d343a8d546fa6385a25a7b239574580e",
+    "tests/fixtures/durable/storage-jsonl-v1.native.json": "21107259b867c3c3fe6493b87753c99be2e27b80b98daa131f07f698d19f2441"
   }
 }

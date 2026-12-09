@@ -57,13 +57,19 @@ SOURCES = {
     o.RESOLVER,
 }
 _DURABLE = "src/pipy_harness/native/durable/"
+# Every durable module the two JSONL modules import, transitively
+# (tests/durable/test_storage_jsonl_phase.py derives the set).
 NATIVE_MODULES = (
+    "bash_guard.py",
+    "codec.py",
+    "delta_ops.py",
     "jsonl.py",
     "jsonl_format.py",
     "memory.py",
     "ownership.py",
     "records.py",
     "sqlite.py",
+    "sqlite_connection.py",
     "sqlite_schema.py",
     "storage.py",
     "env/local.py",
@@ -144,9 +150,39 @@ def parse(raw: bytes) -> Any:
     except ValueError as error:
         raise o.EvidenceError("Invalid storage-jsonl output") from error
     o.finite(value)
-    if type(value) is not dict or set(value) != {"pin", "node", "cases", "onNative"}:
+    if not _capture(value):
         raise o.EvidenceError("Invalid storage-jsonl output")
     return value
+
+
+def _records(value: Any) -> bool:
+    return type(value) is list and all(type(record) is dict for record in value)
+
+
+def _capture(value: Any) -> bool:
+    """The shape the Pi driver writes: its pin and Node version, a list of
+    step records per case and, per case, the runs over native's directories
+    keyed by the index of their ``open`` step."""
+
+    if type(value) is not dict or set(value) != {"pin", "node", "cases", "onNative"}:
+        return False
+    cases, runs = value["cases"], value["onNative"]
+    return (
+        value["pin"] == o.PIN
+        and type(value["node"]) is str
+        and type(cases) is dict
+        and all(_records(records) for records in cases.values())
+        and type(runs) is dict
+        and set(runs) == set(cases)
+        and all(
+            type(segments) is dict
+            and all(
+                start.isdigit() and _records(records) and records
+                for start, records in segments.items()
+            )
+            for segments in runs.values()
+        )
+    )
 
 
 def same(left: Any, right: Any) -> bool:
