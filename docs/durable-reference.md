@@ -160,6 +160,12 @@ source/test identity and hash. Unknown fields, versions, cases, profiles,
 destinations, duplicates, aliases, unsafe paths, missing files and drift reject.
 Serializable inputs contain only explicitly scripted synthetic values.
 
+Each phase script's `configuration()` (identity, closure and parent pins,
+declared `comparison_scope`) also runs in ordinary pytest:
+`tests/durable/test_comparison_configurations.py` calls it for every
+`scripts/durable_*_comparison.py` that defines one, so a manifest that drifts
+from its script fails without the Pi reference.
+
 The driver preloads pinned
 `packages/coding-agent/src/experimental/source-resolver.ts` with `node --import`.
 Its module hook refuses nonlocal modules and paths outside the snapshot. Every

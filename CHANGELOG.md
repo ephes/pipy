@@ -2203,6 +2203,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- `retained-tool-reporting-v1.manifest.json` declared the two raw
+  differences DE33f had removed from the reporting comparison, so the
+  reference runner refused it and its nine descendant phases with
+  `Reporting declared scope`. The manifest now matches the script, and
+  `tests/durable/test_comparison_configurations.py` checks every comparison
+  manifest against its script without running the reference.
 - An MCP server's SSE `retry` field padded with leading zeros
   (`retry: 00000000000000000000015`) is read by its value, as Pi reads
   it: the HTTP transport waits 15 ms before it reconnects, as for

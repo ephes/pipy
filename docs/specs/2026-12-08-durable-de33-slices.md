@@ -679,6 +679,12 @@ durable run, Memory and SQLite):
   `explicit-output-bound-notice-versus-truncated-diagnostic` are removed.
   The reference side was not re-run here (the pinned Node runtime is
   v26.13.0); its projection changes only by those pairings.
+  Follow-up (2026-12-09): the manifest's `comparison_scope` still listed
+  both removed differences, so the runner's `configuration()` refused
+  this phase and its descendants while the tests stayed green (none
+  called it). The manifest now matches `reporting_values.SCOPE`, and
+  `test_comparison_configurations.py` calls `configuration()` for every
+  comparison script, so such drift fails in ordinary pytest.
 
 Without the change the test file fails at import (no
 `tool_output_window`). Review (Opus 5.5, high, baseline `ee970e0e`):
