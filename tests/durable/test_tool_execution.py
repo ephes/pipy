@@ -189,17 +189,17 @@ def test_actual_parent_owned_children_parent_order_and_new_request(
             for key in (
                 "input",
                 "output",
-                "cache_read",
-                "cache_write",
-                "total_tokens",
+                "cacheRead",
+                "cacheWrite",
+                "totalTokens",
                 "reasoning",
             )
         } == {
             "input": 32,
             "output": 20,
-            "cache_read": 8,
-            "cache_write": 0,
-            "total_tokens": 60,
+            "cacheRead": 8,
+            "cacheWrite": 0,
+            "totalTokens": 60,
             "reasoning": 6,
         }
         assert usage["cost"]["total"] == pytest.approx(96 / 1e6)

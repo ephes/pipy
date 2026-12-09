@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "048f35d24f3277731de16a9f17bd829f9cb8cf81e628dab7dcb2793e2f271497"
+    "headless": "535ac3464030f8c949fa3837caea3ac45cb5f8de7ab0df17f9213a74a1a20389"
   },
   "closure": {
     "CHANGELOG.md": "52a9c4c2a6f54caa9c8ab9ec8e201a286875b872199d9e7b114529142eabe24a",
@@ -26,7 +26,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "67bc61a284792a7ce12f1a9cf27b1968bb31b29cf63d2479641d9bef269f57de",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "e18bcfa10a7fa79b7dc9e41b8e658ff03a3f4a6eefa1332073f7dd59cfeda8f6",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "f09a2c50cc27f8b1e0ef01eb26c7f27bf257b078f5a78f35b1922e9b76cd55cf",
     "docs/specs/2026-10-19-durable-execution-plan.md": "6de9c4607772ec4e1bd31d0088798e31e6ef95272192843b60bf57b61c1f0bf8",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",
@@ -608,7 +608,7 @@
     "tests/durable/test_tool_boundaries.py": "728c8df36cc045c9be55b9ecb6b9b3981774b9cfcf5d4ee68c1d8474c5eb55f2",
     "tests/durable/test_tool_comparison.py": "53190a68e26cdadd6a78a5860705d2b9e8a4b43e6fd20840e5c88488d144870b",
     "tests/durable/test_tool_details_presence.py": "e93a8ffaa3164f1726f23ee7206580e0d93d4ef3a94fb3b25915cebe590c6b71",
-    "tests/durable/test_tool_execution.py": "6e22b7c4cfc93db11836d32d026dc7fd770c49d3849f88f449c9ee2b3f93c6bd",
+    "tests/durable/test_tool_execution.py": "c00df98c4606e7704e18862487e265fe750a2752559f2e1433e4e37b43307068",
     "tests/durable/test_tool_faults.py": "2c68209f14d7b83b94ab0b3b661c7a939aa4ce3e18d209b65b9f91d823cc2d2a",
     "tests/durable/test_tool_lifecycle.py": "99f335311decb9f840e25d1c96f006b793d3ce77835bf8d440b74f7fcec21479",
     "tests/durable/test_tool_recovery_historical_holds.py": "0ff65faaf53a17cb9fb49277c04882e826c9e62247836971e72ddffcaaab7ed2",
@@ -803,7 +803,7 @@
     "src/pipy_harness/native/durable/codemode_tool.py": "1d1b4df9b6ad00ef63f078e172f1ca1d6d0306997ca7f846595016e151ec1cd5",
     "src/pipy_harness/native/durable/coding_tools/extension.py": "8906da3ab27af1fd180279d9954bf5cb173c43eefac2aecfa44408b8ac53956f",
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
-    "src/pipy_harness/native/durable/usage_ledger.py": "38525ef5bd3ff6ec5129889bbf90932f4fb5b88c0b66d61f3fe6f2f542c7b4a3"
+    "src/pipy_harness/native/durable/usage_ledger.py": "6773cd00801cc6a9d12cfa1b69de774d7a11e066c4a08a45123985efc0aea4bc"
   },
   "reference_sources": {
     "packages/ai/src/api/openai-codex-responses.ts": "2c9c21a87387e3547ab1095eed73ff3b8cfe43fc26c5964128eb65de9162fdc5",

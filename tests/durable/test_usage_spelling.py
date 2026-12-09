@@ -372,3 +372,36 @@ def test_sigkill_at_the_first_writing_commit(tmp_path, cut, monkeypatch):
         check_merged(*stored(storage, cid))
     finally:
         session.close(timeout=10)
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        lambda row: row.pop("cache_write"),
+        lambda row: row["cost"].pop("cache_read"),
+        lambda row: row.__setitem__("total_tokens", "30"),
+        lambda row: row.__setitem__("cacheRead", 1),
+    ],
+    ids=["counter", "cost", "type", "new-spelling"],
+)
+def test_malformed_version_1_ledger_refuses_the_migration(backend, tmp_path, broken):
+    """A version 1 ledger without every counter (cost included) is not
+    migrated: the read refuses and nothing is stored."""
+    global OLD_ROW
+    saved, OLD_ROW = OLD_ROW, copy.deepcopy(OLD_ROW)
+    broken(OLD_ROW)
+    try:
+        where = location(backend, tmp_path)
+        cid = write_old(open_store(backend, where, "create"))
+    finally:
+        OLD_ROW = saved
+    session = Session(open_store(backend, where, "open"))
+    try:
+        with pytest.raises(Exception, match="usage ledger"):
+            session.snapshot(USAGE_DOC, conversation_id=cid)
+        storage = session._owner.storage
+        with pytest.raises(Exception):
+            capture(storage, cid)
+        assert stored(storage, cid)[0] == 1
+    finally:
+        session.close(timeout=10)

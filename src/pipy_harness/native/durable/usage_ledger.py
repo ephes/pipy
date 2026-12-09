@@ -3,13 +3,16 @@
 Pi stores each bucket entry of ``pi.usage`` as its pi-ai ``Usage``:
 ``input``, ``output``, ``cacheRead``, ``cacheWrite``, ``totalTokens``,
 ``cost`` (``input``, ``output``, ``cacheRead``, ``cacheWrite``, ``total``),
-then ``cacheWrite1h`` and ``reasoning`` once reported. Native version 2
-stores the same keys in the same order. Version 1 (native before P19u)
+and ``cacheWrite1h``/``reasoning`` once reported; their order follows the
+provider's object. Native version 2 stores the same keys in a fixed order
+(the counters, ``cost``, then the optional ones); the comparisons check
+spelling and values, not key order. Version 1 (native before P19u)
 spelled them ``cache_read``, ``cache_write``, ``total_tokens`` and
 ``cache_write_1h``; its documents are migrated through the token's
 ``migrate`` (DE23c): lazily on read, stored as a version 2 base by the
 first commit that writes them. ``settlements`` (native's DE18 settlement
-keys) is kept as it is.
+keys) is kept as it is; a version 1 entry that is not exactly what the
+version 1 writer stored refuses the migration.
 """
 
 from __future__ import annotations
@@ -67,16 +70,28 @@ def add_usage(ledger: Any, key: str, usage: Tree) -> None:
             total[field] = total.get(field, 0) + value
 
 
+def _number(value: object, kinds: tuple[type, ...]) -> bool:
+    return type(value) in kinds
+
+
 def _row(row: object) -> Tree:
-    if type(row) is not dict or type(row.get("cost")) is not dict:
+    """One version 1 entry, checked as the version 1 writer stored it
+    (every counter, every cost component, numbers only), in Pi's spelling
+    and the writer's order."""
+    counters = ("input", "output", "cache_read", "cache_write", "total_tokens")
+    optional = ("reasoning", "cache_write_1h")
+    if (
+        type(row) is not dict
+        or not set(counters) | {"cost"} <= row.keys() <= {*counters, "cost", *optional}
+        or not all(_number(row[key], (int,)) for key in row if key != "cost")
+        or type(row["cost"]) is not dict
+        or set(row["cost"]) != {"input", "output", "cache_read", "cache_write", "total"}
+        or not all(_number(item, (int, float)) for item in row["cost"].values())
+    ):
         raise UsageMigrationError("pi.usage version 1 is not a usage ledger")
     renamed = {_V1.get(key, key): value for key, value in row.items()}
-    cost = {_V1.get(key, key): value for key, value in row["cost"].items()}
-    known = (*FIELDS, *OPTIONAL)
-    value: Tree = {key: renamed[key] for key in known if key in renamed}
-    value.update((key, item) for key, item in renamed.items() if key not in known)
-    value["cost"] = {key: cost[key] for key in COST if key in cost}
-    value["cost"].update((key, item) for key, item in cost.items() if key not in COST)
+    value: Tree = {key: renamed[key] for key in (*FIELDS, *OPTIONAL) if key in renamed}
+    value["cost"] = {key: row["cost"][_NATIVE.get(key, key)] for key in COST}
     return value
 
 
