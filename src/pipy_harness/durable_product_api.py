@@ -2092,9 +2092,10 @@ class DurableProductSession:
         outcome once it is terminal. Idle, it drives the scheduler itself:
         a summary that drains items a failed run kept starts their run,
         which this call executes with the runs that run's ending starts, but
-        no run another admission started meanwhile. A drive executes every
-        pending compaction's summary, so it also executes the run another
-        compaction's summary starts. While a ``resume()``
+        no run another admission started meanwhile. It also executes a run
+        another compaction's summary starts while it drives; one admitted
+        meanwhile that is still pending when it returns finishes through its
+        own call. While a ``resume()``
         executes, that run's scheduler takes it and the summary queues for
         the run's next boundary; this call waits, and drives what is left
         once the run returns. If the latest run is still active then (a
