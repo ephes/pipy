@@ -24,7 +24,7 @@ since, its row says so (today: DE42u1).
 | Running an authorized retry | `resume(DurableRunSelection(task, resolution_nonce))` exists (DE19c) and is what headless `resume --task --resolution-nonce` calls. The TUI only lacks a way to take the nonce. | **Doable**: DE42u4. |
 | Subagent calls | The running row names the child (DE42t). The product's host agent does not install the `subagent` extension and a child under the product's recovery catalog faults at prepare (DE31e decision 53). | **Waits** for subagents in the product (a catalog for children, DE31e decision 53 / DE31f). |
 | Steering and follow-up input | `steer`/`follow_up` refuse (`UnsupportedDurableCapability`); busy product admission over the DE19 inbox is DE43c's open row; `reset` and `fork` refuse `busy` too (DE30f decisions 22, 24). | **Waits** for busy product admission (DE43c). |
-| Tree and fork | DE30f: `fork(entry_id)`, `clone()`, `tree()`, `children()`, `reset()`, `handoff()` on the product session and both SDKs (`durable_product_api.py`, `native/durable/product_forks.py`, `conversation_tree.py`). The completed view of a fork is inherited plus own (DE30f decision 27), but `CommittedEventProjection.apply` refuses a snapshot with inherited messages (`native/durable/event_projection.py`), so before DE42u1 a forked store showed the "cannot show" notice and took no input in the TUI (RPC still refuses a fork's snapshot, DE43). Since DE42u1 the TUI paints a fork (inherited history as restored rows, then its own) and takes input on it. Switching to another existing conversation of the store has no product call (a fork always creates a child). | **Done**: DE42u1 (fork, clone, forked-store view). **Doable**: DE42u2 (`/tree` listing and the Pi fork selector). **Waits**: `/tree` branch switching (a product rebind to an existing conversation). |
+| Tree and fork | DE30f: `fork(entry_id)`, `clone()`, `tree()`, `children()`, `reset()`, `handoff()` on the product session and both SDKs (`durable_product_api.py`, `native/durable/product_forks.py`, `conversation_tree.py`). The completed view of a fork is inherited plus own (DE30f decision 27), but `CommittedEventProjection.apply` refuses a snapshot with inherited messages (`native/durable/event_projection.py`), so before DE42u1 a forked store showed the "cannot show" notice and took no input in the TUI (RPC still refuses a snapshot with inherited messages, DE43). Since DE42u1 the TUI paints a fork (inherited history as restored rows, then its own) and takes input on it. Switching to another existing conversation of the store has no product call (a fork always creates a child). | **Done**: DE42u1 (fork, clone, forked-store view). **Doable**: DE42u2 (`/tree` listing and the Pi fork selector). **Waits**: `/tree` branch switching (a product rebind to an existing conversation). |
 | Session picker | Stores open by exact path; there is no catalog of durable stores. | **Waits** for a durable store catalog (DE44 decides where stores live by default). |
 | Slash commands | `/compact` (DE29h) and `/quit`/`/exit` work. `/fork`, `/clone`, `/tree` follow from DE30f (above). `/session` and `/copy` need only reads the product already has (`inspect`, `observe_completed`). `/model`, `/thinking`, `/settings`, `/scoped-models` and the model/thinking hotkeys need a durable configuration document (DE18 policy, the RPC "busy controls" table). `/new`, `/resume`, `/name`, `/import`, `/export`, `/share` need the store catalog. `/login`, `/logout`, `/trust`, `/reload`, `/mcp` act on the host, not the store. | **Done**: DE42u1 (`/fork`, `/clone`). **Doable**: DE42u2 (`/tree`, the fork selector), DE42u6 (`/session`, `/copy`, `/hotkeys`). **Waits**: the rest, each on the named capability. |
 | `!` shell lines | DE43f: the RPC `bash` runs a command through `run_command` with the workspace `CommandPolicy` and records a display-only `bashExecution` entry in one host commit (`product.commit`, DE43e); the TUI already draws such a record as a restored `!` row. | **Doable**: DE42u3. Model-visible `!` (Pi sends it as text) waits for a durable model-visible write and busy admission, as in RPC. |
@@ -71,7 +71,7 @@ path). Each slice is sized for about one worker run.
 
 | Area | Other milestone | Who takes what |
 | --- | --- | --- |
-| Event projection of a fork for RPC | DE43 | DE42u1 does not change `CommittedEventProjection`: RPC keeps refusing a fork's snapshot until DE43 decides how `get_messages` and the events show inherited history. The TUI feed splits the snapshot before the projection. |
+| Event projection of a fork for RPC | DE43 | DE42u1 does not change `CommittedEventProjection`: RPC keeps refusing a snapshot with inherited messages until DE43 decides how `get_messages` and the events show inherited history. The TUI feed splits the snapshot before the projection. |
 | Fork, clone, tree on the product | DE30f | Used as is apart from decision 11's three fixes; no new product call in DE42u1–u2. |
 | Bash record | DE43f | DE42u3 reuses the record shape and the host commit; the RPC runner stays RPC's. |
 | Partials | DE26, DE28, DE43 | DE42u7 adds the product read; RPC's `message_update` is DE43's. |
@@ -227,10 +227,10 @@ Decisions taken while implementing:
    showing the parent and a reopen shows the fork. Following a rebind
    would change the shared viewer for RPC as well and is left to DE43
    (its `get_messages` fork view); the TUI docs say so.
-14. **RPC and forked stores** (review round 5): the RPC and viewer docs
-   name the one store the modes handle differently: a forked store opens
-   in RPC with the projection notice, no events and `prompt` refused
-   (`unsupported`) until DE43, while the TUI paints and continues it.
+14. **RPC and forked stores** (review rounds 5–6): the RPC and viewer
+   docs name the store the modes handle differently, in the projection's
+   own terms: a fork whose view inherits model messages, which RPC's event
+   projection refuses until DE43 and the TUI paints and continues.
 
 The execution plan's DE42 row and the evidence row keep their text: both
 cells are copied into the pinned coverage contract

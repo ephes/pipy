@@ -352,8 +352,8 @@ product's store, the sync SDK, SIGKILL cuts) and the handle case in
 - RPC fork/reset/tree (`fork`, `get_fork_messages`: DE43) and the TUI's
   `/tree` and fork picker (DE42u2). `CommittedEventProjection` still
   refuses a snapshot with inherited messages (their runs and outcomes are
-  the parent's), so RPC opens a forked store but shows a notice and draws
-  no events. The durable TUI has `/fork` and `/clone` and draws a forked
+  the parent's), so RPC opens such a fork but shows a notice and draws
+  no events (a fork that inherits no message is projected as usual). The durable TUI has `/fork` and `/clone` and draws a forked
   store (DE42u1): its feed paints the inherited messages as restored
   history and hands only the fork's own part to the projection
   ([durable TUI](durable-tui.md#fork-and-clone-de42u1)).

@@ -88,9 +88,9 @@ pipy durable tui --read-only --store ./run.sqlite --workspace .
 - [`pipy durable tui --read-only`](durable-tui.md#read-only-viewer-de43d2)
   paints the store as the writer TUI does and sends nothing typed.
 
-A forked store (DE30f, `/fork` or `/clone` in the TUI, DE42u1) is painted
-by the TUI viewer, inherited history included; the RPC viewer, like
-writer RPC, refuses a fork's view (a notice, no events) until DE43.
+A fork whose view inherits model messages (DE30f; `/fork` or `/clone` in
+the TUI, DE42u1) is painted by the TUI viewer, inherited history included;
+the RPC viewer, like writer RPC, refuses its event projection until DE43.
 
 Both poll `changed()` every 50 ms on a private thread (`ViewerFollow`) and
 read `completed()` on a change. A poll sees the committed state at that
