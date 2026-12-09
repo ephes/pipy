@@ -2194,6 +2194,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- The `grep` fallback (no `rg` on `PATH`) roots the global git excludes
+  file at the working directory as rg 16 does, by whole path components:
+  searching a repository from its subdirectory `sub` with a global
+  `subd/` line no longer reports `subd/f.txt`, while `subd.txt` and the
+  other allowed files stay. `find` keeps fd's string-prefix rooting. With
+  rg 15 the native search still reports that file (a version difference
+  the differential tests name).
 - An async durable commit whose callback returns once an operation it did
   not await reports `done()` is no longer refused with
   `PendingTxOperations`: the operation's own done callback could still be

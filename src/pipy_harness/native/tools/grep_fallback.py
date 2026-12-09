@@ -22,7 +22,9 @@ The rules follow ripgrep's, with the differences the `grep` module lists:
   through to the ignore rules;
 - the walk includes hidden entries and ``.git``, applies rg's ignore files
   (:mod:`pipy_harness.native.tools.ignore_walk`), visits directories in
-  sorted order and does not follow symlinks;
+  sorted order and does not follow symlinks; the global git excludes are
+  rooted at the process's working directory (the one rg runs in) as rg 16
+  roots them, by whole path components;
 - a file whose first 64 KB hold a NUL byte is skipped (rg's binary rule), and
   a later NUL byte ends the search in that file. Files are read line by line.
 """
@@ -97,12 +99,15 @@ class _GlobFilter:
 def _walk_files(search_path: Path, glob_filter: _GlobFilter | None) -> Iterator[Path]:
     """Yield the files rg would search below ``search_path``, in sorted order."""
 
-    # The fallback runs in the directory rg would run in.
+    # The `grep` tool starts the fallback in the directory it starts rg in;
+    # the process cwd is that directory as rg sees it (symlinks resolved),
+    # the root of the global excludes, which rg 16 strips by components.
     rules = WalkIgnore.for_search(
         search_path,
         tool_file=RG_IGNORE_FILE,
         no_require_git_outside_repo=False,
         cwd=Path.cwd(),
+        global_by_component=True,
     )
     stack: list[tuple[Path, WalkIgnore]] = [(search_path, rules)]
     while stack:

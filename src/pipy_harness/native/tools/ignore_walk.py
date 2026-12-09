@@ -3,7 +3,7 @@
 Pi's ``grep`` runs ``rg --hidden`` and its ``find`` runs ``fd --hidden``
 (adding ``--no-require-git`` outside a git repository). pipy's ``find`` and
 its ``grep`` fallback walk in Python, so this module reproduces the rules
-those tools apply, measured on rg 15.2.0 and fd 10.5.0:
+those tools apply, measured on rg 15.2.0 and 16.0.0 and fd 10.5.0 and 10.5.2:
 
 - Hidden entries and ``.git`` itself are walked; nothing is refused by name.
 - ``.ignore`` files apply everywhere, in every ancestor of the search path
@@ -36,10 +36,15 @@ every other rule. Its path is the ``ignore`` crate's: the first
 ``$XDG_CONFIG_HOME/git/config`` (``~/.config/git/config``), read with the
 crate's lazy line regex and every ``~`` replaced by the home directory, else
 ``$XDG_CONFIG_HOME/git/ignore`` (``~/.config/git/ignore``). Its rules are
-rooted at the working directory rg and fd run in: a path starting with that
-directory's string is matched relative to it (a plain string prefix, as the
-crate strips it), any other path whole, so unanchored lines apply everywhere
-and anchored ones only below the working directory.
+rooted at the working directory rg and fd run in: a path below that
+directory is matched relative to it, any other path whole, so unanchored
+lines apply everywhere and anchored ones only below the working directory.
+What "below" means differs by tool and version. rg 16 strips the working
+directory by whole path components, so with the working directory
+``repo/sub`` the line ``subd/`` still excludes ``repo/subd``. fd 10.5 (and
+rg 15) strip it as a plain string prefix, which turns ``repo/subd`` into
+``d`` and keeps it. The `grep` fallback follows rg 16
+(``global_by_component=True``); `find` follows fd (the default).
 
 A caller's ``rg --glob`` override is checked before these rules (see
 :mod:`pipy_harness.native.tools.grep_fallback`).
@@ -173,6 +178,7 @@ class WalkIgnore:
         tool_file: str,
         no_require_git_outside_repo: bool,
         cwd: Path,
+        global_by_component: bool = False,
     ) -> WalkIgnore:
         """Rules for the entries of ``search_path`` (an absolute directory).
 
@@ -181,7 +187,9 @@ class WalkIgnore:
         ``fd --no-require-git``: ``.gitignore`` files apply everywhere and a
         nested repository does not reset them. Otherwise (and always for
         rg) the walk is git-aware. ``cwd`` is the directory rg or fd would
-        run in, the root of the global excludes.
+        run in, the root of the global excludes; ``global_by_component``
+        strips it from a path by whole components (rg 16) instead of as a
+        string prefix (fd, the default).
         """
 
         chain = (*reversed(search_path.parents), search_path)
@@ -189,7 +197,7 @@ class WalkIgnore:
         state = cls(
             tool_file=tool_file,
             require_git=not (no_require_git_outside_repo and outside_repo),
-            global_rules=GlobalExcludes.load(cwd),
+            global_rules=GlobalExcludes.load(cwd, by_component=global_by_component),
         )
         for directory in chain:
             state = state.descend(directory)
@@ -246,19 +254,27 @@ class GlobalExcludes:
 
     root: str
     rules: tuple[GitIgnoreRule, ...]
+    by_component: bool = False
 
     @classmethod
-    def load(cls, cwd: Path) -> GlobalExcludes | None:
+    def load(cls, cwd: Path, *, by_component: bool) -> GlobalExcludes | None:
         path = global_excludes_path()
         if path is None:
             return None
         rules = tuple(scoped.rule for scoped in _load(path, ""))
-        return cls(cwd.as_posix(), rules) if rules else None
+        return cls(cwd.as_posix(), rules, by_component) if rules else None
 
     def ignored(self, path: str, *, is_dir: bool) -> bool:
-        # The `ignore` crate strips the root as a string prefix, then one "/".
         candidate = path
-        if self.root != "." and candidate.startswith(self.root):
+        if self.by_component:
+            # rg 16: only a path below the root, component-wise, is relative.
+            prefix = self.root if self.root.endswith("/") else f"{self.root}/"
+            if candidate.startswith(prefix):
+                candidate = candidate[len(prefix) :]
+            elif candidate == self.root:
+                candidate = ""
+        elif self.root != "." and candidate.startswith(self.root):
+            # fd (and rg 15): the root as a string prefix, then one "/".
             candidate = candidate[len(self.root) :].removeprefix("/")
         for rule in reversed(self.rules):
             if rule.matches(candidate, is_dir=is_dir):

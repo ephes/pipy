@@ -3,10 +3,10 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "67b25a99d5697d1db245eafd73a109711be5f490096bc7ce11b88b2b54b1a055"
+    "task-runtime": "72d44f03975e7f3dbc6bd8d3959ec914ea08c3a46dc34a64f0c9fde6908e249b"
   },
   "closure": {
-    "CHANGELOG.md": "aa2e8cca2e1ed8d187f9362f13bad3eadb84661c63bcbe2b7e007f1443f23cec",
+    "CHANGELOG.md": "55e2f3c19b219e43980f7ec715ce02fc0efedff9bf452011f367b09afff95172",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -406,8 +406,8 @@
     "src/pipy_harness/native/tools/fs_errors.py": "cec5c1670b9de33839b3294afa8daeaaa64ad4e076c9bfde135d681cddd53e8a",
     "src/pipy_harness/native/tools/glob_match.py": "a72c1f51a946dd475ca893f44c666db2efd3722f8b088b77ead080f22d9b803b",
     "src/pipy_harness/native/tools/grep.py": "763c1f0938a9f7449f9b18d3bdf50ec3261b3d80218d2b8cf8ba6169ba468c6c",
-    "src/pipy_harness/native/tools/grep_fallback.py": "c365217014dac0600a89858cd580bccbb2bc0506dbc13bb08634c0065734a3e3",
-    "src/pipy_harness/native/tools/ignore_walk.py": "b516f3bf0d2e8f761c9f0a5bd51a5d35cffcde51e7fb838f2db60557849fc341",
+    "src/pipy_harness/native/tools/grep_fallback.py": "f7605335eb29047260c6ea1050ddc4638d97469584623d22c73476a91aab7bd3",
+    "src/pipy_harness/native/tools/ignore_walk.py": "710214c19b2ebb1ff2bee6407a3fbfafe003977080b8d88488c87d1ba529adeb",
     "src/pipy_harness/native/tools/image_mime.py": "1a0b65b3d74816d8fd08899edce087df63a08719718cec411a04c264c777ce9c",
     "src/pipy_harness/native/tools/json_formats.py": "43ba6aa166fd0b7fffc4f75e7a264c84d9773a288d6b5a1d309782d56d270d68",
     "src/pipy_harness/native/tools/loadout.py": "dce2dcb72be468b6f3c4e15a67c5dd9b1951fa4783d55f882978d92aecc30e11",

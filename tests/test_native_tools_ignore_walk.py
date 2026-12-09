@@ -27,6 +27,23 @@ _RG = shutil.which("rg")
 _GIT = shutil.which("git")
 
 
+def _rg_major() -> int | None:
+    """The installed rg's major version, or None without rg."""
+
+    if _RG is None:
+        return None
+    out = subprocess.run(
+        [_RG, "--version"], capture_output=True, text=True, check=True
+    ).stdout
+    return int(out.split()[1].split(".")[0])
+
+
+# rg 16 strips the working directory from a path by whole components when it
+# roots the global excludes; rg 15 (and fd 10.5) strip it as a plain string
+# prefix, so with cwd `repo/sub` the rule `subd/` misses `repo/subd`.
+_RG_STRIPS_BY_COMPONENT = (_rg_major() or 0) >= 16
+
+
 @pytest.fixture(autouse=True)
 def _isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """pipy and the real binaries read the same (empty) global git config."""
@@ -182,11 +199,20 @@ def _rg_files(search: Path, cwd: Path, env: dict[str, str]) -> set[str]:
 
 
 def _fallback_files(
-    search: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+    search: Path,
+    workspace: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    native: bool = False,
 ) -> set[str]:
-    monkeypatch.setattr(
-        "pipy_harness.native.tools.grep.shutil.which", lambda _name: None
-    )
+    """Files the public grep tool reports; ``native`` keeps rg on PATH."""
+
+    if native:
+        monkeypatch.delenv("RIPGREP_CONFIG_PATH", raising=False)
+    else:
+        monkeypatch.setattr(
+            "pipy_harness.native.tools.grep.shutil.which", lambda _name: None
+        )
     result = GrepTool().invoke(
         ToolRequest(
             tool_request_id=make_tool_request_id(),
@@ -376,6 +402,7 @@ def _global_tree(tmp_path: Path) -> tuple[Path, Path]:
             "anch.txt",
             "keep.txt",
             "subd/f.txt",
+            "subd.txt",
             "a.log",
             "kept.log",
         ):
@@ -397,7 +424,126 @@ def test_global_excludes_match_fd_and_rg_in_a_repository(
     assert "skip.txt" not in fd_expected
     assert "skip.txt" not in rg_expected
     assert _find_files(repo, cwd) == fd_expected
-    assert _fallback_files(repo, cwd, monkeypatch) == rg_expected
+    fallback = _fallback_files(repo, cwd, monkeypatch)
+    if cwd_name == "repo/sub" and not _RG_STRIPS_BY_COMPONENT:
+        # Version deviation: pipy follows rg 16; rg 15 keeps `subd/f.txt`.
+        assert rg_expected == fallback | {"subd/f.txt"}
+    else:
+        assert fallback == rg_expected
+
+
+# What the global excludes (skip.txt, /anch.txt, subd/, *.log) leave of the
+# `_global_tree` searched from `search` with the working directory `cwd`.
+# grep follows rg 16 and find follows fd 10.5: with cwd `repo/sub`, fd roots
+# the rules by string prefix, so `repo/subd` is "d" to it and stays.
+_GLOBAL_EXPECTED = {
+    ("grep", "repo", "repo"): {
+        "keep.txt",
+        "subd.txt",
+        "sub/anch.txt",
+        "sub/keep.txt",
+        "sub/subd.txt",
+    },
+    ("grep", "repo", "repo/sub"): {
+        "anch.txt",
+        "keep.txt",
+        "subd.txt",
+        "sub/keep.txt",
+        "sub/subd.txt",
+    },
+    # rg applies no global excludes outside a repository.
+    ("grep", "plain", "plain"): {
+        "skip.txt",
+        "anch.txt",
+        "keep.txt",
+        "subd/f.txt",
+        "subd.txt",
+        "a.log",
+        "kept.log",
+    },
+    ("find", "repo", "repo"): {
+        "keep.txt",
+        "subd.txt",
+        "sub/anch.txt",
+        "sub/keep.txt",
+        "sub/subd.txt",
+    },
+    ("find", "repo", "repo/sub"): {
+        "anch.txt",
+        "keep.txt",
+        "subd/f.txt",
+        "subd.txt",
+        "sub/keep.txt",
+        "sub/subd.txt",
+    },
+    ("find", "plain", "plain"): {"keep.txt", "subd.txt"},
+}
+
+
+@pytest.mark.parametrize(
+    ("tool", "search_name", "cwd_name"),
+    sorted(_GLOBAL_EXPECTED),
+    ids=["-".join(key) for key in sorted(_GLOBAL_EXPECTED)],
+)
+def test_global_excludes_give_the_pinned_files_without_the_binaries(
+    tmp_path: Path,
+    tool: str,
+    search_name: str,
+    cwd_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _global_tree(tmp_path)
+    search, cwd = tmp_path / search_name, tmp_path / cwd_name
+    expected = _GLOBAL_EXPECTED[(tool, search_name, cwd_name)]
+
+    if tool == "find":
+        assert _find_files(search, cwd) == expected
+    else:
+        assert _fallback_files(search, cwd, monkeypatch) == expected
+
+
+@pytest.mark.skipif(_RG is None, reason="rg is not installed")
+@pytest.mark.parametrize("cwd_name", ["repo", "repo/sub"])
+def test_grep_with_rg_gives_the_pinned_files(
+    tmp_path: Path, cwd_name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, _plain = _global_tree(tmp_path)
+    expected = _GLOBAL_EXPECTED[("grep", "repo", cwd_name)]
+    if cwd_name == "repo/sub" and not _RG_STRIPS_BY_COMPONENT:
+        # Version deviation: rg 15 roots the rules by string prefix.
+        expected = expected | {"subd/f.txt"}
+
+    native = _fallback_files(repo, tmp_path / cwd_name, monkeypatch, native=True)
+
+    assert native == expected
+
+
+@pytest.mark.parametrize("native", [False, True], ids=["fallback", "rg"])
+@pytest.mark.parametrize(
+    ("workspace_name", "cwd_name"),
+    [("link", "repo/sub"), ("repo/sub/..", "repo")],
+    ids=["symlink", "dot-dot"],
+)
+def test_grep_roots_the_global_excludes_at_the_resolved_working_directory(
+    tmp_path: Path,
+    native: bool,
+    workspace_name: str,
+    cwd_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # rg runs in the workspace and roots the rules at its resolved cwd; the
+    # fallback must too, not at the workspace path as written.
+    if native and _RG is None:
+        pytest.skip("rg is not installed")
+    repo, _plain = _global_tree(tmp_path.resolve())
+    (tmp_path / "link").symlink_to(repo / "sub", target_is_directory=True)
+    expected = _GLOBAL_EXPECTED[("grep", "repo", cwd_name)]
+    if native and cwd_name == "repo/sub" and not _RG_STRIPS_BY_COMPONENT:
+        expected = expected | {"subd/f.txt"}
+
+    found = _fallback_files(repo, tmp_path / workspace_name, monkeypatch, native=native)
+
+    assert found == expected
 
 
 @pytest.mark.skipif(_FD is None or _RG is None, reason="fd or rg is not installed")
