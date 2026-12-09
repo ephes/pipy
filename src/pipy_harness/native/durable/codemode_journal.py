@@ -1,6 +1,7 @@
 """One attempt of a durable codemode call: start pin, fingerprint gate,
 journal pump and launch gate (DE35b), replay of the journal on a rerun,
-the catch-up barrier and divergence (DE36a), release on a rerun (DE36b).
+the catch-up barrier and divergence (DE36a), release on a rerun (DE36b),
+the end-too-early check and a sandbox ended from outside (DE36c).
 
 Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
 ``CodemodeCall``: ``execute``, ``decide``, ``diverge``, ``complete``,
@@ -43,6 +44,13 @@ Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
   attempt admitted under its key (Pi ``earlier``); the first mismatch
   diverges and nothing launches. Held calls that match launch with their
   key, so they reattach to the earlier call, and the rerun goes on live.
+- **Ending too early (DE36c).** A rerun whose script ends within the
+  replayed part, where an earlier attempt acknowledged that result or
+  journaled a later call, diverges instead of storing its output.
+- **A sandbox ended from outside (DE36c).** A worker a signal ended that
+  the run did not send waits a bounded grace for the tool call's cancel
+  event: a closing host stores nothing (a later attempt replays); a living
+  one stores the worker's end as the script's outcome.
 
 The tool runs on its worker thread. The attempt runs on a private event
 loop there (decision 9): the run's callbacks reach it with
@@ -104,11 +112,15 @@ T = TypeVar("T")
 # launched call's id once its admission passed), ``journal`` (the journal
 # after a commit), ``delivered`` (``(seq, id)``), ``ended`` (the
 # text of an outcome the call decided, when it decides it) and ``result``
-# (the stored outcome, once it is committed).
+# (the stored outcome, once it is committed) and ``foreign end`` (the signal
+# that ended the worker from outside, when the grace starts).
 _observe: Callable[[str, Any], None] | None = None
 
 # How often the attempt looks at its tool call's cancel event.
 _CANCEL_POLL_SECONDS = 0.02
+# How long a run whose worker was ended from outside waits for the tool
+# call's cancel event before the end is the script's outcome (decision 10).
+_FOREIGN_END_GRACE_SECONDS = 2.0
 
 DEADLINE_PASSED = "Script timed out: its deadline passed while it was interrupted."
 LEGACY_START = "The script cannot resume: it was started by an earlier code mode."
@@ -334,7 +346,7 @@ class CodemodeCall:
         decided = await self._decided_so_far()
         if decided is not None:
             return decided
-        if setup.cancel.is_set():
+        if setup.cancel.is_set() or await self._host_went_away(outcome):
             raise CodemodeCallCancelled("The codemode call was stopped")
         if self._rerun:
             ended = await self._rerun_ended(outcome)
@@ -357,6 +369,18 @@ class CodemodeCall:
                 raise self._failure
             return await self._decide(stored_result(FAILED, True))
         return None
+
+    async def _host_went_away(self, outcome: ScriptOutcome) -> bool:
+        """Whether a worker ended from outside was ended by a host that is
+        closing (decision 10): the tool call's cancel event fires within
+        :data:`_FOREIGN_END_GRACE_SECONDS`. Then nothing is stored and a
+        later attempt replays (DE35 decision 28); otherwise the host lives
+        on and the worker's end is the script's outcome."""
+
+        if outcome.killed_by is None:
+            return False
+        _seen("foreign end", outcome.killed_by)
+        return await _in_thread(self._setup.cancel.wait, _FOREIGN_END_GRACE_SECONDS)
 
     async def _rerun_ended(self, outcome: ScriptOutcome) -> Tree | None:
         """What a rerun decides when its run has ended, before the run's own
@@ -392,12 +416,33 @@ class CodemodeCall:
         decided = await self._decided_so_far()
         if decided is not None:
             return decided
+        early = self._ended_early(outcome)
+        if early is not None:
+            self._diverge(early)
+            await self._settle_tasks()
+            return await self._decided_so_far()
         try:
             await self._record_counts()
         except Exception as error:  # noqa: BLE001 - decided as an unexpected error
             self._fail(error)
             return await self._decided_so_far()
         return None
+
+    def _ended_early(self, outcome: ScriptOutcome) -> str | None:
+        """Pi's ``during`` check (decision 8): a script that ended while it
+        processed a replayed result (0: its first run) went another way when
+        an earlier attempt had acknowledged that result, or had journaled a
+        call it never made."""
+
+        during = outcome.during
+        if during is None or during.seq > len(self._replayed):
+            return None
+        went_on = self._recorded(during.seq) is not None or any(
+            entry["id"] > during.issued for entry in self._replayed[during.seq :]
+        )
+        if not went_on:
+            return None
+        return f"it ended after result {during.seq}, where it went on before"
 
     async def _record_counts(self) -> None:
         """Store the counts a replay acknowledged that no earlier attempt

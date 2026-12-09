@@ -1281,7 +1281,8 @@ path when resumed after a restart:" (another count, another call, another
 tool or other arguments at a key, a call without a key or refusal, a script
 that waits without a call it made before); the run is cancelled after the
 error is stored and nothing is admitted. A script that ends within the
-journal stores its own outcome.
+journal stores its own outcome, unless an earlier attempt went on past
+that point (DE36c, below).
 
 **Release (DE36b).** Calls the journal does not have are held until the
 replay caught up (the script acknowledged its last replayed result) or,
@@ -1298,10 +1299,51 @@ launches. Otherwise the held calls launch, each once its count is
 committed, under their keys, so a key an earlier attempt admitted returns
 that call (its stored result, or the running call once it ends) instead
 of running the tool again; a key refusal at a launch diverges too. The
-call then goes on live: later calls are new. The rest of the recovery
-guide (the end-too-early check, the divergence and cleanup matrix) follows
-with DE36c–DE36d; P36 and P37 stay open until then. Tests:
+call then goes on live: later calls are new. The recovery guide
+itself (the stress test, the replay fixture) follows with DE36d; P36 and
+P37 stay open until then. Tests:
 `tests/durable/test_durable_codemode_release.py`.
+
+**Divergence and cleanup (DE36c).** Every way a rerun can differ from an
+earlier attempt ends the call before any new effect, with the stored
+error "The script took a different path when resumed after a restart:
+..." and never the script's own output:
+
+- **Ending too early.** A rerun whose script ends while it processes a
+  replayed result (or in its first run) diverges with "it ended after
+  result <seq>, where it went on before" when an earlier attempt
+  acknowledged that result (it recorded a count after it) or journaled a
+  call the rerun never made, also without a recorded count. A rerun that
+  ends where the earlier attempt ended stores its outcome. The fingerprint
+  check comes first: a rerun that ends too early under another
+  fingerprint stores the fingerprint refusal.
+- **No new effect.** A call the earlier attempt never made is held until
+  release, so a replay that diverges admits nothing, also when the script
+  already made such a call; at release every held call (a global too) is
+  checked before any launches. Argument previews in the stored text are
+  cut to 200 characters, so a divergence at large arguments is still the
+  call's result.
+- **Cleanup.** The commit that stores the outcome or the divergence ends
+  every live nested call of the call `aborted`: a call the script left
+  running when it ended, and a call an earlier attempt admitted that the
+  rerun never made again. A call the script made before it ended but whose
+  count was not yet committed is never launched; one launched before the
+  end whose admission was still under way is admitted and ended in that
+  commit, before its tool runs.
+- **A sandbox ended from outside.** When the worker of a run dies by a
+  signal the run did not send (someone killed it, or it crashed) before
+  reporting its exit, the attempt waits up to 2 seconds for the tool
+  call's cancel event. If it fires, the host is closing: nothing is stored
+  and the reopen replays the script. Otherwise the host lives on and the
+  call ends with the script's sandbox failure "the worker ended by signal
+  <n>", so it does not hang. A sandbox error with a regular exit (a memory
+  trap, a protocol violation) is the script's outcome at once. Telling the
+  signal apart needs `os.waitid` (Linux; macOS from Python 3.13); without
+  it a killed worker is the sandbox failure at once.
+- **Another module version.** A rerun whose start names another code mode
+  version is refused before any worker starts, its journal untouched.
+
+Tests: `tests/durable/test_durable_codemode_divergence.py`.
 
 **The attempt's end (DE36a2).** An attempt ends its nested calls itself,
 in one commit with its outcome, so a codemode call never waits on a child

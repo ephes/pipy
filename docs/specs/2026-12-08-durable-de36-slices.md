@@ -135,7 +135,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | DE36a1 | DE36a's replay part: pinned limits and deadline with the legacy refusal (decision 9); a rerun with journal entries starts the worker from the pin; the fingerprint checked (another one: stored refusal, run cancelled; also when the run ended before the check) or recorded before anything is delivered; journal-order delivery (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key read first with `admitted_call`, journaled refusals answered again (decisions 2, 5, 6); the barrier (decision 3); divergence stored before the run is cancelled (decision 4's first paragraph); a script ending within the journal completes; the narrowed interim (decision 11); the journal guard (decision 4 (c), its last sentence); the polling waits that pass a work-raised `TimeoutError` (decision 4, taken from DE36a2 in review round 6). | main (DE35b) | Done (branch `durable-de36a-1209`) |
 | DE36a2 | The rest of DE36a: decision 4 (a)–(e) and decision 16 — `DurableNestedCalls.stop` under the admission lock, `on_finished`, per-call admission reports and the closing commit that waits for them and the pump and runs `end_nested`, `_fail` as a decided outcome with the fixed text and the closing commit's failure handling, the scheduler's signal of a running invocation whose row another commit made terminal, `TaskSignal.claim()` and the port's `cancel_event`; DE36a acceptance's bullets "The guest's finish", "Stop against scheduling", "Closing after a held pump commit" (the wait; the guard is DE36a1's), "Reattachment errors" and "Children end with the attempt", and the manifests pinning the scheduler rehashed. | DE36a1 | Done (branch `durable-de36a2-1209`) |
 | DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a2 | Done (branch `durable-de36b-1209`) |
-| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no launch after the script ended (decision 4's boundary: a call launched before the end whose admission is still in flight is admitted and then ended in the closing commit), the module-version refusal of a rerun. | DE36b | Open |
+| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no launch after the script ended (decision 4's boundary: a call launched before the end whose admission is still in flight is admitted and then ended in the closing commit), the module-version refusal of a rerun. | DE36b | Done (branch `durable-de36c-1209`) |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
 
 Order: a (a1, then a2), b, c, d, each after the one before; each is sized for about one
@@ -1085,6 +1085,50 @@ Without the change the fixture and its manifest do not exist.
   - *The declared difference "one read for `earlier`"* goes into the
     fixture manifest with DE36d (its acceptance lists it); DE36b only
     retires `rerun-interim`.
+- **DE36c decisions** (worker, 2026-12-09), each where the spec left it
+  open:
+  - *Tests in a file of their own.* DE36c's acceptance is
+    `tests/durable/test_durable_codemode_divergence.py`: the divergence
+    and end-too-early cases on `test_durable_codemode_replay.py`'s
+    in-process rerun harness (with DE36b's `gate`), the cleanup, after-end
+    and sandbox cases on `test_durable_codemode_closing.py`'s production
+    tool, the reopen on SQLite. Cases DE36a and DE36b already enforce in
+    code (a diverging replay admits nothing new, a held global checked
+    against a tool key, every held call checked before any launch, large
+    arguments, the module version) are pinned there without a code change.
+  - *Where the end-too-early check runs.* In `_rerun_ended`, after the
+    fingerprint (decision 9) and after every call and idle the run reported
+    went through the barrier, so a count or replay divergence the run
+    reported first is the one stored; before the acknowledged counts are
+    committed, so a divergence stores no count (Pi diverges before its next
+    pump). The text keeps Pi's number for the first run: "it ended after
+    result 0, where it went on before". "A journaled entry after it" is
+    read as the entries after position `during.seq`; the entries before it
+    were delivered, so their ids never exceed `during.issued`.
+  - *How the run tells a foreign end apart* (decision 10). The run's I/O
+    loop ends with an exit error only when every worker pipe closed; the
+    run signals its worker only after that loop (`_Worker.kill` in
+    `_Channel._run`, the reap in `_cleanup`) and sets no rlimit. So a
+    worker that closed its pipes without an exit report and ended by a
+    signal was ended by someone else (a kill, or its own crash, which the
+    spec's "a signal the run did not send" includes). The run looks with
+    `os.waitid(..., WNOWAIT)` for up to 1 s (the pipes close before the
+    process can be waited for) and never reaps there, so its process group
+    is still signalled only while unreaped. The error is the sandbox error
+    "the worker ended by signal <n>" and the host-side flag
+    `ScriptOutcome.killed_by`. Without `os.waitid` (macOS before Python
+    3.13) nothing is told apart: the end is the sandbox failure at once, as
+    before DE36c, and the tests that kill a worker are skipped there.
+  - *The grace* (`_FOREIGN_END_GRACE_SECONDS`, 2 s) is waited after the
+    attempt's own decisions (a divergence already stored stays) and before
+    the rerun's checks and the run's outcome; a cancel event that fires
+    within it raises `CodemodeCallCancelled`, as a cancel that fired during
+    the run does. The attempt reports `foreign end` (the signal) to its
+    test seam when the grace starts.
+  - *The end of a launch whose admission is held* uses DE36a2's
+    `_transport_seam` for "its reservation held": the owned drain reserves
+    and dispatches the child right after its admission, so the hold is
+    placed before its environment, as DE36a2's case does.
 - **Generic globals only with DE38** (coordinator, 2026-12-09). Pi's
   internal `options.globals` are not added to the prelude in DE36; that
   would change the fingerprint and rerun DE35c's matrix for test-only

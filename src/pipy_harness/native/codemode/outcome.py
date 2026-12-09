@@ -248,7 +248,9 @@ class ScriptOutcome:
     ``idles`` are the ``(seq, issued)`` waits the guest reported, in order,
     kept even when their events were never dispatched, and ``issued`` the
     calls (``deterministic.HostCall``) whose events were never dispatched,
-    in call order (DE36a).
+    in call order (DE36a). ``killed_by`` is the signal that ended a
+    deterministic run's worker when the run did not send it (the worker
+    ended by a signal before reporting its exit, DE36 decision 10).
     """
 
     error: ScriptError | None
@@ -261,6 +263,7 @@ class ScriptOutcome:
     fingerprint: str | None = None
     idles: tuple[tuple[int, int], ...] = ()
     issued: tuple[Any, ...] = ()
+    killed_by: int | None = None
 
     @property
     def ok(self) -> bool:

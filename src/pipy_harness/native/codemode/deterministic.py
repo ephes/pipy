@@ -67,6 +67,10 @@ _STDIN_WRITE_CHUNK: int | None = None
 # before the worker is killed and before the run is ``finished``.
 _after_finish: Callable[[], None] | None = None
 _IDLE_LINE = b'{"type":"idle",'
+# How long the I/O thread looks for the end of a worker whose pipes all
+# closed without an exit report: they close before the process can be
+# waited for (DE36 decision 10).
+_EXIT_WAIT_SECONDS = 1.0
 MAX_SEED = 0xFFFFFFFF
 
 
@@ -476,6 +480,7 @@ def _finish(
         issued=()
         if channel is None
         else tuple(channel.undispatched[key] for key in sorted(channel.undispatched)),
+        killed_by=None if channel is None else channel.killed_by,
     )
     if not run.outcome.done():
         run.outcome.set_result(outcome)
@@ -558,6 +563,9 @@ class _DeterministicChannel(host._Channel):
         # Calls whose events were not dispatched yet, by id: a dispatched
         # call leaves, so only what a terminal error dropped stays.
         self.undispatched: dict[int, HostCall] = {}
+        # The signal that ended the worker when the run did not send it
+        # (DE36 decision 10).
+        self.killed_by: int | None = None
 
     # --- the calling threads' side ----------------------------------------------
 
@@ -690,6 +698,20 @@ class _DeterministicChannel(host._Channel):
         self.during = During(seq, issued)
         super()._on_done(message)
 
+    def _exit_error(self) -> ScriptError:
+        """The worker's pipes all closed. Without an exit report, a worker
+        that a signal ended was ended from outside: the run signals its
+        worker only after this loop (DE36 decision 10)."""
+
+        if self._exit is None:
+            killed_by = _killed_by(self._worker.process.pid)
+            if killed_by is not None:
+                self.killed_by = killed_by
+                return ScriptError(
+                    ErrorKind.SANDBOX, f"the worker ended by signal {killed_by}"
+                )
+        return super()._exit_error()
+
     def _on_status(self, line: bytes) -> None:
         was_ready = self._ready
         fingerprint: object = None
@@ -707,6 +729,31 @@ class _DeterministicChannel(host._Channel):
                 )
             self.fingerprint = fingerprint
             self.post_activity(_Started(fingerprint))  # type: ignore[arg-type]
+
+
+def _killed_by(pid: int) -> int | None:
+    """The signal that ended process ``pid``, or ``None`` when it exited
+    by itself or is still running after :data:`_EXIT_WAIT_SECONDS`. Looks
+    without reaping (``WNOWAIT``): only the worker's own cleanup reaps it,
+    so its process group is never signalled after the pid could be reused.
+    Without ``os.waitid`` (macOS before Python 3.13) nothing is told apart."""
+
+    waitid = getattr(os, "waitid", None)
+    if waitid is None:
+        return None
+    flags = os.WEXITED | os.WNOHANG | os.WNOWAIT  # type: ignore[attr-defined,unused-ignore]
+    killed = {getattr(os, "CLD_KILLED", None), getattr(os, "CLD_DUMPED", None)}
+    deadline = time.monotonic() + _EXIT_WAIT_SECONDS
+    while True:
+        try:
+            info = waitid(os.P_PID, pid, flags)  # type: ignore[attr-defined,unused-ignore]
+        except OSError:
+            return None
+        if info is not None and info.si_pid == pid:
+            return int(info.si_status) if info.si_code in killed else None
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.005)
 
 
 __all__ = [

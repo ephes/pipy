@@ -636,6 +636,11 @@ session's codemode tool above does not.
   from the host's copy of the runtime; a script that depends on them, or
   on real time passing, is not supported and a rerun of it ends with an
   error before it does anything new (DE36).
+- **A worker ended from outside.** A worker that dies by a signal the run
+  did not send, before it reports its exit, is reported on the run's
+  outcome (`killed_by`) with the sandbox error "the worker ended by signal
+  <n>"; the durable tool then waits briefly for its call's cancel event
+  and stores nothing when the host is closing (DE36c).
 
 ## Nested evidence and availability
 

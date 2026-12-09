@@ -36,6 +36,7 @@ from pipy_harness.native.codemode.outcome import (
     CallResult,
     CallStatus,
     ErrorKind,
+    ScriptError,
     ScriptLimits,
     ScriptOutcome,
     ScriptTool,
@@ -617,6 +618,30 @@ def test_ends_with_an_error_the_script_cannot_catch_when_the_caller_cancels(
     )
     assert outcome.output == ()
     recorded.run.deliver(1, STARTED_AT, 1, Outcome.of(None))  # no error: finished
+
+
+@needs_runtime
+@pytest.mark.skipif(not hasattr(os, "waitid"), reason="needs os.waitid")
+def test_reports_a_worker_a_foreign_signal_ended(
+    paths: CodemodePaths, pids: list[int]
+) -> None:
+    """DE36c (decision 10): a worker killed while the script waits, before
+    it reports its exit, is reported with the signal on the outcome; the
+    run's own end of a worker (cancel, here) is not."""
+    recorded = _start(paths, "tools.wait(v=1)", answer=None)
+    recorded.wait_for(lambda r: len(r.calls) == 1)
+    pid = recorded.run.worker_pid
+    assert pid is not None
+    os.kill(pid, signal.SIGKILL)
+    outcome = recorded.outcome()
+    assert outcome.killed_by == signal.SIGKILL
+    assert outcome.error == ScriptError(
+        ErrorKind.SANDBOX, f"the worker ended by signal {int(signal.SIGKILL)}"
+    )
+    other = _start(paths, "tools.wait(v=1)", answer=None)
+    other.wait_for(lambda r: len(r.calls) == 1)
+    other.run.cancel("stopped")
+    assert other.outcome().killed_by is None
 
 
 @needs_runtime

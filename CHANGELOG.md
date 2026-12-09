@@ -21,6 +21,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- A durable `codemode` call that ends too early after a restart is a
+  divergence (DE36c): a rerun whose script ends where an earlier attempt
+  went on (it acknowledged that result, or made a later call) ends with the
+  stored "took a different path" error "it ended after result <n>, where
+  it went on before" instead of the script's output. A code mode worker
+  killed from outside while the host lives on ends the call with the
+  sandbox failure "the worker ended by signal <n>"; when the host is
+  closing within 2 seconds, nothing is stored and the script is replayed
+  after the restart. See `docs/durable-tools.md`.
 - A durable `codemode` call resumes after a restart (DE36b): once the
   rerun has replayed its journal (or, without journal entries, once the
   script's first run waits), it checks every call it holds against the
