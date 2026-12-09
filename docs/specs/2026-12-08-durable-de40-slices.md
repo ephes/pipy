@@ -618,8 +618,9 @@ Without the change the file fails at import (no `durable.jsonl`).
   candidate failure case requires; the post-marker cut that poisons
   is a separate private hook used only by DE40b's decision 5 cases;
   a JSONL variant of the late candidate failure case uses a
-  marker-only call (an entry-only batch, and an empty one), asserts
-  the hook fired, `main.jsonl` and every sidecar are byte-identical,
+  marker-only call (an entry-only batch, and an empty one) through
+  `Storage.commit` directly, asserts that the call raises the injected
+  error and issues no receipt, that the hook fired, `main.jsonl` and every sidecar are byte-identical,
   and the next commit succeeds at the expected sequence,
   `set_next_seq`, `locked`, `replace_authority`); one-instance cases
   exclude the reopening wrapper as for SQLite. `test_document_history.py`,
