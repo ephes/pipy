@@ -289,9 +289,12 @@ records why. Numbered from 1 for this spec.
    may still add a schema-valid value and rewrite the text. For a nested
    call, `_Tool.run` records the executor's original argument error as
    `rejection: {"code": "invalid_arguments", "message": <the executor's
-   text>}` before `afterTool` runs, the same field `_reject` writes, so
-   `returned()` sets `"harness"` from it and the message is that original
-   text for every tool, whatever the hook did. The stored
+   text>}` before `afterTool` runs, the same field `_reject` writes.
+   `returned()` checks the final result first: only when it is still an
+   error does a `rejection` (from `_reject` or from this path) make the
+   disposition `"harness"` and its message the script's message, for
+   every tool, whatever text the hook wrote; a final success is `"ok"`
+   whatever `rejection` says, live and on replay. The stored
    abort path is harness-written too: `_store_ended`
    (`durable/tool_execution.py`) writes an aborted, interrupted or
    abandoned child's result into `NESTED_CALL_DOC` with `ending:

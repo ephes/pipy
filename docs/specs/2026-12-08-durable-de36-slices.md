@@ -287,8 +287,9 @@ records why. Numbered from 1 for this spec.
    unexpected error (`_fail`). The finish is fenced where it happens:
    `ScriptRun.finished` turns true on the run's I/O thread, before the
    attempt hears of it, so the attempt passes the run a callback
-   (`on_finished`) that the I/O thread calls *before* it sets
-   `finished`, and the callback sets the stop through
+   (`on_finished`) that the I/O thread calls at the moment it accepts
+   the guest's terminal `done` line, before it kills the worker, collects
+   diagnostics or sets `finished`, and the callback sets the stop through
    `DurableNestedCalls.stop(event)` under the admission lock. Stop and
    finish are therefore one ordered transition: by the time anything can
    see `finished`, no `execute` can schedule a child. A launch that checks
@@ -434,7 +435,8 @@ records why. Numbered from 1 for this spec.
    `_check_fingerprint` returns when `_stopped` is set, so a fast rerun
    could finish and store the guest's outcome before a scheduled check
    runs. Whenever the guest reported `started` (with its fingerprint),
-   `_complete` waits for the fingerprint decision first; a mismatch
+   the fingerprint decision comes first after the run's outcome, before
+   decision 8's end-too-early check and before `_complete`; a mismatch
    stores the refusal and the guest's outcome is dropped. The reported
    fingerprint must survive a terminal error: `deterministic.py`'s
    `_dispatch` drops a queued `_Started` event once the run has timed
@@ -583,7 +585,9 @@ event:
   script returns at once without any host call (its outcome is not
   stored), and for a rerun that times out (a tiny pinned remaining time)
   before its `_Started` event is dispatched: the mismatch refusal is
-  stored, not the timeout; a start without a
+  stored, not the timeout; and for a rerun that both ends too early and
+  reports another fingerprint: the fingerprint refusal is stored, not
+  the divergence; a start without a
   fingerprint (SIGKILL before its commit, with a journal entry written
   into storage by the test) records it and replays.
 - **Pinned limits.** A first attempt whose tool reply is just under
@@ -620,9 +624,11 @@ event:
 - **The guest's finish.** With the real guest, a script that submits a
   tool call, awaits a discovery global (so the guest acknowledges and the
   launch gate opens) and returns, with the launch paused (test hook)
-  after its `_stopped` check and before `execute` takes the lock until
-  the run reports `finished`: the stop was set before `finished`, the
-  launch admits nothing, and no child exists.
+  after its `_stopped` check and before `execute` takes the lock, then
+  resumed while the run's cleanup after accepting `done` is held (test
+  hook, before the worker is killed and before `finished`): the stop was
+  set when `done` was accepted, the launch admits nothing, and no child
+  exists.
 - **Stop against scheduling.** A launch paused (test hook) inside
   `execute` before it takes the lock, the stop set, then released: it
   admits nothing; paused after scheduling `_call`, the stop set: the
