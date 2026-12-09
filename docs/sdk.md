@@ -90,8 +90,11 @@ metadata-only workflow archive.
 gets a `DurableHostTransaction` and its admission, `host.` document writes and
 display-only entries are stored together or not at all. A display-only
 entry may also precede the first input, as in Pi; `completed().displays`
-returns them at their committed place, and the model never sees them. The run still needs
-`resume()`:
+returns them at their committed place, and the model never sees them. A run
+the commit starts still needs an explicit `resume()`; an input it queues on an
+active run is placed and answered by the `resume()` or compaction drive that
+already executes that run. Calling `resume()` after the commit is safe either
+way: it joins a resume already executing, or runs what the commit started:
 
 ```python
 async def send(product, text: str, request_id: str):

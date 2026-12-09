@@ -3,7 +3,7 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "13459bd7a28cde3f4f84878a1163ab82d84c102f1b4d02f44f109263f136fb57"
+    "product": "6f9223a5b7f45e9caf1a4c6614ac5411b1e68ed4db74eb75801ae455e14d0f14"
   },
   "closure": {
     "CHANGELOG.md": "bb73b63c5eedc73ddf38415bcba4d6b9ac2195511758415669469e1f16e9e5cc",
@@ -24,7 +24,7 @@
     "docs/durable-tools.md": "2b1e3e5fc71392ab04262efb14ce1331c059e155c63231b9238f560f5bd66548",
     "docs/harness-spec.md": "57b75a6c4b9a11ca25a918722cdd6f28cbbccb91910dc0371c34210aaa6f84ac",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/sdk.md": "ad3af02c2b39cbcfd7776fa262972cae05727e857169ac8ddcf0fdc5c3c1e045",
+    "docs/sdk.md": "7131b1768ff197ce0b70fc847009ba69de62ab7bc843595e08c5e7498ab24289",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "32af27592377db31b8680f00a2cd3b24af4f792b0018136051cfa2480dc88791",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
