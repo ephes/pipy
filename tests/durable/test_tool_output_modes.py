@@ -20,6 +20,8 @@ pins the pieces DE43f adds on top of DE42/DE43a-e:
 from __future__ import annotations
 
 import asyncio
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -471,7 +473,7 @@ class Tee:
         return len(data)
     def flush(self): pass
 r, w = os.pipe()
-os.write(w, (json.dumps({'id': 'b', 'type': 'bash', 'command': 'tail -f note.txt'
+os.write(w, (json.dumps({'id': 'b', 'type': 'bash', 'command': 'cat input.fifo'
     if cut == 'command' else 'echo recorded'}) + '\n').encode())
 args = parse_args(['rpc', '--store', str(root/'product.sqlite'), '--workspace', str(root),
     '--provider', 'openai', '--model', 'gpt-test'])
@@ -480,6 +482,51 @@ raise AssertionError('required kill barrier absent')
 """
 
 
+def _workspace_pids(workspace: Path) -> list[int]:
+    """Live processes whose current directory is this test's private workspace."""
+    import subprocess
+    import sys
+
+    if sys.platform == "darwin":
+        result = subprocess.run(
+            ["lsof", "-nP", "-w", "-a", "-d", "cwd", "-t", str(workspace)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        # lsof exits 1 when no process matches.
+        assert result.returncode in (0, 1) and not result.stderr, result.stderr
+        return [int(pid) for pid in result.stdout.split()]
+    cwd = str(workspace.resolve())
+    pids = []
+    for process in Path("/proc").iterdir():
+        if process.name.isdecimal():
+            try:
+                if os.readlink(process / "cwd") == cwd:
+                    pids.append(int(process.name))
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                continue
+    return pids
+
+
+@pytest.fixture
+def rpc_bash_input(tmp_path):
+    # cat emits the first update, then blocks until the last writer closes.
+    fifo = tmp_path / "input.fifo"
+    os.mkfifo(fifo, 0o600)
+    with os.fdopen(os.open(fifo, os.O_RDWR), "wb", buffering=0) as writer:
+        writer.write(b"line\n")
+        yield
+    deadline = time.monotonic() + 10
+    while (survivors := _workspace_pids(tmp_path)) and time.monotonic() < deadline:
+        # Failure before the first update can leave cat opening the FIFO
+        # after our writer closed. Pair that open and give it EOF as well.
+        os.close(os.open(fifo, os.O_RDWR))
+        time.sleep(0.05)
+    assert not survivors, (tmp_path, survivors)
+
+
+@pytest.mark.usefixtures("rpc_bash_input")
 @pytest.mark.parametrize("cut", ["command", "record"])
 def test_killed_rpc_bash_leaves_at_most_one_record_for_the_next_mode(tmp_path, cut):
     import signal
@@ -487,10 +534,12 @@ def test_killed_rpc_bash_leaves_at_most_one_record_for_the_next_mode(tmp_path, c
     from sqlite_child_support import Child
     from test_product_process import SUPPORT
 
-    (tmp_path / "note.txt").write_text("line\n")
-    with Child(RPC_BASH, str(tmp_path), SUPPORT, cut, home=tmp_path) as child:
+    with Child(
+        RPC_BASH, str(tmp_path), SUPPORT, cut, home=tmp_path, cwd=tmp_path
+    ) as child:
         update = child.expect("rpc")["record"]
         assert update["type"] == "bash_execution_update"
+        assert update["delta"] == ("line\n" if cut == "command" else "recorded\n")
         if cut == "record":
             # Killed after the record's commit, before the response.
             child.expect("record")

@@ -403,6 +403,9 @@ and SQLite where the store is not a product path):
   restored `!` command; both SDKs and the viewer return it in `displays`.
   SIGKILL while the command runs: no record, nothing runs again; SIGKILL
   after the record's commit: exactly one record (sync SDK reopen).
+  The command-cut test streams a line through a FIFO and keeps the writer
+  open across the host kill. Teardown closes it so the detached command
+  exits even on assertion failure, then checks the workspace for survivors.
 - **Run tool output.** A `bash` call printing 3000 lines is the same
   committed result in the async and sync SDK, the viewer, RPC
   (`tool_execution_end` replay and `get_messages`) and the TUI (the

@@ -6,6 +6,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ## [Unreleased]
 
+### Tests
+
+- The durable RPC crash test closes the running command’s input during teardown and checks that its workspace has no surviving processes.
+
 ### Added
 
 - Durable RPC and both SDKs accept keyed `steer` and `follow_up` text on
