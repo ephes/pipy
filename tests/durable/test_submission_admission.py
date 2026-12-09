@@ -239,6 +239,20 @@ def test_adopt_only_identified_legacy_seed(tmp_path, old):
             if old == "unkeyed":
                 with pytest.raises(api.DurableProductError, match="already_admitted"):
                     await p.submit("claim", request_id="key")
+                # DE43c3: also while its resume executes and after it.
+                wire.release.clear()
+                running = asyncio.create_task(p.resume())
+                try:
+                    assert await asyncio.to_thread(wire.entered.wait, 5)
+                    with pytest.raises(
+                        api.DurableProductError, match="already_admitted"
+                    ):
+                        await asyncio.wait_for(p.submit("during"), 5)
+                finally:
+                    wire.release.set()
+                await running
+                with pytest.raises(api.DurableProductError, match="already_admitted"):
+                    await p.submit("after")
                 return
             a = await p.submit("ignored", request_id="key")
             if old in ("failed", "retry", "retry_fails"):

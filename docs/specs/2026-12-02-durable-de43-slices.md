@@ -60,7 +60,7 @@ Paths are relative to `src/pipy_harness/`.
 (`pipy-durable-sync-loop`) with its own event loop and builds the async
 `DurableProductSession` there; every blocking call is a coroutine on that
 loop. Calls from several threads share the one product session, so its
-`busy` / `already_admitted` rules apply unchanged. A call on the loop
+admission rules apply unchanged. A call on the loop
 thread refuses `reentrant`. Close marks the facade closed under a lock
 (calls scheduled earlier stay ordered before it), closes the product
 session, which joins real work and releases the lease, then cancels
@@ -81,8 +81,8 @@ Acceptance (`tests/durable/test_sync_product_session.py`, SQLite):
   to the async factory at once, no loop thread survives;
 - unsupported factory options refuse before the store exists, a missing
   store refuses without a thread, a second writer on an open store refuses;
-- a submit from another thread while a run executes refuses
-  `already_admitted`; close from a third thread waits for the running
+- a submit from another thread while a run executes refused
+  `already_admitted` (until DE43c3; it now queues as a follow-up); close from a third thread waits for the running
   provider call, and both threads finish; a SIGINT during close is raised
   only after that join;
 - a `completed()` waiting while close ends its watch refuses `closed`; a
@@ -108,8 +108,8 @@ in `tests/durable/test_durable_rpc.py`. Sequence keys: an additive
 separate record; a new process replays every committed fact under the same
 keys before it reads a command. Differences from `--mode rpc`, named in the
 user docs: no `message_update` (DE26), no system message events (the system
-prompt is not a committed entry), `prompt` while a run executes refuses
-`already_admitted` (DE43c), EOF waits at most 120 s for the active run.
+prompt is not a committed entry), `prompt` while a run executes refused
+`already_admitted` until DE43c3 (it now queues, see below), EOF waits at most 120 s for the active run.
 
 Work order as written:
 
@@ -210,25 +210,31 @@ Idle admission behind kept items drives the successor even when the new input
 itself remains queued. Idle, the busy policy does not apply: the new input
 queues as a follow-up behind the kept items, also with `when_busy="steer"`.
 
-Only an idle start is reserved. Beside a pending idle start, and while a
-`resume()` or an idle `compact()` owns execution (the product control), an SDK
-`submit()` meets the run on the Session line without the control or the
-reservation: a known key replays, an active run queues the input. An idle
-result waits for the pending start or the owner and admits again. Decision
-(review rounds 1 and 2): the compaction-driven successor is a run like any
-other and must not hide behind the control, and a reservation for non-idle
-inputs would refuse what Pi's Session line orders. This replaces DE18a's
-"a different request ID is `busy` at once": beside a start blocked in its
-commit, the second call now waits on the line and queues on that run
-(`test_initial_submission_identity.py`).
+Ordinary SDK admissions run in call order: each waits for the one before it.
+With none ahead and nothing executing, the admission queues on the product
+control before its first await, so a `resume()` called after it runs what it
+admits. Otherwise it meets the run on the Session line once the one ahead has
+finished: a known key replays and an active run queues the input. While a
+`resume()` or an idle `compact()` owns execution, an idle result waits for that
+owner and admits there; a continue during a `resume()` stays `busy`. On a
+legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
+Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
+reservation, under which a different request ID was `busy` at once. The
+reservation either refused inputs Pi's Session line orders (beside a pending
+start, before the first resume, on a compaction-driven run) or, when bypassed,
+let a later call commit before an earlier one. Cost: a call behind an idle
+start that waits for an executing owner waits with it. Pinned by
+`test_initial_submission_identity.py` and `test_product_lifecycle.py`.
 
 Pi 1.5.0 at `f9a26365`: `harness-submissions` covers idle placement, busy
 rejection, key replay and reopen. `harness-ownership` covers a held owner
 remaining busy. `harness-failed-run-inbox` covers keep, continue and
 withdraw. Native acceptance uses `test_busy_inputs.py` (Memory/SQLite,
 host rollback, finishing resume, concurrent busy inputs and inputs beside
-an idle start, idle steer behind kept items, RPC and sync SDK SIGKILL before and after the busy commit),
+an idle start, call order and first payload behind a held scheduler pause,
+idle steer behind kept items, RPC and sync SDK SIGKILL before and after the busy commit),
 `test_compaction_busy.py` (busy input on a compaction-driven run),
+`test_submission_admission.py` (legacy unkeyed store during a resume),
 `test_product_hold_cases.py` and `test_submission_settlement.py`.
 
 #### DE43c4 — abort, retry abort and effective configuration (open)

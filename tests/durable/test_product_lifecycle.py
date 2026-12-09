@@ -486,18 +486,26 @@ def test_cancelled_first_admission_does_not_queue_second_input_before_ack(
                 submission.cancel()
                 with pytest.raises(asyncio.CancelledError):
                     await submission
-                with pytest.raises(DurableProductError, match="busy"):
-                    await asyncio.wait_for(product.submit("never accepted"), 1)
+                # DE43c3: the next admission waits for this one in call
+                # order, then queues on its run.
+                queued = asyncio.create_task(product.submit("queued"))
+                for _ in range(5):
+                    await asyncio.sleep(0)
+                assert not queued.done()
                 release.set()
                 # The actual strongly-owned control, not the cancelled API
                 # wrapper, installs the observed committed admission fact.
                 async with product._control:
                     pass
+            receipt = await queued
+            assert (receipt.entry_id, receipt.generation_task_id) == (None, None)
             with pytest.raises(DurableProductError, match="busy"):
-                await product.submit("never accepted either", when_busy="reject")
+                await product.submit("never accepted", when_busy="reject")
             result = await product.resume()
             assert [m.decode().content.value for m in result.completed.messages] == [
                 "input",
+                "done",
+                "queued",
                 "done",
             ]
         finally:

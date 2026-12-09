@@ -45,9 +45,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - Durable RPC `prompt`, SDK `submit` and `host_tx.submit` accept input while a
   run is active. Input queues as a follow-up by default. RPC accepts
   `streamingBehavior: "steer"` and the SDKs accept a `when_busy` policy.
-  A string request ID can be replayed after reopen. Concurrent inputs
-  each queue, also beside an idle start and on a run an idle `compact()`
-  drives; only the idle start itself is reserved. See `docs/durable-rpc.md`.
+  A string request ID can be replayed after reopen. SDK admissions
+  run in call order: a concurrent input waits for the one ahead and queues,
+  also on a run an idle `compact()` drives, instead of refusing `busy`. See `docs/durable-rpc.md`.
 
 - Durable RPC and both SDKs accept keyed `steer` and `follow_up` text on
   an active run (DE43c2). A lost acknowledgement can be retried after reopen.

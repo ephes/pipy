@@ -487,3 +487,52 @@ def test_concurrent_inputs_before_the_first_resume_start_one_run_and_queue(tmp_p
             assert len(wire.calls) == 4
 
     asyncio.run(asyncio.wait_for(run(), 25))
+
+
+@pytest.mark.usefixtures("stores")
+def test_admissions_commit_in_call_order_and_keep_the_first_payload(tmp_path):
+    """The first submit on a run before its first resume waits for the
+    scheduler pause; a later one must not overtake it (order, same key)."""
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            await product.submit("earlier")
+            await product.resume()
+            await product.submit("first")
+            scheduler = product._scheduler
+            assert scheduler is not None
+            pause, gate = scheduler.apause, asyncio.Event()
+
+            async def held():
+                await gate.wait()
+                return await pause()
+
+            async def racing(*calls):
+                scheduler.apause = held
+                try:
+                    tasks = [asyncio.create_task(c) for c in calls]
+                    for _ in range(20):
+                        await asyncio.sleep(0)
+                    gate.set()
+                    return await asyncio.wait_for(asyncio.gather(*tasks), 10)
+                finally:
+                    gate.clear()
+                    del scheduler.apause
+
+            one, same = await racing(
+                product.submit("one", request_id="k"),
+                product.submit("later", request_id="k", when_busy="followUp"),
+            )
+            assert same == one
+            two, three = await racing(
+                product.submit("two", request_id="two"),
+                product.submit("three", request_id="three", when_busy="steer"),
+            )
+            items, _rows = await snapshot(product)
+            assert [i["content"] for i in items] == ["one", "two", "three"]
+            assert [i["id"] for i in items] == sorted(
+                r.submission_id for r in (one, two, three)
+            )
+
+    asyncio.run(asyncio.wait_for(run(), 25))

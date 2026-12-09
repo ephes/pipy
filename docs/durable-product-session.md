@@ -308,20 +308,20 @@ input takes DE19d's path in the same admission: it is queued and a final
 boundary places the kept items first, also when they were kept behind a
 continue that ran before any input set the initial binding. Since DE19c a
 session with tools admits there too, and its next input after an answer:
-each run keeps its own request and retries. A keyed
-`submit()` queues for the product control before it replays its key, so a
-`resume()` called after it runs the admitted input. Hosts reach the in-commit
+each run keeps its own request and retries. With no admission ahead and
+nothing executing, `submit()` queues for the product control before its first
+await, so a `resume()` called after it runs the admitted input. Hosts reach the in-commit
 form through the public host commit (DE43e, below); a task's conversation
 handle (DE31b) reuses its shared admission for an idle product
 conversation, with the same in-commit rules, and queues busy input as Pi
-does ([conversation handles](durable-conversation-handles.md)). Only the idle
-start is reserved (DE43c3). A different call beside a pending idle start, and
-any `submit()` while a `resume()` or an idle `compact()` executes, meets the
-run on the Session line, as Pi's admission does: a known key replays and an
-active run queues the input in commit order. An idle result there waits for the
-pending start or the executing owner and admits again; a continue during a
-`resume()` stays `busy`. Concurrent inputs therefore never refuse `busy` for
-the reservation alone (DE18a answered `busy` at once).
+does ([conversation handles](durable-conversation-handles.md)). Ordinary
+admissions run in call order (DE43c3): each waits for the one before it, then
+meets the run on the Session line as Pi's admission does. A known key replays
+and an active run queues the input, also on a run an idle `compact()` drives.
+While a `resume()` or an idle `compact()` executes, an idle result waits for it
+and admits afterwards; a continue during a `resume()` stays `busy`. A
+concurrent input is never refused `busy` for another admission in flight (DE18a
+answered `busy` at once).
 
 ### Host commit (DE43e)
 
