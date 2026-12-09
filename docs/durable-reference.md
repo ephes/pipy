@@ -2247,3 +2247,30 @@ The script attests the Pi side; the pytest files of the manifest's
 closure run every native case on both native adapters and compare each
 with Pi's outcome ([environments](durable-env.md#conformance),
 [work order](specs/2026-12-08-durable-de32b-slices.md#de32b7-acceptance)).
+
+## Portable JSONL line format (DE40a)
+
+Pi durable 1.5.0 stores each commit as one UTF-8 line in `main.jsonl`.
+Live tasks and document contents go into per-ID sidecars. The commit marker
+names each sidecar record by ID and ordinal. Ordinals start at zero for each
+commit and count across all its sidecars. Terminal tasks stay in the marker.
+The private Memory preparation resolves a document copy to a creation before
+encoding. Replay can supply a sequence with a gap. Adopting a preparation
+requires the same published Memory state it started from.
+
+The native codec preserves Python numeric types, signed zero, insertion order
+and individual surrogate code points. For example, an escaped surrogate pair
+remains two code points and a literal UTF-8 astral character remains one.
+Document versions use the finite numeric domain of native Storage. The
+[format decisions](specs/2026-12-08-durable-de40-slices.md#design-decisions)
+describe where native and Pi bytes differ. DE40b owns writing and reopening files.
+
+To reproduce the captured marker and sidecar text, use Node v26.13.0 and a
+local pi-mono clone containing the pinned release. The driver reads the
+encoder directly from Git at `f9a26365`.
+
+```sh
+python3 -I scripts/durable_reference/jsonl_format_cases.py |
+  node scripts/durable_reference/jsonl_format_capture.mts /path/to/pi-mono |
+  diff - tests/fixtures/durable/jsonl-format-v1.expected.json
+```

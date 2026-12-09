@@ -1,0 +1,44 @@
+{
+  "pin": "f9a26365568127461c47a07a37dcb42c140a3ac5",
+  "lines": {
+    "mixed": {
+      "marker": "{\"format\":1,\"type\":\"commit\",\"seq\":1,\"writes\":[{\"type\":\"conversation\",\"value\":{\"id\":1}},{\"type\":\"entry\",\"value\":{\"id\":2,\"conversationId\":1,\"kind\":\"data\",\"data\":{\"ascii\":\"\\\"\\\\/\",\"unicode\":\"Grüße 水 🌱  \",\"controls\":\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\",\"surrogates\":\"\\ud800,\\udfff,\\\\ud800\",\"numbers\":[0,-9007199254740991,9007199254740991,5e-324,1e-7,0.000001,1.2345678901234567,-0.000012,4503599627370495.5],\"empty\":[{},[[]],true,false,null]}}},{\"type\":\"submission\",\"value\":{\"id\":3,\"conversationId\":1,\"type\":\"input\",\"status\":\"queued\"}},{\"type\":\"task.sidecar\",\"id\":4,\"ordinal\":0},{\"type\":\"document.create\",\"record\":{\"id\":5,\"kind\":\"counter\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":1},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":1},{\"type\":\"task.sidecar\",\"id\":4,\"ordinal\":2},{\"type\":\"task\",\"value\":{\"id\":4,\"conversationId\":1,\"kind\":\"work\",\"version\":1,\"input\":null,\"background\":false,\"abortRequested\":false,\"state\":{\"status\":\"terminal\",\"outcome\":{\"status\":\"completed\",\"result\":null}}}}]}\n",
+      "sidecars": {
+        "task-4.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":1,\"ordinal\":0,\"payload\":{\"type\":\"task\",\"value\":{\"id\":4,\"conversationId\":1,\"kind\":\"work\",\"version\":1,\"input\":null,\"background\":false,\"abortRequested\":false,\"state\":{\"status\":\"pending\",\"checkpoint\":null}}}}\n{\"format\":1,\"type\":\"record\",\"seq\":1,\"ordinal\":2,\"payload\":{\"type\":\"task\",\"value\":{\"id\":4,\"conversationId\":1,\"kind\":\"work\",\"version\":1,\"input\":null,\"background\":false,\"abortRequested\":false,\"state\":{\"status\":\"pending\",\"checkpoint\":null}}}}\n",
+        "doc-5.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":1,\"ordinal\":1,\"payload\":{\"type\":\"document\",\"id\":5,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"ascii\":\"\\\"\\\\/\",\"unicode\":\"Grüße 水 🌱  \",\"controls\":\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\",\"surrogates\":\"\\ud800,\\udfff,\\\\ud800\",\"numbers\":[0,-9007199254740991,9007199254740991,5e-324,1e-7,0.000001,1.2345678901234567,-0.000012,4503599627370495.5],\"empty\":[{},[[]],true,false,null]}}}}\n"
+      }
+    },
+    "change-base": {
+      "marker": "{\"format\":1,\"type\":\"commit\",\"seq\":2,\"writes\":[{\"type\":\"document.change\",\"id\":5,\"ordinal\":0}]}\n",
+      "sidecars": {
+        "doc-5.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":2,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":5,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"ascii\":\"\\\"\\\\/\",\"unicode\":\"Grüße 水 🌱  \",\"controls\":\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\",\"surrogates\":\"\\ud800,\\udfff,\\\\ud800\",\"numbers\":[0,-9007199254740991,9007199254740991,5e-324,1e-7,0.000001,1.2345678901234567,-0.000012,4503599627370495.5],\"empty\":[{},[[]],true,false,null]}}}}\n"
+      }
+    },
+    "change-delta": {
+      "marker": "{\"format\":1,\"type\":\"commit\",\"seq\":3,\"writes\":[{\"type\":\"document.change\",\"id\":5,\"ordinal\":0}]}\n",
+      "sidecars": {
+        "doc-5.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":3,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":5,\"content\":{\"kind\":\"delta\",\"version\":1,\"ops\":[[\"s\",[\"count\"],1]]}}}\n"
+      }
+    },
+    "resolved-copy": {
+      "marker": "{\"format\":1,\"type\":\"commit\",\"seq\":4,\"writes\":[{\"type\":\"document.create\",\"record\":{\"id\":6,\"kind\":\"counter\",\"scope\":{\"kind\":\"conversation\",\"conversationId\":7},\"history\":\"rewindable\",\"fork\":\"asOf\"},\"ordinal\":0}]}\n",
+      "sidecars": {
+        "doc-6.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":4,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":6,\"content\":{\"kind\":\"base\",\"version\":1,\"value\":{\"ascii\":\"\\\"\\\\/\",\"unicode\":\"Grüße 水 🌱  \",\"controls\":\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000b\\f\\r\\u000e\\u000f\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001a\\u001b\\u001c\\u001d\\u001e\\u001f\",\"surrogates\":\"\\ud800,\\udfff,\\\\ud800\",\"numbers\":[0,-9007199254740991,9007199254740991,5e-324,1e-7,0.000001,1.2345678901234567,-0.000012,4503599627370495.5],\"empty\":[{},[[]],true,false,null],\"count\":1}}}}\n"
+      }
+    },
+    "retire": {
+      "marker": "{\"format\":1,\"type\":\"commit\",\"seq\":5,\"writes\":[{\"type\":\"document.retire\",\"id\":5}]}\n",
+      "sidecars": {}
+    },
+    "empty": {
+      "marker": "{\"format\":1,\"type\":\"commit\",\"seq\":6,\"writes\":[]}\n",
+      "sidecars": {}
+    },
+    "native-values": {
+      "marker": "{\"format\":1,\"type\":\"commit\",\"seq\":7,\"writes\":[{\"type\":\"document.change\",\"id\":5,\"ordinal\":0}]}\n",
+      "sidecars": {
+        "doc-5.jsonl": "{\"format\":1,\"type\":\"record\",\"seq\":7,\"ordinal\":0,\"payload\":{\"type\":\"document\",\"id\":5,\"content\":{\"kind\":\"base\",\"version\":0.5,\"value\":{\"data\":[1,0,100000000000000000000,1e+21,1000000000000000100,\"🌱\",\"🌱\",{\"1\":[],\"2\":{},\"z\":0}]}}}}\n"
+      }
+    }
+  }
+}

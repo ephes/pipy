@@ -15,6 +15,7 @@ still uses the synchronous loop and its JSONL tree.
 
 | Capability | Implementation and evidence |
 | --- | --- |
+| Encode portable JSONL commits | DE40a covers Pi’s marker and sidecar bytes and unpublished Memory preparations. File publication and replay follow in DE40b. [Captured format](durable-reference.md#portable-jsonl-line-format-de40a) |
 | Store and recover one run | DE00–DE12 cover Memory/SQLite storage, atomic Session checkpoints, task scheduling, saved requests and tool receipts, completed-message observation, inspection and the opt-in SDK and CLI. The CLI process tests cut a real child at admission, provider, tool and final-commit boundaries. [Headless CLI](durable-headless.md) |
 | Recover interrupted tools | DE13a/b and c1/c2 preserve an uncertain result for an interrupted unsafe call and allow an operator to resolve eligible historical blocked attempts. A crash before a provider receipt can still reissue a paid request. [Tool recovery](durable-tools.md) · [Historical adjudication](durable-adjudication.md) |
 | Recover tasks and store batches | DE14b1–b7 cover bounded migration and orphan cases. DE15a–c and DE16a–c cover owned tasks, ordinary waits and leaf cancellation. R15-0–3 pin Pi 1.5.0 (`f9a26365`), enforce restart limits and add batch commit and durability receipts on Memory and SQLite. [Task runtime](durable-task-runtime.md) · [Release bridge](specs/2026-11-03-durable-release-1.5-bridge.md) |

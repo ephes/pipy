@@ -53,9 +53,15 @@ SOURCES = b.SOURCES | {
     "packages/durable/src/tasks.ts",
     "packages/durable/src/harness/scheduler.ts",
 }
+# The Memory/SQLite phases attest product sources. DE40's private JSONL
+# backend has its own comparison phase and is never loaded by these producers.
+PRODUCT_SOURCES = {str(p.relative_to(ROOT)) for p in (ROOT / "src").rglob("*.py")} - {
+    "src/pipy_harness/native/durable/jsonl.py",
+    "src/pipy_harness/native/durable/jsonl_format.py",
+}
 CLOSURE = (
     a.CLOSURE
-    | {str(p.relative_to(ROOT)) for p in (ROOT / "src").rglob("*.py")}
+    | PRODUCT_SOURCES
     | {
         "src/pipy_harness/native/durable/scheduler.py",
         "src/pipy_harness/native/durable/task_values.py",

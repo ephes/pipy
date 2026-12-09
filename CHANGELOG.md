@@ -27,6 +27,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   a migrated store before its first prompt refuse `imported_history` as
   documented (`clone` refused `invalid_request`); the product session no
   longer keeps watches that ended.
+- The durable JSONL codec encodes and parses Pi 1.5 commit markers and
+  sidecar records. Its Memory preparation resolves document copies before
+  publication and supports replay with sequence gaps (DE40a).
+
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a

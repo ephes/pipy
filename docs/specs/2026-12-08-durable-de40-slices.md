@@ -148,7 +148,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records as Pi on the shared subset and losslessly beyond it, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), and in `jsonl.py` a private Memory subclass that prepares a batch with a given sequence and adopts a candidate later, built on `memory.py`'s private helpers without changing `memory.py` (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Open |
+| DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records as Pi on the shared subset and losslessly beyond it, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), and in `jsonl.py` a private Memory subclass that prepares a batch with a given sequence and adopts a candidate later, built on `memory.py`'s private helpers without changing `memory.py` (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Implemented locally (integration checks and review pending) |
 | DE40b | `jsonl.py` `JsonlStorage`: `open` (recovery of item 5), `commit` (item 3, decisions 5–6), reads, `mint_id`, `close`, reclamation (item 4), poisoning (`JsonlStoragePoisonedError`), the `fsync` option, and the factory `open_jsonl_storage` with its lock, modes, marker-file rule and private file-system parameter (decision 7), which every test opens through; Pi `jsonl-storage.test.ts`'s publication and recovery cases ported with an instrumented `FileSystem` (failures before, after and short at each append, flush, rename and remove). | DE40a | Open |
 | DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b | Open |
 | DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Open |
@@ -508,6 +508,18 @@ records why.
     a reopen; if Pi's capture shows Pi removing the live sidecar, DE40e
     declares the difference (Pi's own reopen would then refuse the
     store).
+
+17. **DE40a candidate chains and decoding.** A preparation may name an
+    earlier unpublished preparation. The chain keeps the original published
+    state as its adoption guard, so a group can publish once after its marker
+    append. The codec reuses SQLite's iterative token grammar to handle the
+    full nesting depth of owned values. JSONL supplies its own string and
+    number decoding. Integral floats use a fraction even in exponent notation
+    (`1.0e+21`) to retain their Python type. The older Memory/SQLite
+    comparison phases inherit their common source inventory from the task
+    runtime phase. That inventory omits the two private JSONL modules, so
+    loading them accidentally in those phases still fails attestation
+    (decision 14).
 
 ## DE40a acceptance
 
