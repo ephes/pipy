@@ -573,11 +573,27 @@ def test_host_commit_refuses_a_fresh_start_before_a_pending_compaction_drives(
                 with pytest.raises(DurableProductError, match="already_admitted"):
                     await p.commit(lambda tx: tx.submit("host"))
                 assert len((await state(p))["submissions"]) == rows
+                # An ordinary fresh start waits for the compaction instead.
+                ordinary = asyncio.create_task(p.submit("ordinary"))
+                for _ in range(10):
+                    await asyncio.sleep(0)
+                assert not ordinary.done()
+                assert len((await state(p))["submissions"]) == rows
             finally:
                 release.set()
                 drive.set()
             outcome = await asyncio.wait_for(compacting, 20)
             assert outcome.status == "completed"
+            requests = len(wire.bodies)
+            admitted = await asyncio.wait_for(ordinary, 10)
+            assert admitted.generation_task_id is not None
+            # The compaction ran nothing of it; the explicit resume does.
+            assert len(wire.bodies) == requests
+            assert all(
+                ("user", "ordinary") not in wire.texts(n) for n in range(requests)
+            )
+            assert (await p.resume()).task_id == admitted.generation_task_id
+            assert wire.texts(len(wire.bodies) - 1)[-1] == ("user", "ordinary")
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
 

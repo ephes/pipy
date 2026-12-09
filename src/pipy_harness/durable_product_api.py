@@ -503,9 +503,9 @@ class DurableProductSession:
         self._scheduler: TaskScheduler | None = None
         self._closing = False
         # compact() calls from admission to result: like a resume, they may
-        # drive the scheduler and run what a fresh start commits (DE43c3
-        # host fence).
-        self._compaction_drives = 0
+        # drive the scheduler, which runs every live task, so no fresh start
+        # commits meanwhile (DE43c3).
+        self._compaction_work: set[asyncio.Task[DurableCompaction]] = set()
         # The last ordinary admission (DE43c3): each one waits for it.
         self._admission_tail: asyncio.Task[DurableAdmission] | None = None
         self._close_work: asyncio.Task[None] | None = None
@@ -776,7 +776,8 @@ class DurableProductSession:
         # busy even if that resume ends before the admission ahead of it.
         resuming = self._resuming()
         if previous is None and not self._executing():
-            work = self._start_owned(lambda: self._admit(draft))
+            first = self._start_owned(lambda: self._admit_unless_compacting(draft))
+            work = self._spawn(lambda: self._idle_admission(draft, first))
         else:
             ahead = [previous]
             previous = None
@@ -814,15 +815,47 @@ class DurableProductSession:
                     raise DurableProductError("busy") from None
             # The final boundary committed first: the idle admission waits
             # for the owner. The old resume must never drive an unrelated input.
-        return await self._owned(lambda: self._admit(draft))
+        return await self._idle_admission(draft, None)
+
+    async def _idle_admission(
+        self, draft: InputDraft, attempt: asyncio.Task[DurableAdmission | None] | None
+    ) -> DurableAdmission:
+        """Admit under the product control once no ``compact()`` is pending:
+        its drive would run a fresh start (it resumes the whole scheduler)."""
+        while True:
+            if attempt is None:
+                while pending := self._pending_compactions():
+                    await asyncio.wait(pending)
+                attempt = self._start_owned(
+                    lambda: self._admit_unless_compacting(draft)
+                )
+            admitted = await asyncio.shield(attempt)
+            attempt = None
+            if admitted is not None:
+                return admitted
+
+    async def _admit_unless_compacting(
+        self, draft: InputDraft
+    ) -> DurableAdmission | None:
+        # Under the control: a compaction admitted meanwhile goes first.
+        if self._pending_compactions():
+            return None
+        return await self._admit(draft)
 
     def _resuming(self) -> bool:
         return self._current is not None and not self._current.task.done()
 
+    def _pending_compactions(self) -> list[asyncio.Task[DurableCompaction]]:
+        return [work for work in self._compaction_work if not work.done()]
+
     def _executing(self) -> bool:
-        """A ``resume()`` or an idle ``compact()`` (any holder of the
-        product control) owns execution."""
-        return self._resuming() or self._control.locked()
+        """A ``resume()``, a pending ``compact()`` or another holder of the
+        product control owns execution."""
+        return (
+            self._resuming()
+            or self._control.locked()
+            or bool(self._pending_compactions())
+        )
 
     async def _lookup(self, kind: str, key: str) -> SubmissionRecord | None:
         def lookup() -> SubmissionRecord | None:
@@ -952,7 +985,7 @@ class DurableProductSession:
             return await admit_product_queue(
                 tx, cid, InputDraft(kind, key, message, when_busy=when_busy)
             )
-        if in_commit and (self._resuming() or self._compaction_drives):
+        if in_commit and (self._resuming() or self._pending_compactions()):
             # The owner of execution would run a fresh start; the commit
             # holds the Session line and cannot wait for it.
             raise DurableProductError("already_admitted" if kind == "input" else "busy")
@@ -2066,9 +2099,9 @@ class DurableProductSession:
             else:
                 work = self._spawn(lambda: self._compact_busy(instructions))
             # From admission until its result this compaction may drive the
-            # scheduler: the host commit fences fresh starts meanwhile.
-            self._compaction_drives += 1
-            work.add_done_callback(self._compaction_ended)
+            # scheduler: fresh starts wait for it or refuse meanwhile.
+            self._compaction_work.add(work)
+            work.add_done_callback(self._compaction_work.discard)
             return await asyncio.shield(work)
         except asyncio.CancelledError:
             raise
@@ -2101,9 +2134,6 @@ class DurableProductSession:
             )
 
         return await owned_call(lambda: self._session.commit(admit))
-
-    def _compaction_ended(self, _work: asyncio.Task[DurableCompaction]) -> None:
-        self._compaction_drives -= 1
 
     async def _compact_busy(self, instructions: str | None) -> DurableCompaction:
         task_id = await self._admit_compaction(instructions, busy=True)
