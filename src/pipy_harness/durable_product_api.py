@@ -1528,8 +1528,9 @@ class DurableProductSession:
             # Follow the newer run only: the compactions the first pass
             # waited for are terminal, and one admitted since finishes
             # through its own call (or the next resume), not this one. A
-            # terminal newer run is only read; the scheduler stays paused.
-            result = await self._run(None, (), boundary=boundary, live=False)
+            # terminal newer run is only read: no deferred boundary is
+            # committed and the scheduler stays paused.
+            result = await self._run(None, (), boundary=False, live=False)
         return result
 
     def _newer_run(self, returned: int) -> bool:

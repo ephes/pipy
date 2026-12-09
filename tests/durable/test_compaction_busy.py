@@ -1453,3 +1453,75 @@ def test_following_a_terminal_newer_run_leaves_the_scheduler_paused(
                 await asyncio.gather(call, return_exceptions=True)
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_a_newer_run_that_faulted_after_run_is_only_read_by_the_resume(
+    product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DE43c3 round 36: the run a late summary starts during a ``resume()``
+    faults in its after-run task, keeping an input queued. The resume's
+    follow-up pass reads that terminal run; it commits no deferred boundary
+    and starts no further run, so the input stays queued and the result
+    names that run."""
+    from test_after_run import Probe
+    from test_product_hold_cases import after_run_agent
+
+    from pipy_harness.native.durable import product_hold
+    from pipy_harness.native.durable.completed_projection import CompletedWatch
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire, {}, after_run_agent(Probe())) as p:
+            await product.turns("1", "2", "3")
+            await p.submit_continue()
+            kept = await p.follow_up("kept")
+            at_drain, release_drain = asyncio.Event(), asyncio.Event()
+            drain_once = CompletedWatch.drain
+
+            async def delay(watch: Any) -> Any:
+                if not at_drain.is_set():
+                    at_drain.set()
+                    await release_drain.wait()
+                return await drain_once(watch)
+
+            monkeypatch.setattr(CompletedWatch, "drain", delay)
+            wire.hold_at = len(wire.bodies)
+            wire.reached.clear()
+            wire.gate.clear()
+            running = asyncio.create_task(p.resume())
+            try:
+                await asyncio.wait_for(at_drain.wait(), 5)
+                compacting = asyncio.create_task(p.compact())
+                assert await asyncio.to_thread(wire.reached.wait, 5)
+                tail = await p.submit("must stay queued")
+                assert tail.generation_task_id is None
+                end_once = product_hold.end_held
+
+                async def fail_once(*args: Any, **kwargs: Any) -> Any:
+                    product_hold.end_held = end_once
+                    raise RuntimeError("held ending failure")
+
+                monkeypatch.setattr(product_hold, "end_held", fail_once)
+                wire.gate.set()
+                rid = await _until_terminal_run(p, kept.submission_id)
+                current = await state(p)
+                assert current["submissions"][tail.submission_id]["status"] == "queued"
+            finally:
+                wire.gate.set()
+                release_drain.set()
+            result, _ = await asyncio.wait_for(asyncio.gather(running, compacting), 10)
+            current = await state(p)
+            assert current["submissions"][tail.submission_id]["status"] == "queued"
+            assert result.task_id == rid
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+async def _until_terminal_run(p: Any, submission_id: int) -> int:
+    async with asyncio.timeout(5):
+        while True:
+            current = await state(p)
+            rid = current["submissions"][submission_id].get("runId")
+            if rid and current["tasks"][rid] == "terminal":
+                return int(rid)
+            await asyncio.sleep(0.01)

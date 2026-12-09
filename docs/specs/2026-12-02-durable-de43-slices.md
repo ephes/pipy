@@ -270,7 +270,8 @@ newer run after the pause, active or already ended (it returns the newest
 run's result), since under the product control nothing else
 can start one. Following such a run waits for no compaction admitted since
 the first pass; that one finishes through its own call (round 34), and a
-newer run that already ended is only read, with the scheduler left paused; a
+newer run that already ended is only read, with the scheduler left paused and
+no deferred boundary committed (round 36); a
 handoff that gets the control after another drive finished its compaction
 returns that result instead of driving (round 35).
 Decision (round 21): RPC refuses a `prompt` `unsupported`
