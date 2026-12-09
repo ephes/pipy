@@ -125,7 +125,10 @@ read by `stat` without a writer and never from the frozen file. An empty
 WAL is ignored because a read-only preflight may create one without
 activity. This needs no new metadata, so migrations activated by earlier
 releases rank the same way. Discovery, preview, inspection and the viewer
-open read-only and never checkpoint, so they cannot change the order. After `reverse` the JSONL is selected
+open read-only and never checkpoint, so they cannot change the order. A
+writer open that only checkpoints on release counts as use of that
+session; this is an accepted difference from JSONL, where only an append
+moves the time, because opening a writer is a deliberate resume. After `reverse` the JSONL is selected
 again; the retained store is reachable by exact path only for passive
 inspection and the viewer, and an exact-path writer open still refuses
 with DE41's `staged_import`. A damaged route is one candidate that refuses
