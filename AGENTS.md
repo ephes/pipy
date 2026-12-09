@@ -96,7 +96,7 @@ contract before writing more code.
   Merge them back to `main` promptly, validate `main` after the merge, then
   remove the worktree and branch. Do not let long-lived side branches
   accumulate unlanded work.
-- Run `just check` (and `prek` hooks if a `.pre-commit-config.yaml` is present — `pre-commit` is not installed) and keep each commit's tests/lint/typecheck green so `main` stays releasable. Durable deliveries also need a green `just test-full`.
+- Run `just check` (and `prek` hooks if a `.pre-commit-config.yaml` is present — `pre-commit` is not installed) and keep each commit's tests/lint/typecheck green so `main` stays releasable. Durable deliveries also need a green `just test-full`; one green `just gate` satisfies both requirements.
 
 ## Session Capture
 - Store durable raw coding-agent session records outside git by default, under `~/.local/state/pipy/sessions/<project>/`.
