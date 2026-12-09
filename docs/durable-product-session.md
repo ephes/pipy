@@ -368,7 +368,9 @@ its `messages`; `tools` and `nested_tools` hold the running tool round
 The callback, and any task it starts while it runs, must not call the same
 product session: such a call refuses `reentrant` (it would wait for its own
 commit). Host writes alone commit also while a run executes. The commit only
-admits: the run still needs `resume()`. A cut on either side of the outer
+admits: a run it starts still needs `resume()`; an input it queues on an
+active run is placed and answered by the `resume()` or compaction drive
+already executing that run. A cut on either side of the outer
 COMMIT, also a SIGKILL on SQLite, leaves either nothing or the whole commit,
 and a repeated key then returns the one stored submission.
 `DurableSyncSession.commit(callback)` runs the same async callback on the

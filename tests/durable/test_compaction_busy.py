@@ -1118,3 +1118,56 @@ def test_a_resume_executes_a_run_a_late_summary_starts_before_its_pause(
             assert row["status"] == "done"
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_a_resume_returns_the_newest_run_a_late_summary_started(
+    product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DE43c3 round 26: the run a late summary starts during an ordinary
+    ``resume()`` finishes before that resume's pause. The resume returns the
+    newest run's result, the one that answered the busy input, not the
+    earlier run's."""
+    from pipy_harness.native.durable.completed_projection import CompletedWatch
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            p._after_failed_run = "keep"
+            await product.turns("1", "2", "3")
+            await p.submit_continue()
+            await p.follow_up("kept")
+            at_drain, release_drain = asyncio.Event(), asyncio.Event()
+            drain_once = CompletedWatch.drain
+
+            async def delay(watch: Any) -> Any:
+                if not at_drain.is_set():
+                    at_drain.set()
+                    await release_drain.wait()
+                return await drain_once(watch)
+
+            monkeypatch.setattr(CompletedWatch, "drain", delay)
+            wire.hold_at = len(wire.bodies)
+            wire.reached.clear()
+            wire.gate.clear()
+            running = asyncio.create_task(p.resume())
+            try:
+                await asyncio.wait_for(at_drain.wait(), 5)
+                compacting = asyncio.create_task(p.compact())
+                assert await asyncio.to_thread(wire.reached.wait, 5)
+                tail = await p.submit("accepted during resume")
+                assert tail.generation_task_id is None
+                wire.gate.set()
+                async with asyncio.timeout(5):
+                    while True:
+                        row = (await state(p))["submissions"][tail.submission_id]
+                        if row["status"] == "done":
+                            break
+                        await asyncio.sleep(0.01)
+            finally:
+                release_drain.set()
+                wire.gate.set()
+            result, _ = await asyncio.wait_for(asyncio.gather(running, compacting), 10)
+            assert result.task_id == row["runId"]
+            assert result.inspection.outcome == "completed"
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

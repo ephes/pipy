@@ -1500,30 +1500,28 @@ class DurableProductSession:
         *,
         boundary: bool = True,
     ) -> DurableRunResult:
-        """``_run`` until no newer run is active after its pause.
+        """``_run`` until no run newer than its result exists after its pause.
 
         After the pause, still under the product control, a compaction
         summary that finished between the run's last check and the pause
-        may have started a run (DE29c drain), or a boundary a successor.
-        Under the control nothing else starts one (idle admissions wait for
-        the control, a host commit refuses a fresh start while this
-        executes), so it belongs to this resume or drive: execute it too.
+        may have started a run (DE29c drain), or a boundary a successor; it
+        may even have ended already. Under the control nothing else starts
+        one (idle admissions wait for the control, a host commit refuses a
+        fresh start while this executes), so it belongs to this resume or
+        drive: execute it too (or read its result) and return the newest.
         """
         while True:
             result = await self._run(selection, compactions, boundary=boundary)
             if (
                 selection is not None
                 or result.status == "held"
-                or not await self._read(lambda: self._newer_active(result.task_id))
+                or not await self._read(lambda: self._newer_run(result.task_id))
             ):
                 return result
 
-    def _newer_active(self, returned: int) -> bool:
-        value = self._header()
-        latest = value.get("latest_generation")
-        if latest is None or latest <= returned:
-            return False
-        return latest_active(self._session._owner.storage, value)
+    def _newer_run(self, returned: int) -> bool:
+        latest = self._header().get("latest_generation")
+        return latest is not None and latest > returned
 
     async def _wait_result(
         self,
