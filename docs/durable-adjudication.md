@@ -131,7 +131,7 @@ Inspection and open stay passive; nothing classifies a store on its own.
 | `pre_intent_receipt` | Supported null-intent receipt, intent-less frame, key equal to the child's memo | `receipt_held_needs_repair` | `receipt` |
 | `receipt_held_needs_repair` | Any other nonempty receipt, an unknown document version even with `{}`, or a competing receipt at another address or scope (including another task's, naming this call) | `receipt_held_needs_repair` | `receipt_held_needs_repair` |
 | `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt | `not_supported` (C2's path) |
-| `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` | With a bound original witness, `not_applied` or `applied`. Otherwise held |
+| `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` | A bound original witness acknowledges `not_applied` or `applied`. A missing export refuses `not_supported`. Binding failures use the codes below. |
 
 Which checks refuse depends on how far the classification gets:
 
@@ -277,9 +277,11 @@ pipy durable verify-blocked --store ./run.sqlite --workspace . \
 The operation reads the file once and holds its detached record while checking
 the store. A matching journal rejection acknowledges
 `{"task_id": 8, "decision": "not_applied"}` in the SDK. CLI JSON adds its usual
-operation and format fields. A changed target before commit refuses `stale`.
-An unreadable, malformed or incorrectly bound export refuses with a fixed
-policy error. The source path and record ID stay out of public output.
+operation and format fields. Initial validation returns the fixed refusal for
+an unreadable, malformed or incorrectly bound export. After that validation
+succeeds, a changed capture or a failed attempt to bind the same detached
+record again on the committing line refuses `stale`. The source path and
+record ID stay out of public output.
 
 Repeat the nonce with the same task and export to recover a lost ACK. A
 different path containing the identical export works. Omitting the export,
