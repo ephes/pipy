@@ -262,9 +262,11 @@ records why. Numbered from 1 for this spec.
    nested output itself (`read_native_tool_output` of the nested-call
    document's `output`) and adds two fields `returned()` fills,
    `error_messages` (the error diagnostics' messages) and `script_text`
-   (the `textOf` text), so live and replayed calls map from the same
-   stored values. `script_text` honours the output limits stored with the
-   result (the tree's `limits`, DE24e2): it is `bound_text(joined,
+   (the `textOf` text: the stored result's `content.value` when it has no
+   blocks, which is how a plain native text result is stored, else its
+   text blocks joined by newlines), so live and replayed calls map from
+   the same stored values. `script_text` honours the output limits stored with the
+   result (the tree's `limits`, DE24e2): it is `bound_text(text,
    limits)`'s content, so the stored retention policy (head, tail or
    both) decides what a script sees, as it decides what the model sees.
    `output_value`'s block branch does not bound block texts (DE25), so
@@ -372,8 +374,9 @@ records why. Numbered from 1 for this spec.
    header, the image labels, the cut warning, the full-output line and
    decision 11's "more images" line.
    Each fixed part is exactly one line: an error text inside one has its
-   line breaks and other control characters replaced by spaces and is cut
-   to 200 units with `...`; a path is never cut, and decision 10 admits
+   lone surrogates replaced by U+FFFD (an environment's error, over the
+   remote wire, may hold them), its line breaks and other control
+   characters replaced by spaces, and is cut to 200 units with `...`; a path is never cut, and decision 10 admits
    only an output directory whose path is at most 512 UTF-8 bytes without
    control characters, so every shown path is whole and usable. At most
    16 images are shown (decision 11), so the fixed parts are at most 22
@@ -409,8 +412,9 @@ records why. Numbered from 1 for this spec.
     `.jpg`, `.gif`, `.webp`, else `.bin`), written with `env.write_file`,
     overwritten on a rerun. No environment: "no execution environment";
     a failed write: its error text, in the label or the full-output line.
-    A created directory whose path is over 512 UTF-8 bytes or holds a
-    control character is not recorded or used: every write of the
+    A created directory whose path is over 512 UTF-8 bytes, holds a
+    control character, or does not encode as strict UTF-8 (a lone
+    surrogate) is not recorded or used: every write of the
     attempt fails with "output directory path is not usable" (decision 9
     shows paths whole), and no second directory is created.
     Output directories are never deleted, as in Pi (coordinator
@@ -523,6 +527,8 @@ SQLite:
   are the bounded text, live and replayed (decision 6). A multi-block
   error (`abcd`, an image, `wxyz`) under a limit that keeps the tail: the
   error's `structured_output` is the string `"wxyz"`, live and replayed.
+  A plain-text schema-less result (no blocks), as success and as error:
+  the script gets its text, live and replayed.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
@@ -564,7 +570,9 @@ local environment in a temp directory:
   labels of decision 10 and keep the result. An environment whose
   `create_temp_dir` returns an unusable path, with a cut output and five
   images: `create_temp_dir` is called once and every write fails with
-  the unusable-path text.
+  the unusable-path text; the same for a path with a lone surrogate. A
+  `write_file` failing with an error holding a lone surrogate and line
+  breaks: the label is one valid UTF-8 line and the result is kept.
 - **`read` and `image()`.** The durable `read` tool's image result shown
   with `image()` is saved and labelled (U53's code mode cell).
 - **Expiry.** A deadline passed during the interruption: stored refusal
@@ -578,7 +586,11 @@ local environment in a temp directory:
   input equal, under the declared projections. The limits are an input,
   so the capture runs Pi's `formatResult` both with Pi's limits and with
   the native bound of decision 9, and the native comparison uses the
-  latter.
+  latter. Declared projection `error-label`: Pi interpolates a writer's
+  error verbatim, native makes it one line and cuts it (decision 9); the
+  comparison applies that normalization to Pi's labels and full-output
+  line, and the inputs include a failed write with a long multi-line
+  error.
 - The native fixtures cover a store write, details, an image and a cut
   output; their declared differences gain decision 8's and decision 9's
   unit counting, the separate ordinary store (decision 2), and keyword
@@ -602,6 +614,7 @@ local environment in a temp directory:
 | Output limits | 4 MiB, 100 000 lines; default budget 40 000 units | The native bound (50 KiB, 2000 lines): 12 800 units (6 400 at each end) and 950 lines at each end | DE37c (coordinator decision 2026-12-09) |
 | Images shown | Every image with its label | At most 16 shown; the rest saved and counted in one line (decision 11) | DE37c |
 | Store values | JSON values in `pi.codemode.store`; any JavaScript string | Each value's JSON text as the guest sent it; `store()` refuses keys and values with surrogate code points (decision 4) | DE37a |
+| Writer error labels | Error text verbatim | One line, lone surrogates repaired, cut to 200 units (decision 9; DE37d projection `error-label`) | DE37c |
 | Cut boundary | `truncate` may keep half a surrogate pair | The cut moves inward to a whole character (decision 9) | DE37c |
 | Rejection reason | The harness diagnostic | A `rejection` field of the stored native output, not projected (decision 6) | DE37b |
 | Legacy import of the ordinary store | One store | `codemode-store` custom entries of an ordinary session are not imported into `pi.codemode.store`; a session moved to the durable host starts with an empty store | DE37a (coordinator decision 2026-12-09) |

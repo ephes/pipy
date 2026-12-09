@@ -352,6 +352,17 @@ records why. Numbered from 1 for this spec.
    missing one is recorded as on a first attempt. Replay starts only after
    the check (the gate is the loop order: `_on_call` queues, delivery
    waits for `_gate_open`).
+   **The run's limits are pinned too.** What a script sees from a stored
+   result also depends on `ScriptLimits` (a reply over `reply_bytes`
+   becomes a catchable `ToolError`; the output limits decide when a
+   script fails), and neither the start nor the fingerprint holds them,
+   so a changed configuration could turn a replayed success into an
+   error without changing any count. DE36a pins the attempt's
+   `ScriptLimits` (all fields but `wall_seconds`, which the deadline
+   already governs) in the start record's first commit, and every rerun
+   runs with the pinned values, whatever the configuration says now. A
+   start without pinned limits (written by a DE35b build, never
+   released) reruns with the current limits.
 10. **A run ended from outside decides nothing only while the host goes
     away.** Pi stores nothing when someone other than the call closed the
     sandbox, but first waits until the call's own abort signal fires (the
@@ -465,6 +476,11 @@ event:
   rerun with Pi's refusal before any delivery; a start without a
   fingerprint (SIGKILL before its commit, with a journal entry written
   into storage by the test) records it and replays.
+- **Pinned limits.** A first attempt whose tool reply is just under
+  `reply_bytes`, cut after the reply's journal commit, rerun with a
+  configuration whose `reply_bytes` is below that reply: the rerun
+  replays the reply as a success (pinned limits), and the output equals
+  the uninterrupted run's.
 - **Deadline.** A rerun of a journaled script whose remaining time runs
   out during the replay ends as a timeout without admitting a call.
 - **Interim.** A rerun that reaches release ends with decision 11's text
@@ -632,6 +648,7 @@ Without the change the fixture and its manifest do not exist.
 | `earlier` | One snapshot and task read per held call | One read commit for all held calls | DE36b |
 | Local refusal in the journal | No tool call is refused locally | A locally refused tool call is journaled with its `refusal` text; an entry without key and refusal diverges (decision 2) | DE36a |
 | Abort of live children | Aborted at settlement | Ended by `end_nested` in the attempt's closing commit, after its admissions passed (decision 4) | DE36a |
+| Script limits | Fixed by the code | Pinned in the start record; a rerun uses them (decision 9) | DE36a |
 | Argument previews in messages | `describe` spells arguments whole | Cut to 200 characters (decision 5) | DE36a |
 | `describe` spelling | JavaScript call syntax, spread arguments | Python names, keyword arguments as one JSON object | DE35 decision 6 |
 
