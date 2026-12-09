@@ -153,7 +153,9 @@ class ToolHookCall:
     ``None`` for a model-issued one. ``message`` is the message of the
     Harness's diagnostic for ``tool_unavailable``, ``invalid_arguments`` and
     ``blocked``, whose results have no output (Pi's result carries it in
-    ``diagnostics``, DE24e2d); ``None`` otherwise.
+    ``diagnostics``, DE24e2d), while that diagnostic applies: after a hook
+    that made the result a success it is ``None`` (``code`` still names
+    the Harness's result); ``None`` otherwise.
     """
 
     id: str

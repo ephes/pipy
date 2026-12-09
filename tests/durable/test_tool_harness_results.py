@@ -214,20 +214,34 @@ def test_a_hook_that_makes_a_success_drops_the_diagnostic(session, tmp_path):
 
 def test_a_later_error_after_a_success_keeps_no_diagnostic(session, tmp_path):
     """Once a hook made the result a success, a later hook's error is its
-    own: the Harness's diagnostic does not come back (review round 1)."""
+    own: the Harness's diagnostic does not come back (review round 1), and
+    hooks after the success see no message, while ``code`` still names the
+    Harness's result (review round 2)."""
+    seen = []
 
     def converts(call, result, api, context):
+        seen.append(("a", call.code, call.message))
         return AgentToolResultTransform(ProductContent("converted"), is_error=False)
 
     def fails(call, result, api, context):
+        seen.append(("b", call.code, call.message))
         return AgentToolResultTransform(ProductContent("own error"), is_error=True)
+
+    def observe(call, result, api, context):
+        seen.append(("c", call.code, call.message))
 
     conversation, _, _ = run(
         session,
         tmp_path,
         tool_hooks("a", beforeTool=lambda *_: {"block": "no"}, afterTool=converts),
         tool_hooks("b", afterTool=fails),
+        tool_hooks("c", afterTool=observe),
     )
+    assert seen == [
+        ("a", "blocked", "Tool call blocked: no"),
+        ("b", "blocked", None),
+        ("c", "blocked", None),
+    ]
     (entry,) = results(session, conversation)
     message = model(entry)
     assert (message.content.value, message.is_error) == ("own error", True)

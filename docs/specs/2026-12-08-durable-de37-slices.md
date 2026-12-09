@@ -310,7 +310,8 @@ records why. Numbered from 1 for this spec.
    can be the same for an ordinary error and a harness-written one:
    `"ok"`, `"error"` (an ordinary error result) or `"harness"` (a
    harness-written error as defined above), set by `returned()` from the
-   stored `rejection` field and `ending` of the final result, and
+   stored call-phase diagnostic (DE24e2d), the runtime path's `rejection`
+   field and the `ending` of the final result, and
    `"harness"` by `fallback_result()` and `held_result()`. A runtime
    argument rejection is harness-written as well: a `ToolArgumentError`
    raised inside a tool port bypasses `_reject` (the executor turns it
@@ -354,51 +355,30 @@ records why. Numbered from 1 for this spec.
    Pi's case "permission denied" (a schema-less error whose text is the
    message) and a structured tool's refusal without a value (message from
    the diagnostics) pin both paths.
-   **DE24e2d changed the stored shape (2026-12-09); DE37b must account
-   for it.** `_reject` now stores every call-phase rejection
-   (`blocked`, `tool_unavailable`, `invalid_arguments`) as Pi does, for
-   model-issued and nested calls alike: version 2 output with an empty
-   text and one coded `error` diagnostic carrying the message, rendered in
-   the model's `<harness>` block. The message is shortened to a
-   diagnostic's budget (`DIAGNOSTIC_CHARACTERS`, about 13 KiB), not
-   16 384 characters, and the diagnostic is dropped once a hook turned
-   the result into a success, also if a later hook makes it an error
-   again ([DE24e2d decisions](2026-12-02-durable-de24-slices.md#de24e2d-decisions)).
-   So the paragraph below no longer holds as written: the reason is in
-   the stored diagnostics, top-level rejections are version 2, and a
-   rejection does gain `<harness>` text. DE37b can read the rejection
-   from that diagnostic (its code names it) instead of adding a
-   `rejection` field; the runtime `ToolArgumentError` path and
-   `_store_ended` are unchanged. Results stored before DE24e2d keep the
-   message as version 1 text, which DE37b maps as legacy.
-   **Call-phase rejections keep their reason.** Pi's harness writes a
-   rejection decided before the tool runs (a `beforeTool` block, an
-   unavailable tool, invalid arguments) with an error diagnostic carrying
-   its message (`Tool call blocked: <reason>`, ...), so a script gets that
-   message whatever the tool's schema. Native `_reject`
-   (`durable/tool_execution.py`) stores the message only as the result's
-   text, so the mapping above would hand a structured tool's script `Tool
-   <name> failed`. Identified by provenance, not by text: DE37b makes
-   `_reject` (the one path every call-phase rejection takes) record, for
-   a nested call only (`is_nested(record)`; only a nested call's result
-   reaches a script), `rejection: {"code": <code>, "message": <text>}` in
-   the stored native output (an optional field of version 2, absent on
-   every other result, so top-level rejections keep their version-1
-   `nativeToolOutput` carrier and their tests;
-   `code` is `blocked`, `tool_unavailable` or `invalid_arguments`,
-   `message` the harness's rejection text before `afterTool`, not
-   clipped further: a `beforeTool` block reason is already capped at
-   16 384 characters by `before_tool` (`BLOCK_TEXT`, DE22b), and that
-   cap is the one a script sees). The field lives in the native output
-   that nested settlement (`_store_nested`) writes into the parent's
-   keyed `NESTED_CALL_DOC` (`nested_result`), which is the record
-   `returned()` reads both live and on a replay, so both read the
-   rejection from the same place. The two storage locations are the
-   nested task's own receipt in `RECEIPT_DOC`, written by `_Tool.receive`
-   with the version-2 `nativeToolOutput`, and the parent's keyed
-   document, into which `_store_nested` copies that output; DE37b's tests
-   read the field from both, and update the nested rejection tests and
-   fixtures that read either. `returned()` fills `error_messages` from it ahead of the
+   **Call-phase rejections keep their reason** (rewritten for DE24e2d,
+   2026-12-09). Pi's harness writes a rejection decided before the tool
+   runs (a `beforeTool` block, an unavailable tool, invalid arguments)
+   with an error diagnostic carrying its message (`Tool call blocked:
+   <reason>`, ...), so a script gets that message whatever the tool's
+   schema. Since DE24e2d native `_reject` (`durable/tool_execution.py`,
+   the one path every call-phase rejection takes) stores the same shape,
+   for model-issued and nested calls alike: version 2 output with an
+   empty text and one `error` diagnostic whose code is `blocked`,
+   `tool_unavailable` or `invalid_arguments` and whose message is the
+   rejection text, shortened to a diagnostic's budget
+   (`DIAGNOSTIC_CHARACTERS`, about 13 KiB). The diagnostic is dropped
+   once a hook turned the result into a success, also if a later hook
+   makes it an error again
+   ([DE24e2d decisions](2026-12-02-durable-de24-slices.md#de24e2d-decisions)).
+   DE37b therefore adds no `rejection` field for these: the coded
+   diagnostic is in the native output that nested settlement
+   (`_store_nested`) writes into the parent's keyed `NESTED_CALL_DOC`
+   (`nested_result`), which `returned()` reads live and on a replay, and
+   in the nested task's own receipt in `RECEIPT_DOC`. The runtime
+   `ToolArgumentError` path keeps its `rejection` field (above). Results
+   stored before DE24e2d keep the message as version 1 text, which DE37b
+   maps as an ordinary error. `returned()` fills `error_messages` from the
+   rejection ahead of the other
    error diagnostics, live and replayed alike. Precedence follows Pi
    (pinned revision): for a call-phase rejection that is still an error
    after `afterTool`, Pi's `afterHarnessResult` drops the result's
@@ -427,14 +407,15 @@ records why. Numbered from 1 for this spec.
    `error_messages` on those two paths with that text, so the script's
    message is the fault, orphan, end or hold reason (as DE35b passes it
    today and Pi supplies it as a diagnostic), not `Tool <name> failed`;
-   they are harness-written, so the property rule above applies. The model-facing projection
-   ignores the field, so no rejection gains `<harness>` text and DE22b's
-   rejection tests and reference traces stay as they are. Pinned
+   they are harness-written, so the property rule above applies. Since
+   DE24e2d (note above) a rejection's reason is the stored coded
+   diagnostic, which the model reads in its `<harness>` block. Pinned
    separately: a structured and a schema-less tool blocked by `beforeTool`,
    with a reason longer than a harness diagnostic's room (over 300
    characters), reject the script's call with the whole `Tool call
-   blocked: <reason>`, and one with a reason over 16 384 characters with
-   the reason as `before_tool` capped it; the same tools executed and returning an error
+   blocked: <reason>`, and one with a reason over `DIAGNOSTIC_CHARACTERS`
+   with the reason as the stored diagnostic shortened it (DE24e2d
+   decision 4); the same tools executed and returning an error
    without text or value reject with `Tool <name> failed`; with an
    `afterTool` hook that rewrites a blocked result's text and keeps it an
    error, both scripts get the original rejection reason, live and after
@@ -809,7 +790,7 @@ local environment in a temp directory:
 | Store values | JSON values in `pi.codemode.store`; any JavaScript string | Each value's JSON text as the guest sent it; `store()` refuses keys and values with surrogate code points (decision 4) | DE37a |
 | Writer error labels | Error text verbatim | One line, lone surrogates repaired, cut to 200 units (decision 9; DE37d projection `error-label`) | DE37c |
 | Cut boundary | `truncate` may keep half a surrogate pair | The cut moves inward to a whole character (decision 9) | DE37c |
-| Rejection reason | The harness diagnostic | A `rejection` field of the stored native output, not projected (decision 6) | DE37b |
+| Rejection reason | The harness diagnostic | The same coded diagnostic, stored since DE24e2d; native renders its code in `<harness>` (decision 6, DE24e2d note) | DE24e2d, DE37b |
 | Legacy import of the ordinary store | One store | `codemode-store` custom entries of an ordinary session are not imported into `pi.codemode.store`; a session moved to the durable host starts with an empty store | DE37a (coordinator decision 2026-12-09) |
 
 ## Recorded decisions

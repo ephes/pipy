@@ -11,8 +11,9 @@ that stores it: an executed call's result (its failures included) and the
 error results the Harness writes itself (``tool_unavailable``,
 ``invalid_arguments``, ``blocked``, ``interrupted``, ``restart_limit``).
 The first three have no output and one coded ``error`` diagnostic, whose
-message the hooks read as ``ToolHookCall.message`` (DE24e2d). Each handler may return
-``None`` (keep), a ``ProductContent`` or an ``AgentToolResultTransform``;
+message the hooks read as ``ToolHookCall.message`` (DE24e2d). Each handler
+may return ``None`` (keep), a ``ProductContent`` or an
+``AgentToolResultTransform``;
 the ordinary loop's ``transform_tool_result`` applies it. A transform the
 stored output cannot hold (an interrupted or failed ending keeps an error
 result) is reported like a throw and the previous result is kept.
@@ -193,8 +194,11 @@ async def after_tool(
     cannot hold it; its flag says whether the result stayed an error through
     every hook accepted so far (a Harness diagnostic still applies: one hook
     that made a success drops it for good, DE24e2d). ``hooks`` is ``None``
-    where the hooks must not run (past the restart limit). ``message`` is the Harness diagnostic's
-    message of a result without output (``ToolHookCall.message``).
+    where the hooks must not run (past the restart limit). ``message`` is
+    the Harness diagnostic's message of a result without output
+    (``ToolHookCall.message``); a hook after one that made the result a
+    success gets ``None``, as the diagnostic is gone, while ``code`` keeps
+    naming who wrote the result.
     """
 
     erred = outcome.result.is_error
@@ -211,7 +215,8 @@ async def after_tool(
             arguments(),
             code,
             hooks.parent,
-            message,
+            # The diagnostic's message only while the diagnostic applies.
+            message if erred else None,
         )
         value = await hooks.call(handler, seen, _view(current[0].result))
         if value is None:

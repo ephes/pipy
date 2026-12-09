@@ -122,7 +122,9 @@ text when they are not JSON or nest beyond the parser; for refused
 (`None` for one the tool returned), `message`, the message of the Harness's
 diagnostic for `tool_unavailable`, `invalid_arguments` and `blocked`, whose
 results have no output (Pi carries it in the result's `diagnostics`;
-`None` otherwise, DE24e2d), and `parent`: for a nested call a
+`None` otherwise, and for every hook after one that made the result a
+success, since the diagnostic is then gone, DE24e2d), and `parent`: for a
+nested call a
 `ToolHookParent` with the calling tool task's ID (`task_id`) and call ID
 (`call_id`), `None` for a model-issued call (Pi `ToolHookCall.parent`,
 DE24e1). `beforeTool` gets the same `parent`. A handler returns `None`, a

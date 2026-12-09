@@ -402,7 +402,8 @@ diagnostic with the result's code.
   error, also when a hook changes the text (the text comes before the
   block); once a hook turns the result into a success it is gone, also if
   a later hook returns an error (native hooks cannot change diagnostics,
-  and a success keeps no error code).
+  and a success keeps no error code); the hooks after it see no `message`,
+  while `code` still names the Harness's result.
 - **Generation-written results.** The generation's abort closure writes the
   `aborted` and `tool_unavailable` results of calls without a task result
   as `<harness>` blocks too; their `details` keep `{"code": ...}`, by which

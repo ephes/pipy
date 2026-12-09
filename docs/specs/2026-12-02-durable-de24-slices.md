@@ -805,7 +805,10 @@ the tool `abort` handler) and `generation.ts` (`abort`):
    `result.diagnostics`), beside the existing `code`. The diagnostic stays
    while every accepted hook leaves the result an error (a hook's text
    comes first, then the block) and is dropped for good once a hook turns
-   it into a success (a later hook's error is that hook's own):
+   it into a success (a later hook's error is that hook's own); the hooks
+   after that success get no `message`, while `code` keeps naming who
+   wrote the result (the DE22b contract, which also drops the hooks'
+   structured output):
    native hooks cannot change diagnostics, and an error code on a success
    would tell a nested caller two things. This matches a Pi hook that
    returns a new success result; one that spreads the old result keeps it.
@@ -901,3 +904,13 @@ one that returned an error brought the diagnostic back (`after_tool` now
 tells the builder whether the result stayed an error through every
 accepted hook; the new case fails without the fix); and the open DE37b
 work order still described the old stored shape (a dated note there).
+
+## DE24e2d review round 2
+
+Codex `gpt-6.2-sol` (effort high, baseline `7a6d0682`) found two
+Warnings. Taken: hooks after one that made the result a success still got
+the diagnostic's `message` (now `None`; the round-1 case pins it and fails
+without the fix), and the DE37b work order still carried the old
+`rejection` field and 16,384-character clip in its acceptance and table
+(rewritten to the stored diagnostic). Disputed in part: such hooks keep
+`code`, which names who wrote the result (DE22b), not the diagnostic.
