@@ -492,6 +492,43 @@ def test_submit_queues_on_the_run_an_idle_compaction_drives(
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
+def test_host_commit_refuses_a_fresh_start_while_an_idle_compaction_executes(
+    product: Product,
+) -> None:
+    """DE43c3: an idle ``compact()`` owns execution like a resume; a host
+    commit holding the Session line cannot wait for it, so a fresh start
+    refuses before any write instead of being run by that compaction."""
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            await product.turns("1", "2", "3")
+            requests = len(wire.bodies)
+            product.summarizer.release.clear()
+            product.summarizer.entered.clear()
+            compacting = asyncio.create_task(p.compact())
+            try:
+                assert await asyncio.to_thread(product.summarizer.entered.wait, 10)
+                rows = len((await state(p))["submissions"])
+                with pytest.raises(DurableProductError, match="already_admitted"):
+                    await p.commit(lambda tx: tx.submit("host", request_id="h"))
+                with pytest.raises(DurableProductError, match="busy"):
+                    await p.commit(lambda tx: tx.submit_continue())
+                assert len((await state(p))["submissions"]) == rows
+            finally:
+                product.summarizer.release.set()
+            await compacting
+            # The compaction ran nothing of the host's.
+            assert len(wire.bodies) == requests
+            admitted = await p.commit(lambda tx: tx.submit("host", request_id="h"))
+            assert admitted.generation_task_id is not None
+            assert len(wire.bodies) == requests
+            assert (await p.resume()).task_id == admitted.generation_task_id
+            assert wire.texts(len(wire.bodies) - 1)[-1] == ("user", "host")
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
 # ─── Without a product run: abort and idle waits ──────────────────────────
 
 

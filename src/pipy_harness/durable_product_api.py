@@ -502,6 +502,9 @@ class DurableProductSession:
         self._watches: list[CompletedWatch] = []
         self._scheduler: TaskScheduler | None = None
         self._closing = False
+        # Idle compactions driving the scheduler under the control: like a
+        # resume, they run what a fresh start commits (DE43c3 host fence).
+        self._compaction_drives = 0
         # The last ordinary admission (DE43c3): each one waits for it.
         self._admission_tail: asyncio.Task[DurableAdmission] | None = None
         self._close_work: asyncio.Task[None] | None = None
@@ -948,8 +951,9 @@ class DurableProductSession:
             return await admit_product_queue(
                 tx, cid, InputDraft(kind, key, message, when_busy=when_busy)
             )
-        current = self._current
-        if in_commit and current is not None and not current.task.done():
+        if in_commit and (self._resuming() or self._compaction_drives):
+            # The owner of execution would run a fresh start; the commit
+            # holds the Session line and cannot wait for it.
             raise DurableProductError("already_admitted" if kind == "input" else "busy")
         self._admission_gates(
             value, kind, when_idle, busy_only=busy_only, explicit=explicit
@@ -2098,14 +2102,22 @@ class DurableProductSession:
         return await owned_call(lambda: self._session.commit(admit))
 
     async def _compact_idle(self, instructions: str | None) -> DurableCompaction:
-        task_id = await self._admit_compaction(instructions, busy=False)
-        return await self._drive_compaction(task_id)
+        self._compaction_drives += 1
+        try:
+            task_id = await self._admit_compaction(instructions, busy=False)
+            return await self._drive_compaction(task_id)
+        finally:
+            self._compaction_drives -= 1
 
     async def _drive_compaction(self, task_id: int) -> DurableCompaction:
         """Run the scheduler until the compaction is terminal (under the
         control). No deferred boundary is committed first: a summary that
         drains kept items starts their run itself (DE29c)."""
-        await self._run(None, (task_id,), boundary=False)
+        self._compaction_drives += 1
+        try:
+            await self._run(None, (task_id,), boundary=False)
+        finally:
+            self._compaction_drives -= 1
         storage = self._session._owner.storage
         done = await self._read(lambda: terminal_compaction(storage, task_id))
         if done is None:

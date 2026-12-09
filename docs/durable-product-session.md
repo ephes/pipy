@@ -293,12 +293,13 @@ before it reads or writes, even for a submission without a request ID, and
 the callback may catch that refusal. An admission that fails after its first
 table write, a cancellation included, refuses the whole commit even if the
 callback catches the failure, and so does a callback that returns while its
-admission still runs. Once the run has settled, while its `resume()` still owns execution, the in-commit form refuses a new input (`already_admitted`) or
-continue (`busy`) after request-ID deduplication, since that resume would
+admission still runs. Once the run has settled, while its `resume()` or an idle `compact()` still
+owns execution, the in-commit form refuses a new input (`already_admitted`)
+or continue (`busy`) after request-ID deduplication, since that owner would
 otherwise run it. The admission is
 stored or lost with the caller's commit: a callback that raises after it, or
 a cut before COMMIT, leaves no entry, submission, run document or header
-change. It only writes; the run still needs an explicit `resume()`. A
+change. It only writes: a run the commit starts needs an explicit `resume()`, while an input it queues on an executing run is placed by that run's owner. A
 request ID is looked up first, so a repeat returns the saved receipt before
 any busy or idle refusal, and a different type conflicts. Busy input queues as a follow-up by default, including before the first
 resume. Set `when_busy="steer"` for placement after tools or at the final
