@@ -550,6 +550,22 @@ def observe(event, value):
         die()
 
 codemode_journal._observe = observe
+from pipy_harness.native.durable import tool_nested
+real_execute = tool_nested.DurableNestedCalls.execute
+
+def execute(self, *args, admitted=None, **kwargs):
+    # ``admitted``: after the first call's admission commit, on the phase
+    # loop before its tool is driven: the key exists, nothing ran.
+    if cut == "admitted" and admitted is not None:
+        passed = admitted
+
+        def admitted():
+            passed()
+            die()
+
+    return real_execute(self, *args, admitted=admitted, **kwargs)
+
+tool_nested.DurableNestedCalls.execute = execute
 session = Session(open_sqlite_storage(str(root / "session.sqlite"), mode="create"))
 host = codemode_host(session, root, code)
 host.submit(host.create())
@@ -619,28 +635,16 @@ class NoWorker:
         raise AssertionError("a rerun started a worker")
 
 
-INTERRUPTED = (
-    "The script was interrupted by a restart and cannot resume: "
-    "resuming a script is not supported yet. Run it again."
-)
-REPLAY_INTERIM = (
-    "The script was interrupted by a restart and cannot resume past its "
-    "journal yet. Run it again."
-)
-
-
 @needs_runtime
-@pytest.mark.parametrize("cut", ["admission", "journal", "delivered"])
-def test_a_sigkill_before_the_outcome_ends_the_rerun_with_a_stored_error(
-    tmp_path, monkeypatch, cut
-):
+@pytest.mark.parametrize("cut", ["admission", "admitted", "journal", "delivered"])
+def test_a_sigkill_before_the_outcome_resumes_on_reopen(tmp_path, monkeypatch, cut):
     """``admission``: after the fingerprint's commit, before any call is
-    launched; the rerun has no journal entries and keeps the interim
-    refusal without a worker. ``journal``: after the first result's journal
-    commit, before its delivery. ``delivered``: after its delivery, before
-    the next count commit. Those two reruns replay the journal and end with
-    the narrowed interim where the script goes on past it (DE36a; DE36b
-    resumes them). Neither admits anything."""
+    launched. ``admitted``: after the first call's admission, before its
+    tool ran or its result was journaled. ``journal``: after the first
+    result's journal commit, before its delivery. ``delivered``: after its
+    delivery, before the next count commit. Each rerun replays what was
+    journaled, releases (DE36b), reattaches an admitted key, goes on live
+    and stores the uninterrupted output; each tool ran once per key."""
     isolated(monkeypatch, tmp_path)
     run_child(tmp_path, cut, SEQUENTIAL)
     path = tmp_path / "session.sqlite"
@@ -652,31 +656,31 @@ def test_a_sigkill_before_the_outcome_ends_the_rerun_with_a_stored_error(
     if cut == "admission":
         assert keys == [] and runs(tmp_path) == []
         assert journal is None or journal["entries"] == []
+    elif cut == "admitted":
+        assert keys == ["c1"] and runs(tmp_path) == []
+        assert journal["firstIssued"] == 1 and journal["entries"] == []
     else:
         assert keys == ["c1"] and runs(tmp_path) == ["1"]
         assert journal["firstIssued"] == 1
         (entry,) = journal["entries"]
         assert entry["id"] == 1 and "issuedAfter" not in entry and "global" not in entry
-    expected = INTERRUPTED if cut == "admission" else REPLAY_INTERIM
-    if cut == "admission":
-        monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
     observed = Observed()
     monkeypatch.setattr(codemode_journal, "_observe", observed)
     result, keys_after = resume(tmp_path, SEQUENTIAL)
-    assert result.is_error
-    assert result.content.value == expected
-    assert keys_after == keys
-    assert runs(tmp_path) == ([] if cut == "admission" else ["1"])
-    assert observed.of("launch") == []
+    assert not result.is_error, result.content.value
+    assert result.content.value.endswith("Output:\necho 1 echo 2")
+    assert keys_after == ["c1", "c2"]
+    assert runs(tmp_path) == ["1", "2"]
     (stored,) = observed.of("result")
-    assert stored == {
-        "output": [{"type": "text", "text": expected}],
-        "isError": True,
-    }
-    if cut != "admission":
-        assert observed.of("delivered") == [(1, 1)]
+    assert stored["isError"] is False
+    if cut in ("admission", "admitted"):
+        assert observed.of("launch") == [1, 2]
+        assert observed.of("delivered") == [(1, 1), (2, 2)]
+    else:
+        assert observed.of("launch") == [2]
+        assert observed.of("delivered") == [(1, 1), (2, 2)]
         # The rerun recorded the count the first attempt never committed.
-        (recorded,) = observed.of("journal")
+        recorded = observed.of("journal")[0]
         assert recorded["entries"][0]["issuedAfter"] == 2
 
 

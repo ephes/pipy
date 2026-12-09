@@ -1,6 +1,6 @@
 """One attempt of a durable codemode call: start pin, fingerprint gate,
 journal pump and launch gate (DE35b), replay of the journal on a rerun,
-the catch-up barrier and divergence (DE36a).
+the catch-up barrier and divergence (DE36a), release on a rerun (DE36b).
 
 Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
 ``CodemodeCall``: ``execute``, ``decide``, ``diverge``, ``complete``,
@@ -27,8 +27,7 @@ Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
   configured now (DE36 decision 9).
 - **Refusals before the worker.** A stored outcome is returned without a
   worker; another module version, a start written before DE36a or a passed
-  deadline ends the call with a stored error. A rerun without journal
-  entries ends with a stored error too (until DE36b), and admits nothing.
+  deadline ends the call with a stored error.
 - **Replay (DE36a).** A rerun with journal entries starts the worker from
   the pin, checks or records the fingerprint before anything is delivered,
   answers each journaled call as the first attempt answered it (a global
@@ -36,8 +35,14 @@ Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
   key, a refused one from its recorded refusal) and delivers the entries
   in journal order. Every count an earlier attempt recorded must match.
   Any difference ends the call with a stored divergence before the run is
-  cancelled; nothing is admitted. A replay that reaches the end of the
-  journal ends, until DE36b, with a stored error (the narrowed interim).
+  cancelled; nothing is admitted.
+- **Release on a rerun (DE36b).** Calls the journal does not have are held
+  until the replay caught up (its last replayed result acknowledged) or,
+  without journal entries, until the first run's acknowledgement. Then
+  every held call is checked in one read against the call an earlier
+  attempt admitted under its key (Pi ``earlier``); the first mismatch
+  diverges and nothing launches. Held calls that match launch with their
+  key, so they reattach to the earlier call, and the rerun goes on live.
 
 The tool runs on its worker thread. The attempt runs on a private event
 loop there (decision 9): the run's callbacks reach it with
@@ -95,8 +100,9 @@ T = TypeVar("T")
 
 # Test seam: ``_observe(event, value)`` runs on the attempt's loop after
 # each step: ``start`` (the pinned start), ``fingerprint``, ``call``,
-# ``idle`` (``(seq, issued)``), ``launch`` (a call id), ``journal`` (the
-# journal after a commit), ``delivered`` (``(seq, id)``), ``ended`` (the
+# ``idle`` (``(seq, issued)``), ``launch`` (a call id), ``admission`` (a
+# launched call's id once its admission passed), ``journal`` (the journal
+# after a commit), ``delivered`` (``(seq, id)``), ``ended`` (the
 # text of an outcome the call decided, when it decides it) and ``result``
 # (the stored outcome, once it is committed).
 _observe: Callable[[str, Any], None] | None = None
@@ -104,17 +110,8 @@ _observe: Callable[[str, Any], None] | None = None
 # How often the attempt looks at its tool call's cancel event.
 _CANCEL_POLL_SECONDS = 0.02
 
-INTERRUPTED = (
-    "The script was interrupted by a restart and cannot resume: "
-    "resuming a script is not supported yet. Run it again."
-)
 DEADLINE_PASSED = "Script timed out: its deadline passed while it was interrupted."
 LEGACY_START = "The script cannot resume: it was started by an earlier code mode."
-# DE36 decision 11, until DE36b releases a rerun's calls.
-REPLAY_INTERIM = (
-    "The script was interrupted by a restart and cannot resume past its "
-    "journal yet. Run it again."
-)
 DIVERGED = "The script took a different path when resumed after a restart: "
 # DE36 decision 4: an unexpected error of an attempt is the call's result;
 # the exception's own text is never stored or shown.
@@ -175,8 +172,8 @@ class _Finished:
 
 class CodemodeCall:
     """One execution of the durable codemode tool (Pi ``CodemodeCall``): a
-    first attempt, or a rerun that replays the journal (DE36a; release on a
-    rerun is DE36b's)."""
+    first attempt, or a rerun that replays the journal (DE36a) and releases
+    its held calls once it caught up (DE36b)."""
 
     def __init__(self, setup: CodemodeCallSetup) -> None:
         self._setup = setup
@@ -185,6 +182,8 @@ class CodemodeCall:
         self._start: Tree = {}
         self._journal_length = 0
         self._released = False
+        # A rerun's release reads the held calls' keys first (DE36b).
+        self._releasing = False
         self._durable_issued = 0
         self._issued = 0
         self._held: list[HostCall] = []
@@ -276,10 +275,6 @@ class CodemodeCall:
         remaining = None if deadline is None else deadline - _now()
         if remaining is not None and remaining <= 0:
             return await self._decide(stored_result(DEADLINE_PASSED, True))
-        if self._rerun and not self._replaying:
-            # Interim until DE36b: a rerun without journal entries releases
-            # at its first run's acknowledgement, which DE36b brings.
-            return await self._decide(stored_result(INTERRUPTED, True))
         return await self._run_script(code, run_limits(limits, remaining))
 
     def _found(self, found: Tree) -> None:
@@ -399,7 +394,7 @@ class CodemodeCall:
             return decided
         try:
             await self._record_counts()
-        except Exception as error:  # noqa: BLE001 - decided as _past_journal's is
+        except Exception as error:  # noqa: BLE001 - decided as an unexpected error
             self._fail(error)
             return await self._decided_so_far()
         return None
@@ -663,12 +658,21 @@ class CodemodeCall:
                 self._caught_up(seq, issued)
             return
         if not self._replaying:
-            # Committed at once when the script has processed everything
-            # delivered; otherwise with the next commit.
-            if seq == self._journal_length:
-                self._spawn(self._pump())
+            self._live_idle(seq)
             return
         self._caught_up(seq, issued)
+
+    def _live_idle(self, seq: int) -> None:
+        """An acknowledgement while the call runs live (Pi ``onIdle``)."""
+
+        # A rerun without journal entries: every call an earlier attempt
+        # could have admitted is made by now (decision 7).
+        if seq == 0 and self._rerun:
+            self._release()
+        # Committed at once when the script has processed everything
+        # delivered; otherwise with the next commit.
+        if seq == self._journal_length:
+            self._spawn(self._pump())
 
     def _barrier_holds(self, seq: int, issued: int) -> bool:
         """The barrier (decision 3): a count an earlier attempt recorded
@@ -702,20 +706,11 @@ class CodemodeCall:
                     f"it waits without making call {following}, which it made before"
                 )
             return
-        # The last replayed result is acknowledged.
+        # The last replayed result is acknowledged: the counts it recorded
+        # are committed, and the call goes on live (decision 7).
         self._replaying = False
-        self._spawn(self._past_journal())
-
-    async def _past_journal(self) -> None:
-        """Until DE36b: record the counts the replay acknowledged, then end
-        with the narrowed interim (decision 11); nothing is admitted."""
-
-        try:
-            await self._record_counts()
-        except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
-            self._fail(error)
-            return
-        self._end(REPLAY_INTERIM, "The script cannot resume past its journal yet")
+        self._spawn(self._pump())
+        self._release()
 
     # -- replay, on the loop ------------------------------------------------------------
 
@@ -851,13 +846,55 @@ class CodemodeCall:
             _seen("delivered", (self._next_replayed, entry["id"]))
 
     def _release(self) -> None:
-        """Let the held calls launch, each once its count is committed (Pi
-        ``release`` of a first attempt)."""
+        """Let the held calls launch, and later live calls, each once its
+        count is committed (Pi ``release``). A rerun checks its held calls
+        against the earlier attempt's first (decision 6)."""
 
-        if self._stopped or self._released:
+        if self._stopped or self._released or self._releasing:
+            return
+        if self._rerun:
+            self._releasing = True
+            self._spawn(self._release_rerun())
             return
         self._released = True
         self._waiting.extend(self._held)
+        self._held.clear()
+        self._launch_covered()
+
+    async def _release_rerun(self) -> None:
+        """The rerun's counts matched every recorded one, so it has made
+        every call an earlier attempt could have admitted: each held call,
+        whatever its target, is checked in one read against the call
+        admitted under its key (Pi ``earlier``), in call-id order, and the
+        first mismatch diverges before any launch. Calls made while the
+        read runs are new."""
+
+        calls = sorted(self._held, key=lambda call: call.id)
+        self._held.clear()
+        prefix = self._setup.call_id
+
+        async def read(tx: Any) -> list[Tree | None]:
+            return [
+                await admitted_call(
+                    tx, f"c{call.id}", f"{prefix}/c{call.id}", settled=False
+                )
+                for call in calls
+            ]
+
+        try:
+            found = cast(list[Tree | None], await self._commit(read))
+        except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
+            self._fail(error)
+            return
+        if self._stopped:
+            return
+        for call, admitted in zip(calls, found, strict=True):
+            differs = None if admitted is None else _admitted_differs(call, admitted)
+            if differs is not None:
+                self._diverge(differs)
+                return
+        self._released = True
+        self._waiting.extend(calls + sorted(self._held, key=lambda call: call.id))
         self._held.clear()
         self._launch_covered()
 
@@ -884,6 +921,12 @@ class CodemodeCall:
                 outcome, global_ = self._call_global(call)
         except NestedWaitCancelled:
             return  # the call ended meanwhile
+        except NestedCallRefused as error:
+            # A key an earlier attempt admitted as another call: this
+            # attempt took another path (Pi ``launch``).
+            if not self._stopped:
+                self._diverge(f"call {call.id} is {describe(call)}: {error}")
+            return
         except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
             if not self._stopped:
                 self._fail(error)
@@ -912,9 +955,13 @@ class CodemodeCall:
         admission: asyncio.Future[None] = loop.create_future()
         self._admissions.append(admission)
 
+        def passed() -> None:
+            _resolve(admission)
+            _seen("admission", call.id)
+
         def admitted() -> None:
             try:
-                loop.call_soon_threadsafe(_resolve, admission)
+                loop.call_soon_threadsafe(passed)
             except RuntimeError:
                 pass  # the attempt is over
 
@@ -1201,12 +1248,14 @@ def _preview(value: object) -> str:
 
 
 def _admitted_differs(call: HostCall, admitted: Mapping[str, Any]) -> str | None:
-    """The divergence when the key was admitted as another call: another
-    tool, other arguments, or arguments refused now (decisions 2, 5)."""
+    """The divergence when the key was admitted as another call: a global
+    where it was a tool call, another tool, other arguments, or arguments
+    refused now (decisions 2, 5, 6)."""
 
     name, arguments = admitted["name"], admitted["arguments"]
     if (
         name is not None
+        and call.target == "tool"
         and call.name == name
         and _argument_refusal(call.args) is None
         and OwnedJson(call.args) == OwnedJson(arguments)
@@ -1254,9 +1303,7 @@ __all__ = [
     "DEADLINE_PASSED",
     "DIVERGED",
     "FAILED",
-    "INTERRUPTED",
     "LEGACY_START",
-    "REPLAY_INTERIM",
     "CodemodeCall",
     "CodemodeCallCancelled",
     "CodemodeCallSetup",

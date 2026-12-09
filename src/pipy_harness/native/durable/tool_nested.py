@@ -420,13 +420,17 @@ def _unstored(row: Tree, call_id: str, name: str) -> NestedToolResult:
     raise NestedCallRefused(f"Nested call {call_id} has not settled")
 
 
-async def admitted_call(tx: Any, key: str, call_id: str) -> Tree | None:
+async def admitted_call(
+    tx: Any, key: str, call_id: str, *, settled: bool = True
+) -> Tree | None:
     """The call ``call_id`` admitted under ``key`` below the task of ``tx``
     (a ``TaskTx``), or ``None`` when the key was never admitted: ``taskId``
     and the ``name`` and ``arguments`` it was admitted with (both ``None``
-    when the key does not hold this call, see ``_key_call``, or cannot
-    answer, see ``_answer``). Reads only
-    (DE36a: Pi ``earlier``'s ``NestedCallDoc`` and task input)."""
+    when the key does not hold this call, see ``_key_call``, or, when
+    ``settled``, cannot answer, see ``_answer``). Reads only (Pi
+    ``earlier``'s ``NestedCallDoc`` and task input). A replayed key
+    (DE36a) must answer at once; a held call's key (DE36b's release,
+    ``settled=False``) may name a call that still runs."""
     stored = await tx.peek_doc(NESTED_CALL_DOC, key=key)
     state = None if stored is None else stored.thaw()
     try:
@@ -441,9 +445,13 @@ async def admitted_call(tx: Any, key: str, call_id: str) -> Tree | None:
         # The read decides whether the key can answer at all, so a guest
         # that finishes before the reattachment still diverges (review
         # rounds 13 and 14).
-        _answer(
-            row, _key_result(cast(Tree, state), task_id, call_id, name), call_id, name
-        )
+        if settled:
+            _answer(
+                row,
+                _key_result(cast(Tree, state), task_id, call_id, name),
+                call_id,
+                name,
+            )
     except NestedCallRefused:
         return {"taskId": task_id, "name": None, "arguments": None}
     call = row["input"]["call"]

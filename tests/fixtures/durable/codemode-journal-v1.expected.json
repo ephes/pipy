@@ -65,21 +65,27 @@
       "status": "running",
       "runs": [],
       "rerun": {
-        "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again.",
-        "isError": true,
+        "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2",
+        "isError": false,
         "stored": [
           {
             "output": [
               {
                 "type": "text",
-                "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again."
+                "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
               }
             ],
-            "isError": true
+            "isError": false
           }
         ],
-        "nestedKeys": [],
-        "runs": []
+        "nestedKeys": [
+          "c1",
+          "c2"
+        ],
+        "runs": [
+          "1",
+          "2"
+        ]
       }
     },
     "cut/delivered": {
@@ -154,24 +160,26 @@
         "1"
       ],
       "rerun": {
-        "text": "The script was interrupted by a restart and cannot resume past its journal yet. Run it again.",
-        "isError": true,
+        "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2",
+        "isError": false,
         "stored": [
           {
             "output": [
               {
                 "type": "text",
-                "text": "The script was interrupted by a restart and cannot resume past its journal yet. Run it again."
+                "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
               }
             ],
-            "isError": true
+            "isError": false
           }
         ],
         "nestedKeys": [
-          "c1"
+          "c1",
+          "c2"
         ],
         "runs": [
-          "1"
+          "1",
+          "2"
         ]
       }
     },
@@ -247,24 +255,26 @@
         "1"
       ],
       "rerun": {
-        "text": "The script was interrupted by a restart and cannot resume past its journal yet. Run it again.",
-        "isError": true,
+        "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2",
+        "isError": false,
         "stored": [
           {
             "output": [
               {
                 "type": "text",
-                "text": "The script was interrupted by a restart and cannot resume past its journal yet. Run it again."
+                "text": "Script completed\nWall time <seconds> seconds\nOutput:\necho 1 echo 2"
               }
             ],
-            "isError": true
+            "isError": false
           }
         ],
         "nestedKeys": [
-          "c1"
+          "c1",
+          "c2"
         ],
         "runs": [
-          "1"
+          "1",
+          "2"
         ]
       }
     },

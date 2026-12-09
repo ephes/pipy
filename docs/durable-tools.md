@@ -1228,15 +1228,16 @@ at most its last recorded count. A rerun returns a stored outcome without
 a worker; another module version, a start without pinned limits or a
 passed deadline ends the call with a stored error. A rerun with journal
 entries replays them (DE36a, [recovery](#durable-codemode-recovery-de35c));
-until DE36b, one without entries, or one that must go on past its journal,
-ends with a stored interim error and admits nothing. Every outcome an
+once it caught up, or at a first run's acknowledgement without entries, it
+checks the calls it holds against those an earlier attempt admitted and
+goes on live (DE36b). Every outcome an
 attempt stores ends the call's live nested calls in the same commit
 (DE36a2, [the attempt's end](#durable-codemode-recovery-de35c)).
 Result details, images, output files and the durable store are DE37's.
 Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
-reopen, SIGKILL before the first admission, after a journal commit before
-its delivery, after a delivery before the next count commit, after the
-outcome). See the
+reopen, SIGKILL before the first admission, after an admission before its
+result's journal commit, after a journal commit before its delivery, after
+a delivery before the next count commit, after the outcome). See the
 [work order](specs/2026-12-08-durable-de35-slices.md#de35b-decisions-2026-12-08).
 
 ## Durable codemode recovery (DE35c)
@@ -1248,19 +1249,18 @@ tool call again:
 | Death after | Stored | The rerun |
 | --- | --- | --- |
 | The tool task started, before the first commit | nothing of the call | a first attempt: new start, clock and seed |
-| The start pin, before the fingerprint | `start` without `fingerprint` | the stored interim error without a worker; nothing admitted |
-| The fingerprint, before any admission | `start` with `fingerprint`, no journal entry | as above |
-| A journal commit, before its delivery | the entry without `issuedAfter`; the nested call `c<id>` settled | replay (DE36a): the script's outcome if it ends within the journal, else the narrowed interim error; nothing run again or admitted |
+| The start pin, before the fingerprint | `start` without `fingerprint` | the worker from the pinned start; the fingerprint is recorded, the first run's calls are released at its acknowledgement (DE36b) |
+| The fingerprint, before any admission | `start` with `fingerprint`, no journal entry | as above, the fingerprint checked |
+| An admission, before its result's journal commit | the nested call `c<id>` admitted, not journaled | release (DE36b): the held call is checked against the key and reattaches to it; the tool is not run again if it finished |
+| A journal commit, before its delivery | the entry without `issuedAfter`; the nested call `c<id>` settled | replay (DE36a), then release and live continuation (DE36b); nothing run again |
 | A delivery, before the next count commit | as above | as above |
 | The outcome | `result` | the stored outcome, without a worker |
 
-The interim error of a rerun without journal entries is "The script was
-interrupted by a restart and cannot resume: resuming a script is not
-supported yet. Run it again." Before it, a rerun checks the module version,
-that its start pins the run's limits, and the deadline, each a stored
-error of its own (a start written before DE36a: "The script cannot resume:
-it was started by an earlier code mode."). Nested calls an earlier attempt
-left running end in the commit that stores the rerun's outcome (DE36a2).
+Before it starts a worker, a rerun checks the module version, that its
+start pins the run's limits, and the deadline, each a stored error of its
+own (a start written before DE36a: "The script cannot resume: it was
+started by an earlier code mode."). Nested calls an earlier attempt left
+running end in the commit that stores the rerun's outcome (DE36a2).
 
 **Replay (DE36a).** A rerun with journal entries starts the worker from
 the pinned start, with the pinned limits and the time left until the
@@ -1279,11 +1279,27 @@ path when resumed after a restart:" (another count, another call, another
 tool or other arguments at a key, a call without a key or refusal, a script
 that waits without a call it made before); the run is cancelled after the
 error is stored and nothing is admitted. A script that ends within the
-journal stores its own outcome. One that goes on past the journal ends,
-until DE36b releases its calls, with "The script was interrupted by a
-restart and cannot resume past its journal yet. Run it again." The rest
-of the recovery guide (release, the end-too-early check, the divergence and
-cleanup matrix) follows with DE36b–DE36d; P36 and P37 stay open until then.
+journal stores its own outcome.
+
+**Release (DE36b).** Calls the journal does not have are held until the
+replay caught up (the script acknowledged its last replayed result) or,
+for a rerun without journal entries, until the script's first run
+acknowledged; by then every recorded count matched, so the script has
+made every call an earlier attempt could have admitted. One read checks
+every held call, in call-id order, against the call an earlier attempt
+admitted under its key `c<id>` (also one still running): a global where a
+tool call was admitted, another tool or other arguments (the keyed
+executor's equality: object key order and `1.0` for `1` count) end the
+call with "The script took a different path when resumed after a
+restart: call <id> is <call>, but was tools.<name>(<JSON>)", and nothing
+launches. Otherwise the held calls launch, each once its count is
+committed, under their keys, so a key an earlier attempt admitted returns
+that call (its stored result, or the running call once it ends) instead
+of running the tool again; a key refusal at a launch diverges too. The
+call then goes on live: later calls are new. The rest of the recovery
+guide (the end-too-early check, the divergence and cleanup matrix) follows
+with DE36c–DE36d; P36 and P37 stay open until then. Tests:
+`tests/durable/test_durable_codemode_release.py`.
 
 **The attempt's end (DE36a2).** An attempt ends its nested calls itself,
 in one commit with its outcome, so a codemode call never waits on a child
@@ -1335,13 +1351,14 @@ whatever the host: the native trace fixture `codemode-journal-v1`
 (`tests/fixtures/durable/codemode-journal-v1.expected.json`) pins the
 DE35a probes, six first-attempt traces on Memory and SQLite and the four
 SIGKILL cuts for one start (rewritten by DE36a: the pinned limits and
-deadline, the journaled refusal, the replaying cuts), and passes unchanged under every supported
+deadline, the journaled refusal, the replaying cuts; by DE36b: every cut's
+rerun resumes to the uninterrupted outcome), and passes unchanged under every supported
 host Python (3.11–3.15) with the pinned guest. Its manifest pins the Pi
 sources it follows, the native closure and the declared differences to
 Pi: Python instead of JavaScript, the fingerprint's parts, the random
 stream, the clock while the interpreter starts, weak references, the
 declared limits (file metadata under `/lib`, real sleeping), keyword
-arguments of the globals, the module version, the interim rerun (narrowed by DE36a, retired by DE36b),
+arguments of the globals, the module version,
 the result and store (DE37), error properties (DE37), model globals
 (DE38) and nested calls that run in turn (DE25e). Not a Pi capture: the
 pinned comparison of the durable tool is DE38c's. See the

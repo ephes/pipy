@@ -58,9 +58,7 @@ from pipy_harness.native.durable.codemode_docs import (
 from pipy_harness.native.durable.codemode_journal import (
     DEADLINE_PASSED,
     DIVERGED,
-    INTERRUPTED,
     LEGACY_START,
-    REPLAY_INTERIM,
     CodemodeCall,
     CodemodeCallSetup,
     _Finished,
@@ -528,8 +526,8 @@ def test_a_rerun_that_waits_without_a_call_it_made_before_diverges(rig, tmp_path
 @needs_runtime
 def test_a_missing_count_is_recorded_by_the_rerun(rig, tmp_path):
     """The removed ``issuedAfter`` and the one never recorded are written
-    by the rerun's pump; the rerun then reaches the end of its journal and
-    ends with the narrowed interim (decision 11), admitting nothing."""
+    by the rerun's pump once the replay caught up, before the rerun goes on
+    live with call 3 (DE36b)."""
 
     def change(_run: dict[str, Any], journal: dict[str, Any]) -> None:
         assert journal["entries"][0]["issuedAfter"] == 2
@@ -543,14 +541,16 @@ def test_a_missing_count_is_recorded_by_the_rerun(rig, tmp_path):
 
     port = Attempts(tmp_path, entries_after(2), between)
     result = rig.run(THREE, port)
-    assert result.is_error and result.content.value == REPLAY_INTERIM
-    (journal,) = port.of("rerun", "journal")
+    assert not result.is_error, result.content.value
+    assert output_of(result) == "echo 1 echo 2 echo 3"
+    journal, *_live = port.of("rerun", "journal")
     assert [(e["id"], e.get("issuedAfter")) for e in journal["entries"]] == [
         (1, 2),
         (2, 3),
     ]
     assert journal["firstIssued"] == 1
-    assert_admitted_nothing(rig, tmp_path, ["c1", "c2"], ["1", "2"])
+    assert port.of("rerun", "launch") == [3]
+    assert_admitted_nothing(rig, tmp_path, ["c1", "c2", "c3"], ["1", "2", "3"])
 
 
 SWITCH = """\
@@ -761,7 +761,8 @@ def test_the_rerun_keeps_the_first_attempts_deadline(
         rerun_limits=ScriptLimits(wall_seconds=rerun),
     )
     result = rig.run(THREE, port)
-    assert result.content.value == REPLAY_INTERIM
+    assert not result.is_error, result.content.value
+    assert output_of(result) == "echo 1 echo 2 echo 3"
     (start,) = port.of("first", "start")
     if first is None:
         assert start["deadline"] is None
@@ -832,7 +833,7 @@ def test_pinned_limits_refuse_what_a_start_before_de36a_holds():
     )
 
 
-# -- the deadline and the interim ---------------------------------------------------------------
+# -- the deadline and release ---------------------------------------------------------------------
 
 SPIN = """\
 a = tools.echo({"v": 1})
@@ -858,26 +859,32 @@ def test_a_rerun_whose_time_runs_out_during_the_replay_times_out(rig, tmp_path):
 
 
 @needs_runtime
-def test_a_rerun_that_reaches_release_ends_with_the_narrowed_interim(rig, tmp_path):
+def test_a_rerun_that_reaches_release_goes_on_live(rig, tmp_path):
+    """DE36b: the replay caught up, the rerun releases and launches the
+    calls the journal does not have."""
     port = Attempts(tmp_path, entries_after(1))
     result = rig.run(THREE, port)
-    assert result.is_error and result.content.value == REPLAY_INTERIM
-    assert port.of("rerun", "result") == [stored_result(REPLAY_INTERIM, True)]
-    assert port.of("rerun", "launch") == []
-    assert_admitted_nothing(rig, tmp_path, ["c1"], ["1"])
+    assert not result.is_error, result.content.value
+    assert output_of(result) == "echo 1 echo 2 echo 3"
+    assert port.of("rerun", "launch") == [2, 3]
+    assert_admitted_nothing(rig, tmp_path, ["c1", "c2", "c3"], ["1", "2", "3"])
 
 
 @needs_runtime
-def test_a_rerun_without_journal_entries_keeps_the_interim_refusal(
+def test_a_rerun_without_journal_entries_runs_its_worker_and_goes_live(
     rig, tmp_path, monkeypatch
 ):
+    """DE36b: no interim refusal; the rerun releases at its first run's
+    acknowledgement."""
     captured = Captured()
     monkeypatch.setattr(codemode_journal, "start_script", captured)
     port = Attempts(tmp_path, lambda event, _value: event == "fingerprint")
     result = rig.run(THREE, port)
-    assert result.content.value == INTERRUPTED
-    assert len(captured.limits) == 1
-    assert_admitted_nothing(rig, tmp_path, [], [])
+    assert not result.is_error, result.content.value
+    assert output_of(result) == "echo 1 echo 2 echo 3"
+    assert len(captured.limits) == 2
+    assert port.of("rerun", "launch") == [1, 2, 3]
+    assert_admitted_nothing(rig, tmp_path, ["c1", "c2", "c3"], ["1", "2", "3"])
 
 
 # -- no admission without a key -------------------------------------------------------------------
@@ -1318,29 +1325,31 @@ def test_run_limits_keep_the_time_left_under_a_large_pinned_margin():
 
 
 @needs_runtime
-def test_the_counts_are_stored_when_the_run_ends_before_the_interim(
+def test_the_counts_are_stored_when_the_run_ends_before_they_are_committed(
     rig, tmp_path, monkeypatch
 ):
     """The replay passes its journal and the run times out before the
-    attempt records the count: the count is still stored before the
-    narrowed interim (review round 3)."""
-    real = codemode_journal.CodemodeCall._past_journal
+    attempt's pump records the count (so call 2 never launches): the count
+    is still stored before the timeout (review round 3)."""
+    real = codemode_journal.CodemodeCall._pump
 
     async def late(self: CodemodeCall) -> None:
-        assert self._run is not None
-        await asyncio.wrap_future(self._run.outcome)
+        if port.phase == "rerun":
+            assert self._run is not None
+            await asyncio.wrap_future(self._run.outcome)
         await real(self)
 
-    monkeypatch.setattr(codemode_journal.CodemodeCall, "_past_journal", late)
+    monkeypatch.setattr(codemode_journal.CodemodeCall, "_pump", late)
 
     def change(run: dict[str, Any], _journal: dict[str, Any]) -> None:
         run["start"]["deadline"] = codemode_journal._now() + 5000
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
     result = rig.run(THREE, port)
-    assert result.content.value == REPLAY_INTERIM
+    assert result.is_error and "timed out" in result.content.value
     (journal,) = port.of("rerun", "journal")
     assert journal["entries"][0]["issuedAfter"] == 2
+    assert_admitted_nothing(rig, tmp_path, ["c1"], ["1"])
 
 
 # -- review round 4 ------------------------------------------------------------------------------
@@ -1385,8 +1394,8 @@ def test_a_last_idle_never_dispatched_still_passes_the_journal(
 ):
     """The run acknowledges its last replayed result, waits for a call the
     journal does not have and times out before that idle is dispatched:
-    the rerun decides as it does live, the narrowed interim with the count
-    recorded, not the timeout."""
+    the rerun still records the count before it stores the timeout, and
+    releases nothing after the run ended."""
     real = deterministic._dispatch
 
     def dispatch(channel: Any, callbacks: Any, event: object) -> None:
@@ -1402,9 +1411,10 @@ def test_a_last_idle_never_dispatched_still_passes_the_journal(
 
     port = Attempts(tmp_path, entries_after(1), edit(change))
     result = rig.run(THREE, port)
-    assert result.content.value == REPLAY_INTERIM
+    assert result.is_error and "timed out" in result.content.value
     (journal,) = port.of("rerun", "journal")
     assert journal["entries"][0]["issuedAfter"] == 2
+    assert port.of("rerun", "launch") == []
     assert_admitted_nothing(rig, tmp_path, ["c1"], ["1"])
 
 

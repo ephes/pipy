@@ -134,7 +134,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | --- | --- | --- | --- |
 | DE36a1 | DE36a's replay part: pinned limits and deadline with the legacy refusal (decision 9); a rerun with journal entries starts the worker from the pin; the fingerprint checked (another one: stored refusal, run cancelled; also when the run ended before the check) or recorded before anything is delivered; journal-order delivery (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key read first with `admitted_call`, journaled refusals answered again (decisions 2, 5, 6); the barrier (decision 3); divergence stored before the run is cancelled (decision 4's first paragraph); a script ending within the journal completes; the narrowed interim (decision 11); the journal guard (decision 4 (c), its last sentence); the polling waits that pass a work-raised `TimeoutError` (decision 4, taken from DE36a2 in review round 6). | main (DE35b) | Done (branch `durable-de36a-1209`) |
 | DE36a2 | The rest of DE36a: decision 4 (a)–(e) and decision 16 — `DurableNestedCalls.stop` under the admission lock, `on_finished`, per-call admission reports and the closing commit that waits for them and the pump and runs `end_nested`, `_fail` as a decided outcome with the fixed text and the closing commit's failure handling, the scheduler's signal of a running invocation whose row another commit made terminal, `TaskSignal.claim()` and the port's `cancel_event`; DE36a acceptance's bullets "The guest's finish", "Stop against scheduling", "Closing after a held pump commit" (the wait; the guard is DE36a1's), "Reattachment errors" and "Children end with the attempt", and the manifests pinning the scheduler rehashed. | DE36a1 | Done (branch `durable-de36a2-1209`) |
-| DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a2 | Open |
+| DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a2 | Done (branch `durable-de36b-1209`) |
 | DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no launch after the script ended (decision 4's boundary: a call launched before the end whose admission is still in flight is admitted and then ended in the closing commit), the module-version refusal of a rerun. | DE36b | Open |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
 
@@ -1045,6 +1045,43 @@ Without the change the fixture and its manifest do not exist.
   - *An ordinary tool that cancels its wait* stays DE25d's
     `test_a_cancelled_wait_leaves_the_call_running_and_its_key_returns_its_result`,
     unchanged.
+- **DE36b decisions** (worker, 2026-12-09), each where the spec left it
+  open:
+  - *Tests in a file of their own.* DE36b's acceptance is
+    `tests/durable/test_durable_codemode_release.py`, on the in-process
+    rerun harness of `test_durable_codemode_replay.py` (near 1 900 lines)
+    with a fixture tool `gate` that runs until the test opens it or its
+    call is cancelled; SQLite reruns after a SIGKILL and a reopen stay in
+    `test_durable_codemode_tool.py`, which gains the cut after an
+    admission before its result's journal commit, and in the rewritten
+    `codemode-journal-v1` cuts (still four).
+  - *The release reads identity only.* `admitted_call(tx, key, call_id,
+    settled=False)` skips the replay's rule that a key must answer at
+    once (`_answer`): a held call's key may name a call still running
+    (Pi's restart case: `hold` admitted and running at the cut), which
+    the replay's key read refuses. Whether the key can answer is then the
+    launch's `execute`, as for every keyed call. A keyword parameter of
+    DE36a's read, no new function in `durable/tool_nested.py`.
+  - *A key that does not hold this call's nested call* (storage edited by
+    hand) diverges at release with "..., but was another call", as on
+    replay (DE36a1's decision); Pi's `earlier` lets a non-nested input
+    pass. One rule for both reads.
+  - *A key refusal at a launch diverges* (Pi `launch`): a
+    `NestedCallRefused` from a launched call stores "call <id> is
+    <describe>: <message>" instead of decision 4's fixed error, so it stays
+    uncatchable for the script and names the call.
+  - *Calls made while the read runs* are new (every recorded count
+    matched before the release began) and are released unchecked after
+    the checked ones, as Pi's `release` does.
+  - *A failed read* ends the call through `_fail` (Pi `fail`). A release
+    that would start, or a read that returns, after the run ended does
+    nothing (Pi `stopped`); the held calls of a run that ended are
+    DE36c's (the end-too-early check, cleanup).
+  - *Test seam:* `_observe("admission", id)` once a launched call passed
+    its admission (decision 4 (c)'s report), on the attempt's loop.
+  - *The declared difference "one read for `earlier`"* goes into the
+    fixture manifest with DE36d (its acceptance lists it); DE36b only
+    retires `rerun-interim`.
 - **Generic globals only with DE38** (coordinator, 2026-12-09). Pi's
   internal `options.globals` are not added to the prelude in DE36; that
   would change the fingerprint and rerun DE35c's matrix for test-only

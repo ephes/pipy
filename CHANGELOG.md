@@ -12,6 +12,17 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- A durable `codemode` call resumes after a restart (DE36b): once the
+  rerun has replayed its journal (or, without journal entries, once the
+  script's first run waits), it checks every call it holds against the
+  call an earlier attempt admitted under the same key, in one read, and
+  ends with a stored "took a different path" error at the first one that
+  differs (another tool, other arguments, a global where a tool call was
+  made), before anything launches. Matching calls reattach to the earlier
+  call instead of running the tool again, and the script then goes on
+  live. The interim errors "cannot resume: resuming a script is not
+  supported yet" and "cannot resume past its journal yet" are gone. See
+  `docs/durable-tools.md`.
 - A durable `codemode` call ends its script's nested calls when it ends
   (DE36a2): the commit that stores the call's outcome also ends every
   nested call still running, so a script that submits a tool call and
