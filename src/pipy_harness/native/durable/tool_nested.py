@@ -28,7 +28,7 @@ from pipy_harness.native.tools.base import NestedToolResult, ToolInfo
 
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
-from .generation_tasks import TOOL_TASK, nested_key
+from .generation_tasks import TOOL_TASK, nested_key, nested_tool_input
 from .tool_hooks import copy_json
 from .tool_output_values import project_tool_output
 from .tool_values import read_native_tool_output
@@ -348,17 +348,19 @@ async def admitted_call(tx: Any, key: str) -> Tree | None:
 def _child_of(
     value: Tree | None, owner: int, key: str, call_id: str | None
 ) -> TypeGuard[Tree]:
-    """Whether the task ``value`` is the nested call ``owner`` made under
-    ``key`` (and with ``call_id`` when given), not a sibling a document
-    points at (DE36a review round 8)."""
-    if value is None or value.get("owner") != owner:
+    """Whether the task ``value`` is the nested ``pi.tool`` call ``owner``
+    made under ``key`` (and with ``call_id`` when given), with a valid
+    nested input: not a sibling or another task a document points at (DE36a
+    review rounds 8 and 9)."""
+    from .tool_graph import nested_child
+
+    if value is None or not nested_child(value, owner):
         return False
-    found = value["input"]
-    return (
-        found.get("kind") == "nested"
-        and found.get("key") == key
-        and (call_id is None or found["call"].get("id") == call_id)
-    )
+    try:
+        found = nested_tool_input(value["input"])
+    except ValueError:
+        return False
+    return found["key"] == key and (call_id is None or found["call"]["id"] == call_id)
 
 
 def _replay(row: Tree) -> object:

@@ -45,7 +45,7 @@ from test_tool_boundaries import isolated
 from pipy_harness.native.codemode import deterministic
 from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.codemode.source import parse_codemode_source
-from pipy_harness.native.durable import codemode_journal
+from pipy_harness.native.durable import codemode_journal, tool_nested
 from pipy_harness.native.durable.codemode_discovery import discovery_record
 from pipy_harness.native.durable.codemode_docs import (
     JOURNAL_DOC,
@@ -1541,3 +1541,75 @@ def test_a_retired_key_diverges_and_is_not_made_again(rig, tmp_path):
     assert seen["c1"] is None
     assert runs(tmp_path) == ["1", "2"]
     assert port.of("rerun", "delivered") == []
+
+
+# -- review round 9 ------------------------------------------------------------------------------
+
+
+def nested_row(**changes: Any) -> dict[str, Any]:
+    """A task row as ``admitted_call`` reads it: task 9's call ``c1``."""
+    row: dict[str, Any] = {
+        "id": 12,
+        "kind": "pi.tool",
+        "version": 3,
+        "owner": 9,
+        "input": {
+            "kind": "nested",
+            "parent": 9,
+            "parentCallId": "call-1",
+            "key": "c1",
+            "call": {"id": "call-1/c1", "name": "echo", "arguments": {"v": 1}},
+        },
+    }
+    for name, value in changes.items():
+        row[name] = value
+    return row
+
+
+def changed_input(**changes: Any) -> dict[str, Any]:
+    return nested_row()["input"] | changes
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        nested_row(kind="pi.ordinary"),
+        nested_row(version=1),
+        nested_row(owner=8),
+        nested_row(input=7),
+        nested_row(input=None),
+        nested_row(input=changed_input(parent=8)),
+        nested_row(input=changed_input(key="c2")),
+        nested_row(input=changed_input(extra=True)),
+        nested_row(input=changed_input(call="echo")),
+        nested_row(
+            input=changed_input(
+                call={"id": "call-1/c2", "name": "echo", "arguments": {}}
+            )
+        ),
+    ],
+    ids=[
+        "other-kind",
+        "old-version",
+        "other-owner",
+        "scalar-input",
+        "null-input",
+        "other-parent",
+        "other-key",
+        "unknown-field",
+        "scalar-call",
+        "call-id-of-another-key",
+    ],
+)
+def test_only_the_keys_own_nested_tool_task_is_its_call(row):
+    """A key may point at a task that is not a valid nested ``pi.tool`` call
+    of this task: it is no admitted call, and a malformed row never raises
+    (review round 9)."""
+    assert not tool_nested._child_of(row, 9, "c1", None)
+    assert not tool_nested._child_of(row, 9, "c1", "call-1/c1")
+
+
+def test_the_keys_own_call_is_its_call():
+    assert tool_nested._child_of(nested_row(), 9, "c1", None)
+    assert tool_nested._child_of(nested_row(), 9, "c1", "call-1/c1")
+    assert not tool_nested._child_of(nested_row(), 9, "c1", "call-2/c1")

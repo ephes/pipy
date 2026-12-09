@@ -941,9 +941,12 @@ Without the change the fixture and its manifest do not exist.
     absent. A small addition to `durable/tx.py` and the scheduler's task
     transaction; Pi's `earlier` only reads too.
   - *The key names its own call* (review round 8). Both the key read and
-    the reattachment accept the task a key points at only when its input
-    records this owner, `kind: nested`, the same key and (for the
-    reattachment) the same call id. A key repointed at a sibling call
+    the reattachment accept the task a key points at only when it is a
+    nested `pi.tool` call of this task (the scheduler's `nested_child`)
+    whose input passes `nested_tool_input` and records the same key and
+    (for the reattachment) the same call id; any other or malformed row
+    is no admitted call and diverges instead of raising (review rounds 8
+    and 9). A key repointed at a sibling call
     with the same tool and arguments diverges instead of replaying the
     sibling's result.
   - *Reattachment never admits* (review round 1). Besides the key read,
