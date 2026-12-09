@@ -117,6 +117,16 @@ a run started by a continue before any input) writes a notice on stderr,
 writes no further events and, as the TUI, takes no `prompt`
 (`unsupported`); the reads still answer.
 
+A forked store is the exception where the two modes differ: after
+`/fork` or `/clone` in `pipy durable tui` (DE42u1, or a fork through the
+SDKs), the bound conversation starts with inherited messages. The TUI
+draws them as restored history and keeps taking prompts; RPC's projection
+still refuses a fork's snapshot until DE43 decides how `get_messages` and
+the events show inherited history, so `pipy durable rpc` on that store
+writes the notice, no events, and answers `prompt` with `unsupported`;
+the reads still answer. Hand a forked store to the TUI or the SDKs, not
+to RPC.
+
 ## Tool progress, nested and subagent calls (DE43f2)
 
 While a tool round runs, every committed change of the round is written as
@@ -184,7 +194,9 @@ tool call hands its run to whichever mode opens the store next: that mode
 settles the cut call once as an uncertain error result and finishes the run
 without repeating an effect, and every prompt, answer and recorded `bash`
 execution shows once in every mode (process acceptance in both directions:
-TUI → RPC → sync SDK → TUI and sync SDK → RPC → TUI → sync SDK).
+TUI → RPC → sync SDK → TUI and sync SDK → RPC → TUI → sync SDK). A store
+the TUI or an SDK forked is not handed to RPC: RPC refuses a fork's view
+(see above).
 
 ## Read-only mode (DE43d2)
 

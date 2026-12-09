@@ -227,6 +227,10 @@ Decisions taken while implementing:
    showing the parent and a reopen shows the fork. Following a rebind
    would change the shared viewer for RPC as well and is left to DE43
    (its `get_messages` fork view); the TUI docs say so.
+14. **RPC and forked stores** (review round 5): the RPC and viewer docs
+   name the one store the modes handle differently: a forked store opens
+   in RPC with the projection notice, no events and `prompt` refused
+   (`unsupported`) until DE43, while the TUI paints and continues it.
 
 The execution plan's DE42 row and the evidence row keep their text: both
 cells are copied into the pinned coverage contract
