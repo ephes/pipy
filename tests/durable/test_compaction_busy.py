@@ -974,3 +974,98 @@ def test_a_compaction_joining_a_drive_owns_the_runs_its_summary_starts(
             assert row["status"] == "done"
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_a_drive_executes_a_run_a_late_summary_starts_before_its_pause(
+    product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DE43c3 round 24: a compaction joining a handoff drive finishes its
+    summary after the drive found nothing more to follow and before the
+    scheduler pauses; the run that summary starts (and an input accepted
+    on it) is executed by the drive after the pause, before both calls
+    return."""
+    from pipy_harness.native.durable.completed_projection import CompletedWatch
+
+    product.policy = Policy(100_000, 150)
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            p._after_failed_run = "keep"
+            await product.turns("1", "2", "3")
+            await p.submit_continue()
+            await p.follow_up("kept")
+            run_once = p._run
+            reached, end_original = asyncio.Event(), asyncio.Event()
+
+            async def finish_resume(*args: Any, **kwargs: Any) -> Any:
+                result = await run_once(*args, **kwargs)
+                reached.set()
+                await end_original.wait()
+                return result
+
+            p._run = finish_resume
+            running = asyncio.create_task(p.resume())
+            await asyncio.wait_for(reached.wait(), 5)
+            p._run = run_once
+            admit_once, result_once = p._admit_compaction, p._compaction_result
+            root_once = p._root_state
+            first_admitted, second_waiting = asyncio.Event(), asyncio.Event()
+            sampled, about_to_return = asyncio.Event(), asyncio.Event()
+            return_result = asyncio.Event()
+
+            async def admit(instructions: Any, **kwargs: Any) -> Any:
+                if instructions == "second":
+                    second_waiting.set()
+                    await sampled.wait()
+                return await admit_once(instructions, **kwargs)
+
+            async def result(task_id: int) -> Any:
+                first_admitted.set()
+                return await result_once(task_id)
+
+            async def root_state(*args: Any) -> Any:
+                sampled.set()
+                return await root_once(*args)
+
+            drain_once = CompletedWatch.drain
+
+            async def drain(watch: Any) -> Any:
+                # The drive settled; hold it before its pause.
+                if p._handoff_drives and not about_to_return.is_set():
+                    about_to_return.set()
+                    await return_result.wait()
+                return await drain_once(watch)
+
+            p._admit_compaction = admit
+            p._compaction_result = result
+            p._root_state = root_state
+            monkeypatch.setattr(CompletedWatch, "drain", drain)
+            wire.hold_at = len(wire.bodies)
+            wire.reached.clear()
+            wire.gate.clear()
+            product.summarizer.release.clear()
+            first = asyncio.create_task(p.compact("first"))
+            await asyncio.wait_for(first_admitted.wait(), 5)
+            second = asyncio.create_task(p.compact("second"))
+            await asyncio.wait_for(second_waiting.wait(), 5)
+            end_original.set()
+            try:
+                await asyncio.wait_for(running, 5)
+                await asyncio.wait_for(about_to_return.wait(), 5)
+                assert await asyncio.to_thread(product.summarizer.entered.wait, 5)
+                product.summarizer.release.set()
+                assert await asyncio.to_thread(wire.reached.wait, 5)
+                tail = await p.submit("accepted on the compaction's run")
+                assert tail.generation_task_id is None
+                return_result.set()
+            finally:
+                end_original.set()
+                return_result.set()
+                product.summarizer.release.set()
+                wire.gate.set()
+            await asyncio.wait_for(asyncio.gather(first, second), 10)
+            row = (await state(p))["submissions"][tail.submission_id]
+            assert row["status"] == "done"
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

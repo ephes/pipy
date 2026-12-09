@@ -2139,7 +2139,15 @@ class DurableProductSession:
         drains kept items starts their run itself (DE29c)."""
         self._compaction_drives += 1
         try:
-            await self._run(None, (task_id,), boundary=False)
+            while True:
+                result = await self._run(None, (task_id,), boundary=False)
+                # After the pause, still under the control: a compaction that
+                # finished between the last check and the pause may have
+                # started a run. It belongs to this drive; execute it too.
+                if result.status == "held" or not await self._read(
+                    lambda: self._compaction_run_left(result.task_id)
+                ):
+                    break
         finally:
             self._compaction_drives -= 1
         storage = self._session._owner.storage
@@ -2147,6 +2155,16 @@ class DurableProductSession:
         if done is None:
             raise DurableProductError("unavailable")
         return done
+
+    def _compaction_run_left(self, returned: int) -> bool:
+        """The latest run is active, newer than the run a drive returned and
+        started by a compaction's drain (or a run such a drain started)."""
+        storage = self._session._owner.storage
+        value = self._header()
+        latest = value.get("latest_generation")
+        if latest is None or latest <= returned or not latest_active(storage, value):
+            return False
+        return drained_by(storage, value, latest, frozenset()) is not None
 
     async def _drive_when_idle(self, task_id: int) -> DurableCompaction | None:
         # Under the control: no admission can start a run meanwhile.

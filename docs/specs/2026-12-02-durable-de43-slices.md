@@ -251,7 +251,10 @@ scheduler early). Decision (round 23, simplifying rounds 20 and 21): any
 `pi.compaction` task counts as the start of a drive's run chain, not only the
 compactions the drive read when it started; a compaction admitted after
 that read runs on the same scheduler, and the run its summary starts was
-otherwise paused early. Decision (round 21): RPC refuses a `prompt` `unsupported`
+otherwise paused early. After its scheduler pauses, still under the product
+control, a drive checks once more for an active latest run a compaction's
+chain started (a summary that finished between its last check and the
+pause) and executes it too (round 24). Decision (round 21): RPC refuses a `prompt` `unsupported`
 from the events written before its admission, not inside the admission's
 commit; a boundary of the running run that commits a shape the projection
 refuses just before the admission lets that prompt in (answered as usual,
