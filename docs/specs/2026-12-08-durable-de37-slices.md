@@ -111,7 +111,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result and a successful script's writes in one commit (decision 3); values stored as their JSON text (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Open |
+| DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result and a successful script's writes in one commit (decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Open |
 | DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and collapsed output (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Open |
 | DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Open |
 | DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
@@ -164,7 +164,7 @@ fixture rewrite and a host-Python matrix of its own.
 | Area | Other work | Who takes what |
 | --- | --- | --- |
 | Ordinary codemode (`codemode/result.py`, `coding/codemode_store.py`, `repl/codemode_session_store.py`, the session tool) | CM1, done | Unchanged. The durable output is a new module (decision 9); the ordinary store stays on custom entries for the ordinary loop. |
-| Prelude and worker | DE35a | DE37b changes the prelude (`ToolError.structured_output`) and the reply's outcome; nothing else. |
+| Prelude and worker | DE35a | DE37a changes the prelude's `store()` (the surrogate refusal, decision 4, also for the ordinary tool); DE37b changes it again (`ToolError.structured_output`) and the reply's outcome; nothing else. |
 | Forks, as-of reads, checkpoints | DE27b, done | Used, not changed. |
 | Environment, output limits, image results | DE32b, DE33 | Used, not changed. |
 | `models.generateImages()` and its "not shown" note | DE38b | DE37c ports the note with a count that stays 0 until DE38b feeds it. |
@@ -203,18 +203,25 @@ records why. Numbered from 1 for this spec.
    `codemode/host.py` already reads each write as key and text;
    `StoreWrites` keeps the text beside the value), and the run takes
    these texts as its snapshot unchanged (a host-side parameter of
-   `start_script`; the prelude and the worker do not change). **The
-   domain is strings without lone surrogates.** The host scrubs every
-   lone UTF-16 surrogate in a guest string to U+FFFD while it parses a
-   line (DE35a), so such a key or value could not be stored as written
-   and two keys could collapse into one. DE37a makes the done line's
-   parse report whether a store write's key or text held a lone surrogate
-   before the scrub; such a script's outcome becomes an error result
-   ("store() keys and values cannot hold a lone surrogate"), stored
-   without writes. It depends only on the run, so a rerun decides the
-   same. Within that domain text equality is exact, every value `store()`
-   accepts is stored as written, and no write can fail the commit. A
-   version-1 start's `store` is `{}` and stays valid. DE36's
+   `start_script`). **The domain is strings without surrogate code
+   points, checked in the guest.** A Python string can hold surrogate
+   code points (alone, or two adjacent ones that are not one character),
+   and none of them survives the wire as written: the encoder escapes
+   them, the host's decoder merges an adjacent pair into one astral
+   character and scrubs a lone one to U+FFFD (DE35a), so a key or value
+   could change and two distinct keys could arrive as one before any
+   host-side check could see it. DE37a therefore makes the prelude's
+   `store()` refuse, before anything is recorded or encoded, a key or a
+   value's JSON text that holds a code point in U+D800–U+DFFF (`ValueError`
+   "store() keys and values cannot hold surrogate code points", which the
+   script can catch). This changes `prelude.py` and so the fingerprint:
+   DE37a reruns DE35c's host-Python matrix (DE35 decision 33) and DE37b
+   reruns it again for its own prelude change. The ordinary codemode tool
+   shares the prelude and gets the same refusal, which fixes the same
+   loss in its custom-entry store. Within that domain the wire is
+   lossless, text equality is exact, every value `store()` accepts is
+   stored as written, and no write can fail the commit. A version-1
+   start's `store` is `{}` and stays valid. DE36's
    tests that write `start.store` directly write texts from DE37a on.
    Pi's document holds JSON values; the text form is a declared
    difference that forks and as-of reads do not see (they return the same
@@ -258,8 +265,10 @@ records why. Numbered from 1 for this spec.
    `rejection: {"code": <code>, "message": <text>}` in the stored native
    output (an optional field of version 2, absent on every other result;
    `code` is `blocked`, `tool_unavailable` or `invalid_arguments`,
-   `message` the harness's whole rejection text before `afterTool`, never
-   clipped). `returned()` fills `error_messages` from it ahead of the
+   `message` the harness's rejection text before `afterTool`, not
+   clipped further: a `beforeTool` block reason is already capped at
+   16 384 characters by `before_tool` (`BLOCK_TEXT`, DE22b), and that
+   cap is the one a script sees). `returned()` fills `error_messages` from it ahead of the
    error diagnostics, live and replayed alike. Precedence stays Pi's
    order for every error: a schema-less tool's text first (Pi's script
    sees the result's text, which an `afterTool` hook may have rewritten),
@@ -271,7 +280,8 @@ records why. Numbered from 1 for this spec.
    separately: a structured and a schema-less tool blocked by `beforeTool`,
    with a reason longer than a harness diagnostic's room (over 300
    characters), reject the script's call with the whole `Tool call
-   blocked: <reason>`; the same tools executed and returning an error
+   blocked: <reason>`, and one with a reason over 16 384 characters with
+   the reason as `before_tool` capped it; the same tools executed and returning an error
    without text or value reject with `Tool <name> failed`; with an
    `afterTool` hook that rewrites a blocked result's text and keeps it an
    error, the schema-less tool's script gets the rewritten text and the
@@ -334,7 +344,15 @@ records why. Numbered from 1 for this spec.
    the UTF-8 size of the fixed parts joined into the final text, each
    block separator counted, and `min(950, (2000 - L) // 2)` lines each,
    where `L` is the fixed parts' line count with the separators; both are
-   positive for any script and any `max_output_tokens` of at least 1. So the assembled result always fits 51 200 bytes, 2000
+   positive for any script and any `max_output_tokens` of at least 1.
+   **Cuts never split a character.** Where a head's end or a tail's start
+   falls between the two units of an astral character, the cut moves
+   inward (the head keeps one unit less, the tail starts one unit later),
+   so the kept text is valid UTF-8 and the native bound's strict encoding
+   never sees a lone surrogate. Pi's `truncate` slices JavaScript strings
+   at the unit and can keep half a pair; DE37d's comparison projects that
+   case (Pi's lone half dropped before comparing) as a declared
+   difference. So the assembled result always fits 51 200 bytes, 2000
    lines and 65 536 characters, the native truncation never cuts it a
    second time, and every cut spills the whole text to `output.txt`. With Pi's default
    `max_output_tokens` (10 000, 40 000 characters) a native result is cut
@@ -389,14 +407,15 @@ records why. Numbered from 1 for this spec.
     `codemode-replay-v1` (`durable/codemode_journal.py`,
     `durable/codemode_docs.py`, later `durable/tool_nested.py`,
     `codemode/prelude.py`, `durable/codemode_output.py`) and their
-    expected values (DE37a a pinned `store`, DE37b details, properties
-    and the fingerprint, DE37c the stored output's form). Each rewrites
+    expected values (DE37a a pinned `store` and the fingerprint, DE37b
+    details, properties and the fingerprint, DE37c the stored output's
+    form). Each rewrites
     both fixtures (DE35 decision 31) and rehashes their manifests in the
     same change, and updates the declared differences it changes
     (DE35c's `result-and-store` is narrowed by DE37a and retired by
     DE37c, `error-properties` retired by DE37b, `module-version` updated
-    by DE37b). DE37b, which changes the prelude, also
-    reruns the host-Python matrix (DE35 decision 33).
+    by DE37b). DE37a and DE37b, which change the prelude, also each
+    rerun the host-Python matrix (DE35 decision 33).
 
 ## DE37a acceptance
 
@@ -419,9 +438,12 @@ Memory and SQLite (SQLite with a reopen between steps):
 - **Exact values.** A key set to `1`, then to `1.0`, then `0.0`, then
   `-0.0`, and one set to `2**60 + 1`: each later call's `load()` returns
   the value as written (type and sign included), on Memory and after a
-  SQLite reopen. A write whose key or value holds a lone surrogate (and
-  two keys that would scrub to the same one) is the error outcome of
-  decision 4 and changes no value.
+  SQLite reopen. `store()` with a key holding a lone surrogate, with a
+  key holding two adjacent surrogate code points (`"\ud83d\ude00"` as two
+  code points, next to a key holding the one character U+1F600), and with
+  a value holding either, raises in the script before anything is
+  recorded; the script that catches it and stores the U+1F600 key keeps
+  exactly that key.
 - **Pinned on start.** A value written by another call between a call's
   start and its rerun is not seen by the rerun's `load()`.
 - **Separate from the ordinary store.** No `codemode-store` custom entry
@@ -465,7 +487,9 @@ local environment in a temp directory:
   `max_output_tokens` of 100 with images (200 units at each end), give a
   result within 51 200 bytes, 2000 lines and
   65 536 characters, cut once by `format_result` (the native truncation
-  reports no cut), with decision 9's budgets at each end (6 400 units or
+  reports no cut), an astral character straddling the head's end and
+  another the tail's start (both cut inward, the result valid UTF-8),
+  with decision 9's budgets at each end (6 400 units or
   950 lines when no fixed part is large) and the whole text in
   `output.txt`.
 - **Fixtures.** Both codemode fixtures rewritten and rehashed (decision
@@ -513,7 +537,8 @@ local environment in a temp directory:
 | Script language | JavaScript scripts in the script-level cases | Python scripts; the layout itself is compared with Pi's | DE35c, DE37d |
 | Output limits | 4 MiB, 100 000 lines; default budget 40 000 units | The native bound (50 KiB, 2000 lines): 12 800 units (6 400 at each end) and 950 lines at each end | DE37c (coordinator decision 2026-12-09) |
 | Images shown | Every image with its label | At most 16 shown; the rest saved and counted in one line (decision 11) | DE37c |
-| Store values | JSON values in `pi.codemode.store`; any JavaScript string | Each value's JSON text as the guest sent it; a key or value with a lone surrogate fails the script (decision 4) | DE37a |
+| Store values | JSON values in `pi.codemode.store`; any JavaScript string | Each value's JSON text as the guest sent it; `store()` refuses keys and values with surrogate code points (decision 4) | DE37a |
+| Cut boundary | `truncate` may keep half a surrogate pair | The cut moves inward to a whole character (decision 9) | DE37c |
 | Rejection reason | The harness diagnostic | A `rejection` field of the stored native output, not projected (decision 6) | DE37b |
 | Legacy import of the ordinary store | One store | `codemode-store` custom entries of an ordinary session are not imported into `pi.codemode.store`; a session moved to the durable host starts with an empty store | DE37a (coordinator decision 2026-12-09) |
 
