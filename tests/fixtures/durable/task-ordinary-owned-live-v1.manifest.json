@@ -3,13 +3,13 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "fa2706c4a058154d6201baea6cd22cc959e171763473a0743d6704852512f012"
+    "orphan_missing_migration": "3d5bd4d70ebdcae0cc0bc9ea30aa57be5db95e932bd62a7aa3354d40340252dd"
   },
   "closure": {
-    "CHANGELOG.md": "c24413052619fa4e3e9bc7a44fff5af1524a07ccc1fee21a7376539ebd0308be",
+    "CHANGELOG.md": "d890148ed78167115a98c07b3565bc29d4cca69bfcc12ae75d197678342d35c8",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
-    "docs/durable-adjudication.md": "b3a190eec325576e1fcf3f0a377aa0ee8070ab82ae5578c4f235438f973b07c0",
+    "docs/durable-adjudication.md": "93506adf44180c59dd29a4c86c01395f10022c322e907f952006492476ff4b94",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",
@@ -933,7 +933,8 @@
     "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629",
     "src/pipy_harness/durable_tui_tree.py": "5a3d10c287a8fc4c51adce93e8ac806b5cc566003a2f065d06ceec4a628e61ec",
     "src/pipy_harness/native/durable/historical_evidence.py": "f04cf18fa23c2276b7776fa5ecf4eb8553429793c965ac75e08120f6eb6a4d49",
-    "src/pipy_harness/native/durable/changed_frontier.py": "cd1a3b01362364afc54556658bd15c70e0ebb218db779a22bf9f0d53399dadbc"
+    "src/pipy_harness/native/durable/changed_frontier.py": "cd1a3b01362364afc54556658bd15c70e0ebb218db779a22bf9f0d53399dadbc",
+    "src/pipy_harness/native/durable/verification_witness.py": "8616387827370cd023ef0b023e8022536fef8425fb31f603105453dbac53b952"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

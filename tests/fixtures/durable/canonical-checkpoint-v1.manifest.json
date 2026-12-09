@@ -3,10 +3,10 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "cac356dd373871cb1a08294e6fce4995d01a6dbba89d51222f751e0e7e481959"
+    "task-runtime": "4c68ead5b78a4c3ffa9d24e4c0fec65f4a135fce543010c42993d26ceb5a3c22"
   },
   "closure": {
-    "CHANGELOG.md": "c24413052619fa4e3e9bc7a44fff5af1524a07ccc1fee21a7376539ebd0308be",
+    "CHANGELOG.md": "d890148ed78167115a98c07b3565bc29d4cca69bfcc12ae75d197678342d35c8",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -675,7 +675,8 @@
     "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629",
     "src/pipy_harness/durable_tui_tree.py": "5a3d10c287a8fc4c51adce93e8ac806b5cc566003a2f065d06ceec4a628e61ec",
     "src/pipy_harness/native/durable/historical_evidence.py": "f04cf18fa23c2276b7776fa5ecf4eb8553429793c965ac75e08120f6eb6a4d49",
-    "src/pipy_harness/native/durable/changed_frontier.py": "cd1a3b01362364afc54556658bd15c70e0ebb218db779a22bf9f0d53399dadbc"
+    "src/pipy_harness/native/durable/changed_frontier.py": "cd1a3b01362364afc54556658bd15c70e0ebb218db779a22bf9f0d53399dadbc",
+    "src/pipy_harness/native/durable/verification_witness.py": "8616387827370cd023ef0b023e8022536fef8425fb31f603105453dbac53b952"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

@@ -206,10 +206,69 @@ retries, before any operation runs, so a CLI refusal can follow those repair
 writes. Use the read-only viewer to look without them. Retry keeps its
 ANY-receipt fence, so a migrated call never gets a new attempt from it.
 
+## Reading an original witness export (DE13f1)
+
+The private verifier reads a regular local UTF-8 file of at most 65,536 bytes.
+It accepts one JSON object with exactly `version` (integer 1), `record` and
+`digest`. Every object has unique member names. The digest is the existing
+adjudication fingerprint of the original record, including its source, ID,
+terminal state and entire attempt. Preserve the member order used to compute
+it. The operator attests the record's provenance and its unique association
+with the original operation. A matching digest checks the export's contents.
+Copies indistinguishable to the issuing authority stay held.
+
+Each original record carries `source`, a nonempty immutable record `id`,
+`state` and an `attempt` object. The examples below assume the full matching
+attempt. Extra fields refuse, including a proposed tool result.
+
+| Source | Accepted original record | Example that stays held |
+| --- | --- | --- |
+| Admission journal (`journal`) | Journal record `reject-4` ends in `rejected_before_dispatch`. This authority closed the call before the execution epoch. A null key is allowed. The decision is `not_applied`. | `queued`, an outstanding writer, or a retained execution epoch contradicting the rejection. |
+| Effect ledger (`effect`) | Transaction `txn-17` is `committed`. The decision is `applied`. A keyed `closed_unapplied` record yields `not_applied` when it also carries `all_effects: true` and `writers_closed: true`. Those fields belong only to this final negative state. | `reserved`, no transaction row, or a negative with `writers_closed: false`. None establishes a final barrier. |
+
+The required `attempt` fields are recorded at the operation boundary.
+
+| Original fields | Independent product authority |
+| --- | --- |
+| `store`, `workspace` | Exact path strings from the bound product header. |
+| `root`, `initial_entry`, `initial_digest`, `request_id` | The run's root generation and committed seed entry ID, the adjudication fingerprint of that full entry, and the original submission request ID (JSON null if absent). The pre-submission format uses its validated header root and seed. |
+| `conversation`, `parent`, `task`, `assistant` | The selected conversation, owning generation, leaf tool and saved assistant entry IDs. All IDs, including the root and seed entry, are positive safe JSON integers. |
+| `call_id`, `tool`, `key` | The original provider call ID and offered name, and the child's own memo key or JSON null. A keyed record needs an independent matching memo. A keyless record needs the full original binding. |
+
+For example, consider conversation 1 in an older store. Its admission journal
+stored the full tuple below. Here `seed_digest` is the fingerprint of the
+committed initial entry captured by the source at the time.
+
+```python
+attempt = {
+    "store": "/work/run.sqlite", "workspace": "/work", "root": 2,
+    "initial_entry": 1, "initial_digest": seed_digest, "request_id": None,
+    "conversation": 1, "parent": 2, "task": 8, "assistant": 7,
+    "call_id": "call:0", "tool": "append", "key": None,
+}
+record = {"source": "journal", "id": "reject-4",
+          "state": "rejected_before_dispatch", "attempt": attempt}
+export = {"version": 1, "record": record, "digest": fingerprint(record)}
+```
+
+With a matching product this yields `not_applied`. Changing the source state
+to `queued` refuses even with its correct digest. For a different, keyed
+operation, a ledger row with the matching original tuple,
+`{"source": "effect", "id": "txn-17", "state": "committed", "attempt": attempt}`,
+yields `applied`. The same tuple in a `reserved` row refuses. A committed
+effect establishes only that recorded effect. Its original return value is
+still unavailable.
+
+The private reader checks the graph and receipt class again on the Session
+line. A nonempty or unknown receipt keeps its existing disposition. The
+SDK and CLI currently admit only the receipt migration described above.
+DE13f2 owns scheduler settlement and the verified entry readers. DE13g owns
+public witness admission and acknowledgement recovery.
+
 ## Scope and remaining work
 
 C1 landed at `5897353`; this bounded C2 operation landed at `06823ad`; DE13d's
-classifier and DE13e's receipt migration followed.
+classifier, DE13e's receipt migration and DE13f1's private witness readers followed.
 Unsupported intent-less/opaque historical authority remains owned by later DE13
 repair. The [restart limits](durable-restart-parking.md) are a separate increment; broader DE14
 policy, P15/P16, nested DE24, ownership/retention and whole DE13/P21 parity

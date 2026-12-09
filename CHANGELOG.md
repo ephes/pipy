@@ -62,6 +62,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   items fail. The worksheet also preregisters the DE45 workloads, SIGKILL
   cuts, projections, D1 decision rule and budgets under a digest recorded
   in the work order. No runtime change. See `docs/durable-reference.md`.
+- Private readers for original admission-journal and effect-ledger exports
+  bind a historical blocked tool call to its original submission, seed entry
+  and attempt on Memory and SQLite (DE13f1). Public witness admission is
+  scheduled for DE13g. See `docs/durable-adjudication.md`.
+
 - `verify_blocked(task_id, nonce=...)` and `pipy durable verify-blocked
   --task ID --nonce HEX` (DE13e): an explicit, noninvoking maintenance
   operation that migrates a historical blocked model-tool call with a

@@ -223,6 +223,7 @@ process. [Deterministic kill example](../../tests/durable/test_initial_submissio
 | **DE13d** | Add a pure, read-only classifier shared by maintenance preflight and commit. Assemble the old producer/reader matrix. | Real DE12 `df5c3137` and B `a069a8a8` stores on the pre-invoke/post-effect cuts yield the same action with zero/one independent applications. Include B sequential pre-intent, reporting loss, settle-parser refusal and failed-block-write still running. Distinguish original public stores from typed controls for empty, null-intent receipt, wrong-key, malformed and newer documents. Preserve current v3 downgrade refusal. Use mutually compatible archived writers/readers for a genuine historical parser case. Reclassify on both backends and cold SQLite reopen. Compare all records/revisions and invocation counters before and after. |
 | **DE13e** | Deliver the witness-free SDK/CLI operation, private first-winner audit and receipt-preserving migration. Keep C2 interoperable. | For actual bound v1/v2 receipts, with or without a frame intent, preserve full receipt, document identity, revision and timestamp. Include the legal null-intent/memo match, absent/mismatched memo, differing frame intent, valid receipt with irrelevant corrupt progress, and opaque/empty negatives. On both stores verify one settle, one correlated entry and ordinary control handling. SIGKILL immediately before decision COMMIT and after COMMIT before ACK. Cold identical replay must respectively perform one decision or acknowledge the existing one. Under a changed catalog a receipt carrying `terminate`, alone or beside a nonterminating result, refuses at admission without writes; with the saved catalog it settles once; alone it ends the run, while beside a nonterminating result the run continues and the next provider request carries both results once. |
 | **DE13f** | Implement the two witness readers, exact attempt binding, and the closed verified-settle/entry variant through all readers. Exercise it through the scheduler before exposing witness admission. | Use a read-only admission journal and an independent effect ledger populated at the original call boundary. Drive both dispositions, including keyless pre-dispatch and a recorded effect with lost result. Loose IDs, missing rows, unclosed negatives, wrong key/store/root, altered evidence, unbound progress and contradictory receipts must fail. On both stores prove old product openers refuse a marked store without writing, while new openers can read an unmarked store. Prove one failed child with one correlated error and zero old-key calls. Parse and project after reopen. Corrupt the actual checkpoint, entry and terminal link separately. Every consuming path refuses. Old entries round-trip unchanged. |
+| **DE13f2** (remaining DE13f work, before g) | Carry the private verified decision into the closed settle checkpoint and result-entry variant from decision 3. Exercise it through the scheduler on both backends. | Deliver the remaining DE13f child, correlation, no-reinvocation, reopen, corruption and old-entry cases above. Cover failed-child reconciliation, inspection, completed observation, next request, fork/history and CLI. Keep public witness admission closed until g. |
 | **DE13g** | Enable verified decisions through the same SDK/CLI operation. Complete atomic revalidation, cross-operation conflicts, ACK replay and lifecycle integration. | Race equal/different nonces and evidence, C2, retry, abort, late receipt, caller cancellation and live resume. Assert one winner or an unchanged hold on both backends. Inject before-commit failure and commit-before-ACK loss. Under a changed catalog an unstarted later sequential slot refuses at admission and at resume, and no tool runs. Physically kill SQLite at both decision boundaries, after settle reservation, before entry COMMIT and after entry COMMIT before parent continuation. Reopen twice. Validate the original nonce before/after settlement, after fault/abort, and on supported reblock. No duplicate audit, entry, accounting, prep, invocation or effect. |
 | **DE13h** | Prove parent acceptance through old public stores, current SDK/CLI, and the existing 1.5 comparison. Document the two repair paths and permanent hold. | Join historical pre-invoke and post-append fixtures to current resume. Require exactly one correlated interrupted/error result, unchanged original call/effect counts (zero or one original append), next provider sees the result once in the closed round and completes, repeated resume/reopen adds nothing. Drive keyless and keyed verified cases end to end. A changed/missing tool never runs and a new tool cannot enter the saved offer. Unprovable and contradictory rows remain held through repeated ordinary resume. Compare task/entry/document/revision and independent prepare/invoke/application/provider ledgers, including a healthy unrelated control. Run privacy, v1/v2, C1/C2, retry-successor and restart-limit regressions. |
 
@@ -245,7 +246,35 @@ replays by nonce. `changed_frontier` is the one changed-catalog frontier
 predicate of the maintenance admission and the resume preflight.
 [Tests](../../tests/durable/test_verify_blocked.py) run on Memory and SQLite,
 SIGKILL before and after the decision COMMIT, the actual B→DE12 version 2
-receipt and the CLI. DE13f–h are open.
+receipt and the CLI.
+
+**DE13f1 delivered** (private witness readers and attempt binding). The
+[journal and ledger tests](../../tests/durable/test_verification_witness.py)
+record the full join before rejection or in the effect transaction. After a
+fresh Memory or SQLite open, changing any field of that join refuses. The
+effect test uses a typed lost-intent control over an actual reporting failure.
+The [archived B producer](../../tests/durable/test_verification_witness_legacy.py)
+records its original keyless rejection, with no request ID and no tool calls.
+The [DE13d opener](../../tests/durable/test_verification_marker_open.py)
+accepts the unmarked control and refuses the marked store without writes on
+both backends. DE13f2, g and h remain open.
+
+Decisions taken in DE13f1:
+
+- Split at the first persistent write. The source format and graph join can
+  be tested independently. The checkpoint, entry and every consuming reader
+  need to ship together to keep a verified result readable after reopen.
+- The [record table](../durable-adjudication.md#reading-an-original-witness-export-de13f1)
+  fixes the two supported v1 source formats. The effect ledger's final
+  negative explicitly closes all writers and covers all effects. A keyless
+  negative requires the original journal. The journal's pre-dispatch state
+  precedes the execution epoch, so nonempty execution progress contradicts it.
+- Match the seed entry fingerprint as well as its ID for every source. This
+  also binds the historical root when a store predates submission IDs.
+  For a stored run, require its own first placed input and current owning
+  generation. A continue without a seed entry cannot establish this join.
+  A live or ended descendant defeats leaf-only verification. A memo key
+  shared by two tasks makes an effect record for that key ambiguous.
 
 Decisions taken in DE13d:
 
