@@ -335,8 +335,8 @@ def test_idle_submit_waits_for_finishing_resume_then_needs_its_own(
             run_once = product._run
             admit = product._admit
 
-            async def finishing(selection):
-                result = await run_once(selection)
+            async def finishing(*args, **kwargs):
+                result = await run_once(*args, **kwargs)
                 settled.set()
                 await release.wait()
                 return result

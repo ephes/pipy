@@ -254,7 +254,10 @@ that read runs on the same scheduler, and the run its summary starts was
 otherwise paused early. After its scheduler pauses, still under the product
 control, a drive checks once more for an active latest run a compaction's
 chain started (a summary that finished between its last check and the
-pause) and executes it too (round 24). Decision (round 21): RPC refuses a `prompt` `unsupported`
+pause) and executes it too (round 24); an ordinary `resume()` does the same
+(round 25). Decision (escalation, round 25): one rule for both, any newer
+active run after the pause, since under the product control nothing else
+can start one. Decision (round 21): RPC refuses a `prompt` `unsupported`
 from the events written before its admission, not inside the admission's
 commit; a boundary of the running run that commits a shape the projection
 refuses just before the admission lets that prompt in (answered as usual,

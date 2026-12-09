@@ -852,9 +852,9 @@ def test_in_commit_admission_is_busy_while_a_resume_is_active(tmp_path, monkeypa
             gate = asyncio.Event()
             original = product._run
 
-            async def finishing(selection):
+            async def finishing(*args, **kwargs):
                 await gate.wait()
-                return await original(selection)
+                return await original(*args, **kwargs)
 
             monkeypatch.setattr(product, "_run", finishing)
             settled = product._current
