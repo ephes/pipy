@@ -837,8 +837,10 @@ class DurableProductSession:
     async def _admit_unless_compacting(
         self, draft: InputDraft
     ) -> DurableAdmission | None:
-        # Under the control: a compaction admitted meanwhile goes first.
-        if self._pending_compactions():
+        # Under the control. A registered resume() runs every live task
+        # before a pending compaction can drive, so it runs this start too.
+        # Without one the compaction's drive would: it goes first.
+        if self._pending_compactions() and not self._resuming():
             return None
         return await self._admit(draft)
 

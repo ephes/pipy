@@ -310,7 +310,9 @@ found = conversation.tree(limit)                   # the DE30b handle (atree too
   a reset's boundary) a reset, fork or clone refuses `busy`; a fork also
   refuses `busy` while items a failed run kept are queued (they would stay
   behind in the parent: reset or continue first). Unlike `submit()`, which
-  queues an input on an active run since DE43c3, these never queue. After `close()` every
+  queues an input on an active run since DE43c3, these never queue on an
+  active run or beside an executing `resume()` (an idle reset still queues
+  behind kept items, as above). After `close()` every
   call refuses `closed`. A migrated store (DE41) whose imported history is
   not seeded yet refuses `imported_history` (checked before the entry, so
   `clone` of such a store, which has no entries yet, refuses it too).

@@ -598,6 +598,34 @@ def test_host_commit_refuses_a_fresh_start_before_a_pending_compaction_drives(
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
+def test_a_later_compact_does_not_move_a_submit_behind_its_resume(
+    product: Product,
+) -> None:
+    """DE43c3: ``submit()``, ``resume()`` and ``compact()`` in that order. The
+    submit keeps its place ahead of the resume, which runs it; the pending
+    compaction does not hold it back."""
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            await product.turns("1", "2", "3")
+            requests = len(wire.bodies)
+            first = asyncio.create_task(p.submit("next"))
+            running = asyncio.create_task(p.resume())
+            compacting = asyncio.create_task(p.compact())
+            admitted = await asyncio.wait_for(first, 20)
+            result = await asyncio.wait_for(running, 20)
+            await asyncio.wait_for(
+                asyncio.gather(compacting, return_exceptions=True), 20
+            )
+            assert result.task_id == admitted.generation_task_id
+            assert result.inspection.outcome == "completed"
+            assert len(wire.bodies) == requests + 1
+            assert wire.texts(requests)[-1] == ("user", "next")
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
 # ─── Without a product run: abort and idle waits ──────────────────────────
 
 
