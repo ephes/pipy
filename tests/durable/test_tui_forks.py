@@ -1,0 +1,475 @@
+"""DE42u1: a forked store in the durable TUI, ``/fork`` and ``/clone``.
+
+A fork's completed view carries its ancestors' messages through the fork
+entry (DE30f decision 27). The transcript feed paints them once as restored
+history (Pi ``renderSessionItems``) and the fork's own facts through the
+unchanged event projection. ``/clone`` and bare ``/fork`` fork at the newest
+visible entry, ``/fork <entry-id>`` at that entry; the TUI then paints the
+fork's view. The PTY case forks after prompt A, answers B on the fork and
+reopens the store.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from dataclasses import replace
+
+import pytest
+from generation_support import Wire
+from test_initial_submission_identity import contents, stores  # noqa: F401
+from test_product_session import profile, tools
+from test_tui_process import LAUNCH, PRELUDE, TuiChild, screen_rows
+from test_tui_transcript import Terminal, settled
+from tool_support import CountedWire
+
+from pipy_harness import durable_product_api as api
+from pipy_harness import durable_tui
+from pipy_harness.durable_tui import (
+    COMMANDS_UNAVAILABLE,
+    FORK_USAGE,
+    fork_refusal,
+    fork_request,
+)
+from pipy_harness.native.durable.product_values import IMPORTED_UNREPLAYABLE
+from pipy_harness.native.local_shell_record import BASH_EXECUTION_KIND
+from pipy_harness.native.ui.durable_transcript import (
+    UNSUPPORTED_NOTICE,
+    attach_transcript,
+    viewer_feed,
+)
+from pipy_harness.sdk import DurableProductError
+
+# -- the feed ------------------------------------------------------------------
+
+
+async def run(product, feed, text):
+    admitted = await product.submit(text)
+    result = await product.resume()
+    assert result.inspection.outcome == "completed"
+    await settled(feed, admitted.generation_task_id)
+    return admitted
+
+
+async def record_bash(product, command):
+    record = {
+        "command": command,
+        "output": command + " output\n",
+        "exitCode": 0,
+        "cancelled": False,
+        "truncated": False,
+    }
+    return await product.commit(lambda tx: tx.append_entry(BASH_EXECUTION_KIND, record))
+
+
+def users(terminal):
+    return [row for row in terminal.rows() if row[0] == "user"]
+
+
+def test_a_clone_paints_inherited_history_once_then_its_own_rows(tmp_path, stores):  # noqa: F811
+    path = tmp_path / "session.sqlite"
+    registry = tools(tmp_path)
+
+    async def exercise():
+        parent = Terminal(tmp_path)
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            feed = attach_transcript(
+                await product.observe_completed(), parent.sink, parent.transcript
+            )
+            await run(product, feed, "prompt A")
+            feed.stop()
+            parent_rows = parent.rows()
+            assert len(parent.tool_rows()) == 2
+
+            child = await product.clone()
+            forked = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), forked.sink, forked.transcript
+            )
+            assert feed.watch.snapshot.conversation_id == child
+            # The inherited run is drawn as restored history: the prompt, its
+            # tool calls with their results and the answer, once, in order.
+            inherited = forked.rows()
+            assert not feed.unsupported
+            assert users(forked) == [("user", "prompt A")]
+            assert len(forked.tool_rows()) == 2
+            assert inherited[-1] == ("assistant", "done")
+            assert [k for k, _ in inherited] == [k for k, _ in parent_rows]
+
+            before = await contents(product)
+            feed.apply(await feed.watch.drain())
+            assert forked.rows() == inherited
+            assert await contents(product) == before
+
+            await run(product, feed, "prompt B")
+            feed.apply(await feed.watch.drain())
+            feed.stop()
+            rows = forked.rows()
+            assert rows[: len(inherited)] == inherited
+            added = rows[len(inherited) :]
+            assert added[0] == ("user", "prompt B") and added[-1] == (
+                "assistant",
+                "done",
+            )
+            assert users(forked) == [("user", "prompt A"), ("user", "prompt B")]
+            assert len(forked.tool_rows()) == 2
+
+        # Reopen: the product binds the fork and a fresh feed paints the same
+        # rows once.
+        reopened = Terminal(tmp_path)
+        async with await api.open_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            feed = attach_transcript(
+                await product.observe_completed(), reopened.sink, reopened.transcript
+            )
+            assert feed.watch.snapshot.conversation_id == child
+            feed.stop()
+        assert reopened.rows() == rows
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_forks_at_an_entry_and_of_a_fork_paint_their_prefix(tmp_path, stores):  # noqa: F811
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, Wire()),
+            tools={},
+        ) as product:
+            scratch = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), scratch.sink, scratch.transcript
+            )
+            a = await run(product, feed, "prompt A")
+            await run(product, feed, "prompt B")
+            feed.stop()
+
+            # A fork at A's input entry inherits only A's prompt.
+            first = await product.fork(a.entry_id)
+            at_a = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), at_a.sink, at_a.transcript
+            )
+            assert at_a.rows() == [("user", "prompt A")]
+            await run(product, feed, "prompt C")
+            feed.stop()
+
+            # A fork of that fork at the inherited entry: the grandparent's
+            # prefix once, without the first fork's own run.
+            second = await product.fork(a.entry_id)
+            assert second != first
+            nested = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), nested.sink, nested.transcript
+            )
+            feed.stop()
+            assert nested.rows() == [("user", "prompt A")]
+
+            tree = await product.tree()
+            assert [b.id for b in tree.path][-1] == second
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_displays_before_and_after_the_fork_are_drawn_at_their_place(
+    tmp_path,
+    stores,  # noqa: F811
+):
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, Wire()),
+            tools={},
+        ) as product:
+            scratch = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), scratch.sink, scratch.transcript
+            )
+            await record_bash(product, "echo first")
+            await run(product, feed, "prompt A")
+            await record_bash(product, "echo second")
+            feed.stop()
+
+            await product.clone()
+            forked = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), forked.sink, forked.transcript
+            )
+            await record_bash(product, "echo third")
+            await run(product, feed, "prompt B")
+            feed.apply(await feed.watch.drain())
+            feed.stop()
+        text = [line for _, line in forked.rows()]
+        order = [
+            next(i for i, line in enumerate(text) if needle in line)
+            for needle in (
+                "echo first",
+                "prompt A",
+                "echo second",
+                "echo third",
+                "prompt B",
+            )
+        ]
+        assert order == sorted(order)
+        assert sum("echo second output" in line for line in text) == 1
+
+        # The read-only viewer's feed paints the same rows.
+        viewer = Terminal(tmp_path)
+        async with await api.open_durable_product_session(
+            path, workspace=tmp_path
+        ) as product:
+            watch = await product.observe_completed()
+            snapshot = watch.snapshot
+            watch.stop()
+        viewed = viewer_feed(snapshot.conversation_id, viewer.sink, viewer.transcript)
+        viewed.apply(snapshot)
+        viewed.apply(snapshot)
+        assert viewer.rows() == forked.rows()
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_an_inherited_message_after_an_own_one_is_refused_once(
+    tmp_path,
+    stores,  # noqa: F811
+):
+    path = tmp_path / "session.sqlite"
+
+    async def exercise():
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, Wire()),
+            tools={},
+        ) as product:
+            scratch = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), scratch.sink, scratch.transcript
+            )
+            await run(product, feed, "prompt A")
+            feed.stop()
+            await product.clone()
+            await product.submit("prompt B")
+            watch = await product.observe_completed()
+            snapshot = watch.snapshot
+            watch.stop()
+        messages = snapshot.messages
+        own = [m for m in messages if m.conversation_id == snapshot.conversation_id]
+        inherited = [m for m in messages if m not in own]
+        broken = replace(snapshot, messages=(*own, *inherited))
+        terminal = Terminal(tmp_path)
+        feed = viewer_feed(snapshot.conversation_id, terminal.sink, terminal.transcript)
+        feed.apply(broken)
+        feed.apply(broken)
+        assert feed.unsupported
+        assert terminal.rows() == [("notice", UNSUPPORTED_NOTICE.splitlines()[0])]
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+# -- commands ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("/clone", "clone"),
+        ("  /clone ", "clone"),
+        ("/fork", "clone"),
+        ("/fork 12", 12),
+        (" /fork   7 ", 7),
+        ("/fork x", "usage"),
+        ("/fork 1 2", "usage"),
+        ("/fork -3", "usage"),
+        ("/fork 0", "usage"),
+        ("/clone 3", "usage"),
+        ("/forked", None),
+        ("/clones", None),
+        ("fork", None),
+        ("/tree", None),
+    ],
+)
+def test_fork_request(line: str, expected: object) -> None:
+    assert fork_request(line) == expected
+
+
+def test_fork_refusal_lines() -> None:
+    assert fork_refusal(DurableProductError("invalid_request"), None) == (
+        "Nothing to fork yet."
+    )
+    assert fork_refusal(DurableProductError("invalid_request"), 9) == (
+        "No visible entry 9 to fork at."
+    )
+    assert fork_refusal(DurableProductError("imported_history"), None) == (
+        "Send a prompt first: a migrated store forks once its first prompt "
+        "has seeded its history."
+    )
+    # A history that cannot be seeded, and every other code, take the
+    # session's ordinary refusal path.
+    refused = DurableProductError("imported_history", reason=IMPORTED_UNREPLAYABLE)
+    assert fork_refusal(refused, None) is None
+    assert fork_refusal(DurableProductError("busy"), 3) is None
+
+
+class _Ui:
+    def __init__(self, *lines: str) -> None:
+        self.lines = [f"{line}\n" for line in lines]
+
+    def read_line(self, _prompt: str) -> str:
+        return self.lines.pop(0) if self.lines else ""
+
+
+class _Session:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, object]] = []
+
+    def fork(self, entry_id: int | None) -> None:
+        self.calls.append(("fork", entry_id))
+
+    def compact(self, instructions: str | None) -> None:
+        self.calls.append(("compact", instructions))
+
+    def prompt(self, text: str) -> None:
+        self.calls.append(("prompt", text))
+
+    def notice(self, text: str) -> None:
+        self.calls.append(("notice", text))
+
+    def hotkey(self, marker: str) -> None:
+        self.calls.append(("hotkey", marker))
+
+
+def test_prompts_route_fork_and_clone() -> None:
+    session = _Session()
+    ui = _Ui("/fork", "/fork 12", "/clone", "/fork x", "/tree", "hello", "/quit")
+    durable_tui._prompts(ui, session)  # type: ignore[arg-type]
+    assert session.calls == [
+        ("fork", None),
+        ("fork", 12),
+        ("fork", None),
+        ("notice", FORK_USAGE),
+        ("notice", COMMANDS_UNAVAILABLE),
+        ("prompt", "hello"),
+    ]
+
+
+# -- PTY -----------------------------------------------------------------------
+
+# Answers "answer-for <last word of the last prompt>" and records each
+# request's message roles and texts.
+RECORDING = r"""
+sys.path.insert(0, sys.argv[2])
+import copy
+from pathlib import Path
+from generation_support import SPEC, JsonResponse, Wire
+from pipy_harness.sdk import DurableProviderProfile
+root = Path(sys.argv[1])
+def _text(content):
+    if isinstance(content, list):
+        return "".join(part.get("text", "") for part in content)
+    return content or ""
+class Recording(Wire):
+    def post_json(self, url, **kwargs):
+        response = super().post_json(url, **kwargs)
+        messages = kwargs["body"]["messages"]
+        with open(root / "requests.jsonl", "a") as out:
+            out.write(json.dumps([[m["role"], _text(m.get("content"))]
+                for m in messages if m["role"] != "system"]) + "\n")
+        users = [m for m in messages if m["role"] == "user"]
+        word = _text(users[-1]["content"]).split()[-1]
+        body = copy.deepcopy(dict(response.body))
+        body["choices"][0]["message"]["content"] = "answer-for " + word
+        return JsonResponse(200, body)
+wire = Recording()
+profile = DurableProviderProfile(SPEC, auth_path=root / "auth.json", env={},
+    runtime_api_key="fixture-key", http_client=wire)
+registry = {}
+"""
+
+PROGRAM = PRELUDE + RECORDING + LAUNCH
+
+
+def requests(root):
+    path = root / "requests.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def once(lines: list[str], text: str) -> int:
+    found = [i for i, line in enumerate(lines) if text in line]
+    assert len(found) == 1, (text, lines)
+    return found[0]
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="POSIX PTY acceptance")
+def test_clone_in_the_tui_answers_on_the_fork_and_reopens_once(tmp_path):
+    import termios
+
+    from test_tui_process import restored
+
+    for name in ("home", "config", "state"):
+        (tmp_path / name).mkdir()
+    child = TuiChild(PROGRAM, tmp_path)
+    try:
+        assert child.event()["event"] == "launch"
+        ready = child.ready_after(b"(new store)")
+        child.type("prompt A\r")
+        answered = child.ready_after(b"answer-for A", after=ready)
+        child.type("/clone\r")
+        forked = child.ready_after(b"Forked into conversation", after=answered)
+        child.type("prompt B\r")
+        child.ready_after(b"answer-for B", after=forked)
+        child.type("\x04")
+        assert child.exited() == 0
+        assert restored(child.final_mode) == restored(child.initial_mode)
+        lines = screen_rows(child)
+    finally:
+        child.close()
+    assert termios is not None
+    a, a_answer = once(lines, "prompt A"), once(lines, "answer-for A")
+    notice = once(lines, "Forked into conversation")
+    b, b_answer = once(lines, "prompt B"), once(lines, "answer-for B")
+    assert a < a_answer < notice < b < b_answer
+    sent = requests(tmp_path)
+    assert len(sent) == 2
+    assert sent[1] == [
+        ["user", "prompt A"],
+        ["assistant", "answer-for A"],
+        ["user", "prompt B"],
+    ]
+
+    # Reopen: the fork's view once, nothing sent.
+    child = TuiChild(PROGRAM, tmp_path)
+    try:
+        assert child.event()["event"] == "launch"
+        child.ready_after(b"(reopened)")
+        child.ready_after(b"answer-for B")
+        child.type("\x04")
+        assert child.exited() == 0
+        lines = screen_rows(child)
+    finally:
+        child.close()
+    a, a_answer = once(lines, "prompt A"), once(lines, "answer-for A")
+    b, b_answer = once(lines, "prompt B"), once(lines, "answer-for B")
+    assert a < a_answer < b < b_answer
+    assert len(requests(tmp_path)) == 2
+    assert not list(tmp_path.rglob("*.jsonl")) or all(
+        p.name == "requests.jsonl" for p in tmp_path.rglob("*.jsonl")
+    )

@@ -36,7 +36,7 @@ the coordinator's gate, not a slice.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE42u1 | A forked store in the TUI: the transcript feed paints a fork's inherited history (the ancestors' messages and displays through the fork entry) once as restored history, the fork's own facts through the unchanged event projection; `/clone` and bare `/fork` fork at the newest visible entry, `/fork <entry-id>` at that entry; the TUI then rebinds its transcript to the fork (stop the watch, clear the conversation rows, paint the fork's view from a new watch). The read-only viewer paints forks through the same feed. | DE30f | Open |
+| DE42u1 | A forked store in the TUI: the transcript feed paints a fork's inherited history (the ancestors' messages and displays through the fork entry) once as restored history, the fork's own facts through the unchanged event projection; `/clone` and bare `/fork` fork at the newest visible entry, `/fork <entry-id>` at that entry; the TUI then rebinds its transcript to the fork (stop the watch, clear the conversation rows, paint the fork's view from a new watch). The read-only viewer paints forks through the same feed. | DE30f | Implemented |
 | DE42u2 | `/tree`: a read-only listing of the bound conversation's path (root first, each fork entry) and its fork children with their active range (DE30e via `tree()`/`children()`); Pi's `/fork` selector over the bound view's committed prompts: forking before the chosen prompt and putting its text in the editor (a first prompt with nothing before it refuses). | DE42u1 | Open |
 | DE42u3 | `!cmd` and `!!cmd`: run the command as the RPC `bash` does (same `run_command`, workspace `CommandPolicy`, output bounds), Escape cancels it, record one `bashExecution` display entry through `product.commit`, and let the feed draw the record (no second row from the live run). Both stay display-only (the model does not see them, as RPC `bash`). | DE43f | Open |
 | DE42u4 | `/retry <nonce>` while a reopen found an authorized retry waiting: `resume(DurableRunSelection(task, nonce))` for the named task (`/retry <task> <nonce>` when the reopen named several live generations; a bare nonce then shows the usage line), painted as today's headless-resume reopen paints it; a wrong nonce shows the product's refusal and keeps the waiting notice; authorizing stays the headless operator command. | — | Open |
@@ -162,3 +162,29 @@ records why.
 Without the change the feed cases fail (the projection refuses the fork's
 snapshot: the "cannot show" notice) and the command cases fail (`/fork`
 and `/clone` show the commands notice).
+
+### DE42u1 delivered (2026-12-09)
+
+`tests/durable/test_tui_forks.py`: 25 cases (feed cases on Memory and
+SQLite, routing, refusal lines, one PTY case). Without the feed change the
+seven feed and PTY cases that paint a fork fail (the projection refuses the
+fork's snapshot, so the "cannot show" notice is drawn); the refusal case
+passes either way (it pins the existing refusal); without the TUI change
+the module does not import (`FORK_USAGE`, `fork_request`, `fork_refusal`).
+Implementation: `native/ui/durable_transcript.py` (`DurableTranscriptFeed._own`,
+`DurableTranscriptSink.history`), `native/ui/components/session_history.py`
+(`render_restored_messages`, the ordinary branch renderer's message
+drawing over plain messages), `durable_tui.py` (`fork_request`,
+`fork_refusal`, `DurableTerminalSession.fork`). No product, projection or
+store change.
+
+Decisions taken while implementing:
+
+7. **The fork waits for the view.** `/fork` first drains the current
+   watch (as a prompt does), so nothing of the parent is drawn after the
+   conversation rows are cleared.
+8. **A redraw failure after the fork committed** turns the TUI read-only
+   with an error naming the fork: the binding already moved, so the
+   transcript must not keep showing the parent; reopening paints the fork.
+9. **`/fork` takes positive decimal entry IDs only**; `/clone` takes no
+   argument (`/clone 3` shows the usage line), as the ordinary `/clone`.

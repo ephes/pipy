@@ -16,6 +16,11 @@ The ordinary loop echoes a prompt when it is typed; here the committed input
 entry draws it, so a prompt that was never admitted is never shown as sent,
 and a reopened prompt appears once, above its run.
 
+A fork's view (DE30f) starts with its ancestors' messages through the fork
+entry; their runs and outcomes are not the fork's. The feed draws them once
+as restored history, as Pi draws a forked session (``renderSessionItems``),
+and hands the fork's own part to the projection (DE42u1).
+
 A running tool round is drawn as the ordinary TUI draws one (DE42t): the
 projection follows the round (``live=True``, DE43f2's derived slots), a
 call's row is pending from its start, shows the call's current committed
@@ -29,7 +34,8 @@ settle in call order).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
 
 from pipy_harness.native.agent.content import ToolPartialResult
 from pipy_harness.native.agent.events import (
@@ -50,6 +56,7 @@ from pipy_harness.native.agent.results import AgentRunOutcome
 from pipy_harness.native.durable.completed_projection import CompletedWatch
 from pipy_harness.native.durable.completed_values import (
     CompletedDisplay,
+    CompletedMessage,
     CompletedSnapshot,
 )
 from pipy_harness.native.durable.event_projection import CommittedEventProjection
@@ -58,6 +65,9 @@ from pipy_harness.native.local_shell_record import (
     shell_result_lines,
 )
 from pipy_harness.native.provider import StreamChunkSink
+from pipy_harness.native.ui.components.session_history import (
+    render_restored_messages,
+)
 from pipy_harness.native.ui.components.tool_loop_renderer import TuiToolLoopRenderer
 from pipy_harness.native.ui.components.transcript import TranscriptComponent
 from pipy_harness.native.ui.rendering import RenderingAgentEventAdapter
@@ -165,6 +175,32 @@ class DurableTranscriptSink:
             raise
         if self._live:
             self._renderer.show_working()
+
+    def history(
+        self,
+        messages: Sequence[CompletedMessage],
+        displays: Sequence[CompletedDisplay],
+    ) -> None:
+        """Draw a fork's inherited messages as restored history, each
+        display before the message it precedes (``after``)."""
+        pending = list(displays)
+
+        def before(index: int) -> None:
+            while pending and pending[0].after <= index:
+                self.display(pending.pop(0))
+
+        decoded = [m.decode() for m in messages]
+        try:
+            render_restored_messages(
+                decoded,
+                self._renderer,
+                self._transcript,
+                before=before,
+            )
+        except BaseException:
+            self.render_failed = True
+            raise
+        before(len(messages))
 
     def _emit(self, event: AgentEvent) -> None:
         if isinstance(event, (MessageStarted, MessageCompleted)) and (
@@ -303,12 +339,14 @@ class DurableTranscriptFeed:
     sink: DurableTranscriptSink
     transcript: TranscriptComponent
     unsupported: bool = False
+    # Whether a fork's inherited history is drawn (it never changes).
+    inherited: bool = False
 
     def apply(self, snapshot: CompletedSnapshot) -> None:
         if self.unsupported:
             return
         try:
-            self.projection.apply(snapshot)
+            self.projection.apply(self._own(snapshot))
         except BaseException as error:
             # No later snapshot is drawn after either failure, so nothing
             # else would clear the working row.
@@ -321,6 +359,41 @@ class DurableTranscriptFeed:
             # guess an attribution. The store and the session stay usable.
             self.unsupported = True
             self.transcript.add_notice(UNSUPPORTED_NOTICE)
+
+    def _own(self, snapshot: CompletedSnapshot) -> CompletedSnapshot:
+        """The fork's own part; its inherited part is drawn here, once.
+
+        Inherited messages are the leading ones of other conversations
+        (DE30f decision 27); one after an own message is refused. A display
+        with fewer preceding messages than the inherited ones is inherited;
+        one between the inherited and the own messages has the same place
+        either way and goes to the projection.
+        """
+        cid = snapshot.conversation_id
+        messages = snapshot.messages
+        shift = 0
+        while shift < len(messages) and messages[shift].conversation_id != cid:
+            shift += 1
+        if shift == 0:
+            return snapshot
+        if any(m.conversation_id != cid for m in messages[shift:]):
+            raise ValueError("an inherited message after the fork's own")
+        if not self.inherited:
+            self.inherited = True
+            self.sink.history(
+                messages[:shift], [d for d in snapshot.displays if d.after < shift]
+            )
+        inherited = {m.entry_id for m in messages[:shift]}
+        return replace(
+            snapshot,
+            messages=messages[shift:],
+            rounds=tuple(r for r in snapshot.rounds if r.assistant_id not in inherited),
+            displays=tuple(
+                replace(d, after=d.after - shift)
+                for d in snapshot.displays
+                if d.after >= shift
+            ),
+        )
 
     def stop(self) -> None:
         """Detach: stop the watch and clear a working row this feed drew."""

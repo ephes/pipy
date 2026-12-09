@@ -16,7 +16,7 @@ live renderer's in-flight tool state.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from pipy_harness.native.agent import (
@@ -189,10 +189,45 @@ class SessionHistoryRenderer:
         return list(scratch.history_blocks)
 
 
+def render_restored_messages(
+    messages: Sequence[object],
+    renderer: TuiToolLoopRenderer,
+    transcript: TranscriptComponent,
+    *,
+    before: Callable[[int], None] | None = None,
+) -> None:
+    """Draw plain messages as a restored branch (Pi ``renderSessionItems``).
+
+    The durable TUI draws a fork's inherited history with it (DE42u1):
+    prompts, answers with their thinking, tool calls with their results and
+    a stopped turn's error, as :meth:`SessionHistoryRenderer.render_entries`
+    draws message entries. ``before(i)`` runs before message ``i`` is drawn.
+    """
+
+    results = _results_by_message(messages)
+    for index, message in enumerate(messages):
+        if before is not None:
+            before(index)
+        _render_message(message, renderer, transcript, results.get(index, {}))
+
+
 def _tool_results_by_call(
     entries: list[SessionEntry],
 ) -> dict[int, dict[str, AgentToolResultMessage]]:
-    """Map each assistant entry's index to the results of its tool calls.
+    """Map each assistant entry's index to the results of its tool calls."""
+
+    return _results_by_message(
+        [
+            entry.message if isinstance(entry, MessageEntry) else None
+            for entry in entries
+        ]
+    )
+
+
+def _results_by_message(
+    messages: Sequence[object],
+) -> dict[int, dict[str, AgentToolResultMessage]]:
+    """Map each assistant message's index to the results of its tool calls.
 
     Pi ``renderSessionItems`` keeps every unanswered call pending for the
     whole render and completes it with the first later result naming its id,
@@ -201,10 +236,7 @@ def _tool_results_by_call(
 
     matched: dict[int, dict[str, AgentToolResultMessage]] = {}
     pending: dict[str, int] = {}
-    for index, entry in enumerate(entries):
-        if not isinstance(entry, MessageEntry):
-            continue
-        message = entry.message
+    for index, message in enumerate(messages):
         if isinstance(message, AgentAssistantMessage):
             matched[index] = {}
             for call in message.tool_calls:

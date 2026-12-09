@@ -246,6 +246,13 @@ cases fail (the two finished-round cases pass).
 Review (`claude-review-loop`, Opus 5.5, effort high, baseline `f986abd9`):
 round 1 CLEAN, no findings; the loop converged.
 
+**Order 7, DE42u: the open items cut into slices.** The
+[follow-up spec](2026-12-09-durable-de42-followups.md) says for each "Not
+yet" item whether its capability exists and cuts the doable ones into
+DE42u1–u7. DE42u1 landed: `/fork` and `/clone`, and forked stores painted
+with their inherited history as restored rows (PTY case in
+`tests/durable/test_tui_forks.py`).
+
 **Order 8, first slice landed.** The synchronous durable SDK (DE43a)
 serves the same store as the async SDK and the TUI; a SIGKILL during an
 unsafe tool call in one mode is finished in the other with one result.

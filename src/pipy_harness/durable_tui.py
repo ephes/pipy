@@ -26,9 +26,15 @@ it and takes no input.
 product's ``compact()`` and reports its outcome as a notice; the summary is
 context for the next request and is not painted.
 
-Not yet: aborting a running run (the product has no abort), queued or
-steering input while a run executes (busy admission), tree and fork, streamed partials and tool progress (committed rows only), and
-painting the imported history of a migrated store. Input on a migrated
+``/clone`` and bare ``/fork`` fork the bound conversation at its newest
+visible entry, ``/fork <entry-id>`` at that entry (DE30f, DE42u1); the TUI
+then draws the fork's view: its inherited history as restored rows, then
+its own.
+
+Not yet (docs/specs/2026-12-09-durable-de42-followups.md): aborting a
+running run (the product has no abort), queued or steering input while a
+run executes (busy admission), ``/tree``, streamed partials, and painting
+the imported history of a migrated store. Input on a migrated
 store runs on its imported history (DE41 seeding); a history that cannot
 become a durable context is refused with its reason.
 Disconnect (EOF, ``/quit``, Ctrl+C) stops the watch, closes the product
@@ -75,6 +81,13 @@ T = TypeVar("T")
 LOOP_THREAD_NAME = "pipy-durable-tui-loop"
 QUIT_COMMANDS = frozenset({"/quit", "/exit"})
 COMPACT_COMMAND = "/compact"
+FORK_COMMAND, CLONE_COMMAND = "/fork", "/clone"
+FORK_USAGE = "Usage: /fork [entry-id] or /clone"
+FORKED = "Forked into conversation {child}."
+FORK_REDRAW_FAILED = (
+    "Error: forked into conversation {child}, but its transcript could not be "
+    "drawn; reopen the store to continue."
+)
 ABORT_UNAVAILABLE = (
     "Abort is not available for a durable run yet. Ctrl+C disconnects; "
     "reopening the store resumes the run."
@@ -82,8 +95,8 @@ ABORT_UNAVAILABLE = (
 # Every editor hotkey sentinel starts with NUL (custom_editor.HOTKEY_*).
 HOTKEY_MARKER = "\x00"
 COMMANDS_UNAVAILABLE = (
-    "Commands other than /compact and shell lines are not available in the "
-    "durable TUI yet; /quit or Ctrl+D disconnects."
+    "Commands other than /compact, /fork and /clone, and shell lines, are not "
+    "available in the durable TUI yet; /quit or Ctrl+D disconnects."
 )
 HOTKEY_UNAVAILABLE = (
     "Model and thinking changes are not available in the durable TUI; the "
@@ -132,6 +145,7 @@ class DurableTerminalSession:
             render_inputs=components.screen.render_inputs,
             cwd=self._workspace,
         )
+        self._renderer = renderer
         self._sink = DurableTranscriptSink(renderer, components.transcript)
         self._product: DurableProductSession | None = None
         self._host: HostAgent | None = None
@@ -222,6 +236,27 @@ class DurableTerminalSession:
             self._sink.set_live(False)
         await _settle_view(feed)
         return result
+
+    async def _fork(self, entry_id: int | None) -> int:
+        product = self._product
+        assert product is not None and self._feed is not None
+        await _settle_view(self._feed)
+        if entry_id is None:
+            return await product.clone()
+        return await product.fork(entry_id)
+
+    async def _show_fork(self) -> None:
+        """Draw the rebound conversation: Pi clears its chat after a fork
+        and renders the new session's branch."""
+        product, feed = self._product, self._feed
+        assert product is not None
+        self._feed = None
+        if feed is not None:
+            feed.stop()
+        self._transcript.replace_conversation(())
+        self._sink = DurableTranscriptSink(self._renderer, self._transcript)
+        watch = await product.observe_completed()
+        self._feed = attach_transcript(watch, self._sink, self._transcript)
 
     async def _disconnect(self) -> None:
         feed, product, host = self._feed, self._product, self._host
@@ -351,6 +386,32 @@ class DurableTerminalSession:
         else:
             self._transcript.add_notice(text)
 
+    def fork(self, entry_id: int | None) -> None:
+        """``/fork [entry-id]`` and ``/clone``: fork, then draw the fork."""
+        self._view_refused()
+        if self.read_only:
+            self._transcript.add_notice(self._read_only_reason)
+            return
+        try:
+            child = self._worker.schedule(lambda: self._fork(entry_id)).result()
+        except DurableProductError as error:
+            line = fork_refusal(error, entry_id)
+            if line is None:
+                self._refused(error, startup=False)
+            else:
+                self._transcript.add_notice(line)
+            return
+        try:
+            self._worker.schedule(self._show_fork).result()
+        except Exception:  # noqa: BLE001 - private backend payloads stay private
+            self.read_only = True
+            self._read_only_reason = VIEW_STOPPED
+            self._transcript.add_error(FORK_REDRAW_FAILED.format(child=child))
+            return
+        if self._view_refused():
+            return
+        self._transcript.add_notice(FORKED.format(child=child))
+
     def hotkey(self, marker: str) -> None:
         """Ctrl+O expands tool output as in the ordinary TUI; other hotkeys
         (model, thinking) change settings the durable run does not take."""
@@ -377,12 +438,17 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
         if text.strip() in QUIT_COMMANDS:
             return
         instructions = compact_instructions(text)
+        fork = fork_request(text)
         if HOTKEY_MARKER in text:
             # An application hotkey (Ctrl+P, Ctrl+O, ...) reaches the editor
             # result as an internal marker: never a prompt.
             session.hotkey(text)
         elif instructions is not None:
             session.compact(instructions or None)
+        elif fork == "usage":
+            session.notice(FORK_USAGE)
+        elif fork is not None:
+            session.fork(fork if isinstance(fork, int) else None)
         elif text.lstrip().startswith(("/", "!")):
             # Commands and shell lines mean something else in the ordinary
             # TUI; never send them to the model as a prompt.
@@ -398,6 +464,37 @@ def compact_instructions(text: str) -> str | None:
         return ""
     if stripped.startswith(COMPACT_COMMAND + " "):
         return stripped[len(COMPACT_COMMAND) :].strip()
+    return None
+
+
+def fork_request(text: str) -> int | str | None:
+    """``/clone`` and bare ``/fork``: ``"clone"``; ``/fork N``: the entry ID
+    ``N``; a malformed fork command: ``"usage"``; anything else: None."""
+    words = text.split()
+    if not words or words[0] not in (FORK_COMMAND, CLONE_COMMAND):
+        return None
+    if len(words) == 1:
+        return "clone"
+    if words[0] == FORK_COMMAND and len(words) == 2 and words[1].isdecimal():
+        entry_id = int(words[1])
+        if entry_id > 0:
+            return entry_id
+    return "usage"
+
+
+def fork_refusal(error: DurableProductError, entry_id: int | None) -> str | None:
+    """The line a refused fork shows, or None for the session's ordinary
+    refusal path (a history that cannot be seeded turns it read-only)."""
+    if error.code == "invalid_request":
+        if entry_id is None:
+            return "Nothing to fork yet."
+        return f"No visible entry {entry_id} to fork at."
+    if error.code == "imported_history" and error.reason is None:
+        # A migrated store not seeded yet: its first prompt seeds it.
+        return (
+            "Send a prompt first: a migrated store forks once its first prompt "
+            "has seeded its history."
+        )
     return None
 
 

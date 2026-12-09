@@ -12,6 +12,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   an active run (DE43c2). A lost acknowledgement can be retried after reopen.
   RPC projects the placed inputs in their committed runs. See `docs/durable-rpc.md`.
 
+- `/fork` and `/clone` in `pipy durable tui` (DE42u1): `/clone` and a bare
+  `/fork` fork the bound conversation at its newest entry, `/fork
+  <entry-id>` at that entry, and the TUI redraws the fork's view. A forked
+  store (also one forked through the SDKs) now paints its inherited
+  history once as restored rows, followed by its own, in the writer TUI
+  and the read-only viewer, instead of refusing to show it.
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a

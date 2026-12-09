@@ -191,6 +191,9 @@ picker and tree/fork wait for durable capabilities. Migrated stores keep
 refusing input (coordinator decision 2026-12-02). DE42t draws a running
 tool round as the ordinary TUI does (pending rows with committed progress,
 nested calls, a subagent call's child), live and once after a reopen.
+DE42u1 adds `/fork` and `/clone` and paints forked stores (inherited
+history as restored rows); the other open items are cut into DE42u2–u7
+([follow-ups](specs/2026-12-09-durable-de42-followups.md)).
 [Opt-in durable TUI](durable-tui.md)
 DE43 has started: a synchronous durable SDK serves the same store, and a
 store killed in one mode during a tool call finishes in the other.

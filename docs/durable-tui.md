@@ -69,6 +69,34 @@ A kill while an answer streams loses only what was not stored yet: the
 reopen turns the stored partial into one aborted answer row, asks the
 provider again and paints the new answer once.
 
+## Fork and clone (DE42u1)
+
+`/clone` and a bare `/fork` fork the bound conversation at its newest
+visible entry; `/fork <entry-id>` forks at that durable entry (the
+product's `clone()` and `fork(entry_id)`, DE30f). The store's binding moves
+to the fork in the same commit, so later prompts, compactions and every
+reopen use the fork, whose model context is the parent's at the fork
+entry. The TUI then clears the conversation rows and draws the fork's
+view, as Pi redraws its chat after a fork, and names the fork in a notice.
+
+A fork's view starts with its ancestors' history through the fork entry.
+Those rows are drawn once as restored history (as Pi draws a forked
+session, and as the ordinary TUI draws a resumed branch): prompts, answers,
+tool calls with their results, a stopped turn's error, recorded `!`
+commands at their place. Their runs belong to the parent, so an inherited
+answer shows no run-level failure line and an inherited tool result no
+`Took` time. The fork's own rows follow as for any store. A forked store
+reopens and paints the same way, and the read-only viewer paints it too.
+
+A refused fork shows one line and keeps the binding: `Nothing to fork yet.`
+(an empty conversation), `No visible entry N to fork at.`, `Send a prompt
+first: ...` (a migrated store before its first prompt seeds it), and the
+product's code otherwise (`busy` while items a failed run kept are
+queued). A migrated store whose history cannot be seeded turns read-only
+with its reason, as a prompt does. `/fork` with anything but one positive
+entry ID shows its usage line. `/tree` and Pi's prompt selector for
+`/fork` are DE42u2.
+
 EOF (Ctrl+D on an empty editor), `/quit` or `/exit` disconnects: the
 transcript watch stops, the product session closes and releases the store,
 and the terminal mode is restored. Ctrl+C disconnects too (exit code 130);
@@ -115,14 +143,13 @@ ones whose capability exists into slices.
   one shows the call's row naming its child, not the child's own
   transcript under it.
 - Steering or follow-up input while a run executes (busy admission).
-- Tree and fork (the product session has `fork`, `clone` and `tree`
-  since DE30f, but the transcript feed refuses a fork's inherited
-  history, so a forked store shows the "cannot show" notice; DE42u1–u2),
+- `/tree` (DE42u2: a listing over the product's `tree()`; switching to
+  another existing conversation of the store waits for a product call),
   the session picker (a durable store is opened
   by its exact path; there is no catalog of durable stores), slash commands
   other than `/compact [instructions]` (DE29h: the product's `compact()`,
-  its outcome shown as one notice or error line; the summary is not painted)
-  and `!` shell lines. Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
+  its outcome shown as one notice or error line; the summary is not
+  painted), `/fork` and `/clone` (above), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
   shows a notice and is never sent to the model. Of the editor hotkeys only
   Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
   since the store keeps the profile it was started with.
@@ -158,7 +185,13 @@ waiting-retry notice, no admitted prompt, then A's retry answer painted once
 on A's run with nothing run on reopen), and SIGKILL after a streamed partial
 was stored (one aborted partial, one answer, a second reopen runs nothing).
 `tests/durable/test_tui_transcript.py` covers the transcript feed on Memory
-and SQLite. `tests/durable/test_tui_running_tools.py` (DE42t) covers running
+and SQLite. `tests/durable/test_tui_forks.py` (DE42u1) covers forked stores
+on Memory and SQLite (inherited history once, then the fork's own rows; a
+fork at an entry and a fork of a fork; recorded `!` commands before and
+after the fork at their place; the reopen and the read-only viewer feed)
+and runs a PTY case: prompt A, `/clone`, prompt B answered on the fork with
+A in its request, a clean EOF, then a reopen that paints A and B once and
+sends nothing. `tests/durable/test_tui_running_tools.py` (DE42t) covers running
 rows on Memory and SQLite (progress replacing the row's output, a reopen
 painting the running row once, a parallel round in call order (one running
 slot synthetic: the scheduler ran the fixture's calls one at a time), a
