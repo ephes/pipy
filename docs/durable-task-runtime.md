@@ -565,7 +565,10 @@ after reopen. Pi may already have dispatched the child’s normal phase. Native 
 owner’s normal slot and dispatches the requested cleanup. A new public mark
 targets an ordinary task. An owner may also join a generation or tool child
 already marked for restart cleanup. DE16l covers ordinary conversation abort.
-Submission-aware product abort awaits DE18/DE19. Every DE16/P10 condition holds on 2026-12-09.
+DE19d makes conversation abort submission-aware: it withdraws queued inputs
+and keeps queued writes (`test_abort_queued_inbox.py`,
+[product session](durable-product-session.md)). Public conversation abort
+still refuses a bare generation root. Every DE16/P10 condition holds on 2026-12-09.
 
 With `package` set to the pinned release snapshot’s `packages/durable`, run
 the eight paired programs alongside the five upstream cases. The Pi programs

@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "99428157bd5282741d40305b213b929b8a8dcbd325b105d438fbebbff1037628"
+    "normal_details": "8e5788d0925acec46af956c8a825313ce96a82c054ec9230087af2864a6b5f27"
   },
   "closure": {
     "CHANGELOG.md": "c60db61964eef9e3c6793bf6f4f70f7a56ddae8c59b9fa1747fcc9a3f8d171a6",
@@ -20,7 +20,7 @@
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
-    "docs/durable-task-runtime.md": "ffe0490235f78e7304c647188612928932af5ba08d9c5d8978934aa0a87bec28",
+    "docs/durable-task-runtime.md": "44d30e90f86ac3a328cbe36b4ce2228363a564924f62044c6ee1091b7bf7ba48",
     "docs/durable-tools.md": "bde2354f71c5159c4aa093b14076b6fdb43b1ac0452738dae5322f60ff75158d",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
