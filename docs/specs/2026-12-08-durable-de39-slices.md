@@ -322,9 +322,12 @@ records why.
     a sentinel. Record IDs are the one deliberate exception to the
     string rule, decided here: an ID attribute (`entry.id`,
     `submission.id`, `answer.entry_id`, `task.id`, `conversation.id`,
-    and `tool.call_id`, which is the tool task's ID in decimal) is the
-    stored record's field as is, a safe integer the record
-    validator already checked, as Pi emits it. The storage port lets a
+    and `tool.call_id`) is the stored record's ID, a safe integer the
+    record validator already checked, unchanged: the five integer
+    attributes carry it as an `int`, as Pi does, and `tool.call_id`,
+    a string in Pi's schema, carries the tool task's ID as its
+    canonical decimal string (`str(task_id)`), which the schema check
+    accepts as a string. The storage port lets a
     caller choose an ID (`StorageWrite` without `mint_id`), so an ID is
     caller-influenced, but it is an identifier in a 53-bit integer
     space, not text, and telemetry exists to correlate exactly these

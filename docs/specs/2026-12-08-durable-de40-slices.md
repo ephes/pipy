@@ -610,8 +610,10 @@ Without the change the file fails at import (no `durable.jsonl`).
   and `jsonl-reopen` (closed and reopened after every commit, Pi's
   "JsonlStorage across reopen"); every case runs on them with JSONL
   views for the hooks (`state` from the private Memory and a reopen's
-  equality, `at_commit` after preparation and before the first
-  sidecar append, so a failure raised there refuses the batch with
+  equality, `at_commit` after the call's candidates are prepared and
+  before its first publication append of any kind, a sidecar's or,
+  for a marker-only call (entry-only or empty batches), the markers'
+  append to `main.jsonl`, so a failure raised there refuses the batch with
   nothing written and the backend usable, as the contract's late
   candidate failure case requires; the post-marker cut that poisons
   is a separate private hook used only by DE40b's decision 5 cases,
