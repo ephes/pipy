@@ -51,7 +51,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   durable TUI keeps refusing a prompt beside a held run (`busy`). A
   `compact()` called during a run never executes a run nobody resumed: if
   the latest run is still active when that run's resume ends, it waits for
-  the next `resume()`. See `docs/durable-rpc.md`.
+  the next `resume()`. Whichever `compact()` drives also executes the run
+  another pending compaction's summary starts. See `docs/durable-rpc.md`.
 
 - Durable RPC and both SDKs accept keyed `steer` and `follow_up` text on
   an active run (DE43c2). A lost acknowledgement can be retried after reopen.

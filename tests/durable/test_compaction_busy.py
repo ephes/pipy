@@ -751,3 +751,81 @@ def test_conversation_abort_aborts_a_summarizing_compaction_and_keeps_a_queued_s
         lambda tx: tx.scan_entries(EntryQuery({"conversationId": cid}), 100)
     )
     assert "pi.compaction" not in [r.to_tree()["kind"] for r in page.items]
+
+
+def test_a_handoff_executes_the_run_another_compactions_summary_starts(
+    product: Product,
+) -> None:
+    """DE43c3 round 20: two ``compact()`` calls admitted during a resume whose
+    run fails with a kept follow-up. The later one's handoff takes the
+    control first and its drive executes both summaries; the run the earlier
+    summary's drain starts is executed by that drive too (held at its request
+    until the drive's summaries are terminal), so both calls return with the
+    follow-up answered and no further ``resume()``."""
+
+    async def exercise() -> None:
+        wire = Script(tool_at={3}, hold_at=3)
+        registry = held_tools(product.tmp_path)
+        async with await product.open(wire, registry) as p:
+            await product.turns("1", "2", "3")
+            await p.submit_continue()
+            follow = await p.follow_up("kept")
+            ran, release = asyncio.Event(), asyncio.Event()
+            run_once, result_of = p._run, p._compaction_result
+
+            async def finishing(*args: Any, **kwargs: Any) -> Any:
+                # The failing run returned; its resume is still registered.
+                result = await run_once(*args, **kwargs)
+                p._run = run_once
+                ran.set()
+                await release.wait()
+                return result
+
+            first_admitted, second_admitted = asyncio.Event(), asyncio.Event()
+            let_first_go = asyncio.Event()
+
+            async def held(task_id: int) -> Any:
+                # The earlier compaction's handoff waits; the later one drives.
+                if not first_admitted.is_set():
+                    first_admitted.set()
+                    await let_first_go.wait()
+                else:
+                    second_admitted.set()
+                return await result_of(task_id)
+
+            p._run = finishing
+            p._compaction_result = held
+            running = asyncio.create_task(p.resume())
+            await asyncio.wait_for(ran.wait(), 10)
+            first = asyncio.create_task(p.compact())
+            await asyncio.wait_for(first_admitted.wait(), 10)
+            second = asyncio.create_task(p.compact())
+            await asyncio.wait_for(second_admitted.wait(), 10)
+            wire.gate.clear()
+            wire.reached.clear()
+            product.summarizer.release.clear()
+            release.set()
+            try:
+                await asyncio.wait_for(running, 10)
+                assert await asyncio.to_thread(product.summarizer.entered.wait, 5)
+                let_first_go.set()
+                await asyncio.sleep(0.2)
+                product.summarizer.release.set()
+                if await asyncio.to_thread(wire.reached.wait, 2):
+                    await asyncio.sleep(0.2)
+            finally:
+                wire.gate.set()
+                product.summarizer.release.set()
+                let_first_go.set()
+            done, _ = await asyncio.wait({first, second}, timeout=10)
+            try:
+                assert done == {first, second}
+            finally:
+                if not first.done() or not second.done():
+                    await p.resume()
+            assert first.result().status == "completed"
+            assert second.result().status == "completed"
+            seen = await state(p)
+            assert seen["submissions"][follow.submission_id]["status"] == "done"
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))

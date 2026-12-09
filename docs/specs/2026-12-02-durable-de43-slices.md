@@ -237,7 +237,14 @@ runs, which drives a prompt queued on its run like an idle compaction (round
 18), and `isStreaming` stays false
 for a run only an idle `compact` drives (documented), also a handoff run that
 starts while the RPC resume, its product resume returned, still drains
-(round 19: `isStreaming` holds only while that product resume runs). On a
+(round 19: `isStreaming` holds only while that product resume runs). A drive
+executes every pending compaction's summary, so it also executes the run
+another pending compaction's summary drain starts (round 20: two `compact()`
+calls beside a failed resume; the later handoff drove first and paused the
+run the earlier summary started, which the earlier handoff then left to a
+further `resume()`). Decision (escalation at round 20): the drive treats every
+compaction it executes as its own placer instead of adding per-handoff run
+ownership, a one-line rule rather than more bookkeeping. On a
 legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
 Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
 reservation, under which a different request ID was `busy` at once. The

@@ -1471,7 +1471,7 @@ class DurableProductSession:
                 closed,
                 follow=scheduler is not None and selection is None,
                 compactions=frozenset(compactions),
-                drained=frozenset(own) if own else None,
+                drained=frozenset(compactions) if own else None,
             )
         finally:
             bridge.stop()
@@ -1519,9 +1519,10 @@ class DurableProductSession:
             if follow and metadata.status == "terminal":
                 successor = await self._read(lambda: self._successor(root))
                 if successor is not None and drained is not None:
-                    # ``compact()`` executes only the run its own summary
-                    # started (DE29c drain) and the runs that run's ending
-                    # starts, not one another admission started meanwhile.
+                    # ``compact()`` executes only the runs a summary it
+                    # drives started (DE29c drain; also another pending
+                    # compaction's) and the runs their endings start, not
+                    # one another admission started meanwhile.
                     found, placers = successor, drained
                     if await self._read(
                         lambda: drained_by(
@@ -2055,7 +2056,9 @@ class DurableProductSession:
         outcome once it is terminal. Idle, it drives the scheduler itself:
         a summary that drains items a failed run kept starts their run,
         which this call executes with the runs that run's ending starts, but
-        no run another admission started meanwhile. While a ``resume()``
+        no run another admission started meanwhile. A drive executes every
+        pending compaction's summary, so it also executes the run another
+        compaction's summary starts. While a ``resume()``
         executes, that run's scheduler takes it and the summary queues for
         the run's next boundary; this call waits, and drives what is left
         once the run returns. If the latest run is still active then (a

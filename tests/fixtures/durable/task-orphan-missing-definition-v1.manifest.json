@@ -3,10 +3,10 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "9e6709b1b8c943a04ef9a51b64048f50f833c83ce5ce2197ac5323a2a7ce8121"
+    "definition_publication": "7106fff61fa495d804b0585000992aad763e722af6de9a9c0fc24673f64abc1e"
   },
   "closure": {
-    "CHANGELOG.md": "46084d1da32b90eab0fd94b21f967c726750c81ac261f843b5fbed612cc5b75c",
+    "CHANGELOG.md": "b11ff9e21a429d727df3c0f990ab2f99ea43bc2467aba1e0668488c5a493d953",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "c2c0851a28fe6332e69570be6555271d4b94049ee4fa28cb649a79500411b5ef",
@@ -118,7 +118,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "a1e20754c4ca84b56995e4c62027538a677491c84d1a220ed2e0fc613aea37f8",
-    "src/pipy_harness/durable_product_api.py": "b248f3300246d9984e24af840a2093562fbad01fbb6a0991956d3ffeb31da2cc",
+    "src/pipy_harness/durable_product_api.py": "a9c0ef3c6efdb3452d0c0f04f4d5a13b27416f14f1c8f198cc262c4a98844ee6",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
