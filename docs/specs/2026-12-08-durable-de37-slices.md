@@ -276,7 +276,16 @@ records why. Numbered from 1 for this spec.
    `"ok"`, `"error"` (an ordinary error result) or `"harness"` (a
    harness-written error as defined above), set by `returned()` from the
    stored `rejection` field and `ending` of the final result, and
-   `"harness"` by `fallback_result()` and `held_result()`. The other two
+   `"harness"` by `fallback_result()` and `held_result()`. The stored
+   abort path is harness-written too: `_store_ended`
+   (`durable/tool_execution.py`) writes an aborted, interrupted or
+   abandoned child's result into `NESTED_CALL_DOC` with `ending:
+   completed`, no `rejection`, and the Harness's `aborted`,
+   `interrupted` or `abandoned` diagnostic. DE37b makes it record
+   `ended: {"code": <that code>, "message": <the diagnostic's text>}` in
+   that stored output (an optional field like `rejection`), so
+   `returned()` sets `"harness"` from it and the message is that text
+   (it may say the tool already took effect). The other two
    `returned()` fills are
    `error_messages` (the error diagnostics' messages, and for a result
    whose stored `ending` is `interrupted`, or whose `recovery` holds a
@@ -594,8 +603,9 @@ SQLite:
   schema-less tool that raises after retaining
   progress text: the message is the failed ending's text, not the
   progress text, live and replayed. A nested child that faulted, one
-  orphaned and one held: the script's message is the fault, orphan or
-  hold reason.
+  orphaned and one held, and children ended through `_store_ended`
+  (aborted, interrupted, abandoned): the script's message is the fault,
+  orphan, hold or ending reason, with disposition `harness`.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,

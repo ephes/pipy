@@ -276,7 +276,12 @@ records why. Numbered from 1 for this spec.
    ends the children itself, with the authority settlement already uses.
    (a) Every launch, replayed reattachment and released held call checks
    `_stopped` on the attempt's loop before it starts, and the stop event
-   is `execute`'s `signal` (DE25d's contract, unchanged). (b) The stop is
+   is `execute`'s `signal` (DE25d's contract, unchanged). The attempt
+   sets that event through `DurableNestedCalls.stop(event)`, which sets
+   it under the same `_lock` that `execute` holds while it checks the
+   signal and schedules `_call`; so a call is either scheduled before the
+   stop (its admission is waited for in (c) and the child ended in (d))
+   or sees the stop and admits nothing, with no interleaving between. (b) The stop is
    set on every way the attempt ends: an outcome it decides (divergence,
    refusal, timeout, fingerprint), the script's finished run, and an
    unexpected error (`_fail`). **An unexpected error is a decided
@@ -344,7 +349,11 @@ records why. Numbered from 1 for this spec.
    the worker calls it as the last step before it calls the tool port
    and enters only on true. The scheduler sets the signal of a task
    whose row a published commit made terminal under the same lock,
-   before the publication returns, and in that same locked step it sets
+   before the publication returns (only for a task ended by another
+   task's commit, such as `end_nested` in the caller's commit; a task
+   that publishes its own terminal outcome keeps today's behaviour, its
+   signal staying unset until its phase returns and retires), and in
+   that same locked step it sets
    the cancellation state the port actually reads (`ToolContext.
    cancel_event` of the claimed invocation), which today an asynchronous
    watcher in `_transport` copies over later; the watcher stays for
@@ -574,6 +583,12 @@ event:
   would be refused with another one; a rerun calling another tool with
   refused arguments at that id diverges; an entry without key and
   without `refusal` diverges.
+- **Stop against scheduling.** A launch paused (test hook) inside
+  `execute` before it takes the lock, the stop set, then released: it
+  admits nothing; paused after scheduling `_call`, the stop set: the
+  closing commit waits for its admission and ends the child. A task that
+  publishes its own successful outcome is not signalled by its
+  publication (DE24/DE25d's and the scheduler's tests unchanged).
 - **Closing after a held pump commit.** A divergence while the pump's
   journal commit is held (test hook): the closing commit waits and lands
   after it, and no journal entry is written after the stored outcome.
