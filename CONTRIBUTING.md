@@ -100,6 +100,7 @@ Pick the tier that matches the change:
 | `just test-durable` | area gate: `tests/durable/` plus test files elsewhere that mention durable |
 | `just test-core` | area gate: every test file outside `tests/durable/` |
 | `just test-full` | every test; use it before durable deliveries |
+| `just gate` | integration gate: lint, format check and Mypy once, then every test once |
 
 All recipes pass extra arguments to Pytest (`just test-full -m "not pty"`,
 `just test-durable -k sqlite`). The tiers choose test *files* before collection
@@ -220,6 +221,14 @@ visibly instead. Revisit this when testmon can measure child processes.
 `just check` is the gate for commits to `main`. Run the local `just test-full`
 before durable deliveries and whenever a change has reasons to reach beyond what the routing sees, such as code run only in child
 processes that no test names.
+
+When both are due, run `just gate` instead of `just check` followed by
+`just test-full`. The full tier contains every test the default gate selects,
+so the pair runs those tests twice. For durable changes the default gate
+escalates to the durable area, which is most of the suite's time: in 32
+integration gates on 2026-12-08 (four workers, shared 16-CPU Mac) the test
+part of `just check` took 895 s on average and `just test-full` another 992 s.
+`just gate` runs the same lint, format and type checks and the full tier once.
 
 Before treating any contribution as complete, run the repository-wide gate and
 build the documentation:
