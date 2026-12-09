@@ -2232,7 +2232,7 @@
     },
     {
       "path": "src/pipy_harness/native/ui/components/session_history.py",
-      "current_sha256": "b2d762f3993b545fc4bcdc344fbbdfcd2c8f4e3416e20929c56d22307b3daa8c",
+      "current_sha256": "33328df64a5a149068a3e93b28563e9fabc27550839fad09f2f4c61a0413f4df",
       "disposition": "Actual reopened/active-branch normal tool-result replay forwards original generic details and typed nested evidence into the same renderer/transcript as live turns; custom entry metadata remains a separate domain."
     },
     {
