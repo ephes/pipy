@@ -269,6 +269,37 @@ def test_a_long_block_reason_is_shortened_to_the_diagnostic_budget(session, tmp_
     assert model(entry).content.value == block("blocked", text)
 
 
+def test_a_long_argument_error_is_shortened_to_the_diagnostic_budget(
+    session, tmp_path, monkeypatch
+):
+    """A ``prepare_arguments`` error beyond the output bound settles as
+    ``invalid_arguments`` with its message shortened to the diagnostic
+    budget, as a long block reason does (review round 1 after the rebase)."""
+    from pipy_harness.native.tools.base import ToolArgumentError
+
+    def refuse(self, arguments):
+        raise ToolArgumentError("keyed", "r" * 70_000, qualified=False)
+
+    monkeypatch.setattr(Keyed, "prepare_arguments", refuse, raising=False)
+    seen = []
+
+    def observe(call, result, api, context):
+        seen.append((call.code, call.message))
+
+    conversation, record, _ = run(session, tmp_path, tool_hooks(afterTool=observe))
+    assert record["state"]["outcome"]["status"] == "completed"
+    (entry,) = results(session, conversation)
+    (diagnostic,) = stored(entry)["diagnostics"]
+    text = diagnostic["message"]
+    assert diagnostic["code"] == "invalid_arguments"
+    assert text.startswith("rrr") and text.endswith("…")
+    assert len(text) + len("invalid_arguments") <= DIAGNOSTIC_CHARACTERS
+    assert seen == [("invalid_arguments", text)]
+    assert model(entry).content.value == block("invalid_arguments", text)
+    assert outcome_text(stored(entry)) == ""
+    assert counts(tmp_path)["calls"] == 0
+
+
 # -- nested calls -----------------------------------------------------------------
 
 

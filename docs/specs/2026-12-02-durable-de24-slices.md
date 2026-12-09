@@ -857,6 +857,17 @@ the tool `abort` handler) and `generation.ts` (`abort`):
    diagnostics, on the result entry readers see. The projection is right;
    `test_completed_projection.py` read only the version 1 carrier and
    expected no tool output for such an entry, so its expectation changes.
+   The generation's abort closure writes its `aborted` and
+   `tool_unavailable` results without a receipt (decision 6), so they have
+   no `tool_output`.
+10. **A message longer than a result holds** (review after the rebase). A
+   tool's `prepare_arguments` may raise a `ToolArgumentError` longer than
+   `AgentToolResultMessage.CONTENT_MAX_LENGTH`; building the error result
+   raised and faulted the tool task, leaving the generation waiting. The
+   `call` phase now validates with `tool_structured.HarnessExecutor`, whose
+   error results are shortened to the diagnostic budget before they are
+   built (Pi takes a message of any length; the diagnostic budget then
+   applies as for a long block reason).
 
 ## DE24e2d acceptance
 
@@ -881,6 +892,9 @@ transcript and stored output read again after a reopen):
   result-less endings map as decision 6 says.
 
 - **A later error after a success** keeps no diagnostic (review round 1).
+- **A long argument error**: a 70,000-character `prepare_arguments` error
+  settles `invalid_arguments` with the message shortened to the diagnostic
+  budget (decision 10; faulted the tool task without the change).
 
 Eighteen of the twenty cases fail without the change (the two
 success-drop cases guard decision 3). `test_tool_callers_structured.py`
@@ -966,3 +980,14 @@ with DE37b's runtime and ending-based cases. The loop asked to simplify
 now states only what DE24e2d changed (the stored shape, no `rejection`
 field for `_reject`) and leaves how `returned()` identifies a call-phase
 rejection and maps pre-DE24e2d ones to DE37b, which owns that mapping.
+
+## DE24e2d after the rebase onto main (2026-12-09)
+
+The batch gate found `test_completed_projection.py` failing: its
+expectation read only the version 1 carrier (decision 9; the projection is
+right). The cumulative review over the rebased slice (Codex `gpt-6.2-sol`,
+effort high, baseline `49967afb`) round 1 found two Warnings, both taken:
+a `prepare_arguments` error longer than a result message faulted the tool
+task (decision 10, test added), and the release note promised a receipt
+and `tool_output` also for the generation-written results (limited to the
+tool task's `call` phase results).

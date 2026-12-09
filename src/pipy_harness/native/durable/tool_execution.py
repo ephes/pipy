@@ -77,6 +77,7 @@ from .tool_progress_values import (
 )
 from .tool_resolution import Unavailable, callable_infos, current_support, resolve
 from .tool_structured import (
+    HarnessExecutor,
     StructuredOutputBroken,
     final,
     harness_error_diagnostic,
@@ -634,7 +635,7 @@ class _Tool:
         registration: _Registration,
         hooks: HookRunner,
     ) -> None:
-        executor = ToolExecutor(
+        executor = HarnessExecutor(
             MappingProxyType({model.call.tool_name: registration.port})
         )
         prepared = await owned_call(lambda: executor.validated_arguments(model.call))

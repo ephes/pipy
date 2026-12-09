@@ -31,7 +31,8 @@ from pipy_harness.native.agent.content import (
     ImageContent,
     TextContent,
 )
-from pipy_harness.native.agent.tools import ToolExecutionOutcome
+from pipy_harness.native.agent.messages import AgentToolCall, AgentToolResultMessage
+from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 from pipy_harness.native.tools.base import ToolArgumentError
 from pipy_harness.native.tools.foreign_schema import _Validator
 
@@ -105,10 +106,26 @@ def harness_error_diagnostic(code: str, message: str) -> Tree:
     without running the tool (Pi ``harnessError``, DE24e2d). Such a result
     has no output and no diagnostics of the tool's, so its message may use
     a whole diagnostic's budget; a longer one is shortened with ``…``."""
-    room = DIAGNOSTIC_CHARACTERS - len(code)
-    if len(message) > room:
-        message = message[: room - 1] + "…"
-    return Diagnostic("error", message, code).tree()
+    return Diagnostic("error", _shortened(message, len(code)), code).tree()
+
+
+def _shortened(message: str, code: int) -> str:
+    room = DIAGNOSTIC_CHARACTERS - code
+    return message if len(message) <= room else message[: room - 1] + "…"
+
+
+class HarnessExecutor(ToolExecutor):
+    """The ``call`` phase's executor. Each error result it builds becomes a
+    Harness diagnostic (DE24e2d), so its text is shortened to the
+    diagnostic budget before the result is built: a tool's
+    ``prepare_arguments`` error or a validator's message may be longer than
+    a result message holds (``CONTENT_MAX_LENGTH``), which would fault the
+    task instead of settling ``invalid_arguments``."""
+
+    def error_result(
+        self, call: AgentToolCall, output_text: str
+    ) -> AgentToolResultMessage:
+        return super().error_result(call, _shortened(output_text, 0))
 
 
 def output_value(result: Any, limits: Tree | None = None) -> object:
