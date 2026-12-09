@@ -526,8 +526,10 @@ def test_compact_does_not_execute_a_run_a_host_admits_meanwhile(
     tmp_path: Path,
     stores: Any,  # noqa: F811
 ) -> None:
-    """The host's run answers with a tool call, so it has phases after its
-    request: once ``compact()`` paused the scheduler none of them runs."""
+    """A host commit beside a summarizing ``compact()`` refuses its fresh
+    idle start without a write (DE43c3 rounds 13 and 14: the compaction owns
+    execution and would run it). Admitted after the compaction, the run waits
+    for an explicit ``resume()``: ``compact()`` executed none of its phases."""
 
     async def exercise() -> None:
         run = Script(tool_at={3}, hold_at=3)
@@ -541,33 +543,26 @@ def test_compact_does_not_execute_a_run_a_host_admits_meanwhile(
             settings=SETTINGS,
         ) as p:
             await turns(p, "1", "2", "3")
-            run.gate.clear()
             summarizer.release.clear()
             compacting = asyncio.create_task(p.compact())
             assert await asyncio.to_thread(summarizer.entered.wait, 10)
 
-            # A host commit admits beside the summarizing compaction.
             submit: Any = lambda tx: tx.submit("next")  # noqa: E731
-            admitted: DurableAdmission = await p.commit(submit)
+            before = await state(p)
+            with pytest.raises(DurableProductError, match="already_admitted"):
+                await p.commit(submit)
+            assert (await state(p))["submissions"] == before["submissions"]
             summarizer.release.set()
-            # compact() pauses the scheduler once its compaction is terminal;
-            # only then may the run's held request (if dispatched) answer.
-            deadline = time.monotonic() + 5
-            scheduler = p._scheduler
-            assert scheduler is not None
-            while (
-                scheduler._enabled
-                and not compacting.done()
-                and time.monotonic() < deadline
-            ):
-                await asyncio.sleep(0.01)
-            run.gate.set()
             result = await compacting
             assert result.status == "completed"
+            assert len(run.bodies) == 3
+
+            admitted: DurableAdmission = await p.commit(submit)
             seen = await state(p)
             run_id = admitted.generation_task_id
             assert seen["tasks"][run_id] != "terminal"
             assert seen["runs"][run_id]["active"] is True
+            assert len(run.bodies) == 3
             assert (await p.resume()).inspection.outcome == "completed"
             seen = await state(p)
             assert seen["submissions"][admitted.submission_id]["status"] == "done"

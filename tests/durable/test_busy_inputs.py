@@ -739,6 +739,108 @@ def test_rpc_prompt_beside_a_compaction_awaiting_a_resume_resumes(tmp_path):
     assert "NEXT" in users
 
 
+def test_rpc_prompt_on_a_run_a_compaction_handoff_drives_starts_no_owner(
+    tmp_path,
+):
+    """DE43c3 round 18: a ``compact`` sent during a run drives the items a
+    failed run kept once that resume ends; a prompt queued on the run it
+    drives registers no resume beside it."""
+    from compaction_task_support import MANUAL
+    from generation_support import JsonResponse
+    from test_durable_rpc import Client, TextWire
+
+    from pipy_harness.sdk import HarnessSettings
+
+    class Script(TextWire):
+        def __init__(self):
+            super().__init__()
+            self.holds = {n: (threading.Event(), threading.Event()) for n in (3, 5)}
+
+        def post_json(self, url, **kwargs):
+            index = len(self.calls)
+            if index in self.holds:
+                reached, gate = self.holds[index]
+                reached.set()
+                assert gate.wait(10)
+            response = super().post_json(url, **kwargs)
+            if index == 3:
+                return JsonResponse(400, {"error": {"message": "Invalid request"}})
+            return response
+
+    wire = Script()
+    rpc = Client(tmp_path, wire, settings=HarnessSettings(compaction=MANUAL))
+    ran, release, handed = threading.Event(), threading.Event(), threading.Event()
+    try:
+        for index in range(3):
+            rpc.send(
+                {
+                    "id": f"p{index}",
+                    "type": "prompt",
+                    "message": f"W{index} " + "x" * 400,
+                }
+            )
+            assert rpc.response(f"p{index}")["success"] is True
+            rpc.until(lambda r: r.get("type") == "agent_end")
+        product = rpc.server._product
+        assert product is not None
+        run_once, result_of = product._run, product._compaction_result
+
+        async def finishing(*args, **kwargs):
+            # The run returned; its resume is still registered.
+            result = await run_once(*args, **kwargs)
+            product._run = run_once
+            ran.set()
+            await asyncio.to_thread(release.wait, 10)
+            return result
+
+        async def observed(task_id):
+            handed.set()
+            return await result_of(task_id)
+
+        product._run = finishing
+        product._compaction_result = observed
+        rpc.send({"id": "f", "type": "prompt", "message": "FAILS"})
+        assert rpc.response("f")["data"] == {"disposition": "started"}
+        assert wire.holds[3][0].wait(10)
+        rpc.send({"id": "k", "type": "follow_up", "message": "KEPT"})
+        assert rpc.response("k")["data"]["disposition"] == "queued"
+        wire.holds[3][1].set()
+        assert ran.wait(10)
+        rpc.send({"id": "c", "type": "compact"})
+        assert handed.wait(10)
+        release.set()
+        deadline = time.monotonic() + 10
+        while not (rpc.server._active is not None and rpc.server._active.done()):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        # The handoff drives the compaction (and the kept items' run).
+        assert wire.holds[5][0].wait(10)
+        rpc.send({"id": "sb", "type": "get_state"})
+        streaming = rpc.response("sb")["data"]["isStreaming"]
+        rpc.send({"id": "late", "type": "prompt", "message": "LATE " + "y" * 400})
+        assert rpc.response("late")["data"] == {"disposition": "queued"}
+        rpc.send({"id": "s0", "type": "get_state"})
+        assert rpc.response("s0")["data"]["isStreaming"] is streaming
+        assert product._current is None or product._current.task.done()
+        wire.holds[5][1].set()
+        assert rpc.response("c")["success"] is True
+        rpc.send({"id": "s", "type": "get_state"})
+        assert rpc.response("s")["data"]["pendingMessageCount"] == 0
+    finally:
+        release.set()
+        for _reached, gate in wire.holds.values():
+            gate.set()
+        assert rpc.close() == 0
+    users = [
+        m["content"]
+        for _url, call in wire.calls[5:]
+        for m in call["body"]["messages"][-1:]
+        if m["role"] == "user"
+    ]
+    assert users[:2] == ["KEPT", "LATE " + "y" * 400]
+    assert "run refused" not in rpc.errors.read_text()
+
+
 def test_busy_admission_validates_retry_evidence_before_writing(tmp_path, stores):  # noqa: F811
     """A store whose retry evidence refuses its runs takes no busy input
     either: the refusal comes before the queued submission is written."""

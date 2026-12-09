@@ -686,10 +686,15 @@ class DurableRpcServer:
 
     def _compacting_here(self) -> list[asyncio.Task[None]]:
         current = asyncio.current_task()
+        # One sent during a run drives only in its handoff, after that run.
+        product = self._product
+        driving = product is not None and product._handoff_drives > 0
         return [
             t
             for t in self._compactions
-            if not t.done() and t is not current and t not in self._awaiting_resume
+            if not t.done()
+            and t is not current
+            and (driving or t not in self._awaiting_resume)
         ]
 
     def _start_resume(self, *, startup: bool) -> None:
@@ -757,7 +762,8 @@ class DurableRpcServer:
         work = asyncio.current_task()
         if product._resuming() and work is not None:
             # compact() decides before its first await: admitted during a
-            # resume, it waits for one and drives no prompt (DE43c3 round 17).
+            # resume, it drives only in its handoff once the latest run is
+            # inactive, and otherwise waits for a resume (DE43c3 round 17).
             self._awaiting_resume.add(work)
         try:
             result = await product.compact(instructions)

@@ -512,6 +512,8 @@ class DurableProductSession:
         self._current: RunOperation | None = None
         # Compactions a busy compact() admitted wait here for a resume().
         self._resume_waiters: list[asyncio.Future[None]] = []
+        # Handoff drives of such compactions in progress (private for RPC).
+        self._handoff_drives = 0
         # Host queue settings for the inbox boundaries (Pi steeringMode and
         # followUpMode). Changing them requires durable configuration.
         self._queue_modes: tuple[str, str] = DEFAULT_QUEUE_MODES
@@ -2056,7 +2058,10 @@ class DurableProductSession:
         no run another admission started meanwhile. While a ``resume()``
         executes, that run's scheduler takes it and the summary queues for
         the run's next boundary; this call waits, and drives what is left
-        once the run returns. Refusals before any write: ``busy`` (a run is
+        once the run returns. If the latest run is still active then (a
+        refused or failed ``resume()``, or a run admitted since), this call
+        stays pending until the next explicit ``resume()`` finishes it.
+        Refusals before any write: ``busy`` (a run is
         active but not executing; ``resume()`` first), ``no_input``,
         ``profile_required``, ``invalid_request``, and the drive's preflight
         (``foreign_live_task``, ``incompatible`` for a changed catalog).
@@ -2135,7 +2140,11 @@ class DurableProductSession:
         storage = self._session._owner.storage
         if await self._read(lambda: latest_active(storage, self._header())):
             return None
-        return await self._drive_compaction(task_id)
+        self._handoff_drives += 1
+        try:
+            return await self._drive_compaction(task_id)
+        finally:
+            self._handoff_drives -= 1
 
     async def _compacting(self) -> bool:
         """Pi ``isCompacting``: the committed ``pipy.live`` lists a
@@ -2160,37 +2169,50 @@ class DurableProductSession:
                 done = await self._read(lambda: terminal_compaction(storage, task_id))
                 if done is not None:
                     return done
-                current = self._current
-                started: asyncio.Future[None] | None = None
-                if current is None or current.task.done():
-                    started = asyncio.get_running_loop().create_future()
-                    self._resume_waiters.append(started)
-                    driven = await asyncio.shield(
-                        self._start_owned(lambda: self._drive_when_idle(task_id))
-                    )
-                    if driven is not None:
-                        return driven
-                    if self._resuming():
-                        continue
-                changed = asyncio.create_task(wake.wait())
-                waits: list[asyncio.Future[Any]] = [changed, closed]
-                if started is not None:
-                    waits.append(started)
-                elif current is not None:
-                    waits.append(current.task)
+                started = asyncio.get_running_loop().create_future()
+                self._resume_waiters.append(started)
                 try:
-                    await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
-                    if closed.done():
-                        raise DurableProductError("closed")
+                    done = await self._handoff_step(task_id, started, wake, closed)
                 finally:
-                    changed.cancel()
-                    await asyncio.gather(changed, return_exceptions=True)
-                    if started is not None and started in self._resume_waiters:
+                    if started in self._resume_waiters:
                         self._resume_waiters.remove(started)
+                if done is not None:
+                    return done
         finally:
             bridge.stop()
             closed.cancel()
             await asyncio.gather(closed, return_exceptions=True)
+
+    async def _handoff_step(
+        self,
+        task_id: int,
+        started: asyncio.Future[None],
+        wake: asyncio.Event,
+        closed: asyncio.Task[Any],
+    ) -> DurableCompaction | None:
+        """Drive the compaction if no resume is registered and the latest run
+        is inactive; otherwise wait for a change, that resume, or a new one."""
+        current = self._current
+        if current is None or current.task.done():
+            driven = await asyncio.shield(
+                self._start_owned(lambda: self._drive_when_idle(task_id))
+            )
+            if driven is not None or self._resuming():
+                return driven
+            ending: asyncio.Future[Any] = started
+        else:
+            ending = current.task
+        changed = asyncio.create_task(wake.wait())
+        try:
+            await asyncio.wait(
+                (changed, closed, ending), return_when=asyncio.FIRST_COMPLETED
+            )
+            if closed.done():
+                raise DurableProductError("closed")
+        finally:
+            changed.cancel()
+            await asyncio.gather(changed, return_exceptions=True)
+        return None
 
     async def steer(
         self, content: str, *, request_id: str | None = None
