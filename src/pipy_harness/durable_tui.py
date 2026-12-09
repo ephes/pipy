@@ -401,6 +401,14 @@ class DurableTerminalSession:
             else:
                 self._transcript.add_notice(line)
             return
+        except ProjectionClosed as closed:
+            # The view ended before the fork: nothing was committed.
+            self.read_only = True
+            self._transcript.add_error(
+                f"Error: the transcript view stopped ({closed.reason}); reopen "
+                "the store and check its committed state."
+            )
+            return
         try:
             self._worker.schedule(self._show_fork).result()
         except Exception:  # noqa: BLE001 - private backend payloads stay private

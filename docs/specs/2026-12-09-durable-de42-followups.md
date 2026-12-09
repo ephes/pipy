@@ -165,8 +165,10 @@ and `/clone` show the commands notice).
 
 ### DE42u1 delivered (2026-12-09)
 
-`tests/durable/test_tui_forks.py`: 25 cases (feed cases on Memory and
-SQLite, routing, refusal lines, one PTY case). Without the feed change the
+`tests/durable/test_tui_forks.py`: 32 cases (feed cases on Memory and
+SQLite, routing, refusal lines, the session's `fork` with a stub product:
+each refusal line, the unseedable store turning read-only, `busy`, a
+stopped view, a failed redraw after the fork; one PTY case). Without the feed change the
 seven feed and PTY cases that paint a fork fail (the projection refuses the
 fork's snapshot, so the "cannot show" notice is drawn); the refusal case
 passes either way (it pins the existing refusal); without the TUI change
@@ -186,5 +188,7 @@ Decisions taken while implementing:
 8. **A redraw failure after the fork committed** turns the TUI read-only
    with an error naming the fork: the binding already moved, so the
    transcript must not keep showing the parent; reopening paints the fork.
-9. **`/fork` takes positive decimal entry IDs only**; `/clone` takes no
+9. **A view that already stopped refuses the fork** (review round 1):
+   `/fork` reports it as a prompt or `/compact` does and commits nothing.
+10. **`/fork` takes positive decimal entry IDs only**; `/clone` takes no
    argument (`/clone 3` shows the usage line), as the ordinary `/clone`.

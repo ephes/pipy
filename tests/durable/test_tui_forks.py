@@ -369,6 +369,144 @@ def test_prompts_route_fork_and_clone() -> None:
     ]
 
 
+# -- the session's fork --------------------------------------------------------
+
+
+class _Watch:
+    def __init__(self, closed=None):
+        self.closed = closed
+
+    async def drain(self):
+        if self.closed is not None:
+            raise self.closed
+
+    def stop(self):
+        pass
+
+
+class _Feed:
+    def __init__(self, closed=None):
+        self.watch = _Watch(closed)
+        self.unsupported = False
+        self.stopped = False
+
+    def stop(self):
+        self.stopped = True
+
+
+class _Product:
+    def __init__(self, error=None, child=5, observed=None):
+        self.error, self.child, self.observed = error, child, observed
+        self.calls = []
+
+    async def clone(self):
+        self.calls.append(("clone",))
+        if self.error is not None:
+            raise self.error
+        return self.child
+
+    async def fork(self, entry_id):
+        self.calls.append(("fork", entry_id))
+        if self.error is not None:
+            raise self.error
+        return self.child
+
+    async def observe_completed(self):
+        if self.observed is not None:
+            raise self.observed
+        raise AssertionError("not reached in these cases")
+
+
+@pytest.fixture
+def worker():
+    from pipy_harness.durable_sync_api import _LoopOwner
+
+    owner = _LoopOwner(name="test-durable-tui-fork")
+    try:
+        yield owner
+    finally:
+        owner.stop()
+
+
+def terminal_session(tmp_path, worker, product, feed):
+    terminal = Terminal(tmp_path)
+    session = object.__new__(durable_tui.DurableTerminalSession)
+    session._transcript = terminal.transcript
+    session._renderer = terminal.renderer
+    session._sink = terminal.sink
+    session._worker = worker
+    session._product = product
+    session._feed = feed
+    session.read_only = False
+    session._read_only_reason = durable_tui.VIEW_STOPPED
+    session._live = ()
+    return session, terminal
+
+
+@pytest.mark.parametrize(
+    ("error", "entry_id", "line"),
+    [
+        (DurableProductError("invalid_request"), None, "Nothing to fork yet."),
+        (DurableProductError("invalid_request"), 9, "No visible entry 9 to fork at."),
+        (DurableProductError("imported_history"), None, "Send a prompt first:"),
+    ],
+)
+def test_a_refused_fork_shows_one_line_and_stays_writable(
+    tmp_path, worker, error, entry_id, line
+):
+    product, feed = _Product(error), _Feed()
+    session, terminal = terminal_session(tmp_path, worker, product, feed)
+    session.fork(entry_id)
+    assert not session.read_only and not feed.stopped
+    assert session._feed is feed
+    assert len(terminal.rows()) == 1
+    kind, text = terminal.rows()[0]
+    assert kind == "notice" and text.startswith(line)
+
+
+def test_a_fork_of_an_unseedable_store_turns_read_only(tmp_path, worker):
+    error = DurableProductError("imported_history", reason=IMPORTED_UNREPLAYABLE)
+    session, terminal = terminal_session(tmp_path, worker, _Product(error), _Feed())
+    session.fork(None)
+    assert session.read_only
+    assert "cannot become a durable model context" in str(terminal.rows())
+
+
+def test_a_busy_fork_shows_the_product_code(tmp_path, worker):
+    error = DurableProductError("busy")
+    session, terminal = terminal_session(tmp_path, worker, _Product(error), _Feed())
+    session.fork(3)
+    assert not session.read_only
+    assert terminal.rows() == [("error", "Error: durable session refused (busy)")]
+
+
+def test_a_stopped_view_refuses_the_fork_without_committing(tmp_path, worker):
+    from pipy_harness.native.durable.completed_projection import ProjectionClosed
+
+    product = _Product()
+    session, terminal = terminal_session(
+        tmp_path, worker, product, _Feed(ProjectionClosed("listener_failed"))
+    )
+    session.fork(None)
+    assert session.read_only and product.calls == []
+    ((kind, text),) = terminal.rows()
+    assert kind == "error" and "transcript view stopped" in text
+
+
+def test_a_failed_redraw_after_the_fork_turns_read_only(tmp_path, worker):
+    product = _Product(child=7, observed=RuntimeError("private"))
+    feed = _Feed()
+    session, terminal = terminal_session(tmp_path, worker, product, feed)
+    session.fork(None)
+    assert product.calls == [("clone",)] and feed.stopped
+    assert session.read_only
+    assert terminal.rows() == [
+        ("error", durable_tui.FORK_REDRAW_FAILED.format(child=7).splitlines()[0])
+    ]
+    session.prompt("after")
+    assert terminal.rows()[-1][0] == "notice"
+
+
 # -- PTY -----------------------------------------------------------------------
 
 # Answers "answer-for <last word of the last prompt>" and records each

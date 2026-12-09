@@ -558,7 +558,7 @@
     "src/pipy_harness/native/durable/tool_hooks.py": "27b316830231374810c8f558da1df9b40ea86a5c33099b065dd28e849a92bb67",
     "src/pipy_harness/native/durable/generation_hooks.py": "3adb943f9fa8fa031e1ba9eec4753a1de833025b241e0d16b9531d622fe16b7b",
     "src/pipy_harness/native/ui/durable_transcript.py": "1bf48348b106009169d6568b79e749128d9daf01e532d9bafc5b18c2e572000e",
-    "src/pipy_harness/durable_tui.py": "f204b5f1106935f7d8be8e2b0b62b354e172ab4ac657567e72ca27ff3c787052",
+    "src/pipy_harness/durable_tui.py": "a53acc70f9c57062fb2c7d92d454511de6d0b7094a46aee1d60b0382b2607ce5",
     "src/pipy_harness/native/durable/scheduler_registry.py": "61db039e81f6d3896b60b3d70fca9b02f297662e840f2b24b19fd66a74df71aa",
     "src/pipy_harness/durable_sync_api.py": "d31358f915f70f3a7fccfd62d4125e6ad734e7def1ceffe13c8da81ce558d496",
     "src/pipy_harness/native/durable/generation_run_end.py": "d7b0c517b73125ab50291bca2e8df6fe9b31086aa82cf8ed7e62aa0e7cf64808",
