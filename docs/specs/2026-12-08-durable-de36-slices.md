@@ -132,9 +132,9 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached by key (decision 2); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
+| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again (decision 2), no admission after the stop (decision 4); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
 | DE36b | Release on a rerun: `earlier` for every held call in one read (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a | Open |
-| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run the host ended decides nothing (decision 10), nested calls running when the script ends aborted at settlement, no admission after the script ended, the module-version refusal of a rerun. | DE36b | Open |
+| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), `join` waiting for admissions only so nested calls running when the script ends are aborted at settlement (decision 16), no admission after the script ended, the module-version refusal of a rerun. | DE36b | Open |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
 
 Order: a, b, c, d, each after the one before; each is sized for about one
@@ -192,7 +192,7 @@ DE24/DE25d's and stay green; DE36c adds the codemode-owned ones.
 
 | Area | Other work | Who takes what |
 | --- | --- | --- |
-| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` unchanged and adds one read-only helper to `durable/tool_nested.py` (decision 6). It does not change how nested tasks recover or settle. |
+| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in three bounded ways: a read-only `admitted_call` (decisions 2, 6), the stop check inside the admission commit (decision 4, DE36a), and `join` waiting for admissions only (decision 16, DE36c). It does not change how nested tasks recover or how `end_nested` settles them; DE24/DE25d's tests are the guard. |
 | Deterministic run (`codemode/deterministic.py`, worker, prelude) | DE35a, done | No worker or prelude change (decision 15). DE36c may add a host-side field to `ScriptOutcome`/`ScriptRun` (decision 10). |
 | The durable store, result mapping, output files, details | DE37 | Not touched. DE36's tests vary a rerun through `start.store` written directly into storage, as Pi's tests do, which `load()` already reads (DE35b passes `start["store"]` to the run). |
 | Globals with effects, `models.*` | DE38 | Not added (decision 14). |
@@ -209,10 +209,18 @@ records why. Numbered from 1 for this spec.
    `replayed` (the entries as found), `replay_index` (id → position),
    `next_replayed` and `ready` (id → outcome), as Pi; all of it is touched
    only on the attempt's loop (DE35 decision 21).
-2. **Reattachment is the existing keyed call.** A journaled tool call is
-   answered by `DurableNestedCalls.execute(name, args, key=f"c{id}",
-   signal=stop)` on a thread of its own (DE35 decision 29), which returns
-   the stored nested result without running the tool again. A
+2. **Reattachment never admits.** A journaled tool call is answered as
+   the first attempt answered it. (a) Arguments the attempt refuses itself
+   (`_argument_refusal`, DE35 decision 29) were answered without any
+   admission and journaled with no key: the replay answers them with the
+   same refusal and calls nothing. (b) Any other journaled tool call must
+   have its key: the attempt first reads `c<id>` with decision 6's
+   `admitted_call` and diverges ("call <id> is <describe>, but no call was
+   admitted for it") when there is none, so a replay never creates a
+   nested task before the barrier; only then does it call
+   `DurableNestedCalls.execute(name, args, key=f"c{id}", signal=stop)` on
+   a thread of its own, which returns the stored nested result (or waits
+   for the running call) without running the tool again. A
    `NestedCallRefused` it raises diverges with its message; a
    `NestedWaitCancelled` means the call stopped meanwhile; any other error
    fails the attempt (stored nothing, the call is interrupted, a later
@@ -231,11 +239,21 @@ records why. Numbered from 1 for this spec.
    run (`ScriptRun.cancel`, uncatchable, DE35 decision 11); a failed store
    fails the attempt. From the moment `_ended` is set the attempt is
    `_stopped`: no delivery, no launch, no commit of the pump. Pi's message
-   prefix is kept verbatim.
-5. **JSON equality is Pi's `sameJson`.** Structural, key order ignored,
-   arrays by position, numbers by value (`1` equals `1.0`, as JavaScript
-   has one number type), and a boolean is never a number (Python's
-   `True == 1` must not match). A journaled global without `args` (its
+   prefix is kept verbatim. "No launch" must hold at the admission
+   itself: `DurableNestedCalls.execute` checks `signal` only before it
+   schedules `_call`, and the admission commit does not look at it, so an
+   admission queued behind a slow commit can land after the stop. DE36a
+   adds the check inside the admission transaction (`admit` raises
+   `NestedWaitCancelled` and creates nothing when the signal is set).
+5. **JSON equality is the keyed executor's.** Every comparison of
+   arguments (a journaled global's, `earlier`'s) uses the equality
+   `DurableNestedCalls.execute` applies to a key admitted before
+   (`OwnedJson(a) == OwnedJson(b)`), so a check that passes is a
+   reattachment that passes: no preflight may accept what the executor
+   then refuses after other held calls launched. It is stricter than Pi's
+   `sameJson` (object key order and `1` against `1.0` count), which a
+   deterministic rerun does not show: the same start and results give the
+   same JSON (a declared difference). A journaled global without `args` (its
    arguments were not durable JSON, DE35 decision 29) matches only a call
    whose arguments fail the same check (`_argument_refusal` is not
    `None`). `describe` spells a call `tools.<name>(<compact JSON>)` or
@@ -269,17 +287,24 @@ records why. Numbered from 1 for this spec.
    missing one is recorded as on a first attempt. Replay starts only after
    the check (the gate is the loop order: `_on_call` queues, delivery
    waits for `_gate_open`).
-10. **A run the call did not end decides nothing.** Pi tells a host's
-    sandbox close from its own abort by its controller. Pipy's sandbox is
-    one worker process per run, so the cases are: the tool call's cancel
-    event (already DE35 decision 28), and a worker that ended by a signal
-    the attempt did not send (killed from outside, the machine's OOM
-    killer). DE36c makes the run report the second case distinctly (a
-    host-side flag on the outcome, set when the worker's exit status is a
-    signal and the run did not cancel it); the attempt then stores nothing
-    and raises, so a later attempt replays. A sandbox error with a regular
-    exit (a memory trap, a protocol violation) stays the script's outcome:
-    the same start and results give the same error.
+10. **A run ended from outside decides nothing only while the host goes
+    away.** Pi stores nothing when someone other than the call closed the
+    sandbox, but first waits until the call's own abort signal fires (the
+    host is shutting down) and then throws as an interruption. A raise
+    while the harness lives would be a tool failure with a terminal
+    receipt (natively `_PinnedPort` turns it into an invocation failure
+    and `_Tool.run` saves a failed receipt, so nothing could replay).
+    Pipy's sandbox is one worker process per run; DE36c makes the run
+    report a worker that ended by a signal the run did not send (a
+    host-side flag on the outcome). The attempt then waits for the tool
+    call's cancel event for a bounded grace (2 s): if it fires, the
+    attempt stores nothing and raises as DE35 decision 28 (an interrupted
+    call, replayed by the next attempt); if not, the host lives on and the
+    worker's death is stored as the script's outcome ("Script sandbox
+    failed: the worker ended by signal <n>"), so the call settles instead
+    of hanging. A sandbox error with a regular exit (a memory trap, a
+    protocol violation) stays the script's outcome: the same start and
+    results give the same error.
 11. **The narrowed interim (DE36a only).** A replaying rerun that reaches
     its release point ends with a stored error: "The script was
     interrupted by a restart and cannot resume past its journal yet. Run
@@ -316,13 +341,34 @@ records why. Numbered from 1 for this spec.
     asynchronous global and waits for DE38. A global's `None` result is
     journaled as `{"ok": true, "value": null}` and replayed as `None`
     (Pi's `undefined` stays `undefined`).
-15. **No pin raised.** DE36 changes neither the worker nor the prelude,
-    so the fingerprint and DE35c's host-Python matrix stand (DE35 decision
-    33); a change to `codemode/deterministic.py` (decision 10) changes the
-    fixture closure and reruns `codemode-journal-v1` under one Python.
+15. **No pin raised; the fixture follows each slice.** DE36 changes
+    neither the worker nor the prelude, so the fingerprint and DE35c's
+    host-Python matrix stand (DE35 decision 33). Every DE36 slice changes
+    files in `codemode-journal-v1`'s closure (`durable/codemode_journal.py`,
+    `durable/tool_nested.py`, `codemode/deterministic.py`), and DE36a and
+    DE36b change its expected cut outcomes (the interim error becomes the
+    narrowed interim, then the resumed outcome), so each slice rewrites the
+    fixture (DE35 decision 31) under one Python, rehashes its manifest and
+    updates its declared differences in the same change: DE36a narrows
+    `rerun-interim`, DE36b retires it.
     `CODEMODE_MODULE_VERSION` stays 1: replay changes nothing a script
     sees from stored results. `durable/scheduler.py` and
     `durable/session_core.py` are not changed.
+16. **A settling codemode call waits for admissions, not for its
+    children.** Pi's invocation waits for its nested calls' admissions
+    (`admissions` in `harness/tool.ts`) before cleanup, and cleanup
+    (`settle`) aborts live children. Native `_Tool.run` awaits
+    `nested.join()`, which waits for every call's whole run, before it
+    saves the receipt; a child that runs until it is aborted (a `hold` the
+    script never awaited) would keep the codemode call from settling, so
+    `end_nested` would never run. DE36c ports Pi's rule into
+    `durable/tool_nested.py`: `DurableNestedCalls` tracks each call's
+    admission (done when its admission commit is) apart from its result
+    wait, `join` waits for admissions only, and the waits of a caller that
+    stopped end with `NestedWaitCancelled`; settlement then ends the live
+    children through `end_nested` (DE24c). A tool that awaits its nested
+    calls is unaffected, since it holds its own results; DE24/DE25d's
+    nested tests are the guard.
 
 ## DE36a acceptance
 
@@ -358,6 +404,13 @@ event:
   out during the replay ends as a timeout without admitting a call.
 - **Interim.** A rerun that reaches release ends with decision 11's text
   and admits nothing; a rerun without entries keeps `INTERRUPTED`.
+- **No admission without a key or after the stop.** A journaled call
+  whose arguments the first attempt refused is answered with the refusal
+  and admits nothing; a journaled tool entry whose key the test removed
+  from storage diverges and admits nothing; an admission whose commit is
+  held until after the stop event is set creates no task (decision 4).
+- **Fixture.** `codemode-journal-v1` rewritten and rehashed, its
+  `rerun-interim` difference narrowed (decision 15).
 - **Stored state.** After each rerun the journal still equals the issue
   trace (recorded counts filled in, nothing appended for replayed
   entries), the outcome is stored once, and the documents retire with the
@@ -390,7 +443,13 @@ Same file and harness:
   before the next count commit (DE35b's three cuts, now resumed): each
   rerun completes with the uninterrupted output, each tool once per key.
 - **No interim.** `INTERRUPTED` and decision 11's text are gone (a grep
-  test), DE35b's tests that expected them now expect the resumed outcome.
+  test), DE35b's tests that expected them now expect the resumed outcome;
+  `codemode-journal-v1`'s cuts expect the resumed outcome and its
+  `rerun-interim` difference is retired (decision 15).
+- **One equality.** A held call whose arguments differ from the admitted
+  key's only in object key order, and one with `1.0` for `1`, diverge at
+  release; when the mismatch is in the second of two held calls, neither
+  launches (no task admitted, the first's tool not run).
 
 Without the change the restart case ends with the interim error.
 
@@ -404,15 +463,20 @@ Without the change the restart case ends with the interim error.
   never stored.
 - **Ending too early.** Pi's three cases (within the journal, without a
   recorded count, a rerun without entries ending in its first run).
-- **A run the call did not end.** The worker alone is SIGKILLed while the
-  script waits on a held tool: no outcome is stored, the attempt raises,
-  and the next attempt (reopen) replays and finishes with the
-  uninterrupted output.
-- **Cleanup.** A call still running when the script ends is aborted when
-  the codemode call settles (its task terminal, `aborted`, its tool ran
-  once); a call an earlier attempt admitted that the rerun never made
-  again (diverged rerun) is ended at settlement; a call the script made
-  before ending but not yet admitted is never admitted.
+- **A run ended from outside.** The worker alone is SIGKILLed while the
+  script waits on a held tool and the session closes within the grace:
+  the codemode task is checked before the reopen (not terminal, no
+  receipt, no `result`), and the reopen replays and finishes with the
+  uninterrupted output. The same kill with the session left open: the
+  call settles with the sandbox failure stored once.
+- **Cleanup.** Pi's case: a call still running when the script ends
+  (`tools.hold` never awaited) is aborted when the codemode call settles
+  (its task terminal, `aborted`, its tool ran once), and the codemode
+  call does settle (decision 16); a call an earlier attempt admitted that
+  the rerun never made again (diverged rerun) is ended at settlement; a
+  call the script made before ending but not yet admitted is never
+  admitted, also with its admission commit held (decision 4).
+  DE24/DE25d's nested-call tests pass unchanged.
 - **Module version on a rerun with a journal.** A start with another
   version is refused before any worker starts, journal untouched.
 
@@ -433,10 +497,13 @@ manifest, as DE35c's fixture (DE35 decisions 30 and 31):
   global arguments, target, admitted key, fingerprint, ended too early).
   Each pins the found journal, the rerun's calls, idles, deliveries,
   launches, the nested keys and tool runs, the stored journal and outcome.
-- **Declared differences.** `codemode-journal-v1`'s 13 stand; added:
-  globals without effects until DE38 (decision 14), the run the call did
-  not end (decision 10), one read for `earlier` (decision 6). Each with
-  its Pi source, Pi's behaviour, pipy's and its owner.
+- **Declared differences.** `codemode-journal-v1`'s, as DE36a and DE36b
+  left them (`rerun-interim` retired); added: globals without effects
+  until DE38 (decision 14), a run ended from outside (decision 10), one
+  read for `earlier` (decision 6), the executor's stricter JSON equality
+  (decision 5). Each with its Pi source, Pi's behaviour, pipy's and its
+  owner. Later slices that change the closure (DE37) rewrite this
+  fixture too.
 - **Docs.** The "Durable codemode recovery" section becomes the codemode
   recovery guide: what a rerun does, what diverges and what the model
   sees, what is never rerun, the declared limits of determinism (DE35
@@ -454,7 +521,8 @@ Without the change the fixture and its manifest do not exist.
 | --- | --- | --- | --- |
 | Arrival order of two tool calls | Parallel nested calls can finish in any order | Native nested calls run in turn; arrival order is shown with a tool and a global | DE35c (`nested-calls-in-turn`), DE26 |
 | Globals with effects in tests | `options.globals` (`next`, `pick`, `forever`) | Discovery helpers only; a held journal commit stands in for a global that never finishes | DE38 |
-| A sandbox closed by the host | The controller tells it apart | A worker ended by a foreign signal (decision 10) | DE36c |
+| A sandbox closed by the host | The controller tells it apart and waits for the call's abort | A worker ended by a foreign signal waits a bounded grace for the call's cancel event, else it is the script's sandbox failure (decision 10) | DE36c |
+| Argument equality | `sameJson`: key order ignored, one number type | The keyed executor's `OwnedJson` equality (decision 5) | DE36a |
 | `earlier` | One snapshot and task read per held call | One read commit for all held calls | DE36b |
 | `describe` spelling | JavaScript call syntax, spread arguments | Python names, keyword arguments as one JSON object | DE35 decision 6 |
 

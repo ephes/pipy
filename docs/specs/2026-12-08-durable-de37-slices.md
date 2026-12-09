@@ -112,7 +112,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result and a successful script's writes in one commit (decision 3); writes that are not durable JSON fail the script's outcome (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36b | Open |
-| DE37b | The result mapping: Pi's `outcomeOf` complete (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); the DE35c fixture rewritten and the host-Python matrix rerun (decision 7). | DE37a, DE36c | Open |
+| DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and collapsed output (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a, DE36c | Open |
 | DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Open |
 | DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
 
@@ -213,9 +213,19 @@ records why. Numbered from 1 for this spec.
    tool's text, else its error diagnostics joined by newlines, else
    `Tool <name> failed` (replacing DE35b's `tool_error_text`), with
    `properties: {"structuredOutput": value}` when the result had a value.
-   The diagnostics are those the native nested result carries; where the
-   stored nested output has none, the slice records which cases fall
-   through to the fixed text.
+   `NestedToolResult` does not carry these values: `returned()` projects
+   the stored native output into model-facing text, with the
+   diagnostics inside `<harness>` text. DE37b therefore reads them from
+   the stored nested output itself (`read_native_tool_output` of the
+   nested-call document's `output`): the error diagnostics' messages and
+   the collapsed output (Pi's `structuredOutput` of a schema-less tool:
+   its text, one image or its text and image blocks) as separate values,
+   added to `NestedToolResult` as two fields `returned()` fills
+   (`error_messages`, `collapsed_output`), so live and replayed calls map
+   from the same stored values. The model-facing projection is unchanged.
+   Pi's case "permission denied" (a schema-less error whose text is the
+   message) and a structured tool's refusal without a value (message from
+   the diagnostics) pin both paths.
 7. **Properties on the wire and in the guest.** `Outcome` gains
    `properties` (a JSON object, default none); the deterministic reply
    carries it; the prelude's `ToolError` gets attribute
@@ -244,8 +254,18 @@ records why. Numbered from 1 for this spec.
    counted as Pi counts them (UTF-16 units for the budget, so an astral
    character counts twice) and lines split on `"\n"`; the cut keeps Pi's
    head and tail arithmetic. Wall time is `now - startedAt` of the call's
-   clock (including time the call was interrupted, as Pi). The
-   registration declares `OutputLimits` of 4 MiB and 100 000 lines.
+   clock (including time the call was interrupted, as Pi).
+   **Limits are native.** Pi's tool declares 4 MiB and 100 000 lines and
+   budgets `min(max_output_tokens * 4, maxBytes / 4)` characters and
+   `(maxLines - 100) / 2` lines at each end. Native tool output is bounded
+   at 50 KiB and 2000 lines (`OutputLimits` may lower that bound, not
+   raise it) and a `ToolExecutionResult` text at 65 536 characters. The
+   durable codemode registration declares no `OutputLimits` (the native
+   bound applies) and `format_result` runs Pi's formula over that bound:
+   12 800 characters and 950 lines at each end, so the result always fits
+   and every cut spills the whole text to `output.txt`. With Pi's default
+   `max_output_tokens` (10 000, 40 000 characters) a native result is cut
+   sooner than Pi's: a declared difference (owner question 3).
 10. **The output directory is recorded before any file.** `write(name,
     data)` reads `outputDir` from `pi.codemode.run`; if none, it creates
     `env.create_temp_dir("pi-codemode-")` and commits `outputDir` unless
@@ -276,9 +296,22 @@ records why. Numbered from 1 for this spec.
     `codemode-output-v1`, and compares native `format_result` over the
     same inputs; the wall time is an input. Pi's script-level cases stay
     native (Python scripts), as DE35c's fixture (DE35 decision 30).
-14. **No pin raised, no session change.** `durable/scheduler.py` and
+14. **No session change.** `durable/scheduler.py` and
     `durable/session_core.py` are not changed; the store is an ordinary
     document of the conversation.
+15. **Every slice refreshes the fixtures it moves.** Each DE37 slice
+    changes files in the closures of `codemode-journal-v1` and DE36's
+    `codemode-replay-v1` (`durable/codemode_journal.py`,
+    `durable/codemode_docs.py`, later `durable/tool_nested.py`,
+    `codemode/prelude.py`, `durable/codemode_output.py`) and their
+    expected values (DE37a a pinned `store`, DE37b details, properties
+    and the fingerprint, DE37c the stored output's form). Each rewrites
+    both fixtures (DE35 decision 31) and rehashes their manifests in the
+    same change, and updates the declared differences it changes
+    (DE35c's `result-and-store` is narrowed by DE37a and retired by
+    DE37c, `error-properties` retired by DE37b, `module-version` updated
+    by DE37b). DE37b, which changes the prelude, also
+    reruns the host-Python matrix (DE35 decision 33).
 
 ## DE37a acceptance
 
@@ -303,6 +336,8 @@ Memory and SQLite (SQLite with a reopen between steps):
   start and its rerun is not seen by the rerun's `load()`.
 - **Separate from the ordinary store.** No `codemode-store` custom entry
   is written; the ordinary session store test stays green.
+- **Fixtures.** Both codemode fixtures rewritten and rehashed (decision
+  15).
 
 ## DE37b acceptance
 
@@ -329,7 +364,13 @@ local environment in a temp directory:
 
 - Pi's output cases of the table above in Python, with the header, the
   item markers, the console block, the cut text with its warning and
-  full-output line, the line budget, the image labels and blocks.
+  full-output line, the line budget, the image labels and blocks; Pi's
+  "inside the tool's output limits" case against the native bound
+  (decision 9): a 1 MB output and a 10 000-line output each give a
+  result within 50 KiB, 2000 lines and 65 536 characters, with the whole
+  text in `output.txt`.
+- **Fixtures.** Both codemode fixtures rewritten and rehashed (decision
+  15).
 - **Stable paths.** Pi's crash case: the environment's `write_file` blocks
   after writing `output.txt` and the host is SIGKILLed; the rerun's
   `fullOutputPath` is the first path and the directory holds only
@@ -347,7 +388,10 @@ local environment in a temp directory:
 - `scripts/durable_reference/` capture of `codemode-output-v1` (Pi's
   `formatResult` at the pin, Node from a verified archive, as DE34e and
   DE33g) and `tests/durable/test_codemode_output_comparison.py`: every
-  input equal, under the declared projections.
+  input equal, under the declared projections. The limits are an input,
+  so the capture runs Pi's `formatResult` both with Pi's limits and with
+  the native bound of decision 9, and the native comparison uses the
+  latter.
 - The native fixtures cover a store write, details, an image and a cut
   output; their declared differences gain decision 8's and decision 9's
   unit counting, the separate ordinary store (decision 2), and keyword
@@ -368,6 +412,7 @@ local environment in a temp directory:
 | `durationMs` source | The nested result's | Measured by the attempt around the keyed call | DE37b |
 | Ordinary store | Pi has one store | The ordinary loop keeps `codemode-store` custom entries; the durable tool uses `pi.codemode.store` | DE37a |
 | Script language | JavaScript scripts in the script-level cases | Python scripts; the layout itself is compared with Pi's | DE35c, DE37d |
+| Output limits | 4 MiB, 100 000 lines; default budget 40 000 characters | The native bound (50 KiB, 2000 lines): 12 800 characters and 950 lines at each end | DE37c (owner question 3) |
 
 ## Open questions for the owner
 
@@ -380,3 +425,9 @@ local environment in a temp directory:
 2. **Output directories are never removed** (as in Pi). Recommendation:
    keep Pi's behaviour; temp-directory cleanup belongs to the environment's
    lifetime, not to codemode.
+3. **Raise the native output bound for codemode?** Pi's codemode result
+   may be up to 4 MiB; native tool output is capped at 50 KiB and 2000
+   lines for every tool (DE33). Raising it for one tool touches the stored
+   progress and receipt limits of all tools. Recommendation: keep the
+   native bound (decision 9); the whole output is always in
+   `output.txt`, which the model reads with `read`.
