@@ -44,8 +44,8 @@ def test_pre_marker_product_accepts_unmarked_and_refuses_marked_without_writes(
     source = tmp_path / "de13d"
     archived_git_source(
         source,
-        "896dc9265f2db6ce28b3b3e94c954ba78606a2dd",
-        "a2a4be743a552539f413e14a04d4185eb7250369",
+        "b42edf6f5486c478bbcc0d5096223886b8ebf6b4",
+        "a11b3a147aec98b715a07a28030a798c9d1d470a",
         (
             "src",
             "tests/durable/c2_historical_join_support.py",
