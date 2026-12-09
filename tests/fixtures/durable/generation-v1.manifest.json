@@ -3,12 +3,12 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "ec8bae65c33cef029455d8d7ae90311ff865913a5b32a977c1ef1b0ecd97ea1d"
+    "canonical-checkpoint": "5babf81659b3134f9402754138a1701a3eed9e0c2adc8040307efaed4837f5d0"
   },
   "closure": {
-    "CHANGELOG.md": "55e2f3c19b219e43980f7ec715ce02fc0efedff9bf452011f367b09afff95172",
+    "CHANGELOG.md": "ca3465f2b3c23395ad5051c6576ab848f14ac0d8fdfccde59ae5b5bd1a8b3b97",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
-    "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
+    "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",
     "docs/durable-reference.md": "2138ff437ccab5e7d5f5b5b81678b1d6d85bc336772dc1c344ab4a74392bf30d",
@@ -279,7 +279,7 @@
     "src/pipy_harness/native/mcp/servers_section.py": "775af22538d177696744ff5c3b183eba851f7dddeb46a4cdc2e1f11205980345",
     "src/pipy_harness/native/mcp/shell_cli.py": "88c7ed57c6433d0237520e867ac45ecd8e9df4f6c84f0c832a49990b633cb962",
     "src/pipy_harness/native/mcp/sign_in.py": "bebe9bf78a6990b6dabb91a940716a9613e5c1081d94dfe89db9bad3ce84c66e",
-    "src/pipy_harness/native/mcp/sse.py": "6cfab89042026e8ab19fe98d609a8c33750d6ed90aacf2544473fb6837b18567",
+    "src/pipy_harness/native/mcp/sse.py": "a5977b27c0fb3de99954892a814da51d7e949389ed48566b49f903bc3bf5ed90",
     "src/pipy_harness/native/mcp/stdio.py": "a3ed3d3cf9747a3c8282f5d712b8a2549147fa062b444fead1a086bb947695ff",
     "src/pipy_harness/native/mcp/tools.py": "ec2c97b7b901f7a486cdcbf31513bed573c37a2d574bfc44d84eeb44f50c5041",
     "src/pipy_harness/native/mcp/transport.py": "704a4e62a9309a2a9430a5580afd156d4b6664b69116463aac74a6071508ed3c",

@@ -2194,6 +2194,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- An MCP server's SSE `retry` field padded with leading zeros
+  (`retry: 00000000000000000000015`) is read by its value, as Pi reads
+  it: the HTTP transport waits 15 ms before it reconnects, as for
+  `retry: 15`, and a field of only zeros means 0 ms. A field with more
+  than 18 significant digits is still ignored (DEV-97).
 - The `grep` fallback (no `rg` on `PATH`) roots the global git excludes
   file at the working directory as rg 16 does, by whole path components:
   searching a repository from its subdirectory `sub` with a global

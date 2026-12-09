@@ -94,9 +94,12 @@ class _SseParser:
             if self._on_id is not None:
                 self._on_id(value)
         elif field == "retry" and value.isascii() and value.isdigit():
-            # More digits than a delay can have are also more than `int` takes.
-            if self._on_retry is not None and len(value) <= _MAX_RETRY_DIGITS:
-                self._on_retry(int(value))
+            # Read by its value, as Pi's `Number(value)`: leading zeros do not
+            # count, and only zeros is zero. More significant digits than a
+            # delay can have are ignored, so `int` never converts a long run.
+            significant = value.lstrip("0")
+            if self._on_retry is not None and len(significant) <= _MAX_RETRY_DIGITS:
+                self._on_retry(int(significant or "0"))
 
 
 def consume_sse_stream(
@@ -114,8 +117,10 @@ def consume_sse_stream(
     reported. ``on_id`` is called for every ``id`` field, also on an event
     without data (a server primes stream resumption that way); an id that
     contains NUL is ignored. ``on_retry`` gets every ``retry`` field that is a
-    decimal number, in milliseconds. An event still open when the stream ends
-    is reported. The text is UTF-8; invalid bytes are replaced.
+    decimal number, in milliseconds, read by its value (leading zeros do not
+    count); one with more than 18 significant digits is ignored. An event
+    still open when the stream ends is reported. The text is UTF-8; invalid
+    bytes are replaced.
 
     Raises ``McpProtocolError`` when a line or an event's data exceeds
     ``max_event_bytes``. Whatever the callbacks and the iteration of ``chunks``

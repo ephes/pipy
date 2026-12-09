@@ -884,10 +884,12 @@ Revisit these when an active item needs them or the Pi surface stabilizes.
   nested calls beside the bounded record, as Pi's `details.calls`, if a
   script with more than 256 calls ever needs all of them inspectable. The
   durable record stays bounded at 256 calls, as Pi's. Codemode track.
-- **Zero-padded SSE `retry` values** (MCP1 goal check r8, finding P4; plan
-  DEV-97, low): read a `retry` field of more than 18 digits by its value,
-  as Pi's `Number(value)` does, so that a small delay padded with zeros is
-  honoured, while still bounding the conversion. MCP track.
+- **Zero-padded SSE `retry` values: done (2026-12-09)** (MCP1 goal check
+  r8, finding P4; plan DEV-97, low): a `retry` field is read by its value,
+  as Pi's `Number(value)` does: leading zeros do not count, only zeros is
+  0, and a field with more than 18 significant digits is still ignored, so
+  the conversion stays bounded (the deviation DEV-97 keeps only that
+  bound). MCP track.
 - **Pending restorations past an excluded tool** (MCP1 goal check r8,
   finding U1; plan DEV-98): keep tools that `--exclude-tools` removes out of
   the internal active selection, as Pi never registers them, so that an

@@ -168,6 +168,53 @@ def test_on_retry_gets_decimal_values_only() -> None:
     assert delays == [5, 1500]
 
 
+def _retries(chunks: Iterable[bytes]) -> list[int]:
+    delays: list[int] = []
+    consume_sse_stream(chunks, on_event=lambda event: None, on_retry=delays.append)
+    return delays
+
+
+def test_a_zero_padded_retry_is_read_by_its_value() -> None:
+    padded = b"0" * 20 + b"15"
+
+    assert _retries([b"retry: " + padded + b"\n"]) == _retries([b"retry: 15\n"])
+    assert _retries([b"retry: " + padded + b"\n"]) == [15]
+    # Only zeros, however many, is zero.
+    assert _retries([b"retry: 0\nretry: 000\nretry: " + b"0" * 5000 + b"\n"]) == [
+        0,
+        0,
+        0,
+    ]
+
+
+def test_a_retry_counts_its_significant_digits() -> None:
+    eighteen = b"9" * 18
+
+    assert _retries(
+        [
+            b"retry: " + b"0" * 100 + eighteen + b"\n",
+            # Nineteen significant digits are more than a delay can have.
+            b"retry: 1" + b"0" * 18 + b"\n",
+            b"retry: " + b"0" * 100 + b"1" + b"0" * 18 + b"\n",
+            b"retry: " + b"9" * 5000 + b"\n",
+        ]
+    ) == [int(eighteen)]
+
+
+def test_a_padded_retry_split_over_chunks() -> None:
+    chunks = [
+        b"ret",
+        b"ry: 000",
+        b"0000000000",
+        b"0000000",
+        b"15",
+        b"\r\nretry: 0",
+        b"0\n",
+    ]
+
+    assert _retries(chunks) == [15, 0]
+
+
 def test_text_split_inside_a_character_and_a_line_end() -> None:
     raw = "data: grüße €\r\n\r\n".encode()
 

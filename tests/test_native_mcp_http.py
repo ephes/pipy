@@ -1905,6 +1905,36 @@ def test_the_get_stream_waits_as_long_as_the_server_asks_with_retry(
     assert second.headers["last-event-id"] == "g1"
 
 
+@pytest.mark.parametrize(
+    ("value", "delay_ms"),
+    [("15", 15), ("0" * 20 + "15", 15), ("0" * 20, 0), ("9" * 19, None)],
+    ids=["plain", "zero padded", "zeros", "too many digits"],
+)
+def test_the_get_stream_waits_the_retry_value_whatever_its_padding(
+    fake: _Fixture,
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+    delay_ms: int | None,
+) -> None:
+    waits: list[float] = []
+
+    def sleep(_token: object, wait_ms: float) -> bool:
+        waits.append(wait_ms)
+        return True
+
+    monkeypatch.setattr(StreamableHttpTransport, "_sleep", staticmethod(sleep))
+    server = fake.server(
+        getSequence=[[{"sse": f"retry: {value}\nid: g1\ndata:\n\n"}], _OPEN_STREAM]
+    )
+
+    _connect_with_stream(fake, server)
+
+    _wait_until(lambda: len(_gets(server)) == 2)
+    # Without a usable value the backoff applies (_FAST: 1 ms first).
+    assert waits == [1 if delay_ms is None else delay_ms]
+    assert _gets(server)[1].headers["last-event-id"] == "g1"
+
+
 def test_the_reconnect_delay_doubles_from_one_second_to_thirty(fake: _Fixture) -> None:
     transport = fake.transport(fake.server())
 
