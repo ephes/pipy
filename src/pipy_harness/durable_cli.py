@@ -191,9 +191,10 @@ async def _execute(
         {} if command.no_tools or profile is None else None
     )
     agent = None
-    if profile is not None and command.action != "verify-blocked":
-        # Passive reopening (no profile) binds no tools and loads none, and
-        # the evidence-only verification runs no extension code (DE13e).
+    if profile is not None:
+        # Passive reopening (no profile) binds no tools and loads none. An
+        # operator decision opens the configured agent like a run does: its
+        # extension and MCP tools belong to the catalog the decision checks.
         hosts.append(open_agent(command))
         agent = hosts[-1].agent
         owner.check()

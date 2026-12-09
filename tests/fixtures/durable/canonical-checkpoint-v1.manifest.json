@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "b96a90464787c34f870cd1dc573aec1e78189194dfc95865d93058dd8eba6834"
+    "task-runtime": "cac356dd373871cb1a08294e6fce4995d01a6dbba89d51222f751e0e7e481959"
   },
   "closure": {
     "CHANGELOG.md": "c24413052619fa4e3e9bc7a44fff5af1524a07ccc1fee21a7376539ebd0308be",
@@ -48,7 +48,7 @@
     "src/pipy_harness/adapters/subprocess.py": "37a2e204ea73067abb800fca9f44efc3c3fc67b3eee9df291e740838e9f779bb",
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
-    "src/pipy_harness/durable_cli.py": "5424baaea548515a7b331b4578b77ec20c330f4645b20b4360f4ef742fc4f851",
+    "src/pipy_harness/durable_cli.py": "a1e20754c4ca84b56995e4c62027538a677491c84d1a220ed2e0fc613aea37f8",
     "src/pipy_harness/durable_product_api.py": "15bf08980f28e2ef987dc31630f23340f48972b08034d5a63049f9b1fa371d62",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
@@ -153,7 +153,7 @@
     "src/pipy_harness/native/diagnostics.py": "08c48291ea9051a220e9a5941419f069844dcec8789db4f99708c035697e5c81",
     "src/pipy_harness/native/ds4.py": "eb30642fd93d017f0f3213f28ea2d8613312817f94428adb4e091005aa1965d3",
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
-    "src/pipy_harness/native/durable/adjudication.py": "a6f8d62baab50df85f10f9ff623929873b3fa72b959c621bd1556307ad03e1c8",
+    "src/pipy_harness/native/durable/adjudication.py": "6c65a6ed69f70137d753de34edbae504140711983af75793894a80bd370bbd11",
     "src/pipy_harness/native/durable/adjudication_policy.py": "1da20699236ee0b4651e7e4e1600b2e269b7b1a8346c4c48902d2e53d52adf67",
     "src/pipy_harness/native/durable/canonical_codec.py": "aceb0b1a5734624d8928eefcaae5a848570d7233ace532458dd29f79e8e90597",
     "src/pipy_harness/native/durable/checkpoint_codec.py": "d5855de4238ea87048a1f4be6158fbe1fb3865d2625ea65f66c3c9f6e52cbea6",
@@ -475,7 +475,7 @@
     "src/pipy_session/locking.py": "691811b9241ad73c53d5175a4a858442d12b8382fd146de3bc39e32397984171",
     "src/pipy_session/recorder.py": "4bce4fa9fca5c242d0c91b1162ad2498ba69ba311af4adade1ce1c3158980288",
     "tests/conftest.py": "e6c6e576ab143316ee79f57f2aaca0be998f1514d1248fce02b5e62738ca94fb",
-    "tests/durable/adjudication_sdk_support.py": "a787e67eff66112a539bdb6773a2558f858673f45eb02aa0f8123d2db4696a52",
+    "tests/durable/adjudication_sdk_support.py": "243baaaa3957ad56ad66ba3d98237cc55221ec50cefa0015d3f9870c7b23f1f1",
     "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
     "tests/durable/storage_contract_cases.py": "d4c30899d4fd6c40f7fc08bb832daca0d08dafcf878f8ef28d4a7ef89f725ba7",
     "tests/durable/task_migration_support.py": "0a04eb200d32a41fc7670b300f3e5125f11908f60f3919937254901a024db810",

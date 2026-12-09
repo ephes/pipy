@@ -171,7 +171,9 @@ pipy durable verify-blocked --store ./run.sqlite --workspace . \
 ```
 
 Profiles, nonces, exit codes (0 ACK, 1 fixed refusal, 2 invalid arguments),
-ownership, cancellation and replay follow the adjudication rules above. The
+ownership, cancellation and replay follow the adjudication rules above. With a
+profile the CLI opens the configured agent, as a run does, so extension and MCP
+tools count in the catalog comparison; profile-free replay opens none. The
 operation accepts the `receipt` and `pre_intent_receipt` classes, with or
 without a frame intent. One commit writes a private, nonce-keyed verification
 audit (`pipy.operator.verification`, a family of its own) and moves the same

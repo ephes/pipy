@@ -129,7 +129,14 @@ def prepare(
         return decide(storage, found, catalog, ACTIONS[family.kind])
     except ResolutionError:
         raise
-    except (ValueError, TypeError, KeyError, IndexError, StopIteration):
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        StopIteration,
+    ):
         raise ResolutionError("incompatible") from None
 
 
@@ -245,7 +252,12 @@ def _preterminal(storage: Storage, row: Tree, audit: Tree) -> None:
     if state["status"] not in ("pending", "running"):
         raise ResolutionError("incompatible")
     found = peek_document(storage, RECEIPT_DOC, row["conversationId"], row["id"])
-    if found is None:
+    # The stored binding first: only the audited receipt itself is decoded.
+    if (
+        found is None
+        or OwnedJson(document_identity(found)) != OwnedJson(binding["identity"])
+        or fingerprint(found["value"]) != binding["digest"]
+    ):
         raise ResolutionError("incompatible")
     if frame["phase"] == "settle":
         # The receipt key equals a non-null authority's key (``receipt``).
@@ -261,11 +273,6 @@ def _preterminal(storage: Storage, row: Tree, audit: Tree) -> None:
             "call": row["input"],
         },
     }:
-        raise ResolutionError("incompatible")
-    if (
-        OwnedJson(document_identity(found)) != OwnedJson(binding["identity"])
-        or fingerprint(found["value"]) != binding["digest"]
-    ):
         raise ResolutionError("incompatible")
     _receipt_binding(found["value"], row, audit)
 
@@ -420,7 +427,14 @@ def winner(
         return DurableAdjudication(task_id, decision)
     except ResolutionError:
         raise
-    except (ValueError, TypeError, KeyError, IndexError, StopIteration):
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        StopIteration,
+    ):
         raise ResolutionError("incompatible") from None
 
 
@@ -430,7 +444,14 @@ def refuse_second_decision(storage: Storage, actual: Tree, task_id: int) -> None
         _existing_decisions(storage, actual, task_id)
     except ResolutionError:
         raise
-    except (ValueError, TypeError, KeyError, IndexError, StopIteration):
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        StopIteration,
+    ):
         raise ResolutionError("incompatible") from None
 
 

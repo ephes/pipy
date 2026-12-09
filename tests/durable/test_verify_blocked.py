@@ -33,6 +33,7 @@ from verify_blocked_support import (
 )
 
 from pipy_harness.native.durable.resolution_values import ResolutionError
+from pipy_harness.native.durable.tool_execution import RECEIPT_DOC
 from pipy_harness.sdk import DurableProductError, open_durable_product_session
 
 MIGRATED = ["keyed-receipt", "keyed-receipt-intentless", "null-intent-memo"]
@@ -294,6 +295,35 @@ def test_null_intent_replay_binds_the_receipt_key_to_the_source_memo(
     asyncio.run(asyncio.wait_for(scenario(), 30))
 
 
+def test_replay_checks_the_stored_binding_before_decoding_the_receipt(
+    tmp_path, backends
+):
+    """A receipt replaced after the decision refuses replay as incompatible."""
+
+    async def scenario():
+        _, task_id = await held(tmp_path, "keyed-receipt")
+        async with await opened(tmp_path) as product:
+            ack = await product.verify_blocked(task_id, nonce=NONCE)
+            assert ack.decision == "receipt"
+
+            def change(tx):
+                doc = tx.doc(RECEIPT_DOC, task_id=task_id)
+                value = doc.snapshot().thaw()
+                value["nativeToolOutput"] = []
+                doc.clear()
+                doc.update(value)
+
+            await asyncio.to_thread(product._session.commit, change)
+            unchanged = frozen(backends, tmp_path)
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await product.verify_blocked(task_id, nonce=NONCE)
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await product.adjudicate_interrupted(task_id, nonce="f" * 32)
+            assert frozen(backends, tmp_path) == unchanged
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
 KILL = r"""
 import asyncio, os, signal, sys, threading
 from pathlib import Path
@@ -372,9 +402,8 @@ def test_process_death_at_the_decision_commit_then_cold_identical_replay(tmp_pat
 
 def test_cli_verify_blocked_ack_refusal_and_authfree_replay(tmp_path):
     cid, task_id = asyncio.run(asyncio.wait_for(held(tmp_path, "keyed-receipt"), 30))
-    # A profiled verification opens no agent: no extension code runs.
     code, out, err, origin = cli(
-        tmp_path, "fresh", task_id, NONCE, kind="noagent", action="verify-blocked"
+        tmp_path, "fresh", task_id, NONCE, kind="same", action="verify-blocked"
     )
     assert code == 0 and err == ""
     ack = {

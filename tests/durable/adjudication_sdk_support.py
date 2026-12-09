@@ -92,9 +92,6 @@ async def open_with_fixture(*args,**kwargs):
 def build(command):
     built.append({'provider':command.provider,'model':command.model})
     if kind=='none':raise AssertionError('auth-free replay constructed a profile')
-    if kind=='noagent':
-        def no_agent(*args,**kwargs):raise AssertionError('opened the agent')
-        durable_cli.open_agent=no_agent
     if kind=='wrong':
         return DurableProviderProfile(replace(SPEC,model_id='other-model'),auth_path=root/'NO_AUTH.json',env={},runtime_api_key='synthetic-only',http_client=CountedWire(root))
     return profile(root,CountedWire(root))

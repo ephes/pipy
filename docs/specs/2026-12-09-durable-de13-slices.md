@@ -345,6 +345,17 @@ Decisions taken in DE13e:
   no projection; its own class holds it. C2 thereby refuses a terminate receipt
   under a changed catalog it used to admit. DE13g still owns the unstarted-slot
   acceptance.
+- **The profiled CLI opens the configured agent.** Like
+  `adjudicate-interrupted`, `verify-blocked` with a profile opens the agent a
+  run would open, because its extension and MCP tools are part of the current
+  catalog the admission compares with the saved one; without it every such
+  store would look changed and a valid terminating receipt would refuse.
+  Activation runs no tool, hook, prepare or provider call. Profile-free replay
+  opens no agent. (Review round 1 asked to skip the agent; round 2 showed
+  that breaks the catalog. The catalog wins.)
+- **Replay checks the stored binding before decoding.** The live receipt's
+  document identity and digest are compared with the audit before it is
+  parsed, so a replaced receipt refuses `incompatible`, for C2 too.
 - **Retry is unchanged.** Its ANY-receipt fence already refuses a migrated
   task; the test pins it.
 - **Memory through the product seam.** The Memory cases run the real product
