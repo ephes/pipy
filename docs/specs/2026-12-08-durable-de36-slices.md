@@ -293,7 +293,13 @@ records why. Numbered from 1 for this spec.
    and the reopen replays. Only a host that is closing interrupts instead
    (the tool call's cancel event has fired: nothing is stored, DE35
    decision 28, decision 10). A closing commit that fails is the
-   session's failure, as any failed commit; because it is one commit,
+   session's failure: a storage failure fails the session as any failed
+   commit does, and an exception the closing transaction's callback
+   raises itself (for example `end_nested` failing while it stages the
+   children's end), which would only roll the transaction back and leave
+   the session open with `join` waiting on the live child, is passed to
+   the session explicitly (`fail(error)`), so nothing waits and the
+   reopen replays; because it is one commit,
    storage holds both the outcome and the children's end or neither,
    also when the commit reached storage and failed only before its
    acknowledgement (SQLite can do that): the reopen's first commit then
@@ -338,8 +344,11 @@ records why. Numbered from 1 for this spec.
    the worker calls it as the last step before it calls the tool port
    and enters only on true. The scheduler sets the signal of a task
    whose row a published commit made terminal under the same lock,
-   before the publication returns. The two are therefore totally
-   ordered: a claim after the signal fails and the port is never entered
+   before the publication returns, and in that same locked step it sets
+   the cancellation state the port actually reads (`ToolContext.
+   cancel_event` of the claimed invocation), which today an asynchronous
+   watcher in `_transport` copies over later; the watcher stays for
+   other cancellations. The two are therefore totally ordered: a claim after the signal fails and the port is never entered
    (the call ends `aborted`, its row is already terminal, nothing is
    stored); a claim before it means the tool started before the end was
    published, and it is cancelled cooperatively through that signal, as
@@ -590,14 +599,18 @@ event:
   before that commit (the hook blocks after the kill) leaves neither,
   and the reopen replays to the uninterrupted output; a closing commit
   that lands and then fails before its acknowledgement (test hook)
-  leaves both, and the reopen returns the stored result. An error whose
+  leaves both, and the reopen returns the stored result; a closing
+  callback that raises (test hook in `end_nested`) fails the session,
+  nothing is stored, and the reopen replays. An error whose
   message holds a lone surrogate is stored as valid UTF-8 and saved. A child held
   (test hook) in `_transport` until the closing commit is published
   never invokes its tool; one held after the hand-off, before the worker
   claims the port, never enters it; and a worker held right after a
   failed or successful claim (test hook) shows the ordering: a failed
-  claim never enters, a successful one sees its signal set once the
-  closing commit is published. A SIGKILL before
+  claim never enters, and after a successful one the port's
+  `ToolContext.cancel_event` is already set when the closing commit's
+  publication returns, before the worker resumes (a `write` entered then
+  sees the cancellation before it writes). A SIGKILL before
   the closing commit leaves neither outcome nor ended children. An
   ordinary tool that cancels its wait right after admitting a slow child
   still settles only after the child finished its work (DE25d).

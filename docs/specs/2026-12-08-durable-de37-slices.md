@@ -270,7 +270,14 @@ records why. Numbered from 1 for this spec.
    the stored native output into model-facing text, with the diagnostics
    inside `<harness>` text. DE37b therefore reads them from the stored
    nested output itself (`read_native_tool_output` of the nested-call
-   document's `output`) and adds two fields `returned()` fills,
+   document's `output`) and adds three fields. `disposition` carries the
+   provenance the mapping decides on, since text, diagnostics and value
+   can be the same for an ordinary error and a harness-written one:
+   `"ok"`, `"error"` (an ordinary error result) or `"harness"` (a
+   harness-written error as defined above), set by `returned()` from the
+   stored `rejection` field and `ending` of the final result, and
+   `"harness"` by `fallback_result()` and `held_result()`. The other two
+   `returned()` fills are
    `error_messages` (the error diagnostics' messages, and for a result
    whose stored `ending` is `interrupted`, or whose `recovery` holds a
    reason such as a restart limit, the message the model-facing
@@ -577,7 +584,11 @@ SQLite:
   `structured_output` is `""`, the structured one has none. A blocked
   call that an `afterTool` hook turns into a success: the schema-less
   script gets the hook's text, the structured one `None`. A structured
-  tool that raises, with an `afterTool`
+  tool that raises, with an `afterTool` hook adding a schema-valid value,
+  next to a structured tool that returns an ordinary error with the same
+  value, text and diagnostic: the first rejects (disposition
+  `harness`), the second resolves with the value (disposition `error`),
+  live and replayed. The same raising structured tool with an `afterTool`
   hook adding a schema-valid value: the script's call rejects with the
   failed ending's text and no `structured_output`, live and replayed. A
   schema-less tool that raises after retaining
