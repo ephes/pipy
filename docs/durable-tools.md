@@ -381,7 +381,10 @@ diagnostic with the result's code.
 
 - **Stored.** The tool task stores version 2 output: an empty outcome text
   and the diagnostic. The message may use a whole diagnostic's budget
-  (`DIAGNOSTIC_CHARACTERS`); a longer one ends with `…`.
+  (`DIAGNOSTIC_CHARACTERS`); a longer one ends with `…`. Like every
+  version 2 output it is stored in a version 2 receipt, so the result entry
+  carries `nativeToolReceipt`; the completed projection publishes that
+  output (empty, with the diagnostic) as `CompletedMessage.tool_output`.
 - **The model** reads the diagnostic in the `<harness>` block after the
   (empty) output:
 

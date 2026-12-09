@@ -844,6 +844,19 @@ the tool `abort` handler) and `generation.ts` (`abort`):
    `task-runtime-v1`, `tool-execution-v1`), which are rehashed, and the
    tool-details inventory's digest of `generation.py`, refreshed with a
    disposition note.
+9. **Stored carrier and the completed projection** (decided after the
+   batch gate, 2026-12-09). Version 2 output makes a version 2 receipt,
+   so the tool-result entry of a call-phase Harness result carries
+   `nativeToolReceipt` instead of the version 1 carrier (`nativeToolOutput`,
+   `call`, `key`), as every other version 2 result already did (DE24d,
+   DE13b). The completed projection publishes the receipt's
+   `nativeToolOutput` as `CompletedMessage.tool_output` (an empty output
+   with the coded diagnostic), never the receipt itself; before DE24e2d a
+   Harness result's version 1 output was published the same way. That is
+   Pi's: `appendToolResult` stores the `harnessError` output, with its
+   diagnostics, on the result entry readers see. The projection is right;
+   `test_completed_projection.py` read only the version 1 carrier and
+   expected no tool output for such an entry, so its expectation changes.
 
 ## DE24e2d acceptance
 
@@ -880,7 +893,10 @@ result on one line), `test_tool_interrupted_readers.py` and
 `test_tool_boundaries.py` (the live malformed-arguments receipt is version
 2; a store written with the pre-DE24e2d `_reject`,
 `tool_support.legacy_harness_results`, keeps the version 1 receipt
-covered).
+covered), and `test_completed_projection.py` (decision 9: the expected
+tool output is read from either carrier, and the unoffered call's
+published output is the empty version 2 output with its
+`tool_unavailable` diagnostic; this assertion fails without the change).
 
 ## Not adapted in DE24e2d
 

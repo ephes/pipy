@@ -3,10 +3,10 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "b0a94c153f764e7cf995c4c01eddf0ac296f48f09cedb58bbf7e3d3dd0232acd"
+    "completed": "80417a6d70d0d531b2e63ca1cfa45511e84672c5024b095b7c3e1f87fbf5e7c2"
   },
   "closure": {
-    "CHANGELOG.md": "254d4a4637c840d506fe230a40c0bc041b594138d1a2a939ab90c44badc5445e",
+    "CHANGELOG.md": "9103be68651e80bcb603c103f610cdffa37956efd558ccfaaac1517a5c3b23f5",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -18,7 +18,7 @@
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
     "docs/durable-task-runtime.md": "c7be161af6bb78a2d08ff42c4df09cfa11067d10792c3fbf3b360b1091374592",
-    "docs/durable-tools.md": "15aea36d52913363cb7c95839f11f7b4b10ae13d623279401e8889251b54dd25",
+    "docs/durable-tools.md": "012df4f8dd5a5352c8fdec52d06a8e64771c31e2717b7ecfc0d77097bca938c4",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
@@ -500,7 +500,7 @@
     "tests/durable/test_checkpoint_comparison.py": "6d03e559076d2ad621268993af47ff824878251a2a122de08390e73386c016f5",
     "tests/durable/test_checkpoint_sqlite.py": "15d40a06328e504771468e8fb9b37c0fd0ca3fe7b86bdc622e30fe71fee2449d",
     "tests/durable/test_completed_comparison.py": "b9c7f7ab771f0c51ba188a8707388bf2a2a5558113133f5341b7ab31af9b78b1",
-    "tests/durable/test_completed_projection.py": "ceff7af2845266d9c6db21a586ea6638e6b894afc6ed8c7877507c826cf53687",
+    "tests/durable/test_completed_projection.py": "c9c968b19e07220d1ed7ea6acfb14197b57069820e1930dbb3392a6816983c3f",
     "tests/durable/test_completed_projection_crash.py": "9167237f086fffbd20a2a46fcdddb3fe92b519b2e7692a15eacd70037b8340ff",
     "tests/durable/test_completed_projection_fences.py": "ce78ab19d5d577b1d5fa5d39a134ebca894a8517a1eef97fcd37c70686a75d1f",
     "tests/durable/test_completed_projection_lifecycle.py": "f557377d62f641fdf5c0c556e6e587bcf92610c863d8eff86d3d7e630d577dc8",

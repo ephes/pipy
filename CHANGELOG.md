@@ -2037,7 +2037,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   (`[error (blocked)] Tool call blocked: <reason>`) and a nested caller
   gets with its code. `afterTool` hooks read the message as
   `ToolHookCall.message`; a blocked result no longer has details. Stored
-  results of these calls change; earlier stores read unchanged. See
+  results of these calls change (their entry carries the version 2
+  receipt, and the completed projection's `tool_output` is the empty
+  output with the diagnostic); earlier stores read unchanged. See
   `docs/durable-tools.md`.
 - The durable usage ledger `pi.usage` is stored in Pi 1.5's spelling
   (P19u): the counters `cacheRead`, `cacheWrite`, `totalTokens` and

@@ -87,10 +87,7 @@ def assert_public_completion(snapshot, stored):
         expected = OwnedJson(data["receipt"]["payload"]) if "receipt" in data else None
         assert message.intermediate is (data.get("intermediate") is True)
         assert message.provider_outcome == expected
-        expected_tool = (
-            OwnedJson(data["nativeToolOutput"]) if "nativeToolOutput" in data else None
-        )
-        assert message.tool_output == expected_tool
+        assert message.tool_output == stored_tool_output(data)
     for outcome in snapshot.outcomes:
         assert {field.name for field in fields(outcome)} == {
             "task_id",
@@ -99,6 +96,18 @@ def assert_public_completion(snapshot, stored):
             "outcome",
         }
     assert_private_material_absent(snapshot, stored)
+
+
+def stored_tool_output(data):
+    """The public full output of a stored tool result: the version 1
+    carrier's own, or the one inside a version 2 receipt (a result with
+    diagnostics, such as a Harness result, DE24e2d), never the receipt."""
+    if "nativeToolReceipt" in data:
+        assert set(data) == {"nativeToolReceipt"}
+        return OwnedJson(data["nativeToolReceipt"]["nativeToolOutput"])
+    if "nativeToolOutput" in data:
+        return OwnedJson(data["nativeToolOutput"])
+    return None
 
 
 def assert_private_material_absent(snapshot, stored):
@@ -244,6 +253,23 @@ def test_actual_two_owned_tools_next_answer_and_reconnect(
         assert final.usage.thaw()["models"]["openai/gpt-test"]["totalTokens"] == 60
         assert len(wire.calls) == 2 and len(calls) == 2
         assert sum(m.tool_output is not None for m in final.messages) == 3
+        # DE24e2d: the unoffered call's Harness result is Pi's harnessError,
+        # no output and one coded error diagnostic, published like any
+        # stored tool output.
+        (missing,) = [
+            m.tool_output.thaw()
+            for m in final.messages
+            if type(m.decode()) is AgentToolResultMessage
+            and m.decode().provider_correlation_id == "call:1"
+        ]
+        assert missing["version"] == 2 and missing["ending"] == "completed"
+        assert missing["diagnostics"] == [
+            {
+                "severity": "error",
+                "message": "Tool missing is not available",
+                "code": "tool_unavailable",
+            }
+        ]
         assert sum(m.provider_outcome is not None for m in final.messages) == 2
 
         stored = await asyncio.to_thread(
