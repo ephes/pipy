@@ -253,6 +253,10 @@ DE43f2: the running tool round (progress, nested calls, a subagent call's
 child) is in the completed view (`tools`, `nested_tools`, Pi `pi.live`) and
 in RPC's `tool_execution_start`/`update`/`end` events as it commits.
 [DE43 work orders](specs/2026-12-02-durable-de43-slices.md)
+DE44a: the `PIPY_DURABLE_DEFAULT` switch, an activity marker ranking SQLite
+sessions, passive discovery of both kinds (routes resolved; a snapshot the writer
+re-checks, with documented limits) and one selection table; ordinary entry points adopt it in DE44c–f, children in
+DE44a2. [Ordinary session selection](durable-session-selection.md)
 The DE22 fixture exercises pure result transforms across SQLite reopen.
 DE25 has admission vectors for budget, call order and Pi 1.5 unoffered tasks.
 DE26 has fake-clock vectors for deferred progress, crash recovery and terminal replacement.

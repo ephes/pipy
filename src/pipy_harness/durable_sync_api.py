@@ -531,6 +531,7 @@ def open_durable_sync_session(
     restart_limit: object = 5,
     agent: AgentSource | None = None,
     settings: SettingsSource = None,
+    expected_binding: tuple[str | None, int | None] | None = None,
     **unsupported: object,
 ) -> DurableSyncSession:
     """Open one exact existing store, as ``open_durable_product_session``.
@@ -548,6 +549,7 @@ def open_durable_sync_session(
             restart_limit=restart_limit,
             agent=agent,
             settings=settings,
+            expected_binding=expected_binding,
             **unsupported,
         )
     )

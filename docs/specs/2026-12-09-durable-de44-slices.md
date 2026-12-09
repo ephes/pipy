@@ -207,6 +207,134 @@ through checkpointing when its writer is released; its commit sequence,
 binding, branch, head and run stay unchanged. Both identities reopen
 independently in fresh processes. DE44c, e and f call this builder from their adapters.
 
+*Status (2026-12-09): DE44a implemented in part; the rest is DE44a2.*
+DE44a landed the switch (`session_policy`), the activity marker with its
+three holders (`session_activity`, `durable/product_activity`, activation),
+passive two-kind discovery with route resolution and ranking
+(`session_discovery`), the selection table (`session_selection`) and
+guarded creation of new stores (`create_session_store`), with Memory/SQLite selection tests,
+injected file-operation failures and SIGKILL cuts. After 41 review rounds
+the slice was cut to its simplest sound core; its limits are listed
+below.
+[Ordinary session selection](../durable-session-selection.md)
+**DE44a2** delivers the shared child builder (the fork/clone cuts above),
+picker rename/delete of SQLite sessions and their races, and the TTY
+picker over discovery candidates. Worker decisions (DE44a):
+
+- *Library, not wiring.* DE44a adds no ordinary entry-point change; DE44c–f
+  call `select_session` and the reservation. This keeps the released
+  behaviour unchanged until an adapter is qualified.
+- *Outer identity.* A born-durable header gains the optional `session_id`
+  key (mutually exclusive with `legacy_import`); older openers refuse it as
+  `incompatible`, which fails closed. Its file is `<timestamp>_<id>.sqlite`,
+  the JSONL naming.
+- *Creation (simplified after review round 2).* `create_session_store`
+  is synchronous: it builds the store under a private name, then under the
+  bucket's exclusive directory claim checks the identity and publishes it
+  with a no-replace rename. No lock is held across an `await`, and a crash
+  or cancellation leaves no store or a bound one. One identity rule (by
+  committed headers) serves discovery, store creation and native tree
+  creation, which checks it under the same claim.
+- *Marker location (simplified after review round 2).* The marker lives in
+  the per-user lock directory beside the route records, keyed by the
+  store's canonical path, instead of beside the database: no store or user
+  file can collide with it, and no store-name suffix needs reserving. A
+  restored copy at another path ranks oldest until opened.
+- *Diagnostics.* A failed close or activation marker write is a
+  content-free `WARNING` on the `pipy_harness.native.session_activity`
+  logger; activation keeps its published route. A failed acquisition write
+  refuses the open with `unavailable`.
+- *Deliberate selection.* Under the durable policy an explicit path, ID,
+  unique prefix or picker choice is deliberate and opens a legacy tree;
+  only `-c` and non-interactive `-r` stop with `legacy_choice_required`.
+  An ambiguous reference refuses instead of reporting "no match".
+- *Binding check (revised after review round 3).* Product open takes one
+  optional `expected_binding=(session_id, route_generation)` from
+  `Selection.binding` and refuses `stale` before any state change when the
+  store no longer binds it. One tuple keeps "expect no identity"
+  (`(None, None)`) apart from "check nothing" (omitted).
+- *Rounds 3–41, then the cut (owner rule).* Rounds 3–40 hardened passive
+  discovery against concurrent change: file signatures on every verdict,
+  relisting buckets and the sessions root after the header reads, store
+  headers read in a child process, route-directory snapshots, a second
+  derivation of every routed row, route-steady decisions, and discovery
+  predicting each writer refusal. Every round found a new race between two
+  of those checks, and 41 rounds did not converge. *Decision (round 42):*
+  the slice is cut to its simplest sound core. Discovery is a snapshot; it
+  is never the last check. The writer validates the selected binding under
+  its lease (`expected_binding`, `stale`), DE41's fences refuse a migrated
+  tree's writer, and creation re-checks the identity under the bucket's
+  exclusive claim and the identity's writer fence. Discovery therefore
+  only has to refuse (`busy`, `unreadable`, `recovery_required`) whatever
+  it cannot read or that is not plainly a state Pi has (a lock, a writer
+  still committing, a permission error, extra hard links, a damaged
+  route or a route whose store does not bind it), and skip what the native
+  listing skips (damaged files).
+- *What the core keeps.* One selector table for both kinds;
+  `passive_reads()` (no read by name while this process holds a database;
+  the identity check of a creation runs in a child process then); store
+  headers read in-process through the viewer's read-only connection,
+  retried across commits (`data_version`); session files recognised by
+  suffix in listings and by content for exact paths; non-blocking reads
+  of regular files only; one route rule (`follow_route`) for listings and
+  exact tree paths (no route: the tree; reversed: the recorded tree; active:
+  its store, once its header binds the route's identity and generation;
+  a copy: not listed / `invalid`; unreadable: `recovery_required`); born
+  stores whose ID a route names are not listed; links to one tree and
+  bucket aliases are listed once; one global scan that lists this
+  workspace's bucket first and opens its rows as local; a new ID a route
+  names refuses `exists` (usable session listed) or `recovery_required`;
+  guarded creation (bucket claim, identity fence, no-replace rename,
+  leftover and route-reserved names refused, directory chain synced).
+- *Limits (documented, not handled).*
+  1. A session file created, renamed, replaced or deleted, or a route
+     activated or reversed, while a scan runs may be missed or still
+     listed. The open of a stale row refuses (`stale`, `not_found`,
+     `staged_import`, `session_migrated`), and a `-c`/`-r` may pick the
+     second newest session if the newest appeared during the scan.
+  2. A file swapped between the regular-file check and SQLite's open by
+     name (a FIFO, a link, another store) is read as what SQLite finds.
+     A FIFO swapped in at that moment can block the read. Only another
+     process of this user writing the private sessions directory can do
+     that.
+  3. Session files are recognised by suffix in listings: a tree renamed
+     to `*.sqlite`, or a store renamed to `*.jsonl` or to another case of
+     its suffix, is skipped as damaged and holds no identity for creation.
+  4. Discovery does not predict every writer refusal. A store the writer
+     refuses (a born store at a path a route selects, an imported store
+     whose import record or recorded path does not match its route, a
+     sidecar or mode the writer's preflight rejects, a store moved to a
+     name its header does not bind) may be listed or ignored. Opening it
+     refuses with the writer's code, and nothing is written.
+  5. A native tree placed by hand at the path a durable route selects is
+     listed as a tree. Its native writer opens it under its own identity,
+     and the route stays damaged for its own ID (`recovery_required`).
+  6. Discovery reads routes by identity only and never lists the routes
+     directory. A damaged record blocks only its own identity; a route
+     whose store path holds another session marks nothing there (see 4
+     and 5). Creation lists the routes and fails closed.
+  7. Hard links to one tree in different buckets are listed in each
+     bucket's own scan; the global scan lists the file once.
+  8. A born-durable store and a legacy tree may share a hand-chosen ID in
+     two workspaces. Once the tree is migrated, the route names the ID: the
+     writer refuses `stale` for a selection of the born store made before.
+     An activation between that check and the writer's first admission is
+     not fenced.
+  9. A damaged route record, or a routes directory that cannot be listed,
+     makes creation of either kind refuse (it cannot tell which path the
+     record reserves) until the record is repaired or removed.
+- *Held stores.* Closing any descriptor of a database drops this process's
+  record locks, so discovery and selection read nothing by name while this
+  process holds a database (`ownership.passive_reads()`). Header
+  reads use the viewer's read-only connection; SQLite may create its empty
+  `-wal`/`-shm`, which carry no state and no ranking input.
+- *Passive routes.* Listing and selection read routes without permission
+  repair; an unreadable routes directory makes the candidate refuse
+  `recovery_required` rather than guess. A routed identity is listed once,
+  under the recorded name of its frozen tree in that tree's bucket.
+- *Pipy durable inspect* refuses `busy` beside a live writer, so the WAL
+  case is tested after a SIGKILLed writer left committed frames.
+
 **DE44b — migration controls.** Expose explicit `pipy durable migrate`
 actions `stage`, `validate`, `activate` and `reverse` for one source,
 workspace and destination. Use existing DE41 calls under their existing

@@ -757,6 +757,8 @@ class SqliteStorage:
         self._lock = threading.Lock()
         self._closed = False
         self._failed: BaseException | None = None
+        # Runs once at close while the lease is still held (DE44a marker).
+        self.before_release: Callable[[], None] | None = None
         with damage_as_corruption(self._label):
             self._next_id = read_metadata(database.connection())[0]
 
@@ -1412,8 +1414,13 @@ class SqliteStorage:
             return  # A forked child owns nothing and never touches the lock.
         with self._lock:
             self._closed = True
-            # Idempotent: a repeated close repeats the database's own outcome.
-            self._database.close()
+            hook, self.before_release = self.before_release, None
+            try:
+                if hook is not None:
+                    hook()
+            finally:
+                # Idempotent: a repeated close repeats the database's own outcome.
+                self._database.close()
 
 
 def open_sqlite_storage(

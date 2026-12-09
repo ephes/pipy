@@ -226,6 +226,10 @@ class _Held:
 
 
 _REGISTRY_LOCK = threading.Lock()
+# Held for a whole passive read scope (DE44a) and around every owner or
+# viewer registration: while one thread reads passively, no other thread of
+# this process can come to hold a database. Re-entrant for that thread.
+_PASSIVE_LOCK = threading.RLock()
 _REGISTRY: dict[tuple[int, int], _Held] = {}
 # Database inodes the read-only viewer has open in this process, by count.
 # They carry that viewer's SQLite locks: an owner open of the same store here
@@ -269,7 +273,7 @@ def claim_viewer(path: StoragePath) -> Callable[[], None]:
     lock, database = key(path.lock), key(path.database)
     if database is None:
         raise StorageNotFoundError(f"No durable store at {path.database!r}")
-    with _REGISTRY_LOCK:
+    with _PASSIVE_LOCK, _REGISTRY_LOCK:
         if (
             lock is not None
             and lock in _REGISTRY
@@ -294,6 +298,24 @@ def claim_viewer(path: StoragePath) -> Callable[[], None]:
                 _VIEWED.pop(database, None)
 
     return release
+
+
+@contextmanager
+def passive_reads() -> Iterator[bool]:
+    """A scope for passive reads by name (DE44a discovery and selection).
+
+    Closing any descriptor of a database drops this process's SQLite record
+    locks on it, and a name can be renamed to any file between a check and
+    an open. Reading by name is therefore safe only while this process holds
+    no database: yields ``True`` when it holds none, and then no other thread
+    of this process can acquire (including its preflight reads) or register
+    an owner or viewer until the scope ends (they wait). Yields ``False`` when it holds one; the caller must not read
+    by name and reads from another process or refuses instead.
+    """
+    with _PASSIVE_LOCK:
+        with _REGISTRY_LOCK:
+            idle = not _REGISTRY and not _VIEWED
+        yield idle
 
 
 def admit_request(path: object, mode: object) -> StoreRequest:
@@ -863,8 +885,9 @@ def _lock_file(
 
 
 def _lock(dir_fd: int, path: StoragePath) -> _Held:
-    # No fork child can inherit a half-registered lock pair.
-    with _REGISTRY_LOCK:
+    # No fork child can inherit a half-registered lock pair; no owner
+    # registers while another thread reads passively.
+    with _PASSIVE_LOCK, _REGISTRY_LOCK:
         database = _lstat(path.name, dir_fd)
         database_key = None if database is None else (database.st_dev, database.st_ino)
         fd, key = _lock_file(dir_fd, path, LOCK_SUFFIX, database_key)
@@ -1177,6 +1200,13 @@ def acquire(request: StoreRequest, *, check: ExistingCheck | None = None) -> Pat
     the lock or database inode (see the module docstring on POSIX locks).
     """
 
+    # The whole acquisition, its preflight reads included, waits for a
+    # passive read scope in another thread (``passive_reads``).
+    with _PASSIVE_LOCK:
+        return _acquire(request, check)
+
+
+def _acquire(request: StoreRequest, check: ExistingCheck | None) -> PathOwner:
     plan = _resolve(request)
     _precheck(plan, request.mode)
     dir_fd = _open_directory(plan)
@@ -1236,9 +1266,11 @@ def _fork_parent() -> None:
 
 
 def _fork_child() -> None:
-    global _REGISTRY_LOCK
+    global _REGISTRY_LOCK, _PASSIVE_LOCK
     # The inherited lock is held by the forking thread's prepare hook.
     _REGISTRY_LOCK = threading.Lock()
+    # Another parent thread may have held it; the child has none of them.
+    _PASSIVE_LOCK = threading.RLock()
     inherited = list(_REGISTRY.values())
     _REGISTRY.clear()
     for held in inherited:

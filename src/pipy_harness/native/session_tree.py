@@ -1865,7 +1865,12 @@ class NativeSessionTree:
         path = self.path
         assert path is not None
         with ExitStack() as lifetime, claim_directory(path.parent, exclusive=True):
+            from .session_discovery import refuse_store_identity
+
             lifetime.enter_context(claim_identity(self.session_id))
+            # DE44a: one ID, one session of either kind in the directory
+            # (after the route fence, which reports a migrated identity).
+            refuse_store_identity(path.parent, self.session_id, path)
             handle = publish_new_file(path, self._encoded_header)
             lifetime.enter_context(handle)
             self._backing_file = handle

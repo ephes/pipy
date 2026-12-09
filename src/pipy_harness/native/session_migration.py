@@ -56,6 +56,7 @@ from pipy_harness.native.legacy_export import (
     export_store,
     frozen_history,
 )
+from pipy_harness.native.session_activity import record_or_report
 from pipy_harness.native.session_routes import (
     Route,
     RouteRecoveryRequired,
@@ -595,6 +596,9 @@ def activate_staged_session(
                 _store_seq(storage),
             )
             publish_route(route)
+            # DE44a: rank the session by its activation until a writer opens
+            # it; the route is published, so a failure is only reported.
+            record_or_report(destination, identity, route.generation)
         finally:
             storage.close()
         return route

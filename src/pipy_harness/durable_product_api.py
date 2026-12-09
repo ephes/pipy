@@ -70,7 +70,14 @@ from .native.durable.legacy_import import SEED_KIND, import_record
 from .native.durable.ordinary_abort import mark_scope
 from .native.durable.ownership import StoreGuardHeld
 from .native.durable.product_acquisition import acquire
+from .native.durable.product_activity import (
+    Binding,
+    binding_option,
+    mark_writer,
+    require_binding,
+)
 from .native.durable.product_binding import (
+    _SESSION_ID,
     adopt_initial,
     bound_seed,
     generation_run,
@@ -2456,6 +2463,14 @@ def _holds(reason: str | None) -> bool:
     return reason is not None and reason != "abort_requested"
 
 
+def _session_id_option(session_id: object) -> None:
+    """DE44a: a born-durable store's outer identity, a safe native ID or none."""
+    if session_id is not None and (
+        type(session_id) is not str or not _SESSION_ID.fullmatch(session_id)
+    ):
+        raise DurableProductError("invalid_request")
+
+
 def _agent_option(agent: object) -> None:
     """DE25c: an exact agent source or none, refused before any store."""
     if agent is not None and type(agent) is not AgentSource:
@@ -2485,10 +2500,13 @@ def _create_binding(
     definition: Task[Any, Any, Any],
     template: AgentProviderRequestSnapshot,
     legacy_import: str | None = None,
+    session_id: str | None = None,
 ) -> int:
     draft = tx.doc(HEADER)
     conversation = tx.create_conversation({"kind": "ownerless"})
     marker = {} if legacy_import is None else {"legacy_import": legacy_import}
+    if session_id is not None:
+        marker["session_id"] = session_id
     draft.update(
         {
             **marker,
@@ -2531,18 +2549,24 @@ def create_bound_store(
     profile: DurableProviderProfile,
     request_template: AgentProviderRequestSnapshot | None,
     tools: Mapping[str, ToolRegistration] | None,
-    legacy_import: str,
-    extra: Callable[[SyncTx], None],
+    legacy_import: str | None = None,
+    extra: Callable[[SyncTx], None] = lambda _tx: None,
+    session_id: str | None = None,
 ) -> Path:
     """Create a closed store at ``storage_path`` whose header binds ``bound_path``.
 
-    The header names the imported session in ``legacy_import``, which product
-    openers of every version refuse.
+    The header names either the imported session in ``legacy_import``, which
+    product openers of every version refuse until its route selects it, or
+    a born-durable session's outer ``session_id`` (DE44a), which openers
+    that predate the key refuse; exactly one of them is given.
 
     Synchronous and off the event loop. The header and ``extra`` commit
     together; the canonical bound path is returned. ``storage_path`` must be
     a private name that no product open uses.
     """
+    if (legacy_import is None) == (session_id is None):
+        raise DurableProductError("invalid_request")
+    _session_id_option(session_id)
     bound, workspace, _tool, definition, template = _binding_inputs(
         bound_path, workspace, profile, request_template, tools
     )
@@ -2556,7 +2580,14 @@ def create_bound_store(
 
         def create(tx: SyncTx) -> None:
             _create_binding(
-                tx, bound, workspace, profile, definition, template, legacy_import
+                tx,
+                bound,
+                workspace,
+                profile,
+                definition,
+                template,
+                legacy_import,
+                session_id,
             )
             extra(tx)
 
@@ -2621,11 +2652,13 @@ async def open_durable_product_session(
     restart_limit: object = 5,
     agent: AgentSource | None = None,
     settings: SettingsSource = None,
+    expected_binding: Binding | None = None,
     **unsupported: object,
 ) -> DurableProductSession:
     _options(unsupported)
     _agent_option(agent)
     product_settings(settings)
+    binding_option(expected_binding)
     if (
         profile is not None
         and type(profile) is not DurableProviderProfile
@@ -2640,6 +2673,7 @@ async def open_durable_product_session(
     def setup(session: Session) -> int:
         def validate(tx: SyncTx) -> int:
             value = header(session._owner.storage, path, workspace)
+            require_binding(value, path, expected_binding)
             seeding.extend(_seeding(session._owner.storage, value, path))
             if selection is not None:
                 select_run(session._owner.storage, value, selection, legacy=True)
@@ -2664,6 +2698,9 @@ async def open_durable_product_session(
             # open and inspection stay available, while resume, retry and
             # admission refuse it (S6).
             pass
+        # A guarded operation: close (also after a cancelled open) waits
+        # for it, so the lease is held until the marker is written.
+        session.commit(lambda _tx: mark_writer(session, path, workspace))
         return opened
 
     session, conversation_id = await _acquire_existing(path, setup)

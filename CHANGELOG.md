@@ -201,6 +201,24 @@ entries oldest-first, and a version bump shows the new entries at startup.
   wall time serves. Breaking for embedders: `SessionReport`, the
   `reporter` argument and `AgentSource(report=...)` are removed. Product
   hosts pass no sink yet. See `docs/durable-reports.md`.
+- Shared session selection and discovery for durable adoption (DE44a):
+  `PIPY_DURABLE_DEFAULT=0|1` (absent: `0`, anything else refused) chooses
+  the kind of new ordinary sessions; one selector resolves `-c`, `-r`,
+  `--session`, `--session-id`, `--fork` and `--no-session` over native
+  JSONL trees and born-durable SQLite stores in the workspace bucket,
+  following migration routes and refusing ambiguous references (and
+  refusing `busy` or `unreadable` while a store is locked or the bucket, a
+  session file in it or a store's SQLite files cannot be read; discovery
+  is a snapshot and the writer re-checks the selected binding). A private
+  activity marker in the writer lock directory, written at activation and
+  by the writer at open and close, ranks SQLite sessions by use instead of
+  file times. `create_session_store` publishes a new store bound to its
+  session ID (under the identity's writer fence); native tree creation refuses an ID another session in the
+  directory uses. `open_durable_product_session(..., expected_binding=...)` refuses
+  `stale` when the store no longer binds the selection. The durable viewer
+  refuses `busy` (instead of `incompatible`) for a store another
+  connection holds locked while it is validated. Ordinary entry points do not use it yet; defaults are
+  unchanged. See `docs/durable-session-selection.md`.
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a

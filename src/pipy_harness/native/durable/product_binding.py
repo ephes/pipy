@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -30,6 +31,8 @@ from .submissions import LIVE, RETRY_RUN, RUN, end_unanswered, start_run
 from .tool_values import _model_declaration
 
 Tree = dict[str, Any]
+# The native session-ID alphabet (``session_tree.validate_session_id``).
+_SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 
 
 def _legacy_keys(value: Tree) -> None:
@@ -43,9 +46,18 @@ def _legacy_keys(value: Tree) -> None:
         "legacy_import" not in value or type(value["legacy_seed"]) is not int
     ):
         raise DurableProductError("incompatible")
+    # A born-durable ordinary session names its outer identity (DE44a); an
+    # imported store already names the native one in ``legacy_import``.
+    if "session_id" in value and (
+        "legacy_import" in value
+        or type(value["session_id"]) is not str
+        or not _SESSION_ID.fullmatch(value["session_id"])
+    ):
+        raise DurableProductError("incompatible")
 
 
-def header(storage: Storage, path: Path, workspace: Path) -> Tree:
+def stored_header(storage: Storage) -> object:
+    """The committed header value, unchecked; ``header`` validates it."""
     from .records import DocumentId
 
     _, address = resolve(HEADER)
@@ -58,7 +70,11 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     found = stored.to_tree()
     if found["version"] != 1 or found["record"] != record.to_tree():
         raise DurableProductError("incompatible")
-    value = found["value"]
+    return found["value"]
+
+
+def header(storage: Storage, path: Path, workspace: Path) -> Tree:
+    value = stored_header(storage)
     if (
         type(value) is not dict
         or (
@@ -68,6 +84,7 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
                 "latest_generation",
                 "legacy_import",
                 "legacy_seed",
+                "session_id",
                 "verification",
             }
         )

@@ -16,6 +16,7 @@ import json
 import os
 import stat
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -77,10 +78,22 @@ def _route_path(identity: str) -> Path:
     return route_directory() / f"{name}.json"
 
 
+def _usable_path(value: str) -> bool:
+    """A path a file system call accepts: not empty, no NUL, encodable."""
+    if not value or "\0" in value:
+        return False
+    try:
+        os.fsencode(value)
+    except UnicodeError:
+        return False
+    return True
+
+
 def _decode(identity: str, raw: bytes) -> Route:
     try:
         body = json.loads(raw)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
+        # A deeply nested record is damaged too, not a crash.
         raise RouteRecoveryRequired("native session route is unreadable") from exc
     if (
         type(body) is not dict
@@ -93,6 +106,8 @@ def _decode(identity: str, raw: bytes) -> Route:
         or body["generation"] < 1
         or body["store"] not in ("jsonl", "sqlite")
         or any(type(body[k]) is not str for k in ("path", "source", "sha256"))
+        # A path no file system call accepts names no file.
+        or any(not _usable_path(body[k]) for k in ("path", "source"))
     ):
         raise RouteRecoveryRequired("native session route is not valid")
     return Route(
@@ -106,13 +121,17 @@ def _decode(identity: str, raw: bytes) -> Route:
     )
 
 
-def read_route(identity: str, *, settle: bool = False) -> Route | None:
+def read_route(
+    identity: str, *, settle: bool = False, repair: bool = True
+) -> Route | None:
     """Return the published route of ``identity``; ``None`` if there is none.
 
     A damaged or foreign record raises ``RouteRecoveryRequired``: the caller
     must refuse writes rather than fall back to the legacy tree. ``settle``
     first makes a visible record durable (its directory chain is synced), so
-    nothing acts on a rename that a power loss could still undo.
+    nothing acts on a rename that a power loss could still undo. Passive
+    readers (DE44a discovery) pass ``repair=False``: an unreadable routes
+    directory is then refused instead of being given owner access again.
     """
     path = _route_path(identity)
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -121,6 +140,8 @@ def read_route(identity: str, *, settle: bool = False) -> Route | None:
         try:
             fd = os.open(path, flags)
         except PermissionError:
+            if not repair:
+                raise
             # A publisher killed between mkdir and chmod under a restrictive
             # umask leaves the directory unreadable; restore owner access
             # (or find it restored by another process) and retry once.
@@ -151,6 +172,19 @@ def read_route(identity: str, *, settle: bool = False) -> Route | None:
     return route
 
 
+def route_time(identity: str) -> float | None:
+    """The modification time of the published route record, if any.
+
+    Only activation and reverse replace the record, so this is the time of
+    the last selection change (DE44a ranking). Never writes.
+    """
+    try:
+        info = os.lstat(_route_path(identity))
+    except OSError:
+        return None
+    return info.st_mtime if stat.S_ISREG(info.st_mode) else None
+
+
 def same_file(path: Path, selected: str) -> bool:
     """Whether ``path`` names the selected file (any spelling of it)."""
     if str(path) == selected:
@@ -163,6 +197,22 @@ def same_file(path: Path, selected: str) -> bool:
 
 def routes_selecting(path: Path) -> list[Route]:
     """Every durable route whose selected store is ``path`` (by name)."""
+    return [
+        route
+        for route in _all_routes()
+        if route.store == "sqlite" and _same_name(path, route.path)
+    ]
+
+
+def routes_reserving(path: Path) -> list[Route]:
+    """Every route, of either kind, whose selected file is ``path`` (by
+    name): no other session may be created there (DE44a)."""
+    return [route for route in _all_routes() if _same_name(path, route.path)]
+
+
+def _all_routes() -> list[Route]:
+    """Every route; a damaged record or a routes directory that cannot be
+    listed raises ``RouteRecoveryRequired``."""
     found = []
     directory = route_directory()
     try:
@@ -177,16 +227,12 @@ def routes_selecting(path: Path) -> list[Route]:
         try:
             body = json.loads(_read_record(directory / name))
             identity = body["identity"]
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
             raise RouteRecoveryRequired("native session route is not valid") from exc
         if type(identity) is not str or _route_path(identity).name != name:
             raise RouteRecoveryRequired("native session route is not valid")
         route = read_route(identity)
-        if (
-            route is not None
-            and route.store == "sqlite"
-            and _same_name(path, route.path)
-        ):
+        if route is not None:
             found.append(route)
     return found
 
@@ -207,16 +253,29 @@ def _list_routes(directory: Path) -> list[str]:
         return sorted(os.listdir(directory))
 
 
+def _folded(name: str) -> str:
+    """A name as a case- and normalization-insensitive volume compares it."""
+    return unicodedata.normalize("NFD", name).casefold()
+
+
 def _same_name(path: Path, selected: str) -> bool:
     """Same file, or the same name ignoring case in the same directory.
 
-    The selected store may be missing; on a case-insensitive volume another
-    spelling would reach its name, so case-only variants are reserved too.
+    The selected store may be missing; on a case- or normalization-
+    insensitive volume another spelling would reach its name, so those
+    variants are reserved too.
     """
     if same_file(path, selected):
         return True
+    try:
+        os.stat(selected)
+    except OSError:
+        pass
+    else:
+        # The selected file exists and is another file: no name fallback.
+        return False
     other = Path(selected)
-    if path.name.casefold() != other.name.casefold():
+    if _folded(path.name) != _folded(other.name):
         return False
     try:
         return os.path.samestat(os.stat(path.parent), os.stat(other.parent))

@@ -189,10 +189,26 @@ def _validated(database: str) -> sqlite3.Connection:
     except DurableProductError:
         connection.close()
         raise
-    except Exception:  # noqa: BLE001 - private store payloads stay private
+    except Exception as failed:  # noqa: BLE001 - private store payloads stay private
         connection.close()
-        raise DurableProductError("incompatible") from None
+        # A lock held elsewhere is no verdict on the store's format.
+        code = "busy" if sqlite_lock_error(failed) else "incompatible"
+        raise DurableProductError(code) from None
     return connection
+
+
+def sqlite_lock_error(failed: BaseException) -> bool:
+    """Whether ``failed`` (or what it wraps) is SQLite's BUSY or LOCKED."""
+    seen: set[int] = set()
+    current: BaseException | None = failed
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, sqlite3.Error):
+            code = getattr(current, "sqlite_errorcode", None)
+            if type(code) is int and code & 0xFF in (5, 6):  # BUSY, LOCKED
+                return True
+        current = current.__cause__ or current.__context__
+    return False
 
 
 class DurableViewer:

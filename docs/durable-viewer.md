@@ -57,9 +57,10 @@ with open_durable_viewer(Path("run.sqlite"), workspace=Path(".")) as viewer:
 The binding is checked as by the product factories: the path and workspace
 must be the ones the store was created with (`incompatible` otherwise). A
 missing path refuses `not_found`; a file that is not a current durable store
-refuses `incompatible`. The bound conversation is read once, at open: after
-a writer forks (DE30f), an open viewer keeps reading the parent; a viewer
-opened later reads the fork.
+refuses `incompatible`; a store another connection holds locked (SQLite
+`BUSY`/`LOCKED`) while it is validated refuses `busy`. The bound conversation
+is read once, at open: after a writer forks (DE30f), an open viewer keeps
+reading the parent; a viewer opened later reads the fork.
 
 `inspect()` passes no task definitions, so a live task's compatibility is
 `unknown`, as `pipy durable inspect` reports it.
