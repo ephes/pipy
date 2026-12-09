@@ -695,20 +695,15 @@ def test_pending_idle_rejection_is_not_shared_with_a_default_submit(tmp_path):
             pending = asyncio.create_task(
                 product.submit("a", request_id="k", when_idle="reject")
             )
-            while product._submission_inflight is None:
+            while product._admission_tail is None:
                 await asyncio.sleep(0)
-            other = await asyncio.gather(
-                product.submit("a", request_id="k"), return_exceptions=True
-            )
+            # DE43c3: the default call waits for the pending one in call order
+            # and is admitted after its refusal, never refused ``idle``.
+            other = await product.submit("a", request_id="k")
             with pytest.raises(DurableProductError, match="idle"):
                 await pending
-            # The default call is admitted or refused as concurrent, never idle.
-            admitted = await product.submit("a", request_id="k")
-            assert admitted.entry_id is not None
-            if isinstance(other[0], DurableProductError):
-                assert other[0].code == "busy"
-            else:
-                assert other[0] == admitted
+            assert other.entry_id is not None
+            assert await product.submit("a", request_id="k") == other
 
     asyncio.run(asyncio.wait_for(exercise(), 20))
 

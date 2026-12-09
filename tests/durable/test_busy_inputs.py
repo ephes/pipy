@@ -536,3 +536,42 @@ def test_admissions_commit_in_call_order_and_keep_the_first_payload(tmp_path):
             )
 
     asyncio.run(asyncio.wait_for(run(), 25))
+
+
+@pytest.mark.usefixtures("stores")
+def test_finished_admissions_release_their_tasks(tmp_path):
+    """The call-order chain keeps neither a finished tail nor, through a
+    failure's traceback, the admissions ahead of it."""
+    import gc
+    import weakref
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            await product.submit("first")
+            spawned: list[weakref.ref] = []
+            spawn = product._spawn
+
+            def tracked(*args, **kwargs):
+                work = spawn(*args, **kwargs)
+                spawned.append(weakref.ref(work))
+                return work
+
+            product._spawn = tracked
+            try:
+                outcomes = await asyncio.gather(
+                    *(product.submit(f"no {n}", when_busy="reject") for n in range(10)),
+                    return_exceptions=True,
+                )
+            finally:
+                del product._spawn
+            assert {getattr(o, "code", None) for o in outcomes} == {"busy"}
+            assert product._admission_tail is None
+            del outcomes
+            # The loop's last wakeup handle still holds the gather's future.
+            for _ in range(3):
+                await asyncio.sleep(0)
+            gc.collect()
+            assert spawned and all(ref() is None for ref in spawned)
+
+    asyncio.run(asyncio.wait_for(run(), 25))

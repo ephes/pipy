@@ -93,3 +93,33 @@ def test_prompts_route_compact_and_keep_other_commands_refused() -> None:
         ("notice", COMMANDS_UNAVAILABLE),
         ("prompt", "hello"),
     ]
+
+
+def test_turn_refuses_beside_an_active_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DE43c3: SDK ``submit`` queues on an active run by default; the TUI
+    drives its own runs and refuses ``busy`` instead of queueing unseen."""
+    import asyncio
+
+    from pipy_harness.sdk import DurableProductError
+
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    class _Product:
+        async def submit(self, text: str, **options: Any) -> None:
+            calls.append((text, options))
+            if options.get("when_busy") == "reject":
+                raise DurableProductError("busy")
+
+        async def resume(self) -> None:
+            raise AssertionError("no run is resumed for a refused prompt")
+
+    async def settled(_feed: Any) -> None:
+        return None
+
+    monkeypatch.setattr(durable_tui, "_settle_view", settled)
+    session = object.__new__(durable_tui.DurableTerminalSession)
+    session._product = _Product()  # type: ignore[assignment]
+    session._feed = object()  # type: ignore[assignment]
+    with pytest.raises(DurableProductError, match="busy"):
+        asyncio.run(session._turn("hello"))
+    assert calls == [("hello", {"when_busy": "reject"})]

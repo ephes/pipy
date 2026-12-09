@@ -224,17 +224,25 @@ reservation either refused inputs Pi's Session line orders (beside a pending
 start, before the first resume, on a compaction-driven run) or, when bypassed,
 let a later call commit before an earlier one. Cost: a call behind an idle
 start that waits for an executing owner waits with it. Pinned by
-`test_initial_submission_identity.py` and `test_product_lifecycle.py`.
+`test_initial_submission_identity.py` and `test_product_lifecycle.py`. A
+finished admission releases the chain (no task or payload stays referenced).
+On a legacy unkeyed store an ordinary input refuses `already_admitted` with
+or without `when_idle="reject"`; only `steer`/`follow_up` tell `incompatible`
+(active) from `idle`. Decision (review round 4): the durable TUI drives its own
+runs, so its prompt passes `when_busy="reject"` and a prompt beside a held run
+refuses `busy` instead of queueing an input its transcript would not show.
 
 Pi 1.5.0 at `f9a26365`: `harness-submissions` covers idle placement, busy
 rejection, key replay and reopen. `harness-ownership` covers a held owner
 remaining busy. `harness-failed-run-inbox` covers keep, continue and
 withdraw. Native acceptance uses `test_busy_inputs.py` (Memory/SQLite,
 host rollback, finishing resume, concurrent busy inputs and inputs beside
-an idle start, call order and first payload behind a held scheduler pause,
+an idle start, call order and first payload behind a held scheduler pause, released
+chain tasks,
 idle steer behind kept items, RPC and sync SDK SIGKILL before and after the busy commit),
 `test_compaction_busy.py` (busy input on a compaction-driven run),
 `test_submission_admission.py` (legacy unkeyed store during a resume),
+`test_durable_tui_compact.py` (TUI prompt refuses beside an active run),
 `test_product_hold_cases.py` and `test_submission_settlement.py`.
 
 #### DE43c4 — abort, retry abort and effective configuration (open)

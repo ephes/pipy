@@ -197,6 +197,29 @@ async def _unanswered_legacy(p, admission, old, wire):
 
 
 @pytest.mark.usefixtures("stores")
+async def _unkeyed_keeps_its_single_input(p, wire):
+    """An older unkeyed store refuses every ordinary input (DE18a), also
+    while its resume executes and after it (DE43c3)."""
+    with pytest.raises(api.DurableProductError, match="already_admitted"):
+        await p.submit("claim", request_id="key")
+    with pytest.raises(api.DurableProductError, match="already_admitted"):
+        await p.submit("claim", when_idle="reject")
+    # DE43c3: also while its resume executes and after it.
+    wire.release.clear()
+    running = asyncio.create_task(p.resume())
+    try:
+        assert await asyncio.to_thread(wire.entered.wait, 5)
+        for options in ({}, {"when_idle": "reject"}):
+            with pytest.raises(api.DurableProductError, match="already_admitted"):
+                await asyncio.wait_for(p.submit("during", **options), 5)
+    finally:
+        wire.release.set()
+    await running
+    for options in ({}, {"when_idle": "reject"}):
+        with pytest.raises(api.DurableProductError, match="already_admitted"):
+            await p.submit("after", **options)
+
+
 @pytest.mark.parametrize(
     "old",
     ["placed", "done", "failed", "retry", "retry_fails", "ambiguous", "unkeyed"],
@@ -237,22 +260,7 @@ def test_adopt_only_identified_legacy_seed(tmp_path, old):
             return
         async with await reopen() as p:
             if old == "unkeyed":
-                with pytest.raises(api.DurableProductError, match="already_admitted"):
-                    await p.submit("claim", request_id="key")
-                # DE43c3: also while its resume executes and after it.
-                wire.release.clear()
-                running = asyncio.create_task(p.resume())
-                try:
-                    assert await asyncio.to_thread(wire.entered.wait, 5)
-                    with pytest.raises(
-                        api.DurableProductError, match="already_admitted"
-                    ):
-                        await asyncio.wait_for(p.submit("during"), 5)
-                finally:
-                    wire.release.set()
-                await running
-                with pytest.raises(api.DurableProductError, match="already_admitted"):
-                    await p.submit("after")
+                await _unkeyed_keeps_its_single_input(p, wire)
                 return
             a = await p.submit("ignored", request_id="key")
             if old in ("failed", "retry", "retry_fails"):

@@ -32,7 +32,9 @@ interrupted unsafe tool call settles as one uncertain error result under its
 original call, and the run continues to its answer. A store whose runs have
 all ended opens without dispatching anything. A held run is reported; its
 operator decisions stay `pipy durable adjudicate-interrupted`,
-`pipy durable verify-blocked` and `pipy durable authorize-retry`.
+`pipy durable verify-blocked` and `pipy durable authorize-retry`. A prompt
+beside a held run is refused (`busy`) rather than queued, so nothing is
+committed that the transcript does not show.
 
 An operator retry (DE19c) runs only under its explicit selection, which the
 TUI does not take. When a reopen finds an authorized retry waiting, the TUI

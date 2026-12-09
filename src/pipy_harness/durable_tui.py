@@ -226,7 +226,9 @@ class DurableTerminalSession:
         assert product is not None and feed is not None
         # Never admit a prompt the view could no longer show.
         await _settle_view(feed)
-        await product.submit(text)
+        # The TUI drives its own runs: a prompt beside a run that is still
+        # active (held) refuses ``busy`` instead of queueing unseen (DE43c3).
+        await product.submit(text, when_busy="reject")
         return await self._resume()
 
     async def _compact(self, instructions: str | None) -> DurableCompaction:

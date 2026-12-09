@@ -771,15 +771,27 @@ class DurableProductSession:
         if previous is None and not self._executing(draft):
             work = self._start_owned(lambda: self._admit(draft))
         else:
-            work = self._spawn(lambda: self._admit_after(previous, draft))
+            ahead = [previous]
+            previous = None
+            work = self._spawn(lambda: self._admit_after(ahead, draft))
         self._admission_tail = work
+
+        def finished(done: asyncio.Task[DurableAdmission]) -> None:
+            # Neither a finished tail nor its failure keeps payloads alive.
+            if self._admission_tail is done:
+                self._admission_tail = None
+
+        work.add_done_callback(finished)
         return await asyncio.shield(work)
 
     async def _admit_after(
-        self, previous: asyncio.Task[DurableAdmission] | None, draft: InputDraft
+        self, ahead: list[asyncio.Task[DurableAdmission] | None], draft: InputDraft
     ) -> DurableAdmission:
+        previous = ahead.pop()
         if previous is not None:
             await asyncio.wait([previous])
+            # A failure's traceback keeps this frame: drop the predecessor.
+            previous = None
         if self._executing(draft):
             try:
                 return await self._admit(draft, pause=False, busy_only=True)
@@ -811,7 +823,12 @@ class DurableProductSession:
         return await self._read(lookup)
 
     async def _admit(
-        self, draft: InputDraft, *, pause: bool = True, busy_only: bool = False
+        self,
+        draft: InputDraft,
+        *,
+        pause: bool = True,
+        busy_only: bool = False,
+        explicit: bool = False,
     ) -> DurableAdmission:
         if pause and self._scheduler is not None:
             await self._scheduler.apause()
@@ -825,6 +842,7 @@ class DurableProductSession:
                     draft.when_idle,
                     when_busy=draft.when_busy,
                     busy_only=busy_only,
+                    explicit=explicit,
                 )
             )
         except Exception as error:  # noqa: BLE001 - public refusal codes only
@@ -891,6 +909,7 @@ class DurableProductSession:
         when_busy: str | None = None,
         in_commit: bool = False,
         busy_only: bool = False,
+        explicit: bool = False,
     ) -> DurableAdmission:
         """The admission both entry points share (Pi ``admitSubmission``).
 
@@ -918,7 +937,9 @@ class DurableProductSession:
         current = self._current
         if in_commit and current is not None and not current.task.done():
             raise DurableProductError("already_admitted" if kind == "input" else "busy")
-        self._admission_gates(value, kind, when_idle, busy_only=busy_only)
+        self._admission_gates(
+            value, kind, when_idle, busy_only=busy_only, explicit=explicit
+        )
         if (
             kind == "input"
             and doc_stored(tx, INBOX, cid)
@@ -974,12 +995,14 @@ class DurableProductSession:
         when_idle: str | None,
         *,
         busy_only: bool = False,
+        explicit: bool = False,
     ) -> None:
         """Busy, idle and product refusals, all before the first write.
 
         ``busy_only`` (an ordinary admission while execution is owned) ends
         with ``idle`` where an idle admission would start, after the same
-        legacy and busy refusals as the admission itself."""
+        legacy and busy refusals as the admission itself. ``explicit`` marks
+        ``steer``/``follow_up``, which tell a legacy store's states apart."""
         storage = self._session._owner.storage
         latest = value.get("latest_generation")
         cid = value["conversation"]
@@ -987,7 +1010,7 @@ class DurableProductSession:
             # An older unkeyed store retains its single input; a continue
             # waits until its generation ended.
             if kind == "input":
-                if when_idle == "reject":
+                if explicit:
                     raise DurableProductError(
                         "incompatible" if latest_active(storage, value) else "idle"
                     )
@@ -2143,7 +2166,7 @@ class DurableProductSession:
             when_busy=mode,
         )
         return await asyncio.shield(
-            self._spawn(lambda: self._admit(draft, pause=False))
+            self._spawn(lambda: self._admit(draft, pause=False, explicit=True))
         )
 
     async def inject(self, *args: object, **kwargs: object) -> None:
