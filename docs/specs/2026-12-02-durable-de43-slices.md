@@ -237,7 +237,11 @@ runs, which drives a prompt queued on its run like an idle compaction (round
 18), and `isStreaming` stays false
 for a run only an idle `compact` drives (documented), also a handoff run that
 starts while the RPC resume, its product resume returned, still drains
-(round 19: `isStreaming` holds only while that product resume runs). A drive
+(round 19: `isStreaming` holds only while that product resume runs); a
+prompt admitted while the RPC resume only drains (its product resume
+returned) schedules its own follow-up resume, after the compaction here
+when one drives, so it never stays queued if that run ends without placing
+it (round 31). A drive
 executes the run any compaction's summary drain starts while it drives (also
 another pending compaction's; one admitted meanwhile that is still pending
 when the drive returns finishes through its own call) (round 20: two `compact()`

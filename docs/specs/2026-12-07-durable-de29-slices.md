@@ -745,7 +745,14 @@ option). Decided here:
    comes after the write; the running resume preflighted the same store).
    The value is the terminal outcome
    (Pi's RPC `compact` awaits the result too); refusals are payload-free
-   `DurableProductError`s, a closed store `closed`.
+   `DurableProductError`s, a closed store `closed`. Superseded in part by
+   DE43c3 ([DE43 slices](2026-12-02-durable-de43-slices.md), DE43c3): a
+   host `commit()` now refuses a fresh start while a `compact()` executes
+   or is pending, so no host-admitted run starts meanwhile; the call
+   follows the runs any compaction's summary starts and, after its pause,
+   any newer run; and a `compact()` admitted during a `resume()` drives
+   only when the latest run is inactive once that resume returns,
+   otherwise it waits for the next explicit `resume()`.
 6. **Surfaces.** RPC `compact` runs on the loop (other commands are served
    meanwhile, EOF waits for it as for a run) and answers Pi's
    `CompactionResult` fields or `compaction <status> (<reason>)`;

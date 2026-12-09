@@ -303,7 +303,7 @@ or continue (`busy`) after request-ID deduplication, since that owner would
 otherwise run it. The admission is
 stored or lost with the caller's commit: a callback that raises after it, or
 a cut before COMMIT, leaves no entry, submission, run document or header
-change. It only writes: a run the commit starts needs an explicit `resume()`, while an input it queues on an executing run is placed by that run's owner. A
+change. It only writes: a run the commit starts needs an explicit `resume()`, while an input it queues on a run an unselected `resume()` or a compaction drive executes is placed by that owner. An explicitly selected retry (`resume(selection)`) runs no boundary (DE19c), so an input queued beside it stays queued; a bare `resume()` meanwhile refuses `selection_required`, so resume after the retry returns. A
 request ID is looked up first, so a repeat returns the saved receipt before
 any busy or idle refusal, and a different type conflicts. Busy input queues as a follow-up by default, including before the first
 resume. Set `when_busy="steer"` for placement after tools or at the final
@@ -373,8 +373,9 @@ The callback, and any task it starts while it runs, must not call the same
 product session: such a call refuses `reentrant` (it would wait for its own
 commit). Host writes alone commit also while a run executes. The commit only
 admits: a run it starts still needs `resume()`; an input it queues on an
-active run is placed and answered by the `resume()` or compaction drive
-already executing that run. A cut on either side of the outer
+active run is placed and answered by the unselected `resume()` or
+compaction drive already executing that run (beside a selected retry it
+stays queued until a `resume()` after the retry). A cut on either side of the outer
 COMMIT, also a SIGKILL on SQLite, leaves either nothing or the whole commit,
 and a repeated key then returns the one stored submission.
 `DurableSyncSession.commit(callback)` runs the same async callback on the

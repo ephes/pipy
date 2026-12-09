@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "e459872f19d881f73f9d440cd0742f9a2e9b16195dd5340caebc6f2ece79cbcd"
+    "headless": "6dbbcda25d720525b0bf41116c378837696618201a347066db38d4cfacdd55b9"
   },
   "closure": {
     "CHANGELOG.md": "bb73b63c5eedc73ddf38415bcba4d6b9ac2195511758415669469e1f16e9e5cc",
@@ -15,7 +15,7 @@
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",
     "docs/durable-headless.md": "8cb437acedb81d293c3128c9d2ea5e6c039ebd10a7997ec59e97e15160852e46",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
-    "docs/durable-product-session.md": "26ed70de82e68600259b338e7c6b4fd00030254d6c4ae1ec866c54ddd590dbc7",
+    "docs/durable-product-session.md": "332ab9fd31c88d81a238d44643af01434081d2c44655c60726e323a01994a438",
     "docs/durable-reference.md": "c16b87f8382b48210abfca65bb657b76d7e5eb677b9321c03cce3e8257d59bd3",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -24,7 +24,7 @@
     "docs/durable-tools.md": "2b1e3e5fc71392ab04262efb14ce1331c059e155c63231b9238f560f5bd66548",
     "docs/harness-spec.md": "57b75a6c4b9a11ca25a918722cdd6f28cbbccb91910dc0371c34210aaa6f84ac",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/sdk.md": "7131b1768ff197ce0b70fc847009ba69de62ab7bc843595e08c5e7498ab24289",
+    "docs/sdk.md": "0770f0524fbc201ee245d085a034a2545ae42ee6074b51fd26afd3bb8a7a56ec",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "32af27592377db31b8680f00a2cd3b24af4f792b0018136051cfa2480dc88791",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
@@ -718,7 +718,7 @@
     "src/pipy_harness/native/durable/tool_structured.py": "88114b08d9da86e3f443f728b473c3fec35124d5b6d1e12b570dadc54b0bb680",
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "a18c3583e1bf55ef56aad5523cb03b0f41de19e47efdf02d2df729b27fa16a60",
-    "src/pipy_harness/durable_rpc.py": "8229a83368bc6ab930b7e9882ab62253e4f4e5ae5f8512fe723f5e41462f8c30",
+    "src/pipy_harness/durable_rpc.py": "65245caaad5da37922da279b30889bec14233a442409d78eeb63e7bf2d52e86a",
     "src/pipy_harness/durable_viewer.py": "961947ade22786eb8694c7fa3b6931981d9dd3877e1134f538f38dad5f441682",
     "src/pipy_harness/native/legacy_seed.py": "8a5fd87754ce9cdca33d8e9cdad08d2d3f8da6eb8f94f707790543a962615673",
     "src/pipy_harness/native/durable/tool_rounds.py": "1b255780922e011ef287e4c4a603801fc56577391d5bfe49b37c0eda38a49cf9",

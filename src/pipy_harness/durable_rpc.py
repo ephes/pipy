@@ -658,7 +658,10 @@ class DurableRpcServer:
                         "queued" if receipt.generation_task_id is None else "started"
                     )
                     self._respond(cid, "prompt", {"disposition": disposition})
-                    if not running:
+                    if not running or not self._product_resuming:
+                        # Our product resume returned (its task may still
+                        # drain): the run is a compaction's or nobody's, so
+                        # the input needs a resume of its own afterwards.
                         self._drive_after_compactions()
                     return
             # The final boundary committed first. Let the previous resume

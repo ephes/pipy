@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from generation_support import Wire
-from test_durable_rpc import Client, profile
+from test_durable_rpc import Client, TextWire, profile
 from test_initial_submission_identity import create, stores  # noqa: F401
 from test_submission_inbox import snapshot
 from test_sync_product_session import texts
@@ -580,6 +580,112 @@ def test_a_submit_beside_a_reset_keeps_its_place_ahead_of_a_later_resume(
             assert "next" in texts(result.completed)
 
     asyncio.run(asyncio.wait_for(run(), 25))
+
+
+class _FailsThirdHoldsFifth(TextWire):
+    """Answers the fourth request (index 3) with a 400 and holds requests 3
+    and 5 at their gates."""
+
+    def __init__(self):
+        super().__init__()
+        self.holds = {i: (threading.Event(), threading.Event()) for i in (3, 5)}
+
+    def post_json(self, url, **kwargs):
+        from generation_support import JsonResponse
+
+        index = len(self.calls)
+        if index in self.holds:
+            reached, gate = self.holds[index]
+            reached.set()
+            assert gate.wait(10)
+        response = super().post_json(url, **kwargs)
+        if index == 3:
+            return JsonResponse(400, {"error": {"message": "Invalid request"}})
+        return response
+
+
+def test_rpc_prompt_beside_a_draining_resume_on_a_handoff_run_is_resumed(
+    tmp_path, monkeypatch
+):
+    """DE43c3 round 31: the RPC resume's product resume returned and its task
+    still drains while a compaction handoff drives the kept items' run. A
+    prompt queued on that run is resumed once the compaction ends, also when
+    the run faults applying its final boundary and leaves the prompt queued."""
+    import test_durable_rpc as harness
+    from compaction_task_support import MANUAL
+    from test_after_run import Probe
+    from test_product_hold_cases import after_run_agent
+
+    from pipy_harness.native.durable import product_hold
+    from pipy_harness.sdk import HarnessSettings
+
+    create = harness.create_durable_product_session
+
+    async def open_with_agent(*args, **kwargs):
+        return await create(*args, **kwargs, agent=after_run_agent(Probe()))
+
+    monkeypatch.setattr(harness, "create_durable_product_session", open_with_agent)
+    wire = _FailsThirdHoldsFifth()
+    rpc = harness.Client(tmp_path, wire, settings=HarnessSettings(compaction=MANUAL))
+    ran, release, handed = threading.Event(), threading.Event(), threading.Event()
+    returned, hold = threading.Event(), threading.Event()
+    end_once = product_hold.end_held
+    try:
+        for index in range(3):
+            message = f"W{index} " + "x" * 400
+            rpc.send({"id": f"p{index}", "type": "prompt", "message": message})
+            assert rpc.response(f"p{index}")["success"]
+            rpc.until(lambda r: r.get("type") == "agent_end")
+        product = rpc.server._product
+        run_once, result_of = product._run, product._compaction_result
+
+        async def finishing(*args, **kwargs):
+            result = await run_once(*args, **kwargs)
+            product._run = run_once
+            ran.set()
+            await asyncio.to_thread(release.wait, 10)
+            return result
+
+        async def observed(task_id):
+            handed.set()
+            return await result_of(task_id)
+
+        product._run = finishing
+        product._compaction_result = observed
+        _hold_rpc_resume_after_return(rpc.server, returned, hold)
+        rpc.send({"id": "f", "type": "prompt", "message": "FAILS"})
+        assert rpc.response("f")["success"]
+        assert wire.holds[3][0].wait(10)
+        rpc.send({"id": "k", "type": "follow_up", "message": "KEPT"})
+        assert rpc.response("k")["success"]
+        wire.holds[3][1].set()
+        assert ran.wait(10)
+        rpc.send({"id": "c", "type": "compact"})
+        assert handed.wait(10)
+        release.set()
+        assert returned.wait(10)
+        assert wire.holds[5][0].wait(10)
+        active = rpc.server._active
+        assert active is not None and not active.done()
+        rpc.send({"id": "late", "type": "prompt", "message": "LATE"})
+        assert rpc.response("late")["data"] == {"disposition": "queued"}
+
+        async def fail_once(*args, **kwargs):
+            product_hold.end_held = end_once
+            raise RuntimeError("held ending failure")
+
+        monkeypatch.setattr(product_hold, "end_held", fail_once)
+        wire.holds[5][1].set()
+        assert rpc.response("c")["success"]
+        hold.set()
+    finally:
+        release.set()
+        hold.set()
+        for _reached, gate in wire.holds.values():
+            gate.set()
+        assert rpc.close() == 0
+    users = [call["body"]["messages"][-1]["content"] for _url, call in wire.calls[5:]]
+    assert "LATE" in users
 
 
 @pytest.mark.usefixtures("stores")
