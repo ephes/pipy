@@ -2082,7 +2082,7 @@
     },
     {
       "path": "src/pipy_harness/native/durable/tool_graph.py",
-      "current_sha256": "24d09e722753c43a3358439ceae6b99bd6e5b27561e9a4f527f1cf8b4b1f0589",
+      "current_sha256": "53f27a728375ca53746f6a2b10303d8e46b98100909e8ca93cfb9da546702a44",
       "disposition": "Compare result using its recorded arena version, without changing raw task status/ownership/control validation."
     },
     {

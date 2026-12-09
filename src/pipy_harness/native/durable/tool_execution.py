@@ -1353,8 +1353,10 @@ async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
     uncertainty; a nested call always leaves its caller a result (DE25d)."""
     frame = checkpoint(current["state"]["checkpoint"])
     terminal: Tree = {"status": "aborted"}
-    if "failure" in frame:
-        return {"status": "terminal", "outcome": terminal}
+    if REFERENCE in current.get("memos", {}) or "failure" in frame:
+        from .verified_settlement import settle
+
+        return await settle(tx, current)
     if frame["phase"] != "call":
         raw = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
         if raw:

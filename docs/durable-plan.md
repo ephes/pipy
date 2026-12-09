@@ -139,7 +139,7 @@ shared read-only classifier of those records and its old-store matrix. DE13e
 added `verify_blocked` / `pipy durable verify-blocked`, which moves a supported
 stored receipt to its ordinary settlement unchanged, and one changed-catalog
 frontier predicate for admission and resume. DE13f1 added the read-only
-journal and effect-ledger readers with original attempt binding. DE13f2 settles the same child from that private decision and validates its
+journal and effect-ledger readers with original attempt binding. DE13f2 settles the same child even if its parent aborts, and validates its
 failed result through the scheduler, inspection and history readers. DE13g
 (public admission and replay) and h (historical acceptance) remain.
 [Adjudication contract](durable-adjudication.md)

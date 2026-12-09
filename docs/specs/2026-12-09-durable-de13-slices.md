@@ -289,6 +289,11 @@ Decisions taken in DE13f2:
   link independently. Completed messages have no execution duration or full
   historical tool output. The normal receipt decoders keep their existing domains.
 
+- A parent abort after staging uses the same settlement and result entry. The
+  decision predates the abort, so closing the round must preserve its fixed
+  correlated error. Both marked tasks retain their abort flags. Only a
+  verified failed result on that marked pair qualifies for this case.
+
 Decisions taken in DE13f1:
 
 - Split at the first persistent write. The source format and graph join can

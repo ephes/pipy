@@ -37,7 +37,7 @@ from .tool_values import (
     match_result,
     refuse,
 )
-from .verified_failure import entry_failure, projection, verified_error
+from .verified_failure import CARRIER, entry_failure, projection, verified_error
 
 Tree = dict[str, Any]
 LIVE = ("pending", "running", "waiting", "sleeping", "completing")
@@ -244,12 +244,16 @@ def _child_result_id(
         if found is None or found.id != id:
             refuse()
         result_value(found, parent, assistant_id, call, slot)
-        error = _failed_error(cast(Tree, found.to_tree())["data"], child, rows)
+        data = cast(Tree, found.to_tree())["data"]
+        error = _failed_error(data, child, rows)
         if (
             set(terminal) != {"status", "error", "result"}
             or terminal["error"] != error
             or set(output) != {"kind", "entryId"}
-            or child["abortRequested"]
+            or (
+                child["abortRequested"]
+                and not (parent["abortRequested"] and CARRIER in data)
+            )
             or child["background"]
             or child.get("abandonOnRestart")
             # Its ended nested calls stay owned by it (DE24c).

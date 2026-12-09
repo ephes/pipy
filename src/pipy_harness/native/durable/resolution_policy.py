@@ -35,9 +35,13 @@ def _refuse(code: str = "incompatible") -> NoReturn:
     raise ResolutionError(code)
 
 
-def leaf(facts: Tree) -> None:
+def leaf(facts: Tree, *, aborting: bool = False) -> None:
     task = facts["task"]
-    if task["abortRequested"] or task["background"] or task.get("abandonOnRestart"):
+    if (
+        task["abortRequested"] is not aborting
+        or task["background"]
+        or task.get("abandonOnRestart")
+    ):
         _refuse()
     if any(
         r.get("owner") == task["id"] and r["state"]["status"] in LIVE

@@ -3,13 +3,13 @@
   "phase": "restart-policy-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "migration": "2c3162dc3f41aaf6d8760f05298ff6a8f5d206328f460be2c1deb517652a787b"
+    "migration": "d38d9357db01cdc40df39760daa74742211e1d48563ff0ede7f8d83d6e131db0"
   },
   "closure": {
-    "CHANGELOG.md": "14eb64fd70d0e34d3801aadec3419e72d6b5a237c03f0d31a9fcf0c8cf9172b6",
+    "CHANGELOG.md": "884e1e1f943503ba8045878d288b52f973d32329851640d331cde519fac18de6",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
-    "docs/durable-adjudication.md": "01822fa41e2b6f839759fdc64e836f6f736bc28ab1e407aee9f7945f7a9c3af9",
+    "docs/durable-adjudication.md": "c2c0851a28fe6332e69570be6555271d4b94049ee4fa28cb649a79500411b5ef",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",
@@ -241,7 +241,7 @@
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
     "src/pipy_harness/native/durable/recovery_catalog.py": "2783f99d19d470cefe3cf2c64394037c51db3808329ea23ecced98645ce57d7d",
     "src/pipy_harness/native/durable/resolution.py": "0d5f0afc0178d1aa2686c19207b3455e07cdbc21fd564266f6c944d49289a52d",
-    "src/pipy_harness/native/durable/resolution_policy.py": "c67a4cbc37c5a78714e5e2ebf2981ed7bcba93af767a70b8e489d22c3ee9b82c",
+    "src/pipy_harness/native/durable/resolution_policy.py": "a171a92ee6c4502bcddfdfdbff61f8abd7a4aff71976f9e1a6e3050ea67f8841",
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
@@ -254,8 +254,8 @@
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "src/pipy_harness/native/durable/task_values.py": "a2d464280af7377cfae6e33158b4d99fd332ae73ba3c5e4c836a8152ca0f25fb",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
-    "src/pipy_harness/native/durable/tool_execution.py": "4e38c006820326ac2e6c452ab5fe0338ebaf0d8f2498ae9c6aa566f1fbf12bef",
-    "src/pipy_harness/native/durable/tool_graph.py": "24d09e722753c43a3358439ceae6b99bd6e5b27561e9a4f527f1cf8b4b1f0589",
+    "src/pipy_harness/native/durable/tool_execution.py": "f401622c49a94aa2af5b05d137dbd2a2f2ffe80a0a2da87da0d0ef8d4959b1cb",
+    "src/pipy_harness/native/durable/tool_graph.py": "53f27a728375ca53746f6a2b10303d8e46b98100909e8ca93cfb9da546702a44",
     "src/pipy_harness/native/durable/tool_history.py": "577c1f0e1aa0738798cb0708aa902f5e495c136efa9055024bff742fef229fbd",
     "src/pipy_harness/native/durable/tool_output_values.py": "b1145d4fcde3a93bd59b47acd8c3e1a11abf1d75b5c44ab5b458e1b0744c22b9",
     "src/pipy_harness/native/durable/tool_progress.py": "dca80ff746f669c6a97a531853c4a05694efa3c2c93a4e4e34ef7607e53907bf",
@@ -683,7 +683,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
     "tests/fixtures/durable/task-migration-cold-v1.input.json": "3916276eb05c8355a23136480ec39ee90f286bf81e42f513645b1b831ba1e805",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "e227abff81903b2764bb5e0d2de2223ef26671f3a7d7e24ad27751fc94ac927c",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "1481b1868f723c1f4f4a3984a8b098211b27603234a7c0b43dcd991898a9893e",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
@@ -869,7 +869,7 @@
     "src/pipy_harness/native/telemetry/testing.py": "94590778a5a8e1b2631ac2a0b7f07e14f0355f262aca4dae819daa73694f1540",
     "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec",
     "src/pipy_harness/native/durable/verified_failure.py": "e3bb327f5dc3612cbc9a1819484c375319b2268e91069b524a2f709db22431b7",
-    "src/pipy_harness/native/durable/verified_settlement.py": "7eab37b04578318ea191f358fd61406f667ddf757c8bab5a31ccabfa9ed4bafb"
+    "src/pipy_harness/native/durable/verified_settlement.py": "aa4208f2065b49f7802fcd0ad31e67502cff3865a6d5f77a19c6d4582c296a79"
   },
   "reference_sources": {
     "packages/durable/src/harness/scheduler.ts": "2742e3a645aed8064d8073b5a1921c4b8c39bad7b41271bf2ffb3471bfe66678",

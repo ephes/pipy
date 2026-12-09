@@ -236,3 +236,79 @@ def test_damage_refuses_cold_readers(tmp_path, monkeypatch, backend, wrong, capf
         (row,) = json.loads(out)["tasks"]
         assert row["compatibility"] == "unsupported" and row["reason"] == "incompatible"
         assert not err and NONCE not in out
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+@pytest.mark.parametrize("source", ["journal", "effect"])
+def test_parent_abort_preserves_verified_failure(
+    tmp_path, monkeypatch, backend, source
+):
+    from pipy_harness.native.durable.generation import _close_aborted_round
+    from pipy_harness.native.durable.ordinary_abort import _mark_row
+    from pipy_harness.native.durable.scheduler import TaskTx, _state
+    from pipy_harness.native.durable.tool_execution import settle_aborted_tool
+
+    install_backend(monkeypatch, backend)
+    path, attempt = tmp_path / "product.sqlite", {}
+    registry = instrument_sources(tmp_path, monkeypatch, source, attempt)
+
+    async def scenario():
+        record, options = await original_call(tmp_path, path, source, attempt, registry)
+        task_id, parent, cid = (
+            attempt["task"],
+            attempt["parent"],
+            attempt["conversation"],
+        )
+        original = counts(tmp_path)
+
+        # A waiting product generation has no public abort. Drive its actual
+        # cleanup transactions on the persisted round, as in test_tool_rounds.
+        async def mark(tx):
+            rows = [(await tx.task(task)).to_tree() for task in (parent, task_id)]
+            for row in rows:
+                _mark_row(tx, row)
+
+        async def abort_child(tx):
+            child = (await tx.task(task_id)).to_tree()
+            ending = await settle_aborted_tool(TaskTx(tx, cid, task_id), child)
+            tx.set_task(_state(child, ending))
+
+        async def close_parent(tx):
+            row = (await tx.task(parent)).to_tree()
+            await _close_aborted_round(TaskTx(tx, cid, parent), row)
+            tx.set_task(
+                _state(row, {"status": "terminal", "outcome": {"status": "aborted"}})
+            )
+
+        async with await open_durable_product_session(path, **options) as product:
+            await decide(product, path, record)
+            await product._session.acommit(mark)
+            await product._session._acommit(
+                abort_child, conversation_id=cid, task_id=task_id
+            )
+            await product._session._acommit(
+                close_parent, conversation_id=cid, task_id=parent
+            )
+        async with await open_durable_product_session(path, **options) as product:
+            saved = await asyncio.to_thread(state, product, cid, task_id)
+            (entry,) = saved["results"]
+            decision = "applied" if source == "effect" else "not_applied"
+            assert entry["data"]["nativeVerifiedFailure"]["decision"] == decision
+            outcome = saved["task"]["state"]["outcome"]
+            assert outcome["status"] == "failed"
+            assert outcome["result"] == {"kind": "model", "entryId": entry["id"]}
+            assert (await product.inspect(task_id)).outcome == "failed"
+            watch = await product.observe_completed()
+            (result,) = [
+                m.decode()
+                for m in watch.snapshot.messages
+                if isinstance(m.decode(), AgentToolResultMessage)
+            ]
+            assert result.provider_correlation_id == attempt["call_id"]
+            assert (
+                result.is_error and outcome["error"]["message"] in result.content.value
+            )
+            watch.stop()
+        assert counts(tmp_path) == original
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))

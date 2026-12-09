@@ -272,7 +272,8 @@ and places the same child at `settle`. It freezes the bound output, details and
 diagnostics and preserves receipt absence or the existing empty incarnation.
 Settlement checks the private decision, call, leaf, round and receipt again. Its
 single commit appends a `pi.tool-result` entry and ends the child as failed,
-with one model entry reference.
+with one model entry reference. If the parent aborts after verification, its
+round closes with this same correlated result for the child.
 
 | Verified fact | Fixed child error and model explanation |
 | --- | --- |

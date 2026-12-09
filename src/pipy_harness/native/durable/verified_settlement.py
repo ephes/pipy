@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any, cast
 
-from pipy_harness.native.agent.messages import AgentAssistantMessage
+from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentToolCall
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
 from .adjudication import document_identity, fingerprint
@@ -20,9 +20,10 @@ from .historical_evidence import (
     decisions,
     verify_graph,
 )
-from .inspection_read import peek_document, tasks
+from .inspection_read import peek_document, round_facts, tasks
 from .records import EntryRecord, TaskRecord, shape
 from .recovery_catalog import HEADER, RecoveryCatalog
+from .resolution_policy import leaf
 from .resolution_read import capture_facts
 from .resolution_values import ResolutionError
 from .scheduler import TaskTx
@@ -188,6 +189,30 @@ def bound_audit(storage: Storage, row: Tree, reference: str) -> Tree:
     return audit
 
 
+def _aborting_call(storage: Storage, facts: Tree) -> AgentToolCall:
+    """Check the decided leaf after abort has marked the parent and its children."""
+    from .tool_graph import _parent_leaf_round
+
+    row, rows = facts["task"], facts["tasks"]
+    parent = next((r for r in rows if r["id"] == row["owner"]), None)
+    if (
+        parent is None
+        or not parent["abortRequested"]
+        or parent["background"]
+        or parent.get("abandonOnRestart")
+    ):
+        refuse()
+    leaf(facts, aborting=True)
+    doc, assistant, snapshot, _ = round_facts(storage, parent, rows)
+    value = doc["value"]
+    if not _parent_leaf_round(parent, value, rows, facts["conversations"]):
+        refuse()
+    for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
+        if slot.get("taskId") == row["id"] and snapshot.authorizes(call.tool_name):
+            return call
+    refuse()
+
+
 def pending(storage: Storage, row: Tree) -> Tree:
     reference = row.get("memos", {}).get(REFERENCE)
     frame = checkpoint(row["state"]["checkpoint"])
@@ -217,7 +242,10 @@ def pending(storage: Storage, row: Tree) -> Tree:
     if competing_carriers(storage, row, facts["tasks"])[RECEIPT_DOC.kind]:
         refuse()
     facts["task"] = {**row, "state": audit["source"]["state"]}
-    call, _ = verify_graph(storage, facts)
+    if row["abortRequested"]:
+        call = _aborting_call(storage, facts)
+    else:
+        call, _ = verify_graph(storage, facts)
     if (
         fact["tool"] != call.tool_name
         or OwnedJson(facts["round"]["value"]) != OwnedJson(audit["round"])
@@ -301,7 +329,7 @@ def inspect_verified(storage: Storage, row: Tree) -> None:
         if not _witness_for(storage, row):
             return
         if (
-            row["state"]["outcome"]["status"] in ("aborted", "faulted")
+            row["state"]["outcome"]["status"] == "faulted"
             and "result" not in row["state"]["outcome"]
         ):
             return

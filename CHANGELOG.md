@@ -79,8 +79,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   bind a historical blocked tool call to its original submission, seed entry
   and attempt on Memory and SQLite (DE13f1). The scheduler can now settle
   the privately verified child with one correlated failure and preserve its
-  retained output through reopen and fork history (DE13f2). Public witness admission is
-  scheduled for DE13g. See `docs/durable-adjudication.md`.
+  retained output through reopen, fork history and a parent abort (DE13f2).
+  Public witness admission is scheduled for DE13g. See `docs/durable-adjudication.md`.
 
 - `verify_blocked(task_id, nonce=...)` and `pipy durable verify-blocked
   --task ID --nonce HEX` (DE13e): an explicit, noninvoking maintenance
