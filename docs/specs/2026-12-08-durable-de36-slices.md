@@ -132,8 +132,8 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again (decision 2), no admission after the stop (decision 4); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
-| DE36b | Release on a rerun: `earlier` for every held call in one read (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a | Open |
+| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again, the key read first (decision 2, with `admitted_call` of decision 6), no admission or drain after the stop (decision 4); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
+| DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a | Open |
 | DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), `join` waiting for admissions only so nested calls running when the script ends are aborted at settlement (decision 16), no admission after the script ended, the module-version refusal of a rerun. | DE36b | Open |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
 
@@ -192,7 +192,7 @@ DE24/DE25d's and stay green; DE36c adds the codemode-owned ones.
 
 | Area | Other work | Who takes what |
 | --- | --- | --- |
-| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in three bounded ways: a read-only `admitted_call` (decisions 2, 6), the stop check inside the admission commit (decision 4, DE36a), and `join` waiting for admissions only (decision 16, DE36c). It does not change how nested tasks recover or how `end_nested` settles them; DE24/DE25d's tests are the guard. |
+| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in three bounded ways: a read-only `admitted_call` (decisions 2, 6, DE36a), the two stop checks of an admission (decision 4, DE36a), and `join` waiting for admissions only (decision 16, DE36c). It does not change how nested tasks recover or how `end_nested` settles them; DE24/DE25d's tests are the guard. |
 | Deterministic run (`codemode/deterministic.py`, worker, prelude) | DE35a, done | No worker or prelude change (decision 15). DE36c may add a host-side field to `ScriptOutcome`/`ScriptRun` (decision 10). |
 | The durable store, result mapping, output files, details | DE37 | Not touched. DE36's tests vary a rerun through `start.store` written directly into storage, as Pi's tests do, which `load()` already reads (DE35b passes `start["store"]` to the run). |
 | Globals with effects, `models.*` | DE38 | Not added (decision 14). |
@@ -209,15 +209,22 @@ records why. Numbered from 1 for this spec.
    `replayed` (the entries as found), `replay_index` (id → position),
    `next_replayed` and `ready` (id → outcome), as Pi; all of it is touched
    only on the attempt's loop (DE35 decision 21).
-2. **Reattachment never admits.** A journaled tool call is answered as
-   the first attempt answered it. (a) Arguments the attempt refuses itself
-   (`_argument_refusal`, DE35 decision 29) were answered without any
-   admission and journaled with no key: the replay answers them with the
-   same refusal and calls nothing. (b) Any other journaled tool call must
-   have its key: the attempt first reads `c<id>` with decision 6's
-   `admitted_call` and diverges ("call <id> is <describe>, but no call was
-   admitted for it") when there is none, so a replay never creates a
-   nested task before the barrier; only then does it call
+2. **Reattachment never admits; the key decides first.** A journaled
+   tool call is answered as the first attempt answered it, and what the
+   first attempt did is read from storage before the replay's arguments
+   are looked at: the attempt reads `c<id>` with `admitted_call` (decision
+   6, added in DE36a) before `_argument_refusal`. (a) The key exists: the
+   first attempt admitted a call, so its arguments were valid. Replay
+   arguments that `_argument_refusal` refuses, another tool, or other
+   arguments diverge ("call <id> is <describe>, but was
+   tools.<name>(<JSON>)"); a refusal is never delivered for an admitted
+   key. (b) No key: the first attempt either refused the arguments itself
+   (`_argument_refusal`, DE35 decision 29: answered without any admission)
+   or never admitted the call. If the replay's arguments are refused too,
+   the journaled refusal is delivered and nothing is called; if they are
+   valid, the replay diverges ("call <id> is <describe>, but no call was
+   admitted for it"), so a replay never creates a nested task before the
+   barrier. Only in case (a) with matching arguments does it call
    `DurableNestedCalls.execute(name, args, key=f"c{id}", signal=stop)` on
    a thread of its own, which returns the stored nested result (or waits
    for the running call) without running the tool again. A
@@ -239,12 +246,28 @@ records why. Numbered from 1 for this spec.
    run (`ScriptRun.cancel`, uncatchable, DE35 decision 11); a failed store
    fails the attempt. From the moment `_ended` is set the attempt is
    `_stopped`: no delivery, no launch, no commit of the pump. Pi's message
-   prefix is kept verbatim. "No launch" must hold at the admission
-   itself: `DurableNestedCalls.execute` checks `signal` only before it
-   schedules `_call`, and the admission commit does not look at it, so an
-   admission queued behind a slow commit can land after the stop. DE36a
-   adds the check inside the admission transaction (`admit` raises
-   `NestedWaitCancelled` and creates nothing when the signal is set).
+   prefix is kept verbatim. The stop event is set together with
+   `_ended`, before `_decide`'s commit. "No launch" must hold at the
+   admission itself: `DurableNestedCalls.execute` checks `signal` only
+   before it schedules `_call`, and an admission queued behind a slow
+   commit can land after the stop. A check inside the admission body alone
+   is not enough: the body can pass it and suspend (a task read, the task
+   creation, the commit's own write) while the stop is set, and the
+   admission still commits. DE36a therefore defines the boundaries in
+   `_call`. *Admission* becomes irrevocable when the `admit` commit lands;
+   the *effect* starts with `_start_owned_drain`, which is the only start
+   of a nested task's tool on this attempt. Check 1, the last step of the
+   `admit` body after every await in it: when `signal` is set, `admit`
+   raises `NestedWaitCancelled` and the transaction creates nothing. Check
+   2, after the commit returned and before `_start_owned_drain` (and before
+   any wait on the task): when `signal` is set, `_call` raises
+   `NestedWaitCancelled` without starting the drain. A task admitted in
+   the gap between the checks never runs its tool on this attempt; it is a
+   live child of the codemode call that `end_nested` ends at settlement
+   (`aborted`, DE24c, decision 16), and after a crash the divergence (or
+   whatever the rerun decides) settles the call the same way. A reattached
+   key whose task already runs is not affected: its drain was started by
+   the attempt that admitted it.
 5. **JSON equality is the keyed executor's.** Every comparison of
    arguments (a journaled global's, `earlier`'s) uses the equality
    `DurableNestedCalls.execute` applies to a key admitted before
@@ -262,9 +285,10 @@ records why. Numbered from 1 for this spec.
    discovery global are a JSON object (DE35 decision 6).
 6. **`earlier` reads every held key in one commit.** Pi awaits a snapshot
    and a task read per held call. The durable tool API has no snapshot or
-   task read, so DE36b adds `admitted_call(tx, key)` to
+   task read, so DE36a adds `admitted_call(tx, key)` to
    `durable/tool_nested.py` (the `NestedCallDoc` of `key` and its task's
-   `input.call`, read only) and checks all held calls in one
+   `input.call`, read only), which decision 2 needs for its key-first
+   check; DE36b reuses it and checks all held calls in one
    `api.commit`, in call-id order, before any launch; the first mismatch
    diverges with Pi's text ("call <id> is <describe>, but was
    tools.<name>(<JSON>)"). One read sees one state, so no admission of
@@ -329,7 +353,8 @@ records why. Numbered from 1 for this spec.
     no admission before the rerun's barrier passed (checked from the
     stored trace and the tool runs). Memory has no reopen; its rerun is
     forced in-process through the cancel event (DE35 decision 28).
-14. **Globals stay the discovery helpers.** Pi's tests use internal
+14. **Globals stay the discovery helpers (coordinator decision,
+    2026-12-09: generic globals come only with DE38).** Pi's tests use internal
     globals with effects (`next`, `pick`, `forever`) through
     `options.globals`. Pipy's run has only the pure discovery helpers until
     DE38 adds the `models` globals, and adding a generic global would change
@@ -407,8 +432,16 @@ event:
 - **No admission without a key or after the stop.** A journaled call
   whose arguments the first attempt refused is answered with the refusal
   and admits nothing; a journaled tool entry whose key the test removed
-  from storage diverges and admits nothing; an admission whose commit is
-  held until after the stop event is set creates no task (decision 4).
+  from storage diverges and admits nothing; a journaled call admitted
+  with valid arguments whose replay passes an integer beyond 2^53 for the
+  same id (the argument is `load("n") * 2**60`, with `n` 0 in the first
+  attempt's `start.store` and edited to 1 before the rerun) diverges with the
+  key's text, delivers no refusal and admits nothing (decision 2).
+- **The two stop checks (decision 4).** An admission paused (test hook)
+  before its body's stop check while the stop is set: no task is created.
+  An admission paused after its body's stop check, the stop set, then
+  released: the commit lands, the drain is not started, the tool's run
+  count stays 0, and the task ends `aborted` when the call settles.
 - **Fixture.** `codemode-journal-v1` rewritten and rehashed, its
   `rerun-interim` difference narrowed (decision 15).
 - **Stored state.** After each rerun the journal still equals the issue
@@ -475,7 +508,8 @@ Without the change the restart case ends with the interim error.
   call does settle (decision 16); a call an earlier attempt admitted that
   the rerun never made again (diverged rerun) is ended at settlement; a
   call the script made before ending but not yet admitted is never
-  admitted, also with its admission commit held (decision 4).
+  admitted, or, when its admission had passed check 1, never drained and
+  ended `aborted` at settlement (decision 4).
   DE24/DE25d's nested-call tests pass unchanged.
 - **Module version on a rerun with a journal.** A start with another
   version is refused before any worker starts, journal untouched.
@@ -526,11 +560,14 @@ Without the change the fixture and its manifest do not exist.
 | `earlier` | One snapshot and task read per held call | One read commit for all held calls | DE36b |
 | `describe` spelling | JavaScript call syntax, spread arguments | Python names, keyword arguments as one JSON object | DE35 decision 6 |
 
+## Recorded decisions
+
+- **Generic globals only with DE38** (coordinator, 2026-12-09). Pi's
+  internal `options.globals` are not added to the prelude in DE36; that
+  would change the fingerprint and rerun DE35c's matrix for test-only
+  globals. DE38a's generic global support adds Pi's three global cases
+  (decision 14).
+
 ## Open questions for the owner
 
-None blocking. Decision 14 (no generic globals before DE38) is the one
-choice the owner may want to revisit: adding Pi's internal
-`options.globals` to the prelude now would port Pi's three global cases
-literally, at the cost of a fingerprint change and a DE35c matrix rerun in
-DE36. Recommendation: keep decision 14 and let DE38a's generic global
-support add those cases.
+None.
