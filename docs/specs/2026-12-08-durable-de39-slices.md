@@ -334,9 +334,10 @@ records why.
     IDs; durable does no store lookup to prove an ID's provenance
     (that would add reads, and their failures, to every publication
     for no closed guarantee). The content-free promise is therefore:
-    no string, and no number other than a record ID, schema value,
-    count or duration, comes from stored or caller data; the docs say
-    so. Other numbers follow the string rule: `attempt` is not read from
+    no string other than a record ID's canonical decimal spelling
+    (`tool.call_id`), and no number other than a record ID, schema
+    value, count or duration, comes from stored or caller data; the
+    docs say so in these words. Other numbers follow the string rule: `attempt` is not read from
     the checkpoint (Pi forwards the checkpoint's field, which native
     storage accepts as any JSON) but is the scheduler's own count of
     this task's invocations of the phase in this process, starting at 1
