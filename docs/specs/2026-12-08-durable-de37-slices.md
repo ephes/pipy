@@ -265,11 +265,15 @@ records why. Numbered from 1 for this spec.
    from the same stored values. Both script-facing values honour the
    output limits stored with the result (the tree's `limits`, DE24e2):
    a schema-less tool's text (its text blocks joined) is bounded with
-   `bound_text(text, limits)`, and `collapsed_output`'s text blocks share
-   one budget across the blocks, in order (each block takes what the
-   bound leaves of the budget, a block past it is cut, later text blocks
-   are empty; image blocks are kept). `output_value`'s block branch does
-   not bound block texts (DE25), so DE37b does not use it for this. A
+   `bound_text(text, limits)`, and `collapsed_output` applies the same
+   stored retention policy to the same joined text (block texts joined
+   with their separators): `bound_text` decides which slice is kept (head,
+   tail, or both, as the limits say), and that slice is mapped back onto
+   the blocks by offset, image blocks kept in place. The invariant DE37b
+   pins with tests: the text blocks of `collapsed_output`, joined, equal
+   `bound_text(joined, limits)`'s content, and the script's schema-less
+   text equals it too. `output_value`'s block branch does not bound block
+   texts (DE25), so DE37b does not use it for this. A
    script never sees more of a tool's text than the native nested result
    bounds; the diagnostics are read apart and are not bounded by it. The model-facing
    projection is unchanged.
@@ -298,10 +302,12 @@ records why. Numbered from 1 for this spec.
    that nested settlement (`_store_nested`) writes into the parent's
    keyed `NESTED_CALL_DOC` (`nested_result`), which is the record
    `returned()` reads both live and on a replay, so both read the
-   rejection from the same place. The nested task's own receipt carries
-   the version-2 output too (`nativeToolReceipt`, `_append_saved`);
-   DE37b updates the nested rejection tests and fixtures that read
-   either carrier. `returned()` fills `error_messages` from it ahead of the
+   rejection from the same place. The two storage locations are the
+   nested task's own receipt in `RECEIPT_DOC`, written by `_Tool.receive`
+   with the version-2 `nativeToolOutput`, and the parent's keyed
+   document, into which `_store_nested` copies that output; DE37b's tests
+   read the field from both, and update the nested rejection tests and
+   fixtures that read either. `returned()` fills `error_messages` from it ahead of the
    error diagnostics, live and replayed alike. Precedence follows Pi
    (pinned revision): for a call-phase rejection that is still an error
    after `afterTool`, Pi's `afterHarnessResult` drops the result's
@@ -517,7 +523,9 @@ SQLite:
 - A schema-less nested tool with lowered `OutputLimits` returning a
   longer text, and the same tool returning that text beside an image as
   an error: the script's value, and the error's `structured_output`
-  text, are bounded, live and replayed (decision 6).
+  text, are bounded, live and replayed (decision 6). A multi-block error
+  (`abcd`, an image, `wxyz`) under a limit that keeps the tail: the
+  `structured_output` keeps `wxyz` and the image, live and replayed.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
