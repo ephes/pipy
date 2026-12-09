@@ -112,7 +112,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result and a successful script's writes in one commit (decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Open |
-| DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and collapsed output (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Open |
+| DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and bounded text (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Open |
 | DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Open |
 | DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
 
@@ -246,37 +246,30 @@ records why. Numbered from 1 for this spec.
    recorded records the new one and replays with its empty store. DE37b
    changes the fingerprint again and raises the version, so a DE37a
    start is refused by both; the version check comes first (DE35).
-6. **`outcomeOf` complete.** A structured tool: its structured value,
-   also on an error result that carries one; else, on success, `None`.
-   A schema-less tool on success: the text blocks of its output joined by
-   newlines, images left out. An error: the message is the schema-less
-   tool's text, else its error diagnostics joined by newlines, else
-   `Tool <name> failed` (replacing DE35b's `tool_error_text`), with
-   `properties: {"structuredOutput": value}` when the result had a value.
+6. **`outcomeOf` complete.** As Pi's pinned `outcomeOf`: a structured
+   tool resolves with its structured value, also on an error result that
+   carries one, else, on success, with `None`. A schema-less tool's
+   value is its text (`textOf`: the text blocks of its output joined by
+   newlines, images left out), on success and as the error's property.
+   Any other error rejects with a message: the schema-less tool's text,
+   else its error diagnostics joined by newlines, else `Tool <name>
+   failed` (replacing DE35b's `tool_error_text`), with `properties:
+   {"structuredOutput": value}` when there is a value (a structured
+   tool's value, or a schema-less tool's text; never image blocks).
    `NestedToolResult` does not carry these values: `returned()` projects
-   the stored native output into model-facing text, with the
-   diagnostics inside `<harness>` text. DE37b therefore reads them from
-   the stored nested output itself (`read_native_tool_output` of the
-   nested-call document's `output`): the error diagnostics' messages and
-   the collapsed output (Pi's `structuredOutput` of a schema-less tool:
-   its text, one image or its text and image blocks) as separate values,
-   added to `NestedToolResult` as two fields `returned()` fills
-   (`error_messages`, `collapsed_output`), so live and replayed calls map
-   from the same stored values. Both script-facing values honour the
-   output limits stored with the result (the tree's `limits`, DE24e2):
-   a schema-less tool's text (its text blocks joined) is bounded with
-   `bound_text(text, limits)`, and `collapsed_output` applies the same
-   stored retention policy to the same joined text (block texts joined
-   with their separators): `bound_text` decides which slice is kept (head,
-   tail, or both, as the limits say), and that slice is mapped back onto
-   the blocks by offset, image blocks kept in place. The invariant DE37b
-   pins with tests: the text blocks of `collapsed_output`, joined, equal
-   `bound_text(joined, limits)`'s content, and the script's schema-less
-   text equals it too. `output_value`'s block branch does not bound block
-   texts (DE25), so DE37b does not use it for this. A
-   script never sees more of a tool's text than the native nested result
-   bounds; the diagnostics are read apart and are not bounded by it. The model-facing
-   projection is unchanged.
+   the stored native output into model-facing text, with the diagnostics
+   inside `<harness>` text. DE37b therefore reads them from the stored
+   nested output itself (`read_native_tool_output` of the nested-call
+   document's `output`) and adds two fields `returned()` fills,
+   `error_messages` (the error diagnostics' messages) and `script_text`
+   (the `textOf` text), so live and replayed calls map from the same
+   stored values. `script_text` honours the output limits stored with the
+   result (the tree's `limits`, DE24e2): it is `bound_text(joined,
+   limits)`'s content, so the stored retention policy (head, tail or
+   both) decides what a script sees, as it decides what the model sees.
+   `output_value`'s block branch does not bound block texts (DE25), so
+   DE37b does not use it. The diagnostics are read apart and are not
+   bounded by it. The model-facing projection is unchanged.
    Pi's case "permission denied" (a schema-less error whose text is the
    message) and a structured tool's refusal without a value (message from
    the diagnostics) pin both paths.
@@ -404,8 +397,12 @@ records why. Numbered from 1 for this spec.
    `max_output_tokens` (10 000, 40 000 characters) a native result is cut
    sooner than Pi's: a declared difference. The native bound stays
    (coordinator decision, 2026-12-09; see "Recorded decisions").
-10. **The output directory is recorded before any file.** `write(name,
-    data)` reads `outputDir` from `pi.codemode.run`; if none, it creates
+10. **The output directory is recorded before any file, once per
+    attempt.** The first `write(name, data)` of an attempt resolves the
+    directory and the attempt keeps the result, failure included, for all
+    its later writes (as Pi's writer does), so an attempt creates at most
+    one directory. Resolving reads `outputDir` from `pi.codemode.run`; if
+    none, it creates
     `env.create_temp_dir("pi-codemode-")` and commits `outputDir` unless
     another value is there (which then wins; the created directory stays
     empty, as Pi's). Files are `output.txt` and `image-<n>.<ext>` (`.png`,
@@ -413,9 +410,9 @@ records why. Numbered from 1 for this spec.
     overwritten on a rerun. No environment: "no execution environment";
     a failed write: its error text, in the label or the full-output line.
     A created directory whose path is over 512 UTF-8 bytes or holds a
-    control character is not recorded or used: every write of the run
-    fails with "output directory path is not usable" (decision 9 shows
-    paths whole).
+    control character is not recorded or used: every write of the
+    attempt fails with "output directory path is not usable" (decision 9
+    shows paths whole), and no second directory is created.
     Output directories are never deleted, as in Pi (coordinator
     decision, 2026-12-09).
 11. **Images.** A script's `ScriptImage` items become image blocks of the
@@ -522,10 +519,10 @@ SQLite:
 - A version-1 start is refused on its rerun with the version text.
 - A schema-less nested tool with lowered `OutputLimits` returning a
   longer text, and the same tool returning that text beside an image as
-  an error: the script's value, and the error's `structured_output`
-  text, are bounded, live and replayed (decision 6). A multi-block error
-  (`abcd`, an image, `wxyz`) under a limit that keeps the tail: the
-  `structured_output` keeps `wxyz` and the image, live and replayed.
+  an error: the script's value, and the error's `structured_output`,
+  are the bounded text, live and replayed (decision 6). A multi-block
+  error (`abcd`, an image, `wxyz`) under a limit that keeps the tail: the
+  error's `structured_output` is the string `"wxyz"`, live and replayed.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
@@ -564,7 +561,10 @@ local environment in a temp directory:
   `output.txt`. A second case cuts after `outputDir`'s commit before any
   file: the rerun writes into the recorded directory.
 - **Errors.** No environment, and a `write_file` that fails, give the
-  labels of decision 10 and keep the result.
+  labels of decision 10 and keep the result. An environment whose
+  `create_temp_dir` returns an unusable path, with a cut output and five
+  images: `create_temp_dir` is called once and every write fails with
+  the unusable-path text.
 - **`read` and `image()`.** The durable `read` tool's image result shown
   with `image()` is saved and labelled (U53's code mode cell).
 - **Expiry.** A deadline passed during the interruption: stored refusal

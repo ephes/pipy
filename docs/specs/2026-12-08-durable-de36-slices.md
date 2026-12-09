@@ -134,7 +134,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | --- | --- | --- | --- |
 | DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again, the key read first (decision 2, with `admitted_call` of decision 6), no launch after the stop, every live child ended in the attempt's closing commit and a running one signalled (decisions 4, 16); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
 | DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a | Open |
-| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no admission after the script ended, the module-version refusal of a rerun. | DE36b | Open |
+| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no launch after the script ended (decision 4's boundary: a call launched before the end whose admission is still in flight is admitted and then ended in the closing commit), the module-version refusal of a rerun. | DE36b | Open |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
 
 Order: a, b, c, d, each after the one before; each is sized for about one
@@ -319,7 +319,11 @@ records why. Numbered from 1 for this spec.
    `None`). `describe` spells a call `tools.<name>(<compact JSON>)` or
    `<name>(<compact JSON>)` with Python's `json.dumps(...,
    separators=(",", ":"), ensure_ascii=False)`; keyword arguments of a
-   discovery global are a JSON object (DE35 decision 6).
+   discovery global are a JSON object (DE35 decision 6). Each JSON is cut
+   to 200 characters with `...` (DE37's details rows cut the same way),
+   so a stored divergence or refusal text stays far below a
+   `ToolExecutionResult`'s 65 536 characters whatever the arguments; Pi
+   spells them whole (a declared difference).
 6. **`earlier` reads every held key in one commit.** Pi awaits a snapshot
    and a task read per held call. The durable tool API has no snapshot or
    task read, so DE36a adds `admitted_call(tx, key)` to
@@ -553,6 +557,16 @@ Without the change the restart case ends with the interim error.
   in Python, with Pi's text in the stored result, no tool admitted after
   the divergence (key counts before and after), and the run's own outcome
   never stored.
+- **After the end.** A script that makes a call and ends while that
+  call waits for its count commit: the call is never launched. A call
+  launched before the end whose admission commit is held (test hook)
+  until after the run finished: it is admitted, ended `aborted` in the
+  closing commit, and with its reservation held until that commit is
+  published its tool is never invoked.
+- **Large arguments.** A divergence at a call whose arguments are
+  100 000 characters of JSON: the stored text holds the 200-character
+  cut and the call settles with the divergence, not an invocation
+  failure.
 - **Ending too early.** Pi's three cases (within the journal, without a
   recorded count, a rerun without entries ending in its first run).
 - **A run ended from outside.** The worker alone is SIGKILLed while the
@@ -618,6 +632,7 @@ Without the change the fixture and its manifest do not exist.
 | `earlier` | One snapshot and task read per held call | One read commit for all held calls | DE36b |
 | Local refusal in the journal | No tool call is refused locally | A locally refused tool call is journaled with its `refusal` text; an entry without key and refusal diverges (decision 2) | DE36a |
 | Abort of live children | Aborted at settlement | Ended by `end_nested` in the attempt's closing commit, after its admissions passed (decision 4) | DE36a |
+| Argument previews in messages | `describe` spells arguments whole | Cut to 200 characters (decision 5) | DE36a |
 | `describe` spelling | JavaScript call syntax, spread arguments | Python names, keyword arguments as one JSON object | DE35 decision 6 |
 
 ## Recorded decisions
