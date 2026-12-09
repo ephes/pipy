@@ -2542,7 +2542,10 @@ unchanged.
   driver runs bodies inline on the thread that created it. Retiring after an
   acquisition asks the driver for a follower handle instead of awaiting another
   operation. `settle_failure()` returns pending handles, and `settle_success()`
-  raises `PendingTxOperations` carrying them; draining them is the driver's job.
+  raises `PendingTxOperations` carrying those not yet done (an async handle
+  leaves the tracked set in a done callback the loop runs later, so a callback
+  that saw `done()` and returned must not be refused); draining them is the
+  driver's job.
 - **Drafts.** One `_DraftChange` owns each document's working tree. Every
   `Draft`/`DraftList` method checks first that the change is open
   (`DraftRevoked`, a `TypeError`), then the driver's affinity

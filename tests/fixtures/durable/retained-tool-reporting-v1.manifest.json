@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "cf4807ce7a87af09dc40871d3a2f881208925dde74facd5ddfc943b31a589848"
+    "normal_details": "4a69cad2b548b5fd54e08a8b42bc32d413ac5595305b96f922ed01072920ac87"
   },
   "closure": {
-    "CHANGELOG.md": "49a02b96d19fe4b6de0b66393a4867dd448d8687b80b9198470a8e4883be6003",
+    "CHANGELOG.md": "7cfdf31302448d5d1ee6af8f1e769651f2cc39a864be1dc4c601b1d0511ef323",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -26,7 +26,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "809e36cb5971319509c65a82287475c62f4d5688cbc1bcd4c55299cc022bfcd1",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "ec01069332561d9885d95ce072f77c876ed5cc416cbb237846c0f97c9052ee94",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "a6aa0b57c6bf37a17bfce46d57dc834ba693355401da8187863800b4ce373fe4",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",
@@ -247,7 +247,7 @@
     "src/pipy_harness/native/durable/tool_progress_values.py": "32982b20ce78de7db9bdaa01ca82d29dccb90322fbd78b44797a3c07d3a7922e",
     "src/pipy_harness/native/durable/tool_recovery.py": "394d79d1c65cab146d76ceb57c9c55beac58ff9a41988a103683a23b337004a9",
     "src/pipy_harness/native/durable/tool_values.py": "f1fb4c9c76f5790bacdff0d5bd3dd71c0597a3bc0a2521f91510aa7137868de8",
-    "src/pipy_harness/native/durable/tx.py": "f175b4bf10cc335b972d3acd8e3922162a6d7ae2cfca49cca4c011e51775116f",
+    "src/pipy_harness/native/durable/tx.py": "09b4b8b02df185f587340a1f629d5619a68095ac79e332e7390e61dc7c07594b",
     "src/pipy_harness/native/editor_completion.py": "15748f68ba929af74f42953908328365bdb9d2491857b2f576f9e29fc9f60780",
     "src/pipy_harness/native/editor_state.py": "ae4b3988468d4e596bfe15e363d95a00c46be9569bb9a47e17f407548d171d41",
     "src/pipy_harness/native/export_distribution.py": "3a304e6d41e8738019fbac88a9627daff110714f0ca620e518b562509e95a8fc",

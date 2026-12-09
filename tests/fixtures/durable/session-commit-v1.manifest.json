@@ -28,7 +28,7 @@
     "src/pipy_harness/native/durable/session_core.py": "b728008ec11fe55af84e41b234a32802b92303c660b1586c85d0f0e301e77d1a",
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
-    "src/pipy_harness/native/durable/tx.py": "f175b4bf10cc335b972d3acd8e3922162a6d7ae2cfca49cca4c011e51775116f",
+    "src/pipy_harness/native/durable/tx.py": "09b4b8b02df185f587340a1f629d5619a68095ac79e332e7390e61dc7c07594b",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",
     "tests/durable/test_json_codec.py": "988762824fa53bc2c742ab3a679422d75b5c764c61e28d5f8d9334c783f88d12",
     "tests/durable/test_memory_comparison.py": "eaaf0f55edf809ee4cd3a494fb95b0541a9d21e211cd126d8941850988c73177",

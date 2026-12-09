@@ -455,9 +455,12 @@ def test_a_sync_creation_hook_must_not_return_an_awaitable():
 
 def test_a_caught_creation_hook_failure_still_refuses_the_commit(store):
     session, reopen = store
+    hook_ran: list[asyncio.Event] = []
 
     def created(_tx: Any, record: Any) -> None:
         if record.id > ROOT_CONVERSATION_ID:
+            for event in hook_ran:
+                event.set()
             raise RuntimeError("hook failed")
 
     harness = Conversations(session, conversation_created=created)
@@ -473,11 +476,17 @@ def test_a_caught_creation_hook_failure_still_refuses_the_commit(store):
     assert type(refused.value.__cause__) is RuntimeError
 
     async def unawaited() -> None:
+        ran = asyncio.Event()
+        hook_ran.append(ran)
+
         async def change(tx: Any) -> None:
             op = tx.create_conversation({"kind": "ownerless"})
-            # Let it settle without awaiting it (bounded by the wait_for).
-            while not op.done():
-                await asyncio.sleep(0.01)
+            # Let it settle without awaiting it. The hook wakes the callback in
+            # the step that fails the operation, so the callback returns before
+            # the operation's done callbacks run: a done operation is not
+            # pending (a 10 ms poll hit that gap only on a loaded machine).
+            await ran.wait()
+            assert op.done()
 
         await session.acommit(change)
 

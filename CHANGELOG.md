@@ -2125,6 +2125,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Fixed
 
+- An async durable commit whose callback returns once an operation it did
+  not await reports `done()` is no longer refused with
+  `PendingTxOperations`: the operation's own done callback could still be
+  queued on the loop. A done operation is not pending, so such a commit
+  now settles like one that awaited it (for a failed creation hook,
+  `CreationInterrupted`).
 - `apause()` no longer hangs while a durable task waits for a conversation
   it owns whose task is at its restart limit, needs a migration to a newer
   definition, or was aborted by that task (DE31j2): the drain that runs

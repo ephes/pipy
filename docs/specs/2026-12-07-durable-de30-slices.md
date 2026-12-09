@@ -139,7 +139,14 @@ records why.
    operation registered as a task of the line holder, so a Session call from
    it is refused as reentrant). A raising hook refuses the whole commit
    (`CreationInterrupted`), also when the callback catches it, as a failed
-   in-commit admission does; Pi would commit the half-built conversation. So a raw creation in any commit gets the documents, as in a
+   in-commit admission does; Pi would commit the half-built conversation.
+   An async callback that lets the hooked operation settle unawaited and
+   returns once it is `done()` gets `CreationInterrupted` too: until
+   2026-12-09 the operation left the core's pending set only in its done
+   callback, one loop iteration later, and a callback polling every 10 ms
+   that resumed in that gap (on a loaded machine) got
+   `PendingTxOperations`; the test now wakes the callback from the hook,
+   inside that gap. So a raw creation in any commit gets the documents, as in a
    Harness, and a plain Session (the product session's) creates bare
    conversations, as Pi's `Session`. `session_core.py` keeps its 2451
    lines: only four call sites gained an argument.

@@ -1865,9 +1865,12 @@ class _TxCore:
         aborts every change before Storage admission.
         """
         self._sealed = True
-        if self._pending:
+        # A done operation is not pending: an async handle leaves ``_pending``
+        # in a done callback the loop runs only after the callback could see
+        # ``done()`` and return.
+        if pending := tuple(h for h in self._pending if not h.done()):
             self._abort()
-            raise PendingTxOperations(tuple(self._pending))
+            raise PendingTxOperations(pending)
         if self._admitting:
             # Between two table operations an admission has nothing pending,
             # but may have staged only part of its writes.
