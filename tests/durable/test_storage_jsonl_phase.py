@@ -274,6 +274,16 @@ def _step(index, **fields):
         _step(1, outcome={"stored": 1, "refused": False, "receipts": [[0]]}),
         _step(1, outcome={"error": "Error", "receipts": []}),
         _step(1, outcome="ok"),
+        _step(
+            1,
+            outcome={"stored": 1, "refused": False, "receipts": [[0, 1]], "seq": 1},
+        ),
+        _step(1, outcome={"error": "Error", "message": "m", "receipts": [[0, "1"]]}),
+        _step(1, outcome={"error": 1, "message": "m", "receipts": []}),
+        _step(1, outcome={"error": "Error", "message": 1, "receipts": []}),
+        _step(
+            1, outcome={"error": "Error", "message": "m", "receipts": [], "stored": 0}
+        ),
         # Open outcomes and directories.
         _step(0, outcome={"error": "Error"}),
         _step(0, outcome="unopened"),
@@ -289,6 +299,9 @@ def _step(index, **fields):
         _step(5, value=None, outcome={"error": "Error"}),
         # A field the step kind never writes.
         _step(3, value="1"),
+        _step(1, value="1"),
+        _step(6, value="1"),
+        _step(5, value=None, outcome={"error": "Error", "message": "m"}, files={}),
         # A record that is not an object, in a run over a native directory.
         lambda capture: capture["onNative"][BATCH]["9"].__setitem__(0, []),
         # A run over a directory native never wrote.
@@ -297,16 +310,41 @@ def _step(index, **fields):
         ),
         # A foreign pin.
         lambda capture: capture.__setitem__("pin", "0" * 40),
+        # A capture made on another Node than the one ``node --version`` named.
+        lambda capture: capture.__setitem__("node", "v0.0.0"),
+        # A field the driver never writes.
+        lambda capture: capture.__setitem__("extra", None),
+        # The cases out of the scripted order.
+        lambda capture: capture.__setitem__(
+            "cases", dict(reversed(list(capture["cases"].items())))
+        ),
+        # A case without its runs over native directories.
+        lambda capture: capture["onNative"].pop(BATCH),
+        # Runs over native directories that are not keyed by step.
+        lambda capture: capture["onNative"].__setitem__(
+            BATCH, list(capture["onNative"][BATCH])
+        ),
+        # A case that lost its last step.
+        lambda capture: capture["cases"][BATCH].pop(),
+        # A case whose steps are not a list.
+        lambda capture: capture["cases"].__setitem__(BATCH, {}),
+        # Cases or runs that are not keyed by case.
+        lambda capture: capture.__setitem__("cases", list(capture["cases"])),
+        lambda capture: capture.__setitem__("onNative", list(capture["onNative"])),
+        # Runs for a case that was not scripted.
+        lambda capture: capture["onNative"].__setitem__("unscripted", {}),
     ],
 )
 def test_an_invalid_record_in_a_valid_capture_is_invalid(monkeypatch, tmp_path, edit):
     """Each refusal reached through an otherwise complete capture, so a
-    regressed check of that one field shows."""
+    regressed check of that one field shows; the capture's own refusal, not
+    a ``KeyError`` or ``TypeError`` the CLI would also report as invalid."""
 
     captured = m.o.load(m.EXPECTED)
     edit(captured)
     fake(monkeypatch, tmp_path, captured=captured)
-    assert cli(monkeypatch, tmp_path) == 2
+    with pytest.raises(m.o.EvidenceError, match="^Invalid storage-jsonl output$"):
+        m.run(tmp_path / "reference", tmp_path / "output")
     assert not (tmp_path / "output/result.json").exists()
 
 
