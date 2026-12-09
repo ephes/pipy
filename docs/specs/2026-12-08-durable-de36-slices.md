@@ -132,9 +132,9 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again, the key read first (decision 2, with `admitted_call` of decision 6), no dispatch after the stop or the script's end (decision 4) with the codemode tool's admissions-only `join` it needs (decision 16); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
+| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again, the key read first (decision 2, with `admitted_call` of decision 6), no launch after the stop, and every live child aborted in the outcome's commit (decisions 4, 16); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
 | DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a | Open |
-| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), nested calls running when the script ends aborted and signalled at settlement (decision 16, on DE36a's admissions-only `join`), no admission after the script ended, the module-version refusal of a rerun. | DE36b | Open |
+| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no admission after the script ended, the module-version refusal of a rerun. | DE36b | Open |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
 
 Order: a, b, c, d, each after the one before; each is sized for about one
@@ -192,11 +192,11 @@ DE24/DE25d's and stay green; DE36c adds the codemode-owned ones.
 
 | Area | Other work | Who takes what |
 | --- | --- | --- |
-| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in three bounded ways: a read-only `admitted_call` (decisions 2, 6, DE36a), `execute`'s `dispatch_stop`, checked in the admission body and passed with the drain request (decision 4, DE36a), and the codemode tool's admissions-only `join` (decision 16, DE36a). It does not change how nested tasks recover or which rows `end_nested` ends; DE36c adds the signal to the children it ended (decision 16). DE24/DE25d's tests are the guard. |
+| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in two bounded ways: a read-only `admitted_call` (decisions 2, 6, DE36a) and a per-call report of a passed admission (decision 4, DE36a), and nothing else: `execute`'s `signal`, `join` and `end_nested` keep their contracts, and the codemode attempt aborts its children through the ordinary abort mark (decision 4). DE24/DE25d's tests are the guard. |
 | Deterministic run (`codemode/deterministic.py`, worker, prelude) | DE35a, done | No worker or prelude change (decision 15). DE36c may add a host-side field to `ScriptOutcome`/`ScriptRun` (decision 10). |
 | The durable store, result mapping, output files, details | DE37 | Not touched. DE36's tests vary a rerun through `start.store` written directly into storage, as Pi's tests do, which `load()` already reads (DE35b passes `start["store"]` to the run). |
 | Globals with effects, `models.*` | DE38 | Not added (decision 14). |
-| Scheduler, session core, restart limits | — | `durable/scheduler.py` gains the per-request `dispatch_stop` (decision 4, DE36a) and the signal to children `end_nested` ended (decision 16, DE36c); otherwise not changed (DE35 decision 12 stands). |
+| Scheduler, session core, restart limits | — | Not changed (DE35 decision 12 stands); the abort of children uses the existing abort mark (decision 4). |
 
 ## Design decisions
 
@@ -265,39 +265,37 @@ records why. Numbered from 1 for this spec.
    `_stopped`: no delivery, no launch, no commit of the pump. Pi's message
    prefix is kept verbatim. The stop event is set together with
    `_ended`, before `_decide`'s commit.
-   **No effect after the stop: the check sits at dispatch.** A nested
-   call's effect starts when the serial owned driver dispatches its task
-   (`_drive_owned` → `_execute`). Between the attempt's launch and that
-   dispatch lie the admission commit, the drain request
-   (`_start_owned_drain` only records it, behind siblings already
-   queued) and the driver's reservation commit, any of which can wait
-   while the script stops; a check on the attempt's side cannot close
-   that window. DE36a therefore carries the stop to the dispatch. It is
-   not `execute`'s `signal`: DE25d's contract for that one stays (it ends
-   only the caller's wait, and the same key later returns the result), so
-   a regular caller's queued child is never dropped. `execute` gains a
-   keyword `dispatch_stop` (any object with `is_set()`, default none)
-   that only the codemode attempt passes. Its `is_set()` is true once
-   the attempt's stop event is set *or* the script's run has finished
-   (`ScriptRun.finished`, which turns true when the guest's done line is
-   read, before worker cleanup and before the attempt sees the outcome),
-   so a call the script made before ending is never dispatched after the
-   guest ended, whatever the attempt is still doing; `_call`
-   passes it with its drain request (`_start_owned_drain(...,
-   nested=True, dispatch_stop=...)`, kept per requested task), and
-   `_drive_owned` looks at it after `_reserve` returned the
-   child and immediately before it calls `_execute`, with no await in
-   between. A set `dispatch_stop` drops the request and releases the child
-   unexecuted; it stays a live, never-run child of the codemode call that
-   `end_nested` ends at settlement (`aborted`, DE24c, decision 16), and
-   after a crash whatever the rerun decides settles the call the same way.
-   Requests without `dispatch_stop` (every other caller) are dispatched
-   as before. A second, cheaper check is the last step of the `admit`
-   body, after every await in it: a set `dispatch_stop` raises
-   `NestedWaitCancelled` and
-   the transaction creates nothing, so most stopped launches leave no
-   task at all. A stop after the dispatch meets a running call, as Pi's
-   stop meets a launched one: it runs and its result is dropped.
+   **No launch after the stop; live children end with the outcome.**
+   Pi's boundary is the launch: once `stopped`, the attempt launches
+   nothing, and the call's settlement aborts every nested call still
+   live. Earlier drafts tried to stop the effect itself at the owned
+   driver's dispatch; every such check left a window (reservation, call
+   preparation and intent commits lie between dispatch and the tool's
+   invocation) and needed scheduler changes. DE36a instead keeps Pi's
+   boundary and uses the harness's existing abort path for the rest.
+   (a) Every launch, replayed reattachment and released held call checks
+   `_stopped` on the attempt's loop before it starts, and the stop event
+   is `execute`'s `signal` (DE25d's contract, unchanged: a set signal
+   before scheduling admits nothing; after admission it ends only the
+   wait). (b) The stop is set when the attempt decides an outcome
+   (divergence, refusal, timeout, fingerprint) and when it learns that
+   the script's run finished. (c) Before the outcome's commit (`_decide`
+   or `_complete`), the attempt waits until every tool call it launched
+   has passed its admission (admitted, refused, or cancelled before
+   admission; `DurableNestedCalls` reports this per call, a bounded wait
+   of one commit each). (d) The outcome's commit marks every nested child
+   of the codemode task that is not terminal with the nonterminal abort
+   mark (`abortRequested`, as `ordinary_abort._mark_row` writes it), the
+   children of earlier attempts included, in the same commit that stores
+   the outcome. From there the ordinary abort path decides, as for any
+   aborted tool call: the scheduler signals a running child's invocation
+   (`_observe`), and a child not yet invoked settles `aborted` without
+   invoking its tool (the tool task's cancellation check before its
+   intent commit). A child that was dispatched and invoked between the
+   script's end and that commit is cancelled cooperatively, the same
+   window Pi has between a script's end and its settlement. A crash
+   before the outcome's commit leaves no outcome and no marks, and the
+   rerun decides again. No scheduler change is needed.
 5. **JSON equality is the keyed executor's.** Every comparison of
    arguments (a journaled global's, `earlier`'s) uses the equality
    `DurableNestedCalls.execute` applies to a key admitted before
@@ -407,46 +405,23 @@ records why. Numbered from 1 for this spec.
     updates its declared differences in the same change: DE36a narrows
     `rerun-interim`, DE36b retires it.
     `CODEMODE_MODULE_VERSION` stays 1: replay changes nothing a script
-    sees from stored results. `durable/scheduler.py` changes in two
-    bounded ways, the per-request `dispatch_stop` checked at dispatch
-    (decision 4) and the signal to ended children (decision 16);
-    `durable/session_core.py` is not changed. Every slice that changes a
-    file a fixture manifest pins (the scheduler and `tool_nested.py` are
-    in many closures, `tool-execution-v1` and `task-runtime-v1` among
-    them) rehashes every such manifest in the same change.
-16. **A settling codemode call waits for admissions, not for its
-    children.** Pi's invocation waits for its nested calls' admissions
-    (`admissions` in `harness/tool.ts`) before cleanup, and cleanup
-    (`settle`) aborts live children. Native `_Tool.run` awaits
-    `nested.join()`, which waits for every call's whole run, before it
-    saves the receipt; a child that runs until it is aborted (a `hold` the
-    script never awaited) would keep the codemode call from settling, so
-    `end_nested` would never run, and decision 4's dropped children
-    would never settle at all. DE36a, together with the dispatch drop,
-    ports Pi's rule into `durable/tool_nested.py` for the codemode tool
-    only: `DurableNestedCalls`
-    tracks each call's admission (done when its admission commit is) apart
-    from its result wait, and a flag the codemode tool sets when it builds
-    its nested calls (`join_admissions_only`, default off) makes `join`
-    wait for admissions only; the codemode attempt's waits end with
-    `NestedWaitCancelled` once it stopped, and settlement then ends the
-    live children through `end_nested` (DE24c). Every other tool keeps
-    today's `join`, which waits for each admitted child's whole run: under
-    DE25d an ordinary caller may cancel its wait and return while its
-    admitted child still does the work it accepted, and that child must
-    not be aborted by the parent's settlement. DE24/DE25d's nested tests
-    are the guard.
-    **Ended children are told to stop.** `end_nested` writes the live
-    children's rows terminal in the caller's commit, but the scheduler
-    signals a running invocation only for a nonterminal abort mark
-    (`_observe`), so a child that waits on its cancel event (a `hold`)
-    would run on with its row already terminal and keep the owned driver
-    and the session busy. DE36c makes the scheduler, after the commit that
-    ended them is published, signal the `TaskSignal` of every child
-    `end_nested` ended that has a running invocation in this process, as
-    it does for an abort mark; the child's late commits meet a terminal
-    row and change nothing. This holds for every caller of `end_nested`,
-    not only codemode.
+    sees from stored results. `durable/scheduler.py` and
+    `durable/session_core.py` are not changed. Every slice that changes a
+    file a fixture manifest pins (`tool_nested.py` is in many closures,
+    `tool-execution-v1` and `task-runtime-v1` among them) rehashes every
+    such manifest in the same change.
+16. **A settling codemode call finds its children ending.** Pi's
+    invocation waits for its nested calls' admissions and its settlement
+    aborts live children. Native `_Tool.run` awaits `nested.join()`, which
+    waits for every call's whole run, before it saves the receipt; a
+    child that runs until it is aborted (a `hold` the script never
+    awaited) would keep the codemode call from settling if nothing
+    aborted it first. Decision 4 aborts it in the outcome's commit, so
+    `join` (unchanged, for every tool) returns once the aborted children
+    are terminal, and settlement's `end_nested` (DE24c) finds nothing live
+    or ends what remains. Ordinary tools keep DE25d's contract untouched:
+    nothing aborts their children before their own settlement.
+    DE24/DE25d's nested tests are the guard.
 
 ## DE36a acceptance
 
@@ -496,30 +471,24 @@ event:
   would be refused with another one; a rerun calling another tool with
   refused arguments at that id diverges; an entry without key and
   without `refusal` diverges.
-- **Other callers keep DE25d's contract.** A regular tool's nested call
-  whose `signal` is set after admission is still dispatched and its key
-  later returns the result.
 - **Reattachment errors.** An unexpected error from a reattachment with
   the session open settles the call as a failed tool call (receipt
   stored); the same error while the tool call's cancel event has fired
   stores nothing and the next attempt replays.
-- **The guest's end stops dispatch (decision 4).** A script that
-  submits a tool call and returns at once, with the attempt's outcome
-  publication held (test hook) and the call's drain request held until
-  the run reports `finished`: the tool never runs, the call settles, the
-  child ends `aborted`.
-- **The stop at dispatch (decision 4).** Two submitted tool calls, the
-  first holding, the second admitted and queued behind it: the stop set
-  then, and the first released, the second is never dispatched (tool run
-  count 0) and ends `aborted` at settlement; the codemode call settles
-  (its `join` waits for admissions only, decision 16). A stop set after the drain
-  request while the driver's reservation commit is held (test hook): the
-  tool never runs. An admission paused (test hook) before its body's
-  stop check while the stop is set: no task is created. An admission
-  paused after its body's stop check, the stop set, then released: the
-  commit lands, the dispatch check drops the request, the tool's run
-  count stays 0, and the task ends `aborted` when the call settles.
-  DE24/DE25d's owned and nested scheduler tests pass unchanged.
+- **Children end with the outcome (decisions 4, 16).** A script that
+  submits `hold` and returns: the outcome's commit marks the hold
+  aborted, the hold sees its cancel event and returns, the codemode call
+  settles, and a following turn of the session runs. Two submitted tool
+  calls, the first holding and the second admitted behind it, then a
+  divergence: both are marked in the divergence's commit and the
+  second's tool never runs. A launch whose admission commit is held
+  (test hook) when the stop is set: the outcome's commit waits for it
+  and marks the admitted child, whose tool never runs. A launch still
+  before scheduling when the stop is set admits nothing. A SIGKILL
+  before the outcome's commit leaves neither outcome nor marks. An
+  ordinary tool that cancels its wait right after admitting a slow
+  child still settles only after the child finished its work (DE25d).
+  DE24/DE25d's nested and scheduler tests pass unchanged.
 - **Fixture.** `codemode-journal-v1` rewritten and rehashed, its
   `rerun-interim` difference narrowed (decision 15).
 - **Stored state.** After each rerun the journal still equals the issue
@@ -581,21 +550,13 @@ Without the change the restart case ends with the interim error.
   uninterrupted output. The same kill with the session left open: the
   call settles with the sandbox failure stored once.
 - **Cleanup.** Pi's case: a call still running when the script ends
-  (`tools.hold` never awaited) is aborted when the codemode call settles
+  (`tools.hold` never awaited) is marked aborted in the outcome's commit
   (its task terminal, `aborted`, its tool ran once), the codemode call
-  does settle (decision 16), the `hold` sees its cancel event and returns,
-  the owned driver ends, and a following turn of the session runs; a call an earlier attempt admitted that
-  the rerun never made again (diverged rerun) is ended at settlement; a
-  call the script made before ending but not yet admitted is never
-  admitted, or, when its admission passed the body's check, never
-  dispatched and ended `aborted` at settlement (decision 4).
-  DE24/DE25d's nested-call tests pass unchanged; an ordinary tool that
-  cancels its wait right after admitting a slow child and returns still
-  settles only after the child finished its work, which is not aborted.
-- **Manifests.** Every fixture manifest that pins a file DE36c changes
-  (`durable/scheduler.py`, `durable/tool_nested.py`, among them
-  `tool-execution-v1` and `task-runtime-v1`) is rehashed in the same
-  change (decision 15).
+  does settle (decision 16); a call an earlier attempt admitted that the
+  rerun never made again (diverged rerun) is aborted in the divergence's
+  commit; a call the script made before ending but not yet launched is
+  never launched (decision 4). DE24/DE25d's nested-call tests pass
+  unchanged.
 - **Module version on a rerun with a journal.** A start with another
   version is refused before any worker starts, journal untouched.
 
@@ -644,7 +605,7 @@ Without the change the fixture and its manifest do not exist.
 | Argument equality | `sameJson`: key order ignored, one number type | The keyed executor's `OwnedJson` equality (decision 5) | DE36a |
 | `earlier` | One snapshot and task read per held call | One read commit for all held calls | DE36b |
 | Local refusal in the journal | No tool call is refused locally | A locally refused tool call is journaled with its `refusal` text; an entry without key and refusal diverges (decision 2) | DE36a |
-| Stop of a launched call | A call launched before the stop runs | The stop is checked again at the driver's dispatch; an admitted, undispatched call never runs (decision 4) | DE36a |
+| Abort of live children | Aborted at settlement | Marked aborted in the outcome's commit, after the attempt's admissions passed (decision 4) | DE36a |
 | `describe` spelling | JavaScript call syntax, spread arguments | Python names, keyword arguments as one JSON object | DE35 decision 6 |
 
 ## Recorded decisions

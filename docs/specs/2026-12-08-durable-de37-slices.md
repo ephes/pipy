@@ -262,11 +262,16 @@ records why. Numbered from 1 for this spec.
    its text, one image or its text and image blocks) as separate values,
    added to `NestedToolResult` as two fields `returned()` fills
    (`error_messages`, `collapsed_output`), so live and replayed calls map
-   from the same stored values. `collapsed_output` is built with the
-   output limits stored with the result (the tree's `limits`, DE24e2,
-   through `output_value(result, limits)`), so a script never sees more
-   of a tool's text than the native nested result already bounds; the
-   diagnostics are read apart and are not bounded by it. The model-facing
+   from the same stored values. Both script-facing values honour the
+   output limits stored with the result (the tree's `limits`, DE24e2):
+   a schema-less tool's text (its text blocks joined) is bounded with
+   `bound_text(text, limits)`, and `collapsed_output`'s text blocks share
+   one budget across the blocks, in order (each block takes what the
+   bound leaves of the budget, a block past it is cut, later text blocks
+   are empty; image blocks are kept). `output_value`'s block branch does
+   not bound block texts (DE25), so DE37b does not use it for this. A
+   script never sees more of a tool's text than the native nested result
+   bounds; the diagnostics are read apart and are not bounded by it. The model-facing
    projection is unchanged.
    Pi's case "permission denied" (a schema-less error whose text is the
    message) and a structured tool's refusal without a value (message from
@@ -289,10 +294,14 @@ records why. Numbered from 1 for this spec.
    `message` the harness's rejection text before `afterTool`, not
    clipped further: a `beforeTool` block reason is already capped at
    16 384 characters by `before_tool` (`BLOCK_TEXT`, DE22b), and that
-   cap is the one a script sees). A nested rejection's output becomes
-   version 2 and so is saved through `nativeToolReceipt` (`_append_saved`);
-   DE37b updates the nested rejection tests and fixtures that read the
-   carrier. `returned()` fills `error_messages` from it ahead of the
+   cap is the one a script sees). The field lives in the native output
+   that nested settlement (`_store_nested`) writes into the parent's
+   keyed `NESTED_CALL_DOC` (`nested_result`), which is the record
+   `returned()` reads both live and on a replay, so both read the
+   rejection from the same place. The nested task's own receipt carries
+   the version-2 output too (`nativeToolReceipt`, `_append_saved`);
+   DE37b updates the nested rejection tests and fixtures that read
+   either carrier. `returned()` fills `error_messages` from it ahead of the
    error diagnostics, live and replayed alike. Precedence follows Pi
    (pinned revision): for a call-phase rejection that is still an error
    after `afterTool`, Pi's `afterHarnessResult` drops the result's
@@ -321,9 +330,12 @@ records why. Numbered from 1 for this spec.
    fingerprint: DE37b reruns `codemode-journal-v1` (and DE36's
    `codemode-replay-v1`) and DE35c's host-Python matrix (DE35 decision 33).
 8. **Details rows.** Built as Pi's: a row on `_on_call` of a tool call
-   (`status: "running"`), finished when the keyed call returns (status
+   (`status: "running"`), finished when the keyed call returns, or, for
+   a call refused locally (DE35 decision 29) or answered from a recorded
+   refusal on a replay (DE36 decision 2), when that refusal is delivered
+   with status `error` and the refusal text. A returned call's status is
    `error` for an error result even when the script got a value, `ok`
-   otherwise; `error` cut to 500), `args` compact JSON
+   otherwise; `error` is cut to 500; `args` compact JSON
    (`json.dumps(..., separators=(",", ":"), ensure_ascii=False)`) cut to
    200 with `...`; the internal `pi_codemode__` prefix (DE34c) dropped
    from the name; rows sorted by id, running ones reported `cancelled`;
@@ -498,12 +510,14 @@ SQLite:
   with images resolving with its text), live and replayed after a SIGKILL
   (the replay hands the script the same values).
 - Pi's details case: rows `echo` ok, `fails` error with its text, `hold`
-  cancelled, `durationMs >= 0`; details on a refusal and a divergence; a
+  cancelled, `durationMs >= 0`; a locally refused call's row is `error`
+  with the refusal text, live and on a replay; details on a refusal and a divergence; a
   rerun's details list the replayed calls.
 - A version-1 start is refused on its rerun with the version text.
 - A schema-less nested tool with lowered `OutputLimits` returning a
-  longer text: the script's value is the bounded text, live and replayed
-  (decision 6).
+  longer text, and the same tool returning that text beside an image as
+  an error: the script's value, and the error's `structured_output`
+  text, are bounded, live and replayed (decision 6).
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
