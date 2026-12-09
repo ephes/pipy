@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "effa1df53603ec20493bcee0fce3541f9d5c40bca2659f17ef66b5417c76bbe5"
+    "task-runtime": "c2b256dfc2c8a42c261a548290f56067eb878a7b62bd53bd5fa3a8512a8d9be9"
   },
   "closure": {
     "CHANGELOG.md": "67e4e0f21338f0d84de9b1e1f6971e40de7a036cb6eaf4374a557ebb5067abd8",
@@ -552,7 +552,7 @@
     "tests/durable/owned_completing_support.py": "c2d148f776e49320724245133a40ec7d125b4ead9f617f9100697fb260287394",
     "docs/specs/de15b-owned-completing.md": "c6fafdcb744b218933507268cfd58c60c933875665b13ce89e9a19fb5e63fc76",
     "src/pipy_harness/native/agent/turn.py": "18878edef25f1383a08f2c2e086d88fa64400674202554a11823f595f1891df3",
-    "src/pipy_harness/native/durable/event_projection.py": "1c757a7d32500e902939c9c186fd18f8672b54083278a7de37ad1fbe0d21c853",
+    "src/pipy_harness/native/durable/event_projection.py": "96178c7cd64bf3ee79bc55a9b3222532c47d0c25414b777ebf66f9550492f526",
     "src/pipy_harness/native/durable/ordinary_abort.py": "ab799e87e5aca603fca8742168857bd65c559744b325cf0e6dd92d5f89e1fd44",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
@@ -579,7 +579,7 @@
     "src/pipy_harness/native/session_migration.py": "5396b1755d0113c50945ee1b289dcc52dba153808e3d52d7d2b4b2a87a87dd51",
     "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219",
     "src/pipy_harness/native/ui/durable_transcript.py": "1bf48348b106009169d6568b79e749128d9daf01e532d9bafc5b18c2e572000e",
-    "src/pipy_harness/durable_tui.py": "a53acc70f9c57062fb2c7d92d454511de6d0b7094a46aee1d60b0382b2607ce5",
+    "src/pipy_harness/durable_tui.py": "852b1cf380f6ff86d2d38d533efb02dc61b24ce29d8ac3282dcdb5de83edd015",
     "src/pipy_harness/native/durable/scheduler_registry.py": "61db039e81f6d3896b60b3d70fca9b02f297662e840f2b24b19fd66a74df71aa",
     "src/pipy_harness/durable_sync_api.py": "d31358f915f70f3a7fccfd62d4125e6ad734e7def1ceffe13c8da81ce558d496",
     "src/pipy_harness/native/durable/generation_run_end.py": "d7b0c517b73125ab50291bca2e8df6fe9b31086aa82cf8ed7e62aa0e7cf64808",

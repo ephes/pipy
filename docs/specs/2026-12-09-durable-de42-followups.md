@@ -192,3 +192,10 @@ Decisions taken while implementing:
    `/fork` reports it as a prompt or `/compact` does and commits nothing.
 10. **`/fork` takes positive decimal entry IDs only**; `/clone` takes no
    argument (`/clone 3` shows the usage line), as the ordinary `/clone`.
+
+The execution plan's DE42 row and the evidence row keep their text: both
+cells are copied into the pinned coverage contract
+(`tests/fixtures/durable/coverage.json`), which the comparison gates check
+byte for byte; this spec is linked from the [durable TUI](../durable-tui.md),
+the [plan](../durable-plan.md) and the
+[TUI path](2026-12-01-durable-tui-path.md) instead.

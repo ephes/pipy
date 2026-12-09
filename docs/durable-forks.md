@@ -345,12 +345,14 @@ product's store, the sync SDK, SIGKILL cuts) and the handle case in
 - The handle's other Pi methods (`agent`, `submit`, `compact`, `abort`,
   `wait_for_idle`, `watch`) landed with DE31h, see
   [conversation handles](durable-conversation-handles.md#host-handle-methods-and-selection-de31h).
-- RPC and TUI fork/reset/tree (`fork`, `get_fork_messages`, `/tree`, the
-  fork picker: DE43, DE42), and the committed event projection of a forked
-  product conversation: `CommittedEventProjection` refuses a snapshot with
-  inherited messages (their runs and outcomes are the parent's), so RPC
-  and the TUI open a forked store but show a notice and draw no events
-  until then.
+- RPC fork/reset/tree (`fork`, `get_fork_messages`: DE43) and the TUI's
+  `/tree` and fork picker (DE42u2). `CommittedEventProjection` still
+  refuses a snapshot with inherited messages (their runs and outcomes are
+  the parent's), so RPC opens a forked store but shows a notice and draws
+  no events. The durable TUI has `/fork` and `/clone` and draws a forked
+  store (DE42u1): its feed paints the inherited messages as restored
+  history and hands only the fork's own part to the projection
+  ([durable TUI](durable-tui.md#fork-and-clone-de42u1)).
 - A product fork in a host commit, a fork with an agent change or `init`,
   and switching the product back to an earlier conversation of its tree.
 - An indexed children lookup: the tree finds a conversation's forks by

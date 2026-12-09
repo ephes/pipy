@@ -416,9 +416,9 @@ class DurableTerminalSession:
             self._read_only_reason = VIEW_STOPPED
             self._transcript.add_error(FORK_REDRAW_FAILED.format(child=child))
             return
-        if self._view_refused():
-            return
+        # Named also when the fork's view is refused: the binding moved.
         self._transcript.add_notice(FORKED.format(child=child))
+        self._view_refused()
 
     def hotkey(self, marker: str) -> None:
         """Ctrl+O expands tool output as in the ordinary TUI; other hotkeys
