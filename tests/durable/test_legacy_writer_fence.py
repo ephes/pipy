@@ -411,6 +411,8 @@ def test_writer_in_another_process_fails_defined_after_external_removal(
     tmp_path: Path,
 ) -> None:
     """A file removed outside the fence ends the other writer with a ValueError."""
+    import select
+
     tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
     assert tree.path is not None
     tree.close_writer()
@@ -435,6 +437,7 @@ else:
     )
     try:
         assert child.stdout is not None and child.stdin is not None
+        assert select.select([child.stdout], [], [], 10)[0]
         assert child.stdout.readline() == b"ready\n"
         # The fenced delete path refuses; an external ``rm`` does not ask.
         assert not delete_native_session(tree.path, expected_id=tree.session_id)[0]

@@ -35,8 +35,8 @@ writer fence; every native JSONL writer holds it shared
   without the fence, makes the writer's next append raise `ValueError`
   ("native session file was removed"). The file is not recreated.
 
-`tests/durable/test_legacy_writer_fence.py` runs these cases across two
-processes.
+`tests/durable/test_legacy_writer_fence.py` runs the lock-root, delete and
+removal cases across two processes; export replacement is tested within one.
 
 ## Staging
 
