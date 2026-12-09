@@ -48,6 +48,7 @@ from pipy_harness.native.durable.compaction_task import compact, define_compacti
 from pipy_harness.native.durable.inspection_values import InspectionSupport
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.storage import EntryQuery
+from pipy_harness.sdk import DurableProductError
 
 SUMMARY = f"{SUMMARY_PREFIX}SUMMARY{SUMMARY_SUFFIX}"
 
@@ -473,7 +474,7 @@ def test_submit_queues_on_the_run_an_idle_compaction_drives(
                 assert (other.entry_id, other.generation_task_id) == (None, None)
                 # A continue meets the same active run: busy, nothing written.
                 rows = len((await state(p))["submissions"])
-                with pytest.raises(api.DurableProductError, match="busy"):
+                with pytest.raises(DurableProductError, match="busy"):
                     await asyncio.wait_for(p.submit_continue(request_id="c"), 10)
                 assert len((await state(p))["submissions"]) == rows
             finally:
