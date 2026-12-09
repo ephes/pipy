@@ -126,9 +126,8 @@ charge time. Once charged, a retry sleeps until its committed absolute deadline
 even after another reopen or a change to the host policy. The frozen request,
 construction target and pricing remain authoritative for subsequent dispatch.
 Each normal transport call receives one logical attempt allowance; an
-adapter's bounded transport fallback stays inside it (Codex: after a connection-limit error one fresh
-WebSocket, and SSE only after a second eligible failure; at most three adapter
-transport starts). The native
+adapter's bounded transport fallback stays inside it (Codex: at most three
+adapter transport starts). The native
 error classifier excludes billing failures and context overflow from reissue.
 
 A running request or poll recovered with a restart count consumes its stored
@@ -147,9 +146,12 @@ restart count, as in Pi.
 
 A healthy close puts an in-flight call back to pending. A replacement owner
 preserves the partial before resending a request, or polls the outstanding
-handle when due. Streamed assistant text and thinking deltas are saved privately on the
-Session line before their synchronous sink returns. DE26 owns coalesced writes
-and live stream publication.
+handle when due. Streamed assistant text and thinking deltas are recorded by the provider
+thread and committed by DE26's throttled partial writer
+([generation partials](durable-deferred-progress.md#generation-partials)).
+Recovery converts only the stored partial. A clean close stores the changes
+the Session already holds; deltas the throttle has not yet handed to a commit
+are not stored.
 
 A host with a deferred provider supplies a `DeferredProvider` as `deferred=`.
 Its stable `binding` identifies the remote job namespace. `start` and `poll`

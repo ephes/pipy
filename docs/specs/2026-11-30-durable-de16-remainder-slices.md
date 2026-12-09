@@ -379,10 +379,9 @@ scheduler.
 native durable transport's single logical attempt allowance
 (`generation_transport.py`): the adapter's managed retry loop cannot reissue
 inside a durable attempt, so the durable retry is the only retry layer. A
-bounded transport fallback inside one attempt stays part of that attempt: after
-a connection-limit error Codex retries the WebSocket once and falls back to SSE
-only after a second eligible failure, at most three adapter transport starts (two WebSocket, one SSE) per
-logical attempt, each a transport-client call (`test_native_openai_codex_provider.py::test_prepared_attempt_reports_three_bounded_transport_starts`). The parent
+bounded transport fallback inside one attempt stays part of that attempt; for
+Codex that is at most three adapter transport starts per logical attempt
+(`test_native_openai_codex_provider.py::test_prepared_attempt_reports_three_bounded_transport_starts`). The parent
 P rows keep the closure rule of the
 [parity gap](2026-11-30-durable-parity-gap.md); they close on a delivered
 revision that carries `just test-full` and the pinned chain.
