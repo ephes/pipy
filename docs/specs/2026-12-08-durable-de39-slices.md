@@ -625,11 +625,15 @@ Defaults unchanged: nothing uses the package yet.
   and raises on (review round 2): the default settings would select every
   installed extension, also those the host's settings exclude, so no
   settings serve in its place. A phase then faults (`task_faulted`), as
-  before DE39b; the context retention keeps Pi's 0.
+  before DE39b; the context retention keeps Pi's 0. A `pi.compaction`
+  definition's settings getter (read at select, at retry and by a
+  generation's thresholds) is reported the same way through the reading
+  task's runtime (review round 9).
 - **A failed deferred-job cancellation reports what it raised** (review
-  round 2): only the host's provider (its reconstruction and its
-  `cancel`) is `models`; a refused binding or a failed check commit is
-  not a host callback and stays a silent best effort.
+  rounds 2 and 9): only the host provider's `cancel` is `models`; a
+  refused binding, a checkpoint reconstruction refuses (a local
+  `ProviderCheckpointError`, never a host callback) or a failed check
+  commit stays a silent best effort.
 
 ## DE39c acceptance
 

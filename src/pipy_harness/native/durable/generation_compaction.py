@@ -98,7 +98,7 @@ def blocking_inputs(
     if registered is None:
         return None
     definition, settings = registered
-    policy = compaction_policy(settings(), spec.provider_name, spec.model_id)
+    policy = compaction_policy(settings(runtime), spec.provider_name, spec.model_id)
     if not policy.enabled or spec.context_window <= 0:
         return None
     return definition, policy
@@ -259,7 +259,7 @@ async def background_threshold(
     if registered is None:
         return None
     definition, settings = registered
-    policy = compaction_policy(settings(), spec.provider_name, spec.model_id)
+    policy = compaction_policy(settings(runtime), spec.provider_name, spec.model_id)
     window = spec.context_window
     if not policy.enabled or window <= 0 or policy.background_tokens <= 0:
         return None

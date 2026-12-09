@@ -133,3 +133,26 @@ def current_settings(source: SettingsSource) -> Callable[[], Settings]:
         return lambda: resolve_settings(getter())
     fixed = resolve_settings(source)
     return lambda: fixed
+
+
+def reported_settings(source: SettingsSource) -> Callable[[Any], Settings]:
+    """:func:`current_settings` read for a task: a getter that raises is
+    reported through ``runtime`` (``host_error``, ``settings``) and raises
+    on, as the phase that read it faults."""
+
+    if not callable(source):
+        fixed = resolve_settings(source)
+        return lambda runtime: fixed
+    getter = source
+
+    def read(runtime: Any) -> Settings:
+        try:
+            value = getter()
+        except Exception as error:
+            from .reports import ReportFrom
+
+            runtime.report(error, ReportFrom("host", callback="settings"))
+            raise
+        return resolve_settings(value)
+
+    return read

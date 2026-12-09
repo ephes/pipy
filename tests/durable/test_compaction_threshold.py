@@ -239,6 +239,37 @@ def test_records_a_failure_until_a_summary_is_produced(product: Product) -> None
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
+def test_a_raising_settings_getter_at_the_threshold_is_reported(
+    product: Product,
+) -> None:
+    """DE39b review 9: the generation reads the compaction's settings getter
+    for its thresholds; a getter that raises is a ``host_error`` about
+    ``settings`` with the generation and the exception it raised, and no
+    compaction starts."""
+
+    async def exercise() -> None:
+        broke = RuntimeError("settings broke")
+
+        def raising() -> Any:
+            raise broke
+
+        async with await history(product, Wire()) as p:
+            seen: list[Any] = []
+            p._session._reporter = seen.append
+            product.policy = cast(Any, raising)
+            await p.submit(text("u4", LARGE))
+            await p.resume()
+            hosts = [r for r in seen if r.kind == "host_error"]
+            assert hosts and all(
+                (r.error, r.callback, r.task.kind)
+                == (broke, "settings", "pi.generation")
+                for r in hosts
+            )
+            assert await compactions(product) == []
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
 @pytest.mark.parametrize("model", ["none", "other"])
 def test_does_not_start_for_a_definition_of_another_model(
     product: Product, model: str

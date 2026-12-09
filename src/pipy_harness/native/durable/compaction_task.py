@@ -52,7 +52,7 @@ from pipy_harness.native.http import JsonHTTPClient
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.provider_construction import ConstructionOptions
 
-from .agent_settings import SettingsSource, current_settings
+from .agent_settings import SettingsSource, reported_settings
 from .compaction import (
     COMPACTION_REASONS,
     SUMMARIZATION_SYSTEM_PROMPT,
@@ -465,7 +465,9 @@ class _Compaction:
         if spec is None:
             await self._no_model(runtime, None)
             return
-        policy = compaction_policy(self.settings(), spec.provider_name, spec.model_id)
+        policy = compaction_policy(
+            self.settings(runtime), spec.provider_name, spec.model_id
+        )
         view = await runtime.context(runtime.conversation_id)
         cut = select_cut(view, policy.keep_recent_tokens)
         if cut is None:
@@ -619,7 +621,7 @@ class _Compaction:
                 failure = "Summarization produced a summary longer than a message"
         usage = None if assistant.usage is None else usage_tree(assistant.usage)
         key = f"{assistant.provider}/{assistant.model}"
-        retry = self.settings().retry
+        retry = self.settings(runtime).retry
         until = (
             _retry_at(runtime.now(), retry, request["attempt"])
             if summary is None
@@ -746,7 +748,7 @@ def define_compaction(
         decode_pricing(encode_pricing(pricing)),
         http_client,
         identity,
-        current_settings(settings),
+        reported_settings(settings),
         checked_modes(queue_modes),
     )
     abort = _safe(driver.abort)
@@ -771,16 +773,17 @@ _DRIVERS: WeakKeyDictionary[Callable[..., Any], _Compaction] = WeakKeyDictionary
 
 def compaction_settings(
     definition: Task[Any, Any, Any], provider: str, model_id: str
-) -> Callable[[], Any] | None:
+) -> Callable[[Any], Any] | None:
     """The settings getter a ``pi.compaction`` definition selects with, so
     a generation's threshold reads the same policy (DE29e), when the
     definition summarizes with ``provider/model_id`` (Pi uses one model for
     both); ``None`` otherwise, or for a definition :func:`define_compaction`
-    did not build."""
+    did not build. It takes the reading task's runtime, through which a
+    raising getter is reported."""
     driver = _DRIVERS.get(definition.abort)
     if driver is None or driver.spec is None:
         return None
     if (driver.spec.provider_name, driver.spec.model_id) != (provider, model_id):
         return None
-    settings: Callable[[], Any] = driver.settings
+    settings: Callable[[Any], Any] = driver.settings
     return settings

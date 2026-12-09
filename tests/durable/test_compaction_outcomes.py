@@ -76,6 +76,7 @@ class Rig:
             else open_sqlite_storage(str(self.path), mode="create")
         )
         self.reports: list[tuple[str, str | None]] = []
+        self.all: list[Any] = []
         self.session = Session(store, on_report=self._report)
         self.tracker = Tracker(self.session)
         self.registry: Registry[Any] = Registry()
@@ -89,6 +90,7 @@ class Rig:
         )
 
     def _report(self, report: Any) -> None:
+        self.all.append(report)
         if report.kind == "extension_error":
             self.reports.append((str(report.error), report.extension))
 
@@ -178,6 +180,39 @@ def close_while_answering(rig: Rig, wire: Summarizer) -> None:
     wire.release.set()
     closing_.join(10)
     assert not closing_.is_alive()
+
+
+def test_a_raising_settings_getter_is_reported_and_faults_the_compaction(
+    rig: Rig,
+) -> None:
+    """DE39b review 9: the compaction's settings getter is a host callback:
+    its exception is reported (``host_error``, ``settings``, with the task)
+    and the phase faults on it, as before."""
+    broke = RuntimeError("settings broke")
+
+    def settings() -> Any:
+        raise broke
+
+    task = define_compaction(
+        SPEC,
+        auth_path=rig.tmp_path / "auth.json",
+        env={},
+        runtime_api_key="fixture-key",
+        http_client=Summarizer(),
+        settings=settings,
+    )
+    cid = conversation(rig.session, "1", "2", "3")
+    rig.run(task)
+    task_id = compact(rig.session, task, cid, "why")
+
+    assert outcome(rig, task_id)["status"] == "faulted"
+    rig.session.close(timeout=10)  # every report delivered
+    hosts = [r for r in rig.all if r.kind == "host_error"]
+    assert [(r.error, r.callback, r.task.id) for r in hosts] == [
+        (broke, "settings", task_id)
+    ]
+    faults = [r for r in rig.all if r.kind == "task_faulted"]
+    assert [r.task.id for r in faults] == [task_id]
 
 
 # ─── beforeCompact ────────────────────────────────────────────────────────

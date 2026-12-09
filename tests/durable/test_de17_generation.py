@@ -495,6 +495,39 @@ def test_a_failing_job_cancellation_reports_the_error_it_raised(owners, tmp_path
     ]
 
 
+def test_a_refused_checkpoint_cancels_nothing_and_reports_nothing(owners, tmp_path):
+    """DE39b review 9: reconstruction refuses locally (here the saved request
+    material is gone), so the provider's ``cancel`` never runs and no
+    ``models`` host error is reported; the job is left as best effort."""
+    from report_routes import SINKS
+
+    from pipy_harness.native.durable.reports import Report
+
+    reports: list[Report] = []
+    SINKS.append(reports.append)
+    try:
+        clock, remote = Timers(), Deferred()
+        task = definition(tmp_path, Wire(), deferred=remote)
+        session, scheduler = owners(task, clock)
+        _, _, tid = admit(session, task, seed(tmp_path))
+        scheduler.resume()
+        alarm = clock.armed.get(timeout=5)
+        clock.advance_to(alarm.at)
+        alarm.late_fire()
+        assert remote.entered.wait(5)
+        cut(session)
+        (tmp_path / "auth.json.request-material").unlink()
+        session, scheduler = owners(task, clock)
+        scheduler.set_restart_limit(1)
+        done, _ = completion(session, tid)
+        scheduler.resume()
+        assert done.wait(5)
+    finally:
+        SINKS.remove(reports.append)
+    assert remote.cancelled == []
+    assert [r for r in reports if r.kind == "host_error"] == []
+
+
 def test_late_retry_poll_with_zero_delay_advances_deadline(owners, tmp_path):
     from pipy_harness.native.durable.generation_transport import DeferredResponse
 

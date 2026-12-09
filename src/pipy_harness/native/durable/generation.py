@@ -1425,19 +1425,13 @@ class _Generation:
     ) -> None:
         if attempt.handle is None:
             return
-        # Best effort, retryable after a crash. Only the host's provider
-        # (its reconstruction and its cancellation) is reported as ``models``;
-        # a refused binding or a failed check commit is not a host callback.
+        # Best effort, retryable after a crash. Only the host provider's
+        # ``cancel`` is reported as ``models``; a refused binding or
+        # checkpoint (reconstruction refuses locally) or a failed check
+        # commit is not a host callback.
         try:
             remote = self._remote(attempt)
-        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - best effort
-            return
-        try:
             provider = await self._provider(frame)
-        except (Exception, asyncio.CancelledError) as error:  # noqa: BLE001 - best effort
-            _cancel_failed(runtime, error)
-            return
-        try:
             await runtime.commit(lambda tx, current: _current(current, frame))
         except (Exception, asyncio.CancelledError):  # noqa: BLE001 - best effort
             return

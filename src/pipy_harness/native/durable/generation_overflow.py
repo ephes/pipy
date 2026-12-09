@@ -88,7 +88,7 @@ async def overflow_compaction(
     if registered is None:
         return None
     definition, settings = registered
-    policy = compaction_policy(settings(), spec.provider_name, spec.model_id)
+    policy = compaction_policy(settings(runtime), spec.provider_name, spec.model_id)
     if not policy.enabled:
         return None
     cutoff = frame.identity["cutoff"]

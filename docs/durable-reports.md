@@ -75,9 +75,13 @@ invocation ended, as every runtime call does.
   retention is 0, as in Pi. A settings getter that raises when a phase or
   `Conversation.agent()` resolves the agent is reported (`settings`, with
   the task in a phase) and raises on: the defaults would select extensions
-  the host's settings exclude. The phase then faults.
+  the host's settings exclude. The phase then faults. The same holds for a
+  `pi.compaction` definition's settings getter, read when a compaction
+  selects or retries and when a generation checks its thresholds.
 * A deferred job whose provider cancellation raises reports `models` with
-  the exception the provider raised.
+  the exception the provider raised. A saved checkpoint the provider
+  cannot be rebuilt from is refused locally: nothing is cancelled and
+  nothing is reported.
 * The scheduler's clock and settings reports go through the scheduler's
   own delivery, which also drops a sink's `CancelledError`.
 
