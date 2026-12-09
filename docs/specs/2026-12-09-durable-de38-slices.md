@@ -63,7 +63,7 @@ is one worker assignment and starts OPEN.
 
 | Slice | Deliverable | Requires |
 | --- | --- | --- |
-| DE38a1 | Generic host globals from declaration to Python guest, journal and replay | DE35, DE36 replay |
+| DE38a1 | Generic host globals from declaration to Python guest, journal and replay | DE35, DE36 replay, DE37 (module version base) |
 | DE38a2 | Typed model catalog, public projection and three read globals | a1 |
 | DE38b1 | Classifier and image operations through a typed host port, validation and injected provider | a2 |
 | DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 |
@@ -86,9 +86,12 @@ both operation families and the recovery path are available.
    Store only name and argument convention. Expose a blocking Python
    callable and a submit form sharing the tool id sequence. Preserve DE34
    keyword-dict discovery. For new globals use Pi's first positional
-   argument or ordered spread list. Distinguish an omitted argument/value
-   from JSON null in storage (absence of its field), map both to Python
-   `None` on delivery, and give the host executor an absence sentinel.
+   argument or ordered spread list. Store a new global's arguments as its
+   positional list, so an omitted argument (`[]`) differs from JSON null
+   (`[null]`) in storage; a missing `args` field stays reserved for
+   arguments that cannot be journaled (DE35 decision 29), so replay tells
+   all three apart. Map omitted and null to Python `None` on delivery and
+   give the host executor an absence sentinel.
    Reserve guest bindings, Python keywords, private names and the built-in
    models namespace. Validate collisions before starting the guest.
    A callback can run again if killed before its journal commit. Hosts put
@@ -97,7 +100,11 @@ both operation families and the recovery path are available.
    keys derive from it (`g<id>` plus an optional host suffix), never from
    arguments or a per-run counter: two identical calls get distinct
    children, and re-running an unfinished call reattaches its original
-   child even when earlier calls are served from the journal.
+   child even when earlier calls are served from the journal. Before an
+   executor runs, its call's name and arguments are committed as a journal
+   intent; a rerun compares that intent (DE36 divergence) before it runs
+   the callback again, so a divergent replay cannot enter another callback
+   and admit children under the old call id.
 2. **Pin each answer where Pi does.** Resolve live calls against the
    current model service. Never refresh the entire catalog in the start
    transaction or while replaying a journaled call. Use exact provider/id
@@ -187,7 +194,7 @@ observations with the delivered revision.
 
 | Slice | Acceptance evidence |
 | --- | --- |
-| **a1** | Port Pi's `next` counter case with the real guest. Before restart the first call returns 1. Change the callback, then verify replay makes zero callback calls and a new call after catch-up executes the replacement. Cover absent vs null, scalars and spread lists, two identical calls with distinct keyed children, a cut inside an unfinished callback whose rerun reattaches its own child, dotted names, declaration collisions, callback errors, cancellation, removed live executor and undeclared wire names. Interleave a tool, discovery and custom global. Check id/order, journal before delivery, and divergence before any new effect for changed historical name/args. Include old-version refusal and stored-outcome reuse. |
+| **a1** | Port Pi's `next` counter case with the real guest. Before restart the first call returns 1. Change the callback, then verify replay makes zero callback calls and a new call after catch-up executes the replacement. Cover absent vs null, scalars and spread lists, two identical calls with distinct keyed children, a cut inside an unfinished callback whose rerun reattaches its own child, a changed name/args at that intent refused before the callback runs, omitted vs null vs unjournalable arguments told apart on replay, dotted names, declaration collisions, callback errors, cancellation, removed live executor and undeclared wire names. Interleave a tool, discovery and custom global. Check id/order, journal before delivery, and divergence before any new effect for changed historical name/args. Include old-version refusal and stored-outcome reuse. |
 | **a2** | Through the guest, exercise all three reads for chat, classifier and image, with/without provider, filtered auth, exact-case misses, empty list, missing id and invalid type/argument shapes. Check stable order, detached values and cancellable availability. Cut after answer commit before delivery, change catalog/auth, and observe the old answer on replay and a fresh answer on a later read. Plant distinct synthetic markers in configured headers (including non-Authorization headers), credential state and URL. Assert absence from guest values, persisted start/journal/child inputs, script output, errors, inspection and fixture artifacts. Inspect logical records while task docs are live. |
 | **b1** | Use a fake with independent classifier/image counters. Validate classifier state object, optional image blocks and non-empty questions. Cover choice (non-empty label/string mapping), score (non-empty string levels) and bool (true/false meanings), per-question instructions and bad nested paths. Image input requires a non-empty list of text/image blocks. Match Pi's acceptance of an image-only input. Invalid shapes, unknown/wrong model type and unavailable operation give actionable errors with zero transport calls. Resolve a forged model's URL/headers/API against trusted settings. Check full answers/output, timestamps, stop reason, optional error/usage, including non-stop results that carry a value. |
 | **b2** | Through the native classifier port, capture outgoing requests at an injected HTTP transport for the registered System One row. Compare choice/score/bool wire shapes (including public bool to wire noul), optional image input, parsed answers/usage and provider errors with the pinned adapter. Exercise cancellation and absent auth with no credential in outcomes. A chat-only provider remains explicitly unsupported. |
