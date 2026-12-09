@@ -261,7 +261,13 @@ records why. Numbered from 1 for this spec.
    inside `<harness>` text. DE37b therefore reads them from the stored
    nested output itself (`read_native_tool_output` of the nested-call
    document's `output`) and adds two fields `returned()` fills,
-   `error_messages` (the error diagnostics' messages) and `script_text`
+   `error_messages` (the error diagnostics' messages, and for a result
+   whose stored `ending` is `interrupted`, or whose `recovery` holds a
+   reason such as a restart limit, the message the model-facing
+   projection derives from those fields, e.g. that the tool may already
+   have taken effect; such a result can have empty text and no
+   diagnostics, and the script must not get `Tool <name> failed` for it)
+   and `script_text`
    (the `textOf` text: the stored result's `content.value` when it has no
    blocks, which is how a plain native text result is stored, else its
    text blocks joined by newlines), so live and replayed calls map from
@@ -528,7 +534,10 @@ SQLite:
   error (`abcd`, an image, `wxyz`) under a limit that keeps the tail: the
   error's `structured_output` is the string `"wxyz"`, live and replayed.
   A plain-text schema-less result (no blocks), as success and as error:
-  the script gets its text, live and replayed.
+  the script gets its text, live and replayed. A nested call interrupted
+  by a restart, and one ended by the restart limit: the script's error
+  message is the stored interruption or restart-limit reason the model
+  would see, not `Tool <name> failed`, live and replayed.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,

@@ -358,11 +358,17 @@ records why. Numbered from 1 for this spec.
    script fails), and neither the start nor the fingerprint holds them,
    so a changed configuration could turn a replayed success into an
    error without changing any count. DE36a pins the attempt's
-   `ScriptLimits` (all fields but `wall_seconds`, which the deadline
-   already governs) in the start record's first commit, and every rerun
-   runs with the pinned values, whatever the configuration says now. A
-   start without pinned limits (written by a DE35b build, never
-   released) reruns with the current limits.
+   `ScriptLimits` in the start record's first commit, and every rerun
+   runs with the pinned values, whatever the configuration says now. The
+   time limit is pinned as the effective deadline: today the start stores
+   a deadline only for an explicit `timeout_ms`, and without one the run
+   takes the configured `wall_seconds`, so a rerun could get a fresh,
+   another or no timeout. DE36a stores a deadline in every start
+   (`startedAt` plus `timeout_ms` when given, else plus the configured
+   `wall_seconds`), and a rerun's `wall_seconds` is the time left until
+   it (DE35b's remaining-time rule, now for every start). A start without
+   pinned limits or deadline (written by a DE35b build, never released)
+   reruns with the current limits and DE35b's rule.
 10. **A run ended from outside decides nothing only while the host goes
     away.** Pi stores nothing when someone other than the call closed the
     sandbox, but first waits until the call's own abort signal fires (the
@@ -480,7 +486,10 @@ event:
   `reply_bytes`, cut after the reply's journal commit, rerun with a
   configuration whose `reply_bytes` is below that reply: the rerun
   replays the reply as a success (pinned limits), and the output equals
-  the uninterrupted run's.
+  the uninterrupted run's. A script without `timeout_ms` under a
+  configured `wall_seconds`, cut and rerun after the configuration
+  changed (longer, shorter): the rerun times out at the first attempt's
+  deadline, and a rerun after the deadline is DE35b's stored refusal.
 - **Deadline.** A rerun of a journaled script whose remaining time runs
   out during the replay ends as a timeout without admitting a call.
 - **Interim.** A rerun that reaches release ends with decision 11's text
