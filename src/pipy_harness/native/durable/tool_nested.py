@@ -438,21 +438,26 @@ async def _key_call(
 
 
 def _key_result(state: Tree, task_id: int, call_id: str, name: str) -> Tree | None:
-    """The result a key document stores, ``None`` when it has none; refused
-    unless it is ``nested_result`` of ``task_id`` for the call ``call_id``
-    of ``name``."""
-    stored = state.get("result")
-    if stored is None:
+    """The result a key document stores, ``None`` when it has no ``result``
+    field; refused unless it is exactly ``nested_result`` of ``task_id``
+    (an object output) for the call ``call_id`` of ``name``."""
+    if "result" not in state:
         return None
+    stored = state["result"]
     try:
-        if type(stored) is not dict or stored.keys() != {"taskId", "output"}:
+        if (
+            type(stored) is not dict
+            or stored.keys() != {"taskId", "output"}
+            or type(stored["taskId"]) is not int
+            or stored["taskId"] != task_id
+            or type(stored["output"]) is not dict
+        ):
             raise ValueError("not a nested result")
         _tree, outcome = read_native_tool_output(stored["output"])
     except ValueError:
         raise _refused(call_id) from None
     if (
-        stored["taskId"] != task_id
-        or outcome.result.provider_correlation_id != call_id
+        outcome.result.provider_correlation_id != call_id
         or outcome.result.tool_name != name
     ):
         raise _refused(call_id)

@@ -239,8 +239,10 @@ records why. Numbered from 1 for this spec.
    the legacy text, so the missing-evidence divergence applies only to
    starts eligible to replay (a call never admitted). Only in case (a) with matching arguments does it call
    `DurableNestedCalls.execute(name, args, key=f"c{id}", signal=stop)` on
-   a thread of its own, which returns the stored nested result (or waits
-   for the running call) without running the tool again. A
+   a thread of its own with `reattach=True`, which returns the stored
+   nested result without running the tool again; a key without a stored
+   result answers from its child's row (ended or held) and a child still
+   to run is refused, never scheduled (review round 11). A
    `NestedCallRefused` it raises diverges with its message; a
    `NestedWaitCancelled` means the call stopped meanwhile. Any other
    error goes through `_fail`, as every other unexpected error of an
@@ -957,7 +959,9 @@ Without the change the fixture and its manifest do not exist.
     without a stored result answers from its child's row: ended (the
     fallback text) or held (the held text); a child still to run is
     refused, so an inconsistent journal cannot run a tool before the
-    replay caught up. Only a new admission starts the child's drain.
+    replay caught up. An ordinary keyed call (`reattach=False`) still
+    starts the drain of the child it admits or finds and waits for it, as
+    before; only the replay's reattachment never does.
   - *Reattachment never admits* (review round 1). Besides the key read,
     the replay calls `DurableNestedCalls.execute(..., reattach=True)`,
     which refuses in the admission's own commit when the key was never

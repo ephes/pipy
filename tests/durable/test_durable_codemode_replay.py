@@ -1658,8 +1658,19 @@ def test_a_malformed_key_document_names_no_task(state):
         {"taskId": 12},
         {"taskId": 12, "output": {}},
         {"taskId": 12, "output": {}, "extra": 1},
+        {"taskId": 12, "output": "done"},
+        {"taskId": 12.0, "output": {}},
+        None,
     ],
-    ids=["scalar", "no-output", "malformed-output", "unknown-field"],
+    ids=[
+        "scalar",
+        "no-output",
+        "malformed-output",
+        "unknown-field",
+        "string-output",
+        "float-task",
+        "null",
+    ],
 )
 def test_a_malformed_stored_result_is_refused(result):
     with pytest.raises(NestedCallRefused):
@@ -1708,8 +1719,18 @@ def without_output(first: Any, _second: Any) -> None:
     del first["result"]["output"]
 
 
+def null_result(first: Any, _second: Any) -> None:
+    first["result"] = None
+
+
+def string_output(first: Any, _second: Any) -> None:
+    first["result"]["output"] = "done"
+
+
 @needs_runtime
-@pytest.mark.parametrize("change", [whole_result, output_only, without_output])
+@pytest.mark.parametrize(
+    "change", [whole_result, output_only, without_output, null_result, string_output]
+)
 def test_a_key_holding_another_calls_result_diverges(rig, tmp_path, change):
     """``c1`` keeps its own task but holds ``c2``'s result (or only its
     output, or none): the replay diverges instead of answering with it
