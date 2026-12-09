@@ -114,32 +114,36 @@ def decision_nonces(storage: Storage, cid: int, task_id: int) -> list[str]:
             return found
 
 
-def single_carrier(
-    storage: Storage, task_id: int, kind: str, found: Tree | None
-) -> bool:
-    """The task's only current document of ``kind`` is the singleton ``found``.
-
-    A keyed (malformed) address or a second current document is a competing
-    carrier that the singleton lookup alone would not see.
-    """
+def _current(storage: Storage, scope: Tree, kind: str) -> list[Tree]:
     rows: list[Tree] = []
     cursor = None
     while True:
         page = storage.scan_documents(
-            DocumentQuery(
-                {
-                    "scope": {"kind": "task", "taskId": task_id},
-                    "at": "current",
-                    "kind": kind,
-                }
-            ),
+            DocumentQuery({"scope": scope, "at": "current", "kind": kind}),
             128,
             cursor,
         )
         rows += [row.to_tree() for row in page.items]
         cursor = page.next
         if cursor is None:
-            break
+            return rows
+
+
+def single_carrier(storage: Storage, task: Tree, kind: str, found: Tree | None) -> bool:
+    """The child's only current document of ``kind`` is the singleton ``found``.
+
+    A keyed (malformed) task address, a second document, or one of that kind
+    at the session or the child's conversation scope is a competing carrier
+    that the singleton lookup alone would not see.
+    """
+    stray = _current(storage, {"kind": "session"}, kind) + _current(
+        storage,
+        {"kind": "conversation", "conversationId": task["conversationId"]},
+        kind,
+    )
+    rows = _current(storage, {"kind": "task", "taskId": task["id"]}, kind)
+    if stray:
+        return False
     if found is None:
         return not rows
     return (
@@ -273,9 +277,9 @@ def _unclaimed(facts: Tree, call: AgentToolCall) -> None:
 
 def _progress_doc(storage: Storage, facts: Tree) -> Tree | None:
     retained = facts.get("progress")
-    if not single_carrier(
-        storage, facts["task"]["id"], PROGRESS_DOC.kind, retained
-    ) or (retained is not None and retained["version"] != PROGRESS_DOC.version):
+    if not single_carrier(storage, facts["task"], PROGRESS_DOC.kind, retained) or (
+        retained is not None and retained["version"] != PROGRESS_DOC.version
+    ):
         raise ResolutionError("incompatible")
     return cast(Tree | None, retained)
 
@@ -395,7 +399,7 @@ def _stored_receipt(
 ) -> str | None:
     """The class a stored receipt decides, or None for absent/exact ``{}``."""
     row, found = facts["task"], facts["receipt"]
-    if not single_carrier(storage, row["id"], RECEIPT_DOC.kind, found):
+    if not single_carrier(storage, row, RECEIPT_DOC.kind, found):
         return REPAIR  # A malformed address or a competing carrier.
     if found is not None and found["version"] != RECEIPT_DOC.version:
         return REPAIR  # An unknown document version, even with ``{}``.
@@ -421,11 +425,11 @@ def _classify(
     catalog.next_snapshot(facts["header"], row["conversationId"], snapshot)
     catalog_admission(storage, facts, catalog)
     frame = checkpoint(row["state"]["checkpoint"])
+    memo = _memo(row)  # A malformed memo refuses before any receipt class.
     stored = _stored_receipt(storage, facts, frame, call, catalog)
     if stored is not None:
         return BlockedEvidence(stored, None, call, snapshot)
     final = frame["intent"]
-    memo = _memo(row)
     if final is None:
         _bound_progress(storage, facts, memo)
         return BlockedEvidence(

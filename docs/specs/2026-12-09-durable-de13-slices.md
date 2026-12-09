@@ -261,13 +261,15 @@ Decisions taken in DE13d:
   `interrupted` class also runs C1's saved-intent/progress/counter validation and
   the owned-work check, so unbound progress refuses before any class is reported.
 - **A carrier must be the only one.** The singleton receipt or progress lookup is
-  confirmed by scanning the child's current documents of that kind: a keyed
-  (malformed) address or a second carrier makes the receipt
+  confirmed by scanning the child's current documents of that kind plus the
+  session and the child's conversation scope: a keyed (malformed) task address,
+  a second carrier or one at another scope makes the receipt
   `receipt_held_needs_repair` and progress-dependent classes `incompatible`.
 - **Retained progress is read opaquely.** Its document version is checked only by
   the classes that use it, so a newer progress document cannot hide a `route`.
 - **The memo key is independent authority for every receipt class.** A memo that
-  is present but not a nonempty string (including JSON null) refuses. A prepared
+  is present but not a nonempty string (including JSON null) refuses before any
+  receipt is classified. A prepared
   receipt or intent whose key differs from the child's `pi.tool.call-key` memo is
   held (receipt) or refused (`incompatible`, intact intent). Real producers derive
   the key from that memo, so no actual store changes class.

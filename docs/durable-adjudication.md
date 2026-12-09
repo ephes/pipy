@@ -130,7 +130,8 @@ Which checks refuse depends on how far the classification gets:
   claiming the child, a changed catalog with a sibling still to replay, and a
   present call-key memo that is not a nonempty string.
 - **A stored receipt:** checks of the receipt itself (its call, result, key,
-  agreement with the memo, declaration, workspace, address and version) never refuse; a receipt
+  agreement with the memo, declaration, workspace, version, and being the only
+  carrier at the child's own address) never refuse; a receipt
   that fails them is `receipt_held_needs_repair`. Retained progress and restart
   counters are not read, so invalid synthesis-only progress cannot defeat a
   valid receipt.

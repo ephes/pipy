@@ -234,6 +234,13 @@ CONTROLS = {
         {"action": "receipt_held_needs_repair", "detail": None},
     ),
     "keyed-address-progress": (True, "keep", "keyed-progress", REFUSED),
+    "conversation-receipt": (
+        True,
+        "keep",
+        "conversation-receipt",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+    "memo-null-newer": (True, "null", "newer", REFUSED),
     "output-null": (
         True,
         "keep",
@@ -325,8 +332,22 @@ def _rewrite_progress(tx, name, task_id):
         doc.update(value)
 
 
-def _stray_carrier(tx, kind, task_id, saved):
-    """A second carrier of the same kind at a keyed (malformed) task address."""
+def _stray_carrier(tx, kind, child, saved):
+    """A second carrier of the same kind at a misaddressed location."""
+    if kind == "conversation-receipt":
+        family = define_doc_family(
+            "pi.tool.receipt",
+            1,
+            "conversation",
+            lambda _: {},
+            "latest",
+            "initial",
+            checkpoint_when=lambda *_: False,
+        )
+        tx.doc(
+            family, conversation_id=child["conversationId"], key="stray", seed=None
+        ).update(saved)
+        return
     family = define_doc_family(
         "pi.tool.receipt" if kind == "keyed-address" else "pi.tool.progress",
         1,
@@ -334,7 +355,7 @@ def _stray_carrier(tx, kind, task_id, saved):
         lambda _: {},
         checkpoint_when=lambda *_: False,
     )
-    tx.doc(family, task_id=task_id, key="stray", seed=None).update(
+    tx.doc(family, task_id=child["id"], key="stray", seed=None).update(
         saved if kind == "keyed-address" else {"output": "CONTROL"}
     )
 
@@ -392,8 +413,8 @@ def install_control(product, name):
 
     def change(tx):
         _rewrite_progress(tx, name, child["id"])
-        if kind in ("keyed-address", "keyed-progress"):
-            _stray_carrier(tx, kind, child["id"], _receipt(original, call))
+        if kind in ("keyed-address", "keyed-progress", "conversation-receipt"):
+            _stray_carrier(tx, kind, child, _receipt(original, call))
         elif kind not in (None, "frame-call"):
             token = newer_receipt_doc() if kind == "newer" else RECEIPT_DOC
             tx.doc(token, task_id=child["id"]).update(values[kind]())
