@@ -735,3 +735,39 @@ def test_closing_or_throwing_into_a_future_join_leaves_the_span_to_the_future():
         (True, SpanStatus("ok")),
         (True, SpanStatus("ok")),
     ]
+
+
+def test_closing_a_started_awaitable_closes_its_iterator_even_if_it_is_a_future():
+    closed = []
+
+    class Iterator(asyncio.Future):
+        def __next__(self):
+            return None
+
+        def send(self, value):
+            return None
+
+        def throw(self, *args):
+            raise args[0]
+
+        def close(self):
+            closed.append(True)
+
+    class Wrapped:
+        def __init__(self):
+            self.iterator = None
+
+        def __await__(self):
+            loop = asyncio.new_event_loop()
+            try:
+                self.iterator = Iterator(loop=loop)
+            finally:
+                loop.close()
+            return self.iterator
+
+    ctx = InMemoryTelemetryContext()
+    joined = run_span(ctx, SpanOptions("wrapped"), lambda _: Wrapped())
+    joined.send(None)
+    joined.close()
+    assert closed == [True]
+    assert ctx.get_spans()[0].settled

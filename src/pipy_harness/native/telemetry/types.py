@@ -96,8 +96,6 @@ def _peek_exception(done: asyncio.Future[object]) -> BaseException | None:
 
 
 def _close(awaitable: object) -> None:
-    if isinstance(awaitable, asyncio.Future):
-        return  # A Future finishes on its own; the join never cancels it here.
     close = getattr(awaitable, "close", None)
     if callable(close):
         close()
@@ -167,6 +165,11 @@ class _SpanJoin(Coroutine[Any, Any, T]):
             self._complete(exc)
             raise
 
+    def _close_result(self) -> None:
+        if isinstance(self._awaitable, asyncio.Future):
+            return  # A Future result finishes on its own; the join never closes it.
+        _close(self._awaitable if self._iterator is None else self._iterator)
+
     def _begin(self) -> Generator[Any, Any, T]:
         awaitable = self._awaitable
         if inspect.isgenerator(awaitable):
@@ -210,7 +213,7 @@ class _SpanJoin(Coroutine[Any, Any, T]):
                 return self.send(None)
             self._finished = True
             try:
-                _close(awaitable)
+                self._close_result()
             except BaseException:  # noqa: BLE001 - the thrown exception wins; cleanup's stays its context
                 self._complete(exc)
                 raise exc  # noqa: B904
@@ -232,7 +235,7 @@ class _SpanJoin(Coroutine[Any, Any, T]):
             return
         self._finished = True
         try:
-            _close(self._awaitable if self._iterator is None else self._iterator)
+            self._close_result()
         except BaseException as exc:
             self._complete(exc)
             raise

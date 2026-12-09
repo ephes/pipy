@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "82e5c370d56d618c48784a59fcd9c5687c1631439d4c5ae3247592b851469f8f"
+    "headless": "d4c2db11045226543366218f49da002076763aa728e549fb658cf8f73c924ee4"
   },
   "closure": {
     "CHANGELOG.md": "ffe42497c85424ac3535d49ae6b9630f604b0efede7d9d10897ddeddd684dc07",
@@ -815,7 +815,7 @@
     "src/pipy_harness/native/telemetry/noop.py": "0092d20310e36b18b7e4eb1c56b57bc877801f6b691a50167491e85bacea9cd9",
     "src/pipy_harness/native/telemetry/schema.py": "75ed2fa526d59b4c8c414c8d33e2dee3c8a59cb08876ad4824ad285b7a8d8d3f",
     "src/pipy_harness/native/telemetry/testing.py": "94590778a5a8e1b2631ac2a0b7f07e14f0355f262aca4dae819daa73694f1540",
-    "src/pipy_harness/native/telemetry/types.py": "5f7ed956f43db20ad3ceead9b975fb1aee1ba8274a471e2298871d11587afbe5"
+    "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec"
   },
   "reference_sources": {
     "packages/ai/src/api/openai-codex-responses.ts": "2c9c21a87387e3547ab1095eed73ff3b8cfe43fc26c5964128eb65de9162fdc5",
