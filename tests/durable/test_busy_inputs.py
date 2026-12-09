@@ -633,13 +633,16 @@ def test_rpc_prompt_on_a_compaction_driven_run_starts_no_second_owner(tmp_path):
             time.sleep(0.01)
         rpc.send({"id": "c", "type": "compact"})
         assert wire.holds[5][0].wait(10)
+        rpc.send({"id": "sb", "type": "get_state"})
+        streaming = rpc.response("sb")["data"]["isStreaming"]
         rpc.send({"id": "late", "type": "prompt", "message": "LATE " + "y" * 400})
         assert rpc.response("late")["data"] == {"disposition": "queued"}
         # A second compact sent now owns execution after the first one.
         rpc.send({"id": "c2", "type": "compact"})
         # A round trip on the loop: any resume the prompt started has run.
         rpc.send({"id": "s0", "type": "get_state"})
-        assert rpc.response("s0")["data"]["isStreaming"] is not None
+        # Queueing on the driven run does not change what it reports.
+        assert rpc.response("s0")["data"]["isStreaming"] is streaming
         product = rpc.server._product
         assert product is not None
         assert product._current is None or product._current.task.done()
@@ -666,3 +669,49 @@ def test_rpc_prompt_on_a_compaction_driven_run_starts_no_second_owner(tmp_path):
     ]
     assert users[:2] == ["KEPT", "LATE " + "y" * 400]
     assert "run refused" not in rpc.errors.read_text()
+
+
+def test_busy_admission_validates_retry_evidence_before_writing(tmp_path, stores):  # noqa: F811
+    """A store whose retry evidence refuses its runs takes no busy input
+    either: the refusal comes before the queued submission is written."""
+    from test_product_session import profile
+    from test_run_ownership import NONCE, fail_a_answer_b
+    from test_submission_settlement import Failing
+
+    from pipy_harness import durable_product_api as api
+    from pipy_harness.native.durable.submissions import RETRY_RUN
+    from pipy_harness.sdk import DurableRunSelection
+
+    async def run():
+        wire = Failing(fail_at=(0,))
+        path = tmp_path / "session.sqlite"
+        async with await api.create_durable_product_session(
+            path, workspace=tmp_path, profile=profile(tmp_path, wire), tools={}
+        ) as p:
+            a, b = await fail_a_answer_b(p)
+            retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            selection = DurableRunSelection(retry.new_task_id, NONCE)
+            assert (await p.resume(selection)).inspection.outcome == "completed"
+            pending = await p.submit("pending")
+            assert pending.generation_task_id is not None
+
+            def tamper(tx):
+                # A link without an audit edge (as test_run_ownership).
+                cid, key = p._conversation_id, str(retry.new_task_id)
+                link = tx.doc(RETRY_RUN, conversation_id=cid, key=key, seed=None)
+                gen_b = b.generation_task_id
+                tx.doc(
+                    RETRY_RUN, conversation_id=cid, key=str(gen_b), seed=None
+                ).update({**link.snapshot().thaw(), "source": gen_b, "chain": [gen_b]})
+
+            await asyncio.to_thread(p._session.commit, tamper)
+            for admit in (
+                lambda: p.submit("third"),
+                lambda: p.follow_up("third"),
+                lambda: p.commit(lambda tx: tx.submit("third")),
+            ):
+                with pytest.raises(DurableProductError, match="incompatible"):
+                    await admit()
+            assert (await snapshot(p))[0] == []
+
+    asyncio.run(asyncio.wait_for(run(), 30))

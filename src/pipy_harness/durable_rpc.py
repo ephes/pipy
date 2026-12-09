@@ -315,6 +315,8 @@ class DurableRpcServer:
         self._active: asyncio.Task[None] | None = None
         # Running ``compact`` commands (DE29h), joined at close.
         self._compactions: set[asyncio.Task[None]] = set()
+        # A prompt admitted while an idle compaction here owned execution.
+        self._resume_after_compaction = False
         # ``self._events.run_open``: whether the last run the written events
         # started has not ended (``isStreaming`` follows the stream the
         # client has seen); ``self._events.refused``: the projection refused.
@@ -661,30 +663,26 @@ class DurableRpcServer:
         self._start_resume(startup=True)
 
     def _drive_after_compactions(self) -> None:
-        """Resume what a prompt admitted, after any idle ``compact`` here.
+        """Resume what a prompt admitted, unless an idle ``compact`` here
+        owns execution.
 
-        An idle compaction owns execution and drives the runs its summary
-        starts, also the one a prompt just queued on. A resume started now
-        would register as a second owner while it waits for that compaction,
-        so it starts once the compaction has ended; an empty ``no_input``
-        then stays quiet.
+        That compaction drives the runs its summary starts, also the one a
+        prompt just queued on. A resume started now would register as a
+        second owner while it waits, so the last compaction to end starts it
+        instead (``_compact``); an empty ``no_input`` then stays quiet.
         """
-        if not self._compacting_here():
+        if self._compacting_here():
+            self._resume_after_compaction = True
+        else:
             self._start_resume(startup=False)
-            return
-        if self._active is not None and not self._active.done():
-            return
 
-        async def after() -> None:
-            # A compact sent meanwhile owns execution next: wait for it too.
-            while pending := self._compacting_here():
-                await asyncio.gather(*pending, return_exceptions=True)
-            await self._resume(startup=True)
-
-        self._active = asyncio.get_running_loop().create_task(after())
+    def _running_here(self) -> set[asyncio.Task[None]]:
+        work = (self._active, *self._compactions)
+        return {t for t in work if t is not None and not t.done()}
 
     def _compacting_here(self) -> list[asyncio.Task[None]]:
-        return [task for task in self._compactions if not task.done()]
+        current = asyncio.current_task()
+        return [t for t in self._compactions if not t.done() and t is not current]
 
     def _start_resume(self, *, startup: bool) -> None:
         if self._active is not None and not self._active.done():
@@ -726,6 +724,15 @@ class DurableRpcServer:
 
     async def _compact(self, cid: Any, instructions: str | None) -> None:
         """Answer once the compaction is terminal (Pi RPC ``compact``)."""
+        try:
+            await self._compact_once(cid, instructions)
+        finally:
+            if self._resume_after_compaction and not self._compacting_here():
+                self._resume_after_compaction = False
+                if not self._closing:
+                    self._start_resume(startup=True)
+
+    async def _compact_once(self, cid: Any, instructions: str | None) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
         try:
@@ -830,14 +837,15 @@ class DurableRpcServer:
     # -- loop thread: close ---------------------------------------------------
 
     async def _close(self, *, drain: bool) -> None:
-        active = self._active
-        running = {t for t in (active, *self._compactions) if t is not None}
-        pending = {t for t in running if not t.done()}
-        if drain and pending:
+        if drain:
             # As the ordinary EOF: let the active run and any compaction
-            # finish (bounded).
-            await asyncio.wait(pending, timeout=self._drain_timeout)
+            # finish (bounded), also a resume a finishing compaction starts.
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + self._drain_timeout
+            while (pending := self._running_here()) and loop.time() < deadline:
+                await asyncio.wait(pending, timeout=deadline - loop.time())
         self._closing = True
+        running = {t for t in (self._active, *self._compactions) if t is not None}
         watch, product = self._watch, self._product
         self._watch = self._product = None
         if watch is not None:

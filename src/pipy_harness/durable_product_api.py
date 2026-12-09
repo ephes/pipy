@@ -931,6 +931,10 @@ class DurableProductSession:
             and latest is not None
             and run_membership(storage, cid, latest)["active"]
         ):
+            # The run's retry evidence must validate before the first write,
+            # as for an idle admission: a store that refuses its runs takes
+            # no input either.
+            retry_edges(storage, value)
             return await admit_product_queue(
                 tx, cid, InputDraft(kind, key, message, when_busy=when_busy)
             )
