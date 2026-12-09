@@ -300,11 +300,19 @@ records why.
      `0700`; every file the backend creates (`lock`, `main.jsonl`, a
      sidecar's first append, a `.reclaim` write) is created by
      `os.open(..., O_CREAT | O_NOFOLLOW, 0o600)` and `fchmod`ed to
-     `0600` before its first byte, whatever the umask
-     (`LocalExecutionEnv` would create `0666 & ~umask`). An existing
-     store directory or file that is a regular file (or directory)
-     owned by this user with one link is set to `0700`/`0600` when its
-     mode differs, before it is opened; this covers Pi's `0755`/`0644`
+     `0600` before its first byte, whatever the umask, and a created
+     directory is `chmod`ed to `0700` right after its `mkdir`
+     (`LocalExecutionEnv` would create `0666 & ~umask`). The store
+     directory itself must be a directory (by `lstat`, not a symbolic
+     link) owned by this user; directories have several links, so no
+     link count is checked for it. It is set to `0700` when its mode
+     differs, and this is the first step of an open, before the
+     listing: a directory this user owns but cannot list (the `0000` a
+     restrictive umask and a crash between `mkdir` and `chmod` leave)
+     becomes listable, so this mode repair is the one change an open
+     that is then refused can have made. An existing store file that
+     is a regular file owned by this user with one link is set to
+     `0600` when its mode differs, before it is opened; this covers Pi's `0755`/`0644`
      and the `0000` a restrictive umask and a crash between a creation
      and its `fchmod` can leave (the `lock` file included, which is
      fixed by name after the `lstat` check and before it is opened).
@@ -654,7 +662,9 @@ after the kill as in earlier cut tests:
   a sidecar record that a complete marker confirms is the only refusal
   (`JsonlCorruptionError`, missing confirmed data).
 - **Creation cuts (decision 7).** Under umask `0777`, SIGKILL between
-  the creation and the `fchmod` of `lock` on the first native open of
+  the `mkdir` and the `chmod` of the store directory in a `create`
+  (the `create` resumes), and between the creation and the `fchmod`
+  of `lock` on the first native open of
   a Pi store, of a sidecar and of a `.reclaim` file, and between `lock`
   and `main.jsonl` in a `create`: the reopen (or the resumed `create`)
   succeeds and holds every acknowledged commit.
@@ -755,7 +765,9 @@ JSONL; they close with the delivered revision's gates. P42 stays OPEN
   (decision 16).
 - No public `FileSystem`-generic writable open, `open` refuses a
   directory without `main.jsonl` or with any entry that is not a store
-  name, and `create` needs a missing or empty directory (decision 7).
+  name, and `create` needs a missing or empty directory or one holding
+  only a valid `lock` (an interrupted `create`, which it resumes;
+  decision 7).
 - Synchronous calls: native readers block during an append; Pi's
   readers await it.
 - Error classes: `JsonlCorruptionError` is a `StorageCorruption`,
