@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "dd5227582b19411cc7619e21df99cb5cfcc5d7cbdafbd71bc1d2bafd5bfb54e3"
+    "orphan_missing_definition": "d4371b598c4d0068776fc243ccda33f8faa27f5d1f7982ec221e570003e0fc3c"
   },
   "closure": {
     "CHANGELOG.md": "8251151738d997c72f3c7f838ac7bbd916391894bc100dc93e011a7faa497a69",
@@ -269,7 +269,7 @@
     "src/pipy_harness/native/durable/resolution_read.py": "089c247ff4752f112db2fee52748855b58a01fb33df77ec71f895fc93eee2339",
     "src/pipy_harness/native/durable/resolution_values.py": "f1a704e21e5b2b31e8963e4ab2621fe3c32041ba3c30d3a39372644f1b181b52",
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
-    "src/pipy_harness/native/durable/scheduler.py": "6eadec8f27848e121f01368d4df8244ac4dc59ce062ee690ab8379cf8b9428a9",
+    "src/pipy_harness/native/durable/scheduler.py": "bdd782dc6157c6fec74f655fc62e8f9454b82fe2108bf81dbb88df35f38960d9",
     "src/pipy_harness/native/durable/session.py": "6960e877f3b8055df2c8eb74ea6686ecbbe8fce1c7aaa3960a79dec670930ae2",
     "src/pipy_harness/native/durable/session_core.py": "9e2aec43cc4ead4ae7a38328a3071cfc8c1236200ad629ae8c076e8cc7efc630",
     "src/pipy_harness/native/durable/sqlite.py": "2882ab7ab3d55fb1d3de2d6e25e408f19c1a5eeb0a5d4405f9e9121ccb3a2568",
@@ -908,7 +908,7 @@
     "src/pipy_harness/native/durable/verified_settlement.py": "aa4208f2065b49f7802fcd0ad31e67502cff3865a6d5f77a19c6d4582c296a79",
     "src/pipy_harness/native/durable/task_signal.py": "b02ce9efacbd5efd2f44730807135693bf72435f40682bbac0d0e1a7c05a2bb8",
     "src/pipy_harness/native/durable/reports.py": "9d0ddab608ed911084741e38b7fcf0f31f8d1a71e12edbb45e767793a085fcd3",
-    "src/pipy_harness/native/durable/scheduler_reports.py": "239c431746669079081676e4ffb4ae8780a641a1d6842167e403728a131a2acd"
+    "src/pipy_harness/native/durable/scheduler_reports.py": "83170d0ac0571c0879821b4e81e29e3aaf49fab0fa7d3a5faa19e08ebb1830b0"
   },
   "reference_sources": {
     "packages/agent/src/types.ts": "6ad1a3e1ea6cfa0770421aca9a23726061d8d31fdeb5c17c8acd5d7cea0e74b1",
