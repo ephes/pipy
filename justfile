@@ -20,6 +20,13 @@ test *args:
 test-full *args:
     uv run pytest --pipy-tier=full "$@"
 
+# `just check` followed by `just test-full` runs the tests of an escalated
+# default gate twice; this recipe gives the same verdict for about half the CPU.
+# Integration gate: lint, format and type checks once, then every test once.
+[positional-arguments]
+gate *args: lint format-check typecheck
+    uv run pytest --pipy-tier=full "$@"
+
 # Area gate: tests/durable/ plus durable coverage elsewhere.
 [positional-arguments]
 test-durable *args:
