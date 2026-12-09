@@ -281,6 +281,55 @@ and after decision COMMIT, after settle reservation, and on both sides of
 entry COMMIT. Two cold opens recover one audit, one result and the original
 invocation and application counts.
 
+**DE13h implemented** (parent acceptance; no runtime change). The
+[acceptance tests](../../tests/durable/test_de13_acceptance.py) take actual
+DE12 and B stores, cut before invocation and after the append, through the
+CLI decision on SQLite and the SDK decision on Memory to ordinary resume.
+Each ends with one correlated interrupted result, zero or one original
+application, and the round's other call running once. The next request
+answers both calls once, and a second resume or reopen writes nothing. The
+original journal (`keyless`) and effect ledger (`keyed`) do the same with
+their fixed errors. A missing, revised or added tool refuses without writes;
+the saved offer never grows. The B pre-intent store, an opaque receipt and a
+contradictory export stay held through repeated resume and reopen. Every
+record, revision and counter and the independent ledgers stay unchanged
+while an unrelated healthy run completes. The privacy, v1/v2, C1/C2,
+retry-successor and restart-limit regressions ran unchanged
+(`test_tool_adjudication*`, `test_tool_interrupted_*`,
+`test_tool_fact2_reader_matrix`, `test_restart_limit_*`), as did the 1.5
+comparison (`test_interrupted_comparison`).
+[Repair paths and permanent hold](../durable-adjudication.md#repair-paths-and-the-permanent-hold-de13h)
+
+Decisions taken in DE13h:
+
+- **Acceptance only.** Every criterion already holds on the d–g code, so
+  the slice adds tests and documentation. Disabling the catalog comparison
+  makes the changed-tool and B pre-intent cases fail, so the tests detect
+  that regression.
+- **Two repair paths.** C2 `adjudicate_interrupted` repairs an intact
+  prepared intent. `verify_blocked` with an original export repairs an
+  intent-less call. Witness-free `verify_blocked` preserves a receipt and
+  is no repair. Everything else is the permanent hold.
+- **The actual B pre-intent call is a permanent hold.** Its original journal
+  binds under the saved catalog (DE13f1). But B saved the sequential tool as
+  unsupported, which no current registry reproduces, and its sibling never
+  started. Admission and resume refuse `incompatible`. The keyless and keyed
+  verified cases therefore use the current producer's original journal and
+  effect ledger (the DE13f1 sources). No archived producer leaves a keyed
+  intent-less frame without a receipt.
+- **The healthy unrelated control has two parts.** The round's sibling
+  `later` runs exactly once after a decision. A separate healthy run in the
+  same process completes between held resumes, and the held store and its
+  ledgers stay unchanged.
+- **Interfaces.** SQLite decisions run through the CLI in a separate process
+  and Memory decisions through the SDK. The historical stores exist only as
+  SQLite. Memory gets a copy of their current records, as in DE13d.
+- **Pi comparison unchanged.** `interrupted-tool-continuation-v1` keeps the
+  shared projection; the pipy-only items above get no fictional parity case.
+- **Parent rows stay with the coordinator.** The plan/evidence rows that
+  `coverage.json` pins and the DE13 unparking are the coordinator's
+  acceptance step after the integration gates. This slice edits neither.
+
 **DE13g decisions**
 
 - Accept a file path in both interfaces. Detach the bounded export once under

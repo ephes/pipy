@@ -8,6 +8,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Tests
 
+- DE13 parent acceptance (DE13h): actual DE12 and B stores, cut before
+  invocation and after the append, reach exactly one correlated result
+  through the CLI (SQLite) or SDK (Memory) decision and an ordinary resume.
+  The original journal and effect-ledger exports do the same. The next
+  provider request answers the closed round once, and repeated resume,
+  reopen and nonce replay add nothing. A changed, missing or added tool
+  never runs. Unprovable and contradictory calls, including B's sequential
+  pre-intent call, stay held. See "Repair paths and the permanent hold" in
+  `docs/durable-adjudication.md`.
 - The durable RPC crash test closes the running command’s input during teardown and checks that its workspace has no surviving processes.
 
 ### Added

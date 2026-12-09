@@ -319,12 +319,59 @@ round closes. Inspection, CLI output and fork history use the same validated
 result and terminal link. The scheduler never consults the external journal or
 ledger. A damaged checkpoint, entry or child link cannot authorize a new call.
 
+## Repair paths and the permanent hold (DE13h)
+
+Ordinary resume never decides a historical blocked call. It returns `held`
+(or, under a changed catalog, refuses `incompatible`) and writes nothing, as
+often as it runs. Passive inspection names the task. Classify it with the
+table above, then take exactly one of these paths:
+
+| Stored evidence | Operator action | What resume then does |
+| --- | --- | --- |
+| Supported receipt (`receipt`, or a null-intent receipt bound by the memo key) | `verify_blocked(task_id, nonce=...)`, no witness | Settles the stored receipt unchanged. This preserves the first winner; it repairs nothing. |
+| Absent or `{}` receipt, intact prepared intent (`interrupted`) | Repair path 1: `adjudicate_interrupted(task_id, nonce=...)` | Settles one correlated interrupted error. The original call ran zero times or once; it never runs again. |
+| Absent or `{}` receipt, intent-less frame (`witness`) | Repair path 2: `verify_blocked(task_id, nonce=..., witness=export)` with the original journal or effect-ledger record | Settles one correlated failure: "The operation was not applied." or "An effect was recorded. The original tool result is unavailable." The original call never runs. |
+| Anything else | None. The call is held permanently. | Holds again. |
+
+In both repair paths the next provider request carries the result once, in
+the closed round, beside the other results of that round. Then the run
+continues normally. Calls of the round that never ran still run once. A
+repeated resume, a reopen or the same nonce again adds no entry, invocation
+or provider request.
+
+A permanent hold is a supported outcome, not a failure to repair:
+
+- a receipt that is opaque, newer, malformed, mismatched or competing
+  (`receipt_held_needs_repair`), whatever an operator asserts;
+- a `witness` call without an original export, or with one that does not bind
+  the exact attempt (another call ID, store, root, seed, key or state);
+- a store whose saved catalog no current registry reproduces. The actual B
+  sequential pre-intent call is one: B saved its sequential tool as
+  unsupported, so every current catalog differs and its unstarted sibling
+  would start. Verification, adjudication and resume refuse `incompatible`,
+  even with the original journal;
+- a broken or ambiguous graph.
+
+A missing, revised or added tool cannot run a historical round either:
+resume refuses `incompatible` until the saved catalog is restored, and a
+tool added later never enters the saved offer. Held calls never block or
+change unrelated healthy runs. An explicitly authorized DE10 retry stays a
+separate decision that starts a new attempt and can repeat an effect;
+neither repair path calls it.
+
+The [acceptance tests](../tests/durable/test_de13_acceptance.py) take actual
+DE12 and B stores (cut before invocation and after the append) and the
+original journal and effect-ledger exports through the CLI on SQLite and the
+SDK on Memory. They compare every record, revision and counter and the
+independent prepare, invocation, application and provider ledgers.
+
 ## Scope and remaining work
 
 C1 landed at `5897353`; this bounded C2 operation landed at `06823ad`; DE13d's
-classifier, DE13e's receipt migration, DE13f's witness settlement and DE13g's public admission and replay followed.
-Unsupported intent-less/opaque historical authority remains owned by later DE13
-repair. The [restart limits](durable-restart-parking.md) are a separate increment; broader DE14
+classifier, DE13e's receipt migration, DE13f's witness settlement, DE13g's public admission and replay
+and DE13h's end-to-end acceptance followed.
+Unsupported intent-less/opaque historical authority stays held; only a future
+decoder for an identified producer could move it to a supported class. The [restart limits](durable-restart-parking.md) are a separate increment; broader DE14
 policy, P15/P16, nested DE24, ownership/retention and whole DE13/P21 parity
 remain open. The
 [implementation contract](specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md)

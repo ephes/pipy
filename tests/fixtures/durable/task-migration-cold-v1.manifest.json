@@ -3,13 +3,13 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "9a5ad5194fbb751e59d0600d99b8e182ce1227e7fed215b6531b68a35c4ae51d"
+    "interrupted": "898e1d12ae5a0be1314b7b2ae3f0d267a96fa54357642842d4722b4922e5e098"
   },
   "closure": {
-    "CHANGELOG.md": "7759205b9910756019745a755e7608e22a85e54faf438db8d12ae52b2c1aff0d",
+    "CHANGELOG.md": "6b200d4cd169f604a442b6037dddec90f81aa08d1a7bce6d662341ff276df70d",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
-    "docs/durable-adjudication.md": "9a2394cd466bcee59753b4e7eb51145078ab3a6f67549b0ed53a008d3af9910b",
+    "docs/durable-adjudication.md": "9b7fb27bf532a989acf76252c23ea917b2bae6069a2d99511d99a45cf0e9e0f3",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",

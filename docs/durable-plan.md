@@ -147,8 +147,9 @@ stored receipt to its ordinary settlement unchanged, and one changed-catalog
 frontier predicate for admission and resume. DE13f1 added the read-only
 journal and effect-ledger readers with original attempt binding. DE13f2 settles the same child even if its parent aborts, and validates its
 failed result through the scheduler, inspection and history readers. DE13g exposes
-witness admission and nonce replay through the SDK and CLI. DE13h owns the
-remaining end-to-end acceptance against historical stores and the Pi comparison.
+witness admission and nonce replay through the SDK and CLI. DE13h proves the
+two repair paths and the permanent hold end to end on actual DE12 and B stores
+through the CLI and SDK; the parent awaits the coordinator's acceptance.
 [Adjudication contract](durable-adjudication.md)
 
 ## Next work packages
