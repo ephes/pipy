@@ -610,7 +610,11 @@ Without the change the file fails at import (no `durable.jsonl`).
   and `jsonl-reopen` (closed and reopened after every commit, Pi's
   "JsonlStorage across reopen"); every case runs on them with JSONL
   views for the hooks (`state` from the private Memory and a reopen's
-  equality, `at_commit` after the marker write and before adoption,
+  equality, `at_commit` after preparation and before the first
+  sidecar append, so a failure raised there refuses the batch with
+  nothing written and the backend usable, as the contract's late
+  candidate failure case requires; the post-marker cut that poisons
+  is a separate private hook used only by DE40b's decision 5 cases,
   `set_next_seq`, `locked`, `replace_authority`); one-instance cases
   exclude the reopening wrapper as for SQLite. `test_document_history.py`,
   the batch cases and `test_storage_batch_copy_vectors.py` (the pinned Pi

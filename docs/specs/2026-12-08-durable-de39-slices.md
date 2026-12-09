@@ -321,8 +321,9 @@ records why.
     checkpoint whose phase is a sentinel and a stored task whose name is
     a sentinel. Record IDs are the one deliberate exception to the
     string rule, decided here: an ID attribute (`entry.id`,
-    `submission.id`, `answer.entry_id`, `task.id`, `conversation.id`)
-    is the stored record's field as is, a safe integer the record
+    `submission.id`, `answer.entry_id`, `task.id`, `conversation.id`,
+    and `tool.call_id`, which is the tool task's ID in decimal) is the
+    stored record's field as is, a safe integer the record
     validator already checked, as Pi emits it. The storage port lets a
     caller choose an ID (`StorageWrite` without `mint_id`), so an ID is
     caller-influenced, but it is an identifier in a 53-bit integer
