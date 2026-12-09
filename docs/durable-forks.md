@@ -8,8 +8,9 @@ store itself (document copies, as-of reads) are DE27c:
 [document history](durable-document-history.md#conversation-forks-de27c).
 The opt-in durable product session and its sync SDK reset, hand off, fork,
 clone and read the tree ([product surface](#product-surface-de30f)); the
-ordinary (non-durable) `pipy` loop is unchanged, and RPC and the TUI still
-refuse them on a durable store (DE43, DE42).
+ordinary (non-durable) `pipy` loop is unchanged. The durable TUI forks and
+clones (`/fork`, `/clone`, DE42u1) but has no reset or tree yet; RPC still
+refuses them on a durable store (DE43).
 
 ## Reset (DE30a)
 
