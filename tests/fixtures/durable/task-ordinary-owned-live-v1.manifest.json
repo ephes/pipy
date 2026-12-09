@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "636008b00d3bc48af81090c7b40694f2cca3e9b6a413be72669b772ddc87bc6f"
+    "orphan_missing_migration": "37f52a1cbcfa253f72b7055f5cf99ae3f8642c8c0cabec81a9146ad5cc05f080"
   },
   "closure": {
     "CHANGELOG.md": "631197a56dcded5039f4fe45cf30ed6f5f515d724b0b3b03b1f3af8182ca294f",
@@ -845,7 +845,7 @@
     "src/pipy_harness/native/durable/tool_structured.py": "88114b08d9da86e3f443f728b473c3fec35124d5b6d1e12b570dadc54b0bb680",
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "a18c3583e1bf55ef56aad5523cb03b0f41de19e47efdf02d2df729b27fa16a60",
-    "src/pipy_harness/durable_rpc.py": "e60ec81de02a4b1608a63c0e2fa1918f240d10ee2ece7ee047b78ed44a6195bb",
+    "src/pipy_harness/durable_rpc.py": "c813ceb805ca6e5d7a1b3cbfe74501ae5c8dcc4fc2d711e48424323c9bfdb81e",
     "src/pipy_harness/durable_viewer.py": "961947ade22786eb8694c7fa3b6931981d9dd3877e1134f538f38dad5f441682",
     "src/pipy_harness/native/legacy_seed.py": "8a5fd87754ce9cdca33d8e9cdad08d2d3f8da6eb8f94f707790543a962615673",
     "src/pipy_harness/native/durable/tool_rounds.py": "1b255780922e011ef287e4c4a603801fc56577391d5bfe49b37c0eda38a49cf9",

@@ -650,7 +650,7 @@ class DurableRpcServer:
                     )
                     self._respond(cid, "prompt", {"disposition": disposition})
                     if not running:
-                        self._start_resume(startup=False)
+                        self._drive_after_compactions()
                     return
             # The final boundary committed first. Let the previous resume
             # finish its event drain before admitting an idle run of our own.
@@ -659,6 +659,28 @@ class DurableRpcServer:
 
     async def _start_startup_resume(self) -> None:
         self._start_resume(startup=True)
+
+    def _drive_after_compactions(self) -> None:
+        """Resume what a prompt admitted, after any idle ``compact`` here.
+
+        An idle compaction owns execution and drives the runs its summary
+        starts, also the one a prompt just queued on. A resume started now
+        would register as a second owner while it waits for that compaction,
+        so it starts once the compaction has ended; an empty ``no_input``
+        then stays quiet.
+        """
+        pending = [task for task in self._compactions if not task.done()]
+        if not pending:
+            self._start_resume(startup=False)
+            return
+        if self._active is not None and not self._active.done():
+            return
+
+        async def after() -> None:
+            await asyncio.gather(*pending, return_exceptions=True)
+            await self._resume(startup=True)
+
+        self._active = asyncio.get_running_loop().create_task(after())
 
     def _start_resume(self, *, startup: bool) -> None:
         if self._active is not None and not self._active.done():

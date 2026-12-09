@@ -231,6 +231,9 @@ or without `when_idle="reject"`; only `steer`/`follow_up` tell `incompatible`
 (active) from `idle`. Decision (review round 4): the durable TUI drives its own
 runs, so its prompt passes `when_busy="reject"` and a prompt beside a held run
 refuses `busy` instead of queueing an input its transcript would not show.
+Decision (review round 6): RPC starts no resume beside an idle `compact` of its
+own; it resumes once that compaction ends, which has already driven a prompt
+queued on its run (an empty `no_input` stays quiet).
 
 Pi 1.5.0 at `f9a26365`: `harness-submissions` covers idle placement, busy
 rejection, key replay and reopen. `harness-ownership` covers a held owner
@@ -243,6 +246,7 @@ idle steer behind kept items, RPC and sync SDK SIGKILL before and after the busy
 `test_compaction_busy.py` (busy input on a compaction-driven run),
 `test_submission_admission.py` (legacy unkeyed store during a resume),
 `test_durable_tui_compact.py` (TUI prompt refuses beside an active run),
+the RPC prompt on a compaction-driven run in `test_busy_inputs.py`,
 `test_product_hold_cases.py` and `test_submission_settlement.py`.
 
 #### DE43c4 — abort, retry abort and effective configuration (open)
