@@ -319,12 +319,13 @@ records why. Numbered from 1 for this spec.
    may still add a schema-valid value and rewrite the text. For a nested
    call, `_Tool.run` records the executor's original argument error as
    `rejection: {"code": "invalid_arguments", "message": <the executor's
-   text>}` before `afterTool` runs, the same field `_reject` writes.
-   `returned()` checks the final result first: only when it is still an
-   error does a `rejection` (from `_reject` or from this path) make the
-   disposition `"harness"` and its message the script's message, for
-   every tool, whatever text the hook wrote; a final success is `"ok"`
-   whatever `rejection` says, live and on replay. The stored
+   text>}` before `afterTool` runs (`_reject`'s call-phase rejections
+   need no such field since DE24e2d, see below). `returned()` checks the
+   final result first: only when it is still an error does a call-phase
+   rejection or this path's `rejection` make the disposition `"harness"`
+   and its message the script's message, for every tool, whatever text
+   the hook wrote; a final success is `"ok"` whatever either says, live
+   and on replay. The stored
    abort path is harness-written too: `_store_ended`
    (`durable/tool_execution.py`) writes an aborted, interrupted or
    abandoned child's result into `NESTED_CALL_DOC` with `ending:
@@ -370,11 +371,17 @@ records why. Numbered from 1 for this spec.
    once a hook turned the result into a success, also if a later hook
    makes it an error again
    ([DE24e2d decisions](2026-12-02-durable-de24-slices.md#de24e2d-decisions)).
-   DE37b therefore adds no `rejection` field for these: the coded
-   diagnostic is in the native output that nested settlement
-   (`_store_nested`) writes into the parent's keyed `NESTED_CALL_DOC`
-   (`nested_result`), which `returned()` reads live and on a replay, and
-   in the nested task's own receipt in `RECEIPT_DOC`. The runtime
+   DE37b therefore adds no `rejection` field for these, but it
+   identifies them by provenance, not by the diagnostic's code: a tool
+   may report `blocked`, `tool_unavailable` or `invalid_arguments` itself
+   (`report_diagnostic`), and such a structured error with a value is
+   ordinary. A call-phase rejection is the result `_reject` stored: its
+   receipt has `intent: null` and its output `ending: completed` (a
+   call-phase restart-limit ending is `interrupted`), and its message is
+   the output's last diagnostic. `nested_result` copies only the native
+   output into the parent's keyed `NESTED_CALL_DOC`, so DE37b adds that
+   provenance there (for example the receipt's `intent` being null),
+   which `returned()` then reads live and on a replay. The runtime
    `ToolArgumentError` path keeps its `rejection` field (above). Results
    stored before DE24e2d keep the message as version 1 text, which DE37b
    maps as an ordinary error. `returned()` fills `error_messages` from the

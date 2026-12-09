@@ -914,3 +914,12 @@ without the fix), and the DE37b work order still carried the old
 `rejection` field and 16,384-character clip in its acceptance and table
 (rewritten to the stored diagnostic). Disputed in part: such hooks keep
 `code`, which names who wrote the result (DE22b), not the diagnostic.
+
+## DE24e2d review round 3
+
+Codex `gpt-6.2-sol` (effort high, baseline `ff02193e`) found two Warnings,
+both in the DE37b work order this slice rewrote, both taken: decision 6
+still said `_reject` writes the runtime path's `rejection` field, and it
+identified a call-phase rejection by its diagnostic code, which a tool can
+report too. The work order now separates the two paths and identifies the
+rejection by provenance (receipt without intent, `ending: completed`).
