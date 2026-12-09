@@ -931,15 +931,21 @@ Without the change the fixture and its manifest do not exist.
     pass a work-raised `TimeoutError` as decision 4 says: a reattachment
     that waits on the host's stop would otherwise spin on it (review round
     6), so that part of decision 4 moved from DE36a2 into DE36a1.
-  - *No key read for a journaled refusal* (review round 7). The tool API
-    has no read-only document lookup, and acquiring the absent `c<id>`
-    document creates it. An entry with `refusal` is journaled only when
-    the attempt refused the call itself and admitted nothing, so its replay
-    reads no key. A keyed entry's document exists, so its read writes
-    nothing; only an entry without key and without `refusal` (missing
-    evidence, a divergence) acquires the empty default document in the
-    read commit before the divergence is stored, and it retires with the
-    task.
+  - *No key read for a journaled refusal* (review round 7). An entry
+    with `refusal` is journaled only when the attempt refused the call
+    itself and admitted nothing, so its replay reads no key.
+  - *The key read creates nothing* (review round 8). `admitted_call`
+    reads the `c<id>` document through `TaskTx.peek_doc`, a read-only
+    lookup that returns `None` for an absent or retired address instead
+    of acquiring (and so creating) it; a missing key diverges and stays
+    absent. A small addition to `durable/tx.py` and the scheduler's task
+    transaction; Pi's `earlier` only reads too.
+  - *The key names its own call* (review round 8). Both the key read and
+    the reattachment accept the task a key points at only when its input
+    records this owner, `kind: nested`, the same key and (for the
+    reattachment) the same call id. A key repointed at a sibling call
+    with the same tool and arguments diverges instead of replaying the
+    sibling's result.
   - *Reattachment never admits* (review round 1). Besides the key read,
     the replay calls `DurableNestedCalls.execute(..., reattach=True)`,
     which refuses in the admission's own commit when the key was never

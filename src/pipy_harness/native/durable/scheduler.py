@@ -716,6 +716,16 @@ class TaskTx(TaskConversationTx):
             raw, conversation_id=conversation_id, task_id=task_id, key=key, seed=seed
         )
 
+    def peek_doc(self, raw: Token, *, key: object = OMITTED) -> Any:
+        """The committed value at ``raw``'s address or ``None``; creates
+        nothing (DE36a)."""
+        conversation_id, task_id = self._document_ids(raw)
+        # The Session facade stays at its size limit: the core's handle is
+        # the facade's awaitable ``TxOp``.
+        return self._tx._core.peek_doc(
+            raw, conversation_id=conversation_id, task_id=task_id, key=key
+        )
+
     def retire_doc(self, raw: Token, *, key: object = OMITTED) -> Any:
         conversation_id, task_id = self._document_ids(raw)
         return self._tx.retire_doc(

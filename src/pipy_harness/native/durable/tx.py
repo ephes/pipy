@@ -1738,6 +1738,38 @@ class _TxCore:
         entry.handle = self._track(self._driver.spawn(self._acquire(entry, skip_load)))
         return entry.handle
 
+    def peek_doc(
+        self,
+        raw: Token,
+        *,
+        conversation_id: int | None = None,
+        task_id: int | None = None,
+        key: object = OMITTED,
+    ) -> _Handle[OwnedJson | None]:
+        """The committed value at ``raw``'s address, or ``None`` when there
+        is none (or this transaction retires it). Unlike ``doc`` it never
+        creates a document (DE36a: replay only reads); an address this
+        transaction already acquired is read through its ``doc`` draft."""
+        self._enter()
+        identity, address = _resolve(raw, conversation_id, task_id, key)
+        latest = self._latest.get(identity)
+        if latest is None:
+            return self._run(self._peek(raw, identity, address))
+        if latest.retiring:
+            return self._driver.ready(None)
+        raise RuntimeError("Document was acquired in this transaction; read its draft")
+
+    async def _peek(
+        self, raw: Token, key: _Key, address: DocumentAddress
+    ) -> OwnedJson | None:
+        loaded = await self._load(raw, key, address)
+        self._recheck()
+        if loaded is None:
+            return None
+        _check_scope(raw, loaded.record)
+        _check_version(raw, loaded.record, loaded.stored_version)
+        return loaded.value
+
     def retire_doc(
         self,
         raw: Token,

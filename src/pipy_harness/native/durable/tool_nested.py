@@ -21,7 +21,7 @@ import inspect
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import Any, TypeGuard, cast
 
 from pipy_harness.native.agent.content import ToolPartialResult
 from pipy_harness.native.tools.base import NestedToolResult, ToolInfo
@@ -267,9 +267,7 @@ class DurableNestedCalls:
                 record = await raw.task(existing)
                 value = None if record is None else record.to_tree()
                 if (
-                    value is None
-                    or value.get("owner") != runtime.task_id
-                    or value["input"].get("kind") != "nested"
+                    not _child_of(value, runtime.task_id, key, call_id)
                     or value["input"]["call"]["name"] != name
                     or OwnedJson(value["input"]["call"]["arguments"])
                     != OwnedJson(arguments)
@@ -331,17 +329,13 @@ async def admitted_call(tx: Any, key: str) -> Tree | None:
     and the ``name`` and ``arguments`` it was admitted with (``None`` when
     its task is not a nested call of this task). Reads only (DE36a: Pi
     ``earlier``'s ``NestedCallDoc`` and task input)."""
-    document = await tx.doc(NESTED_CALL_DOC, key=key, seed=None)
-    task_id = document.snapshot().thaw().get("taskId")
+    stored = await tx.peek_doc(NESTED_CALL_DOC, key=key)
+    task_id = None if stored is None else stored.thaw().get("taskId")
     if task_id is None:
         return None
     record = await tx._tx.task(task_id)
     value = None if record is None else cast(Tree, record.to_tree())
-    if (
-        value is None
-        or value.get("owner") != tx._task_id
-        or value["input"].get("kind") != "nested"
-    ):
+    if not _child_of(value, tx._task_id, key, None):
         return {"taskId": task_id, "name": None, "arguments": None}
     call = value["input"]["call"]
     return {
@@ -349,6 +343,22 @@ async def admitted_call(tx: Any, key: str) -> Tree | None:
         "name": call["name"],
         "arguments": copy_json(call["arguments"]),
     }
+
+
+def _child_of(
+    value: Tree | None, owner: int, key: str, call_id: str | None
+) -> TypeGuard[Tree]:
+    """Whether the task ``value`` is the nested call ``owner`` made under
+    ``key`` (and with ``call_id`` when given), not a sibling a document
+    points at (DE36a review round 8)."""
+    if value is None or value.get("owner") != owner:
+        return False
+    found = value["input"]
+    return (
+        found.get("kind") == "nested"
+        and found.get("key") == key
+        and (call_id is None or found["call"].get("id") == call_id)
+    )
 
 
 def _replay(row: Tree) -> object:

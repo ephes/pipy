@@ -1484,3 +1484,60 @@ def codemode_task_id(rig: Rig) -> int:
         if row["input"].get("kind") != "nested"
     ]
     return int(task)
+
+
+# -- review round 8 ------------------------------------------------------------------------------
+
+TWINS = """\
+a = tools.echo({"v": 1})
+b = tools.echo({"v": 1})
+text(f"{a} {b}")
+"""
+
+
+@needs_runtime
+def test_a_key_pointing_at_a_sibling_call_diverges(rig, tmp_path):
+    """Two calls with one tool and the same arguments: ``c1`` repointed at
+    ``c2``'s task is not ``c1``'s call, neither for the read nor for the
+    reattachment (review round 8)."""
+
+    def between(api: Any) -> None:
+        async def repoint(tx: Any) -> None:
+            first = await tx.doc(NESTED_CALL_DOC, key="c1", seed=None)
+            second = await tx.doc(NESTED_CALL_DOC, key="c2", seed=None)
+            first["taskId"] = second.snapshot().thaw()["taskId"]
+
+        api.commit(repoint)
+
+    port = Attempts(tmp_path, entries_after(2), between)
+    result = rig.run(TWINS, port)
+    assert result.content.value == diverged(
+        'call 1 is tools.echo({"v":1}), but was another call'
+    )
+    assert port.of("rerun", "delivered") == []
+
+
+@needs_runtime
+def test_a_retired_key_diverges_and_is_not_made_again(rig, tmp_path):
+    """The whole key document retired: the replay's read leaves it absent
+    (review round 8)."""
+    seen: dict[str, Any] = {}
+
+    def between(api: Any) -> None:
+        async def retire(tx: Any) -> None:
+            await tx.retire_doc(NESTED_CALL_DOC, key="c1")
+
+        api.commit(retire)
+
+    def after(_api: Any) -> None:
+        task = codemode_task_id(rig)
+        seen["c1"] = rig.session.snapshot(NESTED_CALL_DOC, task_id=task, key="c1")
+
+    port = Attempts(tmp_path, entries_after(2), between, after=after)
+    result = rig.run(THREE, port)
+    assert result.content.value == diverged(
+        'call 1 is tools.echo({"v":1}), but no call was admitted for it'
+    )
+    assert seen["c1"] is None
+    assert runs(tmp_path) == ["1", "2"]
+    assert port.of("rerun", "delivered") == []
