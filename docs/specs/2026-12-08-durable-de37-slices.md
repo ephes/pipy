@@ -198,14 +198,23 @@ records why. Numbered from 1 for this spec.
    `0.0` from `-0.0`, while durable JSON either refuses a value the guest
    accepts (an integer beyond 2^53) or treats numerically equal values as
    unchanged (a document set from `1` to `1.0` keeps `1`). So
-   `STORE_DOC`'s `values` and `start["store"]` map each key to the text
-   `store_json(value)` gives for the written value (the reply decodes it
-   with Python's `json`, which keeps int, float and the sign of zero, so
-   the text equals the guest's), and the run takes these texts as its
-   snapshot unchanged (a host-side parameter of `start_script`; the
-   prelude and the worker do not change). Text equality is exact, every
-   value `store()` accepts is stored as written, and no write can fail
-   the commit. A version-1 start's `store` is `{}` and stays valid. DE36's
+   `STORE_DOC`'s `values` and `start["store"]` map each key to the JSON
+   text the guest's done line sent for it (`_store_change` in
+   `codemode/host.py` already reads each write as key and text;
+   `StoreWrites` keeps the text beside the value), and the run takes
+   these texts as its snapshot unchanged (a host-side parameter of
+   `start_script`; the prelude and the worker do not change). **The
+   domain is strings without lone surrogates.** The host scrubs every
+   lone UTF-16 surrogate in a guest string to U+FFFD while it parses a
+   line (DE35a), so such a key or value could not be stored as written
+   and two keys could collapse into one. DE37a makes the done line's
+   parse report whether a store write's key or text held a lone surrogate
+   before the scrub; such a script's outcome becomes an error result
+   ("store() keys and values cannot hold a lone surrogate"), stored
+   without writes. It depends only on the run, so a rerun decides the
+   same. Within that domain text equality is exact, every value `store()`
+   accepts is stored as written, and no write can fail the commit. A
+   version-1 start's `store` is `{}` and stays valid. DE36's
    tests that write `start.store` directly write texts from DE37a on.
    Pi's document holds JSON values; the text form is a declared
    difference that forks and as-of reads do not see (they return the same
@@ -251,14 +260,23 @@ records why. Numbered from 1 for this spec.
    `code` is `blocked`, `tool_unavailable` or `invalid_arguments`,
    `message` the harness's whole rejection text before `afterTool`, never
    clipped). `returned()` fills `error_messages` from it ahead of the
-   error diagnostics, live and replayed alike. The model-facing projection
+   error diagnostics, live and replayed alike. Precedence stays Pi's
+   order for every error: a schema-less tool's text first (Pi's script
+   sees the result's text, which an `afterTool` hook may have rewritten),
+   then `error_messages` (for a rejection: its reason, which Pi's
+   diagnostic holds whatever `afterTool` did), then `Tool <name>
+   failed`. The model-facing projection
    ignores the field, so no rejection gains `<harness>` text and DE22b's
    rejection tests and reference traces stay as they are. Pinned
    separately: a structured and a schema-less tool blocked by `beforeTool`,
    with a reason longer than a harness diagnostic's room (over 300
    characters), reject the script's call with the whole `Tool call
    blocked: <reason>`; the same tools executed and returning an error
-   without text or value reject with `Tool <name> failed`.
+   without text or value reject with `Tool <name> failed`; with an
+   `afterTool` hook that rewrites a blocked result's text and keeps it an
+   error, the schema-less tool's script gets the rewritten text and the
+   structured tool's the original reason, live and after a SIGKILL
+   replay.
 7. **Properties on the wire and in the guest.** `Outcome` gains
    `properties` (a JSON object, default none); the deterministic reply
    carries it; the prelude's `ToolError` gets attribute
@@ -304,13 +322,19 @@ records why. Numbered from 1 for this spec.
    whole layout text (header, items, console, value, error, calls); the
    fixed parts are what the cut does not touch: the image labels, the cut
    warning, the full-output line and decision 11's "more images" line.
-   Each fixed line is cut to 256 units (an error text or a path inside it
-   is cut with `...`), and at most 16 images are shown (decision 11), so
-   the fixed parts are at most 20 lines and 5 120 units (15 360 bytes).
-   The head and tail budgets are `min(6 400, (51 200 - F) // 6)` units
-   each, where `F` is the fixed parts' UTF-8 size, and `min(950, (2000 -
-   L) // 2)` lines each, where `L` is their line count; both are positive
-   for any script. So the assembled result always fits 51 200 bytes, 2000
+   Each fixed part is exactly one line: an error text inside one has its
+   line breaks and other control characters replaced by spaces and is cut
+   to 200 units with `...`; a path is never cut, and decision 10 admits
+   only an output directory whose path is at most 512 UTF-8 bytes without
+   control characters, so every shown path is whole and usable. At most
+   16 images are shown (decision 11), so the fixed parts are at most 19
+   lines and well under 16 KiB. With `P = min(max_output_tokens * 4, 51
+   200 / 4)` (Pi's formula over the native bound), the head and tail
+   budgets are `min(P // 2, (51 200 - F) // 6)` units each, where `F` is
+   the UTF-8 size of the fixed parts joined into the final text, each
+   block separator counted, and `min(950, (2000 - L) // 2)` lines each,
+   where `L` is the fixed parts' line count with the separators; both are
+   positive for any script and any `max_output_tokens` of at least 1. So the assembled result always fits 51 200 bytes, 2000
    lines and 65 536 characters, the native truncation never cuts it a
    second time, and every cut spills the whole text to `output.txt`. With Pi's default
    `max_output_tokens` (10 000, 40 000 characters) a native result is cut
@@ -324,6 +348,10 @@ records why. Numbered from 1 for this spec.
     `.jpg`, `.gif`, `.webp`, else `.bin`), written with `env.write_file`,
     overwritten on a rerun. No environment: "no execution environment";
     a failed write: its error text, in the label or the full-output line.
+    A created directory whose path is over 512 UTF-8 bytes or holds a
+    control character is not recorded or used: every write of the run
+    fails with "output directory path is not usable" (decision 9 shows
+    paths whole).
     Output directories are never deleted, as in Pi (coordinator
     decision, 2026-12-09).
 11. **Images.** A script's `ScriptImage` items become image blocks of the
@@ -335,8 +363,10 @@ records why. Numbered from 1 for this spec.
     blocks (native `ToolExecutionResult` blocks, DE33). At most 16 images
     are shown (the first 16 in output order); the guest allows up to
     100 000 output items, and a label per image would not fit the native
-    bound. Every image is still saved to its file; past the 16th, one line
-    "[<n> more images saved to <dir>]" replaces their labels and blocks.
+    bound. Every image is still written to its file; past the 16th, one
+    line "[<n> more images: <s> saved to <dir>, <f> could not be saved]"
+    replaces their labels and blocks, counting successful and failed
+    writes apart (without an environment all of them fail).
 12. **Timeouts and expiry.** A live timeout is a failed script ("Script
     timed out: <message>" with the calls made); a deadline that passed
     while the call was interrupted is DE35b's stored refusal, now with
@@ -389,7 +419,9 @@ Memory and SQLite (SQLite with a reopen between steps):
 - **Exact values.** A key set to `1`, then to `1.0`, then `0.0`, then
   `-0.0`, and one set to `2**60 + 1`: each later call's `load()` returns
   the value as written (type and sign included), on Memory and after a
-  SQLite reopen.
+  SQLite reopen. A write whose key or value holds a lone surrogate (and
+  two keys that would scrub to the same one) is the error outcome of
+  decision 4 and changes no value.
 - **Pinned on start.** A value written by another call between a call's
   start and its rerun is not seen by the rerun's `load()`.
 - **Separate from the ordinary store.** No `codemode-store` custom entry
@@ -426,9 +458,12 @@ local environment in a temp directory:
   "inside the tool's output limits" case against the native bound
   (decision 9): a 1 MB ASCII output, a 1 MB CJK output (3 bytes per
   unit), an astral-character output and a 10 000-line output, each also
-  with 20 shown images (16 shown, 4 in the "more images" line), and an
-  image-only output of 1000 images with failing writes (long error
-  texts), give a result within 51 200 bytes, 2000 lines and
+  with 20 shown images (16 shown, 4 in the "more images" line), an
+  image-only output of 1000 images with failing writes (long error texts
+  with line breaks; the line counts 0 saved and 984 failed), the same
+  with half the writes failing (both counts asserted), and a
+  `max_output_tokens` of 100 with images (200 units at each end), give a
+  result within 51 200 bytes, 2000 lines and
   65 536 characters, cut once by `format_result` (the native truncation
   reports no cut), with decision 9's budgets at each end (6 400 units or
   950 lines when no fixed part is large) and the whole text in
@@ -478,7 +513,7 @@ local environment in a temp directory:
 | Script language | JavaScript scripts in the script-level cases | Python scripts; the layout itself is compared with Pi's | DE35c, DE37d |
 | Output limits | 4 MiB, 100 000 lines; default budget 40 000 units | The native bound (50 KiB, 2000 lines): 12 800 units (6 400 at each end) and 950 lines at each end | DE37c (coordinator decision 2026-12-09) |
 | Images shown | Every image with its label | At most 16 shown; the rest saved and counted in one line (decision 11) | DE37c |
-| Store values | JSON values in `pi.codemode.store` | Each value's JSON text (decision 4) | DE37a |
+| Store values | JSON values in `pi.codemode.store`; any JavaScript string | Each value's JSON text as the guest sent it; a key or value with a lone surrogate fails the script (decision 4) | DE37a |
 | Rejection reason | The harness diagnostic | A `rejection` field of the stored native output, not projected (decision 6) | DE37b |
 | Legacy import of the ordinary store | One store | `codemode-store` custom entries of an ordinary session are not imported into `pi.codemode.store`; a session moved to the durable host starts with an empty store | DE37a (coordinator decision 2026-12-09) |
 
