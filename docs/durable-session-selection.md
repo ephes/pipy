@@ -47,7 +47,8 @@ candidate refuses `ambiguous`. Without a local match, one global scan
 decides: it lists this workspace's bucket (found by its directory) first,
 and a match it lists there opens as local, even beside a foreign exact
 match. A match only in another workspace asks before forking it here
-(declined: `aborted`). A picker passes the identity it displayed; a
+(declined, or no way to ask: `aborted`); an explicit `--fork` needs no
+confirmation. A picker passes the identity it displayed; a
 different identity at that path refuses `replaced`. A migrated JSONL
 identity follows its DE41 route to the selected store (opened in the
 workspace the store binds); a damaged route refuses `recovery_required`,
@@ -134,8 +135,9 @@ routed store selects its identity and generation, and the selection's
 workspace is the one the store's header binds (an exact path may name a
 store of another workspace). An exact store path refuses `busy` when a
 writer kept committing during the header read, `invalid` when it is not a
-pipy session store, and `recovery_required` when its route cannot be
-read. Omitting the argument
+pipy session store or a born-durable store whose ID a DE41 route names
+since (select the session by its ID), and `recovery_required` when its
+route cannot be read. Omitting the argument
 (`None`) checks nothing. The writer records its activity marker inside a
 guarded operation, so cancellation or close cannot overtake it.
 

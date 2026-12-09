@@ -865,8 +865,12 @@ def create_session_store(
     which native tree creation takes too, and the identity's writer fence,
     which activation takes, the identity is checked against both kinds and
     the routes and the store is renamed to its final name without replacing
-    any name; the directory chain is then synced. A crash or refusal leaves
-    no store under the final name (only a private leftover).
+    any name; the directory chain is then synced. A crash or refusal before
+    the rename leaves no store under the final name (only a private
+    leftover). Once the rename succeeded the store is published: a crash or
+    a failed directory sync after it can leave (or raise with) the complete
+    store under its final name, which resolving ``session_id`` again
+    finds.
     Open it with ``open_durable_product_session(...,
     expected_binding=(session_id, None))``.
     Raises :class:`SessionIdentityTaken` when the identity is in use.

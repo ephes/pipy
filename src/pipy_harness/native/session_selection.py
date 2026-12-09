@@ -177,7 +177,12 @@ def select_session(
     state_root: Path | None = None,
     confirm_fork: Callable[[SessionCandidate], bool] | None = None,
 ) -> Selection:
-    """Resolve ``request`` for the workspace ``cwd`` under one policy."""
+    """Resolve ``request`` for the workspace ``cwd`` under one policy.
+
+    A ``--session`` reference that matches only in another workspace forks
+    it here once ``confirm_fork`` agrees; without the callback that copy is
+    refused ``aborted``. An explicit ``--fork`` needs no confirmation.
+    """
     workspace = cwd.expanduser().resolve()
     root = native_sessions_root(state_root=state_root, session_dir=sessions_root)
     bucket = default_native_session_dir(workspace, sessions_root=root)
@@ -194,8 +199,9 @@ def select_session(
     if isinstance(found, Selection):
         return found
     # A match only in another workspace: asked outside the read scope, since
-    # the callback may wait for work that acquires a store.
-    if confirm_fork is not None and not confirm_fork(found):
+    # the callback may wait for work that acquires a store. Without a way to
+    # ask, the implicit copy is declined.
+    if confirm_fork is None or not confirm_fork(found):
         raise SessionSelectionRefused(
             "aborted", "fork into this workspace was declined"
         )
@@ -470,6 +476,19 @@ def _store_path(path: Path) -> SessionCandidate:
             "the session store's route needs recovery; repair or "
             "reverse it with the migration controls",
         ) from None
+    if not bound.routed and bound.session_id is not None:
+        # A born-durable identity a DE41 route has taken since: the route
+        # names that ID's session now, and the writer refuses this store's
+        # binding as ``stale``.
+        route = _route_of(bound.session_id)
+        if route == "recovery_required":
+            raise _route_recovery(bound.session_id)
+        if route is not None:
+            raise SessionSelectionRefused(
+                "invalid",
+                f"a migrated session now uses this store's id "
+                f"{bound.session_id!r}; select the session by its id",
+            )
     if bound.routed and bound.session_id is None:
         # A stage, or a store a reverse deselected: the writer opens it as
         # no session (``staged_import``).

@@ -131,8 +131,14 @@ def activate(tmp_path: Path, workspace: Path, destination: Path) -> Path:
     return source
 
 
-def select(tmp_path, workspace, durable, **flags):
-    return select_session(workspace, session_request(**flags), durable=durable)
+def select(tmp_path, workspace, durable, confirm_fork=None, **flags):
+    return select_session(
+        workspace, session_request(**flags), durable=durable, confirm_fork=confirm_fork
+    )
+
+
+def agree(_candidate) -> bool:
+    return True
 
 
 # -- switch --------------------------------------------------------------------
@@ -275,6 +281,14 @@ def test_foreign_workspace_match_asks_before_forking(tmp_path, durable):
             confirm_fork=decline,
         )
     assert refused.value.reason == "aborted" and asked == ["foreign-store"]
+    # Without a way to ask, the implicit copy is declined.
+    with pytest.raises(SessionSelectionRefused) as refused:
+        select_session(here, SessionRequest("session", "foreign"), durable=durable)
+    assert refused.value.reason == "aborted"
+    # An explicit --fork needs no confirmation.
+    forked = select(tmp_path, here, durable, fork="foreign")
+    assert forked.action == "fork" and forked.source is not None
+    assert forked.source.path == store
     child = select_session(
         here,
         SessionRequest("session", "foreign"),
@@ -1141,7 +1155,7 @@ def test_an_unlistable_sessions_root_is_unreadable_never_empty(tmp_path):
         assert refused.value.reason == "unreadable"
     finally:
         root.chmod(0o700)
-    assert select(tmp_path, here, True, session="far-away").action == "fork"
+    assert select(tmp_path, here, True, agree, session="far-away").action == "fork"
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root bypasses file modes")
@@ -1559,7 +1573,7 @@ def test_a_born_store_with_a_routed_id_is_not_listed(tmp_path):
     elsewhere, source, destination = _staged_elsewhere(tmp_path, "owned.sqlite")
     activate_staged_session(source, destination, workspace=elsewhere)
     assert LEGACY not in [c.session_id for c in discover_sessions(store.parent)]
-    chosen = select(tmp_path, workspace, True, session=LEGACY[:8])
+    chosen = select(tmp_path, workspace, True, agree, session=LEGACY[:8])
     assert chosen.action == "fork"
     assert chosen.source is not None and chosen.source.path == destination
 
@@ -1669,6 +1683,22 @@ def test_a_born_store_whose_id_a_route_takes_later_is_stale(tmp_path):
 
     with pytest.raises(DurableProductError, match="stale"):
         run(opened())
+
+
+def test_an_exact_path_to_a_born_store_a_route_shadows_refuses(tmp_path):
+    here = workspace_of(tmp_path)
+    store = born(tmp_path, here, LEGACY)
+    there = workspace_of(tmp_path, "there")
+    activate(tmp_path, there, tmp_path / "stores" / "migrated.sqlite")
+    # The writer would refuse the store's identity as stale; so does the
+    # selector, before any writer is bound.
+    with pytest.raises(SessionSelectionRefused) as refused:
+        select(tmp_path, here, True, session=str(store))
+    assert refused.value.reason == "invalid"
+    _route_path(LEGACY).write_text("{damaged")
+    with pytest.raises(SessionSelectionRefused) as refused:
+        select(tmp_path, here, True, session=str(store))
+    assert refused.value.reason == "recovery_required"
 
 
 def test_a_reserved_name_matches_in_any_normalization(tmp_path):

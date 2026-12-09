@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "aea99114a3667784790c0a0f3de0223f49922495dd540181351179272b7a78b7"
+    "task-runtime": "23f73f1af6d549b0086b1f93e6a2b9f6cd36d559cb5c713280e8fad2540c595a"
   },
   "closure": {
     "CHANGELOG.md": "2b53fd63fe5cfeb317f42bb28a5c87294038b1f52301b7eee1721e86aca6f9a7",
@@ -696,9 +696,9 @@
     "src/pipy_harness/native/durable/scheduler_states.py": "0b9a15a605dcb53ef940fea9ec2bd9fccb15011cb19a517e7a8180d654fa16b4",
     "src/pipy_harness/native/session_activity.py": "30d1092da913a33e8ee491fbed42f5e199109bcbe12e0f9bb37bb983cc1e37e1",
     "src/pipy_harness/native/session_policy.py": "c2dcc557a522bfc22d02db3520db2909399068585da000534fd41844c4f93826",
-    "src/pipy_harness/native/session_discovery.py": "1faabd76c6a7d6f3924183f5200c5547906cbbca060458c9cecb1a9adecb879f",
+    "src/pipy_harness/native/session_discovery.py": "0c9ca8c1067f8897614f72d06807313619534b94baeb52913398dbb3342aea32",
     "src/pipy_harness/native/durable/product_activity.py": "e2e04b0a9ffe98fa7c6f330c4e63280a6be6011520277592cfadee8610bf2862",
-    "src/pipy_harness/native/session_selection.py": "bbec967d226d773dca459ffa0bfb062df889ffb3ccce6c7d866c304e17d2c5f3"
+    "src/pipy_harness/native/session_selection.py": "368ed7893cd240a30ec6894a74852e292b543f35dd817c691fb3cc46befd2ef9"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

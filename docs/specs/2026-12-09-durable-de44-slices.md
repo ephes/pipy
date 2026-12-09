@@ -244,6 +244,10 @@ picker over discovery candidates. Worker decisions (DE44a):
   content-free `WARNING` on the `pipy_harness.native.session_activity`
   logger; activation keeps its published route. A failed acquisition write
   refuses the open with `unavailable`.
+- *Foreign copies (rebase review round 1).* A `--session` match only in
+  another workspace is forked here only after an affirmative
+  `confirm_fork`; a caller without one gets `aborted`, so no adapter
+  copies a session implicitly. Explicit `--fork` stays unconfirmed.
 - *Deliberate selection.* Under the durable policy an explicit path, ID,
   unique prefix or picker choice is deliberate and opens a legacy tree;
   only `-c` and non-interactive `-r` stop with `legacy_choice_required`.
@@ -317,9 +321,10 @@ picker over discovery candidates. Worker decisions (DE44a):
      bucket's own scan; the global scan lists the file once.
   8. A born-durable store and a legacy tree may share a hand-chosen ID in
      two workspaces. Once the tree is migrated, the route names the ID: the
-     writer refuses `stale` for a selection of the born store made before.
-     An activation between that check and the writer's first admission is
-     not fenced.
+     writer refuses `stale` for a selection of the born store made before,
+     and an exact path to the born store refuses `invalid` from then on
+     (rebase review round 1). An activation between that check and the
+     writer's first admission is not fenced.
   9. A damaged route record, or a routes directory that cannot be listed,
      makes creation of either kind refuse (it cannot tell which path the
      record reserves) until the record is repaired or removed.
