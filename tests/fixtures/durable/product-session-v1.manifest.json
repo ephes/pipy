@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "1760518159bc2d77dd97e5002e9d93a208f22170007affd4a537add2eaae7061"
+    "inspection": "46df2c3d2f90259d3c4f55c7014fdd025fd287a3b9e1856c94ffbb392de2810c"
   },
   "closure": {
     "CHANGELOG.md": "bb73b63c5eedc73ddf38415bcba4d6b9ac2195511758415669469e1f16e9e5cc",
@@ -72,7 +72,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "a1e20754c4ca84b56995e4c62027538a677491c84d1a220ed2e0fc613aea37f8",
-    "src/pipy_harness/durable_product_api.py": "8be24844a21305acd43b68a571db5a3666b893cee3c0e9848e1c27cec9e2300e",
+    "src/pipy_harness/durable_product_api.py": "80e3410f3081f41777466146a7d3b0afe8c3454ddf0f9eeca2ca285af14455db",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",

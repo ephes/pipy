@@ -32,6 +32,7 @@ from compaction_task_support import (
     Tracker,
     conversation,
     definition,
+    error,
     live,
     text,
 )
@@ -1169,5 +1170,126 @@ def test_a_resume_returns_the_newest_run_a_late_summary_started(
             result, _ = await asyncio.wait_for(asyncio.gather(running, compacting), 10)
             assert result.task_id == row["runId"]
             assert result.inspection.outcome == "completed"
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+class _LongBackoff(Policy):
+    """``Policy`` with a 20 s retry backoff, so a failed summary sleeps."""
+
+    def __call__(self) -> HarnessSettings:
+        return HarnessSettings(
+            compaction=super().__call__().compaction,
+            retry={"baseDelayMs": 20000, "maxAgentDelayMs": 20000},
+        )
+
+
+async def _until_done(p: Any, submission_id: int) -> None:
+    async with asyncio.timeout(5):
+        while (await p.submission_status(submission_id)).to_tree()["status"] != "done":
+            await asyncio.sleep(0.01)
+
+
+def test_a_drive_following_a_late_run_leaves_a_later_compaction_to_its_call(
+    product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DE43c3 round 34: after its pause a drive follows a run a late summary
+    started, waiting for no compaction admitted since: a third compaction
+    sleeping in its retry backoff stays pending for its own call, and the
+    first ``compact()`` returns once the run it followed ended."""
+    from pipy_harness.native.durable.completed_projection import CompletedWatch
+
+    product.policy = _LongBackoff(100_000, 150)
+    product.summarizer.answers = [error(503, "overloaded"), {"content": "SUMMARY"}]
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            p._after_failed_run = "keep"
+            await product.turns("1", "2", "3")
+            await p.submit_continue()
+            await p.follow_up("kept")
+            run_once = p._run
+            reached, end_original = asyncio.Event(), asyncio.Event()
+
+            async def finish_resume(*args: Any, **kwargs: Any) -> Any:
+                result = await run_once(*args, **kwargs)
+                reached.set()
+                await end_original.wait()
+                return result
+
+            p._run = finish_resume
+            running = asyncio.create_task(p.resume())
+            await asyncio.wait_for(reached.wait(), 5)
+            p._run = run_once
+            admit_once, result_once = p._admit_compaction, p._compaction_result
+            root_once = p._root_state
+            first_admitted, second_waiting = asyncio.Event(), asyncio.Event()
+            sampled, about_to_return = asyncio.Event(), asyncio.Event()
+            return_result = asyncio.Event()
+            third_sleeping = asyncio.Event()
+
+            async def admit(instructions: Any, **kwargs: Any) -> Any:
+                if instructions == "second":
+                    second_waiting.set()
+                    await sampled.wait()
+                    await third_sleeping.wait()
+                return await admit_once(instructions, **kwargs)
+
+            async def result(task_id: int) -> Any:
+                first_admitted.set()
+                return await result_once(task_id)
+
+            async def root_state(*args: Any) -> Any:
+                sampled.set()
+                return await root_once(*args)
+
+            drain_once = CompletedWatch.drain
+
+            async def drain(watch: Any) -> Any:
+                # The drive settled; hold it before its pause.
+                if p._handoff_drives and not about_to_return.is_set():
+                    about_to_return.set()
+                    await return_result.wait()
+                return await drain_once(watch)
+
+            p._admit_compaction = admit
+            p._compaction_result = result
+            p._root_state = root_state
+            monkeypatch.setattr(CompletedWatch, "drain", drain)
+            wire.hold_at = len(wire.bodies)
+            wire.reached.clear()
+            wire.gate.clear()
+            product.summarizer.release.clear()
+            first = asyncio.create_task(p.compact("first"))
+            await asyncio.wait_for(first_admitted.wait(), 5)
+            _second = asyncio.create_task(p.compact("second"))
+            await asyncio.wait_for(second_waiting.wait(), 5)
+            end_original.set()
+            try:
+                await asyncio.wait_for(running, 5)
+                await asyncio.wait_for(about_to_return.wait(), 5)
+                third = await asyncio.to_thread(
+                    compact, p._session, product.task, p._conversation_id, "third"
+                )
+                product.summarizer.release.set()
+                # A third compaction sleeps in its retry backoff.
+                tracker = product.tracker
+                assert tracker is not None
+                await asyncio.to_thread(tracker.wait, third, "sleeping")
+                third_sleeping.set()
+                assert await asyncio.to_thread(wire.reached.wait, 5)
+                tail = await p.submit("accepted on the compaction's run")
+                assert tail.generation_task_id is None
+                return_result.set()
+            finally:
+                end_original.set()
+                return_result.set()
+                product.summarizer.release.set()
+                wire.gate.set()
+            await _until_done(p, tail.submission_id)
+            # The first call returns; the sleeping compaction is not its.
+            done, _ = await asyncio.wait({first}, timeout=1)
+            assert first in done
 
     asyncio.run(asyncio.wait_for(exercise(), 30))

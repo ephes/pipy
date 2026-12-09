@@ -1433,6 +1433,7 @@ class DurableProductSession:
         compactions: tuple[int, ...] = (),
         *,
         boundary: bool = True,
+        live: bool = True,
     ) -> DurableRunResult:
         if self._scheduler is not None:
             await self._scheduler.apause()
@@ -1443,7 +1444,7 @@ class DurableProductSession:
         # runs on this scheduler; the run returns once it is terminal.
         storage = self._session._owner.storage
         own = compactions
-        if self._profile is not None:
+        if self._profile is not None and live:
             # Without a profile nothing can run them; a terminal run still
             # returns its committed result.
             compactions = (
@@ -1518,14 +1519,17 @@ class DurableProductSession:
         fresh start while this executes), so it belongs to this resume or
         drive: execute it too (or read its result) and return the newest.
         """
-        while True:
-            result = await self._run(selection, compactions, boundary=boundary)
-            if (
-                selection is not None
-                or result.status == "held"
-                or not await self._read(lambda: self._newer_run(result.task_id))
-            ):
-                return result
+        result = await self._run(selection, compactions, boundary=boundary)
+        while (
+            selection is None
+            and result.status != "held"
+            and await self._read(lambda: self._newer_run(result.task_id))
+        ):
+            # Follow the newer run only: the compactions the first pass
+            # waited for are terminal, and one admitted since finishes
+            # through its own call (or the next resume), not this one.
+            result = await self._run(None, compactions, boundary=boundary, live=False)
+        return result
 
     def _newer_run(self, returned: int) -> bool:
         latest = self._header().get("latest_generation")
