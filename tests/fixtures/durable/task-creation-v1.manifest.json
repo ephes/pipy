@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "fb38f608a499f647ea4da97eab39b3581983b465295323143df70a199bb76931"
+    "documents": "ba74cc66b0b231a21eae2fcbedea6d0cd9b29857294e735d79507f03e8168067"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -79,8 +79,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
-    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
-    "tests/durable/memory_state.py": "c84f003114bda07acc875cfd39624f0a5b24edc1e64e6d5b96150336e28db84d"
+    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

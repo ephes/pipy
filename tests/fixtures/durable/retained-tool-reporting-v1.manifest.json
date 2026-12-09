@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "e88d85d027dd8fcc8fe9dc8c467391f90fb571e357f2e453421681f622e5df8a"
+    "normal_details": "d1ecb560be1c6658660efed4b0da70527f4fd5bc424905d86913033391b1d524"
   },
   "closure": {
     "CHANGELOG.md": "c60db61964eef9e3c6793bf6f4f70f7a56ddae8c59b9fa1747fcc9a3f8d171a6",
@@ -835,8 +835,7 @@
     "src/pipy_harness/native/telemetry/noop.py": "0092d20310e36b18b7e4eb1c56b57bc877801f6b691a50167491e85bacea9cd9",
     "src/pipy_harness/native/telemetry/schema.py": "75ed2fa526d59b4c8c414c8d33e2dee3c8a59cb08876ad4824ad285b7a8d8d3f",
     "src/pipy_harness/native/telemetry/testing.py": "94590778a5a8e1b2631ac2a0b7f07e14f0355f262aca4dae819daa73694f1540",
-    "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec",
-    "tests/durable/memory_state.py": "c84f003114bda07acc875cfd39624f0a5b24edc1e64e6d5b96150336e28db84d"
+    "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "40146c78cb1ab8904381dee3022d4e39c78c7c8716b42acc1940a6c11b2c8d75"
+    "generation": "75ec8ac03f0bde8c36c2a498032995e8f5184ff20cc280c440fc4909b3995de4"
   },
   "closure": {
     "CHANGELOG.md": "c60db61964eef9e3c6793bf6f4f70f7a56ddae8c59b9fa1747fcc9a3f8d171a6",
@@ -705,8 +705,7 @@
     "src/pipy_harness/native/telemetry/noop.py": "0092d20310e36b18b7e4eb1c56b57bc877801f6b691a50167491e85bacea9cd9",
     "src/pipy_harness/native/telemetry/schema.py": "75ed2fa526d59b4c8c414c8d33e2dee3c8a59cb08876ad4824ad285b7a8d8d3f",
     "src/pipy_harness/native/telemetry/testing.py": "94590778a5a8e1b2631ac2a0b7f07e14f0355f262aca4dae819daa73694f1540",
-    "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec",
-    "tests/durable/memory_state.py": "c84f003114bda07acc875cfd39624f0a5b24edc1e64e6d5b96150336e28db84d"
+    "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",
