@@ -2263,7 +2263,35 @@ and individual surrogate code points. For example, an escaped surrogate pair
 remains two code points and a literal UTF-8 astral character remains one.
 Document versions use the finite numeric domain of native Storage. The
 [format decisions](specs/2026-12-08-durable-de40-slices.md#design-decisions)
-describe where native and Pi bytes differ. DE40b owns writing and reopening files.
+describe where native and Pi bytes differ.
+
+## Portable JSONL publication and recovery (DE40b)
+
+`open_jsonl_storage(path, mode="create" | "open", fsync=False)` in
+`durable/jsonl.py` owns a store directory and returns a `JsonlStorage`.
+No product path opens it. A commit appends every affected sidecar once,
+flushes them when `fsync` is on, then appends all markers of the call in one
+write of `main.jsonl`. Without `fsync` a commit survives the end of the
+process only; nothing is claimed for a power, kernel or filesystem failure.
+With `fsync` the sidecars are flushed before the markers, but `main.jsonl`
+itself is not flushed on publication and no directory is flushed, so an
+acknowledged tail commit can still disappear after a power failure. A power
+failure can also lose a new sidecar's directory entry while the marker that
+confirms it survives; the next open then refuses the store as missing
+confirmed data. The flush is plain `os.fsync`, which on macOS does not flush
+the drive's cache (`F_FULLFSYNC`), the same as Node's `fsync` in Pi.
+Memory adopts the call only after the markers' write, so a
+reader blocked during the append never sees unwritten state. A failure from
+the first append until the adoption poisons the instance
+(`JsonlStoragePoisonedError`); it must be reopened. Opening truncates torn
+and unconfirmed tails, removes leftover `.reclaim` files and replays every
+marker with its own sequence. Missing confirmed data, out-of-order records
+and malformed lines refuse the open with `JsonlCorruptionError`, which quotes
+no stored value. The factory locks the directory like the SQLite owner,
+allows only store file names in it and keeps it `0700` with `0600` files.
+Reclaiming sidecars after a new base, a retirement or a terminal task is
+DE40b2. `tests/durable/test_durable_jsonl.py` ports Pi's publication and
+recovery cases ([work order](specs/2026-12-08-durable-de40-slices.md#de40b-acceptance)).
 
 To reproduce the captured marker and sidecar text, use Node v26.14.0 (the
 version the fixture records) and a local pi-mono clone containing the pinned

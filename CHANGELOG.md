@@ -36,6 +36,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - The durable JSONL codec encodes and parses Pi 1.5 commit markers and
   sidecar records. Its Memory preparation resolves document copies before
   publication and supports replay with sequence gaps (DE40a).
+- A private portable JSONL Storage (DE40b, not offered by the product):
+  `open_jsonl_storage` locks an owner-only store directory, publishes each
+  commit call's sidecars before its markers, poisons the instance on a
+  failed publication and recovers torn or unconfirmed tails on open.
+  Sidecar reclamation follows in DE40b2.
 
 - Frozen parity inventory for the final durable audit (DE45a):
   `scripts/durable_parity_inventory.py check` compares the worksheet

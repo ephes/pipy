@@ -149,23 +149,24 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records as Pi on the shared subset and losslessly beyond it, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), and in `jsonl.py` a private Memory subclass that prepares a batch with a given sequence and adopts a candidate later, built on `memory.py`'s private helpers without changing `memory.py` (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
-| DE40b | `jsonl.py` `JsonlStorage`: `open` (recovery of item 5), `commit` (item 3, decisions 5–6), reads, `mint_id`, `close`, reclamation (item 4), poisoning (`JsonlStoragePoisonedError`), the `fsync` option, and the factory `open_jsonl_storage` with its lock, modes, marker-file rule and private file-system parameter (decision 7), which every test opens through; Pi `jsonl-storage.test.ts`'s publication and recovery cases ported with an instrumented `FileSystem` (failures before, after and short at each append, flush, rename and remove). | DE40a | Open |
-| DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b | Open |
+| DE40b | `jsonl.py` `JsonlStorage`: `open` (recovery of item 5 without the records reclamation lets be missing), `commit` (item 3, decision 5), reads, `mint_id`, `close`, poisoning (`JsonlStoragePoisonedError`), the `fsync` option, and the factory `open_jsonl_storage` with its lock, modes, marker-file rule and private file-system parameter (decision 7), which every test opens through; Pi `jsonl-storage.test.ts`'s publication and recovery cases that need no reclamation, ported with an instrumented `FileSystem` (failures before, after and short at each append and flush; decision 18). | DE40a | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
+| DE40b2 | Reclamation (item 4, decision 6): replacement and removal after a new base, a retirement or a terminal task, under the lock before the receipts, `main.jsonl` flushed to authorize it with `fsync`, failures ignored; recovery's optional records (decision 16: reclaimed document records replayed with the placeholder, task records a later terminal write makes optional) and reclamation after recovery; Pi's reclaim cases (rename, remove, authorizing and temporary flush failures, later deltas in a replacement, rewindable history never reclaimed, retired task/session/latest sidecars, unconfirmed tails without resurrecting terminal tasks, the reclaim half of the flush-order case) and DE40b's acceptance items that name reclamation. | DE40b | Open |
+| DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b2 | Open |
 | DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Open |
 | DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Open |
 
-Order: a, b, c; d and e after c (d first if one worker runs both,
+Order: a, b, b2, c; d and e after c (d first if one worker runs both,
 since e's declared differences cite d's cuts). Each slice is sized for
-about one worker run. DE40b is the largest (Pi's 907-line backend and
-about 40 of its tests); if it runs over, its reclamation half (item 4
-and Pi's reclaim cases) moves to a DE40b2 before c.
+about one worker run. DE40b was the largest (Pi's 907-line backend and
+about 40 of its tests); its reclamation half (item 4 and Pi's reclaim
+cases) moved to DE40b2 before c (decision 18).
 
 ### Items earlier slices deferred to DE40
 
 | Deferred item | From | Slice |
 | --- | --- | --- |
 | JSONL batch append: every batch's sidecars, then all markers in one write (U07) | [release 1.5 bridge](2026-11-03-durable-release-1.5-bridge.md), R15-3 | DE40b (append), DE40e (comparison) |
-| JSONL sidecars before the marker batch, torn tails, confirmed corruption, reclamation, fsync evidence | [parity gap](2026-11-30-durable-parity-gap.md) P03 | DE40b–d |
+| JSONL sidecars before the marker batch, torn tails, confirmed corruption, reclamation, fsync evidence | [parity gap](2026-11-30-durable-parity-gap.md) P03 | DE40b, DE40b2 (reclamation), DE40c–d |
 | Portable backend for private product data | parity gap P42 | DE40 provides it; product adoption is DE41–DE44 (decision 13) |
 | Memory/SQLite/JSONL compared | plan row DE40 | DE40c |
 
@@ -533,6 +534,58 @@ records why.
     `JsonlCorruptionError`. The capture driver records the Node version
     it ran under next to the pin.
 
+18. **DE40b decisions (2026-12-09).**
+
+    - **Split.** The reclamation half moved to DE40b2 (the table): DE40b
+      never replaces or removes a sidecar after publication, and its
+      recovery has no optional records, so a directory Pi reclaimed is
+      refused as missing confirmed data until DE40b2. Reason: one review
+      loop per coherent half; reclamation and decision 16's replay rules
+      depend on each other and land together.
+    - **The owner lives in `jsonl.py`.** A new module under `src/` would
+      join the task-runtime phase's `PRODUCT_SOURCES` (every source but
+      the two JSONL modules) and move its pinned manifests, and
+      `ownership.py` is in 26 manifests' closures. So the directory owner
+      is private code in `jsonl.py` that reuses `ownership.py`'s
+      resolver, classifier, mode helpers, lock diagnostic and registry
+      without changing them. The lock is registered as a `_Held` with
+      `guard_fd = -1` (no bash guard), so the existing fork hook closes it
+      in a child and a second owner here is refused before `flock`; its
+      own unlock removes it from the registry.
+    - **The lock file is opened `O_CREAT | O_NOFOLLOW`, not `O_EXCL`.**
+      Two creators that both passed the first check must meet on one
+      inode and let `flock` decide; with `O_EXCL` the loser would fail on
+      the name instead. `O_NOFOLLOW`, `fchmod` on the descriptor and the
+      `lstat` identity check after the `flock` give the protection the
+      exclusive creation was meant for.
+    - **A mount point is classified by descriptor.** Step 1 classifies the
+      existing ancestor; a store directory on another device is opened and
+      classified too, and one that cannot be opened (a `0000` mount point)
+      is refused as unclassifiable, still before any effect.
+    - **Name rules first.** An entry that is not a store name, a link or a
+      non-regular file refuses either mode (`UnsupportedStoragePath`)
+      before the explicit-mode rule (`create` on any other store file:
+      `StorageExistsError`; `open` without `main.jsonl`:
+      `StorageNotFoundError`).
+    - **Failures before the first append do not poison.** A path join
+      that fails before any byte is appended raises and leaves the
+      instance usable (Pi poisons there because its memory already
+      applied the batch; native adopts later, decision 5). A failed
+      publication raises `JsonlStoragePoisonedError` whose cause is the
+      file failure (`RuntimeError("JSONL <action> failed: …")`, Pi's
+      `errorFromFile`); a `BaseException` in the window poisons and
+      propagates itself; every later call raises a new
+      `JsonlStoragePoisonedError` caused by the first failure. No receipt
+      is issued by a call that raised.
+    - **Replay reads only what Pi's Memory reads.** A marker's main-only
+      write is replayed as `{type, value}` (a retirement as `{type, id}`),
+      so an extra field DE40a's parser admits does not refuse the open, as
+      on Pi. A write the storage port or Memory refuses is
+      `JsonlCorruptionError("Invalid committed state at sequence N")`
+      with the refusal not chained, since its message may quote data.
+    - **Leftover `.reclaim` removal is best-effort**, as Pi's: a failure
+      leaves the file for the next open.
+
 ## DE40a acceptance
 
 `tests/durable/test_durable_jsonl_format.py`, pure functions (no files,
@@ -573,7 +626,11 @@ Without the change the file fails at import (no `durable.jsonl_format`).
 `tests/durable/test_durable_jsonl.py`, over a temporary directory and
 `LocalExecutionEnv`, plus an instrumented `FileSystem` that records
 operations and injects a failure before, after or short (half the bytes
-written) at the n-th append, flush, truncate, rename or remove:
+written) at the n-th append, flush, truncate, rename or remove. Every item
+below that names reclamation, a reclaim operation, decision 6 or decision
+16's reclaimed records is DE40b2's acceptance (decision 18); DE40b covers the
+rest, plus decision 16's task and version reopen cases, which need no
+reclamation:
 
 - **Pi `jsonl-storage.test.ts`, publication and recovery.** Every case
   of "Pico JsonlStorage publication and recovery" and "JsonlStorage
@@ -793,7 +850,8 @@ JSONL; they close with the delivered revision's gates. P42 stays OPEN
 | Slice | Memory | SQLite | JSONL | Reopen | Torn tails | SIGKILL | fsync |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | DE40a | seam unchanged (all Memory and contract cases) | unchanged | format only | — | parse rules | — | — |
-| DE40b | — | — | Pi's cases | every recovery case | Pi's byte-exact and multi-record cases | — | flush order, failures, deferred reclamation |
+| DE40b | equal after decision 16's task cases | — | Pi's publication and recovery cases | every recovery case | Pi's byte-exact and multi-record cases | — | publication flush order, failures |
+| DE40b2 | equal after decision 16's reclaimed histories | — | Pi's reclaim cases | reclaimed records on replay | — | — | authorizing and temporary flushes, deferred reclamation |
 | DE40c | differential reference | differential, reopened | every contract case, plain and reopened | `jsonl-reopen` backend | — | owner lock after SIGKILL | — |
 | DE40d | expected states | restart cases as baseline | crash cuts, Session on JSONL | after every cut | every byte of the last append | every file operation, fsync off and on | cuts with `fsync=True` |
 | DE40e | — | — | Pi vs native, both directions | Pi's and native's recovery of each other's files | Pi-written torn tails | — | Pi's flush order compared |
