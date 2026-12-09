@@ -243,12 +243,14 @@ Decisions taken in DE13d:
   `decided` whatever the frontier (settle, terminal or a validation reblock), so
   no later operation can apply a second decision. Any other non-blocked frontier
   is a `route`, without graph checks: its own recovery owns them.
-- **`decided` needs a validated winner.** The classifier validates each audit
+- **`decided` needs validated winners.** The classifier validates every audit
   naming the task with the C2 nonce winner check; an audit it cannot validate
   refuses `incompatible` instead of reporting a decision.
 - **The graph check includes the frame call and the target slot.** An intent-less
   frame whose `call` differs from the task input, or any result entry already
-  claiming the child (by task or by call), refuses `incompatible`. The
+  claiming the child (by task, or by the call in either carrier), refuses
+  `incompatible`. Nonempty retained progress of an intent-less call must name its
+  call and the memo key (none for a keyless call), or the `witness` class refuses. The
   `interrupted` class also runs C1's saved-intent/progress/counter validation and
   the owned-work check, so unbound progress refuses before any class is reported.
 - **The memo key is independent authority for every receipt class.** A memo that

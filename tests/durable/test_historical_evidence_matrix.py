@@ -28,7 +28,7 @@ from tool_support import CountedWire, InfrastructureFailureFirst, Keyed, counts
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 from pipy_harness.native.durable.documents import define_doc
 from pipy_harness.native.durable.inspection_read import round_facts, tasks
-from pipy_harness.native.durable.tool_execution import RECEIPT_DOC
+from pipy_harness.native.durable.tool_execution import PROGRESS_DOC, RECEIPT_DOC
 from pipy_harness.native.durable.tool_values import native_tool_output, receipt
 from pipy_harness.sdk import (
     DurableProductError,
@@ -246,6 +246,8 @@ CONTROLS = {
         None,
         {"action": "witness", "detail": "keyless"},
     ),
+    "absent-keyless-progress": (False, "drop", None, REFUSED),
+    "intentless-progress-wrong-key": (False, "keep", "empty", REFUSED),
     "keyed-receipt": (True, "keep", "keyed", {"action": "receipt", "detail": None}),
     "keyed-receipt-intentless": (
         False,
@@ -298,6 +300,24 @@ CONTROLS = {
 }
 
 
+# Retained progress: cleared for a keyless call, or naming another key.
+PROGRESS = {
+    "absent-keyless": lambda _: {},
+    "intentless-progress-wrong-key": lambda old: {
+        **old,
+        "key": "pipy-tool-" + "3" * 32,
+    },
+}
+
+
+def _rewrite_progress(tx, name, task_id):
+    if name in PROGRESS:
+        doc = tx.doc(PROGRESS_DOC, task_id=task_id)
+        value = PROGRESS[name](doc.snapshot().thaw())
+        doc.clear()
+        doc.update(value)
+
+
 def install_control(product, name):
     keep_intent, memo, kind, _ = CONTROLS[name]
     session = product._session
@@ -347,6 +367,7 @@ def install_control(product, name):
     }
 
     def change(tx):
+        _rewrite_progress(tx, name, child["id"])
         if kind not in (None, "frame-call"):
             token = newer_receipt_doc() if kind == "newer" else RECEIPT_DOC
             tx.doc(token, task_id=child["id"]).update(values[kind]())
@@ -452,7 +473,7 @@ def test_an_unvalidated_decision_audit_refuses(tmp_path):
     assert reclassify(tmp_path, task_id, registry) == REFUSED
 
 
-@pytest.mark.parametrize("broken", ["result-entry", "progress-key"])
+@pytest.mark.parametrize("broken", ["result-entry", "mixed-carrier", "progress-key"])
 def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken):
     """Pure classification over captured facts with one contradiction added."""
     from pipy_harness.durable_product_api import _paths
@@ -495,6 +516,16 @@ def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken
                 facts["entries"].append(
                     {"kind": "pi.tool-result", "byTaskId": task_id, "data": {}}
                 )
+            elif broken == "mixed-carrier":
+                facts["entries"].append(
+                    {
+                        "kind": "pi.tool-result",
+                        "data": {
+                            "nativeToolReceipt": {},
+                            "call": facts["task"]["input"],
+                        },
+                    }
+                )
             else:
                 facts["progress"]["value"]["key"] = "pipy-tool-" + "2" * 32
             with pytest.raises(ResolutionError, match="incompatible"):
@@ -504,3 +535,36 @@ def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken
     finally:
         session.close()
     assert graph(tmp_path) == before
+
+
+def test_every_decision_audit_naming_the_task_must_validate(tmp_path):
+    from pipy_harness.native.durable.historical_evidence import AUDIT
+
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            admission = await product.submit("input")
+            assert (await product.resume()).status == "held"
+            child = next(
+                t for t in (await product.inspect()).tasks if t.phase == "blocked"
+            )
+            await product.adjudicate_interrupted(child.task_id, nonce="a" * 32)
+            await asyncio.to_thread(
+                product._session.commit,
+                lambda tx: tx.doc(
+                    AUDIT,
+                    conversation_id=admission.conversation_id,
+                    key="b" * 32,
+                    seed=None,
+                ).update({"proposal": {"task_id": child.task_id}}),
+            )
+            return child.task_id
+
+    task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
+    assert reclassify(tmp_path, task_id, registry) == REFUSED

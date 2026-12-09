@@ -29,6 +29,7 @@ from .resolution_values import ResolutionError
 from .storage import DocumentQuery, Storage
 from .tool_execution import RECEIPT_DOC
 from .tool_graph import _parent_leaf_round, nested_child
+from .tool_progress_values import progress
 from .tool_recovery import committed
 from .tool_values import checkpoint, match_result, receipt
 
@@ -193,11 +194,23 @@ def _unclaimed(facts: Tree) -> None:
         if entry.get("kind") != "pi.tool-result":
             continue
         data = entry.get("data")
-        carrier = data.get("nativeToolReceipt", data) if type(data) is dict else None
-        if entry.get("byTaskId") == row["id"] or (
-            type(carrier) is dict and carrier.get("call") == row["input"]
+        carriers = [data] if type(data) is dict else []
+        if carriers and type(data.get("nativeToolReceipt")) is dict:
+            carriers.append(data["nativeToolReceipt"])
+        if entry.get("byTaskId") == row["id"] or any(
+            c.get("call") == row["input"] for c in carriers
         ):
             raise ResolutionError("incompatible")
+
+
+def _bound_progress(facts: Tree, memo: str | None) -> None:
+    """Retained progress of an intent-less call must name its call and key."""
+    retained = facts.get("progress")
+    if retained is None or retained["value"] == {}:
+        return
+    value = cast(Tree, progress(retained["value"]).thaw())
+    if value["call"] != facts["task"]["input"] or value["key"] != memo:
+        raise ResolutionError("incompatible")
 
 
 def _owns_work(facts: Tree) -> bool:
@@ -271,7 +284,14 @@ def classify(
         return _classify(storage, facts, catalog)
     except ResolutionError:
         raise
-    except (ValueError, TypeError, KeyError, IndexError, AttributeError, StopIteration):
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        StopIteration,
+    ):
         raise ResolutionError("incompatible") from None
 
 
@@ -280,11 +300,11 @@ def _decided(storage: Storage, facts: Tree) -> bool:
     from .adjudication import winner
 
     row = facts["task"]
-    for nonce in decision_nonces(storage, row["conversationId"], row["id"]):
+    nonces = decision_nonces(storage, row["conversationId"], row["id"])
+    for nonce in nonces:
         if winner(storage, facts["header"], row["id"], nonce) is None:
             raise ResolutionError("incompatible")
-        return True
-    return False
+    return bool(nonces)
 
 
 def _classify(
@@ -314,6 +334,7 @@ def _classify(
     final = frame["intent"]
     memo = _memo(row)
     if final is None:
+        _bound_progress(facts, memo)
         return BlockedEvidence(
             WITNESS, "keyless" if memo is None else "keyed", call, snapshot
         )
