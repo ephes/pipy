@@ -236,7 +236,8 @@ Startup resumes an unfinished run once, as the TUI does: an unsafe tool call
 cut by a kill settles as one uncertain error result under its original call,
 and the run continues to its answer, without repeating a tool effect. A
 held run is reported on stderr; its operator decisions stay
-`pipy durable adjudicate-interrupted` and `pipy durable authorize-retry`.
+`pipy durable adjudicate-interrupted`, `pipy durable verify-blocked` and
+`pipy durable authorize-retry`.
 
 EOF on stdin waits for the run executing here, as `--mode rpc` drains its
 active turn, at most 120 seconds; then the product session closes (which

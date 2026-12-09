@@ -39,15 +39,31 @@ def _projected_terminate(storage: Storage, child: Tree, call: AgentToolCall) -> 
         if saved["call"] != child["input"]:
             return False
         match_result(outcome.result, call)
-    except (ValueError, TypeError, KeyError, IndexError):
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        RecursionError,
+        OverflowError,
+    ):
         return False  # Not a valid receipt; its own recovery holds it.
     return bool(outcome.result.terminate)
 
 
 def changed_frontier(
-    storage: Storage, parent: Tree, rows: list[Tree], catalog: RecoveryCatalog
+    storage: Storage,
+    parent: Tree,
+    rows: list[Tree],
+    catalog: RecoveryCatalog,
+    target: int | None = None,
 ) -> None:
-    """Refuse a changed-catalog frontier that could dispatch or end the run."""
+    """Refuse a changed-catalog frontier that could dispatch or end the run.
+
+    The maintenance admission passes its ``target``: that child's receipt
+    counts only once the classifier has found it a supported first winner.
+    """
     if catalog.unchanged:
         return
     doc, assistant, _, by_id = round_facts(storage, parent, rows)
@@ -59,7 +75,11 @@ def changed_frontier(
     by_task = {row["id"]: row for row in rows}
     for call, slot in zip(assistant.tool_calls, value["slots"], strict=True):
         child = by_task.get(slot.get("taskId"))
-        if child is None or child["state"]["status"] == "terminal":
+        if (
+            child is None
+            or child["id"] == target
+            or child["state"]["status"] == "terminal"
+        ):
             continue
         if _projected_terminate(storage, child, call):
             refuse()

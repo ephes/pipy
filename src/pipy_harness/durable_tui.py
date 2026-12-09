@@ -17,7 +17,8 @@ Reopen drives the supported resume action once: ``resume()`` dispatches
 whatever the store holds for the selected run (an interrupted unsafe tool
 settles as one uncertain error result) and returns at once for a run that
 already ended. A held run stays held and is reported; operator decisions
-remain the headless ``authorize-retry`` and ``adjudicate-interrupted``.
+remain the headless ``authorize-retry``, ``adjudicate-interrupted`` and
+``verify-blocked``.
 An authorized retry runs only under its explicit selection (headless
 ``resume --task --resolution-nonce``); a reopen that finds one waiting names
 it and takes no input.
@@ -323,7 +324,8 @@ class DurableTerminalSession:
         if result.status == "held":
             self._transcript.add_notice(
                 f"Run {result.task_id} is held for an operator decision; see "
-                "`pipy durable inspect` and `pipy durable adjudicate-interrupted`."
+                "`pipy durable inspect`, `pipy durable adjudicate-interrupted` "
+                "and `pipy durable verify-blocked`."
             )
 
     def _refused(self, error: DurableProductError, *, startup: bool) -> None:

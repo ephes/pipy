@@ -242,6 +242,58 @@ def calls_in(messages):
     return ["call:%d" % ids.index(found) for found in answered]
 
 
+@pytest.mark.parametrize("name", ["terminate-null-prepared", "output-list"])
+def test_a_held_target_receipt_keeps_its_class_under_a_changed_catalog(
+    tmp_path, backends, name
+):
+    """Only a supported winner projects ``terminate``; a held one stays held."""
+
+    async def scenario():
+        _, task_id = await held(tmp_path, name, names=("keyed",))
+        saved = tools(tmp_path, port_type=InfrastructureFailureFirst)
+        changed = {"keyed": saved["keyed"]}
+        async with await opened(tmp_path, changed, names=("keyed",)) as product:
+            unchanged = frozen(backends, tmp_path)
+            with pytest.raises(DurableProductError, match="receipt_held_needs_repair"):
+                await product.verify_blocked(task_id, nonce=NONCE)
+            assert frozen(backends, tmp_path) == unchanged
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_null_intent_replay_binds_the_receipt_key_to_the_source_memo(
+    tmp_path, backends, when
+):
+    """A changed memo in the saved audit source is no longer the winner."""
+    from pipy_harness.native.durable.historical_evidence import MEMO, VERIFICATION
+
+    async def scenario():
+        cid, task_id = await held(tmp_path, "null-intent-memo")
+        async with await opened(tmp_path) as product:
+            ack = await product.verify_blocked(task_id, nonce=NONCE)
+            if when == "after":
+                assert (await product.resume()).status == "terminal"
+            assert await product.verify_blocked(task_id, nonce=NONCE) == ack
+
+            def change(tx):
+                doc = tx.doc(VERIFICATION, conversation_id=cid, key=NONCE, seed=None)
+                value = doc.snapshot().thaw()
+                value["source"]["memos"][MEMO] = "pipy-tool-" + "5" * 32
+                doc.clear()
+                doc.update(value)
+
+            await asyncio.to_thread(product._session.commit, change)
+            unchanged = frozen(backends, tmp_path)
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await product.verify_blocked(task_id, nonce=NONCE)
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await product.verify_blocked(task_id, nonce="f" * 32)
+            assert frozen(backends, tmp_path) == unchanged
+
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
 KILL = r"""
 import asyncio, os, signal, sys, threading
 from pathlib import Path
@@ -320,8 +372,9 @@ def test_process_death_at_the_decision_commit_then_cold_identical_replay(tmp_pat
 
 def test_cli_verify_blocked_ack_refusal_and_authfree_replay(tmp_path):
     cid, task_id = asyncio.run(asyncio.wait_for(held(tmp_path, "keyed-receipt"), 30))
+    # A profiled verification opens no agent: no extension code runs.
     code, out, err, origin = cli(
-        tmp_path, "fresh", task_id, NONCE, kind="same", action="verify-blocked"
+        tmp_path, "fresh", task_id, NONCE, kind="noagent", action="verify-blocked"
     )
     assert code == 0 and err == ""
     ack = {

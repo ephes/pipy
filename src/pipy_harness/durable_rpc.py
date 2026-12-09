@@ -675,7 +675,8 @@ class DurableRpcServer:
         if result.status == "held":
             self._notice(
                 f"run {result.task_id} is held for an operator decision; see "
-                "`pipy durable inspect` and `pipy durable adjudicate-interrupted`"
+                "`pipy durable inspect`, `pipy durable adjudicate-interrupted` "
+                "and `pipy durable verify-blocked`"
             )
         try:
             # Every fact the run committed is written before it counts as

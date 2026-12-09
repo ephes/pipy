@@ -21,7 +21,14 @@ from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
 from .documents import DocFamily, resolve
 from .generation_tasks import generation_row, tool_row
-from .historical_evidence import AUDIT, FAMILIES, PROPOSALS, VERIFICATION, decisions
+from .historical_evidence import (
+    AUDIT,
+    FAMILIES,
+    MEMO,
+    PROPOSALS,
+    VERIFICATION,
+    decisions,
+)
 from .inspection_read import entries, peek_document, tasks
 from .product_binding import header, owns_round
 from .product_values import DurableAdjudication
@@ -216,9 +223,11 @@ def _bound_authority(
     source_frame = checkpoint(audit["source"]["state"]["checkpoint"])
     if audit["authority"] is None:
         # A migrated pre-intent receipt (DE13e): never beside a prepared
-        # frame. Its call and key bind through the receipt itself.
+        # frame. Its call binds through the receipt, its key through the
+        # source's own committed call-key memo (``_source_memo``).
         if audit["action"] != "verify" or source_frame["intent"] is not None:
             raise ResolutionError("incompatible")
+        _source_memo(audit)
         return
     final = intent(audit["authority"])
     if (
@@ -261,11 +270,22 @@ def _preterminal(storage: Storage, row: Tree, audit: Tree) -> None:
     _receipt_binding(found["value"], row, audit)
 
 
+def _source_memo(audit: Tree) -> str:
+    """The saved source's call-key memo, which binds a null-intent winner."""
+    memos = audit["source"].get("memos", {})
+    memo = memos.get(MEMO) if type(memos) is dict else None
+    if type(memo) is not str or not memo:
+        raise ResolutionError("incompatible")
+    return memo
+
+
 def _receipt_binding(raw: object, row: Tree, audit: Tree) -> None:
     saved, _ = receipt(raw)
     binding = audit["receipt"]
     if (
-        saved["call"] != row["input"]
+        audit["authority"] is None
+        and saved["key"] != _source_memo(audit)
+        or saved["call"] != row["input"]
         or OwnedJson(saved["intent"]) != OwnedJson(audit["authority"])
         or saved["version"] != binding["version"]
         or fingerprint(saved) != binding["digest"]
@@ -314,6 +334,8 @@ def _terminal(
     elif (
         set(data) != {"nativeToolOutput", "call", "key"}
         or fingerprint(data) != binding["projection"]
+        or audit["authority"] is None
+        and data["key"] != _source_memo(audit)
     ):
         raise ResolutionError("incompatible")
 

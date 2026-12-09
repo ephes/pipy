@@ -3,7 +3,7 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "64be45979947e2ad5345a23e8fc374bb2fdc08502c1bcf9a0c029d2cd80ca043"
+    "normal_details": "328685d894a019e9221edc923ca27ee2499b8f463e3c97aa5fd2c69be4f038aa"
   },
   "closure": {
     "CHANGELOG.md": "c24413052619fa4e3e9bc7a44fff5af1524a07ccc1fee21a7376539ebd0308be",
@@ -89,7 +89,7 @@
     "src/pipy_harness/adapters/subprocess.py": "37a2e204ea73067abb800fca9f44efc3c3fc67b3eee9df291e740838e9f779bb",
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
-    "src/pipy_harness/durable_cli.py": "1c6cd54f11f32ace1eb47ba3cba19015be81a222f448dc640723d70e957048be",
+    "src/pipy_harness/durable_cli.py": "5424baaea548515a7b331b4578b77ec20c330f4645b20b4360f4ef742fc4f851",
     "src/pipy_harness/durable_product_api.py": "15bf08980f28e2ef987dc31630f23340f48972b08034d5a63049f9b1fa371d62",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
@@ -194,7 +194,7 @@
     "src/pipy_harness/native/diagnostics.py": "08c48291ea9051a220e9a5941419f069844dcec8789db4f99708c035697e5c81",
     "src/pipy_harness/native/ds4.py": "eb30642fd93d017f0f3213f28ea2d8613312817f94428adb4e091005aa1965d3",
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
-    "src/pipy_harness/native/durable/adjudication.py": "60a323128dba1c27355ad242c0b70e536685b3c7da638f8f82d6855ce08968a2",
+    "src/pipy_harness/native/durable/adjudication.py": "a6f8d62baab50df85f10f9ff623929873b3fa72b959c621bd1556307ad03e1c8",
     "src/pipy_harness/native/durable/adjudication_policy.py": "1da20699236ee0b4651e7e4e1600b2e269b7b1a8346c4c48902d2e53d52adf67",
     "src/pipy_harness/native/durable/canonical_codec.py": "aceb0b1a5734624d8928eefcaae5a848570d7233ace532458dd29f79e8e90597",
     "src/pipy_harness/native/durable/checkpoint_codec.py": "d5855de4238ea87048a1f4be6158fbe1fb3865d2625ea65f66c3c9f6e52cbea6",
@@ -516,7 +516,7 @@
     "src/pipy_session/locking.py": "691811b9241ad73c53d5175a4a858442d12b8382fd146de3bc39e32397984171",
     "src/pipy_session/recorder.py": "4bce4fa9fca5c242d0c91b1162ad2498ba69ba311af4adade1ce1c3158980288",
     "tests/conftest.py": "e6c6e576ab143316ee79f57f2aaca0be998f1514d1248fce02b5e62738ca94fb",
-    "tests/durable/adjudication_sdk_support.py": "243baaaa3957ad56ad66ba3d98237cc55221ec50cefa0015d3f9870c7b23f1f1",
+    "tests/durable/adjudication_sdk_support.py": "a787e67eff66112a539bdb6773a2558f858673f45eb02aa0f8123d2db4696a52",
     "tests/durable/c2_historical_actor.py": "bba87ef4c7ac58b3a34cb17e04a327ba94212d9a84554739dd6d0edd8162a7e7",
     "tests/durable/c2_historical_join_support.py": "b5e5dbb012e313df4b2a9a53f27b66199ceeac926e49b2fa1ff85b6cab386f9d",
     "tests/durable/cli_process_support.py": "1e8bcd8560409c11d0ced288aeab86c12a7016cc8414867c155e8f550d6c35e5",
@@ -730,7 +730,7 @@
     "src/pipy_harness/native/session_migration.py": "5396b1755d0113c50945ee1b289dcc52dba153808e3d52d7d2b4b2a87a87dd51",
     "src/pipy_harness/native/session_routes.py": "822d5a6f2ac728ff5f170ae2451af4e4210b3546eb32676489787e29215a1219",
     "src/pipy_harness/native/ui/durable_transcript.py": "1bf48348b106009169d6568b79e749128d9daf01e532d9bafc5b18c2e572000e",
-    "src/pipy_harness/durable_tui.py": "9b099b44c9e473b5f6269f98ebfb765fe40f00bb1d5337ee2e11ae4f5913d009",
+    "src/pipy_harness/durable_tui.py": "4d6bd5570b69f700f74173c3991a1daa8344d2747fb57a94adb5c8450af1b7c2",
     "src/pipy_harness/native/durable/scheduler_registry.py": "61db039e81f6d3896b60b3d70fca9b02f297662e840f2b24b19fd66a74df71aa",
     "src/pipy_harness/durable_sync_api.py": "da7153bc60dd7ae204c37bc3730ead93fd08f7ba987009a7f98653a73bb8b776",
     "src/pipy_harness/native/durable/generation_run_end.py": "d7b0c517b73125ab50291bca2e8df6fe9b31086aa82cf8ed7e62aa0e7cf64808",
@@ -738,7 +738,7 @@
     "src/pipy_harness/native/durable/tool_structured.py": "eac3004b1dc1a5eeb0b6174b11bb258b0a7602fc6298c310171833a2eff7b40b",
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "a18c3583e1bf55ef56aad5523cb03b0f41de19e47efdf02d2df729b27fa16a60",
-    "src/pipy_harness/durable_rpc.py": "bb137c9951c07eeb2c0f7e778b33c1fdc5869869cd6d48ac81668c7b0d695e15",
+    "src/pipy_harness/durable_rpc.py": "aa3fe472506ac5d7178219b994bb0dca7c8f79e2195b27c58da176e0e362e3d3",
     "src/pipy_harness/durable_viewer.py": "961947ade22786eb8694c7fa3b6931981d9dd3877e1134f538f38dad5f441682",
     "src/pipy_harness/native/legacy_seed.py": "8a5fd87754ce9cdca33d8e9cdad08d2d3f8da6eb8f94f707790543a962615673",
     "src/pipy_harness/native/durable/tool_rounds.py": "fa12d5ede6d52a28a6ccb540b290b5aab480403685084dbbc05561b834fed52b",
@@ -825,8 +825,8 @@
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
     "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629",
     "src/pipy_harness/durable_tui_tree.py": "5a3d10c287a8fc4c51adce93e8ac806b5cc566003a2f065d06ceec4a628e61ec",
-    "src/pipy_harness/native/durable/historical_evidence.py": "18945699235e7b2504e0d1c62f8d547b165a69fe61b35b8567d274b707ee1277",
-    "src/pipy_harness/native/durable/changed_frontier.py": "3076c28d83bf359e649da184eccd0127f7fa9d76a35f852c259ca2181a203882"
+    "src/pipy_harness/native/durable/historical_evidence.py": "f04cf18fa23c2276b7776fa5ecf4eb8553429793c965ac75e08120f6eb6a4d49",
+    "src/pipy_harness/native/durable/changed_frontier.py": "cd1a3b01362364afc54556658bd15c70e0ebb218db779a22bf9f0d53399dadbc"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

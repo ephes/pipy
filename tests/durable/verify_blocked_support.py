@@ -135,13 +135,29 @@ def _child(product):
     return product._session.read_on_line(read)
 
 
+OWN = (
+    "corrupt-progress",
+    "differing-frame-intent",
+    "terminate",
+    "plain",
+    "terminate-null-prepared",
+    "output-list",
+)
+
+
 def install(product, name):
     """A matrix control, or one of DE13e's own over the same hold."""
-    if name in ("corrupt-progress", "differing-frame-intent", "terminate", "plain"):
+    if name in OWN:
         child, call = _child(product)
         original = child["state"]["checkpoint"]["intent"]
         if name == "terminate":
             value = terminating_receipt(original, call)
+        elif name == "terminate-null-prepared":
+            value = terminating_receipt(original, call, intent=False)
+        elif name == "output-list":
+            from test_historical_evidence_matrix import _receipt
+
+            value = {**_receipt(original, call), "nativeToolOutput": []}
         else:
             from test_historical_evidence_matrix import _receipt
 

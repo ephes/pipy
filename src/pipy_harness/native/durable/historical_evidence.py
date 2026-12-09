@@ -270,7 +270,7 @@ def catalog_admission(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -
             catalog.validate_intent(frame["intent"], call.tool_name)
     # The shared changed-catalog frontier predicate (DE13e): no unstarted
     # slot and no recorded or projected ``terminate`` in the round.
-    changed_frontier(storage, parent, facts["tasks"], catalog)
+    changed_frontier(storage, parent, facts["tasks"], catalog, row["id"])
 
 
 def _memo(row: Tree) -> str | None:
@@ -452,7 +452,16 @@ def _stored_receipt(
         return REPAIR  # An unknown document version, even with ``{}``.
     raw = {} if found is None else found["value"]
     if type(raw) is not dict or raw:
-        return _receipt_class(raw, row, frame, call, catalog)
+        found = _receipt_class(raw, row, frame, call, catalog)
+        # The frontier predicate's projection of the target's own supported
+        # winner: under a changed catalog a ``terminate`` refuses (DE13e).
+        if (
+            found != REPAIR
+            and not catalog.unchanged
+            and receipt(raw)[1].result.terminate
+        ):
+            raise ResolutionError("incompatible")
+        return found
     return None
 
 

@@ -191,8 +191,9 @@ async def _execute(
         {} if command.no_tools or profile is None else None
     )
     agent = None
-    if profile is not None:
-        # Passive reopening (no profile) binds no tools and loads none.
+    if profile is not None and command.action != "verify-blocked":
+        # Passive reopening (no profile) binds no tools and loads none, and
+        # the evidence-only verification runs no extension code (DE13e).
         hosts.append(open_agent(command))
         agent = hosts[-1].agent
         owner.check()
