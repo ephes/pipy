@@ -196,7 +196,6 @@ async def _unanswered_legacy(p, admission, old, wire):
     assert (await p.submit("next")).generation_task_id is not None
 
 
-@pytest.mark.usefixtures("stores")
 async def _unkeyed_keeps_its_single_input(p, wire):
     """An older unkeyed store refuses every ordinary input (DE18a), also
     while its resume executes and after it (DE43c3)."""
@@ -220,6 +219,7 @@ async def _unkeyed_keeps_its_single_input(p, wire):
             await p.submit("after", **options)
 
 
+@pytest.mark.usefixtures("stores")
 @pytest.mark.parametrize(
     "old",
     ["placed", "done", "failed", "retry", "retry_fails", "ambiguous", "unkeyed"],

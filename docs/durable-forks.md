@@ -305,11 +305,12 @@ found = conversation.tree(limit)                   # the DE30b handle (atree too
   parent keeps its history and stays readable through the tree. `fork`
   returns the child's conversation ID; `clone` forks at the newest visible
   entry (`invalid_request` on an empty conversation).
-- **Busy and closed** as for `submit`: while `resume()` runs, while the
+- **Busy and closed**: while `resume()` runs, while the
   latest run is active (held for after-run tasks or a retry, or started by
   a reset's boundary) a reset, fork or clone refuses `busy`; a fork also
   refuses `busy` while items a failed run kept are queued (they would stay
-  behind in the parent: reset or continue first). After `close()` every
+  behind in the parent: reset or continue first). Unlike `submit()`, which
+  queues an input on an active run since DE43c3, these never queue. After `close()` every
   call refuses `closed`. A migrated store (DE41) whose imported history is
   not seeded yet refuses `imported_history` (checked before the entry, so
   `clone` of such a store, which has no entries yet, refuses it too).
