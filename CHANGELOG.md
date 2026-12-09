@@ -352,9 +352,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   compact, retried, failed, second, overflow, blocking and background) on
   Memory, SQLite and reopen, and `tests/durable/test_compaction_comparison.py`
   compares the durable product session's `compact()` with it on Memory and
-  SQLite with and without reopen. One divergence is recorded: the stored
-  `pi.usage` ledger spells `cache_read`/`cache_write`/`total_tokens` where
-  Pi spells `cacheRead`/`cacheWrite`/`totalTokens`. Internally, a
+  SQLite with and without reopen. The stored `pi.usage` field spelling,
+  recorded here as a divergence at first, is closed by P19u (see Changed
+  below); the comparison now matches Pi's spelling. Internally, a
   compaction summary and a conversation reset now share one write
   admission (`write_admission.py`); behaviour is unchanged. See
   `docs/durable-compaction.md`.
@@ -1940,8 +1940,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 ### Changed
 
 - The durable usage ledger `pi.usage` is stored in Pi 1.5's spelling
-  (P19u): `cacheRead`, `cacheWrite`, `totalTokens` and `cacheWrite1h`, in
-  the counters and the cost, as document version 2. Stores written with
+  (P19u): the counters `cacheRead`, `cacheWrite`, `totalTokens` and
+  `cacheWrite1h`, and `cacheRead`/`cacheWrite` in the cost (which keeps
+  `input`, `output` and `total`), as document version 2. Stores written with
   the earlier spelling (version 1) open unchanged and read in the new
   spelling; the first new charge stores the ledger as version 2, after
   which an older pipy refuses that document (no downgrade). See

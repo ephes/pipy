@@ -3,10 +3,10 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "cb429e420afc4e7fabb3fbfa2f9e5a435e270266ab2bf6a74ab95a76c51668a1"
+    "generation": "493ee5646f6e5a2ce57d998b5f948d7cd70c8b1b9736133831daadb62ad867a4"
   },
   "closure": {
-    "CHANGELOG.md": "52a9c4c2a6f54caa9c8ab9ec8e201a286875b872199d9e7b114529142eabe24a",
+    "CHANGELOG.md": "84208036f6a7c09e8286cc6eb0a943bdeec04cbf841845be4f02c4e17f81b5a8",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -19,7 +19,7 @@
     "docs/durable-tools.md": "dc64732a9deb4f6cead7e4cad244781e46f300d088ba9bb7dacbdadd90e74199",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "2eaeb397f1efcabb5091ab35fdbfb47cbc6ec43a07bde38ba297a80ce38fc2b1",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "baabe2122bbe9d77d3ba8228c18289027822d5643cf049559f19dba6928a9abf",
     "docs/specs/2026-10-19-durable-execution-plan.md": "6de9c4607772ec4e1bd31d0088798e31e6ef95272192843b60bf57b61c1f0bf8",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",

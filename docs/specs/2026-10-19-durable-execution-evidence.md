@@ -10312,7 +10312,8 @@ differences: Pi's `pi.system` baseline entries (the product has no agent),
 the error text after `Summarization failed: ` (native's sanitized HTTP
 status text), and the stored `pi.usage` field names, a recorded divergence
 (native `cache_read`/`cache_write`/`total_tokens`, Pi
-`cacheRead`/`cacheWrite`/`totalTokens`). Pi's background summary is held
+`cacheRead`/`cacheWrite`/`totalTokens`; closed by P19u, which stores
+Pi's spelling). Pi's background summary is held
 until the run's answer, the order the native sequential scheduler always
 has. Negative controls: three fixture edits (a head, a removed
 `compactionFailure`, a usage step) and three product mutations (no

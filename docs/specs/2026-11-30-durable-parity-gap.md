@@ -210,7 +210,7 @@ P18 and P19 pass. None closes before a delivered revision carries
 The `pi.usage` spelling slice the DE29i row left open
 ([work order](2026-12-08-durable-p19u.md)): native stores each ledger
 entry with Pi's keys (`cacheRead`, `cacheWrite`, `totalTokens`,
-`cacheWrite1h`, cost included) as `pi.usage` version 2; a version 1 store
+`cacheWrite1h`; `cacheRead`/`cacheWrite` also in the cost) as `pi.usage` version 2; a version 1 store
 migrates through the document token's `migrate` (DE23c), lazily on read
 and as one version 2 base at the first write.
 
