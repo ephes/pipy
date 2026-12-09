@@ -129,28 +129,49 @@ def _current(storage: Storage, scope: Tree, kind: str) -> list[Tree]:
             return rows
 
 
-def single_carrier(storage: Storage, task: Tree, kind: str, found: Tree | None) -> bool:
-    """The child's only current document of ``kind`` is the singleton ``found``.
+def _names_call(storage: Storage, record: Tree, task: Tree) -> bool:
+    stored = storage.document(DocumentId(safe_integer(record["id"])))
+    value = None if stored is None else stored.to_tree()["value"]
+    call = value.get("call") if type(value) is dict else None
+    return type(call) is dict and (call.get("assistant"), call.get("callId")) == (
+        task["input"]["assistant"],
+        task["input"]["callId"],
+    )
 
-    A keyed (malformed) task address, a second document, or one of that kind
-    at the session or the child's conversation scope is a competing carrier
-    that the singleton lookup alone would not see.
+
+def competing_carriers(storage: Storage, task: Tree, rows: list[Tree]) -> Tree:
+    """Receipt and progress documents that compete with the child's singleton.
+
+    Any at the session or a conversation scope, any keyed (malformed) address
+    or extra document under the child, and any under another task whose
+    payload names the child's call. Captured with the facts, so a carrier that
+    appears before the commit makes the decision ``stale``.
     """
-    stray = _current(storage, {"kind": "session"}, kind) + _current(
-        storage,
-        {"kind": "conversation", "conversationId": task["conversationId"]},
-        kind,
-    )
-    rows = _current(storage, {"kind": "task", "taskId": task["id"]}, kind)
-    if stray:
-        return False
-    if found is None:
-        return not rows
-    return (
-        len(rows) == 1
-        and "key" not in rows[0]
-        and rows[0]["id"] == found["record"]["id"]
-    )
+    scopes = [{"kind": "session"}] + [
+        {"kind": "conversation", "conversationId": cid}
+        for cid in sorted({r["conversationId"] for r in rows})
+    ]
+    found: Tree = {}
+    for kind in (RECEIPT_DOC.kind, PROGRESS_DOC.kind):
+        competing = [r for scope in scopes for r in _current(storage, scope, kind)]
+        for other in rows:
+            for record in _current(
+                storage, {"kind": "task", "taskId": other["id"]}, kind
+            ):
+                if other["id"] == task["id"]:
+                    if "key" in record:
+                        competing.append(record)
+                elif _names_call(storage, record, task):
+                    competing.append(record)
+        found[kind] = sorted(
+            ({k: v for k, v in r.items() if k != "createdAt"} for r in competing),
+            key=lambda r: r["id"],
+        )
+    return found
+
+
+def _single(facts: Tree, kind: str) -> bool:
+    return not facts["carriers"][kind]
 
 
 def verify_graph(
@@ -277,7 +298,7 @@ def _unclaimed(facts: Tree, call: AgentToolCall) -> None:
 
 def _progress_doc(storage: Storage, facts: Tree) -> Tree | None:
     retained = facts.get("progress")
-    if not single_carrier(storage, facts["task"], PROGRESS_DOC.kind, retained) or (
+    if not _single(facts, PROGRESS_DOC.kind) or (
         retained is not None and retained["version"] != PROGRESS_DOC.version
     ):
         raise ResolutionError("incompatible")
@@ -399,7 +420,7 @@ def _stored_receipt(
 ) -> str | None:
     """The class a stored receipt decides, or None for absent/exact ``{}``."""
     row, found = facts["task"], facts["receipt"]
-    if not single_carrier(storage, row, RECEIPT_DOC.kind, found):
+    if not _single(facts, RECEIPT_DOC.kind):
         return REPAIR  # A malformed address or a competing carrier.
     if found is not None and found["version"] != RECEIPT_DOC.version:
         return REPAIR  # An unknown document version, even with ``{}``.

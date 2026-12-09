@@ -116,7 +116,7 @@ Inspection and open stay passive; nothing classifies a store on its own.
 | `route` | Not a pending blocked checkpoint: running execute (C1), settle, other | `not_supported` |
 | `receipt` | Supported receipt with prepared intent bound to call, key, memo, declaration, workspace and result | `receipt` |
 | `pre_intent_receipt` | Supported null-intent receipt, intent-less frame, key equal to the child's memo | `receipt_held_needs_repair` (migration is DE13e) |
-| `receipt_held_needs_repair` | Any other nonempty receipt, an unknown document version even with `{}`, or a receipt at a malformed address or beside a second carrier | `receipt_held_needs_repair` |
+| `receipt_held_needs_repair` | Any other nonempty receipt, an unknown document version even with `{}`, or a competing receipt at another address or scope (including another task's, naming this call) | `receipt_held_needs_repair` |
 | `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt |
 | `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` until the DE13f/g verifier |
 
@@ -130,8 +130,8 @@ Which checks refuse depends on how far the classification gets:
   claiming the child, a changed catalog with a sibling still to replay, and a
   present call-key memo that is not a nonempty string.
 - **A stored receipt:** checks of the receipt itself (its call, result, key,
-  agreement with the memo, declaration, workspace, version, and being the only
-  carrier at the child's own address) never refuse; a receipt
+  agreement with the memo, declaration, workspace, version, and that no receipt elsewhere in the
+  store competes with it) never refuse; a receipt
   that fails them is `receipt_held_needs_repair`. Retained progress and restart
   counters are not read, so invalid synthesis-only progress cannot defeat a
   valid receipt.

@@ -260,11 +260,12 @@ Decisions taken in DE13d:
   call and the memo key (none for a keyless call), or the `witness` class refuses. The
   `interrupted` class also runs C1's saved-intent/progress/counter validation and
   the owned-work check, so unbound progress refuses before any class is reported.
-- **A carrier must be the only one.** The singleton receipt or progress lookup is
-  confirmed by scanning the child's current documents of that kind plus the
-  session and the child's conversation scope: a keyed (malformed) task address,
-  a second carrier or one at another scope makes the receipt
-  `receipt_held_needs_repair` and progress-dependent classes `incompatible`.
+- **A carrier must be the only one.** The capture also records every competing
+  receipt or progress document: any at the session or a conversation scope, a
+  keyed (malformed) address or extra document under the child, and one under
+  another task whose payload names the child's call. Any such carrier makes the
+  receipt `receipt_held_needs_repair` and progress-dependent classes
+  `incompatible`; one appearing between preflight and commit is `stale`.
 - **Retained progress is read opaquely.** Its document version is checked only by
   the classes that use it, so a newer progress document cannot hide a `route`.
 - **The memo key is independent authority for every receipt class.** A memo that

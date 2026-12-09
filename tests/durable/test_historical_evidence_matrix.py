@@ -241,6 +241,13 @@ CONTROLS = {
         {"action": "receipt_held_needs_repair", "detail": None},
     ),
     "memo-null-newer": (True, "null", "newer", REFUSED),
+    "parent-receipt": (
+        True,
+        "keep",
+        "parent-receipt",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+    "parent-progress": (True, "keep", "parent-progress", REFUSED),
     "output-null": (
         True,
         "keep",
@@ -334,6 +341,11 @@ def _rewrite_progress(tx, name, task_id):
 
 def _stray_carrier(tx, kind, child, saved):
     """A second carrier of the same kind at a misaddressed location."""
+    if kind in ("parent-receipt", "parent-progress"):
+        token = RECEIPT_DOC if kind == "parent-receipt" else PROGRESS_DOC
+        value = saved if kind == "parent-receipt" else {"call": child["input"]}
+        tx.doc(token, task_id=child["owner"]).update(value)
+        return
     if kind == "conversation-receipt":
         family = define_doc_family(
             "pi.tool.receipt",
@@ -413,7 +425,13 @@ def install_control(product, name):
 
     def change(tx):
         _rewrite_progress(tx, name, child["id"])
-        if kind in ("keyed-address", "keyed-progress", "conversation-receipt"):
+        if kind in (
+            "keyed-address",
+            "keyed-progress",
+            "conversation-receipt",
+            "parent-receipt",
+            "parent-progress",
+        ):
             _stray_carrier(tx, kind, child, _receipt(original, call))
         elif kind not in (None, "frame-call"):
             token = newer_receipt_doc() if kind == "newer" else RECEIPT_DOC
@@ -802,3 +820,38 @@ def test_decided_binds_the_source_call_and_ignores_other_tasks(tmp_path, change)
                 assert ack.decision == "receipt"
 
     asyncio.run(asyncio.wait_for(replay(), 20))
+
+
+def test_a_carrier_appearing_before_the_commit_is_stale(tmp_path, monkeypatch):
+    from pipy_harness.native.durable import adjudication
+
+    original = adjudication.commit
+
+    def race(session, path, workspace, current, expected, nonce, scheduler):
+        task = expected.facts.thaw()["task"]
+
+        def stray(tx):
+            _stray_carrier(tx, "conversation-receipt", task, {"call": task["input"]})
+
+        session.commit(stray)
+        return original(session, path, workspace, current, expected, nonce, scheduler)
+
+    monkeypatch.setattr(adjudication, "commit", race)
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            await product.submit("input")
+            assert (await product.resume()).status == "held"
+            child = next(
+                t for t in (await product.inspect()).tasks if t.phase == "blocked"
+            )
+            with pytest.raises(DurableProductError, match="stale"):
+                await product.adjudicate_interrupted(child.task_id, nonce="a" * 32)
+
+    asyncio.run(asyncio.wait_for(scenario(), 20))

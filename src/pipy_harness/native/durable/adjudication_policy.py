@@ -21,6 +21,7 @@ from .historical_evidence import (
     RECEIPT,
     REPAIR,
     classify,
+    competing_carriers,
 )
 from .inspection_read import peek_document, tasks
 from .recovery_catalog import RecoveryCatalog
@@ -45,6 +46,7 @@ def capture(storage: Storage, task_id: int, header: Tree) -> Tree:
     facts = capture_facts(storage, task_id)
     facts["tasks"] = tasks(storage)
     facts["header"] = header
+    facts["carriers"] = competing_carriers(storage, facts["task"], facts["tasks"])
     found = facts["receipt"]
     raw = {} if found is None else found["value"]
     # An unknown document version is classified (and held) after the graph.
