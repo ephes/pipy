@@ -338,6 +338,17 @@ records why.
      another name and recovery's removal of leftover `.reclaim` files
      never touches an unrelated file. Pi's directories hold only these
      names.
+   - **Order of an open.** (1) Classify the path without writing:
+     `lstat` of the directory (type, owner) and the filesystem class,
+     which needs no read permission on the directory; a refusal here
+     changes nothing. (2) Set the directory to `0700` if its mode
+     differs. (3) List and check every entry and the explicit-mode
+     rules below; a refusal here leaves at most step 2's mode change.
+     (4) Take the `flock`, repeat steps 1–3 authoritatively, set
+     store files' modes, and only then recover or create. The same
+     order holds for `create` (also when it resumes a lock-only
+     directory) and `open`; for a missing directory `create` makes it
+     in step 2.
    - **Explicit modes (D9), checked twice.** `create` accepts a missing
      directory, an empty one, or one holding only a valid `lock` (a
      `create` killed before its marker), and writes an empty
@@ -345,8 +356,9 @@ records why.
      missing directory and one without `main.jsonl`, so a directory of
      sidecars alone is never treated as unconfirmed and truncated (Pi
      treats a missing `main.jsonl` as empty; DE40e declares it). Every
-     check runs once without writing (invalid input changes nothing on
-     disk) and again, authoritatively, after the `flock` is held, so of
+     check runs once before the lock (invalid input changes nothing on
+     disk but, at most, the directory's mode, by the order above) and
+     again, authoritatively, after the `flock` is held, so of
      two creators that both passed the first check exactly one creates
      the store and the other is refused, possibly leaving only the
      `lock` it created, from which a later `create` resumes.
@@ -624,7 +636,10 @@ Without the change the file fails at import (no `durable.jsonl`).
   FIFO named `doc-2.jsonl` each refuse the open with every file
   unchanged; `create` on an existing store, on a directory with any
   other entry, `open` on a missing one and invalid input change
-  nothing on disk; `create` resumes from a lock-only directory; a
+  nothing on disk except, where the directory's mode was not `0700`,
+  that mode (each refusal case runs once with a `0700` directory,
+  asserting no change at all, and once with a `0000` one, asserting
+  only the mode moved to `0700`); `create` resumes from a lock-only directory; a
   creator paused after its first check while another creates,
   commits and closes is refused on resuming, every file unchanged;
   the lock is free after close and after a SIGKILL of the owner.

@@ -382,6 +382,23 @@ records why.
     record is stored without a carrier or link, so telemetry can never
     refuse an admission. `extract` gets the stored, validated carrier.
 
+    **Carriers are opaque propagation data, not content.** A carrier
+    (a submission's or task's `trace`, a link's `carrier`) is the
+    adapter's own propagation context: durable stores what `inject`
+    returned or what a caller passed as the parent context
+    (`Tx.create_task(trace=...)`, the `telemetry` keyword), and hands
+    it back to `extract` unchanged. Durable never puts a value it
+    composed from content into a carrier, and never copies a carrier
+    into an attribute, event, status or measurement, so the content-free
+    rule of decision 10 covers everything durable composes; what a
+    caller deliberately places into its own propagation context is that
+    caller's telemetry choice, as with any OpenTelemetry carrier.
+    DE39d's sentinel test reopens a store whose tasks hold a `trace`
+    and links with sentinel values and asserts the sentinels reach the
+    adapter only as `extract`'s argument, exactly as stored, and appear
+    in no attribute, event, status or measurement. The docs state this
+    scope.
+
     **What "same stored state" means.** Successful propagation stores
     telemetry metadata that NOOP does not produce: the `trace` carrier of
     submissions and tasks and a task's `links` (DE39c). Comparisons with a
