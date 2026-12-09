@@ -417,11 +417,11 @@ def test_writer_in_another_process_fails_defined_after_external_removal(
     assert tree.path is not None
     tree.close_writer()
     code = """
-import sys
+import os, sys
 from pathlib import Path
 from pipy_harness.native.session_tree import NativeSessionTree
 tree = NativeSessionTree.open(Path(sys.argv[1]))
-print("ready", flush=True)
+os.write(1, b"ready\n")  # one pipe write, so the bounded wait covers the line
 sys.stdin.readline()
 try:
     tree.append_custom("lost")
