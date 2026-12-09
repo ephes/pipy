@@ -1,0 +1,483 @@
+# DE39 — telemetry and host reports
+
+Target: Pi durable `v1.5.0` (`f9a26365568127461c47a07a37dcb42c140a3ac5`).
+Two packages. `packages/telemetry` (pi-telemetry 1.5.0, the contract
+durable depends on): code `src/index.ts` (`TelemetryContext`,
+`TelemetrySpan`, `SpanOptions`, `SpanStatus`, `SpanLink`,
+`TelemetryCarrier`, `TelemetryPropagation`, `defineTelemetrySchema`),
+`src/metrics.ts` (`TelemetryMetrics`, counters, up-down counters,
+histograms, `createTypedMetrics`), `src/noop.ts`
+(`NOOP_TELEMETRY_CONTEXT`, `NOOP_TELEMETRY_METRICS`,
+`NOOP_TELEMETRY_PROPAGATION`), `src/memory.ts`
+(`InMemoryTelemetryContext`), `src/testing/conformance.ts`
+(`createTelemetryAdapterConformance`); tests `test/telemetry.test.ts`,
+`metrics.test.ts`, `propagation.test.ts`, `conformance.test.ts`. And
+`packages/durable`: code `src/harness/telemetry.ts`
+(`DURABLE_TELEMETRY_SCHEMA` v1), `src/harness/harness.ts` (`safeReport`,
+`safeNow`, `HarnessOptions.telemetry` and `onReport`),
+`src/harness/submissions.ts` (`#traced`, the stored `trace` carrier and
+run links), `src/harness/scheduler.ts` (`#phase`, `#resumed`,
+`#countActive`, `#seal`, the duration and active-task metrics),
+`src/harness/tool.ts` (tool attributes, `pi.durable.replay`),
+`src/session/session.ts` (commit telemetry events at publication, the
+`host_error`/`telemetry` report), the `Report`, `ReportInfo`,
+`ReportTask`, `HostCallback` and `ReportFrom` types (`src/types.ts`,
+spec §10.1); tests `test/harness-telemetry.test.ts` (22 cases),
+`harness-telemetry-options.test.ts`, `harness-reports.test.ts` (4 cases).
+Plan row
+[DE39 / DE38](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
+parity row P40 (content-free telemetry, reports and host error
+vocabulary, trace relationships, replay events, metric lifetime), bridge
+rows U03 (`task_interrupted`), U34 (tagged `Report`), U35 (`telemetry`
+host callback) and U36 (tagged `ReportFrom`). DE39f's pinned comparison
+closes P40 and U03, U34–U36. Docs: a new `docs/durable-telemetry.md`
+(observability) and the report sections of
+[durable reference](../durable-reference.md).
+
+Paths below are relative to `src/pipy_harness/native/`.
+
+## What Pi's durable telemetry and reports are
+
+1. **A vendor-neutral contract, no exporter.** pi-telemetry defines a
+   `TelemetryContext` whose `startSpan(options, callback)` runs the
+   callback with a child `TelemetrySpan` (itself a context), keeps the
+   span open until a returned promise settles, records `ok` or the throw
+   as `error` unless a status was set, merges `setAttributes`, appends
+   `addEvent`s and `addLink`s, and ignores calls after settlement. A
+   context may carry `metrics` (counter, up-down counter, histogram) and
+   `propagation` (`inject` a span into an opaque `Record<string, string>`
+   carrier, `extract` a carrier into a parent). `NOOP_TELEMETRY_CONTEXT`
+   does nothing; `InMemoryTelemetryContext` records spans, events, links
+   and measurements for tests. There is no exporter and no ambient
+   current span: parents travel explicitly. Adapters for OpenTelemetry or
+   others are the host's.
+2. **Durable's schema.** `DURABLE_TELEMETRY_SCHEMA` (version 1) has two
+   spans: `pi.durable.submit` (start: `submission.type`,
+   `conversation.id`; end: `submission.id`, `result`) and
+   `pi.durable.phase` (start: `task.id`, `task.name`, `phase`, `kind`
+   `run`/`abort`, `attempt`, `resumed`; end: `outcome`, `tool.name`,
+   `tool.call_id`); events `pi.durable.entry` (`entry.id`,
+   `entry.kind`), `pi.durable.submission` (`submission.id`, `status`,
+   `answer.entry_id`), `pi.durable.report` (`type`, `reason`,
+   `extension`, `task.id`), `pi.durable.checkpoint` (`phase`) and
+   `pi.durable.replay` (`tool.name`); metrics `pi.durable.reports`
+   (counter by `type`), `pi.durable.phase.duration` (histogram, ms, by
+   `task`, `phase`, `outcome`) and `pi.durable.tasks.active` (up-down
+   counter by `task`). Attributes are IDs and control values, never
+   messages, arguments or results; metric attributes carry no IDs.
+3. **Trace relations.** An input or continue admission is a root
+   `pi.durable.submit` span linked to its caller's span; a write is a
+   child of the caller. The admitted submission stores the span's
+   carrier (`trace`); the task a run creates stores it too, queued inputs
+   that join a run are linked to its first invocation, a steer is linked
+   to the current run, an input submitted inside a turn is linked to the
+   calling phase. Every `pi.durable.phase` span is a child of its task's
+   stored `trace` (extracted) or of the root, so a phase after a reopen
+   joins the original trace; the first invocation of a task loaded in
+   this process is `resumed: true`. Background compaction is parented to
+   the prepare phase that creates it. Entry and submission events are
+   recorded only after their commit stored, on the span of the commit's
+   caller (an internal admission records phase events, no submit span).
+   A nested tool call answered from its stored result records
+   `pi.durable.replay`. A phase's outcome is `next=<phase>`, `waiting`,
+   `sleeping`, `done`, `faulted` or `aborted`; faulted, failed and
+   orphaned outcomes set an error status named `task_<status>` with the
+   diagnostic capped at 500 characters; aborted keeps `ok`.
+4. **Gauge lifetime.** `pi.durable.tasks.active` counts a task in when it
+   becomes live in this Harness (created, or loaded at open) and out at
+   terminal settlement, and the close listener counts every live task out,
+   so the sum is 0 after close; a reopen counts the still-live ones in
+   again.
+5. **One tagged report sink.** `HarnessOptions.onReport(report)` gets one
+   `Report` per failure that does not fail its caller, and the Session's
+   failure once: `kind` ∈ `storage_failed`, `task_faulted` (reason
+   `threw` or `restart_limit`), `task_interrupted` (reason `restart_limit`
+   or `interrupted`, with `restarts`), `migration_failed`, `task_outdated`
+   (reason `missing_task`, `task_too_old`, `migration_failed`),
+   `task_error` (`runtime.report(error, from)` with a tagged `ReportFrom`,
+   or a failure running a task), `extension_error` (hooks, wrappers,
+   sections, invalid structured output), `host_error` (callback `now`,
+   `settings`, `registry`, `env`, `models`, `setTimer`, `onWake`,
+   `telemetry`) and `listener_error`; with `task` (`id`, `kind`,
+   `conversationId`), `extension` when known, and `error`. There is no
+   `task_parked` (1.5). `safeReport` calls `onReport` (a throw is
+   dropped), then adds 1 to `pi.durable.reports` and records a
+   `pi.durable.report` event on the caller's span (a throw of either is
+   dropped). A throwing `now()` is reported once and `Date.now` serves.
+6. **Telemetry cannot change correctness.** Publication never throws: a
+   telemetry adapter that throws on a commit's events or on the
+   active-task metric is reported as `host_error` with callback
+   `telemetry`, and the commit resolves; memory, views and host observers
+   keep it.
+
+## What main already has
+
+- **Trace carriers in records.** `durable/records.py` validates the
+  optional `trace` carrier of submissions and tasks and a task's `links`
+  (`carrier`: a dict of strings); `durable/tx.py` `create_task(...,
+  trace=)` stores one. Nothing writes or reads them yet.
+- **Partial reports.** `durable/session.py` `SessionReport(kind, error)`
+  with `storage_failed` and `listener_error` (R15-4), given to the
+  Session's optional `reporter`; `generation_agent.AgentSource.report(
+  error, extension)` receives wrapper, section and hook failures
+  (`hooks.py`, `generation_agent.py`, `conversation_host.py`) and
+  `TaskOutdated` (`scheduler_registry.report_outdated`, reasons
+  `missing_task`, `task_too_old`, `migration_failed`) and
+  `HostCallbackError("env")` (`call_env.py`); failing sinks are
+  swallowed at each site. R15-2 records each ending's reason and restart
+  count (`detail: {"reason": "restart_limit"}`, `restarts`) for these
+  reports; `generation_run_end.py` ends interrupted runs. Faults, outdated
+  definitions and orphan decisions are visible in the task graph and
+  `inspection`.
+- **Product hosts drop reports.** No product host (headless, RPC, TUI,
+  `durable_product_api.py`) passes a reporter; `durable_host_agent.py`
+  builds `AgentSource(registry)` with the default sink.
+- **No telemetry.** No span, metric or adapter type exists in pipy; the
+  word appears only for provider usage accounting (`agent/usage.py`) and
+  the install-telemetry setting, which are unrelated. pipy has no
+  OpenTelemetry or other telemetry dependency.
+- Not on main: the telemetry contract, the durable schema, submit and
+  phase spans, events, metrics, the tagged report vocabulary, one report
+  sink, `runtime.report`, containment of telemetry failures.
+
+## Slices
+
+| Slice | Scope | Depends on | Status |
+| --- | --- | --- | --- |
+| DE39a | The telemetry contract, no Session: package `telemetry/` (decision 1) with the protocols, Python spelling (decision 2), `NOOP_*`, `InMemoryTelemetryContext`, propagation and links, metrics and `create_typed_metrics`, schema values and a schema validator (decision 4), the adapter conformance suite; `durable/telemetry_schema.py` `DURABLE_TELEMETRY_SCHEMA` equal to Pi's (captured). pi-telemetry's tests and conformance ported. | main | Open |
+| DE39b | Tagged reports and one sink: `durable/reports.py` (`Report`, `ReportTask`, the kinds, reasons and callbacks of item 5, `ReportFrom`), the Session's `on_report` replacing `reporter` and `SessionReport`, every report site of decision 7 routed through it (`AgentSource.report` removed), `TaskRuntime.report(error, from_=...)`, `safe_report` and `safe_now` containment; Pi `harness-reports.test.ts` and a kind-by-kind matrix on Memory and SQLite, `task_interrupted` with `restarts` after real SIGKILLs. | main | Open |
+| DE39c | Submit spans and stored traces: the `telemetry` keyword of the public entry points (decision 3), `pi.durable.submit` for input, continue and write admissions with root/child/link relations, the carrier written to the submission and the run's task, queued, steer and in-turn links, entry and submission events after storage only, the report event and counter wired to DE39b's sink. | DE39a, DE39b | Open |
+| DE39d | Phase spans: `pi.durable.phase` under the task's stored trace, `resumed` after reopen, attempt, outcome and status, tool name and call ID, checkpoint and replay events, compaction and subagent parenting, the phase span carried to nested calls and providers' call sites (decision 3); the sentinel test (decision 10). | DE39c | Open |
+| DE39e | Metrics, lifetime and containment: phase duration, `tasks.active` counted at creation, load, terminal settlement, close and reopen; a throwing adapter at every call site reported as `host_error`/`telemetry` with the commit standing; a chaos adapter run that gives the same stored state as NOOP (decision 11); SIGKILL and reopen with the gauge and the resumed parents. | DE39d | Open |
+| DE39f | The pinned comparison, product wiring and docs: reference phase `telemetry-v1` (Pi's three test files as scenarios on Pi and native over the faux provider, normalized traces, events, metrics and reports compared, decision 12), the product hosts' report line (decision 8), `docs/durable-telemetry.md`; closes P40, U03, U34–U36. | DE39e | Open |
+
+Order: a and b in parallel (b needs no spans: the report event and
+counter are wired in c); then c, d, e in order; f closes DE39. Each
+slice is sized for about one worker run. DE39d is the largest (every
+task kind's phase site); if it runs over, compaction and subagent
+parenting move to a DE39d2 before e.
+
+### Items earlier slices deferred to DE39
+
+| Deferred item | From | Slice |
+| --- | --- | --- |
+| `task_interrupted` report with reason and `restarts` (U03) | R15-2, [1.5 bridge](2026-11-03-durable-release-1.5-bridge.md) | DE39b |
+| `task_faulted` without a native task report channel | R15-2c evidence | DE39b |
+| The full report vocabulary after the tagged Session reporter (U34) | R15-4 | DE39b |
+| `HostCallback` `telemetry` (U35) | 1.5 bridge | DE39b (kind), DE39e (containment) |
+| Tagged `ReportFrom` (U36) | 1.5 bridge, DE22 | DE39b |
+| Stored entry after observer failure, telemetry half | [parity gap](2026-11-30-durable-parity-gap.md) (P01, P28, P40, P43) | DE39e |
+| Subagent spans (`harness-telemetry`) | [DE31 slices](2026-12-08-durable-de31-slices.md) | DE39d |
+| Report kinds compared with Pi (P40) | parity gap | DE39f |
+
+### Overlaps
+
+| Area | Other work | Who takes what |
+| --- | --- | --- |
+| Session, scheduler, submissions | — (pinned closures) | DE39b–e change `session.py`, `session_core.py`, `scheduler*.py`, `submissions.py` and the tool and generation phase sites; this raises the pin (decision 13). Coordinate merges with any slice open on those files at the time. |
+| Codemode | DE36–DE38 (open) | The codemode journal case of `pi.durable.replay` ("emits replay for a codemode journal result without rerunning its nested tool") needs DE36's replay; DE39d emits the event for nested tool replay generally and DE36 (or DE39f, if DE36 landed) adds that case. DE38's model operations pass the phase span DE39d gives the tool API to their provider calls. |
+| Provider telemetry (`pi.ai.*`) | ordinary provider layer | Not in DE39 (decision 9). |
+| Storage backends | DE40 | A corrupt or poisoned JSONL store reports `storage_failed` like any Storage error; DE39 needs nothing from DE40. |
+| Product persistence, product hosts, RPC | DE41–DE43 | DE39f adds the report line to the headless and TUI hosts' existing notice sinks; it adds no RPC event or SDK option (DE43 decides whether RPC carries reports or a telemetry adapter). Defaults otherwise unchanged. |
+| Inspection, task graph | DE10–12, DE28 | Unchanged; reports complement them. |
+
+## Design decisions
+
+Decided here without an owner question; a later slice that changes one
+records why.
+
+1. **A neutral package, as Pi's.** The contract is not durable-specific
+   (pi-ai uses it too), so it lives in `native/telemetry/`
+   (`types.py`, `noop.py`, `memory.py`, `metrics.py`, `schema.py`,
+   `testing.py`); durable imports it, and only durable's schema values
+   live under `durable/`. `TelemetryStore`, stored traces and
+   `renderTrace` are not ported (durable does not use them); a test
+   helper renders a trace tree for failure messages.
+2. **Python spelling.** `start_span(options, callback)`, `set_attributes`,
+   `add_event`, `set_status`, `add_link`, `metrics.counter(...)`,
+   `up_down_counter`, `histogram`, `propagation.inject`/`extract`;
+   options and statuses are frozen dataclasses; attribute values are
+   `str`, `int`/`float`, `bool` or tuples of one of them. The callback
+   may return a value or an awaitable: a coroutine result is wrapped so
+   the span stays open until it settles, exceptions pass through
+   unchanged (including `asyncio.CancelledError`, recorded as `error`
+   only when no status was set, as Pi's rejection), and calls after
+   settlement are ignored. Adapters must be thread-safe: durable calls
+   them from host threads and the scheduler's loop thread;
+   `InMemoryTelemetryContext` takes one lock.
+3. **No ambient span; the parent is passed.** Pi's `Context.telemetry`
+   becomes a keyword `telemetry: TelemetryContext | None = None` on the
+   public entry points that take Pi's context for it (conversation
+   `submit`/`asubmit`, `submit_in`, `commit`/`acommit` and the host
+   conversation wrappers); inside the scheduler the phase span rides on
+   the objects pipy already passes (`TaskRuntime`, `DurableToolApi`,
+   nested conversation handles), so nested tool calls, owned
+   conversations and DE38's model calls get it without a parameter. No
+   `contextvars`: a context variable would be copied into every asyncio
+   task the scheduler starts and give work a parent it did not ask for.
+   The adapter itself is a Session option (`telemetry=`), never stored in
+   a span argument.
+4. **The schema as data, checked in tests.** Pi types attributes at
+   compile time; native keeps `DURABLE_TELEMETRY_SCHEMA` as a plain value
+   equal to Pi's JSON (DE39a's capture), and a test helper checks every
+   recorded span, event and measurement against it (known names, required
+   start attributes, allowed values, no unknown attribute, no `id` key in
+   metric attributes). Every DE39c–e test runs that check over everything
+   it recorded.
+5. **One sink on the Session.** Pi's Harness owns `onReport`; pipy's
+   Session is where Storage, the scheduler and the host's callbacks meet,
+   so `Session(backend, *, on_report=None, telemetry=None)` holds both,
+   and the `TaskScheduler` and agent resolution report through the
+   Session's `safe_report`. `SessionReport`, `Reporter` and
+   `AgentSource.report` are replaced, not kept beside it (pipy keeps no
+   compatibility shims). A Session without `on_report` drops reports, as
+   Pi's plain Session; telemetry is NOOP when not given.
+6. **Python report values.** `Report` is a frozen dataclass with `kind`,
+   `error` (the original exception), and `task: ReportTask | None`,
+   `extension`, `reason`, `restarts`, `callback` per kind, exactly Pi's
+   fields in snake_case (`conversation_id`); the kinds, reasons and
+   callbacks are Pi's strings (`set_timer` and `on_wake` keep Pi's
+   `setTimer` and `onWake` values, since they name Pi options and appear
+   in telemetry). `ReportFrom` is tagged by `kind` (U36).
+7. **Every report site, mapped once.** DE39b's list: Session failure
+   (`storage_failed`, also for the Session's own bookkeeping), listener
+   throws (`listener_error`: commit, close, watch, view, document
+   listeners), phase throws and restart-limit endings (`task_faulted`),
+   R15-2's built-in restart-limit and interrupted endings
+   (`task_interrupted` with `restarts`), migration throws
+   (`migration_failed`), kept old definitions (`task_outdated`, today's
+   `TaskOutdated`), `runtime.report` and failures running a task
+   (`task_error`), hooks, wrappers, sections and invalid structured
+   output (`extension_error`, with the extension rule of spec §10.1), and
+   host callbacks (`host_error`: `now`, `settings`, `registry`, `env`,
+   `models`, `setTimer`, `onWake`, `telemetry`). A site native lacks (for
+   example a callback pipy has no option for) is listed in the slice's
+   notes and in DE39f's declared differences, not invented.
+8. **Products show reports, content-free.** DE39f's headless and TUI
+   hosts pass an `on_report` that writes one line per report to the
+   notice sink they already have: kind, reason, task ID and kind,
+   extension, callback and the exception's class name, never its message
+   (messages may quote prompts, tool output or paths). The RPC host and
+   SDK add nothing (DE43). Product telemetry stays NOOP.
+9. **No provider spans.** Pi's phase spans contain `pi.ai.request` spans
+   from pi-ai's own schema; pipy's provider layer is the ordinary loop's
+   and has no telemetry. DE39 emits none and declares it; a provider
+   telemetry item is outside the durable campaign.
+10. **Content-free, tested with sentinels.** DE39d's test puts sentinel
+    strings into the input, a provider API key and header, the system
+    prompt, tool arguments, tool output, structured details, a thrown tool
+    error, a document value and a submission request ID, runs a turn with
+    nested tools on Memory and SQLite, and asserts no sentinel appears in
+    any recorded attribute, event, link carrier or measurement. The
+    exception is Pi's: a faulted phase's status message (capped at 500
+    UTF-16 code units) is the fault's message; the test faults a phase
+    with a sentinel-free message and the docs say so.
+11. **Correctness independent of the adapter.** A chaos adapter that
+    raises from every method at seeded points (start, attributes, events,
+    links, status, metrics, inject, extract) runs the same scenario as
+    NOOP; the stored state (every record and document, read back from
+    SQLite) and the transcript are identical, and the only difference is
+    `host_error`/`telemetry` reports. A span start that raises before the
+    callback runs falls back to running the callback under a NOOP span
+    and reports; it never skips work.
+12. **Pi's values, captured, normalized.** As earlier phases: scenario
+    scripts under `scripts/durable_reference/cases/` run Pi's test bodies
+    over `InMemoryTelemetryContext` and the faux provider on MemoryStorage
+    and Node SQLite; the capture records spans (name, parent and link
+    relations as relative positions, attributes with IDs remapped to
+    first-seen order, events, status), measurements (sum per name and
+    attributes) and reports (kind and fields, error class). Durations and
+    span IDs are dropped, `pi.ai.*` spans are removed before comparison
+    (decision 9) and listed.
+13. **The pin is raised.** DE39 cannot instrument phases without
+    changing `scheduler.py`, `session_core.py`, `session.py` and
+    `submissions.py`. Each slice that does re-hashes the closures of the
+    pinned phases that include them and reruns those phases (the
+    coordinator's integration gate); no phase's values may change with
+    NOOP telemetry and no `on_report`.
+14. **Clock.** Phase duration is `time.perf_counter()` in milliseconds,
+    as Pi's `performance.now()`; it is never stored and never compared.
+
+## No new dependency for exporters
+
+Pi ships no exporter; DE39 does not either. An OpenTelemetry adapter
+would need `opentelemetry-api` (and `opentelemetry-sdk` plus an exporter
+package to send anything), which pipy does not depend on today. The
+recommendation, and DE39's scope: the adapter protocol, NOOP and the
+in-memory adapter only, with `docs/durable-telemetry.md` showing how a
+host writes an adapter (a page-long OpenTelemetry mapping as prose and
+an untested snippet, importing nothing in pipy). If the owner wants an
+adapter in the repository later, it goes behind an optional extra
+(`pipy[otel]`, as `codemode` and `images`), imported lazily only when a
+host passes it, with tests skipped without the extra, and only after the
+owner approves the dependency (open question 2 of the final report). A
+dependency-free alternative, a local file adapter writing content-free
+spans as JSON lines for debugging, is possible but adds product surface;
+it is not proposed without the owner.
+
+## DE39a acceptance
+
+`tests/test_native_telemetry.py` and `tests/test_native_telemetry_conformance.py`
+(pure, no Session):
+
+- **pi-telemetry's tests, in Python.** `telemetry.test.ts`,
+  `metrics.test.ts`, `propagation.test.ts` (carriers through a JSON
+  round trip; the worker-thread case becomes a second thread),
+  `conformance.test.ts`: the conformance suite (callback once and
+  synchronously, value and exception preserved, awaitables keep the span
+  open, `ok`/`error` defaults, last-wins status, merged attributes with
+  `None` ignored, links in order, calls after settlement ignored,
+  capabilities on children and extracted parents) passes for NOOP and the
+  in-memory adapter, and a deliberately broken adapter fails it.
+- **The schema.** `scripts/durable_reference/telemetry_schema_capture.mts`
+  prints Pi's `DURABLE_TELEMETRY_SCHEMA` as JSON; the fixture
+  `tests/fixtures/durable/telemetry-schema-v1.expected.json` equals
+  `durable/telemetry_schema.py`'s value; the validator accepts every
+  shape the schema allows and rejects an unknown name, a missing required
+  attribute, a value outside `values` and an ID-bearing metric attribute.
+
+Without the change the files fail at import (no `native.telemetry`).
+Defaults unchanged: nothing uses the package yet.
+
+## DE39b acceptance
+
+`tests/durable/test_durable_reports.py`, Memory and SQLite:
+
+- **Pi `harness-reports.test.ts`.** Its four cases: which task reported
+  a failure or faulted; the extension whose definition ran, also after
+  another replaced it; the extension of a failing section or hook,
+  distinct from a failing environment builder; extension, listener,
+  wake and timer failures distinct from a failed Session.
+- **Every kind.** One case per kind, reason and callback of decision 7,
+  asserting the exact `Report` (kind, fields, the original exception);
+  `task_interrupted` comes from a child process SIGKILLed during a
+  built-in task until the restart limit (R15-2's harness), with
+  `restarts` equal to the stored count, and from an interrupted
+  generation run.
+- **Containment.** A raising `on_report` is dropped and the next report
+  still arrives; a raising `now()` is reported once (`host_error`,
+  `now`) and wall time serves; a report from inside a commit's adoption
+  reaches the sink after the Session is sealed for `storage_failed` (a
+  sink that calls back finds it failed).
+- **The old channels are gone.** No `SessionReport`, `Reporter` or
+  `AgentSource.report` remains; the existing R15-4 and DE22 report tests
+  assert the tagged values instead.
+
+## DE39c acceptance
+
+`tests/durable/test_durable_telemetry_submit.py`, Memory and SQLite,
+`InMemoryTelemetryContext`, every recording checked by decision 4's
+validator. Pi `harness-telemetry.test.ts` cases, by title: "returns
+admission results without re-reading records or probing root link
+targets" (a counting Storage), "inherits omitted or undefined task
+traces and stores no carrier for an explicit root", "starts each queued
+input's run in its admission trace and links input roots to their
+caller", "links the other queued inputs to the first invocation of their
+shared run", "links a steer admission to the current run without moving
+its work into the steer's trace", "keeps a public write admission open
+through commit as a child of its caller", "links an input submitted
+inside a turn to the calling phase without parenting it", "emits entry
+and settlement events only after successful storage commits", "records
+internal compaction admissions as phase events without a submit span",
+"attaches synchronous commit-listener reports to the active submission
+span", "counts an outside-span session failure without starting a span",
+"counts reports raised with a NOOP span without creating a root". Cases
+that need phase spans assert the submit side here and complete in DE39d.
+An admission that fails records `error` without a message.
+
+## DE39d acceptance
+
+`tests/durable/test_durable_telemetry_phase.py`, Memory and SQLite:
+
+- Pi's first case ("records content-free submit and phase spans, nested
+  parents, checkpoints, entry events, and metrics") without the
+  `pi.ai.request` assertions (decision 9) and with decision 10's
+  sentinels; "records checkpoints only when the running phase changes";
+  "parents background compaction to the prepare phase that creates it";
+  "marks only the first invocation after reopen resumed, retaining its
+  stored parent" (SQLite reopen, and a child SIGKILLed mid-phase whose
+  store the parent reopens with its own adapter: the first phase is
+  `resumed`, its parent the carrier stored before the kill);
+  "keeps both interrupted runs and explicit abort handlers at status ok";
+  "mirrors runtime reports as fixed-field phase events and type-only
+  counters"; "reports hook failures on the phase and clock failures
+  without a phase context"; "preserves async listener error containment
+  and report counting".
+- Nested tool replay: a SIGKILL after a nested tool's stored result and
+  before its parent's next commit; the rerun records `pi.durable.replay`
+  with the tool name and does not run the nested tool again.
+- Subagents: a subagent run's phases sit in the trace of the tool call
+  that started it (DE31's tool), its reporter task's phases too.
+
+## DE39e acceptance
+
+`tests/durable/test_durable_telemetry_lifetime.py`, Memory and SQLite:
+
+- **Gauge lifetime.** `pi.durable.tasks.active` sums to the live task
+  count after every publication, to 0 after `close`, and after a reopen
+  (also after a SIGKILL) counts the live tasks again; phase duration has
+  one measurement per phase span; no metric attribute holds an ID.
+- **Containment (U35).** Pi's "reports telemetry adapters that throw while
+  a commit is published, and the commit stands" and "drops a report's
+  own metric that throws, after onReport got the report"; additionally a
+  throwing `inject`, `extract`, `start_span`, `set_attributes`,
+  `add_link` and histogram at their call sites: each gives exactly the
+  `host_error`/`telemetry` reports Pi gives (or, where Pi has no such
+  site, one per throw, declared), the commit resolves, views and host
+  observers advance.
+- **Chaos equals NOOP (decision 11).** Three seeds; stored state and
+  transcript identical to the NOOP run.
+
+## DE39f acceptance
+
+Phase `telemetry-v1`: the manifest
+`tests/fixtures/durable/telemetry-v1.manifest.json` pins Pi's
+`harness/telemetry.ts`, `harness.ts`, `submissions.ts`, `scheduler.ts`,
+`tool.ts`, `session/session.ts`, pi-telemetry's `src/`, the three test
+files and their support modules, and the native closure;
+`scripts/durable_telemetry_comparison.py` reruns the Pi capture over a
+verified reference in the pinned runtime and compares it with the
+committed fixture (0 equal, 1 mismatch, 2 invalid).
+
+- **Scenarios.** Every case of `harness-telemetry.test.ts` (except the
+  codemode journal case until DE36), `harness-telemetry-options.test.ts`
+  and `harness-reports.test.ts` as scripted steps on MemoryStorage and
+  Node SQLite; native runs the same steps through the durable host on
+  Memory and SQLite; normalized traces, measurements and reports are
+  equal except the declared differences.
+- **Negative controls.** An edited capture (a parent relation, a link, an
+  event attribute, a report kind) fails; a drifted runtime or invalid Pi
+  output exits 2.
+- **Products (decision 8).** A headless `pipy durable start` with a
+  failing extension section prints one report line without the error's
+  message; the TUI shows it as a notice; RPC output is unchanged.
+- **Docs.** `docs/durable-telemetry.md`: the schema, trace relations,
+  gauge lifetime, the report vocabulary and sink, containment, how to
+  write an adapter, what is content-free and the faulted-status
+  exception, the declared differences.
+
+P40, U03, U34, U35 and U36 pass with this phase; they close with the
+delivered revision's gates.
+
+## Evidence each slice brings
+
+| Slice | Memory | SQLite | Reopen | SIGKILL | Sentinels | Throwing adapter |
+| --- | --- | --- | --- | --- | --- | --- |
+| DE39a | — | — | — | — | schema validator | conformance's broken adapter |
+| DE39b | every kind | every kind | — | restart-limit `task_interrupted` | report line has no message (DE39f) | — |
+| DE39c | submit cases | submit cases | stored carriers read back | — | admissions | — |
+| DE39d | phase cases | phase cases | `resumed` and stored parent | mid-phase, nested replay | decision 10 | — |
+| DE39e | lifetime | lifetime | gauge after reopen | gauge after kill | — | every call site, chaos = NOOP |
+| DE39f | Pi vs native | Pi vs native | Pi's reopen case | — | Pi's sentinel case | Pi's two cases |
+
+## Declared differences to Pi (expected; DE39f declares the final list)
+
+- Python spelling of the contract and the explicit `telemetry` keyword
+  instead of Chord's `Context` (decisions 2, 3).
+- No `pi.ai.*` provider spans (decision 9).
+- No `TelemetryStore` or `renderTrace` (decision 1).
+- Report values are Python exceptions in a dataclass; report sites pipy
+  does not have are listed, not invented (decision 7).
+- A span start that raises runs the work under NOOP and reports
+  (decision 11), where Pi's behaviour depends on the adapter.
+- The codemode journal replay case waits for DE36.
