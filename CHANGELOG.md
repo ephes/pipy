@@ -37,6 +37,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
   sidecar records. Its Memory preparation resolves document copies before
   publication and supports replay with sequence gaps (DE40a).
 
+- Frozen parity inventory for the final durable audit (DE45a):
+  `scripts/durable_parity_inventory.py check` compares the worksheet
+  `tests/fixtures/durable/parity-inventory-v1.json` with the plan's P01–P43,
+  the release 1.5 bridge's U01–U61, the DE45 checklist and the coverage
+  registry. With `--pi-source` it also diffs every export of the pinned
+  `@earendil-works/pi-durable` package, every storage/env conformance case
+  and every registrar call in its tests. Missing, duplicate or unclassified
+  items fail. The worksheet also preregisters the DE45 workloads, SIGKILL
+  cuts, projections, D1 decision rule and budgets under a digest recorded
+  in the work order. No runtime change. See `docs/durable-reference.md`.
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a

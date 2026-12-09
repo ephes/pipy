@@ -61,13 +61,14 @@ the actual DE44 candidate. Earlier green opt-in runs are baselines.
 
 | Slice | Work and acceptance | Dependencies |
 | --- | --- | --- |
-| DE45a | Freeze the inventory and preregister workloads, cuts, projections and budgets below. Diff the pinned package exports, test registrars, plan P IDs and bridge U IDs against the worksheet. Fail on missing, duplicate or unclassified items. | Pin and DE01 registry now. Final inventory reads DE36–44 deliveries. |
+| DE45a | Freeze the inventory and preregister workloads, cuts, projections and budgets below. Diff the pinned package exports, test registrars, plan P IDs and bridge U IDs against the worksheet. Fail on missing, duplicate or unclassified items. **Landed** ([status](#de45a-frozen-inventory-and-preregistration)). | Pin and DE01 registry now. Final inventory reads DE36–44 deliveries. |
+| DE45a2 | Same-host baselines for the time/RSS cells of g without an absolute ceiling (below), on the last reviewed pre-switch build. Re-run `check --pi-source` and re-read the checklist evidence on the DE44 candidate after DE36–44. | a, DE36–44 deliveries, an exclusive host. |
 | DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. | a, DE27–28, DE31, DE40; final product receipts after DE44. |
 | DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. | a, DE13–31 and DE44 integration. |
 | DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
 | DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
 | DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. | a, R15-3/4, DE16 invocation/close cuts, DE44. |
-| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. | a; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
+| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. | a, DE45a2 baselines before any candidate sample of a relative cell; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
 | DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
 
 ## Capability checklist
@@ -137,6 +138,65 @@ using decision 5. Treat `./package.json` as version/provenance evidence.
 For every conditional platform binding check the portable operation under
 the corresponding P ID. [Pinned package exports](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/package.json)
 
+## DE45a — frozen inventory and preregistration
+
+**Status: landed.** The worksheet
+`tests/fixtures/durable/parity-inventory-v1.json` freezes the inventory and
+`scripts/durable_parity_inventory.py` diffs it
+([procedure](../durable-reference.md#frozen-parity-inventory-de45a)). The
+current worksheet has 43 P rows, 61 U rows, 372 export items over 19 subpaths,
+61 registrar cases (32 storage, 29 env, 7 of them capability-guarded) and 13
+registrations. `check` compares the worksheet with the plan matrix, the bridge,
+this checklist and worker order, the DE01 coverage registry and the digest
+below. `check --pi-source <checkout>` also reads the exact pin and passes on
+`f9a26365`. Missing, duplicate, stale, changed or unclassified items exit 1.
+Each item is classified as `included`, `type`, `excluded` (with a reason) or
+`provenance`. DE45a2 keeps the baselines and the re-read on the DE44 candidate.
+
+Preregistration digest: `sha256:f0af362839db00781571ff471657f81c5278082ef802d61193be7207f8c4d0a9`
+
+Decisions taken in DE45a:
+
+1. **One item per named export.** Each item is one name per subpath, values
+   and types, with named re-exports followed. `export *`, default exports and
+   multi-declarator exports are refused rather than enumerated. Decision 1
+   targets a name missing from a broad scenario, so the inventory works by name.
+2. **Types are frozen but carry no Python name parity.** A type-only export
+   is `type` and has the P IDs whose observable values it describes. Decision 5
+   excludes JS types, but a pin change still surfaces.
+3. **Excluded items keep their portable counterpart.** Node, Cloudflare,
+   IndexedDB, Chord StoreStorage, `registryReader` and the SQLite executor
+   types are `excluded`. They name the P ID of their portable operation where
+   one exists (for example `./storage/sqlite/node` → P02).
+4. **Test registrars cover cases and registrations.** The inventory has the
+   case lists of `createStorageConformance` and `createEnvConformance` with
+   their capability guards. It also has every registrar call under
+   `packages/durable/test` and `test-workers`. Cases carry their semantic P
+   IDs, and registrations carry the backend P ID plus P43. Calls of
+   `registerEnvConformance` in `packages/env` are outside the audited package.
+   DE45d keeps P33's local and fake-remote coverage.
+5. **The bridge class is copied verbatim.** An X-only row is `excluded`, and a
+   row with any R/A/V obligation is `included`. P IDs that the bridge names
+   cannot be dropped; U01 (P07, P21) and U18/U19 (P29, P43) inherit theirs
+   from the bridge text. U60 names other rows instead of P IDs, so its P IDs
+   are exactly the union of the rows of U20, U40, U43 and U45, and the checker
+   enforces that equality.
+6. **The pin is read, never built.** The script reads `git show` of the exact
+   commit and tree with replacement objects disabled. It records the sha256 of
+   the raw bytes of each file read. A case counts as capability-guarded only
+   inside braced `if` blocks; a case under `else`, an unbraced `if`, a loop,
+   a callback or an operator is refused, as are names that are not one plain
+   literal. Ordinary pytest
+   checks the documents and a synthetic git pin. The real-pin diff is the
+   recorded command and needs no Node.
+7. **The D1 workloads are two interactions.** Both end in a streamed
+   response: one with one tool, one with three parallel tools. The decision
+   rule names only those two workloads.
+8. **Baselines move to DE45a2.** They need an exclusive host and the
+   identified last pre-switch build. The current shared-host CPU limit forbids
+   load runs. Workload counts, thresholds and the baseline rule are frozen
+   here.
+
 ## Process, wire and privacy evidence (b–e)
 
 Use a paused child signalling the exact cut and blocking until SIGKILL.
@@ -170,8 +230,9 @@ from reports, telemetry, workflow events and evidence artifacts.
 
 Use the pinned conc probe design in
 [Pi group commit §9](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/docs/group-commit.md).
-Run a fixed faux interaction with one tool, three parallel tools and a
-streamed response, on 1, 8, 32, 64 and 128 independent conversations in a
+Run two fixed faux workloads, each ending in a streamed response: one
+interaction with one tool, and one with three parallel tools (DE45a decision
+7). Run each on 1, 8, 32, 64 and 128 independent conversations in a
 **single Session**. Exercise 0, 1, 4 and 20 ms **per storage call** on
 Memory and local SQLite. Keep WAL/sync and transaction work equal. Report
 cold setup separately from warm steady state. Compare (i) unmodified pinned
@@ -237,7 +298,7 @@ reopen on file stores.
 | Progress and output (U20/U21/U58) | Double streamed chunks with fixed chunk size and window. Total encoded delta bytes and producer CPU should scale linearly (≤2.5× for 2× chunks after warm-up); no full prior transcript copy per partial. Retained window/spill sizes obey the configured caps on every call, including nested images. Check final bytes, flush and once-only usage. Measure the ordinary executor's existing window (~150 KB per active call observed) separately. |
 | Fanout, reopen and WASI | Compare 32/128 tasks and 100/1,000 journal deliveries after a killed real guest. Record allocation/peak RSS, p95 reopen-to-first-runnable and catch-up time. Each recorded delivery is consumed once per replay; zero new effect before catch-up. Finishing/closing releases watch, task, spill and guest resources according to their lifetime. Check long imported histories and fork replay at the same sizes as the owning fixtures. |
 
-For time/RSS cells without an existing absolute ceiling, a sets a baseline
+For time/RSS cells without an existing absolute ceiling, DE45a2 sets a baseline
 on the same hardware using the owning native workload on the last reviewed
 pre-switch build that supports it (first qualifying build if newly added).
 Freeze workload counts and the reference digest before collecting candidate

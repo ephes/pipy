@@ -183,6 +183,10 @@ opt-in TUI and DE43 the ordinary JSON/RPC and synchronous SDK. The TUI
 acceptance is to kill it during a tool call, reopen the session and see one
 result on the right run and a usable next prompt. The default switch and
 final parity audit remain DE44/DE45.
+DE45a froze the audit inventory: one worksheet classifies every pinned
+export, registrar case and registration, P01–P43 and U01–U61, and fixes the
+DE45 workloads, cuts and budgets before any sample is taken.
+[DE45 work order](specs/2026-12-09-durable-de45-slices.md)
 DE42 has started: `pipy durable tui` drives one store from the ordinary
 terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on

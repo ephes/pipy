@@ -2276,3 +2276,41 @@ python3 -I scripts/durable_reference/jsonl_format_cases.py |
   node scripts/durable_reference/jsonl_format_capture.mts /path/to/pi-mono |
   diff - tests/fixtures/durable/jsonl-format-v1.expected.json
 ```
+
+## Frozen parity inventory (DE45a)
+
+The DE45 audit counts its items from one frozen worksheet,
+`tests/fixtures/durable/parity-inventory-v1.json`. It holds every named
+export of the pinned package's 19 `exports` subpaths, every case of the
+storage and env conformance registrars with its capability guard, every
+registrar call in the pinned package tests, P01–P43 with their DE45 audit
+slice and checklist evidence modules, U01–U61 with their bridge class, and
+the preregistered DE45 workloads, cuts, projections and budgets:
+
+```sh
+uv run python scripts/durable_parity_inventory.py check
+uv run python scripts/durable_parity_inventory.py check \
+  --pi-source /Users/jochen/src/pi-mono
+uv run pytest -q tests/durable/test_parity_inventory.py
+```
+
+`check` compares the worksheet with the plan matrix, the release 1.5 bridge,
+the DE45 checklist and worker order, `coverage.json` and the preregistration
+digest recorded in the DE45 spec. With `--pi-source` it also reads the
+exact pin and tree through read-only `git show` with replacement objects
+disabled (no archive, install or Node). It diffs the exports, registrar
+cases and registrations, including the sha256 of the raw bytes of every
+pinned file it read. Without `--pi-source` the check still refuses a
+worksheet with an empty group, a duplicate item or an unclassified item; a
+malformed worksheet exits 2. Exit 0 means no difference, 1
+lists missing, duplicate, stale, changed or unclassified items, and 2 means
+invalid input or an unavailable pin. Unsupported export forms (`export *`,
+default exports), names that are not one plain literal and cases under any
+guard other than a braced `if` with a plain capability condition are refused
+instead of skipped. The scanner is a strict whitelist for the shapes the
+hash-pinned tree uses, not a TypeScript parser: a new pin that uses another
+shape fails with exit 2 and needs an extended scanner and a re-reviewed
+worksheet. Each item is `included`, `type`, `excluded` (with a reason and
+its portable P ID where one exists) or `provenance`. The classification
+decisions are in the
+[DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45a-frozen-inventory-and-preregistration).
