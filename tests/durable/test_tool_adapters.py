@@ -57,6 +57,19 @@ def lines(root):
     return path.read_text().splitlines() if path.exists() else []
 
 
+def one_line(text):
+    """A result's text on one probe line."""
+    return text.replace("\n", "\\n")
+
+
+def unavailable(name):
+    """A ``tool_unavailable`` Harness result on one probe line (DE24e2d)."""
+    return one_line(
+        f"<harness>\n[error (tool_unavailable)] Tool {name} is not available\n"
+        "</harness>"
+    )
+
+
 class Probe:
     """Calls each of ``names`` as a nested call and records what it got."""
 
@@ -69,7 +82,7 @@ class Probe:
         record(self.root, "tools " + ",".join(t.name for t in nested.tools()))
         for name in self.names:
             result = nested.execute(name, {"x": 2})
-            record(self.root, f"{name}:{result.is_error}:{result.content}")
+            record(self.root, f"{name}:{result.is_error}:{one_line(result.content)}")
         return ToolExecutionResult(
             request.tool_request_id,
             "probed",
@@ -190,7 +203,7 @@ def test_callers_decide_what_the_model_and_other_tools_may_call(session, tmp_pat
     assert completed(rows)
     assert lines(tmp_path) == [
         "tools hidden,both,probe",
-        "script:True:Tool script is not available",
+        "script:True:" + unavailable("script"),
         "hidden:False:actual fixture output",
         "both:False:actual fixture output",
     ]
@@ -224,7 +237,7 @@ def test_enabled_tools_bound_nested_calls_and_model_tools_do_not(session, tmp_pa
     assert lines(tmp_path) == [
         "tools read,probe",
         "read:False:actual fixture output",
-        "bash:True:Tool bash is not available",
+        "bash:True:" + unavailable("bash"),
     ]
 
 
@@ -279,7 +292,7 @@ def test_a_declaration_only_tool_runs_its_matching_construction_registration(
     assert lines(tmp_path) == [
         "tools same,probe",
         "same:False:actual fixture output",
-        "other:True:Tool other is not available",
+        "other:True:" + unavailable("other"),
     ]
 
 

@@ -195,12 +195,15 @@ def test_an_unoffered_call_settles_in_its_own_flagged_task(session, tmp_path):
     (bash, bash_message), (read, _) = results(session, conversation)
     assert bash["byTaskId"] == rows[0]["id"]
     assert bash_message.is_error
-    assert bash_message.content.value == "Tool bash is not available"
+    unavailable = (
+        "<harness>\n[error (tool_unavailable)] Tool bash is not available\n</harness>"
+    )
+    assert bash_message.content.value == unavailable
     # afterTool ran on the unoffered call's result, in call order.
     assert [a[0] for a in rig.after] == ["bash", "read"]
-    assert rig.after[0][2] == "Tool bash is not available"
+    assert rig.after[0][1:] == ("tool_unavailable", "")
     assert [content for _, content in sent(rig.wire, 1)] == [
-        "Tool bash is not available",
+        unavailable,
         "actual:read",
     ]
 
@@ -287,8 +290,14 @@ def test_an_abort_keeps_a_call_not_started_from_running(session, tmp_path, monke
     ]
     tail = [(m.content.value, m.details) for _, m in found][-2:]
     assert tail == [
-        ("Tool bash was aborted", {"code": "aborted"}),
-        ("Tool edit is not available", {"code": "tool_unavailable"}),
+        (
+            "<harness>\n[error (aborted)] Tool bash was aborted\n</harness>",
+            {"code": "aborted"},
+        ),
+        (
+            "<harness>\n[error (tool_unavailable)] Tool edit is not available\n</harness>",
+            {"code": "tool_unavailable"},
+        ),
     ]
     assert len(tool_rows(scheduler)) == 1
 

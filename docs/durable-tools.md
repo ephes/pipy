@@ -215,8 +215,8 @@ Nested calls are DE24b, DE24c and DE25d, structured output DE24d, and
 execute-time resolution and executable registry tools DE24e1, the MCP and
 extension mappings and output limits DE24e2a, product catalogs and the
 Pi comparison case DE24e2b, host wiring of MCP servers and extensions
-DE24e2c; pi-schema coercion (U49) and Harness results as diagnostics
-(DE24e2d) are open.
+DE24e2c, Harness results as diagnostics DE24e2d; pi-schema coercion
+(U49) is open.
 With an agent source, step 4 compares the stored intent with the
 registration the call resolves to now (see
 [resolution](#execute-time-resolution-and-registry-tools-de24e1)); a tool
@@ -365,6 +365,56 @@ that window, so with `retain="head"` the model sees the head of the
 retained tail, not of everything the tool wrote; Pi's `truncated` diagnostic stays native's
 `[tool output truncated]`. Tests: `tests/durable/test_tool_mcp_extension.py`,
 `tests/durable/test_tool_output_limits.py`.
+
+## Harness results as diagnostics (DE24e2d)
+
+A result the Harness writes itself without running the tool has Pi's
+shape (`harnessError`, pin `f9a26365`): no output and one `error`
+diagnostic with the result's code.
+
+| Code | When | Message |
+| --- | --- | --- |
+| `tool_unavailable` | an unoffered model-issued call, or a call that does not resolve | `Tool <name> is not available` |
+| `invalid_arguments` | arguments refused before or after `beforeTool`, or that the intent cannot store | the validator's message (native wording, U49) |
+| `blocked` | a `beforeTool` block or throw | `Tool call blocked: <reason>` |
+| `aborted` | a call an abort ended before it started, or a started call aborted without a result that cannot have run | `Tool <name> was aborted` |
+
+- **Stored.** The tool task stores version 2 output: an empty outcome text
+  and the diagnostic. The message may use a whole diagnostic's budget
+  (`DIAGNOSTIC_CHARACTERS`); a longer one ends with `…`.
+- **The model** reads the diagnostic in the `<harness>` block after the
+  (empty) output:
+
+  ```text
+  <harness>
+  [error (blocked)] Tool call blocked: no
+  </harness>
+  ```
+
+  Native renders the code (`[error (<code>)]`), as for every diagnostic
+  since DE13b; Pi renders `[error] <message>`. This is the one declared
+  difference the Pi comparison keeps for these results.
+- **A nested caller** gets the same projection: an error result whose text
+  carries the code, without a value.
+- **Hooks.** `afterTool` sees the result without output; `ToolHookCall.code`
+  names the result and `ToolHookCall.message` holds the diagnostic's
+  message. The diagnostic stays while the result stays an error, also when
+  a hook changes the text (the text comes before the block); a hook that
+  turns the result into a success drops it (native hooks cannot change
+  diagnostics, and a success keeps no error code).
+- **Generation-written results.** The generation's abort closure writes the
+  `aborted` and `tool_unavailable` results of calls without a task result
+  as `<harness>` blocks too; their `details` keep `{"code": ...}`, by which
+  the round's checks know them. A started call that may have run keeps
+  native's `interrupted` text, another ending its `Tool call ended without
+  a result`.
+
+Not adapted: `interrupted`, `restart_limit`, `abandoned` and a nested
+call's `faulted`/`orphaned` fallback keep their DE13b/DE25d texts; Pi's
+`afterTool` does not run on the generation-written `aborted` results (as
+before). Tests: `tests/durable/test_tool_harness_results.py`,
+`tests/durable/test_tool_callers_structured.py`.
+[Work orders](specs/2026-12-02-durable-de24-slices.md#de24e2d-decisions)
 
 ## Nested keyed calls (DE24b)
 
@@ -517,8 +567,8 @@ task.
 
 - **Unoffered calls (U46).** A call to a tool the request did not offer is
   flagged `unoffered` in its slot and in its task input. Its task never
-  resolves the tool's name: it settles `Tool <name> is not available`
-  (diagnostic `tool_unavailable`) in the `call` phase, through `afterTool`,
+  resolves the tool's name: it settles the `tool_unavailable` diagnostic
+  `Tool <name> is not available` (DE24e2d) in the `call` phase, through `afterTool`,
   like any other Harness result. Before DE25 the generation wrote that
   result itself without a task and without `afterTool`; rounds stored that
   way still read.
@@ -535,10 +585,11 @@ task.
   completions never come back out of order; the closed round's result
   order is the call order either way.
 - **Abort.** A call that has not started has no task, so an abort cannot
-  launch it: the generation's abort closure writes `Tool <name> was
-  aborted` (`aborted`) for it, or `Tool <name> is not available`
-  (`tool_unavailable`) when it was unoffered. A started unoffered task that
-  ended without a result gets the same `tool_unavailable` text. Native has
+  launch it: the generation's abort closure writes the `aborted` Harness
+  result `Tool <name> was aborted` for it, or `tool_unavailable` (`Tool
+  <name> is not available`) when it was unoffered (DE24e2d). A started
+  unoffered task that ended without a result gets the same
+  `tool_unavailable` result. Native has
   no public abort of a generation waiting on its tools yet (DE22d2); the
   acceptance case drives the closure on a real stored round.
 - **Crash.** A committed result is never run again: after a kill in a

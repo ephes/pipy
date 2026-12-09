@@ -103,20 +103,26 @@ copied into each. Replaced arguments the intent cannot store (an integer beyond
 2⁵³) settle `invalid_arguments` without running the tool. A block
 reason is cut to 16,384 characters so the blocked result stays storable. The
 remaining arguments are validated again; refused ones settle
-`invalid_arguments` without running the tool. A blocked call settles the
-error result `Tool call blocked: <reason>` with details `{"code": "blocked"}`.
+`invalid_arguments` without running the tool. A blocked call settles an
+error result without output and with the `error` diagnostic `Tool call
+blocked: <reason>`, code `blocked` (DE24e2d, see
+[Harness results](durable-tools.md#harness-results-as-diagnostics-de24e2d)).
 
 `afterTool(call, result, api, context)` runs on every result the native tool
 task writes (see the open parity gap below), before the commit that stores
 its receipt: the result of an executed
-call (failures included) and the error results for `invalid_arguments`,
-`blocked`, `interrupted` and `restart_limit`. `call` is a `ToolHookCall` with
+call (failures included) and the error results for `tool_unavailable`,
+`invalid_arguments`, `blocked`, `interrupted` and `restart_limit`. `call` is
+a `ToolHookCall` with
 `id`, `name`, `arguments` (a fresh copy for each handler, which may hold
 values the durable JSON domain refuses, such as an integer beyond 2⁵³; for
 `invalid_arguments` from the model, its arguments parsed again or its raw
 text when they are not JSON or nest beyond the parser; for refused
 `beforeTool` replacements, the replacement), `code`, which names the Harness's result
-(`None` for one the tool returned), and `parent`: for a nested call a
+(`None` for one the tool returned), `message`, the message of the Harness's
+diagnostic for `tool_unavailable`, `invalid_arguments` and `blocked`, whose
+results have no output (Pi carries it in the result's `diagnostics`;
+`None` otherwise, DE24e2d), and `parent`: for a nested call a
 `ToolHookParent` with the calling tool task's ID (`task_id`) and call ID
 (`call_id`), `None` for a model-issued call (Pi `ToolHookCall.parent`,
 DE24e1). `beforeTool` gets the same `parent`. A handler returns `None`, a

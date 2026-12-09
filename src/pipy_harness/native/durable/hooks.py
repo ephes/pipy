@@ -146,10 +146,14 @@ class ToolHookCall:
     call runs with (for ``invalid_arguments``, what the model sent: the
     parsed JSON value, or the raw text when it is not JSON). ``code`` tells
     ``afterTool`` the results the Harness wrote itself apart (native: Pi
-    carries the code in the result): ``invalid_arguments``, ``blocked``,
-    ``interrupted`` or ``restart_limit``; ``None`` for a result the tool
-    returned, its failures included. ``parent`` is the calling tool's call
-    for a nested call, ``None`` for a model-issued one.
+    carries the code in the result): ``tool_unavailable``,
+    ``invalid_arguments``, ``blocked``, ``interrupted`` or
+    ``restart_limit``; ``None`` for a result the tool returned, its failures
+    included. ``parent`` is the calling tool's call for a nested call,
+    ``None`` for a model-issued one. ``message`` is the message of the
+    Harness's diagnostic for ``tool_unavailable``, ``invalid_arguments`` and
+    ``blocked``, whose results have no output (Pi's result carries it in
+    ``diagnostics``, DE24e2d); ``None`` otherwise.
     """
 
     id: str
@@ -157,6 +161,7 @@ class ToolHookCall:
     arguments: object
     code: str | None = None
     parent: ToolHookParent | None = None
+    message: str | None = None
 
 
 class HookCancelled(RuntimeError):

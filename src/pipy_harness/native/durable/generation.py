@@ -25,11 +25,9 @@ from pipy_harness.native.agent.assistant_blocks import (
     stopped_assistant,
 )
 from pipy_harness.native.agent.content import (
-    ProductContent,
     TextContent,
     ThinkingContent,
 )
-from pipy_harness.native.agent.identity import AGENT_TOOL_REQUEST_ID_PREFIX
 from pipy_harness.native.agent.loop_policy import (
     AgentProviderStatusAction,
     normalize_provider_status,
@@ -162,6 +160,7 @@ from .tasks import Task, define_task
 from .tool_rounds import (
     RoundMode,
     admit_round,
+    ended_result,
     round_mode,
     start_next,
     unstarted_result,
@@ -2147,7 +2146,6 @@ async def _close_aborted_round(tx: TaskTx, parent: Tree) -> None:
     from .scheduler import _tasks
     from .tool_graph import owned_child, result, result_value, round_context, started
     from .tool_history import ORDER_DOC
-    from .tool_output_values import INTERRUPTED_TEXT
 
     value, assistant, _ = await round_context(tx._tx, parent, aborting=True)
     rows = await _tasks(tx._tx)
@@ -2174,23 +2172,7 @@ async def _close_aborted_round(tx: TaskTx, parent: Tree) -> None:
                 outputs.append(unstarted_result(call, slot))
                 continue
             if "result" not in ending:
-                uncertain = ending.get("reason") == "interrupted"
-                outputs.append(
-                    AgentToolResultMessage(
-                        AGENT_TOOL_REQUEST_ID_PREFIX + uuid4().hex,
-                        call.tool_name,
-                        ProductContent(
-                            INTERRUPTED_TEXT
-                            if uncertain
-                            else "Tool call ended without a result"
-                        ),
-                        call.provider_correlation_id,
-                        True,
-                        details={
-                            "code": "interrupted" if uncertain else ending["status"]
-                        },
-                    )
-                )
+                outputs.append(ended_result(call, ending))
                 continue
         entry_id, _message = await result(
             tx._tx, parent, value["assistant"], call, slot, rows

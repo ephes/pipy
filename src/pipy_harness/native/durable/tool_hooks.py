@@ -8,8 +8,10 @@ error message, unless the invocation is cancelled.
 
 ``afterTool`` runs on every result the tool task writes, before the commit
 that stores it: an executed call's result (its failures included) and the
-error results the Harness writes itself (``invalid_arguments``,
-``blocked``, ``interrupted``, ``restart_limit``). Each handler may return
+error results the Harness writes itself (``tool_unavailable``,
+``invalid_arguments``, ``blocked``, ``interrupted``, ``restart_limit``).
+The first three have no output and one coded ``error`` diagnostic, whose
+message the hooks read as ``ToolHookCall.message`` (DE24e2d). Each handler may return
 ``None`` (keep), a ``ProductContent`` or an ``AgentToolResultTransform``;
 the ordinary loop's ``transform_tool_result`` applies it. A transform the
 stored output cannot hold (an interrupted or failed ending keeps an error
@@ -140,8 +142,7 @@ async def decide_arguments(
     block, replaced = await before_tool(hooks, call, prepared)
     if block is not None:
         result = executor.error_result(call, f"Tool call blocked: {block}")
-        blocked = ToolExecutionOutcome(replace(result, details={"code": "blocked"}))
-        return blocked, "blocked", stored_arguments(replaced)
+        return ToolExecutionOutcome(result), "blocked", stored_arguments(replaced)
     checked = await owned_call(lambda: executor.checked_arguments(call, replaced))
     if type(checked) is ToolExecutionOutcome:
         return checked, "invalid_arguments", stored_arguments(replaced)
@@ -182,13 +183,16 @@ async def after_tool(
     outcome: ToolExecutionOutcome,
     code: str | None,
     build: Callable[[ToolExecutionOutcome], Tree],
+    *,
+    message: str | None = None,
 ) -> tuple[ToolExecutionOutcome, Tree]:
     """The outcome and its stored output after the ``afterTool`` hooks.
 
     ``arguments`` makes a fresh copy of what the hooks see for each
     handler. ``build`` makes the stored output of an outcome and raises when it
     cannot hold it; ``hooks`` is ``None`` where the hooks must not run
-    (past the restart limit).
+    (past the restart limit). ``message`` is the Harness diagnostic's
+    message of a result without output (``ToolHookCall.message``).
     """
 
     current: tuple[ToolExecutionOutcome, Tree] = (outcome, build(outcome))
@@ -204,6 +208,7 @@ async def after_tool(
             arguments(),
             code,
             hooks.parent,
+            message,
         )
         value = await hooks.call(handler, seen, _view(current[0].result))
         if value is None:

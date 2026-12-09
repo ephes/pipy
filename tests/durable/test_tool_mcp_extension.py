@@ -25,9 +25,11 @@ from test_tool_adapters import (
     completed,
     drain,
     lines,
+    one_line,
     record,
     session_fixture,  # noqa: F401 - the Memory and SQLite session fixture
     tool_results,
+    unavailable,
 )
 from test_tool_adapters import setup as adapters_setup
 from test_tool_boundaries import isolated
@@ -161,7 +163,7 @@ def test_mcp_exposures_decide_who_may_call_the_tool(session, tmp_path):
         "srv_direct:False:direct says {'x': 2}",
         "srv_codemode:False:codemode says {'x': 2}",
         "srv_deferred:False:deferred says {'x': 2}",
-        "srv_hidden:True:Tool srv_hidden is not available",
+        "srv_hidden:True:" + unavailable("srv_hidden"),
     ]
     first = _first_request(tmp_path)
     # The model is offered the direct tool and the probe; the codemode tool
@@ -229,7 +231,7 @@ def test_extension_tools_map_their_exposure(session, tmp_path):
         record(tmp_path, "tools " + ",".join(t.name for t in ctx.tools))
         for name in ("direct", "model_only", "codemode", "deferred", "hidden"):
             result = ctx.execute_tool(name, {"x": 2}).result
-            record(tmp_path, f"{name}:{result.is_error}:{result.content}")
+            record(tmp_path, f"{name}:{result.is_error}:{one_line(result.content)}")
         return ToolResult("probed")
 
     probe_tool = extension_tool(*extension(tmp_path, "probe", "direct", probe))
@@ -239,10 +241,10 @@ def test_extension_tools_map_their_exposure(session, tmp_path):
     assert nested(tmp_path) == [
         "tools direct,codemode,deferred,probe",
         "direct:False:direct done",
-        "model_only:True:Tool model_only is not available",
+        "model_only:True:" + unavailable("model_only"),
         "codemode:False:codemode done",
         "deferred:False:deferred done",
-        "hidden:True:Tool hidden is not available",
+        "hidden:True:" + unavailable("hidden"),
     ]
     assert effects(tmp_path) == [
         "effect ext/model_only {'x': 1}",

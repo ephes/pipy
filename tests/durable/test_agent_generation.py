@@ -182,7 +182,10 @@ def test_a_call_to_a_tool_the_request_did_not_offer_is_unavailable(session, tmp_
         if row["kind"] == "pi.tool-result"
     )
     # DE25a: its own flagged task settles it (Pi 1.5 U46).
-    assert result.is_error and result.content.value == "Tool bash is not available"
+    assert result.is_error
+    assert result.content.value == (
+        "<harness>\n[error (tool_unavailable)] Tool bash is not available\n</harness>"
+    )
     (task,) = [
         r.to_tree() for r in rig.scheduler.inspect() if r.to_tree()["kind"] == "pi.tool"
     ]

@@ -354,19 +354,12 @@ def observe(kind, root):
 
 
 # path: (Pi value, native value, owner). Each pair must match exactly.
-_UNAVAILABLE = (
-    "Harness results keep their text as the output: a nested caller "
-    "sees no diagnostic code (DE24e2d)"
-)
 DIFFERENCES: dict[str, tuple[Any, Any, str]] = {
-    "/callers/received/0/1/codes": (["tool_unavailable"], [], _UNAVAILABLE),
-    "/enabled/received/0/1/codes": (["tool_unavailable"], [], _UNAVAILABLE),
-    "/nested/received/10/1/codes": (["tool_unavailable"], [], _UNAVAILABLE),
-    "/typeboxNested/received/1/1/codes": (["invalid_arguments"], [], _UNAVAILABLE),
     "/unoffered/model/0/text": (
         "<harness>\n[error] Tool bash is not available\n</harness>",
-        "Tool bash is not available",
-        "Harness results are not rendered as a <harness> diagnostic (DE24e2d)",
+        "<harness>\n[error (tool_unavailable)] Tool bash is not available\n</harness>",
+        "native renders a diagnostic's code in the <harness> block (DE13b; "
+        "DE24e2d decision 2)",
     ),
     "/modelWrong/reports/0": (
         "Tool wrong returned structuredOutput that does not match its schema: "

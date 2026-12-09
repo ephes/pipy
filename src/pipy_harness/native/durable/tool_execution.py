@@ -13,6 +13,7 @@ from types import MappingProxyType
 from typing import Any, Literal, cast
 from uuid import uuid4
 
+from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 from pipy_harness.native.tools.base import (
@@ -75,7 +76,11 @@ from .tool_progress_values import (
     progress,
 )
 from .tool_resolution import Unavailable, callable_infos, current_support, resolve
-from .tool_structured import StructuredOutputBroken, final
+from .tool_structured import (
+    StructuredOutputBroken,
+    final,
+    harness_error_diagnostic,
+)
 from .tool_values import (
     _model_declaration,
     checkpoint,
@@ -689,14 +694,28 @@ class _Tool:
         code: str,
         arguments: Callable[[], object],
     ) -> None:
-        """Store an error result decided in the call phase, after afterTool."""
+        """Store an error result decided in the call phase, after afterTool.
+
+        ``outcome`` carries the Harness's message as its text. The stored
+        result has no output and the message as one coded ``error``
+        diagnostic (Pi ``harnessError``, DE24e2d), which stays while the
+        hooks leave it an error: native hooks cannot change diagnostics, and
+        a success keeps no error code.
+        """
+        diagnostic = harness_error_diagnostic(code, outcome.result.content.value)
+        empty = replace(outcome.result, content=ProductContent(""))
         outcome, output = await after_tool(
             hooks,
             call,
             arguments,
-            outcome,
+            replace(outcome, result=empty),
             code,
-            lambda value: native_tool_output(value, datetime.now(timezone.utc)),
+            lambda value: native_tool_output(
+                value,
+                datetime.now(timezone.utc),
+                diagnostics=[diagnostic] if value.result.is_error else None,
+            ),
+            message=diagnostic["message"],
         )
         await self.receive(
             runtime, previous, None, record["input"], key, outcome, output=output

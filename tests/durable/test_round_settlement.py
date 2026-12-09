@@ -122,7 +122,7 @@ def test_an_unoffered_call_after_a_terminate_result_settles_and_the_run_goes_on(
     # The unoffered result has no control: the round does not terminate.
     assert [m.content.value for _, m in results(session, conversation)] == [
         "actual:read",
-        "Tool bash is not available",
+        "<harness>\n[error (tool_unavailable)] Tool bash is not available\n</harness>",
     ]
     assert len(rig.wire.calls) == 2
     completed_with(parent, assistants(session, conversation)[-1])

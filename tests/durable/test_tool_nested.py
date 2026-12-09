@@ -54,7 +54,8 @@ def caller_lines(root):
 
 
 def describe(result):
-    return f"{result.tool_call_id}:{result.is_error}:{result.content}"
+    flat = result.content.replace("\n", "\\n")
+    return f"{result.tool_call_id}:{result.is_error}:{flat}"
 
 
 PLANS = {
@@ -321,7 +322,10 @@ def test_explicit_keys_are_checked(session, tmp_path):
 def test_a_call_to_a_tool_that_is_not_available_returns_an_error(session, tmp_path):
     conversation, rows = run(session, tmp_path, "unavailable")
     (result,) = tool_results(session, conversation)
-    assert result.content.value.endswith(":True:Tool missing is not available")
+    assert result.content.value.endswith(
+        ":True:<harness>\\n[error (tool_unavailable)] Tool missing is not available"
+        "\\n</harness>"
+    )
     assert keyed_args(tmp_path) == []
 
 
@@ -492,7 +496,10 @@ def test_the_tool_hooks_run_on_nested_calls(session, tmp_path):
         ("after", call_id, None),
     ]
     (result,) = tool_results(session, conversation)
-    assert result.content.value == f"{call_id}/1:True:Tool call blocked: no nesting"
+    assert result.content.value == (
+        f"{call_id}/1:True:<harness>\\n[error (blocked)] Tool call blocked: "
+        "no nesting\\n</harness>"
+    )
     assert keyed_args(tmp_path) == []
 
 

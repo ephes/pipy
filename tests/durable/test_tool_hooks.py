@@ -29,6 +29,7 @@ from tool_support import CountedWire, Keyed, counts, database
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.loop_policy import AgentToolResultTransform
 from pipy_harness.native.agent.request import snapshot_provider_request
+from pipy_harness.native.agent.tool_details import NO_TOOL_DETAILS
 from pipy_harness.native.durable.generation_agent import AgentSource, DurableTool
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.registry import Extension, Hook, Registry
@@ -80,6 +81,11 @@ def hooked(
         replace(seed(root).request, system_prompt="", available_tools=(declared,))
     )
     return generation, tool, snapshot
+
+
+def harness(code, message):
+    """A Harness result as the model reads it (DE24e2d)."""
+    return f"<harness>\n[error ({code})] {message}\n</harness>"
 
 
 def tool_hooks(name="audit", **handlers):
@@ -190,7 +196,9 @@ def test_before_tool_blocks_with_the_first_block(session, tmp_path, how):
         return {"block": "later"}
 
     def observe(call, result, api, context):
-        after.append((call.code, call.arguments, result.is_error, result.details))
+        after.append(
+            (call.code, call.message, call.arguments, result.is_error, result.details)
+        )
 
     reports = []
     conversation, record, _ = run(
@@ -205,10 +213,20 @@ def test_before_tool_blocks_with_the_first_block(session, tmp_path, how):
     assert reports == []
     assert record["state"]["outcome"]["status"] == "completed"
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == f"Tool call blocked: {reason}"
+    assert model(entry).content.value == harness(
+        "blocked", f"Tool call blocked: {reason}"
+    )
     assert model(entry).is_error is True
     assert seen == [("a", {"x": 1, "prepared": True})]
-    assert after == [("blocked", {"x": 1, "prepared": True}, True, {"code": "blocked"})]
+    assert after == [
+        (
+            "blocked",
+            f"Tool call blocked: {reason}",
+            {"x": 1, "prepared": True},
+            True,
+            NO_TOOL_DETAILS,
+        )
+    ]
     assert counts(tmp_path)["calls"] == 0
 
 
@@ -461,7 +479,9 @@ def test_a_tool_task_without_a_source_uses_the_running_generations(session, tmp_
     record = next(r.to_tree() for r in scheduler.inspect() if r.id == task)
     assert record["state"]["outcome"]["status"] == "completed", record
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "Tool call blocked: by generation"
+    assert model(entry).content.value == harness(
+        "blocked", "Tool call blocked: by generation"
+    )
     assert counts(tmp_path)["calls"] == 0
 
 
@@ -495,7 +515,9 @@ def test_after_tool_sees_raw_arguments_outside_the_durable_json_domain(
     conversation, _, _ = admit(session, generation, snapshot)
     run_idle(session, [generation, tool])
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "seen"
+    assert model(entry).content.value.startswith(
+        "seen\n<harness>\n[error (invalid_arguments)] "
+    )
     assert seen == [
         ("invalid_arguments", {"x": 9007199254740993.5, "n": 9007199254740993})
     ]
@@ -541,15 +563,16 @@ def test_a_long_block_reason_is_bounded_and_settles(session, tmp_path):
         return {"block": "r" * 70_000}
 
     def observe(call, result, api, context):
-        after.append(len(result.content.value))
+        after.append(call.message)
 
     conversation, record, _ = run(
         session, tmp_path, tool_hooks(beforeTool=blocks, afterTool=observe)
     )
     (entry,) = results(session, conversation)
-    text = model(entry).content.value
-    assert text.startswith("Tool call blocked: rrr") and text.endswith("…")
-    assert len(text) < 17_000 and after == [len(text)]
+    (message,) = after
+    assert message.startswith("Tool call blocked: rrr") and message.endswith("…")
+    assert len(message) < 17_000
+    assert model(entry).content.value == harness("blocked", message)
     assert counts(tmp_path)["calls"] == 0
 
 
@@ -590,7 +613,9 @@ def test_after_tool_sees_deeply_nested_raw_arguments(session, tmp_path):
     conversation, _, _ = admit(session, generation, snapshot)
     run_idle(session, [generation, tool])
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "seen"
+    assert model(entry).content.value.startswith(
+        "seen\n<harness>\n[error (invalid_arguments)] "
+    )
     assert seen == [("invalid_arguments", 749)]
 
 
@@ -627,7 +652,7 @@ def test_a_blocked_call_with_a_big_integer_settles_through_after_tool(
     conversation, _, _ = admit(session, generation, snapshot)
     run_idle(session, [generation, tool])
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "Tool call blocked: no"
+    assert model(entry).content.value == harness("blocked", "Tool call blocked: no")
     big = {"x": 9007199254740993, "prepared": True}
     assert seen == [("before", big), ("blocked", big)]
     assert counts(tmp_path)["calls"] == 0
@@ -688,14 +713,16 @@ def test_a_before_tool_error_that_cannot_be_formatted_still_blocks(session, tmp_
         raise Unprintable()
 
     def observe(call, result, api, context):
-        after.append((call.code, result.content.value))
+        after.append((call.code, call.message))
 
     conversation, record, _ = run(
         session, tmp_path, tool_hooks(beforeTool=raises, afterTool=observe)
     )
     assert record["state"]["outcome"]["status"] == "completed", record
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "Tool call blocked: Unprintable"
+    assert model(entry).content.value == harness(
+        "blocked", "Tool call blocked: Unprintable"
+    )
     assert after == [("blocked", "Tool call blocked: Unprintable")]
     assert counts(tmp_path)["calls"] == 0
 
@@ -714,14 +741,16 @@ def test_a_before_tool_error_whose_text_raises_cancelled_error_still_blocks(
         raise CancelledText()
 
     def observe(call, result, api, context):
-        after.append((call.code, result.content.value))
+        after.append((call.code, call.message))
 
     conversation, record, _ = run(
         session, tmp_path, tool_hooks(beforeTool=raises, afterTool=observe)
     )
     assert record["state"]["outcome"]["status"] == "completed", record
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "Tool call blocked: CancelledText"
+    assert model(entry).content.value == harness(
+        "blocked", "Tool call blocked: CancelledText"
+    )
     assert after == [("blocked", "Tool call blocked: CancelledText")]
     assert counts(tmp_path)["calls"] == 0
 
@@ -805,7 +834,7 @@ def test_a_host_wrapped_generation_runs_the_schedulers_tool_hooks(
     rows = {r.id: r.to_tree() for r in scheduler.inspect()}
     assert rows[task]["state"]["outcome"]["status"] == "completed", rows[task]
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "Tool call blocked: x"
+    assert model(entry).content.value == harness("blocked", "Tool call blocked: x")
     assert len(ran) == 1 and counts(tmp_path)["calls"] == 0
 
 
@@ -840,7 +869,9 @@ def test_the_generation_and_its_tools_read_the_schedulers_one_source(session, tm
     rows = {r.id: r.to_tree() for r in scheduler.inspect()}
     assert rows[task]["state"]["outcome"]["status"] == "completed", rows[task]
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "Tool call blocked: scheduler"
+    assert model(entry).content.value == harness(
+        "blocked", "Tool call blocked: scheduler"
+    )
     assert counts(tmp_path)["calls"] == 0
 
 
@@ -870,7 +901,7 @@ def test_a_reload_during_the_call_phases_first_read_applies_later(
     run_idle(session, [generation, tool])
     assert reloaded
     (entry,) = results(session, conversation)
-    assert model(entry).content.value == "Tool call blocked: kept"
+    assert model(entry).content.value == harness("blocked", "Tool call blocked: kept")
     assert counts(tmp_path)["calls"] == 0
 
 

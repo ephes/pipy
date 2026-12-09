@@ -32,6 +32,7 @@ from pipy_harness.native.agent.messages import (
     AgentToolResultMessage,
 )
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
+from pipy_harness.native.agent.tools import render_diagnostic
 
 from .generation_tasks import TOOL_TASK, model_input
 
@@ -163,11 +164,39 @@ def unstarted_result(call: Any, slot: Tree) -> AgentToolResultMessage:
     return harness_error(call, text, code)
 
 
-def harness_error(call: Any, text: str, code: str) -> AgentToolResultMessage:
+def ended_result(call: Any, ending: Tree) -> AgentToolResultMessage:
+    """The result of a started call whose task ended without one. An abort
+    of a call that cannot have run is Pi's ``aborted`` (the tool task's
+    ``abort`` handler); one that may have run, or another ending, keeps
+    native's text."""
+    from .tool_output_values import INTERRUPTED_TEXT
+
+    uncertain = ending.get("reason") == "interrupted"
+    if ending["status"] == "aborted" and not uncertain:
+        return harness_error(call, f"Tool {call.tool_name} was aborted", "aborted")
     return AgentToolResultMessage(
         AGENT_TOOL_REQUEST_ID_PREFIX + uuid4().hex,
         call.tool_name,
-        ProductContent(text),
+        ProductContent(
+            INTERRUPTED_TEXT if uncertain else "Tool call ended without a result"
+        ),
+        call.provider_correlation_id,
+        True,
+        details={"code": "interrupted" if uncertain else ending["status"]},
+    )
+
+
+def harness_error(call: Any, text: str, code: str) -> AgentToolResultMessage:
+    """A result the generation writes for a call without a task result (Pi
+    ``harnessError`` through ``appendToolResult``, DE24e2d): no output and
+    the coded ``error`` diagnostic in its ``<harness>`` block. ``details``
+    keep the code, by which the round's checks know the entry."""
+    return AgentToolResultMessage(
+        AGENT_TOOL_REQUEST_ID_PREFIX + uuid4().hex,
+        call.tool_name,
+        ProductContent(
+            "<harness>\n" + render_diagnostic("error", text, code) + "\n</harness>"
+        ),
         call.provider_correlation_id,
         True,
         details={"code": code},

@@ -100,6 +100,17 @@ def harness_diagnostic(code: str, message: str, earlier: list[Tree]) -> Tree | N
     return Diagnostic("error", message, code).tree()
 
 
+def harness_error_diagnostic(code: str, message: str) -> Tree:
+    """The one ``error`` diagnostic of a result the Harness writes itself
+    without running the tool (Pi ``harnessError``, DE24e2d). Such a result
+    has no output and no diagnostics of the tool's, so its message may use
+    a whole diagnostic's budget; a longer one is shortened with ``…``."""
+    room = DIAGNOSTIC_CHARACTERS - len(code)
+    if len(message) > room:
+        message = message[: room - 1] + "…"
+    return Diagnostic("error", message, code).tree()
+
+
 def output_value(result: Any, limits: Tree | None = None) -> object:
     """Pi ``outputValue``: the bounded text, or for a result with blocks the
     one image or text, or the list of its items. Block texts are not bounded

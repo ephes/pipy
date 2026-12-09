@@ -24,7 +24,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE24e2a | The MCP and extension-loader mappings onto registry tools (exposure to `callers`/`deferred`, implementation and revision identity) and per-tool output limits. | Implemented |
 | DE24e2b | Registry tools under a product catalog (product sessions with an agent source: catalog identity, public resume, recovery) and the Pi 1.5 comparison case over `harness-callers`, `tool-args-typebox` and `harness-structured-output`. The pi-schema coercion and error-text port (U49) stays its own later slice for both loops (coordinator decision, 2026-12-02). | Implemented |
 | DE24e2c | Host wiring: the headless CLI, TUI and RPC hosts build an agent source from their MCP servers and extensions (`mcp_tool`, `extension_tool`), so their product sessions carry those tools. | Implemented |
-| DE24e2d | Harness results (`tool_unavailable`, `invalid_arguments`, `blocked`, `aborted`) as Pi diagnostics: an empty output with a coded diagnostic, rendered for the model in a `<harness>` block and given to a nested caller with its code. Changes the stored output of every Harness result and the pinned fixtures. | Open |
+| DE24e2d | Harness results (`tool_unavailable`, `invalid_arguments`, `blocked`, `aborted`) as Pi diagnostics: an empty output with a coded diagnostic, rendered for the model in a `<harness>` block and given to a nested caller with its code. Changes the stored output of every Harness result and the pinned fixtures. | Implemented |
 
 ## DE24a acceptance
 
@@ -647,7 +647,8 @@ and by a caller (the arguments `execute` gets; missing `tags` is
 
 - A Harness result (`tool_unavailable`, `invalid_arguments`) gives a nested
   caller no diagnostic code, and the model reads its text without Pi's
-  `<harness>` block (DE24e2d).
+  `<harness>` block (DE24e2d). Since DE24e2d only the rendered code remains
+  declared: `[error (tool_unavailable)]` against Pi's `[error]`.
 - Schema error wording (`expected number` against pi-schema's `expected
   number, got string`, U49).
 - Head truncation keeps whole lines without the separator (`a` against
@@ -677,7 +678,7 @@ uv run pytest -q tests/durable/test_tool_callers_structured.py \
 
 - Host wiring of MCP servers and extensions into the headless CLI, TUI and
   RPC durable hosts (DE24e2c, since implemented).
-- Harness results as Pi diagnostics (DE24e2d), see above.
+- Harness results as Pi diagnostics (DE24e2d, since implemented).
 - The read-only predictions (inspection, adjudication) read the product
   catalog, which now holds the registry tools, so they predict as for any
   catalog tool.
@@ -776,3 +777,107 @@ routing.
 
 The Opus review harness re-read the delta (baseline the round-1 state):
 CLEAN, no findings. One of its shell commands failed or was refused.
+
+## DE24e2d decisions
+
+Decided by the worker (2026-12-09), against Pi durable 1.5.0 `tool.ts`
+(`harnessError`, `afterHarnessResult`, `nestedResult`, `appendToolResult`,
+the tool `abort` handler) and `generation.ts` (`abort`):
+
+1. **Pi's shape.** A `tool_unavailable`, `invalid_arguments` or `blocked`
+   result of the tool task's `call` phase stores version 2 output with an
+   empty outcome text and one diagnostic `{"severity": "error", "message",
+   "code"}`, built after `afterTool` (`tool_execution._reject`). The
+   messages are Pi's (`Tool <name> is not available`, `Tool call blocked:
+   <reason>`, `Tool <name> was aborted`); `invalid_arguments` keeps the
+   native validator's message until U49.
+2. **The code stays rendered.** The model reads `<harness>\n[error
+   (<code>)] <message>\n</harness>`, Pi `[error] <message>`. Native has
+   rendered every diagnostic with its code since DE13b (`tool_error`,
+   `truncated`, `exit_code`, `invalid_structured_output`), and a nested
+   caller reads the code from the projected text: `NestedToolResult` has no
+   diagnostics list, and adding one changes the tool ABI the details
+   inventory pins. Rendering only Harness diagnostics without the code would
+   split one rendering in two. The comparison declares this one difference
+   (`/unoffered/model/0/text`); the four nested-code declarations are gone.
+3. **Hooks.** `afterTool` sees Pi's result: no output. `ToolHookCall` gains
+   `message`, the diagnostic's message (Pi's hooks read it from
+   `result.diagnostics`), beside the existing `code`. The diagnostic stays
+   while the hooks leave the result an error (a hook's text comes first,
+   then the block) and is dropped when a hook turns it into a success:
+   native hooks cannot change diagnostics, and an error code on a success
+   would tell a nested caller two things. This matches a Pi hook that
+   returns a new success result; one that spreads the old result keeps it.
+4. **Budget.** The message may use a whole diagnostic's budget
+   (`DIAGNOSTIC_CHARACTERS` with its code); a longer one (a 16,384-character
+   block reason) is shortened with `…`. Pi does not shorten it; the stored
+   output's diagnostic budget requires it.
+5. **Details.** A blocked result no longer carries `{"code": "blocked"}`
+   (Pi has no details; nothing read them). The results the generation
+   writes itself keep `details: {"code": ...}`: the round's checks
+   (`tool_graph`) know the unoffered result by them, and the model does not
+   read details.
+6. **`aborted`.** The generation's abort closure writes Pi's `aborted` and
+   `tool_unavailable` results as `<harness>` blocks for calls never
+   started, and `aborted` for a started call whose task ended `aborted`
+   without a result and could not have run (`tool_rounds.ended_result`,
+   Pi's tool `abort` handler). One that may have run keeps native's
+   `interrupted` text, other endings `Tool call ended without a result`. A
+   nested call's `aborted` result already had Pi's shape (DE25d).
+7. **No migration.** Results stored before DE24e2d keep their text; it is
+   what the model saw, and stored version 1 output still reads.
+8. **Fixtures.** No pinned expected capture holds a native Harness result
+   (the Pi capture `tool-callers-structured.expected.json` is unchanged),
+   and `coverage.json` pins no DE24e2d row, so it is unchanged. The source
+   edits change the module closures of all 19 phase manifests
+   (`canonical-checkpoint-v1`, `completed-projection-v1`, `generation-v1`,
+   `headless-cli-v1`, `inspection-v1`, `interrupted-tool-continuation-v1`,
+   `normal-details-v1`, `product-session-v1`, `restart-policy-live-v1`,
+   `retained-tool-reporting-v1`, `task-definition-publication-idle-v1`,
+   `task-migration-cold-v1`, `task-ordinary-owned-live-v1`,
+   `task-orphan-failed-migration-v1`, `task-orphan-missing-definition-v1`,
+   `task-orphan-missing-migration-v1`, `task-orphan-task-too-old-v1`,
+   `task-runtime-v1`, `tool-execution-v1`), which are rehashed, and the
+   tool-details inventory's digest of `generation.py`, refreshed with a
+   disposition note.
+
+## DE24e2d acceptance
+
+`tests/durable/test_tool_harness_results.py` (Memory and SQLite, the SQLite
+transcript and stored output read again after a reopen):
+
+- **Blocked**: the entry's text is the `<harness>` block, the stored output
+  version 2 with an empty text and the `blocked` diagnostic, the provider
+  request carries the block, `afterTool` sees no output, `code` and
+  `message`, no details; the tool never ran.
+- **Invalid arguments** and an **unoffered call** (`tool_unavailable`):
+  the same shape, the next request carries the block.
+- **Hooks**: a hook's text keeps the diagnostic after it; a hook that makes
+  a success drops it (version 1 output).
+- **Budget**: a 70,000-character block reason is shortened to the
+  diagnostic budget, and the hooks see the shortened message.
+- **Nested**: a caller gets `tool_unavailable`, `invalid_arguments` and
+  `blocked` with their codes, as errors without a value, and a success
+  without a code.
+- **Aborted**: the abort closure on a real stored round writes the
+  `aborted` and `tool_unavailable` blocks for calls never started; the
+  result-less endings map as decision 6 says.
+
+Sixteen of the eighteen cases fail without the change (the two
+success-drop cases guard decision 3). `test_tool_callers_structured.py`
+now declares only the rendered code for these results and fails without
+the change (the nested codes are missing). Updated expectations:
+`test_tool_hooks.py`, `test_tool_rounds.py`, `test_round_settlement.py`,
+`test_agent_generation.py`, `test_tool_adapters.py`,
+`test_tool_mcp_extension.py`, `test_tool_nested.py` (the probes record a
+result on one line).
+
+## Not adapted in DE24e2d
+
+- `interrupted`, `restart_limit` and `abandoned` keep their DE13b/DE25d
+  texts, and a nested call's `faulted`/`orphaned` fallback stays text
+  without a diagnostic (Pi `fallbackResult` codes it).
+- The generation-written `aborted` results do not pass `afterTool` (Pi's
+  tool `abort` handler runs it), as before.
+- A Harness result a hook turns into a nested success still gets no output
+  value (DE24d).
