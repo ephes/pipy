@@ -2052,8 +2052,8 @@
     },
     {
       "path": "src/pipy_harness/native/automation/durable_output.py",
-      "current_sha256": "31ec8cd70ad706ef77cc61f64bc6403494eff88dfbc7497fb0037ff111c2601f",
-      "disposition": "Run output v2 explicitly reports absent/value/legacy-unspecified; inspect/retry formats stay unchanged."
+      "current_sha256": "4ec1286fc35135c2efb940988afda9a670d660a4ca4012bc993350772f119752",
+      "disposition": "Run output v2 explicitly reports absent/value/legacy-unspecified; inspect/retry formats stay unchanged. v3 (P19u) only respells completed.usage; details reporting unchanged."
     },
     {
       "path": "src/pipy_harness/native/automation/serialize.py",

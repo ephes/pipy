@@ -199,6 +199,10 @@ def test_actual_rich_fields_saved_usage_and_receipt_payloads_survive_json_and_re
                     ] and math.copysign(1, numbers[2]) == -1
             assert output["completed"]["usage"] == actual.completed.usage.thaw()
             assert len(output["completed"]["usage"]["settlements"]) == 2
+            # Run output version 3 carries ``pi.usage`` in Pi's spelling (P19u).
+            assert output["version"] == 3
+            usage_row = next(iter(output["completed"]["usage"]["models"].values()))
+            assert {"cacheRead", "cacheWrite", "totalTokens"} <= usage_row.keys()
             assert len(output["completed"]["rounds"]) == 1
             for sentinel in (
                 "fixture-key",

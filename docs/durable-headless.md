@@ -162,8 +162,10 @@ For start/resume, `--format text` prints the final completed assistant text;
 `--format json` emits the completed envelope. Inspect, authorize-retry and
 adjudicate-interrupted always
 emit their closed JSON report, including when `--format text` is supplied.
-JSON run format version2
-emits `pipy-durable-output`: committed completed messages/rounds, saved usage,
+JSON run format version 3
+emits `pipy-durable-output`: committed completed messages/rounds, saved usage
+(the `pi.usage` ledger in Pi's spelling, `cacheRead`/`cacheWrite`/`totalTokens`;
+version 2 carried the earlier `cache_read`/`cache_write`/`total_tokens`, P19u),
 safe task outcomes and metadata. It preserves the current public DTO's complete
 content blocks, IDs/correlation, optional zero/absence values, rich provider/tool
 receipt payloads and structured-content absence versus null. Normal [tool details](tool-details.md) preserve scalar/array/null/absent values

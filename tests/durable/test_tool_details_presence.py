@@ -151,7 +151,7 @@ def test_public_sqlite_and_actual_terminal_cli_preserve_normal_details(
             )
             assert_value(value, row.decode().details)
             encoded = run_output(outcome)
-            assert encoded["version"] == 2
+            assert encoded["version"] == 3
             result = next(
                 row["message"]
                 for row in encoded["completed"]["messages"]

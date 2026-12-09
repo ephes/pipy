@@ -212,7 +212,8 @@ def run_output(value: DurableRunResult) -> dict[str, Any]:
     snapshot = value.completed
     return {
         "format": "pipy-durable-output",
-        "version": 2,
+        # 3: ``completed.usage`` in Pi's ``pi.usage`` spelling (P19u).
+        "version": 3,
         "operation": "run",
         "task_id": value.task_id,
         "status": value.status,

@@ -30,7 +30,11 @@ from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.agent.usage import AgentTokenPricing
 from pipy_harness.native.durable.canonical_codec import encode_canonical
-from pipy_harness.native.durable.completed_values import capture
+from pipy_harness.native.durable.completed_values import (
+    ProjectionError,
+    capture,
+    document,
+)
 from pipy_harness.native.durable.documents import Doc, define_doc, resolve
 from pipy_harness.native.durable.generation import USAGE_DOC, message_entry
 from pipy_harness.native.durable.memory import MemoryStorage
@@ -115,9 +119,9 @@ def open_store(backend, where, mode):
     return fresh
 
 
-def write_old(store):
+def write_old(store, damage=None):
     """A conversation, its user input and a version 1 ``pi.usage``, as the
-    earlier native writer stored them."""
+    earlier native writer stored them (``damage`` edits the ledger)."""
     session = Session(store)
     try:
         cid = session.commit(
@@ -134,6 +138,8 @@ def write_old(store):
             ledger["models"][MODEL] = copy.deepcopy(OLD_ROW)
             ledger["tools"]["read"] = copy.deepcopy(OLD_TOOL)
             ledger["settlements"]["old-request"] = 1
+            if damage is not None:
+                damage(ledger)
 
         session.commit(write)
     finally:
@@ -405,5 +411,69 @@ def test_malformed_version_1_ledger_refuses_the_migration(backend, tmp_path, bro
         with pytest.raises(Exception):
             capture(storage, cid)
         assert stored(storage, cid)[0] == 1
+    finally:
+        session.close(timeout=10)
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        lambda ledger: ledger.pop("settlements"),
+        lambda ledger: ledger.pop("tools"),
+        lambda ledger: ledger.__setitem__("settlements", []),
+        lambda ledger: ledger["settlements"].__setitem__("other", "1"),
+        lambda ledger: ledger["settlements"].__setitem__("other", -1),
+        lambda ledger: ledger.__setitem__("extra", {}),
+    ],
+    ids=[
+        "no-settlements",
+        "no-tools",
+        "settlements-list",
+        "entry-text",
+        "entry-neg",
+        "extra",
+    ],
+)
+def test_malformed_version_1_buckets_refuse_the_migration(backend, tmp_path, damage):
+    """A version 1 ledger without its three buckets, or with a settlement
+    that is no entry ID, is not migrated on either read path."""
+    where = location(backend, tmp_path)
+    cid = write_old(open_store(backend, where, "create"), damage)
+    session = Session(open_store(backend, where, "open"))
+    try:
+        with pytest.raises(Exception, match="usage ledger"):
+            session.snapshot(USAGE_DOC, conversation_id=cid)
+        storage = session._owner.storage
+        with pytest.raises(ProjectionError):
+            capture(storage, cid)
+        assert stored(storage, cid)[0] == 1
+    finally:
+        session.close(timeout=10)
+
+
+@pytest.mark.parametrize("result", [123, [], "text", None])
+def test_committed_reader_refuses_a_migration_that_is_no_object(
+    backend, tmp_path, result
+):
+    """The committed-only reader checks a migration's result as a Session
+    read does: a JSON object, else refused."""
+    newer: Doc[Any] = define_doc(
+        "pi.usage",
+        2,
+        "conversation",
+        lambda: {"models": {}, "tools": {}, "settlements": {}},
+        "latest",
+        "initial",
+        checkpoint_when=lambda *_: False,
+        migrate=lambda _value, _version: result,
+    )
+    where = location(backend, tmp_path)
+    cid = write_old(open_store(backend, where, "create"))
+    session = Session(open_store(backend, where, "open"))
+    try:
+        with pytest.raises(Exception, match="JSON"):
+            session.snapshot(newer, conversation_id=cid)
+        with pytest.raises(ProjectionError):
+            document(session._owner.storage, newer, cid)
     finally:
         session.close(timeout=10)

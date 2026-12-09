@@ -12,8 +12,9 @@ spelled them ``cache_read``, ``cache_write``, ``total_tokens`` and
 ``cache_write_1h``; its documents are migrated through the token's
 ``migrate`` (DE23c): lazily on read, stored as a version 2 base by the
 first commit that writes them. ``settlements`` (native's DE18 settlement
-keys) is kept as it is; a version 1 entry that is not exactly what the
-version 1 writer stored refuses the migration.
+keys) is kept as it is; a version 1 ledger that is not exactly what the
+version 1 writer stored (its three buckets, every entry complete and
+non-negative, every settlement an entry ID) refuses the migration.
 """
 
 from __future__ import annotations
@@ -99,16 +100,23 @@ def _row(row: object) -> Tree:
 
 
 def migrate_usage(value: Any, from_version: int) -> Tree:
-    """Version 1 -> 2: every bucket entry respelled, nothing else changed."""
+    """Version 1 -> 2: every bucket entry respelled, nothing else changed.
+    The ledger must be what the version 1 writer stored: exactly the
+    ``models``, ``tools`` and ``settlements`` objects, each settlement an
+    entry ID."""
     if from_version != 1 or type(value) is not dict:
         raise UsageMigrationError("pi.usage has no migration from this version")
-    migrated = dict(value)
-    for bucket in ("models", "tools"):
-        rows = value.get(bucket, {})
-        if type(rows) is not dict:
-            raise UsageMigrationError("pi.usage version 1 is not a usage ledger")
-        migrated[bucket] = {key: _row(row) for key, row in rows.items()}
-    return migrated
+    if value.keys() != {"models", "tools", "settlements"} or not all(
+        type(value[bucket]) is dict for bucket in value
+    ):
+        raise UsageMigrationError("pi.usage version 1 is not a usage ledger")
+    if not all(_number(entry, (int,)) for entry in value["settlements"].values()):
+        raise UsageMigrationError("pi.usage version 1 is not a usage ledger")
+    return {
+        "models": {key: _row(row) for key, row in value["models"].items()},
+        "tools": {key: _row(row) for key, row in value["tools"].items()},
+        "settlements": dict(value["settlements"]),
+    }
 
 
 USAGE_DOC: Doc[Tree] = define_doc(

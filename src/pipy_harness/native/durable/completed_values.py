@@ -46,6 +46,7 @@ from .tool_graph import (
     started,
 )
 from .tool_history import ORDER_DOC, ordered_entries
+from .tx import _migrated
 from .usage_ledger import USAGE_DOC
 
 Tree = dict[str, Any]
@@ -162,9 +163,10 @@ def document(
         refuse()
     if older:
         assert token.migrate is not None
-        # DE23c in memory, as a Session read (P19u ``pi.usage`` version 1).
+        # DE23c in memory, checked as a Session read (P19u ``pi.usage`` v1).
         try:
-            return cast(Tree, OwnedJson(token.migrate(value["value"], version)).thaw())
+            migrated = _migrated(token, OwnedJson(value["value"]), version)
+            return cast(Tree, migrated.thaw())
         except Exception:  # noqa: BLE001 - payload-free refusal
             refuse()
     return cast(Tree, value["value"])
