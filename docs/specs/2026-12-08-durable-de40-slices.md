@@ -170,7 +170,7 @@ and Pi's reclaim cases) moves to a DE40b2 before c.
 | Storage port, Memory, SQLite | DE02, DE03, R15-3, DE27 (done) | Not changed: `storage.py`, `memory.py` and `sqlite*.py` stay as they are, so none of the 27 pinned manifests that hash `memory.py` moves (decisions 4, 14). |
 | Telemetry and reports | DE39 | A poisoned or corrupt JSONL store fails the Session like any Storage error; DE39 reports it as `storage_failed`. DE40 adds no telemetry. |
 | Codemode | DE35–DE38 (in progress) | Their run, journal and store documents are ordinary documents; JSONL stores them like any other. No codemode file is touched. |
-| Product persistence, legacy import | DE41 (open) | DE41 migrates ordinary JSONL session trees into SQLite; it neither uses nor is used by DE40. The product keeps SQLite (decision 13). A later choice of backend for products is DE41/DE44's. |
+| Product persistence, legacy import | DE41 (open) | DE41 migrates ordinary JSONL session trees into SQLite; it neither uses nor is used by DE40. The product keeps SQLite and does not offer JSONL (decision 13); the choice is revisited at DE41/DE44. |
 | Read-only viewer | DE43 (U56) | Viewer opens stay SQLite. JSONL has no read-only open (recovery writes); decision 9. |
 | Session and scheduler | — | Not changed (decision 14). |
 | Throughput | DE45 | DE40 measures nothing and claims no performance; reopen cost is linear in history (decision 10). |
@@ -329,9 +329,12 @@ records why.
     `tests/fixtures/durable/` record the commit and the Node version.
     Line-format captures come first (DE40a); DE40e adds the whole-case
     and cross-implementation captures and the phase manifest.
-13. **No product exposure.** DE40 adds a backend and its factory; no
-    CLI option, setting or product host opens it. Products keep SQLite
-    until an owner decision (open question 1 of the final report).
+13. **No product exposure (coordinator decision, 2026-12-09).** DE40
+    adds a backend and its factory; no CLI option, setting or product
+    host opens it, and the product does not offer JSONL as a storage
+    choice. SQLite stays the default and the only product backend. The
+    choice is revisited at DE41 (product persistence) or DE44, not
+    before; DE40 leaves no hook, flag or setting for it.
 14. **No pin raised.** `scheduler.py`, `session_core.py`, `session.py`,
     `storage.py`, `memory.py` and the SQLite modules are not changed by
     DE40 (decision 4); its modules are new and join only the new phase's

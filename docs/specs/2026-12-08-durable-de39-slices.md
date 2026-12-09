@@ -319,22 +319,22 @@ records why.
 14. **Clock.** Phase duration is `time.perf_counter()` in milliseconds,
     as Pi's `performance.now()`; it is never stored and never compared.
 
-## No new dependency for exporters
+## No new dependency for exporters (coordinator decision, 2026-12-09)
 
-Pi ships no exporter; DE39 does not either. An OpenTelemetry adapter
-would need `opentelemetry-api` (and `opentelemetry-sdk` plus an exporter
-package to send anything), which pipy does not depend on today. The
-recommendation, and DE39's scope: the adapter protocol, NOOP and the
-in-memory adapter only, with `docs/durable-telemetry.md` showing how a
-host writes an adapter (a page-long OpenTelemetry mapping as prose and
-an untested snippet, importing nothing in pipy). If the owner wants an
-adapter in the repository later, it goes behind an optional extra
-(`pipy[otel]`, as `codemode` and `images`), imported lazily only when a
-host passes it, with tests skipped without the extra, and only after the
-owner approves the dependency (open question 2 of the final report). A
-dependency-free alternative, a local file adapter writing content-free
-spans as JSON lines for debugging, is possible but adds product surface;
-it is not proposed without the owner.
+Pi ships no exporter; DE39 does not either. DE39 has no OpenTelemetry
+adapter or exporter and adds no dependency: its scope is the adapter
+protocol, NOOP and the in-memory adapter, with `docs/durable-telemetry.md`
+showing how a host writes an adapter (a page-long OpenTelemetry mapping
+as prose and an untested snippet, importing nothing in pipy). An
+OpenTelemetry adapter would need `opentelemetry-api` (and
+`opentelemetry-sdk` plus an exporter package to send anything), which
+pipy does not depend on. A later slice may add one at most as an
+optional extra `pipy[otel]` (as `codemode` and `images`), imported
+lazily only when a host passes it, with its tests skipped without the
+extra, and only if the benefit clearly outweighs the supply-chain risk
+of the new dependency; that slice records the weighing. A
+dependency-free local file adapter (content-free spans as JSON lines)
+is not part of DE39 either: it would add product surface.
 
 ## DE39a acceptance
 
