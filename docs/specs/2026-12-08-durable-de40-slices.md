@@ -334,11 +334,23 @@ records why.
 
    **Store files are regular files.** Recovery truncates and appends to
    every sidecar it lists, and `LocalExecutionEnv` follows symbolic links,
-   so before any write the open `lstat`s every file it will touch
-   (`main.jsonl`, each `doc-*`/`task-*` sidecar, each `.reclaim` file):
-   anything that is not a regular file owned by this user with one link
-   refuses the open before any file is changed (a `.reclaim` symbolic
-   link is unlinked, never followed). During ownership, replacing or
+   so before any write the open `lstat`s every entry of the directory
+   (`main.jsonl`, `lock`, each `doc-*`/`task-*` sidecar, each `.reclaim`
+   file): anything that is not a regular file owned by this user with
+   one link and no group or other permission bit refuses the open
+   before any file is changed; a `.reclaim` entry that is a symbolic
+   link is refused like any other, not unlinked. The `lock` file is
+   opened with `O_NOFOLLOW` (created with `O_EXCL` when missing), and
+   `fstat` of the descriptor must name the same inode the `lstat` saw,
+   so the object `flock` holds is the checked private regular file.
+
+   **Private at creation.** The factory's file system is the local one
+   with a private difference: every file it creates (a sidecar's first
+   append, a `.reclaim` write, `main.jsonl`, `lock`) is created by
+   `os.open(..., O_CREAT | O_NOFOLLOW, 0o600)` and `fchmod`ed to `0600`
+   on the descriptor before its first byte, so no file is ever group-
+   or world-accessible, whatever the umask, even across a crash right
+   after its creation (`LocalExecutionEnv` would create `0666 & ~umask`). During ownership, replacing or
    linking store files by another actor is outside the contract, as for
    SQLite's store files (`sqlite_connection.py`, "Contract boundary").
 8. **Durability claims, exactly Pi's, written down.** Without `fsync`:
@@ -585,7 +597,12 @@ Without the change the file fails at import (no `durable.jsonl`).
   case variant) meet the same lock; fork and exec leave no lock holder;
   umask 0 still gives `0700` and `0600`; `create` in an existing empty
   `0755` directory is refused before any write, and `create`, commit,
-  close and `open` of a `0700` one succeed; `open` of a directory or store file
+  close and `open` of a `0700` one succeed; under umask 0, a SIGKILL
+  right after a sidecar's first append and right after a `.reclaim`
+  file's creation leaves `0600` files and a reopen succeeds; a `lock`
+  that is a symbolic link, a hard link, a FIFO or a directory, and a
+  `.reclaim` symbolic link with an exact name, each refuse the open
+  with the link and its target unchanged; `open` of a directory or store file
   with a group or other permission bit is refused and changes nothing; a network or shared filesystem
   is refused; a symbolic link, a hard-linked file or a non-regular file in
   place of `main.jsonl` or of any sidecar refuses the open and leaves the
