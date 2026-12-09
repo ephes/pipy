@@ -71,7 +71,7 @@ path). Each slice is sized for about one worker run.
 
 | Area | Other milestone | Who takes what |
 | --- | --- | --- |
-| Event projection of a fork for RPC | DE43 | DE42u1 does not change `CommittedEventProjection`: RPC keeps refusing a snapshot with inherited messages until DE43 decides how `get_messages` and the events show inherited history. The TUI feed splits the snapshot before the projection. |
+| Event projection of a fork for RPC | DE43 | DE42u1 does not change `CommittedEventProjection`: RPC's events and `prompt` admission keep refusing a snapshot with inherited messages until DE43 decides how the events show inherited history (`get_messages` already returns the inherited messages). The TUI feed splits the snapshot before the projection. |
 | Fork, clone, tree on the product | DE30f | Used as is apart from decision 11's three fixes; no new product call in DE42u1–u2. |
 | Bash record | DE43f | DE42u3 reuses the record shape and the host commit; the RPC runner stays RPC's. |
 | Partials | DE26, DE28, DE43 | DE42u7 adds the product read; RPC's `message_update` is DE43's. |
@@ -226,7 +226,7 @@ Decisions taken while implementing:
    binds the conversation once at open; after a writer's fork it keeps
    showing the parent and a reopen shows the fork. Following a rebind
    would change the shared viewer for RPC as well and is left to DE43
-   (its `get_messages` fork view); the TUI docs say so.
+   (its fork view of the events); the TUI docs say so.
 14. **RPC and forked stores** (review rounds 5–6): the RPC and viewer
    docs name the store the modes handle differently, in the projection's
    own terms: a fork whose view inherits model messages, which RPC's event

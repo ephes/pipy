@@ -120,7 +120,9 @@ writes no further events and, as the TUI, takes no `prompt`
 One such store the TUI continues: a fork (DE30f; `/fork` or `/clone`
 in the TUI, DE42u1, or the SDKs) whose view inherits model messages from
 its parent. The TUI draws those as restored history and takes prompts;
-RPC refuses that view as above until DE43 projects inherited history. A
+RPC writes the notice, no events and refuses `prompt` as above until
+DE43 projects inherited history (`get_messages` already returns the
+inherited messages). A
 fork that inherits no model message (for example only a recorded `bash`
 display) is projected as any store.
 
@@ -191,8 +193,7 @@ tool call hands its run to whichever mode opens the store next: that mode
 settles the cut call once as an uncertain error result and finishes the run
 without repeating an effect, and every prompt, answer and recorded `bash`
 execution shows once in every mode (process acceptance in both directions:
-TUI → RPC → sync SDK → TUI and sync SDK → RPC → TUI → sync SDK). A fork
-that inherits model messages is the exception (see above).
+TUI → RPC → sync SDK → TUI and sync SDK → RPC → TUI → sync SDK).
 
 ## Read-only mode (DE43d2)
 
