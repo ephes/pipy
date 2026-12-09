@@ -12,6 +12,16 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- The durable `codemode` tool replays its journal after a restart (DE36a1):
+  a rerun answers each journaled call as the first attempt did, in journal
+  order, without running a finished tool again, checks the sandbox
+  fingerprint and every recorded call count first, and ends with a stored
+  "took a different path" error when the script diverges. A script that
+  ends within its journal now completes after a restart; one that must go
+  on past it still ends with an interim error until DE36b. Starts pin the
+  script limits and the effective deadline, so a rerun uses the first
+  attempt's; a start written by an earlier build is refused. See
+  `docs/durable-tools.md`.
 - Durable RPC and both SDKs accept keyed `steer` and `follow_up` text on
   an active run (DE43c2). A lost acknowledgement can be retried after reopen.
   RPC projects the placed inputs in their committed runs. See `docs/durable-rpc.md`.

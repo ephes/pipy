@@ -12,7 +12,9 @@ start (Pi's ``STARTED_AT``, seed 1), what a durable codemode call does:
   deliveries, the stored journal, the nested-call keys, the tool runs and the
   stored outcome;
 - ``cut/<cut>``: the SQLite session a SIGKILLed host left (the hook blocks
-  after the kill) and the stored result its rerun ends with.
+  after the kill) and the stored result its rerun ends with: since DE36a a
+  rerun with journal entries replays them and ends with the narrowed
+  interim where the script goes on past the journal.
 
 The call's clock is a counter (``startedAt``, then one second per reading)
 and its seed is fixed, so every value is the same on every run, backend and
@@ -102,6 +104,7 @@ CLOSURE = {
     "src/pipy_harness/native/durable/codemode_docs.py",
     "src/pipy_harness/native/durable/codemode_journal.py",
     "src/pipy_harness/native/durable/codemode_tool.py",
+    "src/pipy_harness/native/durable/tool_nested.py",
     "tests/durable/test_codemode_journal_fixture.py",
     "tests/durable/test_durable_codemode_tool.py",
     "tests/fixtures/durable/codemode-journal-v1.expected.json",
@@ -544,7 +547,9 @@ def test_the_sigkill_cuts(tmp_path, monkeypatch, cut):
     run, journal, keys, status = read_cut(tmp_path / "session.sqlite")
     ran = runs(tmp_path)
     pin_clock_and_seed(monkeypatch)
-    monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
+    if not journal or not journal["entries"]:
+        # Nothing to replay: the interim refusal comes without a worker.
+        monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
     seen = Observed()
     monkeypatch.setattr(codemode_journal, "_observe", seen)
     result, keys_after = resume(tmp_path, SEQUENTIAL)

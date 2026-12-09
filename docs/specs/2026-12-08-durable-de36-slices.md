@@ -132,12 +132,13 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again, the key read first (decision 2, with `admitted_call` of decision 6), no launch after the stop, every live child ended in the attempt's closing commit and a running one signalled (decisions 4, 16); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
-| DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a | Open |
+| DE36a1 | DE36a's replay part: pinned limits and deadline with the legacy refusal (decision 9); a rerun with journal entries starts the worker from the pin; the fingerprint checked (another one: stored refusal, run cancelled; also when the run ended before the check) or recorded before anything is delivered; journal-order delivery (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key read first with `admitted_call`, journaled refusals answered again (decisions 2, 5, 6); the barrier (decision 3); divergence stored before the run is cancelled (decision 4's first paragraph); a script ending within the journal completes; the narrowed interim (decision 11); the journal guard (decision 4 (c), its last sentence); the polling waits that pass a work-raised `TimeoutError` (decision 4, taken from DE36a2 in review round 6). | main (DE35b) | Done (branch `durable-de36a-1209`) |
+| DE36a2 | The rest of DE36a: decision 4 (a)–(e) and decision 16 — `DurableNestedCalls.stop` under the admission lock, `on_finished`, per-call admission reports and the closing commit that waits for them and the pump and runs `end_nested`, `_fail` as a decided outcome with the fixed text and the closing commit's failure handling, the scheduler's signal of a running invocation whose row another commit made terminal, `TaskSignal.claim()` and the port's `cancel_event`; DE36a acceptance's bullets "The guest's finish", "Stop against scheduling", "Closing after a held pump commit" (the wait; the guard is DE36a1's), "Reattachment errors" and "Children end with the attempt", and the manifests pinning the scheduler rehashed. | DE36a1 | Open |
+| DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a2 | Open |
 | DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no launch after the script ended (decision 4's boundary: a call launched before the end whose admission is still in flight is admitted and then ended in the closing commit), the module-version refusal of a rerun. | DE36b | Open |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
 
-Order: a, b, c, d, each after the one before; each is sized for about one
+Order: a (a1, then a2), b, c, d, each after the one before; each is sized for about one
 worker run. The DE35 outline cut DE36 into three slices; this spec keeps
 its a and b and splits its c into DE36c (behaviour) and DE36d (stress,
 fixture, docs), because the stress harness and the fixture are a worker
@@ -848,6 +849,115 @@ Without the change the fixture and its manifest do not exist.
 
 ## Recorded decisions
 
+- **DE36a is split into DE36a1 and DE36a2** (DE36a1 worker, 2026-12-09).
+  DE36a did not fit one run. DE36a1 lands the replay (everything a rerun
+  needs to answer its journal, check it and diverge) and leaves decision
+  4's stop fence and closing commit, decision 16 and their acceptance
+  bullets to DE36a2. The cut is coherent: a DE36a1 rerun admits no nested
+  call (release ends with the narrowed interim), and it reattaches only to
+  keys whose journal entry proves their child finished (an entry is
+  written after the nested result returned), so it creates no live child;
+  the gap DE36a2 closes (live children holding `join`, a launch racing the
+  run's end) exists on main for first attempts already and is unchanged.
+- **DE36a1 decisions** (worker, 2026-12-09), each where the spec left it
+  open:
+  - *Refusal order.* Version, then a start without pinned `limits` or
+    `deadline` (also one whose `limits` do not hold exactly the pinned
+    fields or fail `ScriptLimits`' checks: it cannot show what its
+    deliveries were computed under), then the passed deadline, then the
+    rerun without entries. All before any worker.
+  - *Deadline from `wall_seconds`.* Rounded up to whole milliseconds
+    (`startedAt + ceil(wall_seconds * 1000)`): the start holds integers,
+    and a deadline never ends a run before the configured time.
+  - *A rerun's events wait for the gate.* On a rerun, calls and idles the
+    run reports before the fingerprint check passed are kept in order and
+    handled once it passed, so the fingerprint decision comes before any
+    barrier or replay divergence (decision 9). Pi checks counts at once;
+    the order only matters when both differ, and then the fingerprint
+    refusal is the one stored. First attempts are unchanged (DE35b).
+  - *The interim records the replay's counts first.* When the replay
+    reaches the end of its journal, the pump commits the acknowledged
+    counts and the narrowed interim is decided after that commit, so a
+    count the first attempt never recorded is stored (decision 3) before
+    the call ends.
+  - *The fingerprint at completion.* `_complete` compares the run's
+    reported fingerprint only when a fingerprint was recorded and no check
+    ran; a first attempt (or a rerun without a recorded fingerprint) whose
+    run ended before its check stores its outcome without recording one,
+    as DE35b did. A worker that never reported a fingerprint before a
+    timeout stores the timeout: nothing was delivered.
+  - *A key whose task is not this call's nested call* (storage edited by
+    hand) diverges with "..., but was another call".
+  - *Previews.* A lone surrogate in a preview becomes `?`: the stored text
+    must be durable JSON.
+  - *The in-process rerun.* Memory and SQLite reruns run in one tool
+    invocation: a test port runs a first attempt that a test hook cuts
+    (it fails as a stopped call does and stores nothing), lets the test
+    edit storage, then runs the rerun on the same task, documents and
+    keys (`tests/durable/test_durable_codemode_replay.py`). SQLite reruns
+    after a SIGKILL and a reopen are in `test_durable_codemode_tool.py`
+    (a cut after the last journal commit replays to the outcome; the
+    earlier cuts end with the narrowed interim or, without entries, the
+    interim refusal) and in the rewritten `codemode-journal-v1` cuts.
+  - *Idles heard after the run ended* (review round 1). The run reads the
+    next replayed result before the attempt hears of the idle that
+    allowed it, so a script can end before its idles are handled. A rerun
+    therefore checks every idle its run reported, also after the run
+    ended, and decides a divergence before the run's outcome is stored;
+    the counts a replay acknowledged are stored before that outcome.
+    Delivering ahead of the check stays (no replayed delivery has an
+    effect, and nothing is released before the barrier passed).
+    A run that times out or fails drops the idle events it has not
+    dispatched yet, so the run also keeps every validated idle on its
+    outcome (`ScriptOutcome.idles`, host-side, as `fingerprint`), and the
+    rerun checks those too before it stores the timeout or failure
+    (review round 2).
+    The counts a replay acknowledged are stored before the narrowed
+    interim too, also when the run ended first (review round 3).
+    One rule replaces these cases (review round 4, simplified): every call
+    and idle the run reported reaches the same handlers once, also after
+    the run ended: those it dispatched through its callbacks, and those a
+    terminal error kept it from dispatching through its outcome
+    (`ScriptOutcome.idles`, every idle, and `ScriptOutcome.issued`, only
+    the calls never dispatched, so the host keeps no argument it already
+    handed on; review round 5). Journaled calls are still checked (the key
+    read included), counts checked and recorded, and a replay that passed
+    its journal still ends with the narrowed interim; only deliveries and
+    new reattachments stop with the run. A reattachment under way when
+    the run ends is not cut short by the attempt's own stop: it waits only
+    on the host's stop (a journaled key's call has finished or is held, so
+    the answer comes at once), and its refusal always diverges (review
+    round 5). The two polling waits (`_waited`, the tool API's `_run`)
+    pass a work-raised `TimeoutError` as decision 4 says: a reattachment
+    that waits on the host's stop would otherwise spin on it (review round
+    6), so that part of decision 4 moved from DE36a2 into DE36a1.
+  - *No key read for a journaled refusal* (review round 7). The tool API
+    has no read-only document lookup, and acquiring the absent `c<id>`
+    document creates it. An entry with `refusal` is journaled only when
+    the attempt refused the call itself and admitted nothing, so its replay
+    reads no key. A keyed entry's document exists, so its read writes
+    nothing; only an entry without key and without `refusal` (missing
+    evidence, a divergence) acquires the empty default document in the
+    read commit before the divergence is stored, and it retires with the
+    task.
+  - *Reattachment never admits* (review round 1). Besides the key read,
+    the replay calls `DurableNestedCalls.execute(..., reattach=True)`,
+    which refuses in the admission's own commit when the key was never
+    made, so a key that disappeared between the two commits diverges
+    instead of admitting a child. A fourth bounded change to
+    `durable/tool_nested.py` next to the overlap table's three.
+  - *Limits the start can hold* (review round 1). An integer limit above
+    2^53 - 1 is pinned as 2^53 - 1 (no run can tell them apart) and every
+    attempt, the first included, runs with the pinned values; numeric
+    subclasses are stored as plain numbers. A rebuilt time limit never
+    passes the CPU ceiling `ScriptLimits` allows; where a pinned margin
+    leaves no room for the time left, the time left wins and the margin
+    takes the rest, staying positive (it only sets the guest's backstop;
+    review rounds 2 and 3).
+  - *Left to DE36c.* The fingerprint case "a rerun that both ends too
+    early and reports another fingerprint" needs decision 8's check; the
+    order (fingerprint before the end-too-early check, before
+    `_complete`) is already DE36a1's.
 - **Generic globals only with DE38** (coordinator, 2026-12-09). Pi's
   internal `options.globals` are not added to the prelude in DE36; that
   would change the fingerprint and rerun DE35c's matrix for test-only

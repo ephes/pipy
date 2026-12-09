@@ -1144,15 +1144,19 @@ in its `pi.tool` task, which retire with it (`durable.codemode_docs`):
 
 - **`pi.codemode.run`.** The call's first commit pins `start`: the module
   version (`CODEMODE_MODULE_VERSION = 1`), `startedAt` (the call's clock,
-  whole ms), a 32-bit `seed`, `deadline` when `timeout_ms` is set, the
-  DE34c discovery record's `tools` and `namespaces`, the globals,
-  `maxOutputTokens` and `store`. The worker starts from exactly that
+  whole ms), a 32-bit `seed`, the effective `deadline` (`startedAt` plus
+  `timeout_ms` when set, else plus the configured `wall_seconds`, else
+  `null` for no time limit, DE36a), the DE34c discovery record's `tools`
+  and `namespaces`, the globals, `maxOutputTokens`, the script `limits`
+  (every `ScriptLimits` field but `wall_seconds`, DE36a) and `store`. The worker starts from exactly that
   record, and the sandbox's fingerprint is committed into it before any
   call is launched. `result` is the outcome the call decided, stored once.
 - **`pi.codemode.journal`.** One entry per delivered result, in delivery
   order: the call `id`, the clock value `at`, `issuedAfter` (the calls the
   script had made after processing it, once acknowledged) and, for a
-  discovery global, its name, arguments and outcome; `firstIssued` is the
+  discovery global, its name, arguments and outcome, and for a tool call
+  refused by its arguments alone, `refusal`: the tool's name and the text
+  the script got (DE36a); `firstIssued` is the
   count after the script's first run. A tool call's result is its nested
   call's, keyed `c<id>` (`DurableNestedCalls.execute(..., key=...)`).
 
@@ -1161,10 +1165,11 @@ counts go into one journal commit, one in flight at a time; a result is
 delivered only after its commit; a call launches only once the count of
 the drain that made it is committed, so every key an attempt admitted is
 at most its last recorded count. A rerun returns a stored outcome without
-a worker; another module version or a passed deadline ends the call with a
-stored error. Until DE36 brings replay, a rerun that finds a start without
-an outcome ends with the stored error "The script was interrupted by a
-restart and cannot resume: ..." and admits nothing; nested calls an
+a worker; another module version, a start without pinned limits or a
+passed deadline ends the call with a stored error. A rerun with journal
+entries replays them (DE36a, [recovery](#durable-codemode-recovery-de35c));
+until DE36b, one without entries, or one that must go on past its journal,
+ends with a stored interim error and admits nothing; nested calls an
 earlier attempt left running end with the call's settlement (DE24c).
 Result details, images, output files and the durable store are DE37's.
 Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
@@ -1182,34 +1187,59 @@ tool call again:
 | Death after | Stored | The rerun |
 | --- | --- | --- |
 | The tool task started, before the first commit | nothing of the call | a first attempt: new start, clock and seed |
-| The start pin, before the fingerprint | `start` without `fingerprint` | the stored interim error; nothing admitted |
-| The fingerprint, before any admission | `start` with `fingerprint`, no journal entry | the stored interim error; nothing admitted |
-| A journal commit, before its delivery | the entry without `issuedAfter`; the nested call `c<id>` settled | the stored interim error; the settled call is not run again |
+| The start pin, before the fingerprint | `start` without `fingerprint` | the stored interim error without a worker; nothing admitted |
+| The fingerprint, before any admission | `start` with `fingerprint`, no journal entry | as above |
+| A journal commit, before its delivery | the entry without `issuedAfter`; the nested call `c<id>` settled | replay (DE36a): the script's outcome if it ends within the journal, else the narrowed interim error; nothing run again or admitted |
 | A delivery, before the next count commit | as above | as above |
 | The outcome | `result` | the stored outcome, without a worker |
 
-The interim error is "The script was interrupted by a restart and cannot
-resume: resuming a script is not supported yet. Run it again." Before it, a
-rerun checks the module version and the deadline, each a stored error of
-its own. Nested calls an earlier attempt left running end with the call's
-settlement (DE24c). DE36 replaces the interim error with replay: the
-journal's results in journal order, the recorded counts checked before any
-new call is admitted (P36 and P37 stay open until then).
+The interim error of a rerun without journal entries is "The script was
+interrupted by a restart and cannot resume: resuming a script is not
+supported yet. Run it again." Before it, a rerun checks the module version,
+that its start pins the run's limits, and the deadline, each a stored
+error of its own (a start written before DE36a: "The script cannot resume:
+it was started by an earlier code mode."). Nested calls an earlier attempt
+left running end with the call's settlement (DE24c).
+
+**Replay (DE36a).** A rerun with journal entries starts the worker from
+the pinned start, with the pinned limits and the time left until the
+pinned deadline, whatever is configured now. It checks the sandbox's
+fingerprint before anything is delivered ("The script cannot resume: the
+sandbox changed since it started (<old> -> <new>).", also when the run
+ended before the check ran) or records a missing one. It then answers each
+journaled call as the first attempt answered it, in journal order with its
+recorded clock value: a discovery global from its recorded outcome, a tool
+call from the call admitted under its key `c<id>` (read first; the stored
+result, the tool is not run again), a tool call refused by its arguments
+alone from the refusal text its entry records. Every count an earlier
+attempt recorded must match (a missing one is recorded). A difference
+ends the call with a stored error that starts "The script took a different
+path when resumed after a restart:" (another count, another call, another
+tool or other arguments at a key, a call without a key or refusal, a script
+that waits without a call it made before); the run is cancelled after the
+error is stored and nothing is admitted. A script that ends within the
+journal stores its own outcome. One that goes on past the journal ends,
+until DE36b releases its calls, with "The script was interrupted by a
+restart and cannot resume past its journal yet. Run it again." The rest
+of the recovery guide (release, the cleanup of children, the end-too-early
+check) follows with DE36b–DE36d; P36 and P37 stay open until then.
 
 Two things make a replay possible. The start (`startedAt`, `seed`, the
-tools, namespaces, globals, `maxOutputTokens`, `store`) and the
+effective `deadline`, the tools, namespaces, globals, `maxOutputTokens`,
+the script `limits`, `store`) and the
 sandbox's fingerprint are stored before any call is admitted, and the
 deterministic run makes the same calls for the same start and results
 whatever the host: the native trace fixture `codemode-journal-v1`
 (`tests/fixtures/durable/codemode-journal-v1.expected.json`) pins the
 DE35a probes, six first-attempt traces on Memory and SQLite and the four
-SIGKILL cuts for one start, and passes unchanged under every supported
+SIGKILL cuts for one start (rewritten by DE36a: the pinned limits and
+deadline, the journaled refusal, the replaying cuts), and passes unchanged under every supported
 host Python (3.11–3.15) with the pinned guest. Its manifest pins the Pi
 sources it follows, the native closure and the declared differences to
 Pi: Python instead of JavaScript, the fingerprint's parts, the random
 stream, the clock while the interpreter starts, weak references, the
 declared limits (file metadata under `/lib`, real sleeping), keyword
-arguments of the globals, the module version, the interim rerun (DE36),
+arguments of the globals, the module version, the interim rerun (narrowed by DE36a, retired by DE36b),
 the result and store (DE37), error properties (DE37), model globals
 (DE38) and nested calls that run in turn (DE25e). Not a Pi capture: the
 pinned comparison of the durable tool is DE38c's. See the

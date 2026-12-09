@@ -629,7 +629,8 @@ session's codemode tool above does not.
   fingerprint of what the script's behaviour depends on: the runtime's
   sha256, the `wasmtime` version, the prelude, the version of the
   deterministic rules and the memory limit. A rerun under another
-  fingerprint is refused (DE35b). The host's Python version is not part
+  fingerprint is refused (DE36a), also when the rerun ended before the
+  check ran. The host's Python version is not part
   of it: the guest is pinned.
 - **Not covered.** File metadata and directory order under `/lib` come
   from the host's copy of the runtime; a script that depends on them, or

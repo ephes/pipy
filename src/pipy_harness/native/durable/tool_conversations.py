@@ -110,6 +110,11 @@ class DurableToolApi:
             try:
                 return future.result(timeout=_SIGNAL_POLL_SECONDS)
             except concurrent.futures.TimeoutError:
+                # The work's own ``TimeoutError`` is this one too (Python
+                # 3.11+): a finished future returns or raises its own result
+                # (DE36 decision 4).
+                if future.done():
+                    return future.result()
                 if self.signal is not None and self.signal.is_set():
                     raise ToolApiCancelled(
                         f"Tool call {self.call_id} was stopped"

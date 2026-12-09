@@ -151,6 +151,11 @@ def _waited(
         try:
             return future.result(timeout=_SIGNAL_POLL_SECONDS)
         except concurrent.futures.TimeoutError:
+            # Since Python 3.11 the work's own ``TimeoutError`` is this one
+            # too: a finished future returns or raises its own result
+            # (DE36 decision 4).
+            if future.done():
+                return future.result()
             if signal.is_set():
                 raise NestedWaitCancelled(f"Nested call {call_id}") from None
 
@@ -208,7 +213,13 @@ class DurableNestedCalls:
         signal: threading.Event | None = None,
         on_update: Callable[[ToolPartialResult], None] | None = None,
         key: str | None = None,
+        reattach: bool = False,
     ) -> NestedToolResult:
+        """Run ``tool_name`` as a nested call, or return the call made
+        under ``key``. ``reattach``: only return a call made under ``key``,
+        refusing (``NestedCallRefused``) in the admission's own commit when
+        there is none, so nothing is admitted (DE36a: a replay never
+        admits)."""
         with self._lock:
             if self._ended:
                 raise RuntimeError(f"Tool call {self.call_id} has settled")
@@ -234,12 +245,14 @@ class DurableNestedCalls:
                 # Already cancelled: nothing is admitted.
                 raise NestedWaitCancelled(f"Nested call {self.call_id}/{chosen}")
             future = asyncio.run_coroutine_threadsafe(
-                self._call(tool_name, cast(Tree, owned), chosen), self.loop
+                self._call(tool_name, cast(Tree, owned), chosen, reattach), self.loop
             )
             self._pending.append(future)
         return _waited(future, signal, f"{self.call_id}/{chosen}")
 
-    async def _call(self, name: str, arguments: Tree, key: str) -> NestedToolResult:
+    async def _call(
+        self, name: str, arguments: Tree, key: str, reattach: bool = False
+    ) -> NestedToolResult:
         runtime = self.runtime
         scheduler, invocation = runtime._scheduler, runtime._invocation
         call_id = f"{self.call_id}/{key}"
@@ -267,6 +280,8 @@ class DurableNestedCalls:
                     )
                 found.append((existing, state.get("result")))
                 return None
+            if reattach:
+                raise NestedCallRefused(f"Nested call {call_id} was never made")
             task_input = {
                 "kind": "nested",
                 "parent": runtime.task_id,
@@ -308,6 +323,32 @@ class DurableNestedCalls:
             if stored is None:
                 return fallback_result(call_id, name, outcome)
         return returned(stored, call_id, cast(Tree, copy_json(arguments)), None)
+
+
+async def admitted_call(tx: Any, key: str) -> Tree | None:
+    """The call admitted under ``key`` below the task of ``tx`` (a
+    ``TaskTx``), or ``None`` when the key was never admitted: ``taskId``
+    and the ``name`` and ``arguments`` it was admitted with (``None`` when
+    its task is not a nested call of this task). Reads only (DE36a: Pi
+    ``earlier``'s ``NestedCallDoc`` and task input)."""
+    document = await tx.doc(NESTED_CALL_DOC, key=key, seed=None)
+    task_id = document.snapshot().thaw().get("taskId")
+    if task_id is None:
+        return None
+    record = await tx._tx.task(task_id)
+    value = None if record is None else cast(Tree, record.to_tree())
+    if (
+        value is None
+        or value.get("owner") != tx._task_id
+        or value["input"].get("kind") != "nested"
+    ):
+        return {"taskId": task_id, "name": None, "arguments": None}
+    call = value["input"]["call"]
+    return {
+        "taskId": task_id,
+        "name": call["name"],
+        "arguments": copy_json(call["arguments"]),
+    }
 
 
 def _replay(row: Tree) -> object:

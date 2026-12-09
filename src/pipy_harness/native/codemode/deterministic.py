@@ -389,6 +389,8 @@ def _dispatch(
 ) -> None:
     if channel.finished.is_set() and not channel.done:
         return  # the run is over; its _Finished follows
+    if isinstance(event, HostCall):
+        channel.undispatched.pop(event.id, None)
     try:
         if isinstance(event, _Started):
             if callbacks.on_started is not None:
@@ -443,6 +445,11 @@ def _finish(
         diagnostics=finished.diagnostics,
         store_writes=finished.store_writes if error is None else StoreWrites(),
         during=channel.during if done and channel is not None else None,
+        fingerprint=None if channel is None else channel.fingerprint,
+        idles=() if channel is None else tuple(channel.idles),
+        issued=()
+        if channel is None
+        else tuple(channel.undispatched[key] for key in sorted(channel.undispatched)),
     )
     if not run.outcome.done():
         run.outcome.set_result(outcome)
@@ -516,6 +523,15 @@ class _DeterministicChannel(host._Channel):
         self._idle_seq = -1
         self._events: list[Event] = []
         self.during: During | None = None
+        # The worker's fingerprint, kept for the outcome when it is read,
+        # whether or not its ``_Started`` event is dispatched (DE36a).
+        self.fingerprint: str | None = None
+        # Every validated idle, for the outcome (DE36a): a run that times
+        # out or fails drops the events not dispatched yet.
+        self.idles: list[tuple[int, int]] = []
+        # Calls whose events were not dispatched yet, by id: a dispatched
+        # call leaves, so only what a terminal error dropped stays.
+        self.undispatched: dict[int, HostCall] = {}
 
     # --- the calling threads' side ----------------------------------------------
 
@@ -600,6 +616,7 @@ class _DeterministicChannel(host._Channel):
         ):
             raise host._violation("the guest sent a malformed idle message")
         self._idle_seq = seq
+        self.idles.append((seq, issued))
         self._events.append(_Idle(seq, issued))
         self._release()
 
@@ -619,6 +636,7 @@ class _DeterministicChannel(host._Channel):
         self._awaiting.add(call.id)
         self._next_id += 1
         self._run_ref._issued(call)
+        self.undispatched[call.id] = call
         self._events.append(call)
 
     def _on_done(self, message: dict[str, Any]) -> None:
@@ -650,6 +668,7 @@ class _DeterministicChannel(host._Channel):
                 raise host._Stop(
                     ScriptError(ErrorKind.SANDBOX, "the worker reported no fingerprint")
                 )
+            self.fingerprint = fingerprint
             self.post_activity(_Started(fingerprint))  # type: ignore[arg-type]
 
 

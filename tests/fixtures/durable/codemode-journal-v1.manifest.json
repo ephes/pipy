@@ -11,20 +11,21 @@
     "packages/durable/test/codemode.test.ts": "5b176b07a22cb794b15dd5ea17cd59cc5fd7d68521a5fbbc85da0835bff1d417"
   },
   "closure": {
-    "src/pipy_harness/native/codemode/deterministic.py": "9ef869f4d8fcff69acb889c86fc4f6148dfba85dcb936ca4f0b8edab8bfd3348",
+    "src/pipy_harness/native/codemode/deterministic.py": "642842329cd5a280b85fa51966f763b1eed83ce232d7815ee845292ebba59ea3",
     "src/pipy_harness/native/codemode/host.py": "0983b0a7435ad75951ea7b03f631e311ed003e578d6c80885005b5c039c95b36",
-    "src/pipy_harness/native/codemode/outcome.py": "4b55aba05a0bcfafecb7a7e30e122b5b381fd1c11a7ee9207b3823dbd013a358",
+    "src/pipy_harness/native/codemode/outcome.py": "677301f195ee7bf110f91baef618c3848b126b802a62ea1ada55372ab4d5df31",
     "src/pipy_harness/native/codemode/prelude.py": "7177ae0337e21c944cab78e2a1a96ba3bcdb631fae99131fca5f4fd58d3f6a43",
     "src/pipy_harness/native/codemode/result.py": "5562b918ef431107441615b026bcd00f7eab242639db8f81b1f4018ef598aa38",
     "src/pipy_harness/native/codemode/runtime.py": "c1d32b808d4243c2b532f83df2ef8fc4c4ef78e2ece28704cb3d6036c48748bd",
     "src/pipy_harness/native/codemode/worker.py": "9866d8517f7f5501ab2db656b261adfe6773186ce3e5bf06cfe41d308d916288",
     "src/pipy_harness/native/durable/codemode_discovery.py": "07bcc0a40ea0163580c97c5187f50511fb49a9f1b65f37cb97477a66784d8df1",
-    "src/pipy_harness/native/durable/codemode_docs.py": "ead2eb3477f902ae04eb22c402f4f1e3a73146af9d015290de949b2d89d37113",
-    "src/pipy_harness/native/durable/codemode_journal.py": "ad9df32e8e4dfd3e7e64c364df5d102d27157988dd5132e615e2e9664da2da1f",
-    "src/pipy_harness/native/durable/codemode_tool.py": "1d1b4df9b6ad00ef63f078e172f1ca1d6d0306997ca7f846595016e151ec1cd5",
-    "tests/durable/test_codemode_journal_fixture.py": "ffdcaab49ed1a3daa6b4bc9474d60a35c3d0ed42d9b7b7f13aacfe8ace2ea47e",
-    "tests/durable/test_durable_codemode_tool.py": "23b627f49e8a5802806d70560401e90ed7629628140953b368328dd4747de728",
-    "tests/fixtures/durable/codemode-journal-v1.expected.json": "e153b464e7f060086b594345aebb1dba5aac50916cbfe347b61024e8fb51f729"
+    "src/pipy_harness/native/durable/codemode_docs.py": "b5971b42766cb35c53460054218215e4beff0d215df6c6ae530a51596dd02121",
+    "src/pipy_harness/native/durable/codemode_journal.py": "8b6c3e4d6476412b09ac309eba7ada6d2643dfb7956fe9b7bc36b874714a3171",
+    "src/pipy_harness/native/durable/codemode_tool.py": "b8ef9d9dda3e68fa7f0b4fe0a86cbd33f67bd50f3f6c7c08bf572b0757aec47f",
+    "src/pipy_harness/native/durable/tool_nested.py": "19629e77aa0ad26e3ed6fd9dde7a676e4a27d6d5f665594ca4be5e5cb778305f",
+    "tests/durable/test_codemode_journal_fixture.py": "623f8c2ade42951e8bbfc08167cd37fb9dfc90949a3d2030dd2833bce05d8d01",
+    "tests/durable/test_durable_codemode_tool.py": "876d1eb07a5878038a4f4d31240fc6bf09f345147ae5b5ac4203f0e42ed4cb49",
+    "tests/fixtures/durable/codemode-journal-v1.expected.json": "3444bec60dbc1293cda4ae83a46c5ac07d0aaea983e39e425f487bd0f2eaba6a"
   },
   "declared_differences": [
     {
@@ -105,8 +106,8 @@
         "source": "packages/durable/src/codemode/codemode.ts",
         "text": "A rerun replays the journal (`deliverReplayed`), checks the recorded counts and continues live; divergence ends the call."
       },
-      "native": "A rerun that finds a start without an outcome ends with the stored error \"The script was interrupted by a restart and cannot resume: ...\" and admits nothing.",
-      "owner": "DE36"
+      "native": "A rerun with journal entries replays them, checks the recorded counts and the fingerprint and stores a divergence, but where the script goes on past the journal it ends with the stored error \"The script was interrupted by a restart and cannot resume past its journal yet. Run it again.\" and admits nothing; a rerun without journal entries ends with \"The script was interrupted by a restart and cannot resume: ...\" without a worker.",
+      "owner": "DE36b"
     },
     {
       "id": "result-and-store",

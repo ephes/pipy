@@ -1,11 +1,13 @@
 """One attempt of a durable codemode call: start pin, fingerprint gate,
-journal pump and launch gate (DE35b).
+journal pump and launch gate (DE35b), replay of the journal on a rerun,
+the catch-up barrier and divergence (DE36a).
 
 Pi durable 1.5.0 (pin ``f9a26365``) ``codemode/codemode.ts``
-``CodemodeCall``: ``execute``, ``decide``, ``complete``,
-``checkFingerprint``, ``onCall``, ``onIdle``, ``release``,
-``launchCovered``, ``launch``, ``callTool``, ``callGlobal`` and ``pump``,
-over the DE35a deterministic run (``codemode/deterministic.py``).
+``CodemodeCall``: ``execute``, ``decide``, ``diverge``, ``complete``,
+``checkFingerprint``, ``onCall``, ``deliverReplayed``, ``onIdle``,
+``release``, ``launchCovered``, ``launch``, ``callTool``, ``callGlobal``,
+``pump`` and ``describe``, over the DE35a deterministic run
+(``codemode/deterministic.py``).
 
 - **The start is pinned.** The call's first commit writes ``start`` into
   ``pi.codemode.run`` (``codemode_docs.start_value``) unless it is there;
@@ -20,10 +22,22 @@ over the DE35a deterministic run (``codemode/deterministic.py``).
 - **The new-effect gate.** A call launches only once the count of the drain
   that made it is committed (``launch_covered``), so every key an attempt
   admitted is at most its last recorded count.
+- **The run's limits are pinned.** The start holds the effective deadline
+  and the script limits; every attempt runs with those, whatever is
+  configured now (DE36 decision 9).
 - **Refusals before the worker.** A stored outcome is returned without a
-  worker; another module version or a passed deadline ends the call with a
-  stored error. Until DE36 brings replay, a rerun that finds a start without
-  an outcome ends with a stored error too, and admits nothing.
+  worker; another module version, a start written before DE36a or a passed
+  deadline ends the call with a stored error. A rerun without journal
+  entries ends with a stored error too (until DE36b), and admits nothing.
+- **Replay (DE36a).** A rerun with journal entries starts the worker from
+  the pin, checks or records the fingerprint before anything is delivered,
+  answers each journaled call as the first attempt answered it (a global
+  from its recorded outcome, a tool call from the call admitted under its
+  key, a refused one from its recorded refusal) and delivers the entries
+  in journal order. Every count an earlier attempt recorded must match.
+  Any difference ends the call with a stored divergence before the run is
+  cancelled; nothing is admitted. A replay that reaches the end of the
+  journal ends, until DE36b, with a stored error (the narrowed interim).
 
 The tool runs on its worker thread. The attempt runs on a private event
 loop there (decision 9): the run's callbacks reach it with
@@ -37,6 +51,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import copy
+import json
 import math
 import secrets
 import threading
@@ -54,7 +69,11 @@ from pipy_harness.native.codemode.deterministic import (
     ScriptRun,
     start_script,
 )
-from pipy_harness.native.codemode.outcome import ScriptLimits, ScriptOutcome
+from pipy_harness.native.codemode.outcome import (
+    CPU_SECONDS_MAX,
+    ScriptLimits,
+    ScriptOutcome,
+)
 from pipy_harness.native.codemode.result import format_result
 from pipy_harness.native.codemode.runtime import CodemodePaths
 from pipy_harness.native.tools.base import NestedToolResult
@@ -66,9 +85,10 @@ from .codemode_docs import (
     GLOBALS,
     JOURNAL_DOC,
     RUN_DOC,
+    pinned_limits,
     stored_result,
 )
-from .tool_nested import NestedWaitCancelled
+from .tool_nested import NestedCallRefused, NestedWaitCancelled, admitted_call
 
 Tree = dict[str, Any]
 T = TypeVar("T")
@@ -76,7 +96,8 @@ T = TypeVar("T")
 # Test seam: ``_observe(event, value)`` runs on the attempt's loop after
 # each step: ``start`` (the pinned start), ``fingerprint``, ``call``,
 # ``idle`` (``(seq, issued)``), ``launch`` (a call id), ``journal`` (the
-# journal after a commit), ``delivered`` (``(seq, id)``) and ``result``
+# journal after a commit), ``delivered`` (``(seq, id)``), ``ended`` (the
+# text of an outcome the call decided, when it decides it) and ``result``
 # (the stored outcome, once it is committed).
 _observe: Callable[[str, Any], None] | None = None
 
@@ -88,6 +109,15 @@ INTERRUPTED = (
     "resuming a script is not supported yet. Run it again."
 )
 DEADLINE_PASSED = "Script timed out: its deadline passed while it was interrupted."
+LEGACY_START = "The script cannot resume: it was started by an earlier code mode."
+# DE36 decision 11, until DE36b releases a rerun's calls.
+REPLAY_INTERIM = (
+    "The script was interrupted by a restart and cannot resume past its "
+    "journal yet. Run it again."
+)
+DIVERGED = "The script took a different path when resumed after a restart: "
+# Pi ``ARGS_PREVIEW_CHARS``: arguments in a message are cut to this length.
+PREVIEW_CHARS = 200
 
 
 def _now() -> int:
@@ -129,11 +159,14 @@ class _Finished:
     at: int
     outcome: Outcome
     global_: Tree | None
+    # A tool call refused by its arguments alone: the tool and the text.
+    refusal: Tree | None = None
 
 
 class CodemodeCall:
-    """One execution of the durable codemode tool (Pi ``CodemodeCall``),
-    first attempts only until DE36."""
+    """One execution of the durable codemode tool (Pi ``CodemodeCall``): a
+    first attempt, or a rerun that replays the journal (DE36a; release on a
+    rerun is DE36b's)."""
 
     def __init__(self, setup: CodemodeCallSetup) -> None:
         self._setup = setup
@@ -151,6 +184,22 @@ class CodemodeCall:
         self._committing = False
         self._ended: Tree | None = None
         self._failure: BaseException | None = None
+        # The rerun (DE36 decision 1): the journal as found, each id's
+        # position, the next entry to deliver and the outcomes ready.
+        self._rerun = False
+        self._replaying = False
+        self._replayed: list[Tree] = []
+        self._replay_index: dict[int, int] = {}
+        self._next_replayed = 0
+        self._ready: dict[int, Outcome] = {}
+        self._first_issued: int | None = None
+        # Opened by the fingerprint check; a rerun's events wait for it.
+        self._gate_open = False
+        self._before_gate: list[Callable[[], None]] = []
+        # The idles a rerun handled, by ``seq``: the run's outcome lists
+        # them all, also those it never dispatched.
+        self._idles_heard: set[int] = set()
+        self._calls_heard: set[int] = set()
         # Set when the call ends: waits for nested calls stop, and calls not
         # admitted yet are not admitted.
         self._stop = threading.Event()
@@ -192,9 +241,7 @@ class CodemodeCall:
         found = cast(Tree, await self._commit(pin))
         if "done" in found:
             return cast(Tree, found["done"])
-        self._start = found["start"]
-        if not found["rerun"]:
-            _seen("start", copy.deepcopy(self._start))
+        self._found(found)
         if self._start.get("version") != CODEMODE_MODULE_VERSION:
             return await self._decide(
                 stored_result(
@@ -204,21 +251,44 @@ class CodemodeCall:
                     True,
                 )
             )
-        deadline = self._start.get("deadline")
+        limits = pinned_limits(self._start)
+        if limits is None:
+            # Written before DE36a: what its deliveries were computed under
+            # is not known, so it is not replayed (decision 9).
+            return await self._decide(stored_result(LEGACY_START, True))
+        deadline = self._start["deadline"]
         remaining = None if deadline is None else deadline - _now()
         if remaining is not None and remaining <= 0:
             return await self._decide(stored_result(DEADLINE_PASSED, True))
-        if found["rerun"]:
-            # Interim until DE36: an earlier attempt may have admitted calls
-            # this one cannot match without replay, so it admits nothing.
+        if self._rerun and not self._replaying:
+            # Interim until DE36b: a rerun without journal entries releases
+            # at its first run's acknowledgement, which DE36b brings.
             return await self._decide(stored_result(INTERRUPTED, True))
-        return await self._first_run(code, remaining)
+        return await self._run_script(code, run_limits(limits, remaining))
 
-    async def _first_run(self, code: str, remaining: float | None) -> Tree:
+    def _found(self, found: Tree) -> None:
+        """Take the pinned start and the journal as the first commit found
+        them (Pi ``execute``)."""
+
+        self._start = found["start"]
+        self._rerun = found["rerun"] is True
+        if not self._rerun:
+            _seen("start", copy.deepcopy(self._start))
+        journal = found["journal"]
+        self._replayed = list(journal.get("entries", []))
+        self._replay_index = {
+            entry["id"]: index for index, entry in enumerate(self._replayed)
+        }
+        self._journal_length = len(self._replayed)
+        self._replaying = bool(self._replayed)
+        self._first_issued = journal.get("firstIssued")
+        self._durable_issued = max(
+            [self._first_issued or 0]
+            + [entry.get("issuedAfter", 0) for entry in self._replayed]
+        )
+
+    async def _run_script(self, code: str, limits: ScriptLimits) -> Tree:
         setup, start = self._setup, self._start
-        limits = setup.limits
-        if remaining is not None:
-            limits = _with_wall_seconds(limits, remaining / 1000)
         loop = self._loop
         assert loop is not None
 
@@ -253,7 +323,73 @@ class CodemodeCall:
             return self._ended
         if setup.cancel.is_set():
             raise CodemodeCallCancelled("The codemode call was stopped")
+        if self._rerun:
+            ended = await self._rerun_ended(outcome)
+            if ended is not None:
+                return ended
         return await self._complete(outcome)
+
+    async def _rerun_ended(self, outcome: ScriptOutcome) -> Tree | None:
+        """What a rerun decides when its run has ended, before the run's own
+        outcome is stored: the fingerprint first when no check ran
+        (decision 9), then the barrier over every idle the run reported,
+        also those handled only now; the counts it acknowledged are stored
+        before the outcome (review round 1)."""
+
+        if not self._gate_open:
+            recorded = self._start.get("fingerprint")
+            if (
+                recorded is not None
+                and outcome.fingerprint is not None
+                and outcome.fingerprint != recorded
+            ):
+                # The run's outcome is dropped.
+                text = _fingerprint_changed(recorded, outcome.fingerprint)
+                _seen("ended", text)
+                return await self._decide(stored_result(text, True))
+            self._gate_open = True
+            waiting = self._before_gate
+            self._before_gate = []
+            for event in waiting:
+                event()
+        # What the run reported but never dispatched (it timed out or failed
+        # first) is checked too (review rounds 2 and 4): the same handlers,
+        # once per call and idle.
+        for call in outcome.issued:
+            self._on_call(call)
+        for seq, issued in outcome.idles:
+            self._on_idle(seq, issued)
+        await self._settle_tasks()
+        if self._failure is not None:
+            raise self._failure
+        if self._ended is not None:
+            return self._ended
+        await self._record_counts()
+        return None
+
+    async def _record_counts(self) -> None:
+        """Store the counts a replay acknowledged that no earlier attempt
+        recorded, also after the run ended (decision 3; review rounds 1
+        and 3)."""
+
+        if self._ended is not None or self._failure is not None:
+            return
+        missing = [
+            (seq, issued)
+            for seq, issued in sorted(self._acks.items())
+            if seq <= len(self._replayed) and self._recorded(seq) is None
+        ]
+        self._acks.clear()
+        if missing:
+            committed = await self._commit(_journal_change(missing, []))
+            _seen("journal", committed)
+
+    def _recorded(self, seq: int) -> int | None:
+        """The count an earlier attempt recorded after result ``seq``."""
+
+        if seq == 0:
+            return self._first_issued
+        return cast(int | None, self._replayed[seq - 1].get("issuedAfter"))
 
     async def _settle_tasks(self) -> None:
         """Wait for the attempt's own work: a commit under way finishes;
@@ -293,6 +429,33 @@ class CodemodeCall:
         if self._run is not None:
             self._run.cancel(f"the codemode call failed: {error}")
 
+    def _end(self, text: str, reason: str) -> None:
+        """End the call with the error ``text``: stored first, then the run
+        is cancelled with ``reason``, which the script cannot catch (Pi
+        ``diverge``; DE36 decision 4). Nothing is delivered, launched or
+        journaled from here on."""
+
+        if self._ended is not None or self._failure is not None:
+            return
+        ended = stored_result(text, True)
+        self._ended = ended
+        self._stop.set()
+        _seen("ended", text)
+
+        async def store() -> None:
+            try:
+                await self._decide(ended)
+            except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
+                self._fail(error)
+                return
+            if self._run is not None:
+                self._run.cancel(reason)
+
+        self._spawn(store())
+
+    def _diverge(self, message: str) -> None:
+        self._end(DIVERGED + message, message)
+
     async def _decide(self, decided: Tree) -> Tree:
         """Store an outcome the call decided, once (Pi ``decide``)."""
 
@@ -321,46 +484,291 @@ class CodemodeCall:
         self._spawn(self._check_fingerprint(fingerprint))
 
     async def _check_fingerprint(self, fingerprint: str) -> None:
-        """Record the fingerprint before anything is admitted (Pi
-        ``checkFingerprint``; the rerun's check is DE36's)."""
+        """Check a recorded fingerprint, or record a missing one, before
+        anything is admitted or delivered (Pi ``checkFingerprint``)."""
 
         if self._stopped:
             return
+        recorded = self._start.get("fingerprint")
+        if recorded is not None:
+            if recorded != fingerprint:
+                self._end(
+                    _fingerprint_changed(recorded, fingerprint),
+                    "Sandbox fingerprint changed",
+                )
+                return
+        else:
 
-        async def record(tx: Any) -> None:
-            run = await tx.doc(RUN_DOC)
-            if "start" in run:
-                run["start"]["fingerprint"] = fingerprint
+            async def record(tx: Any) -> None:
+                run = await tx.doc(RUN_DOC)
+                if "start" in run:
+                    run["start"]["fingerprint"] = fingerprint
 
-        try:
-            await self._commit(record)
-        except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
-            self._fail(error)
-            return
-        self._start["fingerprint"] = fingerprint
+            try:
+                await self._commit(record)
+            except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
+                self._fail(error)
+                return
+            self._start["fingerprint"] = fingerprint
         _seen("fingerprint", fingerprint)
-        self._release()
+        self._open_gate()
+
+    def _open_gate(self) -> None:
+        """Nothing was delivered before the gate: a first attempt releases
+        its calls, a rerun handles what its run reported meanwhile and
+        replays."""
+
+        if self._stopped:
+            return
+        self._gate_open = True
+        if not self._rerun:
+            self._release()
+            return
+        waiting = self._before_gate
+        self._before_gate = []
+        for event in waiting:
+            event()
+        self._deliver_replayed()
 
     def _on_call(self, call: HostCall) -> None:
-        if self._stopped:
+        if self._ended is not None or self._failure is not None:
             return
+        # A rerun checks every call its run reported against the journal,
+        # also one handled after the run ended; nothing is delivered or run
+        # then (review round 4).
+        if not self._rerun and self._stopped:
+            return
+        if self._rerun and not self._gate_open:
+            self._before_gate.append(lambda: self._on_call(call))
+            return
+        if call.id in self._calls_heard:
+            return
+        self._calls_heard.add(call.id)
         _seen("call", call)
         self._issued = max(self._issued, call.id)
-        if self._released:
+        index = self._replay_index.get(call.id) if self._replaying else None
+        if index is not None:
+            self._replay_call(call, self._replayed[index])
+        elif self._stopped:
+            return
+        elif self._released:
             self._waiting.append(call)
             self._launch_covered()
         else:
             self._held.append(call)
 
     def _on_idle(self, seq: int, issued: int) -> None:
+        if self._ended is not None or self._failure is not None:
+            return
+        # A rerun checks every idle its run reported, also one handled
+        # after the run ended: the run reads the next replayed result
+        # before the attempt hears of the idle (review round 1).
+        if not self._rerun and self._stopped:
+            return
+        if self._rerun and not self._gate_open:
+            self._before_gate.append(lambda: self._on_idle(seq, issued))
+            return
+        if seq in self._idles_heard:
+            return
+        self._idles_heard.add(seq)
+        _seen("idle", (seq, issued))
+        if not self._barrier_holds(seq, issued):
+            return
+        self._acks[seq] = issued
+        if self._stopped:
+            # The run ended: its counts are stored before its outcome, and
+            # a replay that passed its journal decides as it would live
+            # (review round 4).
+            if self._replaying:
+                self._caught_up(seq, issued)
+            return
+        if not self._replaying:
+            # Committed at once when the script has processed everything
+            # delivered; otherwise with the next commit.
+            if seq == self._journal_length:
+                self._spawn(self._pump())
+            return
+        self._caught_up(seq, issued)
+
+    def _barrier_holds(self, seq: int, issued: int) -> bool:
+        """The barrier (decision 3): a count an earlier attempt recorded
+        must match, or the call diverges; a missing one is recorded with
+        the next commit."""
+
+        if not self._rerun or seq > len(self._replayed):
+            return True
+        recorded = self._recorded(seq)
+        if recorded is None or recorded == issued:
+            return True
+        self._diverge(
+            f"its first run made {issued} calls, where it had made {recorded}"
+            if seq == 0
+            else f"after result {seq} it had made {issued} calls, "
+            f"where it had made {recorded}"
+        )
+        return False
+
+    def _caught_up(self, seq: int, issued: int) -> None:
+        """A replaying run waits: when it processed everything delivered, the
+        next entry's call must have been made, and after the last entry the
+        journal is passed (Pi ``onIdle``)."""
+
+        if seq != self._next_replayed:
+            return
+        if seq < len(self._replayed):
+            following = self._replayed[seq]["id"]
+            if following > issued:
+                self._diverge(
+                    f"it waits without making call {following}, which it made before"
+                )
+            return
+        # The last replayed result is acknowledged.
+        self._replaying = False
+        self._spawn(self._past_journal())
+
+    async def _past_journal(self) -> None:
+        """Until DE36b: record the counts the replay acknowledged, then end
+        with the narrowed interim (decision 11); nothing is admitted."""
+
+        try:
+            await self._record_counts()
+        except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
+            self._fail(error)
+            return
+        self._end(REPLAY_INTERIM, "The script cannot resume past its journal yet")
+
+    # -- replay, on the loop ------------------------------------------------------------
+
+    def _replay_call(self, call: HostCall, entry: Tree) -> None:
+        """Answer a journaled call as the first attempt answered it (Pi
+        ``onCall`` while replaying; decisions 2 and 5)."""
+
+        global_ = entry.get("global")
+        if global_ is not None:
+            if (
+                call.target != "global"
+                or call.name != global_["name"]
+                or not _same_global_arguments(call.args, global_)
+            ):
+                self._diverge(
+                    f"call {call.id} is {describe(call)}, "
+                    f"but was a call to {global_['name']}"
+                )
+                return
+            self._ready[call.id] = _outcome_from(global_["outcome"])
+            self._deliver_replayed()
+            return
+        if call.target != "tool":
+            self._diverge(f"call {call.id} is {describe(call)}, but was a tool call")
+            return
+        if "refusal" in entry:
+            # Journaled only when the attempt refused the call itself and
+            # admitted nothing: there is no key to read, and reading one
+            # would create its document (review round 7).
+            self._replay_refusal(call, entry)
+            return
+        self._spawn(self._replay_tool(call, entry))
+
+    async def _replay_tool(self, call: HostCall, entry: Tree) -> None:
+        """A journaled tool call: the key is read first; only a key admitted
+        with this tool and these arguments is reattached, which returns its
+        stored result without running the tool again (decision 2)."""
+
+        key = f"c{call.id}"
+
+        async def read(tx: Any) -> Tree | None:
+            return await admitted_call(tx, key)
+
+        try:
+            admitted = cast(Tree | None, await self._commit(read))
+        except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
+            if self._ended is None:
+                self._fail(error)
+            return
+        if self._ended is not None or self._failure is not None:
+            return
+        # Checked also when the run ended meanwhile (review round 4); only
+        # the reattachment and the delivery stop with the run.
+        if admitted is None:
+            self._replay_refusal(call, entry)
+            return
+        differs = _admitted_differs(call, admitted)
+        if differs is not None:
+            self._diverge(differs)
+            return
+        if not self._stopped:
+            await self._reattach(call, key)
+
+    def _replay_refusal(self, call: HostCall, entry: Tree) -> None:
+        """A journaled tool call without a key: only a refusal of the same
+        tool's arguments is answered again, with the recorded text."""
+
+        refusal = entry.get("refusal")
+        if refusal is None:
+            self._diverge(
+                f"call {call.id} is {describe(call)}, but no call was admitted for it"
+            )
+        elif call.name != refusal["name"] or _argument_refusal(call.args) is None:
+            self._diverge(
+                f"call {call.id} is {describe(call)}, but was "
+                f"tools.{refusal['name']}(...) with arguments that were refused"
+            )
+        else:
+            # The text the script caught before, not a recomputed one.
+            self._ready[call.id] = Outcome.error(refusal["text"])
+            self._deliver_replayed()
+
+    async def _reattach(self, call: HostCall, key: str) -> None:
+        """The stored result of the call admitted under ``key``."""
+
+        try:
+            result: NestedToolResult = await _in_thread(
+                self._setup.execute,
+                call.name,
+                call.args,
+                key=key,
+                # Only the host's stop ends the wait: a journaled key's call
+                # has finished (or is held), so its answer comes at once,
+                # and a refusal is never lost to the attempt's own stop
+                # (review round 5).
+                signal=self._setup.cancel,
+                # Never admits: a key gone since the read is refused.
+                reattach=True,
+            )
+        except NestedWaitCancelled:
+            return  # the host is closing; nothing is decided
+        except NestedCallRefused as error:
+            self._diverge(f"call {call.id} is {describe(call)}: {error}")
+            return
+        except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
+            if self._ended is None:
+                self._fail(error)
+            return
         if self._stopped:
             return
-        _seen("idle", (seq, issued))
-        self._acks[seq] = issued
-        # Committed at once when the script has processed everything
-        # delivered; otherwise with the next commit.
-        if seq == self._journal_length:
-            self._spawn(self._pump())
+        self._ready[call.id] = _outcome_of(
+            call.name, self._structured(call.name), result
+        )
+        self._deliver_replayed()
+
+    def _deliver_replayed(self) -> None:
+        """Deliver journaled results in journal order, each once the run has
+        issued its call and its outcome is ready (Pi ``deliverReplayed``)."""
+
+        run = self._run
+        while self._next_replayed < len(self._replayed) and not self._stopped:
+            entry = self._replayed[self._next_replayed]
+            outcome = self._ready.get(entry["id"])
+            if run is None or entry["id"] > self._issued or outcome is None:
+                return
+            del self._ready[entry["id"]]
+            self._next_replayed += 1
+            try:
+                run.deliver(self._next_replayed, entry["at"], entry["id"], outcome)
+            except ValueError as error:
+                self._fail(error)
+                return
+            _seen("delivered", (self._next_replayed, entry["id"]))
 
     def _release(self) -> None:
         """Let the held calls launch, each once its count is committed (Pi
@@ -388,9 +796,10 @@ class CodemodeCall:
         """Run one live call and queue its result for the journal."""
 
         global_: Tree | None = None
+        refusal: Tree | None = None
         try:
             if call.target == "tool":
-                outcome = await self._call_tool(call)
+                outcome, refusal = await self._call_tool(call)
             else:
                 outcome, global_ = self._call_global(call)
         except NestedWaitCancelled:
@@ -402,17 +811,20 @@ class CodemodeCall:
         # A result after the outcome is decided has nowhere to go.
         if self._stopped:
             return
-        self._queue.append(_Finished(call.id, _now(), outcome, global_))
+        self._queue.append(_Finished(call.id, _now(), outcome, global_, refusal))
         self._spawn(self._pump())
 
-    async def _call_tool(self, call: HostCall) -> Outcome:
+    async def _call_tool(self, call: HostCall) -> tuple[Outcome, Tree | None]:
+        """The call's outcome and, for a call refused by its arguments
+        alone, the refusal its journal entry records (decision 2)."""
+
         refusal = _argument_refusal(call.args)
         if refusal is not None:
             # Refused before anything is admitted, by the arguments alone:
             # the script's call fails and the call goes on. A refusal
             # ``execute`` raises (a key admitted with another tool or other
             # arguments) depends on stored state and ends the call.
-            return Outcome.error(refusal)
+            return Outcome.error(refusal), {"name": call.name, "text": refusal}
         result: NestedToolResult = await _in_thread(
             self._setup.execute,
             call.name,
@@ -420,11 +832,13 @@ class CodemodeCall:
             key=f"c{call.id}",
             signal=self._stop,
         )
-        structured = any(
-            tool["name"] == call.name and tool.get("structured") is True
+        return _outcome_of(call.name, self._structured(call.name), result), None
+
+    def _structured(self, name: str) -> bool:
+        return any(
+            tool["name"] == name and tool.get("structured") is True
             for tool in self._start["tools"]
         )
-        return _outcome_of(call.name, structured, result)
 
     def _call_global(self, call: HostCall) -> tuple[Outcome, Tree]:
         """The discovery helpers, answered from the start record, and the
@@ -504,6 +918,10 @@ def _journal_change(
 
     async def change(tx: Any) -> Tree:
         journal = await tx.doc(JOURNAL_DOC)
+        run = await tx.doc(RUN_DOC)
+        if "result" in run:
+            # The call decided its outcome: the journal stays as it was.
+            return cast(Tree, journal.snapshot().thaw())
         entries = journal["entries"]
         for seq, issued in acks:
             if seq == 0:
@@ -515,6 +933,8 @@ def _journal_change(
             entry: Tree = {"id": item.id, "at": item.at}
             if item.global_ is not None:
                 entry["global"] = item.global_
+            if item.refusal is not None:
+                entry["refusal"] = item.refusal
             entries.append(entry)
         return cast(Tree, journal.snapshot().thaw())
 
@@ -570,6 +990,7 @@ def _start_of(
         max_output_tokens=max_output_tokens,
         # DE37 brings the durable store (``pi.codemode.store``).
         store={},
+        limits=setup.limits,
     )
 
 
@@ -587,16 +1008,96 @@ def _declared(start: Mapping[str, Any]) -> list[DeclaredTool]:
     return declared
 
 
-def _with_wall_seconds(limits: ScriptLimits, seconds: float) -> ScriptLimits:
+def run_limits(limits: ScriptLimits, remaining: float | None) -> ScriptLimits:
+    """The pinned limits with the time left until the deadline, ``remaining``
+    ms (``None``: no time limit). The rounded-up deadline never takes the
+    run past the CPU ceiling ``ScriptLimits`` allows (review round 1)."""
+
     from dataclasses import replace
 
-    return replace(limits, wall_seconds=seconds)
+    if remaining is None:
+        return limits
+    seconds = remaining / 1000
+    margin = limits.cpu_margin_seconds
+    if seconds + margin > CPU_SECONDS_MAX:
+        # The time left wins; the margin (only the guest's backstop) takes
+        # what is left under the ceiling, and stays positive.
+        seconds = min(seconds, CPU_SECONDS_MAX * (1 - 1e-9))
+        margin = CPU_SECONDS_MAX - seconds
+        while seconds + margin > CPU_SECONDS_MAX:
+            margin = math.nextafter(margin, 0)
+    return replace(limits, wall_seconds=seconds, cpu_margin_seconds=margin)
 
 
 def _outcome_tree(outcome: Outcome) -> Tree:
     if outcome.ok:
         return {"ok": True, "value": outcome.value}
     return {"ok": False, "message": outcome.message}
+
+
+def _outcome_from(tree: Mapping[str, Any]) -> Outcome:
+    """A journaled outcome; a missing value is ``None`` (decision 14)."""
+
+    if tree.get("ok") is True:
+        return Outcome.of(tree.get("value"))
+    return Outcome.error(str(tree.get("message", "")))
+
+
+def _same_global_arguments(arguments: object, global_: Mapping[str, Any]) -> bool:
+    """The executor's equality (decision 5); a journaled global without
+    ``args`` matches only arguments that fail the same check."""
+
+    refusal = _argument_refusal(arguments)
+    if "args" not in global_:
+        return refusal is not None
+    return refusal is None and OwnedJson(arguments) == OwnedJson(global_["args"])
+
+
+def _preview(value: object) -> str:
+    """Compact JSON, cut to :data:`PREVIEW_CHARS` (Pi ``cut``); a lone
+    surrogate cannot be stored, so it becomes ``?``."""
+
+    try:
+        text = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    except (TypeError, ValueError, RecursionError):
+        text = "?"
+    if len(text) > PREVIEW_CHARS:
+        text = text[: PREVIEW_CHARS - 3] + "..."
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+def _admitted_differs(call: HostCall, admitted: Mapping[str, Any]) -> str | None:
+    """The divergence when the key was admitted as another call: another
+    tool, other arguments, or arguments refused now (decisions 2, 5)."""
+
+    name, arguments = admitted["name"], admitted["arguments"]
+    if (
+        name is not None
+        and call.name == name
+        and _argument_refusal(call.args) is None
+        and OwnedJson(call.args) == OwnedJson(arguments)
+    ):
+        return None
+    was = "another call" if name is None else _spelled("tools." + name, arguments)
+    return f"call {call.id} is {describe(call)}, but was {was}"
+
+
+def _spelled(name: str, arguments: object) -> str:
+    return f"{name}({_preview(arguments)})"
+
+
+def describe(call: HostCall) -> str:
+    """A call as messages name it (Pi ``describe``): ``tools.<name>(<JSON>)``
+    or ``<global>(<JSON>)``, the JSON cut to 200 characters."""
+
+    return _spelled(("tools." if call.target == "tool" else "") + call.name, call.args)
+
+
+def _fingerprint_changed(recorded: str, fingerprint: str) -> str:
+    return (
+        "The script cannot resume: the sandbox changed since it started "
+        f"({recorded} -> {fingerprint})."
+    )
 
 
 def _outcome_of(name: str, structured: bool, result: NestedToolResult) -> Outcome:
@@ -617,8 +1118,13 @@ def _outcome_of(name: str, structured: bool, result: NestedToolResult) -> Outcom
 
 __all__ = [
     "DEADLINE_PASSED",
+    "DIVERGED",
     "INTERRUPTED",
+    "LEGACY_START",
+    "REPLAY_INTERIM",
     "CodemodeCall",
     "CodemodeCallCancelled",
     "CodemodeCallSetup",
+    "describe",
+    "run_limits",
 ]

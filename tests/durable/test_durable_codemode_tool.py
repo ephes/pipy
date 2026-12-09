@@ -9,11 +9,14 @@ before any call is admitted, runs each tool call as a nested call keyed
 ``c<id>``, journals every result in ``pi.codemode.journal`` before it is
 delivered, with the counts the script acknowledged, and launches a call only
 once the count of the drain that made it is committed. A decided outcome is
-stored once and returned on a rerun without a worker; until DE36 brings
-replay, a rerun that finds a start without an outcome ends with a stored
-error and admits nothing. Memory and SQLite; SQLite reopened; SIGKILL cuts
-before the first admission, after a journal commit before its delivery,
-after a delivery before the next count commit and after the outcome.
+stored once and returned on a rerun without a worker. Memory and SQLite;
+SQLite reopened; SIGKILL cuts before the first admission, after a journal
+commit before its delivery, after a delivery before the next count commit,
+after the last result's journal commit and after the outcome. Since DE36a
+a rerun replays its journal (``test_durable_codemode_replay.py``): a cut
+whose script ended within the journal completes, one that must go on past
+it ends with the narrowed interim, and one without journal entries keeps
+the interim refusal without a worker.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from codemode_driver import REAL_RUNTIME, real_runtime_skip_reason
 from test_durable_tool_search import DONE, Host, call, entries, tool_results
 from test_tool_boundaries import isolated
 
+from pipy_harness.native.codemode.outcome import ScriptLimits
 from pipy_harness.native.codemode.runtime import RUNTIME_PIN, CodemodePaths
 from pipy_harness.native.durable import codemode_journal
 from pipy_harness.native.durable.codemode_discovery import (
@@ -44,6 +48,7 @@ from pipy_harness.native.durable.codemode_discovery import (
 from pipy_harness.native.durable.codemode_docs import (
     CODEMODE_MODULE_VERSION,
     JOURNAL_DOC,
+    LIMIT_FIELDS,
     RUN_DOC,
 )
 from pipy_harness.native.durable.codemode_tool import (
@@ -330,7 +335,10 @@ def test_the_first_attempt_pins_its_start_and_journals_every_result(
     assert start["version"] == CODEMODE_MODULE_VERSION
     assert type(start["startedAt"]) is int and type(start["seed"]) is int
     assert 0 <= start["seed"] <= 0xFFFFFFFF
-    assert "deadline" not in start and "fingerprint" not in start
+    assert start["deadline"] is None and "fingerprint" not in start
+    assert start["limits"] == {
+        name: getattr(ScriptLimits(), name) for name in LIMIT_FIELDS
+    }
     record = discovery_record(callable_tools, (GITHUB,))
     assert start["tools"] == record["tools"]
     assert start["namespaces"] == record["namespaces"]
@@ -534,6 +542,8 @@ def observe(event, value):
         die()
     if cut == "journal" and event == "journal" and value["entries"]:
         die()
+    if cut == "journal2" and event == "journal" and len(value["entries"]) == 2:
+        die()
     if cut == "delivered" and event == "delivered":
         die()
     if cut == "result" and event == "result":
@@ -613,6 +623,10 @@ INTERRUPTED = (
     "The script was interrupted by a restart and cannot resume: "
     "resuming a script is not supported yet. Run it again."
 )
+REPLAY_INTERIM = (
+    "The script was interrupted by a restart and cannot resume past its "
+    "journal yet. Run it again."
+)
 
 
 @needs_runtime
@@ -621,10 +635,12 @@ def test_a_sigkill_before_the_outcome_ends_the_rerun_with_a_stored_error(
     tmp_path, monkeypatch, cut
 ):
     """``admission``: after the fingerprint's commit, before any call is
-    launched. ``journal``: after the first result's journal commit, before
-    its delivery. ``delivered``: after its delivery, before the next count
-    commit. The interim rerun (DE36 replaces it) admits nothing and ends
-    the call with a stored error."""
+    launched; the rerun has no journal entries and keeps the interim
+    refusal without a worker. ``journal``: after the first result's journal
+    commit, before its delivery. ``delivered``: after its delivery, before
+    the next count commit. Those two reruns replay the journal and end with
+    the narrowed interim where the script goes on past it (DE36a; DE36b
+    resumes them). Neither admits anything."""
     isolated(monkeypatch, tmp_path)
     run_child(tmp_path, cut, SEQUENTIAL)
     path = tmp_path / "session.sqlite"
@@ -641,19 +657,52 @@ def test_a_sigkill_before_the_outcome_ends_the_rerun_with_a_stored_error(
         assert journal["firstIssued"] == 1
         (entry,) = journal["entries"]
         assert entry["id"] == 1 and "issuedAfter" not in entry and "global" not in entry
-    monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
+    expected = INTERRUPTED if cut == "admission" else REPLAY_INTERIM
+    if cut == "admission":
+        monkeypatch.setattr(codemode_journal, "start_script", NoWorker())
     observed = Observed()
     monkeypatch.setattr(codemode_journal, "_observe", observed)
     result, keys_after = resume(tmp_path, SEQUENTIAL)
     assert result.is_error
-    assert result.content.value == INTERRUPTED
+    assert result.content.value == expected
     assert keys_after == keys
     assert runs(tmp_path) == ([] if cut == "admission" else ["1"])
+    assert observed.of("launch") == []
     (stored,) = observed.of("result")
     assert stored == {
-        "output": [{"type": "text", "text": INTERRUPTED}],
+        "output": [{"type": "text", "text": expected}],
         "isError": True,
     }
+    if cut != "admission":
+        assert observed.of("delivered") == [(1, 1)]
+        # The rerun recorded the count the first attempt never committed.
+        (recorded,) = observed.of("journal")
+        assert recorded["entries"][0]["issuedAfter"] == 2
+
+
+@needs_runtime
+def test_a_sigkill_after_the_last_journal_commit_replays_to_the_outcome(
+    tmp_path, monkeypatch
+):
+    """DE36a: cut after the last result's journal commit, before its
+    delivery; the reopened session replays both results, runs no tool
+    again, admits no key and stores the uninterrupted output."""
+    isolated(monkeypatch, tmp_path)
+    run_child(tmp_path, "journal2", SEQUENTIAL)
+    run, journal, keys, status = read_cut(tmp_path / "session.sqlite")
+    assert status == "running" and "result" not in run
+    assert [entry["id"] for entry in journal["entries"]] == [1, 2]
+    assert keys == ["c1", "c2"] and runs(tmp_path) == ["1", "2"]
+    observed = Observed()
+    monkeypatch.setattr(codemode_journal, "_observe", observed)
+    result, keys_after = resume(tmp_path, SEQUENTIAL)
+    assert not result.is_error, result.content.value
+    assert result.content.value.endswith("Output:\necho 1 echo 2")
+    assert keys_after == ["c1", "c2"]
+    assert runs(tmp_path) == ["1", "2"]
+    assert observed.of("launch") == [] and observed.of("journal") == []
+    assert observed.of("delivered") == [(1, 1), (2, 2)]
+    assert len(observed.of("result")) == 1
 
 
 @needs_runtime

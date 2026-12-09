@@ -9,6 +9,7 @@
           "version": 1,
           "startedAt": 1768471200000,
           "seed": 1,
+          "deadline": null,
           "tools": [
             {
               "name": "echo",
@@ -43,6 +44,16 @@
             }
           ],
           "maxOutputTokens": 10000,
+          "limits": {
+            "memory_bytes": 268435456,
+            "code_bytes": 262144,
+            "line_bytes": 1048576,
+            "reply_bytes": 16777216,
+            "output_chars": 16777216,
+            "output_messages": 100000,
+            "stderr_bytes": 65536,
+            "cpu_margin_seconds": 5.0
+          },
           "store": {},
           "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
         }
@@ -77,6 +88,7 @@
           "version": 1,
           "startedAt": 1768471200000,
           "seed": 1,
+          "deadline": null,
           "tools": [
             {
               "name": "echo",
@@ -111,6 +123,16 @@
             }
           ],
           "maxOutputTokens": 10000,
+          "limits": {
+            "memory_bytes": 268435456,
+            "code_bytes": 262144,
+            "line_bytes": 1048576,
+            "reply_bytes": 16777216,
+            "output_chars": 16777216,
+            "output_messages": 100000,
+            "stderr_bytes": 65536,
+            "cpu_margin_seconds": 5.0
+          },
           "store": {},
           "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
         }
@@ -132,14 +154,14 @@
         "1"
       ],
       "rerun": {
-        "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again.",
+        "text": "The script was interrupted by a restart and cannot resume past its journal yet. Run it again.",
         "isError": true,
         "stored": [
           {
             "output": [
               {
                 "type": "text",
-                "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again."
+                "text": "The script was interrupted by a restart and cannot resume past its journal yet. Run it again."
               }
             ],
             "isError": true
@@ -159,6 +181,7 @@
           "version": 1,
           "startedAt": 1768471200000,
           "seed": 1,
+          "deadline": null,
           "tools": [
             {
               "name": "echo",
@@ -193,6 +216,16 @@
             }
           ],
           "maxOutputTokens": 10000,
+          "limits": {
+            "memory_bytes": 268435456,
+            "code_bytes": 262144,
+            "line_bytes": 1048576,
+            "reply_bytes": 16777216,
+            "output_chars": 16777216,
+            "output_messages": 100000,
+            "stderr_bytes": 65536,
+            "cpu_margin_seconds": 5.0
+          },
           "store": {},
           "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
         }
@@ -214,14 +247,14 @@
         "1"
       ],
       "rerun": {
-        "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again.",
+        "text": "The script was interrupted by a restart and cannot resume past its journal yet. Run it again.",
         "isError": true,
         "stored": [
           {
             "output": [
               {
                 "type": "text",
-                "text": "The script was interrupted by a restart and cannot resume: resuming a script is not supported yet. Run it again."
+                "text": "The script was interrupted by a restart and cannot resume past its journal yet. Run it again."
               }
             ],
             "isError": true
@@ -241,6 +274,7 @@
           "version": 1,
           "startedAt": 1768471200000,
           "seed": 1,
+          "deadline": null,
           "tools": [
             {
               "name": "echo",
@@ -275,6 +309,16 @@
             }
           ],
           "maxOutputTokens": 10000,
+          "limits": {
+            "memory_bytes": 268435456,
+            "code_bytes": 262144,
+            "line_bytes": 1048576,
+            "reply_bytes": 16777216,
+            "output_chars": 16777216,
+            "output_messages": 100000,
+            "stderr_bytes": 65536,
+            "cpu_margin_seconds": 5.0
+          },
           "store": {},
           "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
         },
@@ -330,6 +374,7 @@
         "version": 1,
         "startedAt": 1768471200000,
         "seed": 1,
+        "deadline": null,
         "tools": [
           {
             "name": "echo",
@@ -364,6 +409,16 @@
           }
         ],
         "maxOutputTokens": 10000,
+        "limits": {
+          "memory_bytes": 268435456,
+          "code_bytes": 262144,
+          "line_bytes": 1048576,
+          "reply_bytes": 16777216,
+          "output_chars": 16777216,
+          "output_messages": 100000,
+          "stderr_bytes": 65536,
+          "cpu_margin_seconds": 5.0
+        },
         "store": {},
         "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
       },
@@ -446,6 +501,7 @@
         "version": 1,
         "startedAt": 1768471200000,
         "seed": 1,
+        "deadline": null,
         "tools": [
           {
             "name": "echo",
@@ -480,6 +536,16 @@
           }
         ],
         "maxOutputTokens": 10000,
+        "limits": {
+          "memory_bytes": 268435456,
+          "code_bytes": 262144,
+          "line_bytes": 1048576,
+          "reply_bytes": 16777216,
+          "output_chars": 16777216,
+          "output_messages": 100000,
+          "stderr_bytes": 65536,
+          "cpu_margin_seconds": 5.0
+        },
         "store": {},
         "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
       },
@@ -562,6 +628,7 @@
         "version": 1,
         "startedAt": 1768471200000,
         "seed": 1,
+        "deadline": null,
         "tools": [
           {
             "name": "echo",
@@ -596,6 +663,16 @@
           }
         ],
         "maxOutputTokens": 10000,
+        "limits": {
+          "memory_bytes": 268435456,
+          "code_bytes": 262144,
+          "line_bytes": 1048576,
+          "reply_bytes": 16777216,
+          "output_chars": 16777216,
+          "output_messages": 100000,
+          "stderr_bytes": 65536,
+          "cpu_margin_seconds": 5.0
+        },
         "store": {},
         "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
       },
@@ -801,6 +878,16 @@
           }
         ],
         "maxOutputTokens": 50,
+        "limits": {
+          "memory_bytes": 268435456,
+          "code_bytes": 262144,
+          "line_bytes": 1048576,
+          "reply_bytes": 16777216,
+          "output_chars": 16777216,
+          "output_messages": 100000,
+          "stderr_bytes": 65536,
+          "cpu_margin_seconds": 5.0
+        },
         "store": {},
         "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
       },
@@ -826,6 +913,7 @@
         "version": 1,
         "startedAt": 1768471200000,
         "seed": 1,
+        "deadline": null,
         "tools": [
           {
             "name": "echo",
@@ -860,6 +948,16 @@
           }
         ],
         "maxOutputTokens": 10000,
+        "limits": {
+          "memory_bytes": 268435456,
+          "code_bytes": 262144,
+          "line_bytes": 1048576,
+          "reply_bytes": 16777216,
+          "output_chars": 16777216,
+          "output_messages": 100000,
+          "stderr_bytes": 65536,
+          "cpu_margin_seconds": 5.0
+        },
         "store": {},
         "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
       },
@@ -927,6 +1025,10 @@
           {
             "id": 1,
             "at": 1768471201000,
+            "refusal": {
+              "name": "echo",
+              "text": "JSON number has no exact finite binary64 value"
+            },
             "issuedAfter": 2
           },
           {
@@ -969,6 +1071,7 @@
         "version": 1,
         "startedAt": 1768471200000,
         "seed": 1,
+        "deadline": null,
         "tools": [
           {
             "name": "echo",
@@ -1003,6 +1106,16 @@
           }
         ],
         "maxOutputTokens": 10000,
+        "limits": {
+          "memory_bytes": 268435456,
+          "code_bytes": 262144,
+          "line_bytes": 1048576,
+          "reply_bytes": 16777216,
+          "output_chars": 16777216,
+          "output_messages": 100000,
+          "stderr_bytes": 65536,
+          "cpu_margin_seconds": 5.0
+        },
         "store": {},
         "fingerprint": "cpython-wasi 2e064d3fb8172471d39d741348efa722349c40b96301f69968dff714999c584b, wasmtime 49.x, prelude 7177ae0337e21c94, deterministic 1, memory 268435456"
       },

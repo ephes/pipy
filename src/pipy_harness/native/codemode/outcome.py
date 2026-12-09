@@ -242,6 +242,13 @@ class ScriptOutcome:
     ``store_writes`` is what the script changed with ``store()``; only a run
     without an error has any (Pi drops a failed script's writes).
     ``during`` is set only by a deterministic run the script itself ended.
+    ``fingerprint`` is the sandbox fingerprint a deterministic run's worker
+    reported, kept even when its ``started`` event was never dispatched (a
+    run that timed out or failed first); host-side, never shown to a script.
+    ``idles`` are the ``(seq, issued)`` waits the guest reported, in order,
+    kept even when their events were never dispatched, and ``issued`` the
+    calls (``deterministic.HostCall``) whose events were never dispatched,
+    in call order (DE36a).
     """
 
     error: ScriptError | None
@@ -251,6 +258,9 @@ class ScriptOutcome:
     diagnostics: str = ""
     store_writes: StoreWrites = field(default_factory=StoreWrites)
     during: During | None = None
+    fingerprint: str | None = None
+    idles: tuple[tuple[int, int], ...] = ()
+    issued: tuple[Any, ...] = ()
 
     @property
     def ok(self) -> bool:
