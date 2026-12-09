@@ -126,8 +126,8 @@ charge time. Once charged, a retry sleeps until its committed absolute deadline
 even after another reopen or a change to the host policy. The frozen request,
 construction target and pricing remain authoritative for subsequent dispatch.
 Each normal transport call receives one logical attempt allowance; an
-adapter's bounded transport fallback stays inside it (Codex: one fresh
-WebSocket after a connection-limit error, then SSE; at most three adapter
+adapter's bounded transport fallback stays inside it (Codex: after a connection-limit error one fresh
+WebSocket, and SSE only after a second eligible failure; at most three adapter
 transport starts). The native
 error classifier excludes billing failures and context overflow from reissue.
 
@@ -161,8 +161,7 @@ deadline advances by at least 1 ms relative to its previous poll time.
 A missing or incompatible binding refuses dispatch: when the host reaches
 the poll dispatch of a saved poll (for example after a clean close) without
 its binding, the task faults without polling, cancelling or a synchronous
-resend. Recovery of a poll cut off by host death charges the attempt first
-and follows the retry policy. Built-in synchronous
+resend. Built-in synchronous
 providers continue to use their existing completion port.
 
 A standalone request, sleeping retry or deferred poll accepts the scheduler's

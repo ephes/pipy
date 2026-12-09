@@ -370,9 +370,9 @@ scheduler.
 | Partial retention: an aborted entry once, before the retry | `test_de17_generation.py::test_cut_converts_streamed_partial_once` | Holds |
 | Fixed due times and bounded layered retries | `test_de17_attempts.py` (classifier, capped absolute due time); `test_de17_generation.py::test_retry_provider_error_until_budget`: the real provider adapter over an injected HTTP client that answers 503 makes one client call per durable attempt (a mutant that lets the adapter's managed retry loop reissue fails it, checked 2026-12-09). The bound is one logical attempt allowance: an adapter's own transport fallback inside that attempt (the Codex WebSocket-to-SSE fallback) is not a reissue and is not counted here | Holds |
 | Abort while sleeping or polling; a run that ends cancels the job | `test_de17_generation.py::test_abort_cancels_original_deferred_response`, `::test_abort_adopts_no_late_job`, `::test_abort_rechecks_route_after_task_replacement`, `::test_cut_poll_at_restart_limit_cancels_job` | Holds |
-| The restart limit bounds a charge that keeps being cut off (U04) | `test_de17_generation.py::test_restart_limit_bounds_a_charge_that_keeps_being_cut` (added 2026-12-09): after a cut request or poll, two recoveries die inside their charge commit; each reopen counts one restart, and at the limit the task ends `restart_limit` with one request, no second poll and the job cancelled. `test_native_recovery_matches_pi[exhausted]` covers the separate retry budget | Holds |
+| The restart limit bounds a charge that keeps being cut off (U04) | `test_de17_generation.py::test_restart_limit_bounds_a_charge_that_keeps_being_cut` (added 2026-12-09): after a cut request or poll, a fault injected before the storage receives each recovery's charge batch fails two owners in turn (repeated pre-storage fault injection; `test_de17_generation_sigkill.py` stays the process-death evidence for the charge COMMIT); each reopen counts one restart, and at the limit the task ends `restart_limit` with one request, no second poll and the job cancelled. `test_native_recovery_matches_pi[exhausted]` covers the separate retry budget | Holds |
 | The stored answer records the requested thinking level, also after a poll (U50) | None. A stored answer carries only the level the provider adapter reported; with `thinking="high"` and an adapter that reports none (the fixture provider, a deferred poll) it stores none, where Pi's `answer-thinking` capture stores `high` | **Open** (decision below) |
-| An unknown deferred model refuses a saved poll | `test_de17_generation.py::test_changed_binding_refuses_saved_poll[changed, missing]`: after a clean close, the poll dispatch on the new host faults the task with no poll, cancel or paid resend; a poll cut off by host death is charged first and follows the retry policy (the `missing` case was added on 2026-12-09; a mutant that falls back to a synchronous request fails it) | Holds |
+| An unknown deferred model refuses a saved poll | `test_de17_generation.py::test_changed_binding_refuses_saved_poll[changed, missing]`: after a clean close, the poll dispatch on the new host faults the task with no poll, cancel or paid resend (the `missing` case was added on 2026-12-09; a mutant that falls back to a synchronous request fails it) | Holds |
 | Retry, deferred and host settings documented | [Sleep and retry](../durable-sleep-retry.md) | Holds |
 
 **Decision (2026-12-09).** The "layered SDK retry bound" of P18 is read as the
@@ -380,8 +380,8 @@ native durable transport's single logical attempt allowance
 (`generation_transport.py`): the adapter's managed retry loop cannot reissue
 inside a durable attempt, so the durable retry is the only retry layer. A
 bounded transport fallback inside one attempt stays part of that attempt: after
-a connection-limit error Codex retries the WebSocket once and then falls back
-to SSE, at most three adapter transport starts (two WebSocket, one SSE) per
+a connection-limit error Codex retries the WebSocket once and falls back to SSE
+only after a second eligible failure, at most three adapter transport starts (two WebSocket, one SSE) per
 logical attempt, each a transport-client call (`test_native_openai_codex_provider.py::test_prepared_attempt_reports_three_bounded_transport_starts`). The parent
 P rows keep the closure rule of the
 [parity gap](2026-11-30-durable-parity-gap.md); they close on a delivered
