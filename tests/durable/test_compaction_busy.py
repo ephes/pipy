@@ -471,6 +471,11 @@ def test_submit_queues_on_the_run_an_idle_compaction_drives(
                 )
                 assert (busy.entry_id, busy.generation_task_id) == (None, None)
                 assert (other.entry_id, other.generation_task_id) == (None, None)
+                # A continue meets the same active run: busy, nothing written.
+                rows = len((await state(p))["submissions"])
+                with pytest.raises(api.DurableProductError, match="busy"):
+                    await asyncio.wait_for(p.submit_continue(request_id="c"), 10)
+                assert len((await state(p))["submissions"]) == rows
             finally:
                 wire.gate.set()
             await compacting

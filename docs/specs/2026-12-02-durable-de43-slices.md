@@ -217,7 +217,10 @@ admits. Otherwise it meets the run on the Session line once the one ahead has
 finished: a known key replays and an active run queues the input. While a
 `resume()` or an idle `compact()` owns execution, an idle result waits for that
 owner and admits there; a continue called during a `resume()` stays `busy`,
-decided when it is called, even if that resume ends while it waits (round 10). On a
+decided when it is called, even if that resume ends while it waits (round 10).
+A continue during an idle `compact()` meets the run it drives on the Session
+line too and refuses `busy` without a write; with no active run it waits for
+the compaction and admits (round 11). On a
 legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
 Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
 reservation, under which a different request ID was `busy` at once. The

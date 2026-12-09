@@ -770,13 +770,13 @@ class DurableProductSession:
             previous = None
         # Decided at call time: a continue called during a resume() stays
         # busy even if that resume ends before the admission ahead of it.
-        executing = self._executing(draft)
-        if previous is None and not executing:
+        resuming = self._resuming()
+        if previous is None and not self._executing():
             work = self._start_owned(lambda: self._admit(draft))
         else:
             ahead = [previous]
             previous = None
-            work = self._spawn(lambda: self._admit_after(ahead, draft, executing))
+            work = self._spawn(lambda: self._admit_after(ahead, draft, resuming))
         self._admission_tail = work
 
         def finished(done: asyncio.Task[DurableAdmission]) -> None:
@@ -791,30 +791,34 @@ class DurableProductSession:
         self,
         ahead: list[asyncio.Task[DurableAdmission] | None],
         draft: InputDraft,
-        executing_at_call: bool,
+        resuming_at_call: bool,
     ) -> DurableAdmission:
         previous = ahead.pop()
         if previous is not None:
             await asyncio.wait([previous])
             # A failure's traceback keeps this frame: drop the predecessor.
             previous = None
-        if executing_at_call or self._executing(draft):
+        if resuming_at_call or self._executing():
+            # A known key replays; an active run queues an input and refuses
+            # a continue ``busy``, also one an idle compact() drives.
             try:
                 return await self._admit(draft, pause=False, busy_only=True)
             except DurableProductError as error:
                 if error.code != "idle" or draft.when_idle == "reject":
                     raise
-                if draft.kind == "continue" and executing_at_call:
+                if draft.kind == "continue" and resuming_at_call:
                     raise DurableProductError("busy") from None
             # The final boundary committed first: the idle admission waits
             # for the owner. The old resume must never drive an unrelated input.
         return await self._owned(lambda: self._admit(draft))
 
-    def _executing(self, draft: InputDraft) -> bool:
-        """A ``resume()``, or for an input an idle ``compact()`` (any holder
-        of the product control), owns execution."""
-        resuming = self._current is not None and not self._current.task.done()
-        return resuming or (draft.kind == "input" and self._control.locked())
+    def _resuming(self) -> bool:
+        return self._current is not None and not self._current.task.done()
+
+    def _executing(self) -> bool:
+        """A ``resume()`` or an idle ``compact()`` (any holder of the
+        product control) owns execution."""
+        return self._resuming() or self._control.locked()
 
     async def _lookup(self, kind: str, key: str) -> SubmissionRecord | None:
         def lookup() -> SubmissionRecord | None:
