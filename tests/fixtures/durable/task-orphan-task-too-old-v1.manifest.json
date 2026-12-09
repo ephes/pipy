@@ -3,7 +3,7 @@
   "phase": "task-orphan-task-too-old-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_definition": "bc234bab3090c426c5c5c3b62c1d88408f292174181b4cdea63dfab399cadf87"
+    "orphan_missing_definition": "20c351e8cb7e788c256a6ce1f05cdbc57aff73c68ccd744104d75e33309a799b"
   },
   "closure": {
     "CHANGELOG.md": "8251151738d997c72f3c7f838ac7bbd916391894bc100dc93e011a7faa497a69",
@@ -271,7 +271,7 @@
     "src/pipy_harness/native/durable/restart_policy.py": "e4adba80b28d265a4477a743c7ff06d3157f7fee4154dba6023f0798a9fa2138",
     "src/pipy_harness/native/durable/scheduler.py": "d6dca51b9c1695b55d1fa489ad2fde7e1d663be33a747cc178821f2125c842ae",
     "src/pipy_harness/native/durable/session.py": "6960e877f3b8055df2c8eb74ea6686ecbbe8fce1c7aaa3960a79dec670930ae2",
-    "src/pipy_harness/native/durable/session_core.py": "200e8fbdd4c551714ba07a3d534cc03954e61ad59e2e3f0c69f4adebef73c539",
+    "src/pipy_harness/native/durable/session_core.py": "3d7937cf2e214a9de6c68fea6caab80f5b21fb811a92f3f6564dd2a8779d4461",
     "src/pipy_harness/native/durable/sqlite.py": "2882ab7ab3d55fb1d3de2d6e25e408f19c1a5eeb0a5d4405f9e9121ccb3a2568",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",

@@ -7,7 +7,7 @@
     "a1": "3110979ba12eec36ea8a2ed621fbc74dd1d0d028277d7822524e73b104511887",
     "a2b": "5d920ae3eb1a33b76ab4efd61bab6aaf42640c31dfe758b5a60cc07aa4e94f69",
     "b1b": "6318d237bc9d937b574663ccc0922078b4c02b9a082f583c51f3023b0060eb3f",
-    "b3": "add36d51666322f9f7714260e5208ff886961ff59497694009e216081583c503"
+    "b3": "4ae67dd557223a55ce912ac00b0ef6c5321c189aa0cb91ac1566dde0afa96b93"
   },
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
@@ -34,7 +34,7 @@
     "src/pipy_harness/native/durable/ownership.py": "7d47eada65480d43fcb1f421885ede755c413c970338f46de669b965bd9a5ea9",
     "src/pipy_harness/native/durable/records.py": "3342faba8cfe6134f9ae920de5fde123adb46157d4b29bce8474fa183aea19f0",
     "src/pipy_harness/native/durable/session.py": "6960e877f3b8055df2c8eb74ea6686ecbbe8fce1c7aaa3960a79dec670930ae2",
-    "src/pipy_harness/native/durable/session_core.py": "200e8fbdd4c551714ba07a3d534cc03954e61ad59e2e3f0c69f4adebef73c539",
+    "src/pipy_harness/native/durable/session_core.py": "3d7937cf2e214a9de6c68fea6caab80f5b21fb811a92f3f6564dd2a8779d4461",
     "src/pipy_harness/native/durable/sqlite.py": "2882ab7ab3d55fb1d3de2d6e25e408f19c1a5eeb0a5d4405f9e9121ccb3a2568",
     "src/pipy_harness/native/durable/sqlite_connection.py": "77c7819182c06bbf9b1b66e311d957684b1bd7062aa7edbc7ec91136480280db",
     "src/pipy_harness/native/durable/sqlite_schema.py": "76a2693412fef88ce5652817d79849d01b8d9dd8f9022b9eccfefb43edc90342",

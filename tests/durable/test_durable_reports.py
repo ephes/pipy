@@ -963,6 +963,43 @@ def test_a_report_runs_after_the_settlement_also_for_a_cancelled_waiter(
     assert ran == ([1] if outcome == "stored" else [])
 
 
+def test_a_report_runs_when_leaving_the_line_raises(backend, tmp_path, monkeypatch):
+    """Review round 8: the settlement runs its stored reports in a
+    ``finally`` around the line's release, so a release that frees the line
+    and then raises still reports what the commit stored."""
+    from pipy_harness.native.durable.scheduler_reports import when_stored
+
+    store = (
+        MemoryStorage()
+        if backend == "memory"
+        else open_sqlite_storage(str(tmp_path / "s.sqlite"), mode="create")
+    )
+    session = Session(store)
+    original = Session._leave
+    broken = RuntimeError("leave broke")
+    armed = [True]
+
+    def leave(self, ticket, *, raising):
+        original(self, ticket, raising=raising)
+        if self is session and armed:
+            armed.clear()
+            raise broken
+
+    ran: list[int] = []
+
+    async def change(tx):
+        await tx.create_conversation({"kind": "ownerless"})
+        when_stored(tx, lambda: ran.append(1))
+
+    monkeypatch.setattr(Session, "_leave", leave)
+    with pytest.raises(RuntimeError) as raised:
+        asyncio.run(session.acommit(change))
+    monkeypatch.undo()
+    assert raised.value is broken
+    assert ran == [1]
+    session.close(timeout=TIMEOUT)
+
+
 def test_a_raising_session_clock_is_reported_once_and_wall_time_serves(
     backend, tmp_path
 ):

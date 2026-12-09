@@ -1371,6 +1371,7 @@ class Session(ConversationWatching):
     ) -> T:
         handed_off()
         self._settlement_actor(ticket)
+        raising = True
         try:
             try:
                 writes = await prepared
@@ -1393,12 +1394,12 @@ class Session(ConversationWatching):
                     self._settle_stored(core, writes, seq, rejected, view)
                 finally:
                     self._release(taken)
-        except BaseException:
-            self._leave(ticket, raising=True)
-            core.settled()
-            raise
-        self._leave(ticket, raising=False)
-        core.settled()
+            raising = False
+        finally:
+            try:
+                self._leave(ticket, raising=raising)
+            finally:
+                core.settled()  # stored reports, also when leaving raises
         return result
 
     def _store(

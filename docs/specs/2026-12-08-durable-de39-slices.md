@@ -601,7 +601,8 @@ Defaults unchanged: nothing uses the package yet.
   (`scheduler_reports.when_stored`, `_TxCore.on_stored`): reservation
   cut-offs, phase and abort faults, and the built-in `task_interrupted`
   endings. The Session runs it from that commit's own settlement, after it
-  leaves the line, only when the batch has a storage receipt
+  leaves the line (in a `finally`, so also when leaving raises; round
+  8), only when the batch has a storage receipt
   (`_TxCore.stored`, set by the receive callback as the backend
   acknowledges it, also when the Session fails meanwhile). So a stored
   fault or ending is reported once even when the backend raised after
