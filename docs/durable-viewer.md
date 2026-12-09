@@ -26,7 +26,8 @@ with open_durable_viewer(Path("run.sqlite"), workspace=Path(".")) as viewer:
 - **No writes.** The viewer reads on one SQLite connection opened with
   `mode=ro` and `query_only`. It never creates, migrates, recovers or
   checkpoints the store. `submit`, `submit_continue`, `resume`,
-  `authorize_retry`, `adjudicate_interrupted`, `commit` and the busy controls
+  `authorize_retry`, `adjudicate_interrupted`, `verify_blocked`, `commit` and
+  the busy controls
   refuse `DurableProductError("read_only")` before anything reaches storage.
 - **No execution.** Opening never resumes or wakes a task: a store a killed
   writer left unfinished stays exactly as it was until a writer opens it,

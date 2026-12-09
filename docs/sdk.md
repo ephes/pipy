@@ -122,6 +122,10 @@ only `task_id` and `decision`; it neither invokes the old attempt nor implicitly
 resumes. Fresh matching-profile admission and profile-free same-nonce replay have
 different authority. An existing retry selector remains required for subsequent
 resume of a successor root. Opaque or unverifiable historical records stay held.
+`verify_blocked(task_id, nonce=...)` (DE13e) migrates a historical blocked call
+whose stored receipt is supported, unchanged, to its ordinary settlement and
+acknowledges `decision == "receipt"`; it follows the same profile and replay
+rules.
 
 The factory keyword `restart_limit` captures an immutable host policy, defaulting
 to five surviving-process restarts. Inspection exposes `restart_count` and
@@ -157,7 +161,7 @@ admitted operation and physical cleanup owned until they finish.
 `create_durable_sync_session` and `open_durable_sync_session` take the same
 arguments as the async factories and return a `DurableSyncSession` with
 blocking `submit`, `submit_continue`, `commit`, `resume`, `authorize_retry`,
-`adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`,
+`adjudicate_interrupted`, `verify_blocked`, `submission_status`, `wait_submission`, `inspect`,
 `completed` and `close`. It is the same async product session on the same
 SQLite store, run on one private loop thread, so a store started with the
 async SDK, `pipy durable` or `pipy durable tui` can be continued here and the

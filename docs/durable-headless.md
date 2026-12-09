@@ -153,14 +153,16 @@ old success. Nonfinal terminate can hold a waiting parent/later pending call;
 final/only terminate can leave generation pending/blocked. Inspect derives the
 retained-control reason. C1 does not migrate historical blocked states. The separate
 [C2 adjudication command](durable-adjudication.md) can acknowledge an eligible
-same-attempt decision without invoking it; it does not weaken retry guards. Missing/current capabilities never waive
+same-attempt decision without invoking it; it does not weaken retry guards.
+`verify-blocked` (DE13e) migrates a held call's supported stored receipt to its
+ordinary settlement, unchanged. Missing/current capabilities never waive
 provider/material guards or authorize replay.
 
 ## Output, signals and physical lifetime
 
 For start/resume, `--format text` prints the final completed assistant text;
-`--format json` emits the completed envelope. Inspect, authorize-retry and
-adjudicate-interrupted always
+`--format json` emits the completed envelope. Inspect, authorize-retry,
+adjudicate-interrupted and verify-blocked always
 emit their closed JSON report, including when `--format text` is supplied.
 JSON run format version 3
 emits `pipy-durable-output`: committed completed messages/rounds, saved usage

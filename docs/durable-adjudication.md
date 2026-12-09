@@ -1,4 +1,4 @@
-# Explicit historical tool adjudication (DE13c2)
+# Explicit historical tool adjudication (DE13c2, DE13e)
 
 An old blocked tool may have applied an effect even when it has no saved result.
 `adjudicate_interrupted` explicitly ends that uncertain attempt without invoking
@@ -69,6 +69,13 @@ restart policy or exactly-once effect guarantee.
 
 Missing/changed current tools can admit only this noninvoking decision. Every
 other unresolved state must satisfy the existing C1 noninvoking recovery rules.
+Under a changed catalog every call of the round must already have a task or a
+result, and no result of the round, recorded or projected from a valid stored
+receipt (the target's included), may ask to `terminate`: an unstarted call
+would start from the saved offer, and the run end after a `terminate` selects
+its hooks from the current registry. Such a round refuses `incompatible` before
+any write, in adjudication, verification and resume alike (one predicate);
+restoring the saved catalog releases it.
 Pre-intent calls, old provider requests, other blocked work and mixed rounds
 still requiring safe replay refuse. Restoring the original catalog is a control.
 The next request keeps only unchanged current capabilities from the saved offer,
@@ -110,15 +117,15 @@ One read-only classifier decides the evidence class for the preflight and
 again on the committing line. It never writes, invokes or resolves a tool.
 Inspection and open stay passive; nothing classifies a store on its own.
 
-| Class | Stored evidence | C2 answer |
-| --- | --- | --- |
-| `decided` | An explicit decision audit already names the task, on any frontier | Replay by nonce; a new nonce is `not_supported` |
-| `route` | Not a pending blocked checkpoint: running execute (C1), settle, other | `not_supported` |
-| `receipt` | Supported receipt with prepared intent bound to call, key, memo, declaration, workspace and result | `receipt` |
-| `pre_intent_receipt` | Supported null-intent receipt, intent-less frame, key equal to the child's memo | `receipt_held_needs_repair` (migration is DE13e) |
-| `receipt_held_needs_repair` | Any other nonempty receipt, an unknown document version even with `{}`, or a competing receipt at another address or scope (including another task's, naming this call) | `receipt_held_needs_repair` |
-| `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt |
-| `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` until the DE13f/g verifier |
+| Class | Stored evidence | C2 answer | `verify_blocked` answer |
+| --- | --- | --- | --- |
+| `decided` | An explicit decision audit (either family) already names the task, on any frontier | Replay by nonce; a new nonce is `not_supported` | The same |
+| `route` | Not a pending blocked checkpoint: running execute (C1), settle, other | `not_supported` | `not_supported` |
+| `receipt` | Supported receipt with prepared intent bound to call, key, memo, declaration, workspace and result | `receipt` | `receipt` |
+| `pre_intent_receipt` | Supported null-intent receipt, intent-less frame, key equal to the child's memo | `receipt_held_needs_repair` | `receipt` |
+| `receipt_held_needs_repair` | Any other nonempty receipt, an unknown document version even with `{}`, or a competing receipt at another address or scope (including another task's, naming this call) | `receipt_held_needs_repair` | `receipt_held_needs_repair` |
+| `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt | `not_supported` (C2's path) |
+| `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` | `not_supported` until the DE13f/g witness |
 
 Which checks refuse depends on how far the classification gets:
 
@@ -145,9 +152,51 @@ No refusal writes. Actual DE12 and B stores classify the same with zero or one
 application; their pre-intent sequential call is `keyless`, and B's version
 2 receipt that DE12 could not parse is `receipt`.
 
+## Verifying a stored receipt (DE13e)
+
+`verify_blocked` is the evidence-only maintenance operation for a historical
+blocked call whose stored receipt already holds the first winner. It invokes
+nothing, starts no scheduler, calls no provider and changes no offer:
+
+```python
+ack = await product.verify_blocked(task_id, nonce=nonce)
+# ack.to_tree(): {"task_id": task_id, "decision": "receipt"}
+result = await product.resume()  # A separate authorization to continue.
+```
+
+```bash
+pipy durable verify-blocked --store ./run.sqlite --workspace . \
+  --provider openai-codex --model gpt-6.1-sol \
+  --task 8 --nonce 0123456789abcdef0123456789abcdef --format json
+```
+
+Profiles, nonces, exit codes (0 ACK, 1 fixed refusal, 2 invalid arguments),
+ownership, cancellation and replay follow the adjudication rules above. The
+operation accepts the `receipt` and `pre_intent_receipt` classes, with or
+without a frame intent. One commit writes a private, nonce-keyed verification
+audit (`pipy.operator.verification`, a family of its own) and moves the same
+child to its ordinary settle checkpoint; the receipt document, its identity,
+revisions and timestamp stay untouched. Ordinary settlement then appends
+exactly one correlated result entry under the round's normal control
+semantics. The same commit adds the header member `verification: 1`: product
+openers that predate it refuse the store instead of deciding the task again,
+and current openers validate it as storage format, outside the catalog.
+
+Both decision families form one fence: a task named by any C2 or verification
+audit is decided, a second nonce of either operation refuses `not_supported`,
+and two audits naming one task refuse `incompatible`. A held receipt (wrong or
+missing memo, a null intent beside a prepared frame, a frame intent that
+differs, an opaque, malformed or newer document) refuses
+`receipt_held_needs_repair`; invalid retained progress beside a valid receipt
+does not matter. The interrupted class stays C2's and the absent/empty
+intent-less class needs DE13f/g's witness, so both refuse `not_supported`, as
+does any supplied `witness` for now. Refusals write nothing. Retry keeps its
+ANY-receipt fence, so a migrated call never gets a new attempt from it.
+
 ## Scope and remaining work
 
-C1 landed at `5897353`; this bounded C2 operation landed at `06823ad`.
+C1 landed at `5897353`; this bounded C2 operation landed at `06823ad`; DE13d's
+classifier and DE13e's receipt migration followed.
 Unsupported intent-less/opaque historical authority remains owned by later DE13
 repair. The [restart limits](durable-restart-parking.md) are a separate increment; broader DE14
 policy, P15/P16, nested DE24, ownership/retention and whole DE13/P21 parity

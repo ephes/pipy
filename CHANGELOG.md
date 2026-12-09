@@ -62,6 +62,18 @@ entries oldest-first, and a version bump shows the new entries at startup.
   items fail. The worksheet also preregisters the DE45 workloads, SIGKILL
   cuts, projections, D1 decision rule and budgets under a digest recorded
   in the work order. No runtime change. See `docs/durable-reference.md`.
+- `verify_blocked(task_id, nonce=...)` and `pipy durable verify-blocked
+  --task ID --nonce HEX` (DE13e): an explicit, noninvoking maintenance
+  operation that migrates a historical blocked model-tool call with a
+  supported stored receipt, including a null-intent receipt bound by the
+  call's saved key, to its ordinary settlement. The receipt is preserved
+  byte for byte; a private verification audit records the first winner, and
+  the store gets a `verification` header marker that older openers refuse.
+  Same-nonce replay acknowledges without a profile; C2 and the verifier
+  never decide one task twice. Under a changed tool catalog, explicit
+  adjudication, verification and resume now refuse a round with an
+  unstarted call or a recorded or stored-receipt `terminate`, until the
+  saved catalog is restored. See `docs/durable-adjudication.md`.
 - A shared read-only classifier for historical blocked model-tool calls
   (DE13d): the explicit adjudication's preflight and commit now name the
   stored evidence class (existing decision, receipt to preserve,

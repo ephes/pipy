@@ -5,7 +5,7 @@ quickstart page.
 
 ## Opt-in durable headless runs
 
-Use [`pipy durable start/resume/inspect/authorize-retry/adjudicate-interrupted`](durable-headless.md)
+Use [`pipy durable start/resume/inspect/authorize-retry/adjudicate-interrupted/verify-blocked`](durable-headless.md)
 for an explicit native SQLite run. This reserved command family routes before
 legacy session/settings setup; it has no JSONL fallback and does not change
 interactive/JSON/RPC defaults. Start takes one prompt or supported stdin source;

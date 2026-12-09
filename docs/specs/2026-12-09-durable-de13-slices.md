@@ -235,7 +235,17 @@ it through `adjudication_policy.decide`. It returns `decided`, `receipt`,
 (`keyed`/`keyless`) or `route` (`c1`/`settle`/`other`), and refuses a broken graph
 with the fixed codes. [Matrix](../../tests/durable/test_historical_evidence_matrix.py)
 reclassifies every case on SQLite, a cold SQLite reopen and a Memory copy with
-records, revisions and invocation counters unchanged. DE13e–h are open.
+records, revisions and invocation counters unchanged.
+
+**DE13e delivered** (witness-free verification). `verify_blocked` /
+`pipy durable verify-blocked` migrates the `receipt` and `pre_intent_receipt`
+classes to the ordinary settle checkpoint with the receipt untouched, writes a
+private verification audit and the header marker in the same commit, and
+replays by nonce. `changed_frontier` is the one changed-catalog frontier
+predicate of the maintenance admission and the resume preflight.
+[Tests](../../tests/durable/test_verify_blocked.py) run on Memory and SQLite,
+SIGKILL before and after the decision COMMIT, the actual B→DE12 version 2
+receipt and the CLI. DE13f–h are open.
 
 Decisions taken in DE13d:
 
@@ -294,6 +304,54 @@ Decisions taken in DE13d:
 - **Memory runs over a copy.** Historical stores exist only as SQLite. The Memory
   case copies their current records into a fresh `MemoryStorage` and must
   classify identically.
+
+Decisions taken in DE13e:
+
+- **A family of its own, the C2 record shape.** The verification audit
+  (`pipy.operator.verification`, version 1, conversation scope, keyed by nonce)
+  stores `version`, `action: "verify"`, `proposal: {task_id, witness}`,
+  `source`, `authority` (the receipt's intent, or null), `decision: "receipt"`,
+  the receipt binding (document identity, version, digest, projection) and the
+  round. So C2's existing winner validation (source, graph, preterminal receipt
+  identity, settled projection or carrier, decision-only ACK after abort or
+  fault) applies unchanged; C2's audit version stays readable. DE13f/g fill
+  `witness` with the proposal's witness identity and disposition. A
+  witness-free replay of a nonce whose stored proposal names a witness is a
+  `conflict` (another proposal).
+- **One fence over both families.** `decisions` scans both; the C2 nonce
+  winner, both second-decision fences and the classifier's `decided` require
+  exactly one validated decision across them.
+- **The marker is written with the first verifier decision.** The header gains
+  `verification: 1` in the decision commit (also for a preserved receipt). The
+  opener accepts only that exact integer; the catalog identity excludes it, so
+  a drained owner keeps its catalog and resumes. DE13f proves old openers
+  refuse it; the member is already unknown to them.
+- **A witness is refused for now.** The SDK takes `witness` and refuses any
+  non-null value `not_supported` after syntax validation and before reading the
+  store; the CLI gets `--witness` with DE13g. No unvalidated witness format is
+  frozen here.
+- **Class mapping.** `receipt` and `pre_intent_receipt` migrate;
+  `receipt_held_needs_repair` keeps its code; `interrupted` (C2's path),
+  `witness`, `route` and a fresh nonce on `decided` refuse `not_supported`.
+- **A null-intent winner binds through its receipt.** Before settlement the
+  settle key is compared with the stored receipt's key (equal to a non-null
+  authority's key), and a null authority requires an intent-less source frame.
+- **The commit line rechecks the decision kind.** It reclassifies and compares
+  the kind, not the synthesized value (a C2 interruption carries a timestamp).
+- **The whole predicate lands now.** `changed_frontier` refuses, under a changed
+  catalog only, a slot without a task or entry, a recorded `terminate`
+  (`terminate_index`) and a projected one: the valid current-version receipt of
+  any nonterminal child of the round, the target included. An invalid receipt is
+  no projection; its own class holds it. C2 thereby refuses a terminate receipt
+  under a changed catalog it used to admit. DE13g still owns the unstarted-slot
+  acceptance.
+- **Retry is unchanged.** Its ANY-receipt fence already refuses a migrated
+  task; the test pins it.
+- **Memory through the product seam.** The Memory cases run the real product
+  SDK over retained `MemoryStorage` by replacing only storage creation, as the
+  DE18a tests do. The terminate cases change the catalog by unregistering
+  `later`; the beside case orders `later` first so its nonterminating result
+  is recorded before `keyed` blocks.
 
 ## Pi comparison and parent closure
 
