@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "9bedc0f6b67ae4b48c72ff1979a9e9cf9406a8c2a11dc4fa5f3bf0444524304a"
+    "documents": "f39f2fa859ee769df78c18421b90f8b895cb4472d65c094311d7d326732fc953"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -18,7 +18,7 @@
     "scripts/durable_reference/cases/storage-sqlite.mts": "8524ad73cf3197223e4145dc1bbbce854206b94acc5f506a40bf72a0325ce3df",
     "scripts/durable_reference/cases/task-creation.mts": "3e99560486e0408558beb5482dd9dec4b60ad927dbad2478a1ff87b4f90c2f23",
     "scripts/durable_session_commit_comparison.py": "7f8619464723e13f0df4fdf82e8517f83738f31c77046a71024af0311f16c152",
-    "scripts/durable_session_guard_comparison.py": "aa61620045b1b66436e8b4286b595e10b7b242293a734c8c353dfc7a3e88ed60",
+    "scripts/durable_session_guard_comparison.py": "b76f5428d7c2ca3c69749e5d1b7df3a34f294e95d8d4cf6d2b0093e7a8a63cd6",
     "scripts/durable_sqlite_comparison.py": "55e3c5c20079e6fed5131d38a9427b36286470bcf5dde5c9caa8601e3e22aa7c",
     "scripts/durable_sqlite_workload.py": "c8bf2399f809fb0b187d0c003917c32dff7a82090119b1644816aaea6294131f",
     "scripts/durable_storage_comparison.py": "c53ab1fd340d86c3cb9114657e5561c8b8c79918ea1ced96b1964ce892be965e",
@@ -79,7 +79,8 @@
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
-    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204"
+    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
+    "src/pipy_harness/native/durable/reports.py": "9d0ddab608ed911084741e38b7fcf0f31f8d1a71e12edbb45e767793a085fcd3"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

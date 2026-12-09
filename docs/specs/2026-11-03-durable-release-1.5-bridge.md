@@ -196,7 +196,7 @@ v1.5.0, and test names are files under `packages/durable/test/` without the
 | --- | --- | --- | --- | --- |
 | U34 | `onReport(report)` takes one `Report` tagged by `kind` (was `type`) that carries the `error`. `session_failed` is now `storage_failed`, and `task_outdated` uses `task_too_old` or `migration_failed` instead of `incompatible_task`. The `pi.durable.report` telemetry keeps its `type` attribute. | CL Breaking; §10.1 | R: R15-4; A: DE39 | The Session reporter emits one tagged report with the original error. The full report vocabulary belongs to DE39. P40. |
 | U35 | `HostCallback` gains `telemetry`: a telemetry adapter that throws while a commit is published is reported as `host_error`, and the commit resolves; a throwing report metric or event is dropped. | CL Breaking, Fixed; §§4, 10.1 | A: DE39 | P40. |
-| U36 | `ReportFrom` in `runtime.report(error, from)` is tagged by `kind`. | CL Breaking; §5.1 | A: DE22, DE39 | No native task report API exists yet. P40. |
+| U36 | `ReportFrom` in `runtime.report(error, from)` is tagged by `kind`. | CL Breaking; §5.1 | A: DE22, DE39 | DE39b ships `TaskRuntime.report(error, from_=ReportFrom(...))` with `ReportFrom` tagged by `kind` (`extension`, `host` with its `callback`). P40. |
 | U37 | `TaskInspection.state` says `pending` (was `ready`). | CL Breaking; §2.2 | A: DE14b; R: R15-1 | The native inspection vocabulary has no `ready`; R15-1 adapts drivers that read Pi's word. P07. |
 
 ### Submissions, runs and the inbox

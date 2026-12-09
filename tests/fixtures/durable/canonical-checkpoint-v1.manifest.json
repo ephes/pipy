@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "7dff8cf3a23ded193aff6d963891c9436592c3487ba0f975fe4c73da28042396"
+    "task-runtime": "9db6bb56a3634f981286e08e4776bc19d2ec493b1c844867c2a5ee8c216802fd"
   },
   "closure": {
     "CHANGELOG.md": "8251151738d997c72f3c7f838ac7bbd916391894bc100dc93e011a7faa497a69",
@@ -36,7 +36,7 @@
     "scripts/durable_reference/cases/task-runtime.mts": "cbbb5a661fc60e785b508c1c4dfe831b40e9138f66ae31d2b27c296119dec054",
     "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
     "scripts/durable_session_commit_comparison.py": "7f8619464723e13f0df4fdf82e8517f83738f31c77046a71024af0311f16c152",
-    "scripts/durable_session_guard_comparison.py": "aa61620045b1b66436e8b4286b595e10b7b242293a734c8c353dfc7a3e88ed60",
+    "scripts/durable_session_guard_comparison.py": "b76f5428d7c2ca3c69749e5d1b7df3a34f294e95d8d4cf6d2b0093e7a8a63cd6",
     "scripts/durable_sqlite_comparison.py": "55e3c5c20079e6fed5131d38a9427b36286470bcf5dde5c9caa8601e3e22aa7c",
     "scripts/durable_sqlite_workload.py": "c8bf2399f809fb0b187d0c003917c32dff7a82090119b1644816aaea6294131f",
     "scripts/durable_storage_comparison.py": "c53ab1fd340d86c3cb9114657e5561c8b8c79918ea1ced96b1964ce892be965e",
