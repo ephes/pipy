@@ -103,8 +103,9 @@ class _Parent:
         return self._owner
 
     def start_span(self, options: SpanOptions) -> TelemetrySpan:
+        start = _Start.read(options)
         with self._owner._lock:
-            return self._owner._start(options, self._identity)
+            return self._owner._start(start, self._identity)
 
 
 class _Span(_Parent):
@@ -115,26 +116,32 @@ class _Span(_Parent):
         self._record = record
         self._explicit_status = False
 
+    # Caller mappings are read before the lock: reading one may call back into
+    # the recorder, and the lock is not re-entrant.
     def start_span(self, options: SpanOptions) -> TelemetrySpan:
+        start = _Start.read(options)
         with self._owner._lock:
             if self._record.settled:
                 return self._owner._inert
-            return self._owner._start(options, self._identity)
+            return self._owner._start(start, self._identity)
 
     def set_attributes(self, attributes: SpanAttributes) -> None:
+        values = _attributes(attributes)
         with self._owner._lock:
             if not self._record.settled:
-                self._record.end_attributes.update(_attributes(attributes))
+                self._record.end_attributes.update(values)
 
     def add_link(self, link: SpanLink) -> None:
+        recorded = _link(link)
         with self._owner._lock:
-            if not self._record.settled and (recorded := _link(link)):
+            if not self._record.settled and recorded:
                 self._record.links.append(recorded)
 
     def add_event(self, name: str, attributes: SpanAttributes | None = None) -> None:
+        event = RecordedEvent(name, _attributes(attributes))
         with self._owner._lock:
             if not self._record.settled:
-                self._record.events.append(RecordedEvent(name, _attributes(attributes)))
+                self._record.events.append(event)
 
     def set_status(self, status: SpanStatus) -> None:
         with self._owner._lock:
@@ -164,6 +171,23 @@ def _link(link: SpanLink) -> RecordedLink | None:
         if carrier is not None
         else None
     )
+
+
+@dataclass(frozen=True)
+class _Start:
+    """A span's options, read from the caller's mappings outside the lock."""
+
+    name: str
+    attributes: dict[str, AttributeValue]
+    links: list[RecordedLink]
+
+    @classmethod
+    def read(cls, options: SpanOptions) -> _Start:
+        return cls(
+            options.name,
+            _attributes(options.attributes),
+            [recorded for link in options.links if (recorded := _link(link))],
+        )
 
 
 @dataclass(frozen=True)
@@ -216,10 +240,11 @@ class InMemoryTelemetryContext:
         return self
 
     def start_span(self, options: SpanOptions) -> TelemetrySpan:
+        start = _Start.read(options)
         with self._lock:
-            return self._start(options, None)
+            return self._start(start, None)
 
-    def _start(self, options: SpanOptions, parent: _Identity | None) -> _Span:
+    def _start(self, start: _Start, parent: _Identity | None) -> _Span:
         serial = len(self._spans) + 1
         identity = _Identity(
             self._scope,
@@ -231,16 +256,15 @@ class InMemoryTelemetryContext:
             if parent and parent.scope == self._scope
             else None
         )
-        attrs = _attributes(options.attributes)
         record = RecordedSpan(
             serial,
-            options.name,
+            start.name,
             identity.carrier(),
             local.id if local else None,
             parent.carrier() if parent else None,
-            attrs,
+            start.attributes,
             {},
-            [recorded for link in options.links if (recorded := _link(link))],
+            start.links,
         )
         self._spans[identity.span] = record
         return _Span(self, identity, record)

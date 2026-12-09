@@ -207,7 +207,15 @@ def _propagation(factory: Callable[[], AdapterFixture]) -> None:
     _capabilities(root, prop.extract(wire))
     if sender.get_spans is None:
         return
-    assert wire == sender.get_spans()[-1].context
+    sent = sender.get_spans()[-1]
+    assert wire == sent.context
+    # The same recorder: a JSON round trip keeps the local parent.
+    local = prop.extract(json.loads(json.dumps(wire)))
+    _capabilities(root, local)
+    run_span(local, SpanOptions("local"), lambda _: None)
+    record = sender.get_spans()[-1]
+    assert record.name == "local" and record.parent_context == wire
+    assert record.parent_id == sent.id, render_trace_tree(sender.get_spans())
     for name in ("receiver", "worker"):
         receiver = factory()
         context = receiver.context

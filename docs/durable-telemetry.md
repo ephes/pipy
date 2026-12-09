@@ -9,8 +9,13 @@ submissions, scheduler phases and host reports belongs to the later DE39 slices.
 Start a root on a context and start children on the span it returns. Use
 `run_span` to invoke a callback immediately and end the span when its work
 finishes. A synchronous callback returns its value directly. Await the
-result of an asynchronous callback. Exceptions, including cancellation,
-propagate to the caller. An explicit `set_status` takes precedence over
+result of an asynchronous callback. An asyncio Future result comes back as
+a new Future chained to it: its span ends when the work settles, awaited
+or not, cancelling the returned Future cancels the work, and a failure
+nobody retrieves is still reported by asyncio. A cancellation that reaches
+a coroutine result before its first step ends the span and closes the
+callback's coroutine without running it. Exceptions, including
+cancellation, propagate to the caller. An explicit `set_status` takes precedence over
 the default success or error status. For direct use, bracket work with
 `start_span` and `end` and supply a fallback status on failure.
 
@@ -41,7 +46,9 @@ events and links in call order, and keeps the last explicit status.
 `end(default_status=...)` settles the span once and applies the fallback
 only when no explicit status exists. Adapters can receive calls from
 multiple threads. The in-memory recorder returns detached snapshots and
-orders spans by start and measurements by recording time.
+orders spans by start and measurements by recording time. It reads
+caller attribute mappings before taking its lock, so a mapping may read
+the recorder.
 
 Expose optional `metrics` and `propagation` capabilities on the root,
 children, inert children and extracted parents. Counters and up-down
@@ -65,8 +72,9 @@ up-down counter. A test can call
 `validate_recording(schema, recorder.get_spans(), recorder.get_metrics())`
 from `telemetry.schema` to check a recording. The validator checks each
 span's start, end and event fields separately, metric kinds and labels,
-required fields, types and allowed values. IDs are excluded from metric
-labels.
+required fields, types and allowed values; a subclass such as a
+`StrEnum` member counts as its base type, and a `bool` is never a number.
+IDs are excluded from metric labels.
 
 Reproduce the expected schema with Node v26.13.0 and a local Pi checkout
 containing commit `f9a26365568127461c47a07a37dcb42c140a3ac5`.

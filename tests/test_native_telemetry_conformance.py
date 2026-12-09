@@ -36,3 +36,18 @@ def test_conformance_rejects_an_adapter_that_drops_the_span_name():
 
     with pytest.raises(AssertionError):
         asyncio.run(check_adapter_conformance(broken))
+
+
+def test_conformance_rejects_an_adapter_that_loses_its_own_parents():
+    class RootOnExtract(InMemoryTelemetryContext):
+        def extract(self, carrier):
+            parent = super().extract(carrier)
+            own = carrier is not None and carrier.get("pi-memory-scope") == self._scope
+            return self if own else parent
+
+    def broken():
+        context = RootOnExtract()
+        return AdapterFixture(context, context.get_spans, context.get_metrics)
+
+    with pytest.raises(AssertionError):
+        asyncio.run(check_adapter_conformance(broken))

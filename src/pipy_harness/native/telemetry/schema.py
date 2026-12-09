@@ -69,11 +69,20 @@ def _matches(value: AttributeValue, spec: AttributeDefinition) -> bool:
         items = (value,)
         kind_name = kind
         allowed = spec.get("values")
-    types = {"number": (int, float), "string": (str,), "boolean": (bool,)}
     return all(
-        type(item) in types[kind_name] and (allowed is None or item in allowed)
+        _is_kind(item, kind_name) and (allowed is None or item in allowed)
         for item in items
     )
+
+
+def _is_kind(item: object, kind: str) -> bool:
+    # Subclasses such as StrEnum members are values of their base type; a bool
+    # is an int subclass but never a number here.
+    if kind == "boolean":
+        return isinstance(item, bool)
+    if kind == "number":
+        return isinstance(item, int | float) and not isinstance(item, bool)
+    return kind == "string" and isinstance(item, str)
 
 
 def _check(

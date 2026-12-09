@@ -466,13 +466,24 @@ records why.
     status wins if set before settlement. `run_span` calls the callback
     immediately, returns synchronous values directly and joins asynchronous
     work on await. An asyncio Future also closes its span on completion
-    when the consumer has yet to await it.
+    when the consumer has yet to await it. Review round 1 (2026-12-09):
+    a Future result comes back as a new Future chained to it, so
+    cancelling or timing out the returned value cancels the work, and a
+    failure nobody retrieves stays unretrieved there for asyncio's
+    report; any other awaitable is joined by a coroutine object of its
+    own (not an `async def` wrapper), so a cancellation that arrives
+    before its first step still ends the span and closes the callback's
+    coroutine without running it.
 16. **Recording and validation (DE39a).** Keep start and end attribute
     maps in detached snapshots and expose their merged view. This lets
     validation catch a missing start field even if work supplies it later.
     The Python schema binders reject duplicate names and unknown names
     or instrument kinds at lookup. The recording validator checks field
-    shapes in tests, in place of Pi's TypeScript inference.
+    shapes in tests, in place of Pi's TypeScript inference; a subclass of
+    a value's type (a `StrEnum` member, an `int` subclass) is that type,
+    and a `bool` is never a number. The in-memory recorder reads caller
+    attribute mappings and links before it takes its lock, since reading
+    one may call back into the recorder.
 
 ## No new dependency for exporters (coordinator decision, 2026-12-09)
 

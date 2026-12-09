@@ -1,6 +1,11 @@
 import asyncio
+import gc
 import json
+import threading
+import warnings
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
+from enum import StrEnum
 from pathlib import Path
 
 import pytest
@@ -20,6 +25,14 @@ from pipy_harness.native.telemetry import (
     run_span,
 )
 from pipy_harness.native.telemetry.schema import validate_recording
+
+
+class _Kind(StrEnum):
+    READ = "read"
+
+
+class _Count(int):
+    pass
 
 
 def test_schema_matches_pinned_pi_capture():
@@ -333,6 +346,12 @@ def test_combined_schemas_bind_child_starter_to_the_parent():
         ("boolean[]", (True,), [False], False),
         ("string[]", "read", None, False),
         ("string", ("read",), None, False),
+        ("string", _Kind.READ, ["read"], True),
+        ("string[]", (_Kind.READ,), ["read"], True),
+        ("number", _Count(3), None, True),
+        ("number", True, None, False),
+        ("number[]", (_Count(3), 0.5), None, True),
+        ("boolean", 1, None, False),
     ],
 )
 def test_schema_array_values(kind, value, choices, valid):
@@ -400,3 +419,115 @@ def test_overlapping_remote_parents_link_one_shared_activation():
     assert activation.parent_context is None
     assert activation.links[0].context == one.context
     assert one.links[0].context == two.links[0].context == activation.context
+
+
+def test_timeout_before_start_cancels_future_work_and_settles_the_span():
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        started = []
+
+        async def work():
+            started.append(True)
+            await asyncio.sleep(10)
+
+        task = asyncio.ensure_future(work())
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(
+                run_span(ctx, SpanOptions("task"), lambda _: task), 0
+            )
+        await asyncio.sleep(0)
+        assert task.cancelled()
+        (record,) = ctx.get_spans()
+        assert record.settled and record.status == SpanStatus("error", "CancelledError")
+
+    asyncio.run(asyncio.wait_for(exercise(), 5))
+
+
+def test_timeout_before_start_settles_a_coroutine_span_without_running_it():
+    ran = []
+
+    async def callback(span):
+        ran.append(span)
+
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(run_span(ctx, SpanOptions("work"), callback), 0)
+        return ctx
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ctx = asyncio.run(asyncio.wait_for(exercise(), 5))
+        gc.collect()
+    assert ran == []
+    assert not [w for w in caught if issubclass(w.category, RuntimeWarning)]
+    (record,) = ctx.get_spans()
+    assert record.settled and record.status.status == "error"
+    assert record.status.name == "CancelledError"
+
+
+def test_an_abandoned_failing_future_still_reaches_the_loop_handler():
+    reported = []
+
+    async def exercise():
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(lambda _, context: reported.append(context))
+        ctx = InMemoryTelemetryContext()
+        gate = loop.create_future()
+        joined = run_span(ctx, SpanOptions("future"), lambda _: gate)
+        error = ValueError("unobserved")
+        gate.set_exception(error)
+        await asyncio.sleep(0)
+        assert ctx.get_spans()[0].status == SpanStatus(
+            "error", "ValueError", "unobserved"
+        )
+        del joined
+        gc.collect()
+        return error
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        error = asyncio.run(exercise())
+        gc.collect()
+    assert [context.get("exception") for context in reported] == [error]
+
+
+class _ReentrantAttributes(Mapping):
+    """A valid mapping whose reads consult the recorder it is recorded on."""
+
+    def __init__(self, recorder):
+        self._recorder = recorder
+
+    def __getitem__(self, key):
+        if key != "spans":
+            raise KeyError(key)
+        return len(self._recorder.get_spans())
+
+    def __iter__(self):
+        return iter(("spans",))
+
+    def __len__(self):
+        return 1
+
+
+def test_reading_caller_attributes_never_holds_the_recorder_lock():
+    ctx = InMemoryTelemetryContext()
+    lazy = _ReentrantAttributes(ctx)
+
+    def record():
+        span = ctx.start_span(SpanOptions("lazy", lazy, (SpanLink(ctx, lazy),)))
+        span.set_attributes(lazy)
+        span.add_event("read", lazy)
+        span.add_link(SpanLink(ctx, lazy))
+        child = span.start_span(SpanOptions("child", lazy))
+        child.end()
+        ctx.extract(ctx.inject(span)).start_span(SpanOptions("remote", lazy)).end()
+        span.end()
+
+    worker = threading.Thread(target=record, daemon=True)
+    worker.start()
+    worker.join(5)
+    assert not worker.is_alive(), "recorder deadlocked on a re-entrant mapping"
+    first = ctx.get_spans()[0]
+    assert first.start_attributes == {"spans": 0}
+    assert first.end_attributes == {"spans": 1}
