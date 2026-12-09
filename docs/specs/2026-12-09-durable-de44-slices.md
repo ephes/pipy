@@ -124,7 +124,9 @@ passive opens can move or leave unchanged. It comes from one private,
 owner-only activity marker beside the store's writer lock state. The
 marker holds the store identity, the route generation it was written
 under (none for a born-durable store) and a wall-clock time, and is
-replaced atomically by write and rename. Exactly three holders write it,
+replaced atomically by write and rename; the file and its directory entry
+are synced before the writer admits its first input and before it
+releases the lease. Exactly three holders write it,
 each while holding the store's exclusive writer lease or activation
 fence: activation, after it publishes the route; the product writer,
 after product validation at acquisition and before its first admission;
@@ -132,9 +134,13 @@ and the product writer at close, before the lease is released. Discovery
 uses a marker only when its identity and generation match the current
 binding and route. Otherwise a routed candidate ranks by its current route
 record's modification time, which only activation and reverse write. An
-unrouted store without a valid marker was cut before its first
-acquisition, so it holds zero inputs; it ranks oldest but stays listed and
-reopenable. A JSONL candidate ranks by its file modification time as
+unrouted store without a valid marker is either a create cut before its
+first acquisition (zero inputs) or a copy restored without its marker. It
+ranks oldest, stays listed and reopenable by ID, prefix, path and picker,
+and its next writer open records a marker. Decision: a restore is a
+deliberate operator action, so a restored store regaining its rank on
+first resume is acceptable; DE44h's storage docs tell backups to copy the
+marker with the database and WAL. A JSONL candidate ranks by its file modification time as
 today. Discovery, preview, the viewer and `pipy durable inspect` never
 write the marker or the route, so they cannot change the order. The marker
 is never a candidate and confers no write authority. After `reverse` the JSONL is selected
@@ -156,7 +162,9 @@ Cut a writer after its acquisition marker, and after its release marker
 but before unlock, and check which marker survived before a successor
 writes its own; the earlier holder never replaces a successor's marker.
 Cut a create before its first acquisition, then run `pipy durable
-inspect`: the empty store stays oldest. Run `pipy durable inspect` and
+inspect`: the empty store stays oldest. Restore a populated store
+without its marker: it is listed, ranks oldest, and ranks by its new
+marker after one open and close. Run `pipy durable inspect` and
 the viewer against an older routed session that still has committed WAL
 frames, and verify the order is unchanged.
 
