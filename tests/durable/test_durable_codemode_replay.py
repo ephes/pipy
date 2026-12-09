@@ -1544,7 +1544,7 @@ def test_a_retired_key_diverges_and_is_not_made_again(rig, tmp_path):
     assert port.of("rerun", "delivered") == []
 
 
-# -- review rounds 9 and 10 ---------------------------------------------------------------------
+# -- review rounds 9 to 11 ----------------------------------------------------------------------
 
 
 def nested_row(**changes: Any) -> dict[str, Any]:
@@ -1584,9 +1584,9 @@ class Rows:
         return None if row is None else SimpleNamespace(to_tree=lambda: row)
 
 
-def key_call(row: dict[str, Any], state: dict[str, Any], call_id: str = "call-1/c1"):
+def key_call(row: dict[str, Any], call_id: str = "call-1/c1"):
     return asyncio.run(
-        tool_nested._key_call(Rows(row), state, 9, "c1", call_id, None, None)
+        tool_nested._key_call(Rows(row), 12, 9, "c1", call_id, None, None)
     )
 
 
@@ -1627,44 +1627,99 @@ def test_only_the_keys_own_nested_tool_task_is_its_call(row):
     ``pi.tool`` call under that key: it is no admitted call, and a malformed
     row never raises anything else (review rounds 9 and 10)."""
     with pytest.raises(NestedCallRefused):
-        key_call(row, {"taskId": 12})
+        key_call(row)
 
 
 @pytest.mark.parametrize(
     "state",
     [
+        [],
+        "c1",
         {"taskId": "12"},
         {"taskId": 12.5},
         {"taskId": True},
-        {"taskId": 12, "result": {"taskId": 13, "output": {}}},
-        {"taskId": 12, "result": "done"},
+        {"taskId": 0},
+        {"taskId": -3},
+        {"taskId": 2**60},
     ],
-    ids=["string-task", "float-task", "bool-task", "another-result", "scalar-result"],
+    ids=["list", "string", "string-task", "float", "bool", "zero", "negative", "huge"],
 )
-def test_a_malformed_key_document_is_no_admitted_call(state):
-    """A pointer that is no task ID, or a result of another task, is refused
-    before any lookup (review round 10)."""
+def test_a_malformed_key_document_names_no_task(state):
+    """A key document that is no object or names no task ID is refused
+    before any lookup (review rounds 10 and 11)."""
     with pytest.raises(NestedCallRefused):
-        key_call(nested_row(), state)
+        tool_nested._pointer(state, "call-1/c1")
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        "done",
+        {"taskId": 12},
+        {"taskId": 12, "output": {}},
+        {"taskId": 12, "output": {}, "extra": 1},
+    ],
+    ids=["scalar", "no-output", "malformed-output", "unknown-field"],
+)
+def test_a_malformed_stored_result_is_refused(result):
+    with pytest.raises(NestedCallRefused):
+        tool_nested._key_result(
+            {"taskId": 12, "result": result}, 12, "call-1/c1", "echo"
+        )
 
 
 def test_the_keys_own_call_is_its_call():
-    state = {"taskId": 12, "result": {"taskId": 12, "output": {}}}
-    assert key_call(nested_row(), state)["name"] == "echo"
+    assert tool_nested._pointer({}, "call-1/c1") is None
+    assert tool_nested._pointer({"taskId": 12}, "call-1/c1") == 12
+    assert key_call(nested_row())["id"] == 12
     with pytest.raises(NestedCallRefused):
-        key_call(nested_row(), state, "call-2/c1")
+        key_call(nested_row(), "call-2/c1")
+
+
+@pytest.mark.parametrize("status", ["pending", "running"])
+def test_a_reattached_call_without_a_result_is_never_scheduled(status):
+    """A journaled key whose child has neither settled nor is held is
+    refused; the reattachment schedules nothing (review round 11)."""
+    row = nested_row(state={"status": status, "checkpoint": {"phase": "call"}})
+    with pytest.raises(NestedCallRefused, match="has not settled"):
+        tool_nested._unstored(row, "call-1/c1", "echo")
+
+
+def test_a_reattached_call_that_ended_without_a_result_gets_the_fallback():
+    row = nested_row(
+        state={
+            "status": "terminal",
+            "outcome": {"status": "faulted", "error": {"message": "boom"}},
+        }
+    )
+    result = tool_nested._unstored(row, "call-1/c1", "echo")
+    assert (result.is_error, result.content) == (True, "Tool echo failed: boom")
+
+
+def whole_result(first: Any, second: Any) -> None:
+    first["result"] = second.snapshot().thaw()["result"]
+
+
+def output_only(first: Any, second: Any) -> None:
+    first["result"]["output"] = second.snapshot().thaw()["result"]["output"]
+
+
+def without_output(first: Any, _second: Any) -> None:
+    del first["result"]["output"]
 
 
 @needs_runtime
-def test_a_key_holding_another_calls_result_diverges(rig, tmp_path):
-    """``c1`` keeps its own task but holds ``c2``'s result: the replay
-    diverges instead of answering with it (review round 10)."""
+@pytest.mark.parametrize("change", [whole_result, output_only, without_output])
+def test_a_key_holding_another_calls_result_diverges(rig, tmp_path, change):
+    """``c1`` keeps its own task but holds ``c2``'s result (or only its
+    output, or none): the replay diverges instead of answering with it
+    (review rounds 10 and 11)."""
 
     def between(api: Any) -> None:
         async def copy(tx: Any) -> None:
             first = await tx.doc(NESTED_CALL_DOC, key="c1", seed=None)
             second = await tx.doc(NESTED_CALL_DOC, key="c2", seed=None)
-            first["result"] = second.snapshot().thaw()["result"]
+            change(first, second)
 
         api.commit(copy)
 

@@ -940,18 +940,24 @@ Without the change the fixture and its manifest do not exist.
     of acquiring (and so creating) it; a missing key diverges and stays
     absent. A small addition to `durable/tx.py` and the scheduler's task
     transaction; Pi's `earlier` only reads too.
-  - *The key names its own call* (review rounds 8 to 10). One check,
-    `_key_call` in `durable/tool_nested.py`, serves the key read and the
-    admission (and so the reattachment): the document's `taskId` must be
-    an integer naming a nested `pi.tool` call of this task (the
-    scheduler's `nested_child`) whose input passes `nested_tool_input`
-    and records the same key and the call id `<caller's call id>/<key>`
-    (the attempt gets its caller's id as `CodemodeCallSetup.call_id`), and
-    a stored result must be `nested_result` of that task, also the one read
-    after waiting for settlement. Anything else (a sibling with the same
-    tool and arguments, another caller's call, another task, a malformed
-    document) is no admitted call: the replay diverges instead of
-    replaying another call's result or raising.
+  - *The key names its own call* (review rounds 8 to 11). One check in
+    `durable/tool_nested.py` serves the key read, the admission (and so
+    the reattachment) and the read after waiting for settlement: the key
+    document must be an object whose `taskId` is a positive safe integer
+    naming a nested `pi.tool` call of this task (the scheduler's
+    `nested_child`) whose input passes `nested_tool_input` and records the
+    same key and the call id `<caller's call id>/<key>` (the attempt gets
+    its caller's id as `CodemodeCallSetup.call_id`); a stored result must
+    be exactly `nested_result` of that task, its output readable and made
+    for that call id and tool. Anything else (a sibling with the same tool
+    and arguments, another caller's call, another task, a malformed
+    document or result) is no admitted call: the replay diverges instead
+    of replaying another call's result or raising.
+  - *Reattachment never schedules* (review round 11). A reattached key
+    without a stored result answers from its child's row: ended (the
+    fallback text) or held (the held text); a child still to run is
+    refused, so an inconsistent journal cannot run a tool before the
+    replay caught up. Only a new admission starts the child's drain.
   - *Reattachment never admits* (review round 1). Besides the key read,
     the replay calls `DurableNestedCalls.execute(..., reattach=True)`,
     which refuses in the admission's own commit when the key was never
