@@ -118,24 +118,26 @@ ambiguity check or latest choice: one migrated identity is one candidate,
 listed in the frozen source's bucket, with the routed kind and target,
 wherever the SQLite destination lives. The frozen JSONL and its store are
 never two candidates, and an out-of-bucket destination is not listed on
-its own. Decision (simplified after review rounds 5–6): SQLite recency
+its own. Decision (simplified after review rounds 5–7): SQLite recency
 never comes from database or WAL file times, which checkpoints and
 passive opens can move or leave unchanged. It comes from one private,
-owner-only activity marker beside the store's writer lock state, holding a
-wall-clock time and replaced atomically by write and rename. Exactly three
-holders write it, each while holding the store's exclusive writer lease or
-activation fence: activation, after it publishes the route; the product
-writer, after product validation at acquisition; and the product writer
-again at close, before the lease is released. A crashed writer leaves its
-acquisition time; a successor's marker cannot be overwritten by an
-earlier holder. Any SQLite candidate without a marker (a route activated
-before DE44a, or a store cut before its first acquisition) ranks by its
-route record's modification time, or by the store file's when not routed.
-Both are stable without writes. Discovery reads the marker as one file and
-ranks a JSONL candidate by its file modification time as today.
-Discovery, preview, the viewer and `pipy durable inspect` never write the
-marker, so they cannot change the order. The marker is never a candidate
-and confers no write authority. After `reverse` the JSONL is selected
+owner-only activity marker beside the store's writer lock state. The
+marker holds the store identity, the route generation it was written
+under (none for a born-durable store) and a wall-clock time, and is
+replaced atomically by write and rename. Exactly three holders write it,
+each while holding the store's exclusive writer lease or activation
+fence: activation, after it publishes the route; the product writer,
+after product validation at acquisition and before its first admission;
+and the product writer at close, before the lease is released. Discovery
+uses a marker only when its identity and generation match the current
+binding and route. Otherwise a routed candidate ranks by its current route
+record's modification time, which only activation and reverse write. An
+unrouted store without a valid marker was cut before its first
+acquisition, so it holds zero inputs; it ranks oldest but stays listed and
+reopenable. A JSONL candidate ranks by its file modification time as
+today. Discovery, preview, the viewer and `pipy durable inspect` never
+write the marker or the route, so they cannot change the order. The marker
+is never a candidate and confers no write authority. After `reverse` the JSONL is selected
 again; the retained store is reachable by exact path only for passive
 inspection and the viewer, and an exact-path writer open still refuses
 with DE41's `staged_import`. A damaged route is one candidate that refuses
@@ -143,15 +145,20 @@ with the recovery action. Test activation and reversal with an in-bucket
 and an out-of-bucket destination, by ID, prefix, `-c`, `-r` and the
 picker, including another session whose last activity falls between
 activation and a later SQLite write, and a migration activated before this
-slice that already has writes (ranked at activation until its first
-writer open, then by its marker). Discover a new migration right after
-route publication and before any product open. Open and close a session
-without new input and verify the release marker promotes it in `-c` and
-non-interactive `-r`. Run `pipy durable inspect` and the viewer against an
-older routed session that still has committed frames in its WAL, and
-verify the order is unchanged. Cut a writer after its acquisition marker
-and after its release marker but before unlock; a successor's acquisition
-marker is never replaced by the earlier holder.
+slice that already has writes (ranked by its route record until its
+first writer open, then by its marker). Discover a new migration right
+after route publication and before any product open, and a reactivation
+after reverse cut between route publication and marker replacement (the
+stale-generation marker is ignored). Give a competing session activity
+between the tested session's acquisition and close, and verify that the
+close moves the tested session ahead in `-c` and non-interactive `-r`.
+Cut a writer after its acquisition marker, and after its release marker
+but before unlock, and check which marker survived before a successor
+writes its own; the earlier holder never replaces a successor's marker.
+Cut a create before its first acquisition, then run `pipy durable
+inspect`: the empty store stays oldest. Run `pipy durable inspect` and
+the viewer against an older routed session that still has committed WAL
+frames, and verify the order is unchanged.
 
 *New sessions from an existing one.* Every ordinary child creation keeps
 its native contract: startup `--fork`, a confirmed foreign-workspace copy,
