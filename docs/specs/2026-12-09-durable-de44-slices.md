@@ -5,7 +5,7 @@ ordinary persistent start should create one SQLite product store. A later
 TUI, RPC, SDK or headless open should resume the same identity and run.
 The last slice changes the default. The earlier ones qualify the ordinary
 entry points with the new policy selected. P41 and P42 need the actual
-default run and the DE45 audit. [Campaign plan](2026-10-19-durable-execution-plan.md#milestone-d--native-adoption-migration-and-final-parity-gate)
+default run and the DE45 audit. [Campaign plan](2026-10-19-durable-execution-plan.md#milestone-d-native-adoption-migration-and-final-parity-gate)
 · [Owner decisions](../durable-plan.md#owner-decisions-and-scope)
 
 ## Starting point
