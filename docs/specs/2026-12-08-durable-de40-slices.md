@@ -223,8 +223,10 @@ records why.
    Pi stored. Pi parses each
    of these to the nearest JavaScript value (`1`, a rounded number, `-0`,
    the astral character, its own key order), so a directory either
-   implementation writes is a directory the other opens; the values
-   outside the subset are DE40e's declared differences. DE40a's round trip
+   implementation writes is a directory the other opens, as long as its
+   document versions are positive safe integers (decision 16: native
+   also writes versions Pi's parser refuses); the values outside the
+   subset are DE40e's declared differences. DE40a's round trip
    and DE40b's reopen cover every distinction.
 4. **The Memory seam lives in `jsonl.py`; `memory.py` is unchanged.**
    As `sqlite.py` reuses Memory's admission helpers, `jsonl.py` defines a
@@ -607,7 +609,10 @@ with the committed fixtures (0 equal, 1 mismatch, 2 invalid):
 - **Cross-implementation directories.** Pi writes a directory per
   scenario (every write type, a reclaiming history, torn marker and
   sidecar tails, an unconfirmed tail) and native opens it, recovers it and
-  reads Pi's state; native writes the same scenarios and Pi opens them.
+  reads Pi's state; native writes the same scenarios (document versions
+  positive safe integers, decision 3's interoperable subset) and Pi
+  opens them. Separately, a native directory holding a document version
+  `0.5` is refused by Pi's open, and the capture pins Pi's error.
   Both recoveries leave the same `main.jsonl` and sidecar files (bytes
   equal except decision 3's values) and perform the same truncations,
   `.reclaim` removals and reclamations in the same order; the comparison

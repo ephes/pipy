@@ -293,7 +293,25 @@ records why.
     of durable's own entry kinds (the fixed set the slice lists from
     `records.py`) and the fixed value `custom` otherwise. The sentinel
     test adds a call of an unoffered tool whose name is a sentinel and a
-    committed entry whose kind is a sentinel. Pi puts
+    committed entry whose kind is a sentinel.
+
+    **One rule for every label.** These cases are instances of one rule
+    that DE39c–e apply to every string attribute value, event attribute
+    and metric attribute durable emits: a value is either an ID minted
+    by storage, one of the schema's fixed values, or a name resolved
+    against a closed set the process defined in code (registered task
+    definitions and their phases, registered tools, durable's own entry
+    kinds); a value that does not resolve is the fixed fallback
+    `unresolved` (`custom` for entry kinds). No string read from stored
+    records, checkpoints, provider output or caller input is emitted as
+    is. In particular `task.name` resolves against the registry, and a
+    phase name (the span's `phase`, `pi.durable.checkpoint`'s `phase`,
+    an outcome's `next=<phase>`) resolves against the task's
+    definition before it is emitted, so a checkpoint that names an
+    unknown phase (which `TaskRuntime.commit` stores before the
+    scheduler refuses it) emits `unresolved`. The sentinel test adds a
+    checkpoint whose phase is a sentinel and a stored task whose name is
+    a sentinel. Pi puts
     a faulted, failed or orphaned phase's diagnostic (the fault's
     `str(error)`, capped at 500 characters) into the span's error status;
     a phase exception can quote a credential, prompt or tool result, so
@@ -329,9 +347,12 @@ records why.
 
     **Carriers are validated before they are stored.** An `inject` that
     returns normally can still return something the record validator
-    refuses (a non-string value, a non-dict). The guard checks the
-    result with the record rule for carriers and detaches it (a fresh
-    `dict[str, str]`) before it reaches a write; anything else is a
+    refuses (a non-string value, a non-dict, keys that are distinct in
+    Python but the same in UTF-16, such as an astral character and its
+    escaped surrogate pair, which `OwnedJson` refuses). The guard
+    detaches the result (a fresh `dict[str, str]`) and checks it by
+    building exactly what the write will build (the record rule for
+    carriers and `OwnedJson`) before it reaches a write; anything else is a
     telemetry failure (one `host_error`/`telemetry` report) and the
     record is stored without a carrier or link, so telemetry can never
     refuse an admission. `extract` gets the stored, validated carrier.
@@ -500,7 +521,8 @@ An admission that fails records `error` without a message.
   the adapter's successful `inject` result, none exists for a site whose
   `inject` raised, and a phase whose `extract` raised ran under a root
   span with its task's stored carrier unchanged. An adapter whose
-  `inject` returns `{"traceparent": 42}`, a list or `None` around an
+  `inject` returns `{"traceparent": 42}`, a list, `None` or a dict with
+  an astral key and its surrogate-pair spelling around an
   input, a write and a run's task: each admission stores, without a
   carrier or link, with one report each.
 - **The span guard.** Adapters whose `start_span` raises, whose span's
