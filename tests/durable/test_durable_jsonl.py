@@ -1,14 +1,15 @@
-"""DE40b. JSONL publication, recovery and the owning factory (no reclamation).
+"""DE40b/b2. JSONL publication, reclamation, recovery and the owning factory.
 
 Pi ``jsonl-storage.test.ts``'s publication and recovery cases ported with an
 instrumented file system that injects a failure before, after or short at the
 n-th append, flush, truncate, write, rename or remove, plus native rules
 (decisions 5, 7, 15 and 16 of docs/specs/2026-12-08-durable-de40-slices.md).
-Reclamation and its cases are DE40b2.
+
 """
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import threading
@@ -35,7 +36,10 @@ from pipy_harness.native.durable.ownership import (
 )
 from pipy_harness.native.durable.sqlite_schema import StorageCorruption
 from pipy_harness.native.durable.storage import (
+    DocumentAddress,
+    DocumentQuery,
     StorageClosedError,
+    StorageRequestError,
     StorageWrite,
     commit_writes,
 )
@@ -1030,3 +1034,274 @@ def test_close_interrupted_inside_the_release_can_be_retried(
     storage.close()
     assert all(held.fd != -1 for held in ownership._REGISTRY.values())
     assert stores(directory).conversation(ROOT) is not None
+
+
+def base(id: int, count: int) -> dict[str, Any]:
+    return {
+        "type": "document.change",
+        "id": id,
+        "content": {"kind": "base", "version": 1, "value": {"count": count}},
+    }
+
+
+def retire(id: int) -> dict[str, Any]:
+    return {"type": "document.retire", "id": id}
+
+
+@pytest.mark.parametrize("fsync", [False, True])
+def test_reclaim_flush_order_and_receipt_can_commit(stores, tmp_path, fsync):
+    files = Instrumented(None)
+    directory, storage = new_store(stores, tmp_path, files=files, fsync=fsync)
+    commit(storage, create(2, {"count": 0}), task(3))
+    files.clear()
+
+    def received(index, seq):
+        assert (index, seq) == (0, 3)
+        assert files.operations == [
+            "append:doc-2.jsonl",
+            *(["flush:doc-2.jsonl"] if fsync else []),
+            "append:main.jsonl",
+            *(["flush:main.jsonl"] if fsync else []),
+            "write:doc-2.jsonl.reclaim",
+            *(["flush:doc-2.jsonl.reclaim"] if fsync else []),
+            "rename:doc-2.jsonl.reclaim->doc-2.jsonl",
+            "remove:task-3.jsonl",
+        ]
+        commit(storage, delta(2, [["s", ["count"], 3]]))
+
+    storage.commit(((w(task(3, terminal=True)), w(base(2, 2))),), received)
+    assert not (directory / "task-3.jsonl").exists()
+    storage.close()
+    assert value(stores(directory), 2) == {"count": 3}
+
+
+@pytest.mark.parametrize(
+    "op,call,mode",
+    [
+        (op, call, mode)
+        for op, call in [("flush", 2), ("flush", 3), ("write", 1), ("rename", 1)]
+        for mode in ("before", "after")
+    ]
+    + [("write", 1, "short")],
+)
+def test_retry_base_reclamation_on_open(stores, tmp_path, op, call, mode):
+    files = Instrumented(None)
+    directory, storage = new_store(stores, tmp_path, files=files, fsync=True)
+    commit(storage, create(2, {"count": 0}))
+    commit(storage, delta(2, [["s", ["count"], 1]]))
+    files.fail(op, call, mode)
+    assert commit(storage, base(2, 2)) == 4
+    assert files.calls[op] >= call
+    if op == "flush" and call == 2:
+        assert files.operations[-1] == "flush:main.jsonl"
+    if op == "flush" and call == 3:
+        assert files.operations[-1] == "flush:doc-2.jsonl.reclaim"
+    assert value(storage, 2) == {"count": 2}
+    assert commit(storage, delta(2, [["s", ["count"], 3]])) == 5
+    storage.close()
+    path = directory / "doc-2.jsonl"
+    expected = lines(path)[-2:]
+    if op == "flush" and call == 2:
+        assert len(lines(path)) == 4
+        files.fail("flush", 1, mode)
+        deferred = stores(directory, fsync=True, files=files)
+        assert value(deferred, 2) == {"count": 3}
+        assert files.operations == ["flush:main.jsonl"]
+        assert len(lines(path)) == 4
+        deferred.close()
+    reopened = stores(directory, fsync=True)
+    assert value(reopened, 2) == {"count": 3}
+    assert lines(path) == expected
+    assert not path.with_suffix(".jsonl.reclaim").exists()
+
+
+@pytest.mark.parametrize("mode", ["before", "after"])
+@pytest.mark.parametrize("target", ["doc", "task"])
+def test_retry_removal_on_open(stores, tmp_path, target, mode):
+    files = Instrumented(None)
+    directory, storage = new_store(stores, tmp_path, files=files, fsync=True)
+    document = create(2, {"count": 1})
+    document["record"]["scope"] = {"kind": "task", "taskId": 3}
+    commit(storage, task(3), document)
+    files.fail("remove", 1, mode)
+    operation, filename = (
+        (retire(2), "doc-2.jsonl")
+        if target == "doc"
+        else (task(3, terminal=True), "task-3.jsonl")
+    )
+    assert commit(storage, operation) == 3
+    assert files.operations == [
+        "append:main.jsonl",
+        "flush:main.jsonl",
+        f"remove:{filename}",
+    ]
+    assert value(storage, 2) == (None if target == "doc" else {"count": 1})
+    assert commit(storage, entry(4)) == 4
+    storage.close()
+    reopened = stores(directory, fsync=True)
+    assert reopened.task(3).to_tree() == task(3, terminal=target == "task")["value"]
+    assert not (directory / filename).exists()
+
+
+@pytest.mark.parametrize("scope", ["session", "task", "latest", "rewindable"])
+def test_reclaimed_document_history_matches_memory(stores, tmp_path, scope):
+    directory, storage = new_store(stores, tmp_path)
+    memory = MemoryStorage()
+    commit(memory, root())
+    document = create(2, {"count": 0})
+    record = document["record"]
+    if scope == "task":
+        record["scope"] = {"kind": "task", "taskId": 3}
+    if scope in ("latest", "rewindable"):
+        record.update(
+            scope={"kind": "conversation", "conversationId": ROOT},
+            history=scope,
+            fork="current",
+        )
+    path = directory / "doc-2.jsonl"
+    address = DocumentAddress({"kind": record["kind"], "scope": record["scope"]})
+    for target in (storage, memory):
+        commit(target, task(3), document)
+        commit(target, delta(2, [["s", ["count"], 1]]))
+        commit(target, base(2, 2))
+        commit(target, delta(2, [["s", ["count"], 3]]))
+        result = target.commit(
+            ((w(base(2, 10)),), (w(delta(2, [["s", ["count"], 11]])),)), lambda *_: None
+        )
+        assert result.stored == 2
+    assert [json.loads(line)["seq"] for line in lines(path)] == (
+        list(range(2, 8)) if scope == "rewindable" else [6, 7]
+    )
+    storage.close()
+    reopened = stores(directory)
+    assert reopened.document(2).to_tree() == memory.document(2).to_tree()
+    for target in (reopened, memory):
+        commit(target, retire(2))
+    reopened.close()
+    reopened = stores(directory)
+    assert reopened.document(2) is memory.document(2) is None
+    assert path.exists() == (scope == "rewindable")
+    for at in range(2, 8):
+        assert reopened.find_document(address, at) == memory.find_document(address, at)
+        query = DocumentQuery({"scope": record["scope"], "at": at})
+        assert reopened.scan_documents(query, 10) == memory.scan_documents(query, 10)
+        if scope == "rewindable":
+            assert reopened.document(2, at) == memory.document(2, at)
+        else:
+            with pytest.raises(
+                StorageRequestError, match="does not retain historical content"
+            ):
+                reopened.document(2, at)
+
+
+@pytest.mark.parametrize("creating", [False, True])
+@pytest.mark.parametrize("retire_first", [False, True])
+def test_reclaim_same_marker_retirement(stores, tmp_path, creating, retire_first):
+    directory, storage = new_store(stores, tmp_path)
+    memory = MemoryStorage()
+    commit(memory, root())
+    for target in (storage, memory):
+        if not creating:
+            commit(target, create(2, {"count": 0}))
+            commit(target, delta(2, [["s", ["count"], 1]]))
+        content = create(2, {"count": 0}) if creating else delta(2, [])
+        writes = [content, retire(2)]
+        commit(target, *(reversed(writes) if retire_first else writes))
+    assert not (directory / "doc-2.jsonl").exists()
+    storage.close()
+    reopened = stores(directory)
+    assert reopened.document(2) is memory.document(2) is None
+    assert reopened.mint_id() == memory.mint_id()
+
+
+def test_reclamation_refuses_two_content_commands_with_retirement(stores, tmp_path):
+    directory, storage = new_store(stores, tmp_path)
+    before = snapshot(directory)
+    with pytest.raises(RuntimeError, match="more than one content command"):
+        commit(storage, create(2, {}), delta(2, []), retire(2))
+    assert snapshot(directory) == before
+
+
+def test_reclaim_terminal_with_unconfirmed_tail(stores, tmp_path):
+    directory, storage = new_store(stores, tmp_path)
+    commit(storage, task(2))
+    path = directory / "task-2.jsonl"
+    tail = path.read_bytes().replace(b'"seq":2', b'"seq":4')
+    commit(storage, task(2, terminal=True))
+    assert not path.exists()
+    storage.close()
+    path.write_bytes(tail)
+    files = Instrumented(None)
+    reopened = stores(directory, files=files)
+    assert reopened.task(2).to_tree() == task(2, terminal=True)["value"]
+    assert files.operations == ["truncate:task-2.jsonl", "remove:task-2.jsonl"]
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("same_marker", [False, True])
+def test_reclaim_only_task_records_before_last_terminal(stores, tmp_path, same_marker):
+    directory, storage = new_store(stores, tmp_path)
+    history = [w(task(2, "old")), w(task(2, terminal=True)), w(task(2, "new"))]
+    batches = (tuple(history),) if same_marker else tuple((write,) for write in history)
+    storage.commit(batches, lambda *_: None)
+    path = directory / "task-2.jsonl"
+    first, last = lines(path)
+    storage.close()
+    path.write_bytes(last + b"\n")
+    reopened = stores(directory)
+    assert reopened.task(2).to_tree() == task(2, "new")["value"]
+    reopened.close()
+    path.write_bytes(first + b"\n")
+    with pytest.raises(JsonlCorruptionError, match="Missing confirmed sidecar record"):
+        stores(directory)
+
+
+def test_unconfirmed_base_cannot_authorize_missing_content(stores, tmp_path):
+    directory, storage = new_store(stores, tmp_path)
+    commit(storage, create(2, {}))
+    main = directory / "main.jsonl"
+    before = main.read_bytes()
+    commit(storage, base(2, 10))
+    storage.close()
+    # Keep a complete newer base without its marker in place of the required create.
+    path = directory / "doc-2.jsonl"
+    path.write_bytes(lines(path)[-1] + b"\n")
+    main.write_bytes(before)
+    with pytest.raises(JsonlCorruptionError, match="Missing confirmed sidecar record"):
+        stores(directory)
+
+
+def test_reclaim_partial_old_prefix_checks_present_payloads(stores, tmp_path):
+    directory, storage = new_store(stores, tmp_path)
+    commit(storage, create(2, {"count": 0}))
+    commit(storage, delta(2, [["s", ["count"], 1]]))
+    path = directory / "doc-2.jsonl"
+    old_delta = lines(path)[1]
+    commit(storage, base(2, 2))
+    storage.close()
+    newest = lines(path)[-1]
+    path.write_bytes(old_delta.replace(b'"id":2', b'"id":3') + b"\n" + newest + b"\n")
+    with pytest.raises(JsonlCorruptionError, match="does not match"):
+        stores(directory)
+    path.write_bytes(old_delta + b"\n" + newest + b"\n")
+    assert value(stores(directory), 2) == {"count": 2}
+    assert lines(path) == [newest]
+
+
+def test_reclaim_file_error_does_not_skip_other_sidecars_or_receipts(
+    stores, tmp_path, monkeypatch
+):
+    files = Instrumented(None)
+    directory, storage = new_store(stores, tmp_path, files=files)
+    commit(storage, create(2, {}), task(3))
+
+    def fail_write(*args, **kwargs):
+        raise OSError("replacement write failed")
+
+    monkeypatch.setattr(files, "write_file", fail_write)
+    assert commit(storage, base(2, 1), task(3, terminal=True)) == 3
+    assert not (directory / "task-3.jsonl").exists()
+    assert value(storage, 2) == {"count": 1}
+    storage.close()
+    assert value(stores(directory), 2) == {"count": 1}
+    assert len(lines(directory / "doc-2.jsonl")) == 1

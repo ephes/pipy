@@ -2291,13 +2291,38 @@ reader blocked during the append never sees unwritten state. A failure from
 the first append until the adoption poisons the instance
 (`JsonlStoragePoisonedError`); it must be reopened. Opening truncates torn
 and unconfirmed tails, removes leftover `.reclaim` files and replays every
-marker with its own sequence. Missing confirmed data, out-of-order records
+marker with its own sequence. Missing required data, out-of-order records
 and malformed lines refuse the open with `JsonlCorruptionError`, which quotes
 no stored value. The factory locks the directory like the SQLite owner,
 allows only store file names in it and keeps it `0700` with `0600` files.
-Reclaiming sidecars after a new base, a retirement or a terminal task is
-DE40b2. `tests/durable/test_durable_jsonl.py` ports Pi's publication and
-recovery cases ([work order](specs/2026-12-08-durable-de40-slices.md#de40b-acceptance)).
+`tests/durable/test_durable_jsonl.py` ports Pi's publication, recovery
+and reclamation cases ([work order](specs/2026-12-08-durable-de40-slices.md#de40b-acceptance)).
+
+### Sidecar reclamation (DE40b2)
+
+After the markers are published, a new base for a current-only document
+replaces its sidecar with that base and the later deltas. Retiring the
+document removes its sidecar. A task with a live sidecar loses it when
+the call leaves the task terminal. Rewindable documents retain every
+revision, including after retirement. The markers remain in `main.jsonl`.
+
+Reclamation holds the commit lock until the replacement or removal finishes.
+Receipts run after the lock is released, so a receipt can safely commit
+another delta. With `fsync=True`, a single flush of `main.jsonl` authorizes
+the call's reclamations. Each replacement is written to a sibling
+`.reclaim` file and flushed before rename. A failed authorizing flush
+defers all reclamation. A failed file operation defers work on that file.
+The published state remains usable and opening the store retries the work.
+Plain `fsync` and the absence of a directory flush still allow a power
+failure to leave a rename or removal without its authorizing marker.
+
+Recovery accepts missing current-only content when a later confirmed
+base or a retirement supersedes it, including a retirement in the same
+marker. It replays the original lifecycle with temporary base content
+until the real base or retirement takes effect. A missing live task
+record needs a later terminal write for the same ID, even within a
+marker. If the task subsequently became live again, recovery requires
+the newer live records.
 
 To reproduce the captured marker and sidecar text, use Node v26.14.0 (the
 version the fixture records) and a local pi-mono clone containing the pinned

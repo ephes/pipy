@@ -150,7 +150,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- | --- |
 | DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records as Pi on the shared subset and losslessly beyond it, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), and in `jsonl.py` a private Memory subclass that prepares a batch with a given sequence and adopts a candidate later, built on `memory.py`'s private helpers without changing `memory.py` (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
 | DE40b | `jsonl.py` `JsonlStorage`: `open` (recovery of item 5 without the records reclamation lets be missing), `commit` (item 3, decision 5), reads, `mint_id`, `close`, poisoning (`JsonlStoragePoisonedError`), the `fsync` option, and the factory `open_jsonl_storage` with its lock, modes, marker-file rule and private file-system parameter (decision 7), which every test opens through; Pi `jsonl-storage.test.ts`'s publication and recovery cases that need no reclamation, ported with an instrumented `FileSystem` (failures before, after and short at each append and flush; decision 18). | DE40a | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
-| DE40b2 | Reclamation (item 4, decision 6): replacement and removal after a new base, a retirement or a terminal task, under the lock before the receipts, `main.jsonl` flushed to authorize it with `fsync`, failures ignored; recovery's optional records (decision 16: reclaimed document records replayed with the placeholder, task records a later terminal write makes optional) and reclamation after recovery; Pi's reclaim cases (rename, remove, authorizing and temporary flush failures, later deltas in a replacement, rewindable history never reclaimed, retired task/session/latest sidecars, unconfirmed tails without resurrecting terminal tasks, the reclaim half of the flush-order case) and DE40b's acceptance items that name reclamation. | DE40b | Open |
+| DE40b2 | Reclamation (item 4, decision 6): replacement and removal after a new base, a retirement or a terminal task, under the lock before the receipts, `main.jsonl` flushed to authorize it with `fsync`, failures ignored; recovery's optional records (decision 16: reclaimed document records replayed with the placeholder, task records a later terminal write makes optional) and reclamation after recovery; Pi's reclaim cases (rename, remove, authorizing and temporary flush failures, later deltas in a replacement, rewindable history never reclaimed, retired task/session/latest sidecars, unconfirmed tails without resurrecting terminal tasks, the reclaim half of the flush-order case) and DE40b's acceptance items that name reclamation. | DE40b | Implemented on the slice branch (coordinator integration pending) |
 | DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b2 | Open |
 | DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Open |
 | DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Open |
@@ -459,7 +459,7 @@ records why.
     `current`, so a placeholder is readable only if no real base
     followed it; after the replay every live document's current content
     must come from a sidecar record, else the open raises
-    `JsonlCorruptionError`. DE40b covers it, each reopen equal to Memory
+    `JsonlCorruptionError`. DE40b2 covers it, each reopen equal to Memory
     after the same calls and no placeholder visible to any read or
     scan: a reclaimed create with a later base; a reclaimed create and
     deltas, then a retirement in a later call; two bases in separate
@@ -585,6 +585,17 @@ records why.
       with the refusal not chained, since its message may quote data.
     - **Leftover `.reclaim` removal is best-effort**, as Pi's: a failure
       leaves the file for the next open.
+
+19. **DE40b2 implementation decisions (2026-12-09).** Recovery copies the
+    retained complete sidecar lines byte for byte. The confirmed marker
+    and matching base payload identify where to start, so rewriting a
+    retained value or its number spelling is unnecessary. The sequence
+    alone identifies a document's base within its file because Memory
+    admits one content command per document per batch. For live task
+    writes the marker's write index breaks sequence ties because a batch
+    can write the same task repeatedly. Recovery confirms and checks the
+    kind and ID of any superseded record still present. A missing task
+    record is skipped only before that task's last terminal write.
 
 ## DE40a acceptance
 

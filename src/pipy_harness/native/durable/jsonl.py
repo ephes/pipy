@@ -11,7 +11,7 @@ Files. ``main.jsonl`` holds one commit marker per line; ``doc-<id>.jsonl`` and
 live task (``jsonl_format``). ``lock`` is the owner's never-deleted lock file.
 
 Publication (decisions 5 and 6). ``commit`` holds the instance lock through
-preparation, the appends and adoption, then runs the receipts outside it. Each
+preparation, the appends, adoption and reclamation, then runs the receipts outside it. Each
 batch is prepared on the previous candidate (the first refusal ends the call,
 Pi 1.5); every affected sidecar is appended once, flushed with ``fsync``, then
 all markers are appended to ``main.jsonl`` in one write (bridge row U07), and
@@ -21,14 +21,14 @@ before its marker is written. Any exception from the first append until the
 adoption completed, a ``BaseException`` included, poisons the instance
 (``JsonlStoragePoisonedError``): ``append_file`` reports no byte count, so a
 failed append may have left bytes a later commit at the same sequence would
-contradict. Reclamation of sidecars is DE40b2; this backend never removes or
-replaces a sidecar after publication.
+contradict. Reclamation after publication is best-effort.
 
 Recovery on open (Pi item 5). A torn final line of any file is truncated;
 complete lines are parsed strictly; markers must strictly increase and
 sidecar records strictly increase by ``(seq, ordinal)``; leftover ``.reclaim``
 files are removed; every marker is replayed with its own ``seq`` and every
-record it names confirmed exactly once (missing confirmed data is corruption);
+available record it names confirmed exactly once. A later base or retirement
+can supersede current-only content, and a terminal task its earlier states;
 unconfirmed sidecar tails are truncated, and a confirmed record after an
 unconfirmed one is corruption. ``JsonlCorruptionError`` messages name the file
 and line or sequence and never quote stored data; the refused write's own
@@ -271,6 +271,46 @@ def _done(result: Ok[Any] | Err[FileError], action: str) -> Any:
 class _Line:
     value: dict[str, Any]
     start: int
+    raw: bytes
+
+
+def _batch_reclamation(
+    prepared: _Prepared,
+    contents: dict[str, list[bytes]],
+    terminal: set[int],
+    plan: dict[str, int | None],
+) -> None:
+    """Track the first retained batch per file, or None for removal.
+
+    Within a batch Pi plans retirements, base replacements, then terminal
+    tasks. A later base resets the retained suffix and retirement drops it.
+    """
+    retired: dict[str, None] = {}
+    bases: dict[str, int] = {}
+    tasks: dict[str, None] = {}
+    for write in prepared.writes:
+        kind = write.head.type
+        if kind in ("document.retire", "document.change"):
+            tree: dict[str, Any] = write.to_tree()
+            id = tree["id"]
+            if id in prepared.candidate.history:
+                continue  # Memory keeps a revision chain for every rewindable ID.
+            file = f"doc-{id}.jsonl"
+            if kind == "document.retire":
+                retired[file] = None
+            elif tree["content"]["kind"] == "base":
+                bases[file] = len(contents[file]) - 1
+        elif write.head.terminal and write.head.id in terminal:
+            id = write.head.id
+            file = f"task-{id}.jsonl"
+            if file in contents or (
+                id in prepared.base.tables["task"]
+                and id not in prepared.base.statuses.get(("task", "terminal"), ())
+            ):
+                tasks[file] = None
+    plan.update(retired)
+    plan.update((file, start) for file, start in bases.items() if file not in retired)
+    plan.update(tasks)
 
 
 # The backend --------------------------------------------------------------------
@@ -342,21 +382,31 @@ class JsonlStorage:
         return CommitResult(len(prepared), refused)
 
     def _publish(self, prepared: list[_Prepared]) -> None:
-        encoded = [encode_commit(p.seq, p.writes) for p in prepared]
-        contents: dict[str, bytes] = {}
-        for _, sidecars in encoded:
+        contents: dict[str, list[bytes]] = {}
+        marker_lines: list[bytes] = []
+        plan: dict[str, int | None] = {}
+        terminal = set(prepared[-1].candidate.statuses.get(("task", "terminal"), ()))
+        for batch in prepared:
+            marker, sidecars = encode_commit(batch.seq, batch.writes)
+            marker_lines.append(marker)
             for file, content in sidecars.items():
-                contents[file] = contents.get(file, b"") + content
-        paths = {file: self._path(file) for file in contents}
-        markers = b"".join(marker for marker, _ in encoded)
+                contents.setdefault(file, []).append(content)
+            _batch_reclamation(batch, contents, terminal, plan)
+        replacements = {
+            file: b"" if start is None else b"".join(contents[file][start:])
+            for file, start in plan.items()
+        }
+        appends = [
+            (file, self._path(file), b"".join(chunks))
+            for file, chunks in contents.items()
+        ]
+        markers = b"".join(marker_lines)
         try:
-            for file, content in contents.items():
-                _done(
-                    self._files.append_file(paths[file], content), f"append to {file}"
-                )
+            for file, path, data in appends:
+                _done(self._files.append_file(path, data), f"append to {file}")
             if self._fsync:
-                for file in contents:
-                    _done(self._files.flush_file(paths[file]), f"flush of {file}")
+                for file, path, _ in appends:
+                    _done(self._files.flush_file(path), f"flush of {file}")
             _done(
                 self._files.append_file(self._main, markers), f"append to {MAIN_FILE}"
             )
@@ -369,6 +419,34 @@ class JsonlStorage:
                     "JSONL storage is poisoned and must be reopened"
                 ) from error
             raise
+
+        self._reclaim(replacements)
+
+    def _reclaim(self, replacements: dict[str, bytes]) -> None:
+        if not replacements:
+            return
+        if self._fsync:
+            try:
+                if isinstance(self._files.flush_file(self._main), Err):
+                    return
+            except OSError:
+                return
+        for file, content in replacements.items():
+            self._replace_sidecar(file, content)
+
+    def _replace_sidecar(self, file: str, content: bytes) -> None:
+        # A failed operation leaves either the original or the complete new
+        # sidecar. A leftover temporary is discarded on the next open.
+        with contextlib.suppress(OSError, RuntimeError):
+            path = self._path(file)
+            if not content:
+                self._files.remove(path, force=True)
+                return
+            temp = self._path(file + RECLAIM_SUFFIX)
+            _done(self._files.write_file(temp, content), "reclamation write")
+            if self._fsync:
+                _done(self._files.flush_file(temp), "reclamation flush")
+            self._files.rename_file(temp, path)
 
     def _after_markers(self) -> None:
         """Test seam between the markers' append and the adoption (decision 5)."""
@@ -486,7 +564,7 @@ class JsonlStorage:
         for name in sorted(names):
             if _RECLAIM.fullmatch(name):
                 # Best-effort as Pi's: a leftover is only ever removed again.
-                self._files.remove(self._path(name), force=True)
+                self._replace_sidecar(name, b"")
         parsed = {
             file: self._read_sidecar(file)
             for file in sorted(name for name in names if _SIDECAR.fullmatch(name))
@@ -496,11 +574,28 @@ class JsonlStorage:
             for file, (_, lines) in parsed.items()
             for line in lines
         }
+        history = _ReclaimHistory.from_markers(main, records)
         confirmed: set[tuple[str, int, int]] = set()
         for line in main:
-            self._replay(line.value, _Confirm(line.value["seq"], records, confirmed))
+            self._replay(
+                line.value, _Confirm(line.value["seq"], records, confirmed), history
+            )
+        replacements: dict[str, bytes] = {}
         for file, (path, lines) in parsed.items():
-            self._truncate_unconfirmed(file, path, lines, confirmed)
+            count = self._truncate_unconfirmed(file, path, lines, confirmed)
+            if file in history.removed:
+                replacements[file] = b""
+            elif (
+                file in history.latest_base
+                and count
+                and lines[0].value["seq"] < history.latest_base[file]
+            ):
+                replacements[file] = b"".join(
+                    line.raw
+                    for line in lines[:count]
+                    if line.value["seq"] >= history.latest_base[file]
+                )
+        self._reclaim(replacements)
 
     def _read_sidecar(self, file: str) -> tuple[str, list[_Line]]:
         path = self._path(file)
@@ -525,10 +620,12 @@ class JsonlStorage:
         path: str,
         lines: list[_Line],
         confirmed: set[tuple[str, int, int]],
-    ) -> None:
+    ) -> int:
+        count = 0
         unconfirmed: int | None = None
         for line in lines:
             if (file, line.value["seq"], line.value["ordinal"]) in confirmed:
+                count += 1
                 if unconfirmed is not None:
                     raise JsonlCorruptionError(
                         f"Confirmed record follows an unconfirmed tail in {file}"
@@ -541,9 +638,17 @@ class JsonlStorage:
                 f"tail truncation of {file}",
             )
 
-    def _replay(self, marker: dict[str, Any], confirm: _Confirm) -> None:
+        return count
+
+    def _replay(
+        self, marker: dict[str, Any], confirm: _Confirm, history: _ReclaimHistory
+    ) -> None:
         seq = marker["seq"]
-        writes = [_rebuild(op, confirm) for op in marker["writes"]]
+        writes = [
+            tree
+            for index, op in enumerate(marker["writes"])
+            if (tree := _rebuild(op, index, confirm, history)) is not None
+        ]
         try:
             batch = tuple(StorageWrite(tree) for tree in writes)
             self._memory.adopt(self._memory.prepare(batch, seq))
@@ -576,9 +681,67 @@ class JsonlStorage:
         start = 0
         while start < complete:
             end = data.index(b"\n", start)
-            lines.append(_Line(parse(data[start:end], len(lines) + 1), start))
+            lines.append(
+                _Line(
+                    parse(data[start:end], len(lines) + 1), start, data[start : end + 1]
+                )
+            )
             start = end + 1
         return lines
+
+
+@dataclass(frozen=True, slots=True)
+class _ReclaimHistory:
+    latest_base: dict[str, int]
+    retirement: dict[str, int]
+    last_terminal: dict[int, tuple[int, int]]
+    removed: set[str]
+
+    @classmethod
+    def from_markers(
+        cls, main: list[_Line], records: dict[tuple[str, int, int], dict[str, Any]]
+    ) -> _ReclaimHistory:
+        # A marker reference and its matching payload prove a newer base.
+        # An unconfirmed sidecar tail can never authorize reclamation.
+        current_only = {
+            op["record"]["id"]
+            for line in main
+            for op in line.value["writes"]
+            if op["type"] == "document.create"
+            and op["record"].get("history") != "rewindable"
+        }
+        latest_base: dict[str, int] = {}
+        retirement: dict[str, int] = {}
+        last_terminal: dict[int, tuple[int, int]] = {}
+        removed: set[str] = set()
+        for line in main:
+            seq = line.value["seq"]
+            for index, op in enumerate(line.value["writes"]):
+                kind = op["type"]
+                if kind == "task":
+                    id = op["value"]["id"]
+                    last_terminal[id] = (seq, index)
+                    removed.add(f"task-{id}.jsonl")
+                elif kind == "task.sidecar":
+                    removed.discard(f"task-{op['id']}.jsonl")
+                elif kind in ("document.create", "document.change", "document.retire"):
+                    id = op["record"]["id"] if kind == "document.create" else op["id"]
+                    if id not in current_only:
+                        continue
+                    file = f"doc-{id}.jsonl"
+                    if kind == "document.retire":
+                        retirement[file] = seq
+                        removed.add(file)
+                    else:
+                        payload = records.get((file, seq, op["ordinal"]))
+                        if (
+                            payload is not None
+                            and payload["type"] == "document"
+                            and payload["id"] == id
+                            and payload["content"]["kind"] == "base"
+                        ):
+                            latest_base[file] = seq
+        return cls(latest_base, retirement, last_terminal, removed)
 
 
 @dataclass(frozen=True, slots=True)
@@ -589,16 +752,20 @@ class _Confirm:
     records: dict[tuple[str, int, int], dict[str, Any]]
     confirmed: set[tuple[str, int, int]]
 
-    def __call__(self, file: str, ordinal: int, kind: str, id: int) -> dict[str, Any]:
+    def __call__(
+        self, file: str, ordinal: int, kind: str, id: int, optional: bool
+    ) -> dict[str, Any] | None:
         key = (file, self.seq, ordinal)
         if key in self.confirmed:
             raise JsonlCorruptionError("Sidecar record is confirmed more than once")
+        self.confirmed.add(key)
         payload = self.records.get(key)
         if payload is None:
+            if optional:
+                return None
             raise JsonlCorruptionError(
                 f"Missing confirmed sidecar record {file} at sequence {self.seq}"
             )
-        self.confirmed.add(key)
         found = payload["value"]["id"] if payload["type"] == "task" else payload["id"]
         if payload["type"] != kind or found != id:
             raise JsonlCorruptionError(
@@ -607,12 +774,18 @@ class _Confirm:
         return payload
 
 
-def _rebuild(op: dict[str, Any], confirm: _Confirm) -> dict[str, Any]:
+def _rebuild(
+    op: dict[str, Any], index: int, confirm: _Confirm, history: _ReclaimHistory
+) -> dict[str, Any] | None:
     """The write a marker operation stands for, its sidecar record confirmed."""
 
     kind = op["type"]
     if kind == "task.sidecar":
-        payload = confirm(f"task-{op['id']}.jsonl", op["ordinal"], "task", op["id"])
+        id = op["id"]
+        optional = (confirm.seq, index) < history.last_terminal.get(id, (0, 0))
+        payload = confirm(f"task-{id}.jsonl", op["ordinal"], "task", id, optional)
+        if payload is None:
+            return None
         return {"type": "task", "value": payload["value"]}
     if kind == "document.retire":
         # Pi's Memory reads only the fields it needs (DE40a's parser admits
@@ -622,13 +795,22 @@ def _rebuild(op: dict[str, Any], confirm: _Confirm) -> dict[str, Any]:
         return {"type": kind, "value": op["value"]}
     create = kind == "document.create"
     id = op["record"]["id"] if create else op["id"]
-    content = confirm(f"doc-{id}.jsonl", op["ordinal"], "document", id)["content"]
-    if not create:
-        return {"type": kind, "id": id, "content": content}
-    if content["kind"] != "base":
+    file = f"doc-{id}.jsonl"
+    reclaimed = confirm.seq < history.latest_base.get(
+        file, 0
+    ) or confirm.seq <= history.retirement.get(file, 0)
+    payload = confirm(file, op["ordinal"], "document", id, reclaimed)
+    if create and payload is not None and payload["content"]["kind"] != "base":
         raise JsonlCorruptionError(
             f"Document creation lacks a confirmed base in commit {confirm.seq}"
         )
+    if reclaimed:
+        content = {"kind": "base", "version": 0, "value": {}}
+    else:
+        assert payload is not None
+        content = payload["content"]
+    if not create:
+        return {"type": kind, "id": id, "content": content}
     return {"type": kind, "record": op["record"], "content": content}
 
 
