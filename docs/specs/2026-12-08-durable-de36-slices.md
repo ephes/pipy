@@ -435,7 +435,13 @@ records why. Numbered from 1 for this spec.
    could finish and store the guest's outcome before a scheduled check
    runs. Whenever the guest reported `started` (with its fingerprint),
    `_complete` waits for the fingerprint decision first; a mismatch
-   stores the refusal and the guest's outcome is dropped.
+   stores the refusal and the guest's outcome is dropped. The reported
+   fingerprint must survive a terminal error: `deterministic.py`'s
+   `_dispatch` drops a queued `_Started` event once the run has timed
+   out or hit a sandbox error, so DE36a makes the run keep the reported
+   fingerprint on its outcome (`ScriptOutcome.fingerprint`, host-side,
+   set when `started` is read, whether or not its event is dispatched),
+   and `_complete` checks that one when no check ran.
    **The run's limits are pinned too.** What a script sees from a stored
    result also depends on `ScriptLimits` (a reply over `reply_bytes`
    becomes a catchable `ToolError`; the output limits decide when a
@@ -575,7 +581,9 @@ event:
 - **The fingerprint.** A recorded fingerprint edited in storage ends the
   rerun with Pi's refusal before any delivery, also for a rerun whose
   script returns at once without any host call (its outcome is not
-  stored); a start without a
+  stored), and for a rerun that times out (a tiny pinned remaining time)
+  before its `_Started` event is dispatched: the mismatch refusal is
+  stored, not the timeout; a start without a
   fingerprint (SIGKILL before its commit, with a journal entry written
   into storage by the test) records it and replays.
 - **Pinned limits.** A first attempt whose tool reply is just under

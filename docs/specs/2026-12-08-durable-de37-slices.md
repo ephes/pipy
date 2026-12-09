@@ -255,9 +255,15 @@ records why. Numbered from 1 for this spec.
    (`fallback_result()`, `held_result()`). Such an error never resolves,
    even when an `afterTool` hook (which `_Tool.run` runs with
    `code=None` for a tool that raised) added a schema-valid value the
-   stored output kept: Pi drops its `structuredOutput`. A rejection that
-   an `afterTool` hook turned into a success is an ordinary success (a
-   schema-less tool's bounded text, a structured tool's `None`). A
+   stored output kept: Pi drops its `structuredOutput`. A final result
+   that `afterTool` turned into a success is an ordinary success and
+   resolves from what is stored: after `_reject` the stored output keeps
+   no structured value (`_stored` drops it for a harness code), so a
+   structured tool resolves with `None`; after a port-raised
+   `ToolArgumentError` (the `code=None` path) a schema-valid value the
+   hook added is validated and kept, so a structured tool resolves with
+   that value; a schema-less tool resolves with its bounded text in both
+   cases. A
    schema-less tool's
    value is its text (`textOf`: the text blocks of its output joined by
    newlines, images left out), on success and as the error's property.
@@ -463,7 +469,8 @@ records why. Numbered from 1 for this spec.
    case (Pi's lone half dropped before comparing) as a declared
    difference. So the assembled result always fits 51 200 bytes, 2000
    lines and 65 536 characters, the native truncation never cuts it a
-   second time, and every cut spills the whole text to `output.txt`. With Pi's default
+   second time, and every cut attempts to spill the whole body to
+   `output.txt` (decision 10 says what a failed spill shows). With Pi's default
    `max_output_tokens` (10 000, 40 000 characters) a native result is cut
    sooner than Pi's: a declared difference. The native bound stays
    (coordinator decision, 2026-12-09; see "Recorded decisions").
@@ -625,7 +632,10 @@ SQLite:
   structured tool whose port raises `ToolArgumentError`, with an
   `afterTool` hook adding a schema-valid value and rewriting the text:
   the script's call rejects with the original argument error's text,
-  live and replayed.
+  live and replayed. The same port-raised argument error turned into a
+  success by `afterTool` with a schema-valid value resolves with that
+  value, while a `beforeTool` block turned into a success resolves with
+  `None`, live and replayed.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
@@ -731,9 +741,12 @@ Coordinator decisions of 2026-12-09, recorded without an owner question:
 3. **The native output bound stays for codemode.** Pi's codemode result
    may be up to 4 MiB; native tool output is capped at 50 KiB and 2000
    lines for every tool (DE33), and raising it for one tool would touch
-   the stored progress and receipt limits of all tools. The whole output
-   is always in `output.txt`, which the model reads with `read`
-   (decision 9).
+   the stored progress and receipt limits of all tools. When a result is
+   cut and its spill succeeds, the whole body is in `output.txt`, which
+   the model reads with `read`; without an environment, or when the
+   write fails, the result says so in its full-output line and the cut
+   text is all there is (decisions 9, 10). The recovery docs point to
+   `output.txt` only for a result whose full-output line names it.
 
 ## Open questions for the owner
 
