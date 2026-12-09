@@ -231,7 +231,8 @@ Every condition names passing tests on Memory and SQLite, with the process
 tests. The Round 4 gaps of P10 are closed: DE19d withdraws queued inputs on
 abort and DE31a/DE31b replay the literal handle submit. DE17 adds a saved
 poll that reaches dispatch on a host without its deferred binding and a charge cut off
-until the restart limit. U50 stays open (a separate requested-level field).
+until the restart limit. U50 stayed open (a separate requested-level field);
+it holds since 2026-12-10.
 
 | Criterion | New evidence | Still missing |
 | --- | --- | --- |
@@ -239,7 +240,7 @@ until the restart limit. U50 stays open (a separate requested-level field).
 | P10 | Every DE16/P10 checklist condition holds, the host-death writer limit shared with Pi | Integrated validation |
 | P17 | Charge once, same handle, clean-close resend, cancel on run end; DE26 already publishes generation partials live and converts the stored prefix after a crash (`tests/durable/test_deferred_progress.py`) | DE26 acceptance (its gates are open in the [evidence ledger](2026-10-19-durable-execution-evidence.md)) and integrated validation |
 | P18 | Retry, backoff, abort while sleeping or polling, one logical attempt allowance per durable attempt (the layered bound; an adapter's transport fallback, at most three Codex transport starts, stays inside it) | Integrated validation |
-| P15, P16 | None new | U50 (requested thinking level on stored answers) and the other P15/P16 boundaries above |
+| P15, P16 | U50 (2026-12-10): the native streamed and polled answers match Pi's `answer-thinking` fixture | The other P15/P16 boundaries above |
 
 **Closure check.** P08, P10 and P18 now lack only `just test-full` and the
 pinned chain on one delivered revision, which the coordinator runs on the

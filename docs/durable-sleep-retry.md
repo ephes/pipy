@@ -184,9 +184,14 @@ COMMIT the replacement clock determines the deadline. After COMMIT the saved
 deadline and aborted entry survive together. The final host issues one retry
 or polls the same job, with no second conversion of the partial.
 
-A stored answer records only the thinking level the provider adapter
-reported; Pi also records the level its request asked for (bridge U50, open).
+A stored answer records the thinking level its request asked for
+(`thinking_level`, Pi's `thinkingLevel`), streamed or polled, also after a
+reopen; the level the adapter reports it used stays in
+`provider_thinking_level`, which replay reads (bridge U50). An answer whose
+host asked for no level records none, and a receipt written before the
+field settles with the level added.
+[Decision](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09)
 
-Every DE17 criterion except U50 holds on 2026-12-09 on the DE16k–n
-scheduler; formal acceptance also shares DE16/P10's integrated gate.
+Every DE17 criterion holds on the DE16k–n scheduler (U50 since
+2026-12-10); formal acceptance also shares DE16/P10's integrated gate.
 [Acceptance table](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09)

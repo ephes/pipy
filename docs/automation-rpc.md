@@ -753,7 +753,9 @@ While a `prompt` run is in flight:
   `provider` and `model` that answered. An answer from an Anthropic
   mid-conversation effort model also carries Pi's `providerThinkingLevel`
   (the effort it was asked for; SYS1c, also on an aborted or failed
-  answer), which later requests replay. The message's `content` is Pi's
+  answer), which later requests replay. A durable answer also carries Pi's
+  `thinkingLevel`, the level its request asked for (U50), when the host
+  asked for one; nothing replays it. The message's `content` is Pi's
   ordered content: `thinking` blocks (with `thinkingSignature` and
   `redacted` when set), `text` blocks (`textSignature`) and `toolCall`
   blocks (`thoughtSignature`), and the message carries Pi's `api`. The

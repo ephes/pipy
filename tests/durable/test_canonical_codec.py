@@ -263,7 +263,7 @@ def test_explicit_registry_has_no_unnoticed_new_dto_fields():
         "prompt_guidelines",
         "execution_mode",
     }
-    for cls, schema in c.SCHEMAS_V3.items():
+    for cls, schema in c.SCHEMAS_V4.items():
         if cls is not ToolDefinition:
             assert {f.name for f in fields(cls)} == set(schema)
     assert {type(value) for value in VALUES if type(value) in c.SCHEMAS} == set(
@@ -542,7 +542,7 @@ def malformed_trees():
         None,
         {},
         {"codec_version": True, "nodes": [leaf]},
-        {"codec_version": 4, "nodes": [leaf]},
+        {"codec_version": 5, "nodes": [leaf]},
         {"codec_version": 1, "nodes": []},
         {"codec_version": 1, "nodes": [leaf], "extra": None},
         {"codec_version": 1, "nodes": [{"tag": "unknown", "value": "PRIVATE_PAYLOAD"}]},
@@ -799,3 +799,43 @@ def test_path_requires_encoder_canonical_spelling(spelling):
 def test_encoder_path_datetime_output_is_canonical(value):
     restored = round_trip(value)
     assert_fields(value, restored)
+
+
+def test_requested_thinking_level_needs_v4_and_is_stored_only_when_set():
+    """U50: the requested level is a v4 key; older arenas never hold it."""
+    leveled = replace(ASSISTANT, thinking_level="high")
+    tree = c.encode_canonical(leveled)
+    assert tree["codec_version"] == 4
+    restored = round_trip(leveled)
+    assert (restored.thinking_level, restored.provider_thinking_level) == (
+        "high",
+        "high",
+    )
+    for version in (1, 2, 3):
+        with pytest.raises(c.CanonicalCodecError, match="version 4"):
+            c.encode_canonical(leveled, codec_version=version)
+    # Without a level the oldest arena stays byte for byte; v4 omits the key.
+    assert c.encode_canonical(ASSISTANT)["codec_version"] == 1
+    plain = c.encode_canonical(ASSISTANT, codec_version=4)
+    assert "thinking_level" not in plain["nodes"][0]["keys"]
+    assert c.decode_canonical(plain).thinking_level is None
+    # A request whose history holds a leveled answer moves to v4 as a whole.
+    history = freeze_provider_request(
+        replace(REQUEST, messages=(*REQUEST.messages, leveled))
+    )
+    assert c.encode_canonical(history)["codec_version"] == 4
+    restored = c.decode_canonical(c.encode_canonical(history))
+    assert [m.thinking_level for m in restored.messages[1::2]] == [None, "high"]
+
+
+@pytest.mark.parametrize("mutant", ["null", "v3"])
+def test_requested_thinking_level_malformed_arenas_are_refused(mutant):
+    tree = c.encode_canonical(replace(ASSISTANT, thinking_level="high"))
+    root = tree["nodes"][0]
+    ref = root["children"][root["keys"].index("thinking_level")]
+    if mutant == "null":
+        tree["nodes"][ref] = {"tag": "scalar", "value": None}
+    else:
+        tree["codec_version"] = 3
+    with pytest.raises(c.CanonicalCodecError):
+        c.decode_canonical(tree)

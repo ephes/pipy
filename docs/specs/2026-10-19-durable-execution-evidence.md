@@ -207,7 +207,7 @@ that coverage here. A local validation result is not a landed slice.
 | DE15a | Private ordinary-owned-live query prerequisite | LANDED | [2026-10-29 core checkpoint](#de15a-ordinary-owned-live-core); no parent closure |
 | DE15 | Ownership, waiting and completing | OPEN | None; all gates OPEN |
 | DE16 | Durable cancellation and close | OPEN | Every [DE16/P10 condition](2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) holds (2026-12-09); `just test-full` and the pinned chain on the integrated revision remain (coordinator) |
-| DE17 | Sleep, retry, deferred poll and wake | OPEN | Every [DE17 criterion](2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09) holds except U50 (2026-12-09); U50 and the same integrated gate remain |
+| DE17 | Sleep, retry, deferred poll and wake | OPEN | Every [DE17 criterion](2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09) holds (U50 since 2026-12-10); the same integrated gate remains |
 | DE18 | Submission admission and deduplication | OPEN | None; all gates OPEN |
 | DE19 | Inbox and failed-run policies | OPEN | None; all gates OPEN |
 | DE20 | Historical context and named system state | OPEN | DE20a–d implemented (context, system planner, generation requests, task raw reads); hook reads wait for DE22; [slices](2026-12-01-durable-de20-slices.md); all gates OPEN |
@@ -9854,7 +9854,9 @@ P15/P16 remain OPEN. The pinned `harness-generation` test sent two requests
 with reasoning `high`. The streamed and polled submissions each pointed to a
 stored assistant answer with `thinkingLevel: "high"`. The Faux provider saw
 two deferred fetches. Removing either stored level fails the fixture check.
-Native poll settlement remains with DE17 (U50).
+On 2026-12-10 the native streamed and polled answers match the same
+fixture (`tests/durable/test_answer_thinking_level.py`, U50, Memory and
+SQLite).
 [Reproduction](../durable-reference.md#selected-model-request-cases) ·
 [Expected observations](../../tests/fixtures/durable/answer-thinking.expected.json)
 

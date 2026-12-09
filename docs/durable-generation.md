@@ -28,7 +28,9 @@ This does not claim one wire connection: adapter-owned transport fallback can
 still reconnect within that attempt. The durable driver owns the retry budget and backoff.
 
 The response receipt retains the original outcome, request and completed rich
-assistant in canonical arenas. One settlement commits assistant, saved-price
+assistant in canonical arenas. The assistant records the thinking level its
+request asked for (`thinking_level`, U50) beside the level the provider used
+([codec V4](durable-canonical-codec.md#v4-requested-thinking-level)). One settlement commits assistant, saved-price
 usage exactly once, actual owned ToolTasks or unavailable-call results, ordered
 round state and terminal/waiting generation state. Completed observations come
 only from committed Session publications. No legacy state-first projection or

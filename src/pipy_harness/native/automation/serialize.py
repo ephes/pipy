@@ -194,6 +194,20 @@ def assistant_stop_reason(message: AgentAssistantMessage) -> str:
     return "toolUse" if message.tool_calls else "stop"
 
 
+def _turn_metadata(message: AgentAssistantMessage) -> dict[str, Any]:
+    """Pi's ``api``, ``provider``, ``model``, ``providerThinkingLevel`` (the
+    level used) and ``thinkingLevel`` (the level requested), when recorded."""
+
+    pairs = (
+        ("api", message.api),
+        ("provider", message.provider),
+        ("model", message.model),
+        ("providerThinkingLevel", message.provider_thinking_level),
+        ("thinkingLevel", message.thinking_level),
+    )
+    return {key: value for key, value in pairs if value is not None}
+
+
 def serialize_message(message: AgentTranscriptMessage) -> dict[str, Any]:
     """Map one native loop message to its Pi-shaped JSON object."""
 
@@ -208,15 +222,8 @@ def serialize_message(message: AgentTranscriptMessage) -> dict[str, Any]:
         assistant: dict[str, Any] = {
             "role": "assistant",
             "content": assistant_content_blocks(message),
+            **_turn_metadata(message),
         }
-        if message.api is not None:
-            assistant["api"] = message.api
-        if message.provider is not None:
-            assistant["provider"] = message.provider
-        if message.model is not None:
-            assistant["model"] = message.model
-        if message.provider_thinking_level is not None:
-            assistant["providerThinkingLevel"] = message.provider_thinking_level
         # Every Pi assistant message has ``usage``; one stored before usage
         # was recorded reads as zero.
         assistant["usage"] = usage_to_json(message.usage or AgentMessageUsage())

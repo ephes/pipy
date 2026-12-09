@@ -2132,21 +2132,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   and SQLite, process tests included; DE31a/DE31b's handle submit was the
   last replay. A new case pins that a saved deferred poll whose binding is
   missing on the new host faults without a paid resend. No runtime change.
-- Every DE16/P10 condition and DE17 criterion holds (2026-12-09), each
-  naming passing tests on Memory and SQLite, process tests included;
-  DE31a/DE31b's handle submit was the last replay. Formal acceptance waits
+- Every DE16/P10 condition and DE17 criterion holds (2026-12-09; DE17's
+  U50 since 2026-12-10), each naming passing tests on Memory and SQLite,
+  process tests included; DE31a/DE31b's handle submit was the last replay.
+  Formal acceptance waits
   for the integrated `just test-full` and pinned chain. New cases pin a
   saved deferred poll whose binding is missing on the new host (faults
   without a paid resend) and a charge cut off until the restart limit.
   See `docs/specs/2026-11-30-durable-de16-remainder-slices.md`.
-- Every DE16/P10 condition and every DE17 criterion but U50 holds
-  (2026-12-09), each naming passing tests on Memory and SQLite, process
-  tests included; DE31a/DE31b's handle submit was the last replay. Formal
-  acceptance waits for the integrated `just test-full` and pinned chain,
-  and DE17's also for U50 (the requested thinking level on stored
-  answers). New cases pin a saved deferred poll that reaches dispatch on a
-  host without its binding (faults without a paid resend) and a charge cut off
-  until the restart limit. No runtime change. See `docs/specs/2026-11-30-durable-de16-remainder-slices.md`.
 - Publication filters no longer thaw whole table writes (DE28f).
   `StorageWrite.head` gives a write's table, record, conversation, terminal
   task state and owner task; the completed projection, document observers,
@@ -2374,9 +2367,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
   rg 15 the native search still reports that file (a version difference
   the differential tests name).
 - A durable generation's stored answer records the thinking level its
-  request asked for when the provider reports none, on the streamed and
-  the polled path, as Pi 1.5.0 does (bridge U50, DE17). A level the
-  provider reports still wins.
+  request asked for in a field of its own (`thinking_level`, Pi's
+  `thinkingLevel`), on the streamed and the polled path, as Pi 1.5.0 does
+  (bridge U50, DE17). `provider_thinking_level` keeps the level the
+  provider used, which replay reads, so later requests send what they sent
+  before. Canonical codec version 4 stores the field only when set:
+  answers without a level keep their old bytes, stored answers read with
+  none, and a response receipt saved before the field still settles.
+  Durable RPC messages show `thinkingLevel` and `pipy durable` JSON output
+  `thinking_level`.
 
 - An async durable commit whose callback returns once an operation it did
   not await reports `done()` is no longer refused with

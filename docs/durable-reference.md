@@ -2123,7 +2123,9 @@ checked-in fixture. The [native U04 cases](durable-sleep-retry.md#native-provide
 Use `answer-thinking` with the same command and a new output directory to
 run the upstream streamed/polled generation test. The driver records the
 reasoning option on each model call, reads each submission's stored answer by
-ID and counts deferred fetches. Native poll settlement remains with DE17.
+ID and counts deferred fetches. `tests/durable/test_answer_thinking_level.py`
+builds the same observation from native streamed and polled answers and
+matches it against the fixture (U50).
 
 Use `model-identity` to exercise the Harness's wrapped `streamSimple` method.
 Three synthetic calls cover default Pi attribution, a host override, and

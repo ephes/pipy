@@ -55,6 +55,7 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         "provider_thinking_level",
         "blocks",
         "api",
+        "thinking_level",
     }
     assert {f.name for f in fields(AgentToolResultMessage)} == {
         "tool_request_id",

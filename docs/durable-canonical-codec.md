@@ -54,7 +54,7 @@ domains survive. Missing structured content is the canonical
 
 ## Format and validation
 
-The envelope has exactly `codec_version` (known versions 1, 2 and 3) and a nonempty `nodes` array. Node
+The envelope has exactly `codec_version` (known versions 1 to 4) and a nonempty `nodes` array. Node
 zero is the root. Nodes carry closed tags and either scalar values or ordered
 child references. Each reference names a strictly later node and every nonroot
 node has exactly one incoming reference. Unknown versions, tags, fields,
@@ -308,3 +308,18 @@ old Pi recipe; an absent key is allowed on its old side. Any non-None identity,
 including an empty carrier, refuses that profile. Full native raw observations
 retain the field and no user-data lookalike is traversed. This neutral legacy
 qualification is not P16 identity parity evidence and changes no case/input/Pi pin.
+
+## V4 requested thinking level
+
+`AgentAssistantMessage.thinking_level` is the thinking level the answer's
+request asked for (Pi `thinkingLevel`, bridge U50), separate from
+`provider_thinking_level`, the level the provider used, which replay reads.
+V4 adds it to the assistant schema as a string key that is present only
+when set; an explicit null is refused. A leveled answer, or a request
+snapshot whose history holds one, requires V4, and explicitly forcing
+V1–V3 refuses rather than dropping the level. Every other value keeps its
+oldest lossless V1–V3 bytes, and stored V1–V3 answers decode with no level;
+no old arena is rewritten. V4 inherits the V3 request identity and V2
+details semantics. Durable generation records the level and settles
+receipts saved before it; see
+[DE17 acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09).

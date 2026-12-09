@@ -577,7 +577,11 @@ def _assistant(
     snapshot: AgentProviderRequestSnapshot,
     pricing: AgentTokenPricing | None,
     streamed: tuple[TextContent | ThinkingContent, ...],
+    requested: str | None = None,
 ) -> AgentAssistantMessage:
+    """The answer to store; a provider result records the ``requested``
+    thinking level, as Pi's ``classify`` does (U50). A converted partial
+    keeps none, like Pi's ``convertPartial``."""
     result = outcome.result
     if result is None:
         return stopped_assistant(
@@ -597,16 +601,20 @@ def _assistant(
         result, provider_name=snapshot.request.provider_name
     )
     if status.action is AgentProviderStatusAction.SUCCEEDED:
-        return assistant_message(result, usage, snapshot.request, streamed)
-    assert status.failure is not None
-    return stopped_assistant(
-        failed_provider_blocks(result, streamed),
-        AgentStopReason.ERROR,
-        status.failure.message.value,
-        usage=usage,
-        request=snapshot.request,
-        provider_thinking_level=result.provider_thinking_level,
-    )
+        message = assistant_message(result, usage, snapshot.request, streamed)
+    else:
+        assert status.failure is not None
+        message = stopped_assistant(
+            failed_provider_blocks(result, streamed),
+            AgentStopReason.ERROR,
+            status.failure.message.value,
+            usage=usage,
+            request=snapshot.request,
+            provider_thinking_level=result.provider_thinking_level,
+        )
+    if requested is None:
+        return message
+    return replace(message, thinking_level=requested)
 
 
 def _validate_receipt(
@@ -614,7 +622,12 @@ def _validate_receipt(
     outcome: ProviderTurnOutcome,
     snapshot: AgentProviderRequestSnapshot,
     assistant: AgentAssistantMessage,
-) -> None:
+    codec_version: int,
+) -> AgentAssistantMessage:
+    """The receipt's answer, checked against the outcome it was built from.
+
+    A receipt saved before answers recorded the requested thinking level
+    (arena v1-v3, U50) carries none; it settles with the level added."""
     saved = frame.settings
     assert saved is not None
     settings = saved.to_tree()
@@ -634,9 +647,14 @@ def _validate_receipt(
         snapshot,
         saved.pricing,
         cast(tuple[TextContent | ThinkingContent, ...], buffered),
+        saved.thinking,
     )
+    level = expected.thinking_level
+    if codec_version < 4 and assistant.thinking_level is None and level is not None:
+        expected = replace(expected, thinking_level=None)
     if OwnedJson(encode_canonical(expected)) != OwnedJson(encode_canonical(assistant)):
         _fail()
+    return replace(assistant, thinking_level=level)
 
 
 def _outcome_api(
@@ -1697,7 +1715,9 @@ class _Generation:
         _outcome_api(outcome, saved)
         # Own the exact provider result AND the completed fallback assistant
         # before either crosses the Session queue/suspension boundary.
-        assistant = _assistant(outcome, snapshot, saved.pricing, buffered)
+        assistant = _assistant(
+            outcome, snapshot, saved.pricing, buffered, saved.thinking
+        )
         if outcome.result is not None and outcome.result.status is HarnessStatus.FAILED:
             from .generation_overflow import compact_overflow
 
@@ -1981,7 +2001,8 @@ async def _settled_receipt(
         snapshot.request.model_id,
     ):
         _fail()
-    _validate_receipt(frame, outcome, snapshot, assistant)
+    version = receipt["assistant"]["codec_version"]
+    assistant = _validate_receipt(frame, outcome, snapshot, assistant, version)
     return receipt, snapshot, assistant
 
 

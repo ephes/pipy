@@ -110,6 +110,7 @@ def message(value: object) -> dict[str, Any]:
             "api": value.api,
             "model": value.model,
             "provider_thinking_level": value.provider_thinking_level,
+            "thinking_level": value.thinking_level,
         }
     if type(value) is AgentToolResultMessage:
         result = {

@@ -117,6 +117,13 @@ class PreparedProviderSettings:
     def pricing(self) -> AgentTokenPricing | None:
         return decode_pricing(self.to_tree()["pricing"])
 
+    @property
+    def thinking(self) -> str | None:
+        """The thinking level the host requested for this request; an empty
+        setting names no level."""
+        value = self.to_tree()["thinking"]
+        return value if type(value) is str and value else None
+
 
 def decode_provider_settings(value: object) -> PreparedProviderSettings:
     try:

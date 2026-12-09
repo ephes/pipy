@@ -2032,7 +2032,7 @@
     },
     {
       "path": "src/pipy_harness/native/agent/messages.py",
-      "current_sha256": "e1653fa8fe794cc0fd6f44b1a2a613441bcd7477c3bd22811a8c50fff7ab67c0",
+      "current_sha256": "bd1a234a37d25f9b97565de26d6552789b44cd5af1d466b67af6b19b6a5e1a2e",
       "disposition": "AgentToolResultMessage owns generic details and one optional validated finite nested evidence field."
     },
     {
@@ -2052,12 +2052,12 @@
     },
     {
       "path": "src/pipy_harness/native/automation/durable_output.py",
-      "current_sha256": "4ec1286fc35135c2efb940988afda9a670d660a4ca4012bc993350772f119752",
+      "current_sha256": "f722aaa1586f6fb8cfe17a1830375de9971a4d1409f5e5291cccb3016c88ec8b",
       "disposition": "Run output v2 explicitly reports absent/value/legacy-unspecified; inspect/retry formats stay unchanged."
     },
     {
       "path": "src/pipy_harness/native/automation/serialize.py",
-      "current_sha256": "c60b3bb18ddf7434cb1cbea81e9ebde5329a9b94fcd8bf692dbdb31dee274f48",
+      "current_sha256": "1fbc0775eb4e1d439fd57c043f8e21ac228834961ac44656ae0d7069bd0dc391",
       "disposition": "Normal result/partial preserves scalar/array/null/absence; legacy mapping ordinary-message bytes retained and typed evidence explicit."
     },
     {
@@ -2072,12 +2072,12 @@
     },
     {
       "path": "src/pipy_harness/native/durable/canonical_codec.py",
-      "current_sha256": "aceb0b1a5734624d8928eefcaae5a848570d7233ace532458dd29f79e8e90597",
+      "current_sha256": "5a3cf9f1343893db183dbdeab55ff3b58963fdda27af61aa4ed1af3d6c7ccf88",
       "disposition": "Recorded v1 schema preserved; oldest-lossless v2 presence and finite typed evidence; no global codec flip."
     },
     {
       "path": "src/pipy_harness/native/durable/generation.py",
-      "current_sha256": "3cfb785aeb158d9229a83e5e3fbbda5470698dd0162ae69e65c4b0266ac58ed8",
+      "current_sha256": "7ed7828db69bced9f67f1cd550abc50181bf3f3af50807e68eabc00fb4f9c15e",
       "disposition": "Existing synthetic unavailable result has explicit mapping details; no change needed.; release1.4 explicit required checkpoint policy declaration, existing details ABI unchanged"
     },
     {

@@ -170,7 +170,10 @@ class AgentAssistantMessage:
     ``usage``, ``provider``, ``api`` and ``model`` record which model answered
     and what the response cost (Pi ``AssistantMessage.usage/provider/api/model``);
     ``provider_thinking_level`` is the effort an Anthropic mid-conversation
-    effort model answered at (Pi ``providerThinkingLevel``). They describe
+    effort model answered at (Pi ``providerThinkingLevel``); transcript
+    replay reads it. ``thinking_level`` is the level the host requested for
+    the turn (Pi ``thinkingLevel``, recorded by durable generation); replay
+    never reads it. They describe
     the turn rather than the conversation, so they take no part in equality:
     two messages with the same content and tool calls are the same history.
     """
@@ -186,6 +189,8 @@ class AgentAssistantMessage:
     blocks: tuple[AgentContentBlock, ...] = ()
     # Pi ``AssistantMessage.api``: the adapter API that answered.
     api: str | None = field(default=None, compare=False)
+    # Pi ``AssistantMessage.thinkingLevel``: the requested level (U50).
+    thinking_level: str | None = field(default=None, compare=False)
     CONTENT_MAX_LENGTH: ClassVar[int] = 256 * 1024
 
     @classmethod
@@ -282,7 +287,13 @@ def _validate_blocks(message: AgentAssistantMessage) -> None:
 def _validate_turn_metadata(message: AgentAssistantMessage) -> None:
     if message.usage is not None and type(message.usage) is not AgentMessageUsage:
         raise TypeError("AgentAssistantMessage.usage must be AgentMessageUsage or None")
-    for field_name in ("provider", "api", "model", "provider_thinking_level"):
+    for field_name in (
+        "provider",
+        "api",
+        "model",
+        "provider_thinking_level",
+        "thinking_level",
+    ):
         value = getattr(message, field_name)
         if value is not None:
             require_non_empty_string(value, f"AgentAssistantMessage.{field_name}")

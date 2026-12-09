@@ -244,6 +244,18 @@ SCHEMAS_V3 = {
 }
 
 
+# V4 (U50): the requested thinking level of an assistant answer, stored only
+# when set; v1-v3 answers decode without it.
+SCHEMAS_V4 = {
+    **SCHEMAS_V3,
+    AgentAssistantMessage: {**SCHEMAS_V3[AgentAssistantMessage], "thinking_level": S},
+}
+
+
+class _NeedsV4(Exception):
+    pass
+
+
 class _NeedsV3(Exception):
     pass
 
@@ -259,6 +271,8 @@ def _schemas(codec_version: int) -> dict[type[Any], dict[str, Any]]:
         return SCHEMAS_V2
     if codec_version == 3:
         return SCHEMAS_V3
+    if codec_version == 4:
+        return SCHEMAS_V4
     _fail()
 
 
@@ -270,12 +284,12 @@ ENUMS: tuple[type[Any], ...] = (
     AgentCancellationReason,
     ToolDetailsState,
 )
-TAGS: dict[str, type[Any]] = {cls.__name__: cls for cls in (*SCHEMAS_V3, *ENUMS)}
+TAGS: dict[str, type[Any]] = {cls.__name__: cls for cls in (*SCHEMAS_V4, *ENUMS)}
 
 
 def _class(value: object) -> type[Any] | None:
     # Identity checks avoid foreign metaclass __hash__/__eq__ on ingress.
-    return next((cls for cls in (*SCHEMAS_V3, *ENUMS) if type(value) is cls), None)
+    return next((cls for cls in (*SCHEMAS_V4, *ENUMS) if type(value) is cls), None)
 
 
 def _fail() -> NoReturn:
@@ -324,10 +338,27 @@ def _matches_pairs(value: object, *, nullable: bool) -> bool:
     )
 
 
+def _assistant_schema(
+    schema: dict[str, Any], values: dict[str, Any], codec_version: int
+) -> dict[str, Any]:
+    """V4's requested level (U50) is stored only when set, as a string."""
+    if codec_version < 4:
+        return schema
+    if "thinking_level" in values and values["thinking_level"] is None:
+        _fail()
+    return {
+        key: spec
+        for key, spec in schema.items()
+        if key != "thinking_level" or key in values
+    }
+
+
 def _constructor_schema(
     cls: type[Any], values: dict[str, Any], codec_version: int
 ) -> dict[str, Any]:
     schema = _schemas(codec_version)[cls]
+    if cls is AgentAssistantMessage:
+        return _assistant_schema(schema, values, codec_version)
     if (
         cls is AgentToolResultMessage
         and codec_version >= 2
@@ -448,6 +479,8 @@ def _dto_values(value: object, cls: type[Any], codec_version: int) -> dict[str, 
 def _versioned_values(
     value: Any, cls: type[Any], values: dict[str, object], codec_version: int
 ) -> dict[str, object]:
+    if cls is AgentAssistantMessage:
+        return _assistant_values(value, values, codec_version)
     if cls is AgentToolResultMessage and codec_version == 1:
         if (
             value.nested_call_evidence is not None
@@ -471,6 +504,17 @@ def _versioned_values(
             values.pop("add_tools")
         if values["handoff"] is None:
             values.pop("handoff")
+    return values
+
+
+def _assistant_values(
+    value: AgentAssistantMessage, values: dict[str, object], codec_version: int
+) -> dict[str, object]:
+    """V4 stores the requested level only when set; older arenas cannot."""
+    if value.thinking_level is not None and codec_version < 4:
+        raise _NeedsV4
+    if value.thinking_level is None and codec_version >= 4:
+        values.pop("thinking_level")
     return values
 
 
@@ -548,15 +592,15 @@ def encode_canonical(
 ) -> dict[str, object]:
     """Choose the oldest lossless arena; saved v1 values retain their bytes."""
     if codec_version is not None and (
-        type(codec_version) is not int or codec_version not in (1, 2, 3)
+        type(codec_version) is not int or codec_version not in (1, 2, 3, 4)
     ):
         _fail()
     selected = 1 if codec_version is None else codec_version
     while True:
         try:
             return _encode_canonical(value, selected)
-        except (_NeedsV2, _NeedsV3) as needed:
-            minimum = 3 if type(needed) is _NeedsV3 else 2
+        except (_NeedsV2, _NeedsV3, _NeedsV4) as needed:
+            minimum = {_NeedsV2: 2, _NeedsV3: 3, _NeedsV4: 4}[type(needed)]
             if codec_version is not None or selected >= minimum:
                 raise CanonicalCodecError(
                     f"Value requires canonical version {minimum}"
@@ -722,6 +766,7 @@ def decode_canonical(tree: object) -> object:
             1,
             2,
             3,
+            4,
         ):
             _fail()
         codec_version = owned["codec_version"]
