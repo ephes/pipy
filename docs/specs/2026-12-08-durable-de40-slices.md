@@ -658,8 +658,10 @@ records why.
       `__init__` modules are not followed: they are the product's facade,
       loaded by package path, and would pin the whole product.
     - **The capture's shape is checked.** Output that is not the driver's
-      record shape (fields, types, the pinned Node version) is invalid
-      (exit 2), not a mismatch.
+      complete record of the scripted steps (every case, one record per
+      step with the fields that step kind always has, one run per native
+      directory over exactly its steps, the pinned Node version) is
+      invalid (exit 2), not a mismatch.
     - **Truncation is an operation.** The instrumented file systems record
       `truncate` besides Pi's append, flush, write, rename and remove, so
       recovery's tail truncations are compared in order.

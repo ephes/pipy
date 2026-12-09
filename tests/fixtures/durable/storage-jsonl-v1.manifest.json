@@ -22,7 +22,7 @@
     "scripts/durable_reference/jsonl_storage_cases.py": "c7b96fec7d301658e75feba80f4538aa55541904507818a41a0b9ba3d46e82c3",
     "scripts/durable_reference_acceptance.py": "9629a6a919c386e91f6a2c7aca69db910e08d569247f971b804a86eb0bc3dd86",
     "scripts/durable_reference_contract.py": "d67d997afa327e70f60276ac16540537440f8ad4aa5ca0d5beb03726394e5bdd",
-    "scripts/durable_storage_jsonl_comparison.py": "c689d672696f1ba62ac1f8151b69c722812e819544620d922f8b396458e69b25",
+    "scripts/durable_storage_jsonl_comparison.py": "b8665697b942bb3d6f683f9e15be822d4e63b49042e84f47e711a7bc5451b96f",
     "src/pipy_harness/native/agent/identity.py": "e609a909f1ab82302e59067f6ea4244fb29cbc19fefa2cee56cd3dfb969efe93",
     "src/pipy_harness/native/agent/json_values.py": "0e24fc9412146d31ba9ba75585d32d164a69be49d9f9f2fd08d16b148a2958b3",
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
@@ -53,7 +53,7 @@
     "src/pipy_harness/native/tools/ignore_walk.py": "710214c19b2ebb1ff2bee6407a3fbfafe003977080b8d88488c87d1ba529adeb",
     "tests/durable/jsonl_storage_runner.py": "0e36fd526e9578c27ac05b5585ed97521c3f5919c3e698ad56c76fb808c192df",
     "tests/durable/test_jsonl_storage_comparison.py": "0c532029256b6f458a86aac734c17949fa09527ed0173add82e8139100e5f028",
-    "tests/durable/test_storage_jsonl_phase.py": "b095b785dfd66049e0f5a5a1a8a2c7c8071bfa1de131458324bde145068f89a9",
+    "tests/durable/test_storage_jsonl_phase.py": "32300038016c1adfe43b22ad6496ef788ad78447ed9ab5d6ede9ac3ddf5b68c9",
     "tests/fixtures/durable/storage-jsonl-v1.declared.json": "ff69d047cc621bbbabf61dfbe21117efd1dc56f968335801b69a4f45aa943edc",
     "tests/fixtures/durable/storage-jsonl-v1.expected.json": "06e5c97581323a1814a8bee7ce308032d343a8d546fa6385a25a7b239574580e",
     "tests/fixtures/durable/storage-jsonl-v1.native.json": "21107259b867c3c3fe6493b87753c99be2e27b80b98daa131f07f698d19f2441"

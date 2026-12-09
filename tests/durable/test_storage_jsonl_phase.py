@@ -169,6 +169,36 @@ def test_an_edited_operation_order_is_a_mismatch(monkeypatch, tmp_path):
     assert m.run(tmp_path / "reference", tmp_path / "output") == 1
 
 
+@pytest.mark.parametrize(
+    "edit",
+    [
+        # An open step that lost its directory and outcome.
+        lambda capture: capture["cases"]["opens-through-node-adapter"].__setitem__(
+            0, {"ops": []}
+        ),
+        # A missing case, in both views.
+        lambda capture: [
+            capture[view].pop("batch-markers-one-write")
+            for view in ("cases", "onNative")
+        ],
+        # A missing run over a native directory.
+        lambda capture: capture["onNative"]["batch-markers-one-write"].clear(),
+        # A run over a native directory cut short.
+        lambda capture: capture["onNative"]["batch-markers-one-write"]["9"].pop(),
+        # A read whose value became a number.
+        lambda capture: capture["cases"]["batch-markers-one-write"][5].__setitem__(
+            "value", 5
+        ),
+    ],
+)
+def test_an_incomplete_capture_is_invalid(monkeypatch, tmp_path, edit):
+    captured = m.o.load(m.EXPECTED)
+    edit(captured)
+    fake(monkeypatch, tmp_path, captured=captured)
+    with pytest.raises(m.o.EvidenceError, match="Invalid storage-jsonl output"):
+        m.run(tmp_path / "reference", tmp_path / "output")
+
+
 def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
     fake(monkeypatch, tmp_path)
     monkeypatch.setitem(m.o.contract.RUNTIME, "node", "v0.0.0")

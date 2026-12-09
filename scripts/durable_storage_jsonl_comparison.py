@@ -161,13 +161,15 @@ def verified_snapshot(reference: Path) -> Path:
     return snapshot
 
 
-def parse(raw: bytes) -> Any:
+def parse(raw: bytes, steps: dict[str, Any], native: Any) -> Any:
+    """Pi's output, refused unless it is a complete capture of ``steps``."""
+
     try:
         value = json.loads(raw, object_pairs_hook=o._pairs, parse_constant=o._constant)
     except ValueError as error:
         raise o.EvidenceError("Invalid storage-jsonl output") from error
     o.finite(value)
-    if not _capture(value):
+    if not _capture(value, steps, native):
         raise o.EvidenceError("Invalid storage-jsonl output")
     return value
 
@@ -202,9 +204,7 @@ def _receipts(value: Any) -> bool:
     )
 
 
-def _outcome(value: Any) -> bool:
-    if value in ("ok", "unopened") or _error(value):
-        return True
+def _committed(value: Any) -> bool:
     if type(value) is not dict or not _receipts(value.get("receipts")):
         return False
     if "error" in value:
@@ -216,55 +216,86 @@ def _outcome(value: Any) -> bool:
     )
 
 
-def _record(value: Any) -> bool:
-    """One step's record as the driver writes it."""
+def _record(value: Any, step: dict[str, Any]) -> bool:
+    """The record the driver writes for ``step``: every field it always
+    writes for that kind of step, and no other."""
 
-    if type(value) is not dict or not set(value) <= {
-        "before",
-        "files",
-        "outcome",
-        "value",
-        "ops",
-    }:
+    if type(value) is not dict:
         return False
     ops = value.get("ops")
+    if type(ops) is not list or not all(type(op) is str for op in ops):
+        return False
+    fields = set(value) - {"ops"}
+    outcome = value.get("outcome")
+    kind = step["do"]
+    if kind == "open":
+        return (
+            fields == {"before", "outcome"}
+            and _files(value["before"])
+            and (outcome == "ok" or _error(outcome))
+        )
+    if kind == "files":
+        return fields == {"files"} and _files(value["files"])
+    if kind == "commit":
+        return fields == {"outcome"} and (outcome == "unopened" or _committed(outcome))
+    if kind == "read":
+        if fields == {"value"}:
+            return type(value["value"]) in (str, type(None))
+        return fields == {"outcome"} and (outcome == "unopened" or _error(outcome))
+    return not fields
+
+
+def _records(value: Any, steps: list[dict[str, Any]]) -> bool:
     return (
-        type(ops) is list
-        and all(type(op) is str for op in ops)
-        and all(_files(value[key]) for key in ("before", "files") if key in value)
-        and ("outcome" not in value or _outcome(value["outcome"]))
-        and ("value" not in value or type(value["value"]) in (str, type(None)))
+        type(value) is list
+        and len(value) == len(steps)
+        and all(
+            _record(record, step) for record, step in zip(value, steps, strict=True)
+        )
     )
 
 
-def _records(value: Any) -> bool:
-    return type(value) is list and all(_record(record) for record in value)
+def _segments(steps: list[dict[str, Any]], records: list[Any]) -> list[tuple[int, int]]:
+    """From each ``open`` over a non-empty directory to the next ``open``
+    (``tests/durable/jsonl_storage_runner.py``'s ``segments``)."""
+
+    opens = [index for index, step in enumerate(steps) if step["do"] == "open"]
+    ends = [*opens[1:], len(steps)]
+    return [
+        (start, end)
+        for start, end in zip(opens, ends, strict=True)
+        if records[start]["before"]
+    ]
 
 
-def _capture(value: Any) -> bool:
-    """The shape the Pi driver writes: its pin and Node version, a list of
-    step records per case and, per case, the runs over native's directories
-    keyed by the index of their ``open`` step."""
+def _capture(value: Any, steps: dict[str, Any], native: Any) -> bool:
+    """The Pi driver's output for exactly these cases: its pin and Node
+    version, one record per step of each case and, per case, one run per
+    native directory (keyed by the index of its ``open`` step) over exactly
+    the steps up to the next ``open``."""
 
     if type(value) is not dict or set(value) != {"pin", "node", "cases", "onNative"}:
         return False
     cases, runs = value["cases"], value["onNative"]
-    return (
-        value["pin"] == o.PIN
-        and value["node"] == o.contract.RUNTIME["node"]
-        and type(cases) is dict
-        and all(_records(records) for records in cases.values())
-        and type(runs) is dict
-        and set(runs) == set(cases)
-        and all(
-            type(segments) is dict
-            and all(
-                start.isdigit() and _records(records) and records
-                for start, records in segments.items()
-            )
-            for segments in runs.values()
-        )
-    )
+    if (
+        value["pin"] != o.PIN
+        or value["node"] != o.contract.RUNTIME["node"]
+        or type(cases) is not dict
+        or type(runs) is not dict
+        or list(cases) != list(steps)
+        or set(runs) != set(steps)
+    ):
+        return False
+    for name, case in steps.items():
+        if not _records(cases[name], case) or type(runs[name]) is not dict:
+            return False
+        expected = _segments(case, native["cases"][name])
+        if set(runs[name]) != {str(start) for start, _ in expected}:
+            return False
+        for start, end in expected:
+            if not _records(runs[name][str(start)], case[start:end]):
+                return False
+    return True
 
 
 def same(left: Any, right: Any) -> bool:
@@ -293,8 +324,10 @@ def run(reference: Path, output: Path) -> int:
     if version.decode().strip() != o.contract.RUNTIME["node"]:
         raise o.EvidenceError("Storage-jsonl runtime pin drift")
     o.verify_sources(snapshot, config["sources"])
+    steps = runpy.run_path(str(CASES))["cases"]()
+    native = o.load(NATIVE)
     cases = output / "cases.json"
-    cases.write_text(json.dumps(runpy.run_path(str(CASES))["cases"]()))
+    cases.write_text(json.dumps(steps))
     captured = parse(
         o.run(
             [
@@ -311,7 +344,9 @@ def run(reference: Path, output: Path) -> int:
             "node-storage-jsonl",
             env,
             timeout=TIMEOUT,
-        )
+        ),
+        steps,
+        native,
     )
     equal = same(captured, o.load(EXPECTED))
     o.verify_sources(snapshot, config["sources"])
