@@ -120,9 +120,12 @@ wherever the SQLite destination lives. The frozen JSONL and its store are
 never two candidates, and an out-of-bucket destination is not listed on
 its own. Decision: a routed candidate's recency is the latest file
 modification time among its route record and the selected target's files
-(SQLite database and WAL, or the JSONL file), read by `stat` without a
-writer and never from the frozen file. This needs no new metadata, so
-migrations activated by earlier releases rank the same way. After `reverse` the JSONL is selected
+(the SQLite database, its WAL only when non-empty, or the JSONL file),
+read by `stat` without a writer and never from the frozen file. An empty
+WAL is ignored because a read-only preflight may create one without
+activity. This needs no new metadata, so migrations activated by earlier
+releases rank the same way. Discovery, preview, inspection and the viewer
+open read-only and never checkpoint, so they cannot change the order. After `reverse` the JSONL is selected
 again; the retained store is reachable by exact path only for passive
 inspection and the viewer, and an exact-path writer open still refuses
 with DE41's `staged_import`. A damaged route is one candidate that refuses
@@ -130,18 +133,18 @@ with the recovery action. Test activation and reversal with an in-bucket
 and an out-of-bucket destination, by ID, prefix, `-c`, `-r` and the
 picker, including another session whose last activity falls between
 activation and a later SQLite write, and a migration activated before this
-slice that already has writes.
+slice that already has writes. Inspect and view an older routed session
+and verify that `-c` and non-interactive `-r` still choose the newer one.
 
 *New sessions from an existing one.* Every ordinary child creation keeps
 its native contract: startup `--fork`, a confirmed foreign-workspace copy,
 TUI `/fork` and `/clone`, RPC `fork` and `clone`, and the ordinary
-synchronous `ProductSession.fork()`/`clone()`. DE44 adds no ordinary async
-facade; the explicit `DurableProductSession` keeps its published DE30
-in-store `fork`/`clone` contract. Each creates a fresh
-outer identity and file in the native child directory and moves the
-lifetime to the child; the source file, route, branch, head and run stay
-unchanged. None of them uses the DE30 in-store `fork`/`clone`, which
-rebinds the source store; that remains an explicit durable operation.
+synchronous `ProductSession.fork()`/`clone()`. Each of these creates a
+fresh outer identity and file in the native child directory and moves the
+lifetime to the child; the source's logical state stays unchanged (see the
+cuts below). None of them uses the DE30 in-store `fork`/`clone`, which
+rebinds the source store. DE44 adds no ordinary async facade; the explicit
+`DurableProductSession` keeps that published in-store contract.
 Decision: the child's kind follows the source. A JSONL source yields a
 JSONL child under switch 0 and a born-durable SQLite child under switch 1.
 A SQLite source always yields a SQLite child (no JSONL is fabricated).
