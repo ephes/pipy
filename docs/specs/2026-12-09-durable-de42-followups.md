@@ -167,8 +167,8 @@ and `/clone` show the commands notice).
 
 ### DE42u1 delivered (2026-12-09)
 
-`tests/durable/test_tui_forks.py`: 40 cases (feed cases on Memory and
-SQLite, a fork's inherited display offset, a migrated store's fork before
+`tests/durable/test_tui_forks.py`: 42 cases (feed cases on Memory and
+SQLite, an inherited prompt shaped like a shell record, a fork's inherited display offset, a migrated store's fork before
 its first prompt, the replaced watch, routing, refusal lines, the session's `fork` with a stub product:
 each refusal line, the unseedable store turning read-only, `busy`, a
 stopped view, a failed redraw after the fork; one PTY case). Without the feed change the
@@ -212,6 +212,18 @@ Decisions taken while implementing:
    `docs/durable-forks.md`); `observe_completed` drops watches that ended
    and run no callback (the TUI replaces its watch on every fork, and each
    old one kept its snapshot until close).
+12. **Inherited prompts are prompts** (review round 2): the restored
+   message drawing parses the ordinary session's `!` shell-record text
+   from user messages; a durable store records `!` runs as typed
+   `bashExecution` displays, so the fork painter draws every inherited
+   user message as a prompt (a prompt that looks like a shell record, or
+   whose exit code no `int()` takes, broke or misdrew the fork's view).
+13. **An open read-only viewer stays on its conversation** (review round
+   2): the viewer (`DurableViewer`, shared with the RPC viewer, DE43d2)
+   binds the conversation once at open; after a writer's fork it keeps
+   showing the parent and a reopen shows the fork. Following a rebind
+   would change the shared viewer for RPC as well and is left to DE43
+   (its `get_messages` fork view); the TUI docs say so.
 
 The execution plan's DE42 row and the evidence row keep their text: both
 cells are copied into the pinned coverage contract

@@ -83,7 +83,8 @@ A fork's view starts with its ancestors' history through the fork entry.
 Those rows are drawn once as restored history (as Pi draws a forked
 session, and as the ordinary TUI draws a resumed branch): prompts, answers,
 tool calls with their results, a stopped turn's error, recorded `!`
-commands at their place. Their runs belong to the parent, so an inherited
+commands at their place (from their display entries; an inherited prompt is
+always drawn as a prompt, whatever its text). Their runs belong to the parent, so an inherited
 answer shows no run-level failure line and an inherited tool result no
 `Took` time. The fork's own rows follow as for any store. A forked store
 reopens and paints the same way, and the read-only viewer paints it too.
@@ -119,7 +120,10 @@ anything. The transcript is drawn exactly as above, from the committed
 baseline and then from each committed state a private thread polls (every
 50 ms). A run's rows appear as its writer commits them; a store a killed
 writer left unfinished is shown as committed, without a working row, until
-the next writer recovers it, and that recovery is drawn once.
+the next writer recovers it, and that recovery is drawn once. The viewer
+follows the conversation the store was bound to when it opened: after a
+writer's `/fork` or `/clone` it keeps showing the parent (which no longer
+changes) and the fork's rows appear only in a reopened viewer.
 
 Every typed line other than `/quit` and `/exit` shows a notice and is not
 sent; Ctrl+O expands tool output, and other hotkeys show the notice. EOF,

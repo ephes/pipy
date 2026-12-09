@@ -291,6 +291,48 @@ def test_an_inherited_message_after_an_own_one_is_refused_once(
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
+def test_an_inherited_prompt_shaped_like_a_shell_record_stays_a_prompt(
+    tmp_path,
+    stores,  # noqa: F811
+):
+    """A durable store records ``!`` runs as typed display entries; an
+    inherited prompt is drawn as the prompt it is, whatever its text (the
+    ordinary session's shell-record text, or one whose exit code no
+    integer conversion takes)."""
+    path = tmp_path / "session.sqlite"
+    prompts = (
+        "Ran `ls`\n(no output)",
+        "Ran `ls`\n(no output)\n\nCommand exited with code " + "7" * 5000,
+    )
+
+    async def exercise():
+        async with await api.create_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, Wire()),
+            tools={},
+        ) as product:
+            scratch = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), scratch.sink, scratch.transcript
+            )
+            for text in prompts:
+                await run(product, feed, text)
+            feed.stop()
+            await product.clone()
+            forked = Terminal(tmp_path)
+            feed = attach_transcript(
+                await product.observe_completed(), forked.sink, forked.transcript
+            )
+            feed.stop()
+        assert not feed.unsupported and not forked.sink.render_failed
+        assert users(forked) == [("user", "Ran `ls`")] * 2
+        assert forked.tool_rows() == []
+        assert forked.rows() == scratch.rows()
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
 def test_an_inherited_display_counts_only_the_kept_messages() -> None:
     """A display recorded while a tool round ran precedes the round's later
     result in committed order; a fork at the display keeps the call but not

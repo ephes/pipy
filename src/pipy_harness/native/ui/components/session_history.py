@@ -202,13 +202,17 @@ def render_restored_messages(
     prompts, answers with their thinking, tool calls with their results and
     a stopped turn's error, as :meth:`SessionHistoryRenderer.render_entries`
     draws message entries. ``before(i)`` runs before message ``i`` is drawn.
+    A user message is always a prompt: a durable store records ``!`` runs
+    as typed display entries, never as shell-record prompt text.
     """
 
     results = _results_by_message(messages)
     for index, message in enumerate(messages):
         if before is not None:
             before(index)
-        _render_message(message, renderer, transcript, results.get(index, {}))
+        _render_message(
+            message, renderer, transcript, results.get(index, {}), shell_records=False
+        )
 
 
 def _tool_results_by_call(
@@ -253,9 +257,13 @@ def _render_message(
     renderer: TuiToolLoopRenderer,
     scratch: TranscriptComponent,
     results: dict[str, AgentToolResultMessage],
+    *,
+    shell_records: bool = True,
 ) -> None:
     if isinstance(message, AgentUserMessage):
-        record = parse_local_shell_record(message.content.value)
+        record = (
+            parse_local_shell_record(message.content.value) if shell_records else None
+        )
         if record is None:
             renderer.render_user_message(message.content.value)
             return

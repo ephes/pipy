@@ -17,7 +17,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   <entry-id>` at that entry, and the TUI redraws the fork's view. A forked
   store (also one forked through the SDKs) now paints its inherited
   history once as restored rows, followed by its own, in the writer TUI
-  and the read-only viewer, instead of refusing to show it. Product
+  and the read-only viewer, instead of refusing to show it (inherited
+  prompts are drawn as prompts; `!` runs come from their display
+  entries). An open read-only viewer keeps showing the conversation it
+  opened on; reopen it after a fork. Product
   fixes on the way: a fork's completed view places an inherited display
   after the messages the fork keeps (a display recorded during a tool
   round was drawn after the fork's first own message); `fork`/`clone` of
