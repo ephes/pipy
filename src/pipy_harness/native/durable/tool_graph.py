@@ -267,6 +267,75 @@ def _child_result_id(
     return id
 
 
+HARNESS_ABORT_CODES = frozenset(
+    {"aborted", "interrupted", "tool_unavailable", "failed", "faulted", "orphaned"}
+)
+
+
+def aborted_round_slot(
+    found: EntryRecord,
+    parent: Tree,
+    assistant_id: int,
+    call: AgentToolCall,
+    offered: bool,
+    rows: list[Tree],
+) -> Tree:
+    """The slot of a call in the round a generation's abort handler closed
+    (``generation._close_aborted_round``, DE43c4): the result its task's
+    abort saved from a receipt, its task's own result, or one the
+    generation wrote (``unstarted_result``, ``ended_result``) for a call
+    never started or whose task ended without one. Validated as written."""
+    flagged = not offered
+    expected = model_input(assistant_id, call.provider_correlation_id, flagged)
+    child = next(
+        (
+            r
+            for r in rows
+            if r.get("owner") == parent["id"] and tool_row(r) and r["input"] == expected
+        ),
+        None,
+    )
+    slot: Tree = {"callId": call.provider_correlation_id}
+    if flagged:
+        slot["unoffered"] = True
+    if child is not None:
+        slot["taskId"] = child["id"]
+        owned_child(parent, assistant_id, call, slot, [child])
+    tree = cast(Tree, found.to_tree())
+    if child is not None and tree.get("byTaskId") == child["id"]:
+        ending = child["state"].get("outcome", {})
+        written = ending.get("result")
+        if (
+            ending.get("status") != "aborted"
+            or type(written) is not dict
+            or written.get("entryId") != found.id
+        ) and child_result_id(
+            parent, assistant_id, call, slot, rows, {found.id: found}
+        ) != found.id:
+            refuse()
+        result_value(found, parent, assistant_id, call, slot)
+        return slot
+    if tree.get("byTaskId") != parent["id"]:
+        refuse()
+    if child is not None and (
+        child["state"]["status"] != "terminal" or "result" in child["state"]["outcome"]
+    ):
+        refuse()
+    message = decode_canonical(tree["model"][0]) if len(tree["model"]) == 1 else None
+    if (
+        tree["kind"] != "pi.tool-result"
+        or type(message) is not AgentToolResultMessage
+        or not message.is_error
+        or type(message.details) is not dict
+        or set(message.details) != {"code"}
+        or message.details["code"] not in HARNESS_ABORT_CODES
+    ):
+        refuse()
+    assert type(message) is AgentToolResultMessage
+    match_result(message, call)
+    return slot
+
+
 def child_result_id(
     parent: Tree,
     assistant_id: int,

@@ -3222,6 +3222,13 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
         # DE43b: the durable RPC server waits for its watch before views and resumes.
         ("drain", "durable_rpc.py", ("class:DurableRpcServer", "function:_view")),
         ("drain", "durable_rpc.py", ("class:DurableRpcServer", "function:_resume")),
+        # DE43c4: RPC ``abort`` and the sync SDK call the product's abort.
+        ("abort", "durable_rpc.py", ("class:DurableRpcServer", "function:_abort_run")),
+        (
+            "abort",
+            "durable_sync_api.py",
+            ("class:DurableSyncSession", "function:abort"),
+        ),
         # DE22d: the generation v2 drain phase delegates to its run-end drain.
         (
             "drain",

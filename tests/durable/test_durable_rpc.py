@@ -397,9 +397,9 @@ def test_prompt_while_a_run_executes_queues_a_follow_up(client):
     assert len(wire.calls) == 2
 
 
-# Controls still awaiting a durable product implementation.
+# Controls still awaiting a durable product implementation (DE43c4: retry
+# abort and configuration stay refused; ``abort`` has its own tests).
 BUSY_CONTROLS = (
-    "abort",
     "abort_retry",
     "set_model",
     "cycle_model",

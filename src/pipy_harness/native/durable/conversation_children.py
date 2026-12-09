@@ -14,13 +14,13 @@ task commit's ``createConversation`` with task ownership.
   the drain can run; a background run that parks has the main drain run
   the work of its own or an ownerless conversation (DE31j). Elsewhere a
   scope with live work refuses ``not_supported`` before any write.
-* Reserved work (generations, tool tasks) a direct mark reaches has no
-  cleanup authority of its own (DE16j): only an ordinary owner's cascade
-  grants it. ``owner_aborted`` grants it to a plainly marked task in a
-  task-owned conversation, which only the owner's handle, the host's
-  conversation abort (DE31h, ``ordinary_abort.mark_conversation``) or a
-  cascade can mark, so the authority is derived from durable state after
-  a restart.
+* Reserved work (generations, tool tasks) a conversation abort reaches gets
+  its cleanup authority from the plain mark (``plainly_marked``): only a
+  conversation abort, a cascade, a nested call's caller or a provider leaf
+  abort marks it plainly (DE43c4 extended DE31c2's rule from task-owned
+  conversations to every conversation). A phase's handle abort of an
+  ownerless conversation from the main drain still refuses
+  ``not_supported``: the product aborts its own conversation (DE43c4).
 * ``withdraw`` is ``inbox.withdraw`` on an ``AsyncTx``: ``aborted``,
   ``already_placed``, ``settled`` (pinned equal by
   ``tests/durable/test_conversation_children.py``).
@@ -64,19 +64,23 @@ def in_task_owned(row: Tree, ownership: _AsyncOwnedLive) -> bool:
     return found is not None and found.owner is not None
 
 
-def owner_aborted(row: Tree, ownership: _AsyncOwnedLive) -> bool:
-    """Cleanup authority of a plainly marked task in a task-owned
-    conversation: its owner's handle abort, the host's conversation abort
-    (DE31h) or a cascade marked it."""
-    if not row["abortRequested"] or "abortReason" in row:
-        return False
-    return in_task_owned(row, ownership)
+def plainly_marked(row: Tree) -> bool:
+    """Cleanup authority of a plainly marked task (no ``abortReason``).
+
+    Reserved work (a generation, a tool task) is marked plainly only by a
+    conversation abort (the owner's handle, DE31c2, or the host's, DE31h and
+    DE43c4, which also reaches an ownerless conversation's generation root),
+    an owner's cascade, a nested call's caller (DE25d) or a provider leaf
+    abort (an ordinary task while it is marked); each grants its cleanup, so
+    the authority is derived from durable state after a restart.
+    """
+    return bool(row["abortRequested"]) and "abortReason" not in row
 
 
 def _unauthorized(row: Tree, ownership: _AsyncOwnedLive) -> bool:
-    """Reserved work (a generation, a tool task) a plain mark gives no
-    cleanup authority: no ordinary owner's cascade reaches it and its
-    conversation has no task owner (``ordinary_abort.mark_conversation``)."""
+    """Reserved work (a generation, a tool task) of an ownerless
+    conversation that no ordinary owner's cascade reaches: a phase's handle
+    does not abort the product's own run (DE43c4 decision)."""
     from .scheduler import _ordinary
 
     return (

@@ -30,6 +30,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   sandbox failure "the worker ended by signal <n>"; when the host is
   closing within 2 seconds, nothing is stored and the script is replayed
   after the restart. See `docs/durable-tools.md`.
+- `abort` on the durable product (DE43c4): `DurableProductSession.abort()`,
+  `DurableSyncSession.abort()` and the `abort` command of `pipy durable rpc`
+  mark the conversation's live work and withdraw its queued inputs in one
+  commit; the run ends `aborted` (a tool round closes with an error result
+  per call) and the call returns once the cleanup has retired. The host's
+  conversation abort now reaches an ownerless conversation's generation
+  root, and the committed view reads the round an abort closed.
+  `abort_retry` and the configuration controls keep refusing `incompatible`.
 - A durable `codemode` call resumes after a restart (DE36b): once the
   rerun has replayed its journal (or, without journal entries, once the
   script's first run waits), it checks every call it holds against the

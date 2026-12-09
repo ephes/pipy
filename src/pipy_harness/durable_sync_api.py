@@ -415,12 +415,14 @@ class DurableSyncSession:
             lambda: self._product.follow_up(content, request_id=request_id)
         )
 
+    def abort(self, **unsupported: object) -> None:
+        """Abort the conversation's live work and wait for its cleanup
+        (async ``abort``, DE43c4)."""
+        self._call(lambda: self._product.abort(**unsupported))
+
     # -- refused controls -----------------------------------------------------
 
     def inject(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    def abort(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     def abort_retry(self, *args: object, **kwargs: object) -> None:

@@ -320,18 +320,38 @@ def test_mark_in_owned_conversation_settles_missing_task(rig):
     assert not rig.record(parent)["abortRequested"]
 
 
-@pytest.mark.parametrize("reason", ["version", "reserved"])
-def test_unsupported_scope_rolls_back_siblings(rig, reason):
+def test_unsupported_scope_rolls_back_siblings(rig):
     from pipy_harness.native.durable.scheduler import UnsupportedTaskExecution
 
     task = definition("scope.recognized")
-    other = definition("pi.generation" if reason == "reserved" else "scope.drift")
+    other = definition("scope.drift")
     rig.create(other)
     rig.create(task)
-    scheduler = owner(
-        rig, [task, replace(other, version=2) if reason == "version" else other]
-    )
+    scheduler = owner(rig, [task, replace(other, version=2)])
     quiet = rig.silence()
     with pytest.raises(UnsupportedTaskExecution):
         asyncio.run(scheduler.aabort_conversation(rig.conversation))
     rig.assert_silent(quiet)
+
+
+def test_a_reserved_root_is_marked_and_cleaned_up_with_its_siblings(rig):
+    """DE43c4: a reserved root of an ownerless conversation (before DE43c4
+    refused with its siblings rolled back) is marked in the same commit and
+    gets its cleanup authority from that plain mark."""
+    task = definition("scope.recognized")
+    reserved = definition("pi.generation")
+    root = rig.create(reserved)
+    sibling = rig.create(task)
+    scheduler = owner(rig, [task, reserved])
+    asyncio.run(asyncio.wait_for(scheduler.aabort_conversation(rig.conversation), 5))
+    marks = [
+        {
+            w["value"]["id"]
+            for w in (write.to_tree() for write in batch)
+            if w["type"] == "task" and w["value"]["abortRequested"]
+        }
+        for batch in rig.storage.commits
+    ]
+    assert {root, sibling} in marks
+    for id in (root, sibling):
+        assert rig.record(id)["state"]["status"] == "terminal"

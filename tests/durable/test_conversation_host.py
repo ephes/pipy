@@ -329,14 +329,12 @@ def test_compact_without_the_definition_refuses(host):
 # -- abort and wait_for_idle -------------------------------------------------------
 
 
-def test_abort_keeps_refusing_an_ownerless_conversations_generation(host):
-    """Decided with DE31c2's open point: outside a task-owned conversation a
-    generation has no cleanup authority from a plain mark (DE16j; the
-    product aborts its own through its leaf abort), so the host's abort of
-    an ownerless conversation with a live run refuses and marks nothing;
-    the run then answers."""
-    from pipy_harness.native.durable.scheduler import UnsupportedTaskExecution
-
+def test_abort_ends_an_ownerless_conversations_run(host):
+    """DE43c4 (replacing DE31h decision 44's refusal): the host's abort of an
+    ownerless conversation with a live run marks its generation and
+    withdraws the queued input in one commit (Pi ``abortConversation``); the
+    plain mark grants the generation its cleanup, so the run ends
+    ``aborted`` once its request returns, and nothing answers."""
     conversation = ownerless(host)
     wire = Wire()
     wire.release.clear()
@@ -348,22 +346,30 @@ def test_abort_keeps_refusing_an_ownerless_conversations_generation(host):
         queued = await conversation.asubmit(
             {"type": "input", "content": "two", "whenBusy": "followUp"}
         )
-        with pytest.raises(UnsupportedTaskExecution):
-            await asyncio.wait_for(conversation.aabort(), WAIT)
-        rows = await asyncio.to_thread(tasks_of, host, conversation.id)
-        marked = [row["abortRequested"] for row in rows]
+        aborting = asyncio.ensure_future(conversation.aabort())
+        deadline = asyncio.get_running_loop().time() + WAIT
+        while not all(
+            row["abortRequested"]
+            for row in await asyncio.to_thread(tasks_of, host, conversation.id)
+        ):
+            assert asyncio.get_running_loop().time() < deadline
+            await asyncio.sleep(0.01)
         status = (await queued.astatus())["status"]
         wire.release.set()
-        await asyncio.wait_for(conversation.await_idle(), WAIT)
-        return first, queued, marked, status
+        await asyncio.wait_for(aborting, WAIT)
+        return first, queued, status
 
     try:
-        first, queued, marked, status = asyncio.run(main())
+        first, queued, status = asyncio.run(main())
     finally:
         wire.release.set()
-    assert marked == [False] and status == "queued"
-    assert first.status()["status"] == queued.status()["status"] == "done"
+    assert status == "unanswered"
+    assert first.status()["status"] == queued.status()["status"] == "unanswered"
+    assert [row["state"]["outcome"] for row in tasks_of(host, conversation.id)] == [
+        {"status": "aborted"}
+    ]
     assert live_tasks(host.session, host.storage, conversation.id) == []
+    assert len(wire.calls) == 1
     with pytest.raises(TypeError):
         asyncio.run(conversation.aabort(background=1))
 

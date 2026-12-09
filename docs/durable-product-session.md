@@ -181,6 +181,23 @@ commit of its mark. A task abort withdraws them in the conversations below the
 cancelled owner, in the scheduler's next reconcile commit while the owner is
 live, and keeps the queue of the conversation that holds the owner. Queued
 writes stay in both cases. Aborting a generation alone leaves the inbox.
+
+`abort()` (DE43c4, Pi `Conversation.abort`) is that conversation abort on
+the product conversation: one commit marks every live foreground task of
+it (the generation, its tool calls, a live compaction) and withdraws the
+queued inputs. The plain mark gives the generation root its cleanup
+authority, also in a tool round, so its abort handler ends the run
+`aborted` and closes the round with an error result per call (`aborted` for
+a call that cannot have run, `interrupted` for one that may have; a call
+whose task saved its receipt keeps that result). While a `resume()`
+executes, its scheduler runs the cleanup and returns the aborted run;
+otherwise `abort()` drives the cleanup under the product control and runs
+no prompt (also not one admitted after the mark). It returns `None` once
+that work has physically retired; with nothing live it only withdraws.
+While it is pending a host commit's fresh start refuses `already_admitted`,
+as beside a finishing `resume()`. Without a profile and with live work it
+refuses `profile_required`. After a SIGKILL behind the mark's commit the
+next `resume()` finishes the abort without a provider request.
 `DurableRunResult` is unchanged; the inputs' submission records carry the
 reason, and the CLI reports a completed generation whose run ended unanswered
 as failed.

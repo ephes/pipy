@@ -24,7 +24,7 @@ from . import scheduler_reports as reports
 from .codec import OwnedJson
 from .context_retention import ContextView as View
 from .context_retention import KeptContexts
-from .conversation_children import TaskConversationTx, owner_aborted
+from .conversation_children import TaskConversationTx, plainly_marked
 from .conversation_drain import _owned as _owned
 from .conversation_drain import (
     hold_terminal,
@@ -227,7 +227,7 @@ async def _ordinary_capture(tx: AsyncTx, rows: list[Tree]) -> _AsyncOwnedLive | 
     # Restart abandonment also needs ownership when only reserved tasks remain,
     # and so does a marked caller's cascade to its nested calls (DE25d).
     if any(
-        _ordinary(row) or row.get("abandonOnRestart") or row.get("abortReason")
+        _ordinary(row) or row.get("abandonOnRestart") or row["abortRequested"]
         for row in rows
     ) or (marked_callers(rows) or await tool_owners(tx, rows)):
         return await _capture_async(tx)
@@ -1839,7 +1839,7 @@ class TaskScheduler(TaskGraphViewing):
                             row.get("abandonOnRestart")
                             or row.get("abortReason") == "restart"
                             or ownership.refuses(id, cascade_only=True)
-                            or owner_aborted(row, ownership)
+                            or plainly_marked(row)
                         )
                     )
                     and not ownership.has(id)

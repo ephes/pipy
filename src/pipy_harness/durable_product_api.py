@@ -67,6 +67,7 @@ from .native.durable.inspection_values import (
     TaskInspection,
 )
 from .native.durable.legacy_import import SEED_KIND, import_record
+from .native.durable.ordinary_abort import mark_conversation, withdraw_idle
 from .native.durable.ownership import StoreGuardHeld
 from .native.durable.product_acquisition import acquire
 from .native.durable.product_binding import (
@@ -506,6 +507,8 @@ class DurableProductSession:
         # drive the scheduler, which runs every live task, so no fresh start
         # commits meanwhile (DE43c3).
         self._compaction_work: set[asyncio.Task[DurableCompaction]] = set()
+        # abort() calls (DE43c4): their drive may execute the scheduler.
+        self._abort_work: set[asyncio.Task[None]] = set()
         # The last ordinary admission (DE43c3): each one waits for it.
         self._admission_tail: asyncio.Task[DurableAdmission] | None = None
         self._close_work: asyncio.Task[None] | None = None
@@ -971,7 +974,9 @@ class DurableProductSession:
             return await admit_product_queue(
                 tx, cid, InputDraft(kind, key, message, when_busy=when_busy)
             )
-        if in_commit and (self._resuming() or self._pending_compactions()):
+        if in_commit and (
+            self._resuming() or self._pending_compactions() or self._abort_work
+        ):
             # The owner of execution would run a fresh start; the commit
             # holds the Session line and cannot wait for it.
             raise DurableProductError("already_admitted" if kind == "input" else "busy")
@@ -2315,10 +2320,106 @@ class DurableProductSession:
     async def inject(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
-    async def abort(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
+    async def abort(self, **unsupported: object) -> None:
+        """Abort the conversation's live work (Pi ``Conversation.abort``).
+
+        One commit marks every live foreground task of the conversation (the
+        run's generation, its tool calls, a live compaction) and withdraws
+        its queued inputs; the generation's abort handler then ends the run
+        ``aborted``. While a ``resume()`` executes, its scheduler runs that
+        cleanup and this call waits for it; otherwise this call drives the
+        cleanup itself under the product control: it runs abort handlers
+        only, never a run admitted after the mark. Returns once that work has
+        physically retired (``resume()``, ``inspect()`` and ``completed()``
+        read the aborted run). With nothing live it only withdraws the
+        queued inputs. An input admitted after the mark stays queued for the
+        next run; a host commit's fresh start refuses ``already_admitted``
+        while the abort is pending, as beside a finishing ``resume()``.
+        Refusals: ``profile_required`` (live work and no profile), ``closed``,
+        ``incompatible`` for options.
+        """
+        _options(unsupported)
+        self._check("durable_abort")
+        self._mutation_gate()
+        work = self._spawn(self._abort)
+        self._abort_work.add(work)
+        work.add_done_callback(self._abort_work.discard)
+        await asyncio.shield(work)
+
+    def _scheduler_open(self) -> TaskScheduler | None:
+        scheduler = self._scheduler
+        if scheduler is None:
+            return None
+        with scheduler._guard:
+            return scheduler if scheduler._opened else None
+
+    async def _abort(self) -> None:
+        scheduler = self._scheduler_open()
+        if scheduler is None:
+            # Nothing ran here yet: mark and drive under the control.
+            await self._owned(self._abort_owned)
+            return
+        # Marks are commits: the open scheduler's publication fences the
+        # running work at once, whoever executes it.
+        try:
+            reached = await mark_conversation(
+                scheduler, self._conversation_id, False, wake=False
+            )
+        except Exception as error:  # noqa: BLE001 - payload-free refusals
+            raise self._product_error(error) from None
+        if not reached:
+            return
+        current = self._current
+        if current is not None and not current.task.done():
+            # That resume's scheduler runs the cleanup; its pause joins the
+            # work physically.
+            await asyncio.gather(current.task, return_exceptions=True)
+        await self._owned(lambda: self._abort_drive(reached))
+
+    async def _abort_owned(self) -> None:
+        cid = self._conversation_id
+        reached: tuple[int, ...] = await self._session.acommit(
+            lambda tx: withdraw_idle(tx, cid)
+        )
+        if not reached:
+            return
+        if self._profile is None:
+            raise DurableProductError("profile_required")
+        value, root = await self._read(lambda: self._selected(None))
+        catalog = await self._read(lambda: self._preflight(root, value))
+        scheduler = await self._scheduler_for_run(value, catalog)
+        await scheduler.apause()
+        reached = await mark_conversation(scheduler, cid, False, wake=False)
+        await self._abort_drive(reached)
+
+    async def _abort_drive(self, reached: tuple[int, ...]) -> None:
+        """Under the control: execute the cleanup a mark left, unless a run
+        newer than the marked work started meanwhile (its own ``resume()``
+        finishes both then)."""
+        storage = self._session._owner.storage
+
+        def pending() -> bool:
+            def terminal(task_id: int) -> bool:
+                row = storage.task(TaskId(task_id))
+                return (
+                    row is None
+                    or cast(Tree, row.to_tree())["state"]["status"] == "terminal"
+                )
+
+            live = [id for id in reached if not terminal(id)]
+            latest = self._header().get("latest_generation")
+            if not live or latest is None or latest in reached:
+                return bool(live)
+            return terminal(latest)
+
+        if await self._read(pending):
+            # No deferred boundary: the abort starts no run behind the one
+            # it ends.
+            await self._run_to_rest(None, boundary=False)
 
     async def abort_retry(self, *args: object, **kwargs: object) -> None:
+        """Refused ``incompatible`` (DE43c4): no durable cancellation of one
+        retry attempt exists yet (DE17 backoff, DE19c operator retries)."""
         raise UnsupportedDurableCapability
 
     async def configure(self, *args: object, **kwargs: object) -> None:

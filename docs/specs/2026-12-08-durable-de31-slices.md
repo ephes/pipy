@@ -443,7 +443,9 @@ records why.
    of aborting its parent. An ownerless conversation's live generation
    keeps DE16j's refusal: the product aborts its own through its leaf
    abort, and giving every plainly marked generation authority would
-   change that path's semantics (registry drift of a standalone leaf). The
+   change that path's semantics (registry drift of a standalone leaf).
+   (Superseded by DE43c4: the plain mark grants the authority in every
+   conversation; the leaf path is `_ordinary` and unchanged.) The
    reserved work runs wherever it would have run: on the owner's awaited
    drain, or on the main drain while no invocation holds the slot.
 45. **Selection seam only.** `agent()` resolves the committed `pi.agent`

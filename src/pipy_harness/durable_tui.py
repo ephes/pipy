@@ -34,7 +34,8 @@ its own. Bare ``/fork`` selects a prompt to edit on a fork just before it;
 ``/tree`` lists the bound path and its fork children.
 
 Not yet (docs/specs/2026-12-09-durable-de42-followups.md): aborting a
-running run (the product has no abort), queued or steering input while a
+running run with Escape (the product's ``abort()`` exists since DE43c4; the
+TUI does not call it yet), queued or steering input while a
 run executes (busy admission), tree switching, streamed partials, and painting
 the imported history of a migrated store. Input on a migrated
 store runs on its imported history (DE41 seeding); a history that cannot

@@ -38,7 +38,8 @@ dying); the next mode opens the same path.
 | `get_commands` | Empty: the durable path takes only the extensions' tools, no commands or prompt templates yet. |
 | `compact` | DE29h: the product's `compact(customInstructions)`, answered once the compaction is terminal with Pi's `CompactionResult` (`{"submissionId": …}`, or `{}` when there was nothing to compact); a compaction that did not complete answers the error `compaction <status> (<reason>)`, a product refusal its code. Other commands are served meanwhile; EOF waits for it as for a run. The server opens the store without `settings`, so the policy is Pi's with `enabled: false`. |
 | `steer`, `follow_up` | Queue a nonempty text `message` for the active run. The acknowledgement carries the submission ID. See busy controls below. |
-| `abort`, `abort_retry`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
+| `abort` | DE43c4: the product's `abort()`. One commit marks the conversation's live work (the run's generation, its tool calls, a live compaction) and withdraws its queued inputs (`unanswered`/`aborted`); the run ends `aborted`. The response (`{"type":"response","command":"abort","success":true}`) follows once that work has physically retired and the events it committed (the run's `agent_end`) are written. Idle it only withdraws queued inputs and succeeds. See below. |
+| `abort_retry`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c4): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
 | everything else | The ordinary well-formed error response with `"error": "unsupported"`. |
 
 Parse errors and unknown commands answer exactly as `--mode rpc` does. A
@@ -75,10 +76,21 @@ Both SDKs and `host_tx.submit` accept `when_busy="steer"`, `"followUp"`
 submission ID and no entry or generation ID until placement. An idle SDK
 admission still requires an explicit `resume()`.
 
+`abort` (DE43c4) is Pi's `Conversation.abort` on the product conversation.
+Its commit marks every live foreground task of the conversation and
+withdraws the queued inputs; the generation's abort handler ends the run
+`aborted` (a request in flight is cancelled, a tool round is closed with an
+error result for each call: `aborted` for one that cannot have run,
+`interrupted` for one that may have). While a run executes, its resume runs
+the cleanup; otherwise the abort drives the cleanup itself and never runs
+a prompt. A `prompt` sent after the abort's commit stays queued for the
+next run. A process killed before the commit leaves the run to finish on the
+next open; one killed after it leaves the run to end `aborted` there without
+a provider request. The other controls keep refusing:
+
 | Control | Remaining dependency |
 | --- | --- |
-| `abort` | The scheduler's conversation abort still refuses a bare product generation root. |
-| `abort_retry` | DE17 persists retry backoff and DE19c records operator retries. Cancelling just the selected run's retry attempt still needs a product operation. |
+| `abort_retry` | DE17 persists retry backoff and DE19c records operator retries. Cancelling just the selected run's retry attempt still needs a product operation (DE43c4 decision: refused in RPC and both SDKs). |
 | model and thinking selection or cycling | `pi.agent` can store these fields. The product still needs to resolve and apply a changed request profile at the next prepare. |
 | steering/follow-up mode, auto-retry | Durable product settings read at the execution boundary. |
 | `set_auto_compaction` | A durable configuration of the compaction policy (DE42/DE44). |

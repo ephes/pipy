@@ -46,9 +46,13 @@ call. The main thread reads stdin and dispatches one command at a time.
   <status>`` with its reason. ``get_state.isCompacting`` reads the
   committed ``pipy.live`` compaction status.
 - ``steer`` and ``follow_up`` admit keyed input at a busy boundary (DE43c2).
-- Remaining controls (``abort``, ``abort_retry`` and the
-  model/thinking/queue/auto settings) report that counterpart's refusal
-  (DE43c). Every other command answers the error ``unsupported``. Product refusals
+- ``abort`` (DE43c4) runs the product's ``abort()``: one commit marks the
+  conversation's live work and withdraws its queued inputs, the run ends
+  ``aborted``; the response follows once its cleanup has retired and its
+  committed events are written.
+- Remaining controls (``abort_retry`` and the model/thinking/queue/auto
+  settings) report that counterpart's refusal (DE43c4: ``incompatible``).
+  Every other command answers the error ``unsupported``. Product refusals
   are reported with their ``DurableProductError`` code as the response's
   ``error``.
 - Startup resumes an unfinished run once. EOF waits for the active run (at
@@ -126,9 +130,8 @@ UNSUPPORTED = "unsupported"
 DRAIN_TIMEOUT = 120.0
 
 
-# Remaining DE43c refusals. Explicit inputs and compaction have handlers.
+# Remaining DE43c refusals. Explicit inputs, abort and compaction have handlers.
 _PRODUCT_CONTROLS: dict[str, str] = {
-    "abort": "abort",
     "abort_retry": "abort_retry",
     "set_model": "configure",
     "cycle_model": "configure",
@@ -435,6 +438,9 @@ class DurableRpcServer:
         if ctype == "abort_bash":
             self._abort_bash()
             self._respond(cid, "abort_bash", None)
+            return
+        if ctype == "abort":
+            self._call(lambda: self._abort_run(cid))
             return
         reader = self._READS.get(ctype)
         if reader is not None:
@@ -815,6 +821,16 @@ class DurableRpcServer:
                 command,
                 {"disposition": "queued", "submissionId": receipt.submission_id},
             )
+
+    async def _abort_run(self, cid: Any) -> None:
+        """Pi RPC ``abort``: answer once the run's cleanup has retired; the
+        events it committed are written first."""
+        product, gate = self._product, self._gate
+        assert product is not None and gate is not None
+        await product.abort()
+        await self._view()
+        async with gate:
+            self._respond(cid, "abort", None)
 
     async def _control(self, method: str) -> None:
         product = self._product

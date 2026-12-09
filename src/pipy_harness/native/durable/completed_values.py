@@ -41,6 +41,7 @@ from .storage import DocumentQuery, EntryQuery, Storage, SubmissionQuery, TaskQu
 from .submissions import RETRY_RUN, RUN
 from .tool_graph import (
     _round_calls,
+    aborted_round_slot,
     child_result_id,
     result_value,
     started,
@@ -361,10 +362,20 @@ def _closed_links(
         if type(seed) is not AgentProviderRequestSnapshot:
             refuse()
         slots = []
+        aborted = parent["state"].get("outcome", {}).get("status") == "aborted"
         for call, id in zip(assistant.tool_calls, ids, strict=True):
             child_tree = cast(Tree, by_id[id].to_tree())
             slot: Tree = {"callId": call.provider_correlation_id}
             offered = seed.authorizes(call.tool_name)
+            if aborted:
+                # The round its abort handler closed (DE43c4).
+                slots.append(
+                    aborted_round_slot(
+                        by_id[id], parent, assistant_id, call, offered, rows
+                    )
+                )
+                linked.add(id)
+                continue
             if offered or child_tree.get("byTaskId") != parent["id"]:
                 # DE25: an unoffered call's result is its flagged task's.
                 slot["taskId"] = child_tree.get("byTaskId")

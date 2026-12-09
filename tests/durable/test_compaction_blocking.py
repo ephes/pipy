@@ -12,8 +12,8 @@ compaction appends its summary directly and the request is sent once
 afterwards, also when the compaction declines or finds nothing; a failed,
 faulted or directly aborted compaction fails the run ``model_error``; a
 blocking summary wins over a background one. Esc (Pi: aborts both, the
-compaction first) is refused while native conversation abort refuses
-generation roots (DE16l); the test pins the refusal.
+compaction first) is the host's conversation abort, which reaches the
+generation root since DE43c4.
 
 The product drives the runs (``Product`` of the DE29c tests, its scheduler
 also running ``pi.compaction``) over Memory and SQLite through the
@@ -531,40 +531,45 @@ def test_fails_the_generation_when_its_compaction_is_aborted_directly(
     assert rig.kinds(cid)[-1] == "pi.user"
 
 
-def test_a_conversation_abort_refuses_the_waiting_generation(rig: Rig) -> None:
+def test_a_conversation_abort_aborts_the_waiting_generation(rig: Rig) -> None:
     """Esc (Pi "is aborted with its generation by Esc, before the
-    generation's abort handler") needs a conversation abort of a generation
-    root, which native refuses for every generation (DE16l, the product has
-    no abort yet, DE43c): the refusal rolls back, the compaction is not
-    marked and the run goes on."""
-
-    from pipy_harness.native.durable.scheduler import UnsupportedTaskExecution
+    generation's abort handler"): the host's conversation abort of an
+    ownerless conversation marks the generation root and its blocking
+    compaction in one commit (DE43c4: the plain mark grants the generation
+    its cleanup authority). The compaction ends ``aborted`` first, then the
+    generation's abort handler ends the run ``aborted``; no request is sent
+    and nothing is appended. Before DE43c4 the mark refused."""
 
     cid, generation_id = rig.start()
     compaction_id = rig.compaction_id()
     scheduler = rig.scheduler
     assert scheduler is not None
-    refused: list[BaseException] = []
+    failures: list[BaseException] = []
 
     def abort() -> None:
         try:
             asyncio.run(scheduler.aabort_conversation(cid))
-        except UnsupportedTaskExecution as error:
-            refused.append(error)
+        except BaseException as error:  # noqa: BLE001 - reported below
+            failures.append(error)
 
     aborting = threading.Thread(target=abort, daemon=True)
     aborting.start()
+    deadline = time.monotonic() + 10
+    while not rig.row(generation_id)["abortRequested"]:
+        assert not failures, failures
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    assert rig.row(compaction_id)["abortRequested"] is True
+    rig.summarizer.release.set()
     aborting.join(10)
     assert not aborting.is_alive()
-    assert [str(error) for error in refused] == [
-        "Conversation abort requires ordinary task roots"
-    ]
-    assert rig.row(compaction_id)["abortRequested"] is False
-    assert rig.row(generation_id)["abortRequested"] is False
-    rig.summarizer.release.set()
-    assert rig.wait(compaction_id)["status"] == "completed"
-    assert rig.wait(generation_id)["status"] == "completed"
-    assert rig.kinds(cid)[-2:] == ["pi.compaction", "pi.assistant"]
+    assert failures == []
+    assert rig.wait(compaction_id) == {"status": "aborted"}
+    assert rig.wait(generation_id) == {"status": "aborted"}
+    assert rig.row(compaction_id)["state"]["status"] == "terminal"
+    assert len(rig.wire.calls) == 0
+    assert rig.kinds(cid)[-1] == "pi.user"
+    assert live(rig.session, cid) == {}
 
 
 def test_a_blocking_summary_wins_over_a_background_one(rig: Rig) -> None:

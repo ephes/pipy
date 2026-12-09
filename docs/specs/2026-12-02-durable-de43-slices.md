@@ -48,7 +48,7 @@ Paths are relative to `src/pipy_harness/`.
 | --- | --- | --- | --- |
 | DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
 | DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
-| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Explicit inputs in DE43c2, ordinary inputs in DE43c3, abort and settings in DE43c4 |
+| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Explicit inputs in DE43c2, ordinary inputs in DE43c3, abort in DE43c4 (implemented; retry abort and settings stay refused `incompatible`) |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | Implemented (SDK viewer; RPC and TUI modes in DE43d2) |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Implemented (RPC `bash` record and committed tool output in DE43f; progress, nested and subagent calls in DE43f2) |
@@ -320,7 +320,95 @@ idle steer behind kept items, RPC and sync SDK SIGKILL before and after the busy
 the RPC prompt on a compaction-driven run in `test_busy_inputs.py`,
 `test_product_hold_cases.py` and `test_submission_settlement.py`.
 
-#### DE43c4 — abort, retry abort and effective configuration (open)
+#### DE43c4 — abort, retry abort and effective configuration (implemented: abort)
+
+Delivered: `abort()` on `DurableProductSession` and `DurableSyncSession`
+and the RPC `abort` command (user docs:
+[durable RPC](../durable-rpc.md#busy-controls-de43c),
+[product session](../durable-product-session.md), [SDK](../sdk.md)).
+Decided in the slice:
+
+1. **Authority from the plain mark.** `conversation_children.plainly_marked`
+   replaces DE31c2's `owner_aborted`: a plainly marked task (no
+   `abortReason`) has cleanup authority in every conversation, not only in
+   a task-owned one. Reserved work is marked plainly only by a conversation
+   abort, an ordinary owner's cascade, a nested call's caller or a provider
+   leaf abort (which marks an `_ordinary` leaf), so the rule changes nothing
+   for those and stays derived from durable state after a restart.
+   `mark_conversation` drops its reserved-root refusal (DE31h decision 44 is
+   superseded), and `scheduler._ordinary_capture` reads ownership whenever a
+   row is marked (one line, `scheduler.py` stays at 2420 lines;
+   `session_core.py` is unchanged). Reason: the generation's abort handler
+   already closes every phase (request, tools, finish/drain); only the
+   authority was missing.
+2. **A phase's handle keeps its refusal.** `TaskConversationTx`'s handle
+   abort of an ownerless conversation from the main drain still refuses
+   `not_supported`: the product owns its run's abort, a background task
+   aborting it is not a product control. Only the host's
+   `aabort_conversation` and the product reach the ownerless root.
+3. **Product surface.** `abort()` returns `None` (Pi's
+   `Conversation.abort()` returns nothing; RPC's response has no data);
+   `resume()`, `inspect()` and `completed()` read the aborted run. It takes
+   no options (`incompatible`).
+4. **Who executes the cleanup.** The mark is `mark_conversation(...,
+   wake=False)`: it never enables the product scheduler itself, so it races
+   no `resume()`'s pause. With an open scheduler `abort()` marks at once and
+   waits for a current `resume()` (whose scheduler runs the cleanup and
+   whose pause joins the work physically); otherwise, or for what that
+   resume left (a held or refused one), it drives under the product control,
+   but only while no run newer than the marked work exists, with
+   `_run_to_rest(None, boundary=False)`: no deferred boundary, so the abort
+   never starts or executes a prompt. While an abort is pending a host
+   commit's fresh start refuses `already_admitted`, as beside a finishing
+   `resume()` (the drive would otherwise execute it).
+5. **Inbox.** As Pi's `abortConversation`, the mark's commit withdraws the
+   queued inputs (`unanswered`/`aborted`); an input admitted after the
+   mark stays queued for the next run (an abort is no `afterFailedRun`
+   ending). Idle, `abort()` only withdraws (`ordinary_abort.withdraw_idle`,
+   no scheduler needed).
+6. **Completed view of an aborted round.** The round the abort handler
+   closes holds results the tool task's abort saved from a receipt, the
+   task's own result, or ones the generation wrote (`unstarted_result`,
+   `ended_result`: `aborted`, `interrupted`, `tool_unavailable`, or the
+   task's ending). `tool_graph.aborted_round_slot` validates those for a
+   generation whose outcome is `aborted`; before DE43c4 the view refused
+   such a store (`capture_error`). The tool-details ABI is unchanged.
+7. **`abort_retry`.** Refused `incompatible` in RPC and both SDKs: no
+   operation cancels one retry attempt (DE17 backoff, DE19c operator
+   retries); a later slice owns it.
+8. **Configuration.** `configure` and the RPC model, thinking, queue-mode,
+   auto-compaction and auto-retry commands keep refusing `incompatible`
+   while running and idle. Effective configuration needs a durable product
+   settings document read at prepare and at the inbox boundaries, and a
+   model change needs a new header selection binding (the header pins the
+   profile's selection); that is its own slice (DE43c5), not a patch here.
+   Refusals commit nothing, so there is no SIGKILL acceptance for them.
+9. **TUI.** Escape in the durable TUI still shows its notice; wiring it to
+   `abort()` is a DE42 follow-up (the row there is unblocked).
+
+Acceptance (`tests/durable/test_product_abort.py`, Memory and SQLite
+through the `stores` fixture; `test_product_abort_modes.py`, SQLite):
+abort while the provider request runs (follow-up withdrawn, run and its
+input `aborted`, the next input answers); abort during a tool round (the
+call's effect blocks: the abort waits for its physical exit; one result,
+one application, the completed view reads the closed round, the next
+request carries it); idle abort of an unresumed run (no provider request)
+and with nothing live (no write); `profile_required` without a profile;
+`abort_retry`/`configure` refused running and idle; the sync SDK from
+another thread; RPC `abort` running and idle (`agent_end` before the
+response, `isStreaming` false, no pending message); SIGKILL before and
+after the abort's commit through RPC and the sync SDK (before: the next
+process finishes the run and its follow-up; after: it ends the run
+`aborted` with no provider request). Core:
+`test_compaction_blocking.py::test_a_conversation_abort_aborts_the_waiting_generation`
+(Pi "is aborted with its generation by Esc": compaction and generation
+both `aborted`), `test_conversation_abort.py` (a reserved root is marked
+with its siblings), `test_conversation_host.py` (the host's abort of an
+ownerless conversation ends its run). Without the change 15 of the 19 new
+product cases and all six core cases fail; the four refusal pins pass on
+both.
+
+Work order as written:
 
 These controls need scheduler cancellation and prepare-time policy ownership
 beyond input admission. Keep the DE43c running/idle, cross-interface and

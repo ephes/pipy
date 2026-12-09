@@ -210,8 +210,11 @@ raised after the work is joined. `reset`, `handoff`, `fork`, `clone`,
 [forks and reset](durable-forks.md#product-surface-de30f)); after a `fork`
 or `clone`, `completed()` reads the fork. The blocking `steer` and `follow_up`
 methods return the same admission as on the async SDK. `compact()` waits for
-the manual compaction result. `abort`, `abort_retry`, `configure` and `inject`
-raise `UnsupportedDurableCapability`. [`pipy durable rpc`](durable-rpc.md)
+the manual compaction result. `abort()` (DE43c4) blocks until the
+conversation's live work is aborted and its cleanup has retired, like the
+async `abort()` ([durable RPC](durable-rpc.md#busy-controls-de43c)).
+`abort_retry`, `configure` and `inject` raise
+`UnsupportedDurableCapability` (`incompatible`). [`pipy durable rpc`](durable-rpc.md)
 serves the same store over the ordinary RPC framing, and
 `open_durable_viewer` reads it read-only beside a live writer without the
 lease ([read-only viewer](durable-viewer.md)). `commit(callback)` runs the

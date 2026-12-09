@@ -68,6 +68,7 @@ WRITE_COMMANDS = frozenset(
         "follow_up",
         "bash",
         "abort_bash",
+        "abort",
         "compact",
         *_PRODUCT_CONTROLS,
     }

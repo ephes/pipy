@@ -268,9 +268,12 @@ async def _mark(
 
 
 async def mark_conversation(
-    scheduler: TaskScheduler, scope: int, background: bool
+    scheduler: TaskScheduler, scope: int, background: bool, *, wake: bool = True
 ) -> tuple[int, ...]:
-    from .scheduler import UnsupportedTaskExecution, _ordinary
+    """Pi ``abortConversation``'s commit. ``wake=False`` (the product's
+    ``abort``, DE43c4) leaves dispatch to the product's own drive: only a
+    ``resume()`` or an abort drive enables its scheduler."""
+    from .scheduler import UnsupportedTaskExecution
 
     async def change(tx: AsyncTx) -> tuple[int, ...]:
         records: dict[int, TaskRecord] = {}
@@ -280,12 +283,9 @@ async def mark_conversation(
         scheduler._sync_registry()
         with scheduler._guard:
             generation = scheduler._definition_generation
-        reserved = []
         for id in reached:
             row = cast(Tree, records[id].to_tree())
             _mark_row(tx, row)
-            if not _ordinary(row):
-                reserved.append(id)
             if row["state"]["status"] != "completing":
                 definition = generation.definitions.get(identity(row["kind"]))
                 if (
@@ -296,19 +296,9 @@ async def mark_conversation(
                     raise UnsupportedTaskExecution(
                         "Conversation abort requires matching task versions"
                     )
-        # Reserved work has cleanup authority in an ordinary owner's cascade
-        # or, in a task-owned conversation, from its plain mark (DE31c2's
-        # ``owner_aborted``; DE31h). Validate against all staged marks.
-        from .conversation_children import in_task_owned
-
-        if any(
-            not ownership.refuses(id, cascade_only=True)
-            and not in_task_owned(cast(Tree, records[id].to_tree()), ownership)
-            for id in reserved
-        ):
-            raise UnsupportedTaskExecution(
-                "Conversation abort requires ordinary task roots"
-            )
+        # Reserved work has cleanup authority from its plain mark
+        # (``conversation_children.plainly_marked``): DE31h for a task-owned
+        # conversation, DE43c4 for an ownerless one (the product's run).
         # Pi abortConversation: the mark's commit withdraws the queued inputs
         # of every conversation in scope; queued writes stay.
         from .inbox import withdraw_queued_inputs
@@ -316,13 +306,26 @@ async def mark_conversation(
         for cid in ownership.conversations_in_scope(scope, background=background):
             await withdraw_queued_inputs(tx, cid)
         _healthy(scheduler)
-        if reached:
+        if reached and wake:
             # The next reservation queues behind this mark. Cancellation of the
             # caller during storage settlement cannot strand a paused scheduler.
             scheduler.resume()
         return reached
 
     return await scheduler._session.acommit(change)
+
+
+async def withdraw_idle(tx: AsyncTx, scope: int) -> tuple[int, ...]:
+    """The foreground work a conversation abort of ``scope`` would reach;
+    with none, Pi ``abortConversation``'s commit of an idle scope: withdraw
+    the queued inputs of every conversation in it (DE43c4, no scheduler)."""
+    ownership = await _capture_async(tx)
+    reached = ownership.conversation_targets(scope, background=False)
+    if not reached:
+        await withdraw_inputs(
+            tx, ownership.conversations_in_scope(scope, background=False)
+        )
+    return reached
 
 
 def _mark_row(tx: AsyncTx, row: Tree, *, restart: bool = False) -> None:
@@ -523,19 +526,19 @@ def _nested_marked(row: Tree, ownership: _AsyncOwnedLive) -> bool:
 
 
 def _drained(row: Tree, ownership: _AsyncOwnedLive) -> bool:
-    from .conversation_children import owner_aborted
+    from .conversation_children import plainly_marked
     from .scheduler import _ordinary
 
     # A conversation can explicitly mark an ordinary task independently of
     # its ancestors and incoming waits. Reserved tasks need DE16j authority,
-    # or their conversation's owner marked them (DE31c2).
+    # or a conversation abort marked them plainly (DE31c2, DE43c4).
     return not ownership.has(row["id"]) and (
         _ordinary(row)
         or row.get("abortReason") == "restart"
         or row.get("abandonOnRestart")
         or _nested_marked(row, ownership)
         or ownership.refuses(row["id"], cascade_only=True)
-        or owner_aborted(row, ownership)
+        or plainly_marked(row)
     )
 
 

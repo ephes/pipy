@@ -20,7 +20,7 @@ since, its row says so (today: DE42u1–u2).
 
 | Item | Capability on this stack | Verdict |
 | --- | --- | --- |
-| Abort while a run executes | `DurableProductSession.abort` still raises `UnsupportedDurableCapability` (also through RPC, DE43c). DE16l aborts a conversation's tasks on the scheduler but refuses a bare generation root; DE19d withdraws queued inputs; DE25's round abort is scheduler-side. No product call settles a run through them. | **Waits** for a product abort (DE43c's `abort` row). |
+| Abort while a run executes | Since DE43c4 `DurableProductSession.abort()` (also the sync SDK and RPC `abort`) marks the conversation's live work, withdraws its queued inputs and returns once the run ended `aborted`. The TUI's Escape still shows its notice. | **Unblocked**: wire Escape to the product `abort()` (DE43c4). |
 | Running an authorized retry | `resume(DurableRunSelection(task, resolution_nonce))` exists (DE19c) and is what headless `resume --task --resolution-nonce` calls. The TUI only lacks a way to take the nonce. | **Doable**: DE42u4. |
 | Subagent calls | The running row names the child (DE42t). The product's host agent does not install the `subagent` extension and a child under the product's recovery catalog faults at prepare (DE31e decision 53). | **Waits** for subagents in the product (a catalog for children, DE31e decision 53 / DE31f). |
 | Steering and follow-up input | `steer`/`follow_up` refuse (`UnsupportedDurableCapability`); busy product admission over the DE19 inbox is DE43c's open row; `reset` and `fork` refuse `busy` too (DE30f decisions 22, 24). | **Waits** for busy product admission (DE43c). |
@@ -58,7 +58,7 @@ path). Each slice is sized for about one worker run.
 
 | Item | Waits for |
 | --- | --- |
-| Abort (Escape while a run executes) | A product `abort` over DE16l/DE19d/DE25 (DE43c). |
+| Abort (Escape while a run executes) | The TUI's wiring only: the product `abort()` exists since DE43c4. |
 | Steering and follow-up input, `/fork` or reset while busy | Busy product admission over the DE19 inbox (DE43c). |
 | A subagent child's transcript under its call | Subagents in the product (DE31e decision 53, DE31f). |
 | `/tree` branch switching | A product rebind to an existing conversation of the store (not scheduled; DE43's `new_session`/switch would share it). |

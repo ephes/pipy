@@ -178,10 +178,11 @@ def test_sync_calls_from_other_threads_share_one_owner(tmp_path):
         assert results[0].status == "terminal"
 
 
-@pytest.mark.parametrize("control", ["abort", "abort_retry", "configure"])
+@pytest.mark.parametrize("control", ["abort_retry", "configure"])
 def test_busy_controls_refuse_while_a_run_executes_and_leave_it(tmp_path, control):
     """DE43c: a busy control while another thread's run executes refuses like
-    the async session and does not touch the run."""
+    the async session and does not touch the run (``abort`` works since
+    DE43c4, ``test_product_abort.py``)."""
     wire = Wire()
     wire.release.clear()
     path = tmp_path / "product.sqlite"
@@ -451,7 +452,6 @@ def test_completed_reports_a_refused_attach_as_a_product_error(tmp_path):
     "control",
     [
         "inject",
-        "abort",
         "abort_retry",
         "configure",
     ],
