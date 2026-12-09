@@ -892,3 +892,85 @@ def test_an_idle_compact_follows_its_run_chain_in_order(
                     gate.set()
 
     asyncio.run(asyncio.wait_for(exercise(), 25))
+
+
+def test_a_compaction_joining_a_drive_owns_the_runs_its_summary_starts(
+    product: Product,
+) -> None:
+    """DE43c3 round 23: a second ``compact()`` admitted during the same resume
+    commits after the drive read the live compactions. The scheduler runs its
+    summary too; the run chain it starts belongs to the drive (any
+    compaction's drain counts), so an input accepted on that chain runs
+    before both calls return."""
+    product.policy = Policy(100_000, 150)
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            p._after_failed_run = "keep"
+            await product.turns("1", "2", "3")
+            await p.submit_continue()
+            await p.follow_up("kept")
+            run_once = p._run
+            reached, release = asyncio.Event(), asyncio.Event()
+
+            async def finish_resume(*args: Any, **kwargs: Any) -> Any:
+                result = await run_once(*args, **kwargs)
+                reached.set()
+                await release.wait()
+                return result
+
+            p._run = finish_resume
+            running = asyncio.create_task(p.resume())
+            await asyncio.wait_for(reached.wait(), 10)
+            p._run = run_once
+            admit_once, result_once = p._admit_compaction, p._compaction_result
+            root_once = p._root_state
+            first_admitted, second_waiting = asyncio.Event(), asyncio.Event()
+            sampled, observe = asyncio.Event(), asyncio.Event()
+            seen: list[int] = []
+
+            async def admit(instructions: Any, **kwargs: Any) -> Any:
+                # The second admission commits after the drive's live read.
+                if instructions == "second":
+                    second_waiting.set()
+                    await sampled.wait()
+                return await admit_once(instructions, **kwargs)
+
+            async def result(task_id: int) -> Any:
+                if not seen:
+                    seen.append(task_id)
+                    first_admitted.set()
+                return await result_once(task_id)
+
+            async def root_state(*args: Any) -> Any:
+                sampled.set()
+                await observe.wait()
+                return await root_once(*args)
+
+            p._admit_compaction = admit
+            p._compaction_result = result
+            p._root_state = root_state
+            wire.hold_at = len(wire.bodies)
+            wire.reached.clear()
+            wire.gate.clear()
+            first = asyncio.create_task(p.compact("first"))
+            await asyncio.wait_for(first_admitted.wait(), 10)
+            second = asyncio.create_task(p.compact("second"))
+            await asyncio.wait_for(second_waiting.wait(), 10)
+            release.set()
+            try:
+                await asyncio.wait_for(running, 10)
+                assert await asyncio.to_thread(wire.reached.wait, 6)
+                tail = await p.submit("accepted on the compaction's run")
+                assert tail.generation_task_id is None
+                observe.set()
+                await asyncio.sleep(0.3)
+            finally:
+                observe.set()
+                wire.gate.set()
+            await asyncio.wait_for(asyncio.gather(first, second), 10)
+            row = (await state(p))["submissions"][tail.submission_id]
+            assert row["status"] == "done"
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))

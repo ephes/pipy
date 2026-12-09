@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "45afc5bca3c5835a3923ad2d9c7d567344b90933e96d959fab6b27dd92eebb03"
+    "inspection": "37f3638446608e5f6b99b6b18cb5c5e43384719b1509962528446ede93e4b8ff"
   },
   "closure": {
     "CHANGELOG.md": "b11ff9e21a429d727df3c0f990ab2f99ea43bc2467aba1e0668488c5a493d953",
@@ -72,7 +72,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "a1e20754c4ca84b56995e4c62027538a677491c84d1a220ed2e0fc613aea37f8",
-    "src/pipy_harness/durable_product_api.py": "8627f115fdbdb4e7300bc7086d241c39411dbb215f996fd433ab2730f766bb0a",
+    "src/pipy_harness/durable_product_api.py": "2486c269ce97f6da43b5c31ab473eeabea1a8b3ae2fd202228360e7286aa274c",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",
@@ -706,7 +706,7 @@
     "src/pipy_harness/native/durable/product_forks.py": "c7700d156e8d1c076b1683944b3640712b82915d6fbac2ff2ecb7f743fc3066f",
     "src/pipy_harness/native/durable/conversation_inputs.py": "ce98e74a034ac1da1fa0d362c5786316bc33600fc09509086f5e500abc631f58",
     "src/pipy_harness/native/durable/conversation_drain.py": "deb4a21bb6f457e3b2d92286fe722c2cee0754efe22dc5070f3c606cb64f0e4d",
-    "src/pipy_harness/native/durable/product_compaction.py": "634a83e20cdff563a065e6121e0440a319e9edb246e03856ebc0261d30b67df7",
+    "src/pipy_harness/native/durable/product_compaction.py": "408b8b7db7a9797e53ce55eaeb71a083c20c357c8edb982c9a5f088ac73a6605",
     "src/pipy_harness/native/durable/coding_tools/__init__.py": "2b82615ca769e49cbc4aa991fdf618a6b37718c3c1477302303b0969cd865c20",
     "src/pipy_harness/native/durable/coding_tools/exif.py": "fd170dff88610b35e0326a0961a2b07089ef4aa8602872faebfb97d7458c7209",
     "src/pipy_harness/native/durable/coding_tools/image.py": "eb4453880b1d8ab8804e039a1c442dfe821a83d180701c4905fb7791a2f8dcbe",

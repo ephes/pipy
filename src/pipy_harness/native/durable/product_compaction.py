@@ -190,16 +190,19 @@ def latest_active(storage: Storage, value: Tree) -> bool:
 def drained_by(
     storage: Storage, value: Tree, run_id: int, placers: frozenset[int]
 ) -> frozenset[int] | None:
-    """The runs from ``run_id`` back to one of ``placers``, if ``run_id``
-    descends from them, else ``None``.
+    """The runs from ``run_id`` back to a compaction's drain or one of
+    ``placers`` (runs already followed), if ``run_id`` descends from them,
+    else ``None``.
 
     A run's first input entry names the task that placed it: a compaction's
     idle drain (DE29c) or the ending boundary of an earlier run (its
-    generation or a retry of it). The chain is followed back run by run, so
-    a run whose predecessor the caller never observed still counts. A run a
-    host admission started is not drained by anyone."""
+    generation or a retry of it). Any compaction counts, also one admitted
+    after the drive started: the drive's scheduler ran its summary. The
+    chain is followed back run by run, so a run whose predecessor the caller
+    never observed still counts. A run a host admission started is not
+    drained by anyone."""
     from .product_binding import generation_run, run_membership
-    from .records import ConversationId, EntryId, SubmissionId
+    from .records import ConversationId, EntryId, SubmissionId, TaskId
 
     cid = value["conversation"]
     chain: set[int] = set()
@@ -217,7 +220,10 @@ def drained_by(
         if type(placer) is not int:
             return None
         chain.add(current)
-        if placer in placers:
+        task = storage.task(TaskId(placer))
+        if placer in placers or (
+            task is not None and task.to_tree()["kind"] == COMPACTION_NAME
+        ):
             return frozenset(chain)
         earlier = generation_run(storage, value, placer)
         if earlier is None or earlier >= current:

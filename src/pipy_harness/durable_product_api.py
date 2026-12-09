@@ -1524,10 +1524,10 @@ class DurableProductSession:
             if follow and metadata.status == "terminal":
                 successor = await self._read(lambda: self._successor(root))
                 if successor is not None and drained is not None:
-                    # ``compact()`` executes only the runs a summary it
-                    # drives started (DE29c drain; also another pending
-                    # compaction's) and the runs their endings start, not
-                    # one another admission started meanwhile.
+                    # ``compact()`` executes only the runs a compaction's
+                    # summary started (DE29c drain; any compaction, its
+                    # scheduler ran them all) and the runs their endings
+                    # start, not one another admission started meanwhile.
                     # The successor is the latest run: follow its chain
                     # back, as earlier links may have ended unobserved.
                     found, placers = successor, drained

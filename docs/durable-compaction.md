@@ -470,8 +470,8 @@ knows it too.
   `model_error`, `restart_limit`) and `error`. Idle, it drives the
   scheduler itself; a summary that drains items a failed run kept starts
   their run, which the call executes (no other run; a drive executes every
-  pending compaction, so this includes the run another pending compaction's
-  summary starts). While a `resume()` executes, the
+  live compaction, also one admitted while it drives, so this includes the
+  run another compaction's summary starts). While a `resume()` executes, the
   running scheduler takes it and the summary queues for that run's
   boundary; the call drives what is left once the run returns, unless the
   latest run is still active then (a refused or failed `resume()`, or a

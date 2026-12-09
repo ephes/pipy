@@ -247,7 +247,11 @@ compaction it executes as its own placer instead of adding per-handoff run
 ownership, a one-line rule rather than more bookkeeping. The drive follows
 its run chain back from the latest run to a summary it executed, run by run
 (round 21: an observer that saw only the last run of the chain paused the
-scheduler early). Decision (round 21): RPC refuses a `prompt` `unsupported`
+scheduler early). Decision (round 23, simplifying rounds 20 and 21): any
+`pi.compaction` task counts as the start of a drive's run chain, not only the
+compactions the drive read when it started; a compaction admitted after
+that read runs on the same scheduler, and the run its summary starts was
+otherwise paused early. Decision (round 21): RPC refuses a `prompt` `unsupported`
 from the events written before its admission, not inside the admission's
 commit; a boundary of the running run that commits a shape the projection
 refuses just before the admission lets that prompt in (answered as usual,
