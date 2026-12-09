@@ -193,7 +193,7 @@ DE24/DE25d's and stay green; DE36c adds the codemode-owned ones.
 | Area | Other work | Who takes what |
 | --- | --- | --- |
 | Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in two bounded ways: a read-only `admitted_call` (decisions 2, 6, DE36a) and a per-call report of a passed admission (decision 4, DE36a), and nothing else: `execute`'s `signal`, `join` and `end_nested` keep their contracts; the codemode attempt calls `end_nested` in its closing commit (decision 4). DE24/DE25d's tests are the guard. |
-| Deterministic run (`codemode/deterministic.py`, worker, prelude) | DE35a, done | No worker or prelude change (decision 15). DE36c may add a host-side field to `ScriptOutcome`/`ScriptRun` (decision 10). |
+| Deterministic run (`codemode/deterministic.py`, worker, prelude) | DE35a, done | No worker or prelude change (decision 15). DE36a adds the host-side `on_finished` callback (decision 4); DE36c may add a host-side field to `ScriptOutcome`/`ScriptRun` (decision 10). |
 | The durable store, result mapping, output files, details | DE37 | Not touched. DE36's tests vary a rerun through `start.store` written directly into storage, as Pi's tests do, which `load()` already reads (DE35b passes `start["store"]` to the run). |
 | Globals with effects, `models.*` | DE38 | Not added (decision 14). |
 | Scheduler, session core, restart limits | — | `durable/scheduler.py` signals a running invocation whose row another commit made terminal, and `_Tool.run` (`durable/tool_execution.py`) checks its signal as the last step before `invoke` (decision 4, DE36a); otherwise not changed (DE35 decision 12 stands). |
@@ -284,15 +284,28 @@ records why. Numbered from 1 for this spec.
    or sees the stop and admits nothing, with no interleaving between. (b) The stop is
    set on every way the attempt ends: an outcome it decides (divergence,
    refusal, timeout, fingerprint), the script's finished run, and an
-   unexpected error (`_fail`). **An unexpected error is a decided
+   unexpected error (`_fail`). The finish is fenced where it happens:
+   `ScriptRun.finished` turns true on the run's I/O thread, before the
+   attempt hears of it, so the attempt passes the run a callback that
+   the same step calls synchronously, and the callback sets the stop
+   through `DurableNestedCalls.stop(event)`. A launch that checks
+   `_stopped` before the finish and resumes inside `execute` after it
+   therefore meets the stop under the lock and admits nothing; one
+   scheduled before the finish is a call the running script launched,
+   handled by (c) and (d). This adds a host-side `on_finished` callback
+   to `ScriptRun` (`codemode/deterministic.py`), no worker or prelude
+   change. **An unexpected error is a decided
    outcome.** DE35b's `_fail` reraised, so `_PinnedPort` and `_Tool.run`
    stored a failed receipt in a commit of their own; ending the children
    in yet another commit before it would let a crash in between leave a
    replayable call whose admitted children were already aborted, and a
    rerun could then see an abort where the first attempt saw a result.
-   DE36a therefore stores the error as the call's result ("Code mode
-   failed: <error type>: <message>", the message cut to 500 characters)
-   through `_decide`, in the closing commit together with the children's
+   DE36a therefore stores the error as the call's result through
+   `_decide`. The stored text is fixed, as `_PinnedPort` keeps a fixed
+   durable cause and never an exception's text: "Code mode failed: an
+   internal error ended the script." The exception's type and message
+   are never stored or shown to the model (they may hold private data);
+   it is stored in the closing commit together with the children's
    end, and the attempt returns normally, so `_Tool.run` saves that
    result's receipt. A crash before the closing commit leaves neither,
    and the reopen replays. Only a host that is closing interrupts instead
@@ -308,10 +321,7 @@ records why. Numbered from 1 for this spec.
    storage holds both the outcome and the children's end or neither,
    also when the commit reached storage and failed only before its
    acknowledgement (SQLite can do that): the reopen's first commit then
-   finds `result` and returns it (DE35b), and otherwise replays. The
-   error text is made valid UTF-8 before it is stored (lone surrogates
-   replaced by U+FFFD), so the result can be measured and saved as a
-   receipt. DE35b's tests that
+   finds `result` and returns it (DE35b), and otherwise replays. DE35b's tests that
    expected an invocation failure from an attempt error now expect the
    stored error result. (c) Before its closing commit, the
    attempt waits until every tool call it launched has passed its
@@ -583,6 +593,11 @@ event:
   would be refused with another one; a rerun calling another tool with
   refused arguments at that id diverges; an entry without key and
   without `refusal` diverges.
+- **The guest's finish.** With the real guest, a script that submits a
+  tool call and returns at once while the launch is paused (test hook)
+  after its `_stopped` check and before `execute` takes the lock: the
+  finish callback sets the stop, the launch admits nothing, and no
+  child exists.
 - **Stop against scheduling.** A launch paused (test hook) inside
   `execute` before it takes the lock, the stop set, then released: it
   admits nothing; paused after scheduling `_call`, the stop set: the
@@ -617,7 +632,8 @@ event:
   leaves both, and the reopen returns the stored result; a closing
   callback that raises (test hook in `end_nested`) fails the session,
   nothing is stored, and the reopen replays. An error whose
-  message holds a lone surrogate is stored as valid UTF-8 and saved. A child held
+  message holds a lone surrogate and a private marker: the stored text is
+  the fixed one, without either. A child held
   (test hook) in `_transport` until the closing commit is published
   never invokes its tool; one held after the hand-off, before the worker
   claims the port, never enters it; and a worker held right after a

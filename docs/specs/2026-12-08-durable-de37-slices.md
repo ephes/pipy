@@ -276,7 +276,14 @@ records why. Numbered from 1 for this spec.
    `"ok"`, `"error"` (an ordinary error result) or `"harness"` (a
    harness-written error as defined above), set by `returned()` from the
    stored `rejection` field and `ending` of the final result, and
-   `"harness"` by `fallback_result()` and `held_result()`. The stored
+   `"harness"` by `fallback_result()` and `held_result()`. A runtime
+   argument rejection is harness-written as well: a `ToolArgumentError`
+   raised inside a tool port bypasses `_reject` (the executor turns it
+   into a completed error with `malformed_arguments`), and `afterTool`
+   may still add a schema-valid value; `returned()` sets `"harness"`
+   when the stored outcome's `malformed_arguments` is true, and the
+   message is the result's text (the argument error the executor wrote)
+   for every tool. The stored
    abort path is harness-written too: `_store_ended`
    (`durable/tool_execution.py`) writes an aborted, interrupted or
    abandoned child's result into `NESTED_CALL_DOC` with `ending:
@@ -605,7 +612,10 @@ SQLite:
   progress text, live and replayed. A nested child that faulted, one
   orphaned and one held, and children ended through `_store_ended`
   (aborted, interrupted, abandoned): the script's message is the fault,
-  orphan, hold or ending reason, with disposition `harness`.
+  orphan, hold or ending reason, with disposition `harness`. A
+  structured tool whose port raises `ToolArgumentError`, with an
+  `afterTool` hook adding a schema-valid value: the script's call
+  rejects with the argument error's text, live and replayed.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
