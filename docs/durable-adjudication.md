@@ -120,11 +120,27 @@ Inspection and open stay passive; nothing classifies a store on its own.
 | `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt |
 | `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` until the DE13f/g verifier |
 
-A broken graph (including a frame call that differs from the task, a result
-entry already claiming the child, unbound, misaddressed or duplicate retained progress, a malformed or
-contradictory memo key, or an audit that does not validate), or a changed
-catalog with a sibling still to replay, refuses (`incompatible`/`stale`)
-without writes. Actual DE12 and B stores classify the same with zero or one
+Which checks refuse depends on how far the classification gets:
+
+- **Every class:** an unreadable decision audit, or an audit naming the task
+  that does not validate as the single winner, refuses `incompatible`.
+- **Blocked frontier, before any receipt is read:** a graph or round that
+  changed since capture refuses `stale`; a broken graph refuses `incompatible`.
+  That includes a frame call that differs from the task, a result entry already
+  claiming the child, a changed catalog with a sibling still to replay, and a
+  present call-key memo that is not a nonempty string.
+- **A stored receipt:** checks of the receipt itself (its call, result, key,
+  agreement with the memo, declaration, workspace, address and version) never refuse; a receipt
+  that fails them is `receipt_held_needs_repair`. Retained progress and restart
+  counters are not read, so invalid synthesis-only progress cannot defeat a
+  valid receipt.
+- **Absent or `{}` receipt:** for `interrupted`, a memo that differs from the
+  intent key, owned work, and misaddressed, duplicate or unbound retained
+  progress refuse `incompatible`. For `witness`, nonempty retained progress must
+  name the call and the memo key (none when keyless), or it refuses
+  `incompatible`.
+
+No refusal writes. Actual DE12 and B stores classify the same with zero or one
 application; their pre-intent sequential call is `keyless`, and B's version
 2 receipt that DE12 could not parse is `receipt`.
 
