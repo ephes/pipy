@@ -139,6 +139,7 @@ class DurableCodemodeTool:
             cancel=context.cancel_event,
             limits=options.limits or ScriptLimits(),
             paths=options.paths,
+            call_id=nested.call_id,
         )
         stored = asyncio.run(
             CodemodeCall(setup).execute(

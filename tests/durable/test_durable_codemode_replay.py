@@ -153,6 +153,7 @@ class Attempts:
                 cancel=cancel,
                 limits=limits,
                 paths=runtime_paths(self.root),
+                call_id=nested.call_id,
             )
             self.current = CodemodeCall(setup)
             return asyncio.run(
@@ -1543,11 +1544,11 @@ def test_a_retired_key_diverges_and_is_not_made_again(rig, tmp_path):
     assert port.of("rerun", "delivered") == []
 
 
-# -- review round 9 ------------------------------------------------------------------------------
+# -- review rounds 9 and 10 ---------------------------------------------------------------------
 
 
 def nested_row(**changes: Any) -> dict[str, Any]:
-    """A task row as ``admitted_call`` reads it: task 9's call ``c1``."""
+    """A task row as the key check reads it: task 9's call ``c1``."""
     row: dict[str, Any] = {
         "id": 12,
         "kind": "pi.tool",
@@ -1570,6 +1571,25 @@ def changed_input(**changes: Any) -> dict[str, Any]:
     return nested_row()["input"] | changes
 
 
+class Rows:
+    """The ``task`` lookup of a transaction holding ``rows``."""
+
+    def __init__(self, *rows: dict[str, Any]) -> None:
+        self.rows = {row["id"]: row for row in rows}
+
+    async def task(self, task_id: int) -> Any:
+        if type(task_id) is not int:
+            raise TypeError("task IDs are integers")
+        row = self.rows.get(task_id)
+        return None if row is None else SimpleNamespace(to_tree=lambda: row)
+
+
+def key_call(row: dict[str, Any], state: dict[str, Any], call_id: str = "call-1/c1"):
+    return asyncio.run(
+        tool_nested._key_call(Rows(row), state, 9, "c1", call_id, None, None)
+    )
+
+
 @pytest.mark.parametrize(
     "row",
     [
@@ -1584,7 +1604,8 @@ def changed_input(**changes: Any) -> dict[str, Any]:
         nested_row(input=changed_input(call="echo")),
         nested_row(
             input=changed_input(
-                call={"id": "call-1/c2", "name": "echo", "arguments": {}}
+                parentCallId="call-2",
+                call={"id": "call-2/c1", "name": "echo", "arguments": {}},
             )
         ),
     ],
@@ -1598,18 +1619,58 @@ def changed_input(**changes: Any) -> dict[str, Any]:
         "other-key",
         "unknown-field",
         "scalar-call",
-        "call-id-of-another-key",
+        "other-caller",
     ],
 )
 def test_only_the_keys_own_nested_tool_task_is_its_call(row):
-    """A key may point at a task that is not a valid nested ``pi.tool`` call
-    of this task: it is no admitted call, and a malformed row never raises
-    (review round 9)."""
-    assert not tool_nested._child_of(row, 9, "c1", None)
-    assert not tool_nested._child_of(row, 9, "c1", "call-1/c1")
+    """A key may point at a task that is not this caller's valid nested
+    ``pi.tool`` call under that key: it is no admitted call, and a malformed
+    row never raises anything else (review rounds 9 and 10)."""
+    with pytest.raises(NestedCallRefused):
+        key_call(row, {"taskId": 12})
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"taskId": "12"},
+        {"taskId": 12.5},
+        {"taskId": True},
+        {"taskId": 12, "result": {"taskId": 13, "output": {}}},
+        {"taskId": 12, "result": "done"},
+    ],
+    ids=["string-task", "float-task", "bool-task", "another-result", "scalar-result"],
+)
+def test_a_malformed_key_document_is_no_admitted_call(state):
+    """A pointer that is no task ID, or a result of another task, is refused
+    before any lookup (review round 10)."""
+    with pytest.raises(NestedCallRefused):
+        key_call(nested_row(), state)
 
 
 def test_the_keys_own_call_is_its_call():
-    assert tool_nested._child_of(nested_row(), 9, "c1", None)
-    assert tool_nested._child_of(nested_row(), 9, "c1", "call-1/c1")
-    assert not tool_nested._child_of(nested_row(), 9, "c1", "call-2/c1")
+    state = {"taskId": 12, "result": {"taskId": 12, "output": {}}}
+    assert key_call(nested_row(), state)["name"] == "echo"
+    with pytest.raises(NestedCallRefused):
+        key_call(nested_row(), state, "call-2/c1")
+
+
+@needs_runtime
+def test_a_key_holding_another_calls_result_diverges(rig, tmp_path):
+    """``c1`` keeps its own task but holds ``c2``'s result: the replay
+    diverges instead of answering with it (review round 10)."""
+
+    def between(api: Any) -> None:
+        async def copy(tx: Any) -> None:
+            first = await tx.doc(NESTED_CALL_DOC, key="c1", seed=None)
+            second = await tx.doc(NESTED_CALL_DOC, key="c2", seed=None)
+            first["result"] = second.snapshot().thaw()["result"]
+
+        api.commit(copy)
+
+    port = Attempts(tmp_path, entries_after(2), between)
+    result = rig.run(TWINS, port)
+    assert result.content.value == diverged(
+        'call 1 is tools.echo({"v":1}), but was another call'
+    )
+    assert port.of("rerun", "delivered") == []

@@ -151,6 +151,8 @@ class CodemodeCallSetup:
     cancel: threading.Event
     limits: ScriptLimits
     paths: CodemodePaths | None
+    # The tool call's ID: its nested calls are ``<call_id>/<key>``.
+    call_id: str
 
 
 @dataclass(slots=True)
@@ -677,7 +679,7 @@ class CodemodeCall:
         key = f"c{call.id}"
 
         async def read(tx: Any) -> Tree | None:
-            return await admitted_call(tx, key)
+            return await admitted_call(tx, key, f"{self._setup.call_id}/{key}")
 
         try:
             admitted = cast(Tree | None, await self._commit(read))

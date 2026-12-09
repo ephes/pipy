@@ -21,7 +21,7 @@ import inspect
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, TypeGuard, cast
+from typing import Any, cast
 
 from pipy_harness.native.agent.content import ToolPartialResult
 from pipy_harness.native.tools.base import NestedToolResult, ToolInfo
@@ -262,21 +262,11 @@ class DurableNestedCalls:
             raw = tx._tx
             document = await tx.doc(NESTED_CALL_DOC, key=key, seed=None)
             state = document.snapshot().thaw()
-            existing = state.get("taskId")
-            if existing is not None:
-                record = await raw.task(existing)
-                value = None if record is None else record.to_tree()
-                if (
-                    not _child_of(value, runtime.task_id, key, call_id)
-                    or value["input"]["call"]["name"] != name
-                    or OwnedJson(value["input"]["call"]["arguments"])
-                    != OwnedJson(arguments)
-                ):
-                    raise NestedCallRefused(
-                        f"Nested call {call_id} was already made with another "
-                        "tool or other arguments"
-                    )
-                found.append((existing, state.get("result")))
+            if state.get("taskId") is not None:
+                await _key_call(
+                    raw, state, runtime.task_id, key, call_id, name, arguments
+                )
+                found.append((state["taskId"], state.get("result")))
                 return None
             if reattach:
                 raise NestedCallRefused(f"Nested call {call_id} was never made")
@@ -320,47 +310,87 @@ class DurableNestedCalls:
             stored = read[0]
             if stored is None:
                 return fallback_result(call_id, name, outcome)
+        if not _result_of(stored, task_id):
+            raise NestedCallRefused(
+                f"Nested call {call_id} holds the result of another call"
+            )
         return returned(stored, call_id, cast(Tree, copy_json(arguments)), None)
 
 
-async def admitted_call(tx: Any, key: str) -> Tree | None:
-    """The call admitted under ``key`` below the task of ``tx`` (a
-    ``TaskTx``), or ``None`` when the key was never admitted: ``taskId``
-    and the ``name`` and ``arguments`` it was admitted with (``None`` when
-    its task is not a nested call of this task). Reads only (DE36a: Pi
-    ``earlier``'s ``NestedCallDoc`` and task input)."""
+async def admitted_call(tx: Any, key: str, call_id: str) -> Tree | None:
+    """The call ``call_id`` admitted under ``key`` below the task of ``tx``
+    (a ``TaskTx``), or ``None`` when the key was never admitted: ``taskId``
+    and the ``name`` and ``arguments`` it was admitted with (both ``None``
+    when the key does not hold this call, see ``_key_call``). Reads only
+    (DE36a: Pi ``earlier``'s ``NestedCallDoc`` and task input)."""
     stored = await tx.peek_doc(NESTED_CALL_DOC, key=key)
-    task_id = None if stored is None else stored.thaw().get("taskId")
-    if task_id is None:
+    state = None if stored is None else stored.thaw()
+    if state is None or state.get("taskId") is None:
         return None
-    record = await tx._tx.task(task_id)
-    value = None if record is None else cast(Tree, record.to_tree())
-    if not _child_of(value, tx._task_id, key, None):
-        return {"taskId": task_id, "name": None, "arguments": None}
-    call = value["input"]["call"]
+    try:
+        call = await _key_call(tx._tx, state, tx._task_id, key, call_id, None, None)
+    except NestedCallRefused:
+        return {"taskId": state["taskId"], "name": None, "arguments": None}
     return {
-        "taskId": task_id,
+        "taskId": state["taskId"],
         "name": call["name"],
         "arguments": copy_json(call["arguments"]),
     }
 
 
-def _child_of(
-    value: Tree | None, owner: int, key: str, call_id: str | None
-) -> TypeGuard[Tree]:
-    """Whether the task ``value`` is the nested ``pi.tool`` call ``owner``
-    made under ``key`` (and with ``call_id`` when given), with a valid
-    nested input: not a sibling or another task a document points at (DE36a
-    review rounds 8 and 9)."""
+async def _key_call(
+    raw: Any,
+    state: Tree,
+    owner: int,
+    key: str,
+    call_id: str,
+    name: str | None,
+    arguments: Tree | None,
+) -> Tree:
+    """The call a key document ``state`` holds, refused unless it is the
+    nested ``pi.tool`` call ``call_id`` that ``owner`` made under ``key``
+    (the scheduler's ``nested_child``, an input ``nested_tool_input``
+    accepts), with ``name`` and ``arguments`` when given, and any stored
+    result is that task's. One check for the replay's read and the
+    admission (DE36a review rounds 8 to 10): a sibling, another task or a
+    malformed document is no admitted call."""
     from .tool_graph import nested_child
 
+    refused = NestedCallRefused(
+        f"Nested call {call_id} was already made with another tool or other arguments"
+    )
+    task_id = state["taskId"]
+    if (
+        type(task_id) is not int
+        or "result" in state
+        and not _result_of(state["result"], task_id)
+    ):
+        raise refused
+    record = await raw.task(task_id)
+    value = None if record is None else cast(Tree, record.to_tree())
     if value is None or not nested_child(value, owner):
-        return False
+        raise refused
     try:
         found = nested_tool_input(value["input"])
     except ValueError:
-        return False
-    return found["key"] == key and (call_id is None or found["call"]["id"] == call_id)
+        raise refused from None
+    call = cast(Tree, found["call"])
+    if (
+        found["key"] != key
+        or call["id"] != call_id
+        or (name is not None and call["name"] != name)
+        or (
+            arguments is not None
+            and OwnedJson(call["arguments"]) != OwnedJson(arguments)
+        )
+    ):
+        raise refused
+    return call
+
+
+def _result_of(stored: object, task_id: int) -> bool:
+    """Whether ``stored`` is a result ``nested_result`` made for ``task_id``."""
+    return type(stored) is dict and stored.get("taskId") == task_id
 
 
 def _replay(row: Tree) -> object:
