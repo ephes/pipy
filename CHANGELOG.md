@@ -1178,8 +1178,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `~/.local/state/pipy/native-writer-locks/`. An exclusive claim blocks
   writable reopen, fork/import targets and picker mutations for that ID.
   Deleting or replacing a session file that a pipy writer has open is
-  refused, and an append after the file was removed fails instead of
-  recreating it. Each writer also holds a shared `flock` on its own session
+  refused, and an append after the file was removed outside the fence fails
+  with "native session file was removed" instead of recreating it. The
+  directory is per user, never a fixed shared path such as `/tmp`;
+  `PIPY_NATIVE_WRITER_LOCK_DIR` replaces it. Each writer also holds a shared `flock` on its own session
   file; if that lock cannot be taken, opening, creating, deleting and
   replacing the session fail with a lock error. Without hard links, imports
   use the kernel's no-replace rename and fail where that is missing too. A new
@@ -1187,7 +1189,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   a failed create never removes another process's file. Without either
   operation it is created in place as before, and a foreign rename during a
   failed create's cleanup remains a narrow risk there. The ordinary TUI still uses JSONL.
-  [Session tree](docs/session-tree.md#native-writer-lifetime)
+  [Session tree](docs/session-tree.md#native-writer-lifetime) ·
+  [Writer fence](docs/durable-legacy-migration.md#writer-fence)
 
 - The internal durable scheduler can mark an ordinary owner and its live
   foreground descendants in one commit. A running descendant receives its

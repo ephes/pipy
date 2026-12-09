@@ -117,11 +117,14 @@ on 2026-10-31. The owner resumed the campaign on 2026-11-30.
 | `durable-paused-20261031` (`5b47b693` code, `35f23ee9` handoff) | The waiting-leaf port landed at `e58ae648`. The interrupted full run and earlier Linux pilot belong to the October candidate. DE16e is tracked above. [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md) |
 | `durable-r15-3-20261104` (`1821eac4` code, `5b72bb18` handoff) | Unreviewed snapshot for a machine move. R15-3 landed at `32fe8d2c`. |
 
-The DE41 writer fence for legacy JSONL sessions is parked on
-`origin/wip/durable-de41-writer-fence-20261201` (`b74e1cf9`, `9a88526f`). Review found that its
-lock root is fixed under `/tmp` and that deleting a session open in another
-process fails that writer with a bare `FileNotFoundError`. Both need fixes before
-the fence lands. The strict import fixture from the same branch is on main.
+The DE41 writer fence from `origin/wip/durable-de41-writer-fence-20261201`
+(`b74e1cf9`, `9a88526f`) landed unchanged as `0d1b687c` and `c4fd4447`;
+`33348b32` fixed both review findings. The lock root is the per-user
+`~/.local/state/pipy/native-writer-locks/` (or `PIPY_NATIVE_WRITER_LOCK_DIR`),
+not `/tmp`. Deleting a session open in another process is refused, and a
+writer whose file is removed outside the fence fails with "native session
+file was removed". The branch has nothing left to land.
+[Writer fence](durable-legacy-migration.md#writer-fence)
 
 The DE13 parent remains parked. Some historical blocked records lack enough
 evidence to tell whether a tool acted. Automatic resume leaves them held

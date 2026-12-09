@@ -407,6 +407,47 @@ def test_removed_backing_file_fails_in_the_replaced_family(tmp_path: Path) -> No
     assert not tree.path.exists()
 
 
+def test_writer_in_another_process_fails_defined_after_external_removal(
+    tmp_path: Path,
+) -> None:
+    """A file removed outside the fence ends the other writer with a ValueError."""
+    tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
+    assert tree.path is not None
+    tree.close_writer()
+    code = """
+import sys
+from pathlib import Path
+from pipy_harness.native.session_tree import NativeSessionTree
+tree = NativeSessionTree.open(Path(sys.argv[1]))
+print("ready", flush=True)
+sys.stdin.readline()
+try:
+    tree.append_custom("lost")
+except BaseException as exc:
+    print(f"{type(exc).__name__}: {exc}", flush=True)
+else:
+    print("appended", flush=True)
+"""
+    child = subprocess.Popen(
+        [sys.executable, "-c", code, str(tree.path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    try:
+        assert child.stdout is not None and child.stdin is not None
+        assert child.stdout.readline() == b"ready\n"
+        # The fenced delete path refuses; an external ``rm`` does not ask.
+        assert not delete_native_session(tree.path, expected_id=tree.session_id)[0]
+        tree.path.unlink()
+        out, _err = child.communicate(b"go\n", timeout=30)
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=10)
+    assert out.decode().strip() == "ValueError: native session file was removed"
+    assert not tree.path.exists()
+
+
 def test_import_falls_back_when_hard_links_are_unsupported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

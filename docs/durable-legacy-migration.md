@@ -13,6 +13,31 @@ with its reason.
 [Work order](specs/2026-12-01-durable-tui-path.md#de41-decision-proposal) ·
 [Writer fence](specs/2026-12-01-durable-tui-path.md#preparation-delivered-for-orders-2-and-6)
 
+## Writer fence
+
+Staging, validation, activation and reverse migration take the exclusive
+writer fence; every native JSONL writer holds it shared
+([Native writer lifetime](session-tree.md#native-writer-lifetime)):
+
+- The lock files live in one per-user directory,
+  `~/.local/state/pipy/native-writer-locks/`, found through the account
+  database rather than `HOME`, `TMPDIR` or `XDG_STATE_HOME`.
+  `PIPY_NATIVE_WRITER_LOCK_DIR` (an absolute path every pipy process of the
+  user must share) replaces it. There is no fixed shared path such as `/tmp`;
+  a directory that cannot be used raises `WriterFenceUnavailable`.
+- While a writer in this or another process has a session file open,
+  deleting it (picker or `delete` subcommand) is refused ("in use by a pipy
+  session") and an export that would replace it raises `LegacyWriterBusy`.
+  Refusing was chosen over letting the delete win: the writer would
+  otherwise lose the file under its in-memory tree, and the fence already
+  tells which files are open.
+- A file removed outside the fence, for example by `rm` or a pipy version
+  without the fence, makes the writer's next append raise `ValueError`
+  ("native session file was removed"). The file is not recreated.
+
+`tests/durable/test_legacy_writer_fence.py` runs these cases across two
+processes.
+
 ## Staging
 
 `stage_legacy_session(source, destination, workspace=..., profile=...)`
