@@ -384,10 +384,12 @@ records why.
 
     **Carriers are opaque propagation data, not content.** A carrier
     (a submission's or task's `trace`, a link's `carrier`) is the
-    adapter's own propagation context: durable stores what `inject`
-    returned or what a caller passed as the parent context
-    (`Tx.create_task(trace=...)`, the `telemetry` keyword), and hands
-    it back to `extract` unchanged. Durable never puts a value it
+    adapter's own propagation context: durable stores only carriers,
+    never a context. For the `telemetry` keyword (a `TelemetryContext`,
+    decision 3) it stores the validated result of that context's
+    `inject`; `Tx.create_task(trace=...)` already takes a carrier
+    (a string-to-string dict, checked with the same rule). Durable
+    hands a stored carrier back to `extract` unchanged. Durable never puts a value it
     composed from content into a carrier, and never copies a carrier
     into an attribute, event, status or measurement, so the content-free
     rule of decision 10 covers everything durable composes; what a

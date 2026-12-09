@@ -344,8 +344,12 @@ records why.
      changes nothing. (2) Set the directory to `0700` if its mode
      differs. (3) List and check every entry and the explicit-mode
      rules below; a refusal here leaves at most step 2's mode change.
-     (4) Take the `flock`, repeat steps 1–3 authoritatively, set
-     store files' modes, and only then recover or create. The same
+     (4) Set the `lock` file, already checked in step 3 as a regular
+     file of this user with one link, to `0600` if its mode differs
+     (so a `0000` lock a crash left can be opened), open it and take
+     the `flock`. (5) Repeat steps 1–3 authoritatively under the lock,
+     set the other store files' modes, and only then recover or
+     create. The same
      order holds for `create` (also when it resumes a lock-only
      directory) and `open`; for a missing directory `create` makes it
      in step 2.
@@ -636,10 +640,12 @@ Without the change the file fails at import (no `durable.jsonl`).
   FIFO named `doc-2.jsonl` each refuse the open with every file
   unchanged; `create` on an existing store, on a directory with any
   other entry, `open` on a missing one and invalid input change
-  nothing on disk except, where the directory's mode was not `0700`,
-  that mode (each refusal case runs once with a `0700` directory,
-  asserting no change at all, and once with a `0000` one, asserting
-  only the mode moved to `0700`); `create` resumes from a lock-only directory; a
+  nothing on disk except, for refusals in step 3 of the order, the
+  directory's mode where it was not `0700` (each step-3 refusal case
+  runs once with a `0700` directory, asserting no change at all, and
+  once with a `0000` one, asserting only the mode moved to `0700`;
+  step-1 refusals and an `open` of a missing path change nothing at
+  all, a `0000` directory's mode included); `create` resumes from a lock-only directory; a
   creator paused after its first check while another creates,
   commits and closes is refused on resuming, every file unchanged;
   the lock is free after close and after a SIGKILL of the owner.
