@@ -714,8 +714,14 @@ class DurableRpcServer:
         # left without a resume. With nothing left it stays quiet.
         async def after() -> None:
             await asyncio.gather(previous, return_exceptions=True)
-            if not self._closing:
-                await self._resume(True)
+            if self._closing:
+                return
+            if self._compacting_here():
+                # A compaction here took over meanwhile: it drives the run;
+                # the last one to end starts this resume (``_compact``).
+                self._resume_after_compaction = True
+                return
+            await self._resume(True)
 
         self._active = asyncio.get_running_loop().create_task(after())
 

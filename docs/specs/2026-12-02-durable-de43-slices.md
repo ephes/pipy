@@ -241,7 +241,9 @@ starts while the RPC resume, its product resume returned, still drains
 prompt admitted while the RPC resume only drains (its product resume
 returned) schedules its own follow-up resume, after the compaction here
 when one drives, so it never stays queued if that run ends without placing
-it (round 31). A drive
+it (round 31); a resume scheduled behind a draining one rechecks after that
+drain whether a compaction here now drives and then waits for it instead of
+registering beside it (round 32). A drive
 executes the run any compaction's summary drain starts while it drives (also
 another pending compaction's; one admitted meanwhile that is still pending
 when the drive returns finishes through its own call) (round 20: two `compact()`

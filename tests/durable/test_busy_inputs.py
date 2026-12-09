@@ -688,6 +688,87 @@ def test_rpc_prompt_beside_a_draining_resume_on_a_handoff_run_is_resumed(
     assert "LATE" in users
 
 
+def test_rpc_follow_up_resume_waits_for_a_handoff_that_starts_during_its_drain(
+    tmp_path,
+):
+    """DE43c3 round 32: a prompt replay schedules a resume behind the RPC
+    resume still draining; a compaction handoff starts driving before that
+    drain ends. The scheduled resume then leaves the run to the compaction
+    (and resumes after it), so ``isStreaming`` stays false meanwhile."""
+    from compaction_task_support import MANUAL
+
+    from pipy_harness.sdk import HarnessSettings
+
+    wire = _FailsThirdHoldsFifth()
+    rpc = Client(tmp_path, wire, settings=HarnessSettings(compaction=MANUAL))
+    run_done, let_run_return = threading.Event(), threading.Event()
+    handoff_pending, let_handoff_drive = threading.Event(), threading.Event()
+    in_rpc_drain, let_rpc_drain = threading.Event(), threading.Event()
+    try:
+        for i in range(3):
+            message = f"W{i} " + "x" * 400
+            rpc.send({"id": f"p{i}", "type": "prompt", "message": message})
+            assert rpc.response(f"p{i}")["success"]
+            rpc.until(lambda r: r.get("type") == "agent_end")
+        server = rpc.server
+        server._owner.schedule(lambda: asyncio.sleep(0)).result(5)
+        product, watch = server._product, server._watch
+        run_once, result_of = product._run, product._compaction_result
+        drain_once = watch.drain
+
+        async def hold_run(*args, **kwargs):
+            result = await run_once(*args, **kwargs)
+            product._run = run_once
+            run_done.set()
+            await asyncio.to_thread(let_run_return.wait, 10)
+            return result
+
+        async def hold_handoff(task_id):
+            handoff_pending.set()
+            await asyncio.to_thread(let_handoff_drive.wait, 10)
+            return await result_of(task_id)
+
+        async def hold_drain(*args, **kwargs):
+            if handoff_pending.is_set() and asyncio.current_task() is server._active:
+                in_rpc_drain.set()
+                await asyncio.to_thread(let_rpc_drain.wait, 10)
+            return await drain_once(*args, **kwargs)
+
+        product._run = hold_run
+        product._compaction_result = hold_handoff
+        watch.drain = hold_drain
+        rpc.send({"id": "fails", "type": "prompt", "message": "FAILS"})
+        assert rpc.response("fails")["success"]
+        assert wire.holds[3][0].wait(5)
+        rpc.send({"id": "kept", "type": "follow_up", "message": "KEPT"})
+        assert rpc.response("kept")["success"]
+        wire.holds[3][1].set()
+        assert run_done.wait(5)
+        rpc.send({"id": "compact", "type": "compact"})
+        assert handoff_pending.wait(5)
+        let_run_return.set()
+        assert in_rpc_drain.wait(5)
+        rpc.send({"id": "kept", "type": "prompt", "message": "replay"})
+        assert rpc.response("kept")["data"] == {"disposition": "queued"}
+        let_handoff_drive.set()
+        assert wire.holds[5][0].wait(5)
+        let_rpc_drain.set()
+        # The old RPC resume finishes draining; its scheduled follow-up must
+        # not register beside the compaction's drive.
+        server._owner.schedule(lambda: asyncio.sleep(0.1)).result(5)
+        rpc.send({"id": "state", "type": "get_state"})
+        assert rpc.response("state")["data"]["isStreaming"] is False
+        wire.holds[5][1].set()
+        assert rpc.response("compact")["success"]
+    finally:
+        let_run_return.set()
+        let_handoff_drive.set()
+        let_rpc_drain.set()
+        for _reached, gate in wire.holds.values():
+            gate.set()
+        assert rpc.close() == 0
+
+
 @pytest.mark.usefixtures("stores")
 def test_finished_admissions_release_their_tasks(tmp_path):
     """The call-order chain keeps neither a finished tail nor, through a
