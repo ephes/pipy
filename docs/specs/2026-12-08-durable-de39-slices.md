@@ -268,18 +268,33 @@ records why.
     prompt, tool arguments, tool output, structured details, a thrown tool
     error, a document value and a submission request ID, runs a turn with
     nested tools on Memory and SQLite, and asserts no sentinel appears in
-    any recorded attribute, event, link carrier or measurement. The
-    exception is Pi's: a faulted phase's status message (capped at 500
-    UTF-16 code units) is the fault's message; the test faults a phase
-    with a sentinel-free message and the docs say so.
+    any recorded attribute, event, link carrier or measurement. Pi puts
+    a faulted, failed or orphaned phase's diagnostic (the fault's
+    `str(error)`, capped at 500 characters) into the span's error status;
+    a phase exception can quote a credential, prompt or tool result, so
+    native records the status name (`task_faulted`, `task_failed`,
+    `task_orphaned`) with a fixed message (the exception's class name, or
+    the orphan reason, which is one of a fixed set) and never the text. The
+    sentinel test faults a phase with an exception whose message is a
+    sentinel and asserts it is absent; DE39f declares the difference.
 11. **Correctness independent of the adapter.** A chaos adapter that
     raises from every method at seeded points (start, attributes, events,
     links, status, metrics, inject, extract) runs the same scenario as
     NOOP; the stored state (every record and document, read back from
     SQLite) and the transcript are identical, and the only difference is
-    `host_error`/`telemetry` reports. A span start that raises before the
-    callback runs falls back to running the callback under a NOOP span
-    and reports; it never skips work.
+    `host_error`/`telemetry` reports. Durable never calls an adapter's
+    `start_span` directly: a guard passes it a wrapper of the work that
+    records whether the work started and how it ended. If the adapter
+    raises before the wrapper ran, the guard runs the work once under a
+    NOOP span; if it raises after the wrapper ran (while settling, from a
+    returned awaitable, or by not returning the work's value), the guard
+    returns the work's own value or re-raises the work's own exception;
+    if the adapter calls the wrapper twice, the second call raises inside
+    the adapter and the work does not run again. Each adapter failure is
+    one `host_error`/`telemetry` report. The work therefore runs exactly
+    once and its result or exception is never replaced by the adapter's;
+    DE39e tests each of these adapter misbehaviours around a phase and a
+    submission whose commit stored.
 12. **Pi's values, captured, normalized.** As earlier phases: scenario
     scripts under `scripts/durable_reference/cases/` run Pi's test bodies
     over `InMemoryTelemetryContext` and the faux provider on MemoryStorage
@@ -427,6 +442,12 @@ An admission that fails records `error` without a message.
   observers advance.
 - **Chaos equals NOOP (decision 11).** Three seeds; stored state and
   transcript identical to the NOOP run.
+- **The span guard.** Adapters that raise before calling back, raise
+  after the callback returned, raise from the settled awaitable, return
+  another value, and call back twice, each around a phase and around a
+  submission whose commit stored: the work ran once, the caller got the
+  work's value or exception, the stored state equals NOOP's, one report
+  per adapter failure.
 
 ## DE39f acceptance
 
@@ -478,6 +499,8 @@ delivered revision's gates.
 - No `TelemetryStore` or `renderTrace` (decision 1).
 - Report values are Python exceptions in a dataclass; report sites pipy
   does not have are listed, not invented (decision 7).
-- A span start that raises runs the work under NOOP and reports
-  (decision 11), where Pi's behaviour depends on the adapter.
+- The span guard (decision 11): work runs exactly once under any
+  adapter, where Pi's behaviour depends on the adapter's conformance.
+- A faulted phase's error status carries a fixed message, not the fault's
+  text (decision 10).
 - The codemode journal replay case waits for DE36.
