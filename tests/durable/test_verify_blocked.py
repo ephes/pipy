@@ -29,6 +29,7 @@ from verify_blocked_support import (
     receipt_material,
     revisions,
     state,
+    stored_marker,
     tool_messages,
 )
 
@@ -380,6 +381,8 @@ def test_process_death_at_the_decision_commit_then_cold_identical_replay(tmp_pat
             "SELECT count(*) FROM documents WHERE kind='\"pipy.operator.verification\"'"
         )
         assert db.execute(audits).fetchone() == (int(cut == "after"),)
+    # The header marker commits with the decision, never apart from it.
+    assert stored_marker(tmp_path / "product.sqlite") == (1 if cut == "after" else None)
 
     async def replay():
         async with await opened(tmp_path, auth=cut == "before") as product:

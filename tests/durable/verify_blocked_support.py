@@ -31,6 +31,7 @@ from pipy_harness.native.durable.inspection_read import (
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.records import DocumentId
 from pipy_harness.native.durable.recovery_catalog import HEADER
+from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.tool_execution import PROGRESS_DOC, RECEIPT_DOC
 from pipy_harness.native.durable.tool_values import native_tool_output, receipt
 from pipy_harness.sdk import create_durable_product_session
@@ -254,6 +255,25 @@ def tool_messages(root):
     with closing(sqlite3.connect(root / "effects.sqlite")) as db:
         bodies = [json.loads(b) for (b,) in db.execute("SELECT body FROM providers")]
     return [body["messages"] for body in bodies]
+
+
+def stored_marker(path):
+    """The header's verification marker, read cold from a SQLite file."""
+    session = Session(
+        api.open_sqlite_storage(
+            str(path), mode="open", schema_policy="validate_current"
+        )
+    )
+    try:
+
+        def read():
+            storage = session._owner.storage
+            record = storage.find_document(resolve(HEADER)[1])
+            return document(storage, record.id)["value"].get("verification")
+
+        return session.read_on_line(read)
+    finally:
+        session.close()
 
 
 def document(storage, record_id):
