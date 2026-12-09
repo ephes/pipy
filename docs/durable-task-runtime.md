@@ -669,8 +669,8 @@ satisfies the DE16d strict-leaf rule. DE31a replays the case through the
 invocation-bound handle (`runtime.conversation(id).submit(draft)` with a
 write draft, `test_conversation_handles.py`): the queued submit raises
 `InvocationEnded` at grant with the same zero counts. DE31b repeats it with
-an input draft (`test_conversation_inputs.py`): no entry, submission, run
-document or generation reaches the destination. DE16e/j extend the fence to marked foreground descendants. With these replays every DE16/P10 condition holds on 2026-12-09 ([checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01)).
+an input draft (`test_conversation_inputs.py`): no entry, submission or live
+generation task reaches the destination. DE16e/j extend the fence to marked foreground descendants. With these replays every DE16/P10 condition holds on 2026-12-09 ([checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01)).
 
 To reproduce both traces, start in the pipy checkout with the [reference
 runner prerequisites](durable-reference.md#reproduction). The upstream checkout

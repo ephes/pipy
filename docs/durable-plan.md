@@ -146,7 +146,7 @@ journal and effect-ledger readers with original attempt binding. DE13f2
    ordinary scheduler on Memory and SQLite, and every checklist condition
    names passing tests, process tests included. DE31a/DE31b replay the
    literal invocation-bound handle submit (write and input draft); under D1
-   it rejects at grant with no entry, submission or run. Queued and passive
+   it rejects at grant with no entry or submission. Queued and passive
    writes survive abort as in Pi, and DE19d withdraws queued inputs in
    scope. A writer that drops its guard and acts after host SIGKILL and
    takeover stays the explicit limit shared with Pi 1.5.0 (accepted
