@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "94bd6f5e809064ccba20c744d8b1c9ed49a6f27e3edd2858d254e5ac40c2dfd3"
+    "completed": "4df6c43c6bae0edc72d8fb40bd56429380a2f30e9b3472da76bfd669b805b1ad"
   },
   "closure": {
     "CHANGELOG.md": "0f41aa26d34397d557b2b8c2040e20297e04baddf6b9b6f087f93af29f4026d8",
@@ -500,7 +500,7 @@
     "tests/durable/test_checkpoint_comparison.py": "6d03e559076d2ad621268993af47ff824878251a2a122de08390e73386c016f5",
     "tests/durable/test_checkpoint_sqlite.py": "15d40a06328e504771468e8fb9b37c0fd0ca3fe7b86bdc622e30fe71fee2449d",
     "tests/durable/test_completed_comparison.py": "b9c7f7ab771f0c51ba188a8707388bf2a2a5558113133f5341b7ab31af9b78b1",
-    "tests/durable/test_completed_projection.py": "04de996c9bf83b1bba51442d7bd8fbd20f9731dd9bcb32e8c4a6f19988d22c5c",
+    "tests/durable/test_completed_projection.py": "ceff7af2845266d9c6db21a586ea6638e6b894afc6ed8c7877507c826cf53687",
     "tests/durable/test_completed_projection_crash.py": "9167237f086fffbd20a2a46fcdddb3fe92b519b2e7692a15eacd70037b8340ff",
     "tests/durable/test_completed_projection_fences.py": "ce78ab19d5d577b1d5fa5d39a134ebca894a8517a1eef97fcd37c70686a75d1f",
     "tests/durable/test_completed_projection_lifecycle.py": "f557377d62f641fdf5c0c556e6e587bcf92610c863d8eff86d3d7e630d577dc8",
@@ -719,7 +719,8 @@
     "src/pipy_harness/native/durable/codemode_tool.py": "1d1b4df9b6ad00ef63f078e172f1ca1d6d0306997ca7f846595016e151ec1cd5",
     "src/pipy_harness/native/durable/coding_tools/extension.py": "8906da3ab27af1fd180279d9954bf5cb173c43eefac2aecfa44408b8ac53956f",
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
-    "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629"
+    "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629",
+    "src/pipy_harness/durable_tui_tree.py": "5a3d10c287a8fc4c51adce93e8ac806b5cc566003a2f065d06ceec4a628e61ec"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

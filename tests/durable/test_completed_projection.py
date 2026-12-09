@@ -76,7 +76,11 @@ def assert_public_completion(snapshot, stored):
             "tool_output",
             "intermediate",
             "application",
+            "previous_entry_id",
         }
+        assert message.previous_entry_id == max(
+            (entry for entry in stored if entry < message.entry_id), default=None
+        )
         row = stored[message.entry_id]
         assert message.canonical == OwnedJson(row["model"][0])
         data = row.get("data", {})
