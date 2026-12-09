@@ -63,6 +63,9 @@ from pipy_harness.native.codemode.runtime import (
 
 # Test seam: write the guest's stdin this many bytes at a time.
 _STDIN_WRITE_CHUNK: int | None = None
+# Test seam (DE36a2): runs on the I/O thread right after ``on_finished``,
+# before the worker is killed and before the run is ``finished``.
+_after_finish: Callable[[], None] | None = None
 _IDLE_LINE = b'{"type":"idle",'
 MAX_SEED = 0xFFFFFFFF
 
@@ -144,6 +147,7 @@ class ScriptRun:
         self._channel: _DeterministicChannel | None = None
         self._worker: host._Worker | None = None
         self.outcome: Future[ScriptOutcome] = Future()
+        self._on_finished: Callable[[], None] | None = None
 
     @property
     def finished(self) -> bool:
@@ -214,6 +218,15 @@ class ScriptRun:
 
     # --- the I/O thread's side ---------------------------------------------------
 
+    def _finishing(self) -> None:
+        """The run is over: ``on_finished`` once, before anything can see
+        ``finished`` (DE36 decision 4 (b))."""
+
+        with self._lock:
+            callback, self._on_finished = self._on_finished, None
+        if callback is not None:
+            callback()
+
     def _issued(self, call: HostCall) -> None:
         with self._lock:
             self._waiting[call.id] = call
@@ -233,6 +246,7 @@ def start_script(
     on_call: Callable[[HostCall], None],
     on_started: Callable[[str], None] | None = None,
     on_idle: Callable[[int, int], None] | None = None,
+    on_finished: Callable[[], None] | None = None,
     tools: Iterable[ScriptTool | DeclaredTool] = (),
     store: Mapping[str, Any] | None = None,
     limits: ScriptLimits | None = None,
@@ -248,6 +262,12 @@ def start_script(
     is the run's deadline (default: none). Raises ``ValueError`` for an
     invalid start or two tools with the same name or script name; every
     other failure is the run's outcome, as in :func:`.host.run_script`.
+
+    ``on_finished()`` is called once, on the I/O thread, at the moment the
+    run decides it is over (the guest's ``done``, a timeout, a protocol
+    error, the worker's exit, a cancel), before the worker is killed and
+    before ``finished`` turns true; a run that ends before its worker
+    starts calls it before its outcome is set. It must not block.
     """
 
     if (
@@ -265,9 +285,11 @@ def start_script(
     limits = limits or ScriptLimits()
     cancel = cancel or threading.Event()
     run = ScriptRun(limits)
+    run._on_finished = on_finished
     started = time.monotonic()
     early = host._precheck(code, limits, cancel)
     if early is not None:
+        run._finishing()
         run.outcome.set_result(ScriptOutcome(early))
         return run
     snapshot = host._store_snapshot(store or {})
@@ -277,6 +299,7 @@ def start_script(
     try:
         status_read, status_write = os.pipe()
     except OSError as exc:
+        run._finishing()
         run.outcome.set_result(ScriptOutcome(host._start_failed(exc).error))
         return run
     try:
@@ -284,6 +307,7 @@ def start_script(
     except OSError as exc:
         os.close(status_read)
         os.close(status_write)
+        run._finishing()
         run.outcome.set_result(ScriptOutcome(host._start_failed(exc).error))
         return run
     launch = host._Launch(
@@ -419,6 +443,8 @@ def _finish(
 ) -> None:
     status_read, clock_write = fds
     channel = run._channel
+    # Without an I/O thread nothing decided the end yet; a no-op otherwise.
+    run._finishing()
     # Read before the cleanup, whose own stop is not the run's.
     stopped = None if channel is None else channel.stopped_with
     try:
@@ -540,6 +566,17 @@ class _DeterministicChannel(host._Channel):
         self._wake()
 
     # --- the I/O thread -----------------------------------------------------------
+
+    def _loop(self) -> ScriptError | None:
+        try:
+            return super()._loop()
+        finally:
+            # The run is over: before the worker is killed, diagnostics are
+            # read or ``finished`` is set (DE36 decision 4 (b)).
+            self._run_ref._finishing()
+            seam = _after_finish
+            if seam is not None:
+                seam()
 
     def _take_commands(self) -> None:
         import queue

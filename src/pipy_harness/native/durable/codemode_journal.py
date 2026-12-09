@@ -116,6 +116,9 @@ REPLAY_INTERIM = (
     "journal yet. Run it again."
 )
 DIVERGED = "The script took a different path when resumed after a restart: "
+# DE36 decision 4: an unexpected error of an attempt is the call's result;
+# the exception's own text is never stored or shown.
+FAILED = "Code mode failed: an internal error ended the script."
 # Pi ``ARGS_PREVIEW_CHARS``: arguments in a message are cut to this length.
 PREVIEW_CHARS = 200
 
@@ -153,6 +156,11 @@ class CodemodeCallSetup:
     paths: CodemodePaths | None
     # The tool call's ID: its nested calls are ``<call_id>/<key>``.
     call_id: str
+    # ``nested_tools.stop(event)``: sets a call signal under the lock that
+    # admits nested calls (DE36 decision 4 (a)).
+    stop: Callable[[threading.Event], None] = threading.Event.set
+    # Fails the session with an error of the closing commit (decision 4).
+    fail: Callable[[BaseException], None] | None = None
 
 
 @dataclass(slots=True)
@@ -186,6 +194,12 @@ class CodemodeCall:
         self._committing = False
         self._ended: Tree | None = None
         self._failure: BaseException | None = None
+        # The closing commit (decision 4 (d)): what it stored, or why it
+        # could not store; the admissions and the pump commit it waits for.
+        self._decided: Tree | None = None
+        self._fatal: BaseException | None = None
+        self._admissions: list[asyncio.Future[None]] = []
+        self._in_flight: asyncio.Future[None] | None = None
         # The rerun (DE36 decision 1): the journal as found, each id's
         # position, the next entry to deliver and the outcomes ready.
         self._rerun = False
@@ -311,18 +325,20 @@ class CodemodeCall:
             on_started=lambda fingerprint: soon(self._on_started, fingerprint),
             on_call=lambda call: soon(self._on_call, call),
             on_idle=lambda seq, issued: soon(self._on_idle, seq, issued),
+            # The I/O thread stops admissions when it decides the run is
+            # over, before anything sees ``finished`` (decision 4 (b)).
+            on_finished=self._halt,
         )
         watcher = asyncio.create_task(self._watch_cancel())
         try:
             outcome = await asyncio.wrap_future(self._run.outcome)
         finally:
-            self._stop.set()
+            self._halt()
             watcher.cancel()
             await self._settle_tasks()
-        if self._failure is not None:
-            raise self._failure
-        if self._ended is not None:
-            return self._ended
+        decided = await self._decided_so_far()
+        if decided is not None:
+            return decided
         if setup.cancel.is_set():
             raise CodemodeCallCancelled("The codemode call was stopped")
         if self._rerun:
@@ -330,6 +346,22 @@ class CodemodeCall:
             if ended is not None:
                 return ended
         return await self._complete(outcome)
+
+    async def _decided_so_far(self) -> Tree | None:
+        """What the attempt decided while its run went on: the stored
+        outcome, the error result of a failure (decision 4), or ``None``.
+        Raises when the closing commit could not store, or when the host is
+        closing while the attempt failed (nothing stored, DE35 decision 28)."""
+
+        if self._fatal is not None:
+            raise self._fatal
+        if self._decided is not None:
+            return self._decided
+        if self._failure is not None:
+            if self._setup.cancel.is_set():
+                raise self._failure
+            return await self._decide(stored_result(FAILED, True))
+        return None
 
     async def _rerun_ended(self, outcome: ScriptOutcome) -> Tree | None:
         """What a rerun decides when its run has ended, before the run's own
@@ -362,10 +394,9 @@ class CodemodeCall:
         for seq, issued in outcome.idles:
             self._on_idle(seq, issued)
         await self._settle_tasks()
-        if self._failure is not None:
-            raise self._failure
-        if self._ended is not None:
-            return self._ended
+        decided = await self._decided_so_far()
+        if decided is not None:
+            return decided
         await self._record_counts()
         return None
 
@@ -410,9 +441,16 @@ class CodemodeCall:
     async def _watch_cancel(self) -> None:
         while not self._setup.cancel.is_set():
             await asyncio.sleep(_CANCEL_POLL_SECONDS)
-        self._stop.set()
+        self._halt()
         if self._run is not None:
             self._run.cancel()
+
+    def _halt(self) -> None:
+        """Set the stop under the nested calls' admission lock (decision 4
+        (a)); from any thread."""
+
+        if not self._stop.is_set():
+            self._setup.stop(self._stop)
 
     @property
     def _stopped(self) -> bool:
@@ -424,12 +462,17 @@ class CodemodeCall:
         )
 
     def _fail(self, error: BaseException) -> None:
-        if self._failure is not None:
+        """An unexpected error: the call ends with :data:`FAILED` stored in
+        the closing commit, unless the host is closing (decision 4). Once an
+        outcome is decided, its closing commit reports its own failure."""
+
+        if self._failure is not None or self._ended is not None:
             return
         self._failure = error
-        self._stop.set()
+        self._halt()
         if self._run is not None:
-            self._run.cancel(f"the codemode call failed: {error}")
+            # The error's text may be private: the run gets a fixed one.
+            self._run.cancel("the codemode call failed")
 
     def _end(self, text: str, reason: str) -> None:
         """End the call with the error ``text``: stored first, then the run
@@ -441,15 +484,14 @@ class CodemodeCall:
             return
         ended = stored_result(text, True)
         self._ended = ended
-        self._stop.set()
+        self._halt()
         _seen("ended", text)
 
         async def store() -> None:
             try:
                 await self._decide(ended)
-            except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
-                self._fail(error)
-                return
+            except BaseException as error:  # noqa: BLE001 - raised by execute
+                self._fatal = error
             if self._run is not None:
                 self._run.cancel(reason)
 
@@ -459,17 +501,49 @@ class CodemodeCall:
         self._end(DIVERGED + message, message)
 
     async def _decide(self, decided: Tree) -> Tree:
-        """Store an outcome the call decided, once (Pi ``decide``)."""
+        """Store an outcome the call decided, once (Pi ``decide``), in the
+        attempt's closing commit (decision 4 (c), (d)): after every launched
+        call passed its admission and the pump's commit in flight landed,
+        and together with the end of every live nested child of the call.
+        A cancellation of that commit, or a host that is closing, stores
+        nothing (``CodemodeCallCancelled``); any other failure fails the
+        session, so nothing waits on a live child."""
 
-        async def store(tx: Any) -> Tree:
+        from . import tool_nested
+
+        await self._quiesce()
+
+        async def close(tx: Any) -> Tree:
             run = await tx.doc(RUN_DOC)
             if "result" not in run:
                 run["result"] = decided
+            caller = await tx._tx.task(tx._task_id)
+            await tool_nested.end_nested(tx, caller.to_tree(), restart=False)
             return cast(Tree, run.snapshot().thaw()["result"])
 
-        result = cast(Tree, await self._commit(store))
+        try:
+            result = cast(Tree, await self._commit(close))
+        except BaseException as error:
+            if _cancelled(error):
+                raise CodemodeCallCancelled("The codemode call was stopped") from None
+            if self._setup.fail is not None:
+                self._setup.fail(error)
+            raise
+        self._decided = result
         _seen("result", result)
         return result
+
+    async def _quiesce(self) -> None:
+        """Wait until every launched call passed its admission and the
+        pump's commit in flight landed or failed (decision 4 (c))."""
+
+        while True:
+            waits = [f for f in self._admissions if not f.done()]
+            if self._in_flight is not None and not self._in_flight.done():
+                waits.append(self._in_flight)
+            if not waits:
+                return
+            await asyncio.wait(waits)
 
     async def _complete(self, outcome: ScriptOutcome) -> Tree:
         """The script's own outcome, stored once (Pi ``complete``). DE37
@@ -827,12 +901,26 @@ class CodemodeCall:
             # ``execute`` raises (a key admitted with another tool or other
             # arguments) depends on stored state and ends the call.
             return Outcome.error(refusal), {"name": call.name, "text": refusal}
+        if self._stopped:
+            # Nothing launches after the stop (decision 4 (a)).
+            raise NestedWaitCancelled(f"Nested call c{call.id}")
+        loop = asyncio.get_running_loop()
+        admission: asyncio.Future[None] = loop.create_future()
+        self._admissions.append(admission)
+
+        def admitted() -> None:
+            try:
+                loop.call_soon_threadsafe(_resolve, admission)
+            except RuntimeError:
+                pass  # the attempt is over
+
         result: NestedToolResult = await _in_thread(
             self._setup.execute,
             call.name,
             call.args,
             key=f"c{call.id}",
             signal=self._stop,
+            admitted=admitted,
         )
         return _outcome_of(call.name, self._structured(call.name), result), None
 
@@ -880,11 +968,14 @@ class CodemodeCall:
         acks = sorted(self._acks.items())
         self._acks.clear()
 
+        in_flight = self._in_flight = asyncio.get_running_loop().create_future()
         try:
             committed = await self._commit(_journal_change(acks, batch))
         except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
             self._fail(error)
             return
+        finally:
+            _resolve(in_flight)
         _seen("journal", committed)
         for _seq, issued in acks:
             self._durable_issued = max(self._durable_issued, issued)
@@ -941,6 +1032,23 @@ def _journal_change(
         return cast(Tree, journal.snapshot().thaw())
 
     return change
+
+
+def _resolve(future: asyncio.Future[None]) -> None:
+    if not future.done():
+        future.set_result(None)
+
+
+def _cancelled(error: BaseException) -> bool:
+    """Whether a closing commit was stopped rather than failed: an ordinary
+    abort won (``InvocationEnded``, ``ToolApiCancelled``) or the host is
+    closing (``SessionClosedError``); nothing is stored then (decision 4)."""
+
+    from .scheduler import InvocationEnded
+    from .session import SessionClosedError
+    from .tool_conversations import ToolApiCancelled
+
+    return isinstance(error, InvocationEnded | ToolApiCancelled | SessionClosedError)
 
 
 def _argument_refusal(arguments: object) -> str | None:
@@ -1121,6 +1229,7 @@ def _outcome_of(name: str, structured: bool, result: NestedToolResult) -> Outcom
 __all__ = [
     "DEADLINE_PASSED",
     "DIVERGED",
+    "FAILED",
     "INTERRUPTED",
     "LEGACY_START",
     "REPLAY_INTERIM",

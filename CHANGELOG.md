@@ -12,6 +12,15 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- A durable `codemode` call ends its script's nested calls when it ends
+  (DE36a2): the commit that stores the call's outcome also ends every
+  nested call still running, so a script that submits a tool call and
+  returns no longer holds its call open, and a call launched as the script
+  ends admits nothing. An unexpected internal error ends the call with the
+  stored error "Code mode failed: an internal error ended the script."
+  instead of a tool failure. A tool call whose task another commit ended
+  is stopped before its tool starts, or cancelled if it already runs. See
+  `docs/durable-tools.md`.
 - The durable `codemode` tool replays its journal after a restart (DE36a1):
   a rerun answers each journaled call as the first attempt did, in journal
   order, without running a finished tool again, checks the sandbox

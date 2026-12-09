@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,6 +49,7 @@ from .hooks import (
 )
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .scheduler import TaskContext, TaskRuntime, TaskTx
+from .task_signal import TaskSignal
 from .tasks import Task, define_task
 from .tool_conversations import DurableToolApi, tool_api
 from .tool_hooks import (
@@ -115,6 +116,14 @@ RETAINED_WINDOW = NATIVE_WINDOW
 SHELL_TOOLS = frozenset({"bash", "powershell"})
 
 
+# Test seams (DE36a2): ``_port_seam(stage, request, context)`` runs on the tool's
+# worker before it claims the port (``enter``) and right after the claim
+# (``claimed`` or ``refused``); ``_transport_seam(call)`` is awaited on the
+# phase loop before the call's environment is built.
+_port_seam: Callable[[str, Any, Any], None] | None = None
+_transport_seam: Callable[[Any], Awaitable[None]] | None = None
+
+
 class _InvocationFailure(RuntimeError):
     def __init__(self, seconds: float) -> None:
         super().__init__("Durable tool invocation failed")
@@ -143,6 +152,8 @@ class DurableToolContext(ToolContext):
     # The call's environment (Pi ``ToolExecutionApi.env``, DE32b2), built
     # when it executes; ``None`` without the Session's builder.
     env: ExecutionEnv | None = field(default=None, kw_only=True, repr=False)
+    # The task's signal: the worker claims it to enter the port (DE36a2).
+    _signal: TaskSignal | None = field(default=None, kw_only=True, repr=False)
 
     def report_details(self, value: object) -> None:
         """Wait for committed-prefix details, or raise a fixed refusal/end."""
@@ -211,6 +222,17 @@ class _PinnedPort:
     prepare_function: Any
 
     def invoke(self, request: Any, context: ToolContext) -> Any:
+        # The port's entry is a claim of the task's signal (DE36 decision
+        # 4 (e)): once another commit ended the task, the tool never runs.
+        seam = _port_seam
+        if seam is not None:
+            seam("enter", request, context)
+        signal = getattr(context, "_signal", None)
+        entered = signal is None or signal.claim(context.cancel_event)
+        if seam is not None:
+            seam("claimed" if entered else "refused", request, context)
+        if not entered:
+            raise _InvocationFailure(0.0)
         began = monotonic()
         try:
             result = self.invoke_function(request, context)
@@ -350,6 +372,13 @@ async def _invoked(
     return outcome, None, None
 
 
+async def _environment(runtime: TaskRuntime, call: Any) -> object:
+    seam = _transport_seam
+    if seam is not None:
+        await seam(call)
+    return await tool_env(runtime)
+
+
 async def _transport(
     executor: ToolExecutor,
     call: Any,
@@ -405,7 +434,7 @@ async def _transport(
     seconds: float | None = None
     outcome: ToolExecutionOutcome | None = None
     try:
-        env = await tool_env(runtime)
+        env = await _environment(runtime, call)
         if env is NO_ENV:
             # The call fails as a raising tool does; what it would have
             # used ends unused.
@@ -425,6 +454,7 @@ async def _transport(
                 nested_tools=nested,
                 api=api,
                 env=cast("ExecutionEnv | None", env),
+                _signal=context.signal,
             )
             outcome, failure, seconds = await _invoked(
                 executor, call, tool_context, arguments, reporter

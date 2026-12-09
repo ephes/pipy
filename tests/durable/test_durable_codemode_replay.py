@@ -124,6 +124,11 @@ class Attempts:
     # Wraps the rerun's ``execute`` (``wrap(execute, api)``).
     rerun_execute: Callable[[Callable[..., Any], Any], Callable[..., Any]] | None = None
     definition: ToolDefinition = CODEMODE_TOOL
+    # DE36a2: when given, the rerun runs with a cancel event of its own and
+    # may raise (kept in ``interrupted``); ``third(api)`` then reads
+    # storage and a third attempt runs with the tool call's cancel event.
+    third: Callable[[Any], None] | None = None
+    interrupted: BaseException | None = None
 
     def observe(self, event: str, value: Any) -> None:
         self.events.append((self.phase, event, value))
@@ -132,6 +137,9 @@ class Attempts:
         if self.phase == "first" and not self.first_cut and self.cut(event, value):
             self.first_cut = True
             assert self.current is not None
+            # A host that is closing: the failure stores nothing (DE36
+            # decision 4), so the rerun finds the cut state.
+            self.current._setup.cancel.set()
             self.current._fail(Cut())
 
     def of(self, phase: str, kind: str) -> list[Any]:
@@ -173,6 +181,13 @@ class Attempts:
         if self.between is not None:
             self.between(api)
         self.phase = "rerun"
+        if self.third is not None:
+            try:
+                attempt(threading.Event(), self.rerun_limits or self.first_limits)
+            except Exception as error:  # noqa: BLE001 - kept for the test
+                self.interrupted = error
+            self.third(api)
+            self.phase = "third"
         stored = attempt(context.cancel_event, self.rerun_limits or self.first_limits)
         if self.after is not None:
             self.after(api)

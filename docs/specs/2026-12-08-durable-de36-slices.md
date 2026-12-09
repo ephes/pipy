@@ -133,7 +133,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
 | DE36a1 | DE36a's replay part: pinned limits and deadline with the legacy refusal (decision 9); a rerun with journal entries starts the worker from the pin; the fingerprint checked (another one: stored refusal, run cancelled; also when the run ended before the check) or recorded before anything is delivered; journal-order delivery (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key read first with `admitted_call`, journaled refusals answered again (decisions 2, 5, 6); the barrier (decision 3); divergence stored before the run is cancelled (decision 4's first paragraph); a script ending within the journal completes; the narrowed interim (decision 11); the journal guard (decision 4 (c), its last sentence); the polling waits that pass a work-raised `TimeoutError` (decision 4, taken from DE36a2 in review round 6). | main (DE35b) | Done (branch `durable-de36a-1209`) |
-| DE36a2 | The rest of DE36a: decision 4 (a)–(e) and decision 16 — `DurableNestedCalls.stop` under the admission lock, `on_finished`, per-call admission reports and the closing commit that waits for them and the pump and runs `end_nested`, `_fail` as a decided outcome with the fixed text and the closing commit's failure handling, the scheduler's signal of a running invocation whose row another commit made terminal, `TaskSignal.claim()` and the port's `cancel_event`; DE36a acceptance's bullets "The guest's finish", "Stop against scheduling", "Closing after a held pump commit" (the wait; the guard is DE36a1's), "Reattachment errors" and "Children end with the attempt", and the manifests pinning the scheduler rehashed. | DE36a1 | Open |
+| DE36a2 | The rest of DE36a: decision 4 (a)–(e) and decision 16 — `DurableNestedCalls.stop` under the admission lock, `on_finished`, per-call admission reports and the closing commit that waits for them and the pump and runs `end_nested`, `_fail` as a decided outcome with the fixed text and the closing commit's failure handling, the scheduler's signal of a running invocation whose row another commit made terminal, `TaskSignal.claim()` and the port's `cancel_event`; DE36a acceptance's bullets "The guest's finish", "Stop against scheduling", "Closing after a held pump commit" (the wait; the guard is DE36a1's), "Reattachment errors" and "Children end with the attempt", and the manifests pinning the scheduler rehashed. | DE36a1 | Done (branch `durable-de36a2-1209`) |
 | DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a2 | Open |
 | DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), the cleanup cases of decisions 4 and 16 (calls running when the script ends, calls of an earlier attempt the rerun never made), no launch after the script ended (decision 4's boundary: a call launched before the end whose admission is still in flight is admitted and then ended in the closing commit), the module-version refusal of a rerun. | DE36b | Open |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
@@ -986,6 +986,59 @@ Without the change the fixture and its manifest do not exist.
     early and reports another fingerprint" needs decision 8's check; the
     order (fingerprint before the end-too-early check, before
     `_complete`) is already DE36a1's.
+- **DE36a2 decisions** (worker, 2026-12-09), each where the spec left it
+  open:
+  - *Tests in a file of their own.* DE36a2's acceptance is
+    `tests/durable/test_durable_codemode_closing.py`;
+    `test_durable_codemode_replay.py` (DE36a1's) was already near 1 900
+    lines. Its in-process rerun harness gained an optional third attempt
+    (a rerun with a cancel event of its own), and its cut now fires the
+    first attempt's cancel event before `_fail`, since a failure with the
+    host alive is now a stored outcome.
+  - *`TaskSignal` moved out of the scheduler* into
+    `durable/task_signal.py` (re-exported by `durable/scheduler.py`), so
+    the claim does not grow the scheduler under its line guard. The
+    scheduler's one change stays in `_observe`; the signal itself is set
+    in `run_slots.fence`, under the scheduler's guard, before the
+    publication returns.
+  - *"Ended by another task's commit"* is a published row that is terminal
+    and carries the abort mark: every settlement by another commit
+    (`end_nested`, an abort handler) sets the mark, and a task's own
+    completion does not. A run fenced by an earlier mark is not signalled
+    again.
+  - *The claim is in `_PinnedPort.invoke`*, the last step before a tool's
+    own code on its worker; a failed claim is an invocation failure that
+    `_transport` turns into `ProgressEnded` (the signal is set), so nothing
+    is stored for the ended child.
+  - *The admission report* is a callback, `execute(..., admitted=...)`,
+    called once: after the admission's commit landed or failed, or when
+    `execute` returned or raised before scheduling one.
+  - *Every decided outcome is a closing commit*, the refusals before the
+    worker included (they also end live children an earlier attempt left).
+    Once an outcome is decided, a later `_fail` is ignored: the closing
+    commit reports its own failure. `_fail` cancels the run with a fixed
+    reason, never the exception's text.
+  - *The closing commit's cancellations* are `InvocationEnded`,
+    `ToolApiCancelled` and `SessionClosedError` (a healthy close); each
+    raises `CodemodeCallCancelled` and stores nothing. Every other error
+    calls the session's `fail(error)` (`CodemodeCallSetup.fail`) and is
+    raised.
+  - *Test seams*: `tool_nested._execute_seam` (before the admission lock,
+    after scheduling), `deterministic._after_finish` (after `on_finished`,
+    before the worker is killed), `tool_execution._port_seam` (before and
+    after the claim) and `_transport_seam` (before the environment).
+  - *The abort case* marks the codemode caller, as DE25d's "a caller
+    marked during a nested call" does; the test host refuses a
+    conversation abort of a generation root. The marked model-issued
+    caller then stays held until its generation's abort closes the round
+    (DE25d), its child ends `aborted` and nothing is stored.
+  - *The second child's reservation* is held by the first child's run:
+    the owned drain runs a caller's nested calls in turn, so the second is
+    reserved only after the hold ended, and its row is terminal by then.
+    No reservation hook was added.
+  - *An ordinary tool that cancels its wait* stays DE25d's
+    `test_a_cancelled_wait_leaves_the_call_running_and_its_key_returns_its_result`,
+    unchanged.
 - **Generic globals only with DE38** (coordinator, 2026-12-09). Pi's
   internal `options.globals` are not added to the prelude in DE36; that
   would change the fingerprint and rerun DE35c's matrix for test-only

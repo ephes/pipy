@@ -10,7 +10,8 @@ script call is a nested call keyed ``c<id>`` and each result is journaled
 before the script sees it (``codemode_journal.py``, documents in
 ``codemode_docs.py``). A rerun after a restart replays the journal
 (DE36a); until DE36b releases a rerun's new calls, one that must go on
-past its journal ends with a stored error.
+past its journal ends with a stored error. Every attempt ends the call's
+live nested calls in the commit that stores its outcome (DE36a2).
 
 Nothing installs the extension by default, and importing this module
 imports no ``wasmtime``: codemode stays opt-in, and a host without the
@@ -140,6 +141,8 @@ class DurableCodemodeTool:
             limits=options.limits or ScriptLimits(),
             paths=options.paths,
             call_id=nested.call_id,
+            stop=nested.stop,
+            fail=api.runtime._scheduler._session.fail,
         )
         stored = asyncio.run(
             CodemodeCall(setup).execute(

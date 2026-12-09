@@ -28,7 +28,7 @@ every slot through this module:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Container, Iterable, Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -58,19 +58,29 @@ def busy(scheduler: TaskScheduler) -> bool:
     return scheduler._draining or bool(slots(scheduler))
 
 
-def fence(scheduler: TaskScheduler, marks: set[int]) -> tuple[_Invocation, ...]:
+def fence(
+    scheduler: TaskScheduler, marks: set[int], ended: Container[int] = frozenset()
+) -> tuple[_Invocation, ...]:
     """Fence each run whose task's mark is published, in whichever slot it
     runs; under the guard, on the publishing line. Its cooperative wake and
-    physical retirement still belong to the phase host (``signal``)."""
+    physical retirement still belong to the phase host (``signal``).
+
+    ``ended``: tasks whose row another task's commit made terminal (an
+    abort mark settled for them, such as ``end_nested`` in their caller's
+    commit). Their runs are signalled here, before the publication returns,
+    so a claim of the tool port after it fails and a tool already in its
+    port sees its cancellation event set (DE36 decision 4 (e))."""
     fenced = []
     for invocation in slots(scheduler):
         if (
             invocation.execution.mode == "run"
-            and invocation.task_id in marks
+            and (invocation.task_id in marks or invocation.task_id in ended)
             and not invocation.mark_published
         ):
             invocation.mark_published = True
             fenced.append(invocation)
+            if invocation.task_id in ended:
+                invocation.context.signal._signal()
     return tuple(fenced)
 
 

@@ -93,6 +93,7 @@ from .storage import (
     TaskQuery,
 )
 from .task_graph import TaskGraphViewing
+from .task_signal import TaskSignal as TaskSignal
 from .task_values import identity, json_equal
 from .tasks import Task
 
@@ -122,25 +123,6 @@ class InvocationEnded(RuntimeError):
 
 class UnsupportedTaskExecution(RuntimeError):
     """This private sequential runtime preserves work owned by a later slice."""
-
-
-class TaskSignal:
-    """Thread-safe cooperative shutdown signal; a waiter cannot cancel it."""
-
-    def __init__(self) -> None:
-        self._future: concurrent.futures.Future[None] = concurrent.futures.Future()
-
-    @property
-    def cancelled(self) -> bool:
-        return self._future.done()
-
-    async def wait(self) -> None:
-        await asyncio.shield(asyncio.wrap_future(self._future))
-
-    def _signal(self) -> None:
-        # Only the host signals; concurrent readers use Future's own guard.
-        if not self._future.done():
-            self._future.set_result(None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1365,7 +1347,8 @@ class TaskScheduler(TaskGraphViewing):
         scopes = {}
         retired = []
         terminal = set()
-        marks = set()
+        marks: set[int] = set()
+        ended: set[int] = set()
         for change in publication.changes:
             if type(change) is StorageWrite:
                 tree = change.to_tree()
@@ -1374,6 +1357,9 @@ class TaskScheduler(TaskGraphViewing):
                     updates.append(TaskRecord(value))
                     if value["state"]["status"] == "terminal":
                         terminal.add(value["id"])
+                        if value["abortRequested"]:
+                            # Ended by another task's commit (DE36 decision 4).
+                            ended.add(value["id"])
                     elif value["abortRequested"]:
                         marks.add(value["id"])
                 elif tree["type"] == "conversation":
@@ -1383,7 +1369,7 @@ class TaskScheduler(TaskGraphViewing):
             self._refused_rounds.clear()
             self._conversation_scopes.update(scopes)
             # Fence marked runs in every slot on the publishing line (DE31k).
-            signal = run_slots.fence(self, marks)
+            signal = run_slots.fence(self, marks, ended)
             old = [self._index.get(r.id) for r in updates]
             for row in updates:
                 self._index[row.id] = row

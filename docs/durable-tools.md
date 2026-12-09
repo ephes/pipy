@@ -1169,8 +1169,9 @@ a worker; another module version, a start without pinned limits or a
 passed deadline ends the call with a stored error. A rerun with journal
 entries replays them (DE36a, [recovery](#durable-codemode-recovery-de35c));
 until DE36b, one without entries, or one that must go on past its journal,
-ends with a stored interim error and admits nothing; nested calls an
-earlier attempt left running end with the call's settlement (DE24c).
+ends with a stored interim error and admits nothing. Every outcome an
+attempt stores ends the call's live nested calls in the same commit
+(DE36a2, [the attempt's end](#durable-codemode-recovery-de35c)).
 Result details, images, output files and the durable store are DE37's.
 Tests: `tests/durable/test_durable_codemode_tool.py` (Memory, SQLite,
 reopen, SIGKILL before the first admission, after a journal commit before
@@ -1199,7 +1200,7 @@ supported yet. Run it again." Before it, a rerun checks the module version,
 that its start pins the run's limits, and the deadline, each a stored
 error of its own (a start written before DE36a: "The script cannot resume:
 it was started by an earlier code mode."). Nested calls an earlier attempt
-left running end with the call's settlement (DE24c).
+left running end in the commit that stores the rerun's outcome (DE36a2).
 
 **Replay (DE36a).** A rerun with journal entries starts the worker from
 the pinned start, with the pinned limits and the time left until the
@@ -1221,8 +1222,49 @@ error is stored and nothing is admitted. A script that ends within the
 journal stores its own outcome. One that goes on past the journal ends,
 until DE36b releases its calls, with "The script was interrupted by a
 restart and cannot resume past its journal yet. Run it again." The rest
-of the recovery guide (release, the cleanup of children, the end-too-early
-check) follows with DE36b–DE36d; P36 and P37 stay open until then.
+of the recovery guide (release, the end-too-early check, the divergence and
+cleanup matrix) follows with DE36b–DE36d; P36 and P37 stay open until then.
+
+**The attempt's end (DE36a2).** An attempt ends its nested calls itself,
+in one commit with its outcome, so a codemode call never waits on a child
+that runs until it is aborted:
+
+- **Nothing launches after the stop.** The attempt's stop is set under the
+  lock that admits nested calls (`DurableNestedCalls.stop`), on every way
+  the attempt ends: an outcome it decides, an unexpected error, and the
+  script's own end, which the run's I/O thread reports (`on_finished`)
+  before the worker is killed or the run counts as finished. A call is
+  either admitted before the stop or admits nothing.
+- **One closing commit.** Before it stores the outcome the attempt waits
+  until every call it launched passed its admission and the journal
+  commit in flight landed. The commit that stores the outcome then ends
+  every live nested child of the call, of this attempt or an earlier one,
+  `aborted` (`end_nested`, as a settling caller does), so the tool's
+  settlement finds nothing live. A crash before that commit leaves neither
+  the outcome nor ended children, and the rerun decides again; a commit
+  that landed before its acknowledgement was lost is found by the reopen,
+  which returns the stored result (or, with the restart budget used up,
+  ends the call with the restart-limit error, as for every tool).
+- **An unexpected error is the call's result.** It is stored as "Code mode
+  failed: an internal error ended the script." (never the exception's
+  text) in the closing commit. Only a host that is closing (the tool
+  call's cancel event fired, or the commit line was sealed by a healthy
+  close) stores nothing, and the reopen replays. An abort that wins while
+  the closing commit waits stores nothing and its own path settles the
+  call. Any other failure of the closing commit fails the session, so
+  nothing waits on a live child, and the reopen replays.
+- **An ended child stops.** When a published commit makes the row of a
+  running task terminal through an abort mark (such as `end_nested` in its
+  caller's commit), the scheduler signals that task before the publication
+  returns, and sets the cancel event of a tool already in its port in the
+  same step. A tool's worker enters its port only through
+  `TaskSignal.claim()`, so a child ended before its port is never invoked,
+  and one already running is cancelled cooperatively. A task that
+  publishes its own outcome is not signalled by it.
+
+Tests: `tests/durable/test_durable_codemode_closing.py` (Memory, SQLite,
+SIGKILL before the closing commit, a lost acknowledgement, a closing
+commit that fails, an abort and a healthy close while it waits).
 
 Two things make a replay possible. The start (`startedAt`, `seed`, the
 effective `deadline`, the tools, namespaces, globals, `maxOutputTokens`,

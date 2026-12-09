@@ -39,6 +39,11 @@ Tree = dict[str, Any]
 # How often a waiting caller looks at its call's ``signal``.
 _SIGNAL_POLL_SECONDS = 0.02
 
+# Test seam (DE36a2): ``_execute_seam(stage, call_id)`` runs on the calling
+# thread in ``execute``: ``lock`` before it takes the lock that checks the
+# signal and schedules the call, ``scheduled`` after it left that lock.
+_execute_seam: Callable[[str, str], None] | None = None
+
 NESTED_CALL_DOC: DocFamily[None, Tree] = define_doc_family(
     "pi.tool.nested-call",
     1,
@@ -199,6 +204,14 @@ class DurableNestedCalls:
         with self._lock:
             self._ended = True
 
+    def stop(self, event: threading.Event) -> None:
+        """Set ``event``, a call's ``signal``, under the lock ``execute``
+        holds while it checks that signal and schedules the call: a call is
+        either scheduled before the stop or admits nothing (DE36 decision
+        4 (a))."""
+        with self._lock:
+            event.set()
+
     async def join(self) -> None:
         """Wait for the calls a thread of the tool still has under way."""
         self.end()
@@ -220,44 +233,56 @@ class DurableNestedCalls:
         on_update: Callable[[ToolPartialResult], None] | None = None,
         key: str | None = None,
         reattach: bool = False,
+        admitted: Callable[[], None] | None = None,
     ) -> NestedToolResult:
         """Run ``tool_name`` as a nested call, or return the call made
         under ``key``. ``reattach``: only return a call made under ``key``,
         refusing (``NestedCallRefused``) in the admission's own commit when
         there is none, so nothing is admitted (DE36a: a replay never
-        admits)."""
-        with self._lock:
-            if self._ended:
-                raise RuntimeError(f"Tool call {self.call_id} has settled")
-            if key is None:
-                self._sequence += 1
-                chosen = str(self._sequence)
-            else:
-                chosen = explicit_key(key)
-        if type(tool_name) is not str or not tool_name:
-            raise NestedCallRefused("A nested call names a tool")
+        admits). ``admitted()`` is called once when the call's admission
+        has passed: its commit landed or failed, or the call was refused or
+        cancelled before one (DE36 decision 4 (c))."""
+        scheduled = False
         try:
-            owned = copy_json(arguments)
-            if type(owned) is not dict:
-                raise NestedCallRefused("Nested call arguments must be an object")
-            # Strict durable JSON: refused before anything is admitted.
-            OwnedJson(owned)
-        except (ValueError, TypeError, RecursionError, OverflowError) as error:
-            raise NestedCallRefused(str(error)) from None
-        with self._lock:
-            if self._ended:
-                raise RuntimeError(f"Tool call {self.call_id} has settled")
-            if signal is not None and signal.is_set():
-                # Already cancelled: nothing is admitted.
-                raise NestedWaitCancelled(f"Nested call {self.call_id}/{chosen}")
-            future = asyncio.run_coroutine_threadsafe(
-                self._call(tool_name, cast(Tree, owned), chosen, reattach), self.loop
-            )
-            self._pending.append(future)
-        return _waited(future, signal, f"{self.call_id}/{chosen}")
+            with self._lock:
+                if self._ended:
+                    raise RuntimeError(f"Tool call {self.call_id} has settled")
+                if key is None:
+                    self._sequence += 1
+                    chosen = str(self._sequence)
+                else:
+                    chosen = explicit_key(key)
+            owned = _owned_arguments(tool_name, arguments)
+            call_id = f"{self.call_id}/{chosen}"
+            seam = _execute_seam
+            if seam is not None:
+                seam("lock", call_id)
+            with self._lock:
+                if self._ended:
+                    raise RuntimeError(f"Tool call {self.call_id} has settled")
+                if signal is not None and signal.is_set():
+                    # Already cancelled: nothing is admitted.
+                    raise NestedWaitCancelled(f"Nested call {call_id}")
+                future = asyncio.run_coroutine_threadsafe(
+                    self._call(tool_name, owned, chosen, reattach, admitted),
+                    self.loop,
+                )
+                scheduled = True
+                self._pending.append(future)
+        finally:
+            if not scheduled and admitted is not None:
+                admitted()
+        if seam is not None:
+            seam("scheduled", call_id)
+        return _waited(future, signal, call_id)
 
     async def _call(
-        self, name: str, arguments: Tree, key: str, reattach: bool = False
+        self,
+        name: str,
+        arguments: Tree,
+        key: str,
+        reattach: bool = False,
+        admitted: Callable[[], None] | None = None,
     ) -> NestedToolResult:
         runtime = self.runtime
         call_id = f"{self.call_id}/{key}"
@@ -304,7 +329,11 @@ class DurableNestedCalls:
             found.append((created, None))
             return None
 
-        await runtime.commit(admit)
+        try:
+            await runtime.commit(admit)
+        finally:
+            if admitted is not None:
+                admitted()
         task_id, answer = found[0]
         if answer is None:
             answer = await self._settled(task_id, key, name)
@@ -337,6 +366,21 @@ class DurableNestedCalls:
 
         await runtime.commit(result)
         return _answer(row, read[0], call_id, name)
+
+
+def _owned_arguments(tool_name: object, arguments: object) -> Tree:
+    """The call's arguments as strict durable JSON, refused before anything
+    is admitted otherwise."""
+    if type(tool_name) is not str or not tool_name:
+        raise NestedCallRefused("A nested call names a tool")
+    try:
+        owned = copy_json(arguments)
+        if type(owned) is not dict:
+            raise NestedCallRefused("Nested call arguments must be an object")
+        OwnedJson(owned)
+    except (ValueError, TypeError, RecursionError, OverflowError) as error:
+        raise NestedCallRefused(str(error)) from None
+    return cast(Tree, owned)
 
 
 def _answer(

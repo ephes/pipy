@@ -848,3 +848,22 @@ summary or a reset appends its own entry, which later pages include. Every
 existing entry stays visible and unchanged. `HookApi.entry()` and `entries()`,
 the hook side of U48, read the same history ([hooks](durable-hooks.md#hookapi), DE22a).
 
+
+## A run ended by another task's commit (DE36a2)
+
+A commit can make the row of a running task terminal while the task's
+phase still runs: `end_nested` in a caller's commit settles a nested child
+`aborted`, as every abort settlement does. When such a commit is published
+(its row is terminal and carries the abort mark), the scheduler signals the
+task's run before the publication returns, as it does for a published mark,
+and its late commits meet the terminal row and change nothing. A task that
+publishes its own terminal outcome is not signalled by it; its signal is
+set when its phase retires, as before.
+
+The signal (`TaskSignal`, `durable/task_signal.py`) orders the end against
+a tool's start: a tool's worker enters its port only through `claim()`,
+which fails once the signal is set and otherwise records the port's cancel
+event, which the signal then sets in the same locked step. A child ended
+before its port never runs its tool; one already in its port finds its
+`ToolContext.cancel_event` set by the time the publication returns. See
+[durable tools](durable-tools.md#durable-codemode-recovery-de35c).
