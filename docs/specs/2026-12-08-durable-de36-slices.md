@@ -405,8 +405,10 @@ records why. Numbered from 1 for this spec.
     sees from stored results. `durable/scheduler.py` changes in two
     bounded ways, the per-request `dispatch_stop` checked at dispatch
     (decision 4) and the signal to ended children (decision 16);
-    `durable/session_core.py` is not changed. The scheduler file is in
-    many fixture closures; DE36a rehashes every manifest it touches.
+    `durable/session_core.py` is not changed. Every slice that changes a
+    file a fixture manifest pins (the scheduler and `tool_nested.py` are
+    in many closures, `tool-execution-v1` and `task-runtime-v1` among
+    them) rehashes every such manifest in the same change.
 16. **A settling codemode call waits for admissions, not for its
     children.** Pi's invocation waits for its nested calls' admissions
     (`admissions` in `harness/tool.ts`) before cleanup, and cleanup
@@ -415,13 +417,18 @@ records why. Numbered from 1 for this spec.
     saves the receipt; a child that runs until it is aborted (a `hold` the
     script never awaited) would keep the codemode call from settling, so
     `end_nested` would never run. DE36c ports Pi's rule into
-    `durable/tool_nested.py`: `DurableNestedCalls` tracks each call's
-    admission (done when its admission commit is) apart from its result
-    wait, `join` waits for admissions only, and the waits of a caller that
-    stopped end with `NestedWaitCancelled`; settlement then ends the live
-    children through `end_nested` (DE24c). A tool that awaits its nested
-    calls is unaffected, since it holds its own results; DE24/DE25d's
-    nested tests are the guard.
+    `durable/tool_nested.py` for the codemode tool only: `DurableNestedCalls`
+    tracks each call's admission (done when its admission commit is) apart
+    from its result wait, and a flag the codemode tool sets when it builds
+    its nested calls (`join_admissions_only`, default off) makes `join`
+    wait for admissions only; the codemode attempt's waits end with
+    `NestedWaitCancelled` once it stopped, and settlement then ends the
+    live children through `end_nested` (DE24c). Every other tool keeps
+    today's `join`, which waits for each admitted child's whole run: under
+    DE25d an ordinary caller may cancel its wait and return while its
+    admitted child still does the work it accepted, and that child must
+    not be aborted by the parent's settlement. DE24/DE25d's nested tests
+    are the guard.
     **Ended children are told to stop.** `end_nested` writes the live
     children's rows terminal in the caller's commit, but the scheduler
     signals a running invocation only for a nonterminal abort mark
@@ -569,7 +576,13 @@ Without the change the restart case ends with the interim error.
   call the script made before ending but not yet admitted is never
   admitted, or, when its admission passed the body's check, never
   dispatched and ended `aborted` at settlement (decision 4).
-  DE24/DE25d's nested-call tests pass unchanged.
+  DE24/DE25d's nested-call tests pass unchanged; an ordinary tool that
+  cancels its wait right after admitting a slow child and returns still
+  settles only after the child finished its work, which is not aborted.
+- **Manifests.** Every fixture manifest that pins a file DE36c changes
+  (`durable/scheduler.py`, `durable/tool_nested.py`, among them
+  `tool-execution-v1` and `task-runtime-v1`) is rehashed in the same
+  change (decision 15).
 - **Module version on a rerun with a journal.** A start with another
   version is refused before any worker starts, journal untouched.
 

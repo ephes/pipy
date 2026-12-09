@@ -198,10 +198,14 @@ records why. Numbered from 1 for this spec.
    `0.0` from `-0.0`, while durable JSON either refuses a value the guest
    accepts (an integer beyond 2^53) or treats numerically equal values as
    unchanged (a document set from `1` to `1.0` keeps `1`). So
-   `STORE_DOC`'s `values` and `start["store"]` map each key to the JSON
-   text the guest's done line sent for it (`_store_change` in
-   `codemode/host.py` already reads each write as key and text;
-   `StoreWrites` keeps the text beside the value), and the run takes
+   `STORE_DOC`'s `values` and `start["store"]` map each key to the
+   normalized JSON text `_store_change` (`codemode/host.py`) already
+   computes for it: the guest's text parsed and written again with
+   `store_json`. Normalizing keeps int against float, the sign of zero
+   and integers of any size, and it is what any `load()` of the guest's
+   text returns (a dict whose keys `1` and `"1"` become one JSON key is
+   `{"1": <last>}` for the script's own later `load()` in the same run
+   too). `StoreWrites` keeps this text beside the value, and the run takes
    these texts as its snapshot unchanged (a host-side parameter of
    `start_script`). **The domain is strings without surrogate code
    points, checked in the guest.** A Python string can hold surrogate
@@ -220,8 +224,9 @@ records why. Numbered from 1 for this spec.
    shares the prelude and gets the same refusal, which fixes the same
    loss in its custom-entry store. Within that domain the wire is
    lossless, text equality is exact, every value `store()` accepts is
-   stored as written, and no write can fail the commit. A version-1
-   start's `store` is `{}` and stays valid. DE36's
+   stored as a `load()` of it reads it, and no write can fail the commit.
+   A version-1 start's `store` is `{}` and decodes (its rerun's outcome
+   is decision 5's). DE36's
    tests that write `start.store` directly write texts from DE37a on.
    Pi's document holds JSON values; the text form is a declared
    difference that forks and as-of reads do not see (they return the same
@@ -231,8 +236,16 @@ records why. Numbered from 1 for this spec.
    under version 1 is refused on its rerun with the stored version
    message (the plan's "module upgrade outcome"). The number is pipy's own
    counter (DE35 decision 13); that it equals Pi's is a coincidence.
-   DE37a changes nothing a script sees from stored results (a version-1
-   start's store is `{}` and replays the same), so it keeps version 1.
+   DE37a changes nothing a script sees from stored results, so it keeps
+   version 1; its upgrade outcome comes from the fingerprint instead.
+   DE37a changes `prelude.py` (decision 4), whose hash is in the
+   fingerprint, so a call interrupted under DE36 whose start recorded its
+   fingerprint is refused on its rerun by DE36's fingerprint gate ("The
+   script cannot resume: the sandbox changed since it started (<old> ->
+   <new>).", stored once, nothing run); one whose fingerprint was never
+   recorded records the new one and replays with its empty store. DE37b
+   changes the fingerprint again and raises the version, so a DE37a
+   start is refused by both; the version check comes first (DE35).
 6. **`outcomeOf` complete.** A structured tool: its structured value,
    also on an error result that carries one; else, on success, `None`.
    A schema-less tool on success: the text blocks of its output joined by
@@ -269,12 +282,14 @@ records why. Numbered from 1 for this spec.
    clipped further: a `beforeTool` block reason is already capped at
    16 384 characters by `before_tool` (`BLOCK_TEXT`, DE22b), and that
    cap is the one a script sees). `returned()` fills `error_messages` from it ahead of the
-   error diagnostics, live and replayed alike. Precedence stays Pi's
-   order for every error: a schema-less tool's text first (Pi's script
-   sees the result's text, which an `afterTool` hook may have rewritten),
-   then `error_messages` (for a rejection: its reason, which Pi's
-   diagnostic holds whatever `afterTool` did), then `Tool <name>
-   failed`. The model-facing projection
+   error diagnostics, live and replayed alike. Precedence follows Pi
+   (pinned revision): for a call-phase rejection that is still an error
+   after `afterTool`, Pi's `afterHarnessResult` drops the result's
+   `structuredOutput` (for a schema-less tool, its text), so the script
+   gets the rejection diagnostic even when the hook rewrote the text. So
+   a rejection's reason comes first, for every tool; for any other error
+   the order is the schema-less tool's text, then the error diagnostics,
+   then `Tool <name> failed`. The model-facing projection
    ignores the field, so no rejection gains `<harness>` text and DE22b's
    rejection tests and reference traces stay as they are. Pinned
    separately: a structured and a schema-less tool blocked by `beforeTool`,
@@ -284,9 +299,8 @@ records why. Numbered from 1 for this spec.
    the reason as `before_tool` capped it; the same tools executed and returning an error
    without text or value reject with `Tool <name> failed`; with an
    `afterTool` hook that rewrites a blocked result's text and keeps it an
-   error, the schema-less tool's script gets the rewritten text and the
-   structured tool's the original reason, live and after a SIGKILL
-   replay.
+   error, both scripts get the original rejection reason, live and after
+   a SIGKILL replay.
 7. **Properties on the wire and in the guest.** `Outcome` gains
    `properties` (a JSON object, default none); the deterministic reply
    carries it; the prelude's `ToolError` gets attribute
@@ -328,16 +342,19 @@ records why. Numbered from 1 for this spec.
    and 6 400 at the tail, and 950 lines at each end. A UTF-16 unit is at
    most 3 UTF-8 bytes (a BMP character such as CJK; an astral character
    is 2 units and 4 bytes), so the kept text is at most 38 400 bytes and
-   1900 lines. **Fixed parts are bounded first.** The cut text is the
-   whole layout text (header, items, console, value, error, calls); the
-   fixed parts are what the cut does not touch: the image labels, the cut
-   warning, the full-output line and decision 11's "more images" line.
+   1900 lines. **Fixed parts are bounded first.** As Pi's formatter, the
+   cut and the spill apply to the body (items, console, value, error,
+   calls), and the header ("Script completed" or "Script failed", the
+   wall time, "Output:") is prepended whole afterwards; `output.txt`
+   holds the body. The fixed parts are what the cut does not touch: the
+   header, the image labels, the cut warning, the full-output line and
+   decision 11's "more images" line.
    Each fixed part is exactly one line: an error text inside one has its
    line breaks and other control characters replaced by spaces and is cut
    to 200 units with `...`; a path is never cut, and decision 10 admits
    only an output directory whose path is at most 512 UTF-8 bytes without
    control characters, so every shown path is whole and usable. At most
-   16 images are shown (decision 11), so the fixed parts are at most 19
+   16 images are shown (decision 11), so the fixed parts are at most 22
    lines and well under 16 KiB. With `P = min(max_output_tokens * 4, 51
    200 / 4)` (Pi's formula over the native bound), the head and tail
    budgets are `min(P // 2, (51 200 - F) // 6)` units each, where `F` is
@@ -415,7 +432,11 @@ records why. Numbered from 1 for this spec.
     (DE35c's `result-and-store` is narrowed by DE37a and retired by
     DE37c, `error-properties` retired by DE37b, `module-version` updated
     by DE37b). DE37a and DE37b, which change the prelude, also each
-    rerun the host-Python matrix (DE35 decision 33).
+    rerun the host-Python matrix (DE35 decision 33). Every other fixture
+    manifest that pins a file a DE37 slice changes (DE37b's
+    `durable/tool_execution.py` and `durable/tool_values.py` for the
+    `rejection` field, `codemode/host.py` for the store texts) is rehashed
+    in the same change.
 
 ## DE37a acceptance
 
@@ -443,7 +464,12 @@ Memory and SQLite (SQLite with a reopen between steps):
   code points, next to a key holding the one character U+1F600), and with
   a value holding either, raises in the script before anything is
   recorded; the script that catches it and stores the U+1F600 key keeps
-  exactly that key.
+  exactly that key. A dict with keys `1` and `"1"` is stored as the
+  normalized text and a later `load()` equals the same run's own.
+- **Upgrade.** A start written by DE36 with its fingerprint recorded,
+  reopened under DE37a: the fingerprint refusal is stored once, nothing
+  runs; the same start without a recorded fingerprint replays with an
+  empty store.
 - **Pinned on start.** A value written by another call between a call's
   start and its rerun is not seen by the rerun's `load()`.
 - **Separate from the ordinary store.** No `codemode-store` custom entry
