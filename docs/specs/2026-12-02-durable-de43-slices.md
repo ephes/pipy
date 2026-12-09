@@ -48,7 +48,7 @@ Paths are relative to `src/pipy_harness/`.
 | --- | --- | --- | --- |
 | DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
 | DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
-| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Explicit busy inputs in DE43c2; remaining controls below |
+| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Explicit inputs in DE43c2, ordinary inputs in DE43c3, abort and settings in DE43c4 |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | Implemented (SDK viewer; RPC and TUI modes in DE43d2) |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Implemented (RPC `bash` record and committed tool output in DE43f; progress, nested and subagent calls in DE43f2) |
@@ -189,11 +189,40 @@ sync SDK; Pi `harness-submissions`, `harness-ownership` and
   all three interfaces. DE30a/f supplies reset and handoff, which change
   context. Neither operation persists host policy.
 
-#### DE43c3 — remaining busy controls
+#### DE43c3 — busy prompt, submit and in-commit admission (implemented)
 
-- Add busy `prompt` / ordinary SDK `submit` and in-commit admission together.
-  These entry points also start idle runs. They need a single decision at
-  the final boundary and a matching RPC disposition and resume owner.
+The durable active run determines admission on the Session line. All input
+forms share the conversation's request-ID namespace. A known key returns its
+current receipt before policy checks. A fresh input on an active run queues
+as a follow-up by default, or as a steer with SDK `when_busy="steer"` /
+RPC `streamingBehavior: "steer"`. SDK `when_busy="reject"` and a busy
+continue refuse `busy`. Stores predating run membership keep their legacy
+single-input restriction. A busy host submission rolls back with its callback.
+
+If the final boundary commits first, an ordinary SDK submit waits for the
+finishing resume before starting an idle run. This preserves explicit resume
+ownership. A host transaction already owns the Session line and keeps its
+existing finishing-resume refusal. RPC first tries busy-only admission while
+its resume is alive. An idle result lets that resume finish its event drain
+before RPC starts a new one. The prompt response reports placement from the
+committed receipt (`queued` without a run ID and `started` with one).
+Idle admission behind kept items drives the successor even when the new input
+itself remains queued.
+
+Pi 1.5.0 at `f9a26365`: `harness-submissions` covers idle placement, busy
+rejection, key replay and reopen. `harness-ownership` covers a held owner
+remaining busy. `harness-failed-run-inbox` covers keep, continue and
+withdraw. Native acceptance uses `test_busy_inputs.py` (Memory/SQLite,
+host rollback, finishing resume, RPC and sync SDK SIGKILL before and after
+the busy commit), `test_product_hold_cases.py` and
+`test_submission_settlement.py`.
+
+#### DE43c4 — abort, retry abort and effective configuration (open)
+
+These controls need scheduler cancellation and prepare-time policy ownership
+beyond input admission. Keep the DE43c running/idle, cross-interface and
+two-sided SIGKILL acceptance for each newly effective control.
+
 - DE16l, DE25 and DE31h supply abort cleanup and owned-conversation abort.
   `ordinary_abort.mark_conversation` still rejects a bare reserved
   generation root. Extend that authority and cover the product scheduler's

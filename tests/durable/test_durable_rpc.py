@@ -381,7 +381,7 @@ def test_a_store_the_projection_refuses_takes_no_prompt(client, tmp_path):
     assert wire.calls == []
 
 
-def test_prompt_while_a_run_executes_refuses_with_the_product_code(client):
+def test_prompt_while_a_run_executes_queues_a_follow_up(client):
     wire = TextWire()
     wire.release.clear()
     rpc = client(wire)
@@ -391,18 +391,10 @@ def test_prompt_while_a_run_executes_refuses_with_the_product_code(client):
     rpc.send({"id": "s", "type": "get_state"})
     assert rpc.response("s")["data"]["isStreaming"] is True
     rpc.send({"id": "b", "type": "prompt", "message": "second"})
-    refused = rpc.response("b")
-    assert refused == {
-        "id": "b",
-        "type": "response",
-        "command": "prompt",
-        "success": False,
-        "error": "already_admitted",
-    }
+    assert rpc.response("b")["data"] == {"disposition": "queued"}
     wire.release.set()
-    rpc.until(lambda r: r.get("type") == "agent_end")
     assert rpc.close() == 0
-    assert len(wire.calls) == 1
+    assert len(wire.calls) == 2
 
 
 # Controls still awaiting a durable product implementation.

@@ -73,8 +73,8 @@ def test_atomic_single_input_explicit_resume_terminal_no_auth_reopen(tmp_path):
             assert (
                 await product.inspect(admission.generation_task_id)
             ).status == "pending"
-            with pytest.raises(DurableProductError, match="already_admitted"):
-                await product.submit("input again")
+            with pytest.raises(DurableProductError, match="busy"):
+                await product.submit("input again", when_busy="reject")
             result = await product.resume()
             assert result.status == "terminal", result.inspection
             assert result.inspection.outcome == "completed", result.inspection

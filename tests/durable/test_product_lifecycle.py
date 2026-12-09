@@ -444,9 +444,10 @@ def test_second_input_refuses_promptly_while_explicit_resume_owns_control(tmp_pa
             await product.submit("input")
             running = asyncio.create_task(product.resume())
             assert await asyncio.to_thread(wire.entered.wait, 5)
-            with pytest.raises(DurableProductError, match="already_admitted"):
+            with pytest.raises(DurableProductError, match="busy"):
                 await asyncio.wait_for(
-                    product.submit("must not become queued input"), 1
+                    product.submit("must not become queued input", when_busy="reject"),
+                    1,
                 )
             wire.release.set()
             assert (await running).inspection.outcome == "completed"
@@ -492,8 +493,8 @@ def test_cancelled_first_admission_does_not_queue_second_input_before_ack(
                 # wrapper, installs the observed committed admission fact.
                 async with product._control:
                     pass
-            with pytest.raises(DurableProductError, match="already_admitted"):
-                await product.submit("never accepted either")
+            with pytest.raises(DurableProductError, match="busy"):
+                await product.submit("never accepted either", when_busy="reject")
             result = await product.resume()
             assert [m.decode().content.value for m in result.completed.messages] == [
                 "input",

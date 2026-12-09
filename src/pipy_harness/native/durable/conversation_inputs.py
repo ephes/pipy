@@ -36,6 +36,8 @@ from pipy_harness.native.agent.messages import AgentUserMessage
 from .records import OMITTED
 
 if TYPE_CHECKING:
+    from .inbox import QueueModes
+    from .product_values import DurableAdmission
     from .scheduler import TaskScheduler
     from .session_core import AsyncTx
 
@@ -212,7 +214,7 @@ async def admit_input(
         if not busy and draft.when_idle == "reject":
             raise DurableProductError("idle")
     if busy:
-        return await queue_input(tx, cid, draft)
+        return cast(int, (await _queue_item(tx, cid, draft))["id"])
     if product is not None:
         if draft.entry is not None:
             # DE18d places ``pi.user`` only.
@@ -224,7 +226,7 @@ async def admit_input(
     return await _start(tx, cid, draft)
 
 
-async def queue_input(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
+async def _queue_item(tx: AsyncTx, cid: int, draft: InputDraft) -> dict[str, Any]:
     """A busy input waits in ``pi.inbox`` for the run's next boundary."""
     from .inbox import INBOX
 
@@ -245,7 +247,36 @@ async def queue_input(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
     if draft.entry is not None:
         item["entry"] = draft.entry
     (await tx.doc(INBOX, conversation_id=cid))["items"].append(item)
-    return row.id
+    return item
+
+
+async def admit_product_queue(
+    tx: AsyncTx, cid: int, draft: InputDraft, *, idle_modes: QueueModes | None = None
+) -> DurableAdmission:
+    """Queue on the active run, or behind kept items at an idle final boundary."""
+    from .inbox import apply_boundary, prepare_boundary
+    from .product_values import DurableAdmission, DurableProductError
+    from .submissions import start_successor
+
+    if idle_modes is None and draft.when_busy == "reject":
+        raise DurableProductError("busy")
+    assert draft.message is not None
+    if type(draft.message.content.value) is not str:
+        raise DurableProductError("not_supported")
+    boundary = (
+        None if idle_modes is None else await prepare_boundary(tx, cid, idle_modes)
+    )
+    item = await _queue_item(tx, cid, draft)
+    sid = item["id"]
+    if boundary is not None:
+        boundary.queued.append(item)
+        placed = await apply_boundary(tx, boundary, "final")
+        if placed.users:
+            run = await start_successor(tx, cid, placed.users, placed.first)
+            for user in placed.users:
+                if user.id == sid:
+                    return DurableAdmission(cid, user.entry, run, sid)
+    return DurableAdmission(cid, None, None, sid)
 
 
 async def _seed(

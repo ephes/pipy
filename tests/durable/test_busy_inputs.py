@@ -1,4 +1,4 @@
-"""DE43c2: explicit controls admit one keyed input on the active run's line."""
+"""Busy product admission on both sides of the run and SQLite commit boundaries."""
 
 import asyncio
 import os
@@ -73,36 +73,45 @@ def test_control_replays_before_idle_and_places_once(tmp_path, command, mode):
     asyncio.run(asyncio.wait_for(run(), 25))
 
 
+def arm_cut(wire, cut):
+    assert wire.entered.wait(5)
+    if cut:
+
+        def stop(db):
+            if db.execute("SELECT COUNT(*) FROM submissions").fetchone()[0] != 2:
+                return
+            os.kill(os.getpid(), signal.SIGKILL)
+            threading.Event().wait(10)
+            raise AssertionError("SIGKILL was not delivered")
+
+        setattr(sqlite, "_" + cut + "_commit", stop)
+
+
 def exercise_interface(root, surface, command, cut=None):
     """Use a blocked provider so only the admission can reach the armed cut."""
     wire = Wire()
     wire.release.clear()
 
-    def arm():
-        assert wire.entered.wait(5)
-        if cut:
-
-            def stop(_db):
-                os.kill(os.getpid(), signal.SIGKILL)
-                threading.Event().wait(10)
-                raise AssertionError("SIGKILL was not delivered")
-
-            setattr(sqlite, "_" + cut + "_commit", stop)
-
     if surface == "rpc":
         rpc = Client(root, wire)
 
         def send(key):
-            rpc.send({"id": key, "type": command, "message": "second"})
+            fields = {"streamingBehavior": "steer"} if command == "prompt" else {}
+            rpc.send({"id": key, "type": command, "message": "second", **fields})
             return rpc.response(key)
 
         try:
             rpc.send({"id": "bad", "type": command, "message": ""})
-            assert rpc.response("bad")["error"] == "invalid_request"
-            assert send("idle")["error"] == "idle"
+            assert rpc.response("bad")["error"] == (
+                "prompt requires a non-empty message"
+                if command == "prompt"
+                else "invalid_request"
+            )
+            if command != "prompt":
+                assert send("idle")["error"] == "idle"
             rpc.send({"id": "p", "type": "prompt", "message": "first"})
             assert rpc.response("p")["success"]
-            arm()
+            arm_cut(wire, cut)
             response = send("q")
             assert response["success"] and response["data"]["disposition"] == "queued"
             rpc.send({"id": "count", "type": "get_state"})
@@ -119,17 +128,27 @@ def exercise_interface(root, surface, command, cut=None):
             profile=profile(root, wire),
             tools={},
         ) as session:
-            control = getattr(session, command)
-            with pytest.raises(DurableProductError, match="invalid_request"):
-                control("")
-            with pytest.raises(DurableProductError, match="idle"):
-                control("late")
+            control = getattr(session, "submit" if command == "prompt" else command)
+            if command != "prompt":
+                with pytest.raises(DurableProductError, match="invalid_request"):
+                    control("")
+                with pytest.raises(DurableProductError, match="idle"):
+                    control("late")
             session.submit("first")
             runner = threading.Thread(target=session.resume)
             runner.start()
             try:
-                arm()
-                receipt = control("second", request_id="q")
+                arm_cut(wire, cut)
+                if surface == "host":
+
+                    async def host(tx):
+                        receipt = await tx.submit("second", request_id="q")
+                        (await tx.document("batch"))["input"] = receipt.submission_id
+                        return receipt
+
+                    receipt = session.commit(host)
+                else:
+                    receipt = control("second", request_id="q")
                 assert (
                     session.submission_status(receipt.submission_id).to_tree()["status"]
                     == "queued"
@@ -142,13 +161,22 @@ def exercise_interface(root, surface, command, cut=None):
 
 
 @pytest.mark.parametrize("surface", ["rpc", "sync"])
-@pytest.mark.parametrize("command", ["steer", "follow_up"])
+@pytest.mark.parametrize("command", ["steer", "follow_up", "prompt"])
 def test_busy_and_idle_at_public_interface(tmp_path, surface, command):
     exercise_interface(tmp_path, surface, command)
 
 
-@pytest.mark.parametrize("surface", ["rpc", "sync"])
-@pytest.mark.parametrize("command", ["steer", "follow_up"])
+@pytest.mark.parametrize(
+    ("surface", "command"),
+    [
+        *(
+            (surface, command)
+            for surface in ("rpc", "sync")
+            for command in ("steer", "follow_up", "prompt")
+        ),
+        ("host", "prompt"),
+    ],
+)
 @pytest.mark.parametrize("cut", ["before", "after"])
 def test_sigkill_at_control_commit(tmp_path, surface, command, cut):
     child = subprocess.run(
@@ -184,12 +212,23 @@ exercise_interface(Path(sys.argv[2]), *sys.argv[3:])
             items, rows = await snapshot(product)
             assert len(items) == int(cut == "after")
             assert len(rows) == 1 + len(items)
-            receipt = await getattr(product, command)("retried", request_id="q")
+            if surface == "host":
+                from test_host_commit import host_doc
+
+                assert host_doc(product, "batch") == (
+                    {"input": items[0]["id"]} if items else None
+                )
+            receipt = await getattr(
+                product, "submit" if command == "prompt" else command
+            )("retried", request_id="q")
             queued, _ = await snapshot(product)
             assert queued == [
                 {
                     "id": receipt.submission_id,
-                    "mode": "steer" if command == "steer" else "followUp",
+                    "mode": "steer"
+                    if command == "steer"
+                    or (command == "prompt" and surface == "rpc" and cut == "after")
+                    else "followUp",
                     "content": "second" if cut == "after" else "retried",
                 }
             ]
@@ -243,3 +282,92 @@ def test_tool_boundary_and_successor_project_the_committed_inputs(tmp_path):
             assert wire.texts(2)[-2:] == [("user", "later"), ("user", "with later")]
 
     asyncio.run(asyncio.wait_for(run(), 25))
+
+
+@pytest.mark.usefixtures("stores")
+def test_host_busy_admission_rolls_back_with_callback_and_replays(tmp_path):
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            await product.submit("first")
+
+            async def rolled_back(tx):
+                await tx.submit("rolled back", request_id="q")
+                raise LookupError("roll back")
+
+            with pytest.raises(LookupError):
+                await product.commit(rolled_back)
+            assert (await snapshot(product))[0] == []
+            queued = await product.commit(
+                lambda tx: tx.submit("second", request_id="q", when_busy="steer")
+            )
+            duplicate = await product.submit(
+                "duplicate", request_id="q", when_busy="reject"
+            )
+            assert duplicate == queued
+            assert (await snapshot(product))[0] == [
+                {"id": queued.submission_id, "mode": "steer", "content": "second"}
+            ]
+            assert texts((await product.resume()).completed) == [
+                "first",
+                "done",
+                "second",
+                "done",
+            ]
+
+    asyncio.run(asyncio.wait_for(run(), 20))
+
+
+@pytest.mark.usefixtures("stores")
+def test_idle_submit_waits_for_finishing_resume_then_needs_its_own(
+    tmp_path, monkeypatch
+):
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            await product.submit("first")
+            settled, attempted, release = (
+                asyncio.Event(),
+                asyncio.Event(),
+                asyncio.Event(),
+            )
+            run_once = product._run
+            admit = product._admit
+
+            async def finishing(selection):
+                result = await run_once(selection)
+                settled.set()
+                await release.wait()
+                return result
+
+            async def observe(draft, **kwargs):
+                try:
+                    return await admit(draft, **kwargs)
+                finally:
+                    attempted.set()
+
+            monkeypatch.setattr(product, "_run", finishing)
+            previous = asyncio.create_task(product.resume())
+            try:
+                await settled.wait()
+                monkeypatch.setattr(product, "_admit", observe)
+                next_input = asyncio.create_task(product.submit("second"))
+                await attempted.wait()
+                assert not next_input.done()
+                assert len((await snapshot(product))[1]) == 1
+            finally:
+                release.set()
+            assert texts((await previous).completed) == ["first", "done"]
+            receipt = await next_input
+            assert (await product.submission_status(receipt.submission_id)).to_tree()[
+                "status"
+            ] == "placed"
+            assert len(wire.calls) == 1
+            assert texts((await product.resume()).completed) == [
+                "first",
+                "done",
+                "second",
+                "done",
+            ]
+
+    asyncio.run(asyncio.wait_for(run(), 20))

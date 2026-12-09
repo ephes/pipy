@@ -109,7 +109,7 @@ async def fail_with_queue(p, wire, policy):
 
     async def enqueue():
         return [
-            await queue(p, "followUp", "f1"),
+            (await p.submit("f1", request_id="follow")).submission_id,
             await queue(p, "write", {"kind": "note", "model": [user("w1")]}),
         ]
 

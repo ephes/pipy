@@ -113,8 +113,8 @@ async def main():
         # After the final commit the run has answered: since DE19c a session
         # with tools admits the next input, so only a live run refuses it.
         if cut!='final':
-            try:await product.submit('must never be accepted again')
-            except DurableProductError as e:assert e.code=='already_admitted'
+            try:await product.submit('must never be accepted again', when_busy='reject')
+            except DurableProductError as e:assert e.code=='busy'
             else:raise AssertionError('repeated input accepted')
         result=await product.resume()
         assert result.status=='terminal' and result.inspection.outcome=='completed'

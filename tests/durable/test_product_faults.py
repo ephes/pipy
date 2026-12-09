@@ -183,8 +183,8 @@ def test_atomic_input_fault_reopen_never_resubmits_acknowledged_tuple(
             else:
                 assert value["initial_entry"] == stored["entries"][0]["id"]
                 assert value["initial_generation"] == stored["tasks"][0]["id"]
-                with pytest.raises(DurableProductError, match="already_admitted"):
-                    await product.submit("input again")
+                with pytest.raises(DurableProductError, match="busy"):
+                    await product.submit("input again", when_busy="reject")
             assert (await product.resume()).inspection.outcome == "completed"
             assert len(wire.calls) == 1
         finally:

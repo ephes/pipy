@@ -167,10 +167,11 @@ def test_sync_calls_from_other_threads_share_one_owner(tmp_path):
         runner = threading.Thread(target=lambda: results.append(session.resume()))
         runner.start()
         assert wire.entered.wait(10)
-        # The run is executing on the loop thread: new input is refused there.
-        with pytest.raises(DurableProductError) as busy:
-            session.submit("second")
-        assert busy.value.code == "already_admitted"
+        queued = session.submit("second")
+        assert (
+            session.submission_status(queued.submission_id).to_tree()["status"]
+            == "queued"
+        )
         wire.release.set()
         runner.join(15)
         assert not runner.is_alive()

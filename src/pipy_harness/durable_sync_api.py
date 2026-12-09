@@ -186,12 +186,17 @@ class DurableSyncSession:
         *,
         request_id: str | None = None,
         when_idle: str | None = None,
+        when_busy: str | None = None,
         **unsupported: object,
     ) -> DurableAdmission:
         """Admit one input in its own commit (async ``submit``)."""
         return self._call(
             lambda: self._product.submit(
-                content, request_id=request_id, when_idle=when_idle, **unsupported
+                content,
+                request_id=request_id,
+                when_idle=when_idle,
+                when_busy=when_busy,
+                **unsupported,
             )
         )
 

@@ -230,7 +230,7 @@ def test_refusals_precede_every_write_and_may_be_caught(tmp_path, stores):  # no
             busy = commits(stores, path)
             for callback, code in (
                 (lambda tx: tx.submit_continue(), "busy"),
-                (lambda tx: tx.submit("next"), "already_admitted"),
+                (lambda tx: tx.submit("next", when_busy="reject"), "busy"),
             ):
                 with pytest.raises(DurableProductError, match=code):
                     await product.commit(callback)
@@ -303,7 +303,7 @@ def test_admission_is_busy_while_resume_runs_but_host_writes_commit(tmp_path):
             try:
                 assert await asyncio.to_thread(wire.entered.wait, 5)
                 for callback, code in (
-                    (lambda tx: tx.submit("next"), "already_admitted"),
+                    (lambda tx: tx.submit("next", when_busy="reject"), "busy"),
                     (lambda tx: tx.submit_continue(), "busy"),
                 ):
                     with pytest.raises(DurableProductError, match=code):

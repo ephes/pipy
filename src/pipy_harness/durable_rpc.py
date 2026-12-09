@@ -11,10 +11,9 @@ Ownership: one private event loop on its own thread (the sync SDK's loop
 owner) owns the product session, its completed watch and every product
 call. The main thread reads stdin and dispatches one command at a time.
 
-- ``prompt`` admits the message with a string request ``id`` as
-  ``request_id`` (a client that lost the response resends it and gets the
-  same submission; a prompt without a string ``id`` is not deduplicated), answers ``{"disposition": "started"}`` once the admission
-  has committed, then resumes the run on the loop.
+- ``prompt`` queues on the active run or starts an idle one. Its response
+  carries the committed placement (``queued`` or ``started``). A string
+  request ``id`` identifies the same submission after a lost response.
 - Agent events come only from committed facts: the completed watch's
   snapshots go through ``CommittedEventProjection`` and the ordinary
   automation event serializer. Each event carries ``durableKey``, the stable
@@ -452,7 +451,11 @@ class DurableRpcServer:
         elif fields.get("images"):
             self._respond_error(cid, command, UNSUPPORTED)
         elif command == "prompt":
-            self._call(lambda: self._prompt(cid, message))
+            self._call(
+                lambda: self._prompt(
+                    cid, message, fields.get("streamingBehavior") == "steer"
+                )
+            )
         else:
             self._call(lambda: self._busy_input(cid, command, message))
 
@@ -620,35 +623,39 @@ class DurableRpcServer:
 
     # -- loop thread: commands ------------------------------------------------
 
-    async def _prompt(self, cid: Any, message: str) -> None:
+    async def _prompt(self, cid: Any, message: str, steer: bool) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
-        # The written stream is current (a drain), so ``_run_open`` says
-        # whether the client has seen the last run end. A run whose
-        # ``agent_end`` is written may still be finishing here (its resume
-        # returning, its last drain): a prompt sent on that ``agent_end`` waits
-        # for it instead of being refused, or admitted with no run to take it.
-        await self._view()
         active = self._active
-        ended = not (self._events.run_open or self._events.refused)
-        if active is not None and not active.done() and ended:
+        while True:
+            await self._view()
+            async with gate:
+                if self._events.refused:
+                    self._respond_error(cid, "prompt", UNSUPPORTED)
+                    return
+                running = active is not None and not active.done()
+                try:
+                    receipt = await product.submit(
+                        message,
+                        request_id=cid if isinstance(cid, str) else None,
+                        when_idle="reject" if running else None,
+                        when_busy="steer" if steer else "followUp",
+                    )
+                except DurableProductError as error:
+                    if not running or error.code != "idle":
+                        raise
+                else:
+                    disposition = (
+                        "queued" if receipt.generation_task_id is None else "started"
+                    )
+                    self._respond(cid, "prompt", {"disposition": disposition})
+                    if not running:
+                        self._start_resume(startup=False)
+                    return
+            # The final boundary committed first. Let the previous resume
+            # finish its event drain before admitting an idle run of our own.
+            assert active is not None
             await asyncio.gather(active, return_exceptions=True)
-        async with gate:
-            if self._events.refused:
-                # As the TUI: the events of a run admitted now could not be
-                # written, so this store takes no prompt here; reads still
-                # work. Checked after the finishing run's last projection.
-                self._respond_error(cid, "prompt", UNSUPPORTED)
-                return
-            try:
-                await product.submit(
-                    message, request_id=cid if isinstance(cid, str) else None
-                )
-            except DurableProductError as error:
-                self._respond_error(cid, "prompt", error.code)
-                return
-            self._respond(cid, "prompt", {"disposition": "started"})
-        self._start_resume(startup=False)
 
     async def _start_startup_resume(self) -> None:
         self._start_resume(startup=True)

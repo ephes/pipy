@@ -165,12 +165,15 @@ def test_unkeyed_receipt_cannot_be_claimed_and_key_is_conversation_local(
         wire = Wire()
         path = tmp_path / "old.sqlite"
         async with await create(path, wire) as old:
-            await old.submit("unkeyed")
+            initial = await old.submit("unkeyed")
         async with await api.open_durable_product_session(
             path, workspace=tmp_path, tools={}
         ) as old:
-            with pytest.raises(DurableProductError, match="already_admitted"):
-                await old.submit("claim", request_id="")
+            queued = await old.submit("claim", request_id="")
+            assert (
+                queued.submission_id != initial.submission_id
+                and queued.entry_id is None
+            )
         for name in ["one", "two"]:
             async with await create(tmp_path / name, wire) as product:
                 with pytest.raises(DurableProductError, match="invalid_request"):

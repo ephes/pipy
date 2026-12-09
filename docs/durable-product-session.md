@@ -82,7 +82,8 @@ An admitted input has a numeric `submission_id`. An optional conversation-scoped
 type and payload. Repeating the key returns the saved ID before the busy check,
 even after reopen. A different type conflicts. Concurrent callers sharing an
 admission can cancel their own waits independently. A fresh input can start a
-run once the previous run has ended, with or without tools. For a busy run, use `steer(text, request_id=...)` or
+run once the previous run has ended, with or without tools. To admit only
+on a busy run, use `steer(text, request_id=...)` or
 `follow_up(text, request_id=...)` on either SDK. Both commit to the DE19 inbox
 and return a `DurableAdmission`. A fresh control on an idle conversation
 refuses `idle`; a known input key returns its receipt. Explicit resume without a
@@ -290,16 +291,16 @@ before it reads or writes, even for a submission without a request ID, and
 the callback may catch that refusal. An admission that fails after its first
 table write, a cancellation included, refuses the whole commit even if the
 callback catches the failure, and so does a callback that returns while its
-admission still runs. While a `resume()` is active, even after its run
-settled, the in-commit form refuses a new input (`already_admitted`) or
+admission still runs. Once the run has settled, while its `resume()` still owns execution, the in-commit form refuses a new input (`already_admitted`) or
 continue (`busy`) after request-ID deduplication, since that resume would
 otherwise run it. The admission is
 stored or lost with the caller's commit: a callback that raises after it, or
 a cut before COMMIT, leaves no entry, submission, run document or header
 change. It only writes; the run still needs an explicit `resume()`. A
 request ID is looked up first, so a repeat returns the saved receipt before
-any busy or idle refusal, and a different type conflicts. Busy input stays
-refused (`already_admitted`). `when_idle="reject"` refuses an idle
+any busy or idle refusal, and a different type conflicts. Busy input queues as a follow-up by default, including before the first
+resume. Set `when_busy="steer"` for placement after tools or at the final
+boundary, or `when_busy="reject"` for a `busy` refusal. `when_idle="reject"` refuses an idle
 conversation with `idle` before any write. Behind items a failed run kept, an
 input takes DE19d's path in the same admission: it is queued and a final
 boundary places the kept items first, also when they were kept behind a
@@ -325,7 +326,7 @@ callback's value is returned as is; an awaitable is awaited. `host_tx`
 
 | Method | Meaning |
 | --- | --- |
-| `await host_tx.submit(content, request_id=None, when_idle=None)` | The DE18d in-commit admission of an input, with every rule above. |
+| `await host_tx.submit(content, request_id=None, when_idle=None, when_busy=None)` | The DE18d in-commit admission of an input, with every rule above. |
 | `await host_tx.submit_continue(request_id=None)` | The in-commit admission of a continue. |
 | `await host_tx.document(name)` | The mutable `host.<name>` document of the product conversation, a JSON object (empty until written). The first acquisition creates it. `name` is 1-128 ASCII letters, digits, `_`, `.` or `-`, not starting with `.` or `-`. |
 | `await host_tx.append_entry(kind, data=...)` | A display-only entry (no model message) of the host's own `kind` (not `pi.` or `pipy.`), returning its entry ID. The model's context does not include it; the completed view returns it under `displays`. |
@@ -333,8 +334,8 @@ callback's value is returned as is; an awaitable is awaited. `host_tx`
 The rules are DE18d's: an admission precedes the commit's first table write
 (an entry appended earlier, or an earlier admission, refuses
 `invalid_request`, Pi `ReadAfterWrite`); a refusal before any write may be
-caught by the callback; busy input refuses `already_admitted` and a busy
-continue `busy`, also while a `resume()` is active after its run settled;
+caught by the callback. A busy input follows its queue policy and a busy
+continue refuses `busy`. As above, a finishing resume fences a new idle run;
 request-ID deduplication runs first. A document write may precede the
 admission. As in Pi 1.5 (`Tx.appendEntry` has no admission check), a
 display-only entry may precede the conversation's first admission; the
@@ -360,8 +361,7 @@ and a repeated key then returns the one stored submission.
 `DurableSyncSession.commit(callback)` runs the same async callback on the
 facade's loop thread; a blocking call of the facade from it refuses
 `reentrant`. `pipy durable rpc` has no callable and does not expose it.
-Native differences from Pi: busy input is refused rather than steered, Pi's
-write submissions and telemetry spans have no counterpart (a task's
+Pi's write submissions and telemetry spans have no counterpart (a task's
 conversation handle is the task runtime's, DE31), and the transaction offers no other table or document
 access.
 
@@ -374,10 +374,8 @@ run opens at the failed run's first entry when `runFailure` names the latest
 run, else at the first entry the boundary placed. A
 continue may be the conversation's first submission: the header then records
 only `latest_generation`, and the run's generation is seeded with the
-template, and a later input still sets the initial binding. A session with
-tools still refuses a second input until DE19c, but admits an idle continue.
-So does an older unkeyed store with its single input, once that generation
-has ended (`busy` before).
+template. A later input on an idle conversation sets the initial binding. An
+older unkeyed store admits a continue once its generation has ended.
 When the generation prepares, a context whose last replayed message
 (stopped turns are not replayed) is not a user message or tool result has
 nothing to answer: the run ends without a provider request, its inputs settle
@@ -408,7 +406,7 @@ The factories and `DurableProductSession`, `DurableHostTransaction`,
 | --- | --- |
 | `await create_durable_product_session(path, workspace=..., profile=...)` | Create one empty product header and actual ownerless conversation together. |
 | `await open_durable_product_session(path, workspace=..., profile=None, selection=None)` | Open the existing product store, including an empty one. Adopt a validated DE18a key when present. |
-| `await product.submit(text_or_user_message, request_id=None, when_idle=None)` | Commit the input, submission ID and run membership together. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. `when_idle="reject"` refuses an idle conversation with `idle` before any write. |
+| `await product.submit(text_or_user_message, request_id=None, when_idle=None, when_busy=None)` | Start an idle run or queue input in the active conversation. Return the numeric admission receipt. Behind items a failed run kept, commit the input queued and the final boundary together; the receipt then has no entry or generation until a boundary places it. `when_idle="reject"` refuses an idle conversation with `idle` before any write. |
 | `await product.submit_continue(request_id=None)` | In an idle conversation, place kept queued items and start a run with them and the continue, adding no entry. Return its receipt (`entry_id` is `None`). `busy` while a run is active. |
 | `await product.commit(callback)` | Run `callback(host_tx)` in one commit: in-commit admission, `host.` documents and display-only entries together ([host commit](#host-commit-de43e)). |
 | `await product.get_submission(id)` | Return the conversation's handle, or `None` if absent. |
@@ -497,8 +495,8 @@ limit, an abort or a fault ends without the boundary and without
 from its stored phase and never asks the hooks again once their tasks
 exist; `inspect()` knows the registry's task kinds.
 
-A held run is busy (DE25c2, Pi): `submit()` refuses `already_admitted`
-(also with `when_idle="reject"`, which never reports `idle` then) and
+A held run is busy (DE25c2, Pi): `submit()` queues its input,
+`when_busy="reject"` refuses `busy`, and
 `submit_continue()` refuses `busy`; items queued on the inbox meanwhile
 (steers and follow-ups alike) wait for the final boundary and start the
 next run, a queued write is placed by that boundary, and a display-only

@@ -317,7 +317,7 @@ def test_busy_admission_during_a_hold_queues_for_the_next_run(tmp_path, mode):
     """Pi: a run that answered and waits for its ``afterRun`` tasks is still
     busy; a steer or follow-up queues and starts the next run, a queued
     write is placed by the final boundary, a display-only write lands at
-    once; the public admissions refuse as busy."""
+    once. An explicit busy rejection and a continue both refuse."""
     from test_product_after_run import agent_source
     from test_product_session import tools
     from tool_support import CountedWire
@@ -349,12 +349,12 @@ def test_busy_admission_during_a_hold_queues_for_the_next_run(tmp_path, mode):
                 written = await queue(
                     p, "write", {"kind": "note", "model": [user("w")]}
                 )
-                queued = await queue(p, mode, "next")
+                queued = (await p.submit("next", when_busy=mode)).submission_id
                 shown = await queue(p, "write", {"kind": "app.note", "data": 1})
-                with pytest.raises(api.DurableProductError, match="already_admitted"):
-                    await p.submit("other")
-                with pytest.raises(api.DurableProductError, match="already_admitted"):
-                    await p.submit("other", when_idle="reject")
+                with pytest.raises(api.DurableProductError, match="busy"):
+                    await p.submit("other", when_busy="reject")
+                with pytest.raises(api.DurableProductError, match="busy"):
+                    await p.submit("other", when_idle="reject", when_busy="reject")
                 with pytest.raises(api.DurableProductError, match="busy"):
                     await p.submit_continue()
                 seen = await state(p)

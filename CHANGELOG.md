@@ -42,6 +42,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   script limits and the effective deadline, so a rerun uses the first
   attempt's; a start written by an earlier build is refused. See
   `docs/durable-tools.md`.
+- Durable RPC `prompt`, SDK `submit` and `host_tx.submit` accept input while a
+  run is active. Input queues as a follow-up by default. RPC accepts
+  `streamingBehavior: "steer"` and the SDKs accept a `when_busy` policy.
+  A string request ID can be replayed after reopen. See `docs/durable-rpc.md`.
+
 - Durable RPC and both SDKs accept keyed `steer` and `follow_up` text on
   an active run (DE43c2). A lost acknowledgement can be retried after reopen.
   RPC projects the placed inputs in their committed runs. See `docs/durable-rpc.md`.

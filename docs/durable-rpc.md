@@ -29,7 +29,7 @@ dying); the next mode opens the same path.
 
 | Command | Durable behaviour |
 | --- | --- |
-| `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` once the admission has committed, then runs it. Resending a prompt with the same string `id` returns the same submission and runs nothing twice; a prompt without a string `id` is not deduplicated. `images` are refused (`unsupported`). |
+| `prompt` | Admits the message with the request `id` as its request ID, answers `{"disposition": "started"}` for a placed input or `{"disposition": "queued"}` for an input waiting for placement. RPC drives the run. Resending a prompt with the same string `id` returns the same submission and runs nothing twice; a prompt without a string `id` is not deduplicated. `images` are refused (`unsupported`). |
 | `bash`, `abort_bash` | As `--mode rpc` (DE43f): the command runs in the workspace through the same allowlisted command sandbox, with the same `bash_execution_update` deltas and the same response; `abort_bash` cancels running commands. Before answering, the execution is recorded as a `bashExecution` display-only entry through the host commit, so every mode that opens the store shows it; see below. |
 | `get_state` | From the completed view: `messageCount` counts committed entries and recorded bash executions, `pendingMessageCount` counts queued input submissions (including items a failed run kept), `isStreaming` is true while a run executes here and its written events have not ended it. `steeringMode` / `followUpMode` are the durable queue defaults (`one-at-a-time`), `isCompacting` is true while the committed `pipy.live` lists a compaction (DE29h), `autoCompactionEnabled` is false, `sessionId` is the store's conversation ID. |
 | `get_messages` | The committed conversation entries (user, assistant, tool result) in the ordinary message shape, with each recorded bash execution as a `bashExecution` message (`command`, `output`, `exitCode`, `cancelled`, `truncated`, as Pi lists its bash executions) at its committed place. |
@@ -43,9 +43,7 @@ dying); the next mode opens the same path.
 
 Parse errors and unknown commands answer exactly as `--mode rpc` does. A
 product refusal is the response's `error` string, using the same
-`DurableProductError` code the SDKs raise: for example a `prompt` while a run
-executes answers `already_admitted` (the ordinary mode would queue it; see busy
-controls below). Private backend failures answer `unavailable`.
+`DurableProductError` code the SDKs raise. Private backend failures answer `unavailable`.
 
 ## Busy controls (DE43c)
 
@@ -65,9 +63,20 @@ the submission for `submission_status` and `wait_submission`. An admitted
 run can receive these controls before `resume()`. The controls themselves
 do not dispatch. A failed run applies its existing inbox policy.
 
+A busy `prompt` queues a follow-up by default. Send
+`{"type":"prompt","id":"p2","message":"Use the fixture","streamingBehavior":"steer"}`
+to steer. Admission and the run's final boundary share one transaction line.
+If the boundary ends the run first, RPC waits for its event drain and starts
+the next run. A repeated string ID identifies the same submission across
+`prompt`, `steer` and `follow_up`.
+
+Both SDKs and `host_tx.submit` accept `when_busy="steer"`, `"followUp"`
+(the default), or `"reject"` (raises `busy`). A queued receipt has a
+submission ID and no entry or generation ID until placement. An idle SDK
+admission still requires an explicit `resume()`.
+
 | Control | Remaining dependency |
 | --- | --- |
-| A fresh `prompt` while busy | DE43c3 will integrate queue admission with the ordinary prompt's idle start and response. For now it refuses `already_admitted`. |
 | `abort` | The scheduler's conversation abort still refuses a bare product generation root. |
 | `abort_retry` | DE17 persists retry backoff and DE19c records operator retries. Cancelling just the selected run's retry attempt still needs a product operation. |
 | model and thinking selection or cycling | `pi.agent` can store these fields. The product still needs to resolve and apply a changed request profile at the next prepare. |

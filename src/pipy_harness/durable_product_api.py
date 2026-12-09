@@ -24,7 +24,11 @@ from pipy_harness.native.agent.request import (
     AgentProviderRequestSnapshot,
     snapshot_provider_request,
 )
-from pipy_harness.native.durable.conversation_inputs import register_product
+from pipy_harness.native.durable.conversation_inputs import (
+    InputDraft,
+    admit_product_queue,
+    register_product,
+)
 from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.models import ProviderRequest
 from pipy_harness.native.tools.base import ToolDefinition
@@ -48,8 +52,6 @@ from .native.durable.generation_transport import owned_call
 from .native.durable.inbox import (
     DEFAULT_QUEUE_MODES,
     INBOX,
-    apply_boundary,
-    prepare_boundary,
     queue_modes,
 )
 from .native.durable.inspection import ainspect_live, ainspect_task
@@ -136,7 +138,6 @@ from .native.durable.submissions import (
     same_type,
     scoped_record,
     start_continue,
-    start_successor,
     unanswered_reason,
     wait_submission,
 )
@@ -255,8 +256,13 @@ def _user_message(content: str | AgentUserMessage) -> AgentUserMessage:
     return decoded
 
 
-def _when_idle(value: object) -> None:
-    if value is not None and value != "reject":
+def _input_policy(when_idle: object, when_busy: object) -> None:
+    if when_idle not in (None, "reject") or when_busy not in (
+        None,
+        "steer",
+        "followUp",
+        "reject",
+    ):
         raise DurableProductError("invalid_request")
 
 
@@ -360,6 +366,7 @@ class DurableHostTransaction:
         *,
         request_id: str | None = None,
         when_idle: str | None = None,
+        when_busy: str | None = None,
         **unsupported: object,
     ) -> DurableAdmission:
         """Admit one input in this commit (Pi ``submit(tx, draft)``).
@@ -372,7 +379,11 @@ class DurableHostTransaction:
             raise DurableProductError("invalid_request")
         return await self._guarded(
             lambda: self._product._submit_in_commit(
-                self._tx, content, request_id=request_id, when_idle=when_idle
+                self._tx,
+                content,
+                request_id=request_id,
+                when_idle=when_idle,
+                when_busy=when_busy,
             )
         )
 
@@ -492,7 +503,10 @@ class DurableProductSession:
         self._scheduler: TaskScheduler | None = None
         self._closing = False
         self._submission_inflight: (
-            tuple[tuple[str, str | None, str | None], asyncio.Task[DurableAdmission]]
+            tuple[
+                tuple[str, str | None, str | None, str | None],
+                asyncio.Task[DurableAdmission],
+            ]
             | None
         ) = None
         self._close_work: asyncio.Task[None] | None = None
@@ -645,18 +659,28 @@ class DurableProductSession:
         *,
         request_id: str | None = None,
         when_idle: str | None = None,
+        when_busy: str | None = None,
         **unsupported: object,
     ) -> DurableAdmission:
         """Admit one input in its own commit (Pi ``Conversation.submit``).
 
         ``when_idle="reject"`` refuses an idle conversation with ``idle``
-        before any write. Use steer() or follow_up() to queue on a busy run.
+        before any write. Busy input queues as a follow-up by default.
+        ``when_busy`` accepts ``followUp``, ``steer``, or ``reject``.
         """
         _options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
-        _when_idle(when_idle)
-        return await self._submit("input", content, request_id, when_idle)
+        _input_policy(when_idle, when_busy)
+        return await self._submit(
+            InputDraft(
+                "input",
+                request_key(request_id),
+                _user_message(content),
+                when_idle=when_idle,
+                when_busy=when_busy,
+            )
+        )
 
     async def submit_continue(
         self, *, request_id: str | None = None, **unsupported: object
@@ -671,7 +695,7 @@ class DurableProductSession:
         _options(unsupported)
         self._check("durable_submit")
         self._mutation_gate()
-        return await self._submit("continue", None, request_id, None)
+        return await self._submit(InputDraft("continue", request_key(request_id)))
 
     async def commit(
         self,
@@ -682,7 +706,7 @@ class DurableProductSession:
 
         Returns the callback's value once the commit is durable. ``host_tx``
         admits with ``submit``/``submit_continue`` (before the commit's first
-        table write; busy refuses as for ``submit``), writes ``host.``
+        table write, with the same busy policy as ``submit``), writes ``host.``
         documents and appends display-only entries. A raise, also a caught
         admission failure after its first write, stores nothing: the
         callback's own exception reaches the caller unchanged, a refused
@@ -734,39 +758,17 @@ class DurableProductSession:
             scope.active = False
             _HOST_COMMIT.reset(token)
 
-    async def _submit(
-        self,
-        kind: str,
-        content: str | AgentUserMessage | None,
-        request_id: str | None,
-        when_idle: str | None,
-    ) -> DurableAdmission:
-        key = request_key(request_id)
-        message = None if kind == "continue" else _user_message(cast(Any, content))
+    async def _submit(self, draft: InputDraft) -> DurableAdmission:
+        signature = (draft.kind, draft.key, draft.when_idle, draft.when_busy)
         pending = self._submission_inflight
         if pending is not None and not pending[1].done():
-            # DE18a: a different call beside a pending admission is busy at
-            # once; a lookup would wait on the line behind its commit.
-            if key is not None and (kind, key, when_idle) == pending[0]:
+            if draft.key is not None and signature == pending[0]:
                 return await asyncio.shield(pending[1])
             raise DurableProductError("busy")
 
-        return await asyncio.shield(self._reserve(kind, message, key, when_idle))
-
-    def _reserve(
-        self,
-        kind: str,
-        message: AgentUserMessage | None,
-        key: str | None,
-        when_idle: str | None,
-    ) -> asyncio.Task[DurableAdmission]:
-        """Reserve the admission before its first await, so same-key callers
-        share the first caller's payload."""
-        signature = (kind, key, when_idle)
-
         async def owned() -> DurableAdmission:
             try:
-                return await self._admit(kind, message, key, when_idle)
+                return await self._admit(draft)
             finally:
                 # Released with the control, before the wrapper task ends.
                 if (
@@ -775,18 +777,9 @@ class DurableProductSession:
                 ):
                     self._submission_inflight = None
 
-        async def during_resume() -> DurableAdmission:
-            # A committed key replays before the busy refusal, also during
-            # resume.
-            if key is not None:
-                record = await self._lookup(kind, key)
-                if record is not None:
-                    return _input_receipt(record)
-            raise DurableProductError("already_admitted" if kind == "input" else "busy")
-
         self._mutation_gate()
         if self._current is not None and not self._current.task.done():
-            work = self._spawn(during_resume)
+            work = self._spawn(lambda: self._submit_during_resume(draft))
         else:
             # The control is queued now, ahead of a later resume(); the
             # admission's own commit replays a committed key first.
@@ -798,7 +791,20 @@ class DurableProductSession:
                 self._submission_inflight = None
 
         work.add_done_callback(finished)
-        return work
+        return await asyncio.shield(work)
+
+    async def _submit_during_resume(self, draft: InputDraft) -> DurableAdmission:
+        # Attempt only a busy admission while the scheduler owns execution.
+        # If its final boundary won, wait for that owner before starting
+        # an idle run. The old resume must never drive an unrelated input.
+        try:
+            return await self._admit(replace(draft, when_idle="reject"), pause=False)
+        except DurableProductError as error:
+            if error.code == "idle" and draft.kind == "continue":
+                raise DurableProductError("busy") from None
+            if error.code != "idle" or draft.when_idle == "reject":
+                raise
+        return await self._owned(lambda: self._admit(draft))
 
     async def _lookup(self, kind: str, key: str) -> SubmissionRecord | None:
         def lookup() -> SubmissionRecord | None:
@@ -813,18 +819,23 @@ class DurableProductSession:
         return await self._read(lookup)
 
     async def _admit(
-        self,
-        kind: str,
-        message: AgentUserMessage | None,
-        key: str | None,
-        when_idle: str | None,
+        self, draft: InputDraft, *, pause: bool = True
     ) -> DurableAdmission:
-        if self._scheduler is not None:
+        if pause and self._scheduler is not None:
             await self._scheduler.apause()
-        result: DurableAdmission = await self._session.acommit(
-            lambda tx: self._admission(tx, kind, message, key, when_idle)
-        )
-        return result
+        try:
+            return await self._session.acommit(
+                lambda tx: self._admission(
+                    tx,
+                    draft.kind,
+                    draft.message,
+                    draft.key,
+                    draft.when_idle,
+                    when_busy=draft.when_busy,
+                )
+            )
+        except Exception as error:  # noqa: BLE001 - public refusal codes only
+            raise self._product_error(error) from None
 
     async def _submit_in_commit(
         self,
@@ -834,6 +845,7 @@ class DurableProductSession:
         kind: str = "input",
         request_id: str | None = None,
         when_idle: str | None = None,
+        when_busy: str | None = None,
     ) -> DurableAdmission:
         """Admit inside the caller's ``acommit()`` (Pi ``submit(tx, draft)``).
 
@@ -849,10 +861,14 @@ class DurableProductSession:
             self._mutation_gate()
             if kind not in ("input", "continue"):
                 raise DurableProductError("invalid_request")
-            _when_idle(when_idle)
+            _input_policy(when_idle, when_busy)
             key = request_key(request_id)
             if kind == "continue":
-                if content is not None or when_idle is not None:
+                if (
+                    content is not None
+                    or when_idle is not None
+                    or when_busy is not None
+                ):
                     raise DurableProductError("invalid_request")
                 message = None
             else:
@@ -860,7 +876,13 @@ class DurableProductSession:
                     raise DurableProductError("invalid_request")
                 message = _user_message(content)
             return await self._admission(
-                owned, kind, message, key, when_idle, in_commit=True
+                owned,
+                kind,
+                message,
+                key,
+                when_idle,
+                when_busy=when_busy,
+                in_commit=True,
             )
 
         return await admit_in(self._session, tx, admit)
@@ -873,15 +895,15 @@ class DurableProductSession:
         key: str | None,
         when_idle: str | None,
         *,
+        when_busy: str | None = None,
         in_commit: bool = False,
     ) -> DurableAdmission:
         """The admission both entry points share (Pi ``admitSubmission``).
 
         A known request ID returns its submission before any check or write.
-        Then busy, idle and product gates refuse before the first write. An
-        in-commit admission is also busy while a ``resume()`` is active, even
-        after its run settled: that resume would otherwise run the new input
-        (product submit holds the control instead).
+        Active runs receive queued inputs. Once a run settles, a finishing
+        resume still owns execution. A host transaction cannot wait for it
+        while holding the Session line, so it refuses a fresh idle start.
         """
         value = self._header()
         cid = value["conversation"]
@@ -890,6 +912,14 @@ class DurableProductSession:
             existing = same_type(await tx.submission_by_request(cid, key), kind)
             if existing is not None:
                 return _input_receipt(existing)
+        draft = InputDraft(kind, key, message, when_busy=when_busy)
+        latest = value.get("latest_generation")
+        if (
+            kind == "input"
+            and latest is not None
+            and run_membership(storage, cid, latest)["active"]
+        ):
+            return await admit_product_queue(tx, cid, draft)
         current = self._current
         if in_commit and current is not None and not current.task.done():
             raise DurableProductError("already_admitted" if kind == "input" else "busy")
@@ -901,8 +931,9 @@ class DurableProductSession:
         ):
             # Items a failed run kept go first (DE19d), also behind a continue
             # that ran before any input set the initial binding.
-            assert message is not None
-            return await self._admit_behind_queue(tx, value, message, key)
+            return await admit_product_queue(
+                tx, cid, draft, idle_modes=queue_modes(self._queue_modes)
+            )
         await tx.conversation(cid)
         if "legacy_import" in value and "legacy_seed" not in value:
             # The first write after DE41 activation: the imported history
@@ -931,48 +962,11 @@ class DurableProductSession:
         placed = await open_run(
             tx, cid, entry.id, task_id, key, clear_failure=failure is not None
         )
-        draft = await tx.doc(HEADER)
+        binding = await tx.doc(HEADER)
         if value["initial_generation"] is None:
-            draft.update({"initial_entry": entry.id, "initial_generation": task_id})
-        draft["latest_generation"] = task_id
+            binding.update({"initial_entry": entry.id, "initial_generation": task_id})
+        binding["latest_generation"] = task_id
         return _input_receipt(placed)
-
-    async def _admit_behind_queue(
-        self, tx: AsyncTx, value: Tree, message: AgentUserMessage, key: str | None
-    ) -> DurableAdmission:
-        """Pi idle admission with a nonempty inbox: queue, then a final boundary.
-
-        Items a failed run kept (afterFailedRun ``keep``) are placed first; the
-        new input is queued as a follow-up behind them and placed only if the
-        boundary selects it. The users it selects start one run, also behind
-        items a continue kept before any input set the initial binding. Since
-        DE19c a session with tools admits here too: each run keeps its own
-        request and retries. Called before the admission's first table write.
-        """
-        cid = value["conversation"]
-        text = message.content.value
-        if type(text) is not str:
-            raise DurableProductError("not_supported")
-        boundary = await prepare_boundary(tx, cid, queue_modes(self._queue_modes))
-        row = await tx.create_submission(
-            {
-                "conversationId": cid,
-                "type": "input",
-                "status": "queued",
-                "requestId": OMITTED if key is None else key,
-            }
-        )
-        item = {"id": row.id, "mode": "followUp", "content": text}
-        boundary.items.append(item)
-        boundary.queued.append(item)
-        placed = await apply_boundary(tx, boundary, "final")
-        run = None
-        if placed.users:
-            run = await start_successor(tx, cid, placed.users, placed.first)
-        mine = next((u for u in placed.users if u.id == row.id), None)
-        if mine is None:
-            return DurableAdmission(cid, None, None, row.id)
-        return DurableAdmission(cid, mine.entry, run, row.id)
 
     def _admission_gates(self, value: Tree, kind: str, when_idle: str | None) -> None:
         """Busy, idle and product refusals, all before the first write."""
@@ -983,11 +977,20 @@ class DurableProductSession:
             # An older unkeyed store retains its single input; a continue
             # waits until its generation ended.
             if kind == "input":
+                if when_idle == "reject":
+                    raise DurableProductError(
+                        "incompatible" if latest_active(storage, value) else "idle"
+                    )
                 raise DurableProductError("already_admitted")
             if any(row["state"]["status"] != "terminal" for row in tasks(storage)):
                 raise DurableProductError("busy")
-        if latest is not None and run_membership(storage, cid, latest)["active"]:
-            raise DurableProductError("already_admitted" if kind == "input" else "busy")
+        # Continue, reset, fork and clone all require the same idle gate.
+        if (
+            kind == "continue"
+            and latest is not None
+            and run_membership(storage, cid, latest)["active"]
+        ):
+            raise DurableProductError("busy")
         if when_idle == "reject":
             raise DurableProductError("idle")
         template = decode_canonical(value["template"])
@@ -1844,8 +1847,8 @@ class DurableProductSession:
         Writes Pi's ``pi.reset`` entry, opened by ``handoff`` as a user
         message when given. Idle with an empty inbox it is appended at once;
         behind items a failed run kept, a final boundary places them and
-        starts their run, which ``resume()`` executes (DE30d). Busy as for
-        ``submit``: ``busy`` while a run is active or a resume runs. A known
+        starts their run, which ``resume()`` executes (DE30d). A reset
+        refuses ``busy`` while a run is active or a resume runs. A known
         ``request_id`` returns its submission first. The receipt names the
         reset's entry and no generation.
         """
@@ -2118,38 +2121,20 @@ class DurableProductSession:
     async def _busy_input(
         self, mode: str, content: str, request_id: str | None
     ) -> DurableAdmission:
-        from .native.durable.conversation_inputs import InputDraft, queue_input
-
         self._check("durable_busy_input")
         self._mutation_gate()
         if type(content) is not str or not content:
             raise DurableProductError("invalid_request")
-        key = request_key(request_id)
-        draft = InputDraft("input", key, _user_message(content), when_busy=mode)
-
-        async def change(tx: AsyncTx) -> DurableAdmission:
-            value = self._header()
-            cid = value["conversation"]
-            if key is not None:
-                known = same_type(await tx.submission_by_request(cid, key), "input")
-                if known is not None:
-                    return _input_receipt(known)
-            if not latest_active(self._session._owner.storage, value):
-                raise DurableProductError("idle")
-            if value.get("latest_generation") is None:
-                raise DurableProductError("incompatible")
-            sid = await queue_input(tx, cid, draft)
-            return DurableAdmission(cid, None, None, sid)
-
-        async def admit() -> DurableAdmission:
-            try:
-                return await self._session.acommit(change)
-            except Exception as error:  # noqa: BLE001 - public refusal codes only
-                raise self._product_error(error) from None
-
-        # A resume owns the product control until it returns. Only its Session
-        # line can order this admission with the run's active/ending boundary.
-        return await asyncio.shield(self._spawn(admit))
+        draft = InputDraft(
+            "input",
+            request_key(request_id),
+            _user_message(content),
+            when_idle="reject",
+            when_busy=mode,
+        )
+        return await asyncio.shield(
+            self._spawn(lambda: self._admit(draft, pause=False))
+        )
 
     async def inject(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability

@@ -73,7 +73,9 @@ stay held; explicit new-attempt authorization retains its existing guards.
 
 The facade is caller-loop affiliated. Cancellation detaches an API waiter while
 accepted work remains owned; await `close()` or use `async with` before destroying
-that loop. A fresh `submit()` refuses while busy. Use `await session.steer(text,
+that loop. A fresh `submit()` starts an idle run or queues a follow-up on an
+active run. Pass `when_busy="steer"` for steering or `when_busy="reject"` to
+refuse an active run with `busy`. For busy-only input, use `await session.steer(text,
 request_id=...)` to queue text after tools or at the final boundary, or
 `await session.follow_up(text, request_id=...)` to queue at the final
 boundary. Both return a `DurableAdmission` after commit. A fresh key while
@@ -188,8 +190,7 @@ def continue_run(profile: DurableProviderProfile) -> None:
         print(result.status, len(session.completed().messages))
 ```
 
-Calls may come from any thread; they share the one session and its
-`busy`/`already_admitted` rules. `completed()` returns the committed view
+Calls from any thread share the same session and input policies. `completed()` returns the committed view
 including every commit acknowledged before the call. `close()` (or leaving
 the `with` block) joins running work, releases the store and stops the loop
 thread; later calls refuse `closed`. An interrupted wait (`KeyboardInterrupt`)
