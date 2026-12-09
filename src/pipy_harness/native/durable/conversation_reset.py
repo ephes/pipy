@@ -27,10 +27,12 @@ from typing import Any
 from pipy_harness.native.agent.content import ProductContent
 from pipy_harness.native.agent.messages import AgentUserMessage
 
+from ..telemetry import TelemetryContext
 from .canonical_codec import encode_canonical
 from .inbox import DEFAULT_QUEUE_MODES, QueueModes
 from .records import OMITTED, SubmissionRecord
 from .session_core import AsyncTx, Session
+from .telemetry import Admission
 
 # Pi ``ResetEntry.kind``.
 RESET_KIND = "pi.reset"
@@ -103,6 +105,7 @@ def reset(
     *,
     request_id: str | None = None,
     queue_modes: QueueModes = DEFAULT_QUEUE_MODES,
+    telemetry: TelemetryContext | None = None,
 ) -> SubmissionRecord:
     """Pi ``Conversation.reset``: admit a reset in one commit and return its
     submission, ``done`` when placed at once and ``queued`` otherwise.
@@ -123,7 +126,7 @@ def reset(
     else:
         raise RuntimeError("reset() would block the event loop; use areset()")
     return asyncio.run(
-        _commit(session, conversation_id, handoff, request_id, queue_modes)
+        _commit(session, conversation_id, handoff, request_id, queue_modes, telemetry)
     )
 
 
@@ -134,6 +137,7 @@ async def areset(
     *,
     request_id: str | None = None,
     queue_modes: QueueModes = DEFAULT_QUEUE_MODES,
+    telemetry: TelemetryContext | None = None,
 ) -> SubmissionRecord:
     """:func:`reset` from a task (DE30b).
 
@@ -143,7 +147,9 @@ async def areset(
     """
     _arguments(handoff, request_id, queue_modes)  # errors before the line
     session._refuse_reentry("reset")
-    return await _commit(session, conversation_id, handoff, request_id, queue_modes)
+    return await _commit(
+        session, conversation_id, handoff, request_id, queue_modes, telemetry
+    )
 
 
 def _arguments(
@@ -163,14 +169,23 @@ async def _commit(
     handoff: str | None,
     request_id: str | None,
     queue_modes: QueueModes,
+    telemetry: TelemetryContext | None,
 ) -> SubmissionRecord:
-    async def admit(tx: AsyncTx) -> SubmissionRecord:
-        return await admit_reset(
-            tx,
-            conversation_id,
-            handoff,
-            request_id=request_id,
-            queue_modes=queue_modes,
-        )
+    with session._telemetry.submit_span(conversation_id, "write", telemetry) as scope:
 
-    return await session.acommit(admit)
+        async def admit(tx: AsyncTx) -> SubmissionRecord:
+            row = await admit_reset(
+                tx,
+                conversation_id,
+                handoff,
+                request_id=request_id,
+                queue_modes=queue_modes,
+            )
+            scope.admission = Admission.from_record(row)
+            trace = tx._core.trace_admission(row.id, scope.span)
+            tx._core.submit_span = scope
+            if trace is None:
+                return row
+            return SubmissionRecord({**row.to_tree(), "trace": trace})
+
+        return await session.acommit(admit, telemetry=scope.span)

@@ -178,6 +178,7 @@ async def open_run(
             "runId": generation,
         }
     )
+    tx._core.run_inputs[generation] = [placed.id]
     run = await tx.doc(RUN, conversation_id=cid, key=str(generation), seed=None)
     if run:
         raise ValueError("Run already exists")
@@ -631,9 +632,11 @@ async def start_successor(
         encode_canonical(seed(cast(Any, template), users[0].message)),
         ownership={"kind": "conversation"},
         conversation_id=cid,
+        trace=None,
     )
     for user in users:
         tx.place_submission(user.id, user.entry, run_id=task_id)
+    tx._core.run_inputs[task_id] = [user.id for user in users]
     run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
     if run:
         raise ValueError("Run already exists")
@@ -687,6 +690,7 @@ async def start_continue(
         encode_canonical(start),
         ownership={"kind": "conversation"},
         conversation_id=cid,
+        trace=None,
     )
     for user in placed.users:
         tx.place_submission(user.id, user.entry, run_id=task_id)
@@ -699,6 +703,7 @@ async def start_continue(
             "runId": task_id,
         }
     )
+    tx._core.run_inputs[task_id] = [*(user.id for user in placed.users), continued.id]
     run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
     if run:
         raise ValueError("Run already exists")

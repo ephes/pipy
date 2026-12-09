@@ -146,7 +146,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | --- | --- | --- | --- |
 | DE39a | The telemetry contract, no Session: package `telemetry/` (decision 1) with the protocols, Python spelling (decision 2), `NOOP_*`, `InMemoryTelemetryContext`, propagation and links, metrics and `create_typed_metrics`, schema values and a schema validator (decision 4), the adapter conformance suite; `durable/telemetry_schema.py` `DURABLE_TELEMETRY_SCHEMA` equal to Pi's (captured). pi-telemetry's tests and conformance ported. | main | Implemented; review CLEAN (gpt-6.2-sol high, round 6, 2026-12-09) |
 | DE39b | Tagged reports and one sink: `durable/reports.py` (`Report`, `ReportTask`, the kinds, reasons and callbacks of item 5, `ReportFrom`), the Session's `on_report` replacing `reporter` and `SessionReport`, every report site of decision 7 routed through it (`AgentSource.report` removed), `TaskRuntime.report(error, from_=...)`, `safe_report` and `safe_now` containment; Pi `harness-reports.test.ts` and a kind-by-kind matrix on Memory and SQLite, `task_interrupted` with `restarts` after real SIGKILLs. | main | Done |
-| DE39c | Submit spans and stored traces: the `telemetry` keyword of the public entry points (decision 3), `pi.durable.submit` for input, continue and write admissions with root/child/link relations, the carrier written to the submission and the run's task, queued, steer and in-turn links, entry and submission events after storage only, the report event and counter wired to DE39b's sink. | DE39a, DE39b | Open |
+| DE39c | Submit spans and stored traces: the `telemetry` keyword of the public entry points (decision 3), `pi.durable.submit` for input, continue and write admissions with root/child/link relations, the carrier written to the submission and the run's task, queued, steer and in-turn links, entry and submission events after storage only, the report event and counter wired to DE39b's sink. | DE39a, DE39b | Implemented |
 | DE39d | Phase spans: `pi.durable.phase` under the task's stored trace, `resumed` after reopen, attempt, outcome and status, tool name and call ID, checkpoint and replay events, compaction and subagent parenting, the phase span carried to nested calls and providers' call sites (decision 3); the sentinel test (decision 10). | DE39c | Open |
 | DE39e | Metrics, lifetime and containment: phase duration, `tasks.active` counted at creation, load, terminal settlement, close and reopen; a throwing adapter at every call site reported as `host_error`/`telemetry` with the commit standing; a chaos adapter run that gives the same stored state as NOOP (decision 11); SIGKILL and reopen with the gauge and the resumed parents. | DE39d | Open |
 | DE39f | The pinned comparison, product wiring and docs: reference phase `telemetry-v1` (Pi's three test files as scenarios on Pi and native over the faux provider, normalized traces, events, metrics and reports compared, decision 12), the product hosts' report line (decision 8), `docs/durable-telemetry.md`; closes P40, U03, U34–U36. | DE39e | Open |
@@ -659,6 +659,28 @@ span", "counts an outside-span session failure without starting a span",
 "counts reports raised with a NOOP span without creating a root". Cases
 that need phase spans assert the submit side here and complete in DE39d.
 An admission that fails records `error` without a message.
+
+### DE39c decisions and evidence
+
+- The Session's adapter is the default parent of a write with no caller.
+  Public `reset` and `areset` use the write span because Pi implements reset
+  through public submit. Internal compaction continues to use its transaction.
+- A public submit's own commit transfers span settlement to the same owned
+  task that publishes the commit. Cancelling its waiter leaves that task
+  running. The in-transaction overload ends on its provisional result as
+  the schema specifies.
+- Generation trace binding happens during batch assembly, when placement
+  has already resolved each submission in run membership order. This keeps
+  the first member's carrier (or root) and the remaining carriers without
+  a second storage read or injection.
+- The entry-kind allowlist follows the native entry producers, since
+  `records.py` accepts arbitrary strings. It contains `pi.user`,
+  `pi.assistant`, `pi.tool-result`, `pi.system`, `pi.compaction`,
+  `pi.reset` and `pipy.legacy.context`. All other kinds map to `custom`.
+- `tests/durable/test_durable_telemetry_submit.py` checks Memory and SQLite
+  recordings against the schema, including the queued group's stored
+  relations after SQLite reopen, explicit in-turn callers, commit
+  cancellation, rollback, private admission data and report counting.
 
 ## DE39d acceptance
 

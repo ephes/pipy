@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, TypeVar, final
 
 if TYPE_CHECKING:
+    from ..telemetry import TelemetryContext
     from .agent import Agent
     from .conversation_handles import BoundSubmission, ConversationHandle
     from .scheduler import TaskRuntime, TaskTx
@@ -120,7 +121,12 @@ class DurableToolApi:
                         f"Tool call {self.call_id} was stopped"
                     ) from None
 
-    def commit(self, change: Callable[[TaskTx], object]) -> Any:
+    def commit(
+        self,
+        change: Callable[[TaskTx], object],
+        *,
+        telemetry: TelemetryContext | None = None,
+    ) -> Any:
         """Pi ``api.commit``: ``change(tx)`` in one commit of the call's
         task; its return value (awaited when it is awaitable)."""
         if not callable(change):
@@ -136,7 +142,7 @@ class DurableToolApi:
                     value = await value
                 result.append(value)
 
-            await runtime.commit(apply)
+            await runtime.commit(apply, telemetry=telemetry)
             return result[0]
 
         return self._run(work)
@@ -213,16 +219,20 @@ class ToolConversation:
     def __repr__(self) -> str:
         return f"ToolConversation({self.id})"
 
-    def submit(self, draft: object) -> ToolSubmission:
+    def submit(
+        self, draft: object, *, telemetry: TelemetryContext | None = None
+    ) -> ToolSubmission:
         handle = self._handle
-        submission = self._api._run(lambda: handle.submit(draft))
+        submission = self._api._run(lambda: handle.submit(draft, telemetry=telemetry))
         return ToolSubmission(self._api, submission)
 
-    def submit_in(self, tx: object, draft: object) -> Any:
+    def submit_in(
+        self, tx: object, draft: object, *, telemetry: TelemetryContext | None = None
+    ) -> Any:
         """Pi ``submit(tx, draft)`` inside ``commit``'s change, which runs on
         the phase loop: an awaitable of the submission ID."""
         self._api._live()
-        return self._handle.submit_in(tx, draft)
+        return self._handle.submit_in(tx, draft, telemetry=telemetry)
 
     def wait_for_idle(self) -> None:
         self._api._run(self._handle.wait_for_idle)

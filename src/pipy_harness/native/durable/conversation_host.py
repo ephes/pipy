@@ -14,7 +14,7 @@ reads the scheduler's agent source; ``submit``, ``compact``, ``abort`` and
 scheduler before anything is written.
 
 * ``asubmit`` admits any Pi ``SubmissionDraft`` in its own host commit
-  through the one admission DE31a/b use (``conversation_handles._admission``
+  through the one admission DE31a/b use (``conversation_handles.public_submit``
   inside ``admit_in``) and returns a :class:`HostSubmission`;
   ``asubmit_in`` admits in the caller's ``acommit()`` transaction.
 * ``compact`` is DE29b's ``create_compaction`` (manual) with the
@@ -35,6 +35,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
+from ..telemetry import TelemetryContext
 from .records import ConversationRecord, SubmissionId
 from .storage import ConversationQuery, Cursor, Page
 
@@ -269,43 +270,42 @@ class HostSubmission:
         return cast(str, await self._scheduler._session.acommit(change))
 
 
-def _admit(scheduler: TaskScheduler, cid: int, draft: object) -> Any:
-    from .conversation_handles import _admission
-
-    return _admission(scheduler, cid, draft)
-
-
 async def asubmit(
-    scheduler: TaskScheduler | None, cid: int, draft: object
+    scheduler: TaskScheduler | None,
+    cid: int,
+    draft: object,
+    *,
+    telemetry: TelemetryContext | None = None,
 ) -> HostSubmission:
     """Pi ``Conversation.submit(draft)``: admit in its own host commit."""
-    from .submissions import admit_in
+    from .conversation_handles import public_submit
 
     attached = running(scheduler)
-    admit = _admit(attached, cid, draft)
-    session = attached._session
-
-    async def change(tx: AsyncTx) -> int:
-        return cast(int, await admit_in(session, tx, admit))
-
-    sid = cast(int, await session.acommit(change))
+    sid = await public_submit(attached, cid, draft, telemetry)
     return HostSubmission(attached, cid, sid)
 
 
 async def asubmit_in(
-    scheduler: TaskScheduler | None, cid: int, tx: object, draft: object
+    scheduler: TaskScheduler | None,
+    cid: int,
+    tx: object,
+    draft: object,
+    *,
+    telemetry: TelemetryContext | None = None,
 ) -> int:
     """Pi ``Conversation.submit(tx, draft)``: admit in the caller's
     ``acommit()`` transaction of the same Session, before its first table
     write. A phase's ``TaskTx`` refuses: a task admits through its
     invocation-bound handle (DE31a)."""
-    from .submissions import ForeignTransaction, admit_in
+    from .conversation_handles import public_submit
+    from .submissions import ForeignTransaction
 
     attached = running(scheduler)
     if not attached._session.owns_transaction(tx):
         raise ForeignTransaction()
-    admit = _admit(attached, cid, draft)
-    return cast(int, await admit_in(attached._session, tx, admit))
+    return await public_submit(
+        attached, cid, draft, telemetry, transaction=cast("AsyncTx", tx)
+    )
 
 
 # -- compaction, abort, idle -----------------------------------------------------

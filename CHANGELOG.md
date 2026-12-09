@@ -23,6 +23,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   live. The interim errors "cannot resume: resuming a script is not
   supported yet" and "cannot resume past its journal yet" are gone. See
   `docs/durable-tools.md`.
+- Durable conversation submissions and resets record content-free admission
+  spans with an optional telemetry adapter. Generation tasks keep their
+  admission traces and links across SQLite reopen. Commit events and tagged
+  report counts use the same adapter. See `docs/durable-telemetry.md`.
+
 - A durable `codemode` call ends its script's nested calls when it ends
   (DE36a2): the commit that stores the call's outcome also ends every
   nested call still running, so a script that submits a tool call and

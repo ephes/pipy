@@ -99,6 +99,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, Generic, Literal, Protocol, TypeVar, cast, final
 
+from ..telemetry import TelemetryContext
 from .conversation_watches import ConversationWatching
 from .document_retention import DocumentRetention, RetentionSource
 from .documents import Token
@@ -124,6 +125,14 @@ from .session import (
     _LineTicket,
     _view,
 )
+from .session_persistence import DEFAULT_PERSIST_WITHIN_MS as DEFAULT_PERSIST_WITHIN_MS
+from .session_persistence import DEFERRED as DEFERRED
+from .session_persistence import IMMEDIATE as IMMEDIATE
+from .session_persistence import CommitPersistence as CommitPersistence
+from .session_persistence import DeferredPersistence as DeferredPersistence
+from .session_persistence import ImmediatePersistence as ImmediatePersistence
+from .session_persistence import _HoldTimer, deferral
+from .session_persistence import persist_within as persist_within
 from .storage import (
     CommitResult,
     ConversationQuery,
@@ -135,6 +144,7 @@ from .storage import (
     TaskQuery,
 )
 from .tasks import Task
+from .telemetry import INHERIT_TRACE, DurableTelemetry, SubmitSpan
 from .tx import (
     CommittedDocument,
     DocumentChanged,
@@ -157,56 +167,12 @@ from .tx import (
 T = TypeVar("T")
 
 
-@dataclass(frozen=True, slots=True)
-class ImmediatePersistence:
-    """Store the commit before it resolves (Pi ``{ kind: "immediate" }``)."""
-
-
-@dataclass(frozen=True, slots=True)
-class DeferredPersistence:
-    """Hold a progress-only commit in memory (Pi ``{ kind: "deferred" }``).
-
-    ``within_ms`` bounds how long it may stay unstored; ``None`` takes the
-    Session's ``persist_within_ms`` and ``math.inf`` waits for a reading or
-    writing commit, unload or close.
-    """
-
-    within_ms: float | None = None
-
-
-CommitPersistence = ImmediatePersistence | DeferredPersistence
-IMMEDIATE = ImmediatePersistence()
-DEFERRED = DeferredPersistence()
-# Pi ``settings.progress.persistWithinMs``.
-DEFAULT_PERSIST_WITHIN_MS = 1_000.0
-
-
-def persist_within(ms: object) -> float:
-    """A window as given when it is milliseconds, 0 or more; else the default."""
-    if type(ms) is int or type(ms) is float:
-        value = float(ms)
-        if not math.isnan(value) and value >= 0:
-            return value
-    return DEFAULT_PERSIST_WITHIN_MS
-
-
 _HeldBatch = tuple[
     tuple[HeldDocument, ...],
     tuple[StorageWrite, ...],
     tuple[DocumentCommitChange, ...],
     tuple[tuple[CommittedDocument, bool], ...],
 ]
-
-
-class _HoldTimer:
-    """The armed store of held documents; ``fired`` once its job is queued."""
-
-    __slots__ = ("at", "disarm", "fired")
-
-    def __init__(self, at: float) -> None:
-        self.at = at
-        self.fired = False
-        self.disarm: Callable[[], None] = lambda: None
 
 
 class CommitCancelled(Exception):
@@ -292,7 +258,10 @@ class CommitObservation:
         self._release(None)
 
     def _advance(
-        self, publication: CommitPublication, context: CancelView | None
+        self,
+        publication: CommitPublication,
+        context: CancelView | None,
+        telemetry: TelemetryContext | None = None,
     ) -> None:
         with self._guard:
             attached, loop = self._attached, self._loop
@@ -301,7 +270,7 @@ class CommitObservation:
             self._advancing = True
         session, observer = attached
 
-        reporter = session._reporter
+        reporter = partial(session._telemetry.report, ctx=telemetry)
 
         def fault(error: BaseException) -> None:
             try:
@@ -793,7 +762,7 @@ class SyncTx(_Tx):
         conversation_id: int | None = None,
         background: bool = False,
         abandon_on_restart: bool = False,
-        trace: object = None,
+        trace: object = INHERIT_TRACE,
     ) -> int:
         return _value(
             self._core.create_task(
@@ -914,7 +883,7 @@ class AsyncTx(_Tx):
         conversation_id: int | None = None,
         background: bool = False,
         abandon_on_restart: bool = False,
-        trace: object = None,
+        trace: object = INHERIT_TRACE,
     ) -> TxOp[int]:
         return _op(
             self._core.create_task(
@@ -1088,6 +1057,7 @@ class Session(ConversationWatching):
         "_owner",
         "_persist_within",
         "_reporter",
+        "_telemetry",
         "_phase_loop",
         "_set_timer",
     )
@@ -1097,6 +1067,7 @@ class Session(ConversationWatching):
         storage: Storage,
         *,
         on_report: OnReport | None = None,
+        telemetry: TelemetryContext | None = None,
         now: Callable[[], float] = _clock,
         set_timer: SetTimer | None = None,
         persist_within_ms: float | None = None,
@@ -1111,10 +1082,11 @@ class Session(ConversationWatching):
         # Held documents by incarnation; only line jobs read or write them.
         self._holds: dict[int, HeldDocument] = {}
         self._hold_timer: _HoldTimer | None = None
-        self._reporter = on_report
+        self._telemetry = DurableTelemetry(telemetry, on_report)
+        self._reporter = self._telemetry.report
         self._phase_loop: asyncio.AbstractEventLoop | None = None
         self._now = safe_now(now, self._report)
-        self._owner = SessionLifecycle(storage, on_report)
+        self._owner = SessionLifecycle(storage, self._reporter)
         self._cache = _DocumentCache(
             DocumentRetention(self, self._now, document_retention_ms)
         )
@@ -1149,10 +1121,13 @@ class Session(ConversationWatching):
         change: Callable[[SyncTx], T],
         *,
         cancel: CancelView | None = None,
+        telemetry: TelemetryContext | None = None,
         persistence: CommitPersistence | None = None,
     ) -> T:
         """Run one atomic transaction on the line from this thread (Pi ``commit``)."""
-        return self._commit(change, cancel=cancel, persistence=persistence)
+        return self._commit(
+            change, cancel=cancel, persistence=persistence, telemetry=telemetry
+        )
 
     def _commit(
         self,
@@ -1161,11 +1136,12 @@ class Session(ConversationWatching):
         cancel: CancelView | None = None,
         conversation_id: int | None = None,
         task_id: int | None = None,
+        telemetry: TelemetryContext | None = None,
         persistence: CommitPersistence | None = None,
     ) -> T:
         """Internal sync counterpart of _acommit's existing scoped authority."""
         view = _view(cancel)
-        within = self._deferral(persistence)
+        within = deferral(persistence, self._persist_within)
         self._refuse_reentry("commit")
         _refuse_loop_thread("commit", "acommit")
         ticket = self._enter_sync()
@@ -1176,6 +1152,7 @@ class Session(ConversationWatching):
                 conversation_id=conversation_id,
                 task_id=task_id,
                 within=within,
+                telemetry=telemetry,
             )
         except BaseException:
             self._leave(ticket, raising=True)
@@ -1189,13 +1166,14 @@ class Session(ConversationWatching):
         view: CancelView | None,
         *,
         publish: bool = True,
+        telemetry: TelemetryContext | None = None,
         conversation_id: int | None = None,
         task_id: int | None = None,
         within: float | None = None,
     ) -> T:
         self._grant_checks(view)
         driver = _SyncDriver()
-        core = self._core(driver, view, conversation_id, task_id)
+        core = self._core(driver, view, conversation_id, task_id, telemetry)
         try:
             result = change(SyncTx(core))
             if inspect.isawaitable(result):
@@ -1231,10 +1209,13 @@ class Session(ConversationWatching):
         change: Callable[[AsyncTx], T | Awaitable[T]],
         *,
         cancel: CancelView | None = None,
+        telemetry: TelemetryContext | None = None,
         persistence: CommitPersistence | None = None,
     ) -> T:
         """Run one atomic transaction on the line from this task (Pi ``commit``)."""
-        return await self._acommit(change, cancel=cancel, persistence=persistence)
+        return await self._acommit(
+            change, cancel=cancel, persistence=persistence, telemetry=telemetry
+        )
 
     async def _acommit(
         self,
@@ -1244,11 +1225,12 @@ class Session(ConversationWatching):
         at_grant: Callable[[], None] | None = None,
         conversation_id: int | None = None,
         task_id: int | None = None,
+        telemetry: TelemetryContext | None = None,
         persistence: CommitPersistence | None = None,
     ) -> T:
         """Internal scoped entry; the same line, driver and settlement owner."""
         view = _view(cancel)
-        within = self._deferral(persistence)
+        within = deferral(persistence, self._persist_within)
         loop = asyncio.get_running_loop()
         caller = asyncio.current_task()
         self._refuse_reentry("acommit")
@@ -1269,7 +1251,7 @@ class Session(ConversationWatching):
             if at_grant is not None:
                 at_grant()
             driver = _AsyncDriver(loop, partial(_driving, ticket))
-            core = self._core(driver, view, conversation_id, task_id)
+            core = self._core(driver, view, conversation_id, task_id, telemetry)
             value: object = change(AsyncTx(core))
             while inspect.isawaitable(value):
                 value = await value
@@ -1288,7 +1270,7 @@ class Session(ConversationWatching):
                     settlement.close()
                 raise
             owned = True
-            return await self._own(settle, ticket)
+            return await self._own(settle, ticket, core.submit_span)
         except BaseException:
             if not owned:
                 if core is None or driver is None:
@@ -1334,8 +1316,15 @@ class Session(ConversationWatching):
             raise
         return ticket
 
-    async def _own(self, settle: asyncio.Task[T], ticket: _LineTicket) -> T:
+    async def _own(
+        self,
+        settle: asyncio.Task[T],
+        ticket: _LineTicket,
+        span: SubmitSpan | None = None,
+    ) -> T:
         """Await owned settlement; a cancelled waiter never cuts it."""
+        if span is not None:
+            span.follow(settle)
         settle.add_done_callback(_retrieved)
         return await asyncio.shield(settle)
 
@@ -1563,7 +1552,12 @@ class Session(ConversationWatching):
             raise
         if publish:
             return self._publish(
-                seq, core.table_changes(writes), documents, context, stored
+                seq,
+                core.table_changes(writes),
+                documents,
+                context,
+                stored,
+                core.telemetry,
             )
         return None
 
@@ -1573,23 +1567,6 @@ class Session(ConversationWatching):
     def held_documents(self) -> int:
         """How many incarnations have held changes (Pi ``documentCacheSizes.held``)."""
         return len(self._holds)
-
-    def _deferral(self, persistence: object) -> float | None:
-        """The window of a deferred commit, ``None`` for an immediate one."""
-        if persistence is None or type(persistence) is ImmediatePersistence:
-            return None
-        if type(persistence) is not DeferredPersistence:
-            raise TypeError("Expected a CommitPersistence")
-        ms: object = persistence.within_ms
-        if ms is None:
-            return self._persist_within
-        if type(ms) is int or type(ms) is float:
-            value = float(ms)
-            if not math.isnan(value) and value >= 0:
-                return value
-        raise TypeError(
-            "DeferredPersistence.within_ms must be a number of milliseconds, 0 or more"
-        )
 
     def _hold(self, core: _TxCore, within: float) -> bool:
         """Hold a deferred commit: adopt it in memory and queue its changes."""
@@ -1882,6 +1859,7 @@ class Session(ConversationWatching):
         view: CancelView | None,
         conversation_id: int | None = None,
         task_id: int | None = None,
+        telemetry: TelemetryContext | None = None,
     ) -> _TxCore:
         storage = self._owner.storage
         return _TxCore(
@@ -1890,6 +1868,8 @@ class Session(ConversationWatching):
             driver,
             now=self._now,
             healthy=self._assert_healthy,
+            telemetry=telemetry,
+            inject=self._telemetry.inject,
             conversation_id=conversation_id,
             task_id=task_id,
         )
@@ -2164,7 +2144,9 @@ class Session(ConversationWatching):
         documents: tuple[DocumentCommitChange, ...],
         context: CancelView | None,
         stored: tuple[DocumentCommitChange, ...] | None = None,
+        telemetry: TelemetryContext | None = None,
     ) -> BaseException | None:
+        self._telemetry.published(telemetry, tables)
         with self._owner._cond:
             internal = self._internal_listeners.copy()
             has_hosts = bool(self._commit_listeners)
@@ -2199,7 +2181,7 @@ class Session(ConversationWatching):
                 error = self._call_listener(partial(follow, listener), self._owner.fail)
                 if first_error is None:
                     first_error = error
-            self._advance_commit_observers(durable, context)
+            self._advance_commit_observers(durable, context, telemetry)
         finally:
             # Even a process-control interrupt cannot strand a receipt already
             # selected by an own observer. These only post to waiter loops.
@@ -2212,12 +2194,15 @@ class Session(ConversationWatching):
         return first_error
 
     def _advance_commit_observers(
-        self, publication: CommitPublication, context: CancelView | None
+        self,
+        publication: CommitPublication,
+        context: CancelView | None,
+        telemetry: TelemetryContext | None = None,
     ) -> None:
         with self._owner._cond:
             hosts = tuple(self._commit_listeners)
         for observation in hosts:
-            observation._advance(publication, context)
+            observation._advance(publication, context, telemetry)
 
     def _close_began(self) -> None:
         """Owner close-begin hook: run the close listeners once (Pi #notifyClose)."""

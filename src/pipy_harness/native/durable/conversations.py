@@ -38,6 +38,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 from uuid import uuid4
 
+from ..telemetry import TelemetryContext
 from . import conversation_host as host
 from .agent import (
     AGENT_DOC,
@@ -384,12 +385,17 @@ class Conversation:
         change: Callable[[SyncTx], T],
         *,
         cancel: CancelView | None = None,
+        telemetry: TelemetryContext | None = None,
         persistence: CommitPersistence | None = None,
     ) -> T:
         """Pi ``Conversation.commit``: a Session commit whose task creation
         defaults to this conversation."""
         return self._session._commit(
-            change, cancel=cancel, conversation_id=self.id, persistence=persistence
+            change,
+            cancel=cancel,
+            conversation_id=self.id,
+            persistence=persistence,
+            telemetry=telemetry,
         )
 
     async def acommit(
@@ -397,11 +403,16 @@ class Conversation:
         change: Callable[[AsyncTx], T | Awaitable[T]],
         *,
         cancel: CancelView | None = None,
+        telemetry: TelemetryContext | None = None,
         persistence: CommitPersistence | None = None,
     ) -> T:
         """:meth:`commit` from a task."""
         return await self._session._acommit(
-            change, cancel=cancel, conversation_id=self.id, persistence=persistence
+            change,
+            cancel=cancel,
+            conversation_id=self.id,
+            persistence=persistence,
+            telemetry=telemetry,
         )
 
     def configure(self, change: AgentChange) -> None:
@@ -486,17 +497,29 @@ class Conversation:
         return await self._host._acreate(target, agent, init)
 
     def reset(
-        self, handoff: str | None = None, *, request_id: str | None = None
+        self,
+        handoff: str | None = None,
+        *,
+        request_id: str | None = None,
+        telemetry: TelemetryContext | None = None,
     ) -> SubmissionRecord:
         """Pi ``Conversation.reset`` (DE30a ``conversation_reset.reset``)."""
-        return reset(self._session, self.id, handoff, request_id=request_id)
+        return reset(
+            self._session, self.id, handoff, request_id=request_id, telemetry=telemetry
+        )
 
     async def areset(
-        self, handoff: str | None = None, *, request_id: str | None = None
+        self,
+        handoff: str | None = None,
+        *,
+        request_id: str | None = None,
+        telemetry: TelemetryContext | None = None,
     ) -> SubmissionRecord:
         """:meth:`reset` from a task (``conversation_reset.areset``)."""
         reset_entry(handoff)
-        return await areset(self._session, self.id, handoff, request_id=request_id)
+        return await areset(
+            self._session, self.id, handoff, request_id=request_id, telemetry=telemetry
+        )
 
     # -- tree (DE30e read, DE30f handle) ------------------------------------
 
@@ -559,16 +582,22 @@ class Conversation:
         """:meth:`env` from a task; an awaitable builder result is awaited."""
         return await host.aenv(self._session, self._host._env, self.id)
 
-    async def asubmit(self, draft: object) -> HostSubmission:
+    async def asubmit(
+        self, draft: object, *, telemetry: TelemetryContext | None = None
+    ) -> HostSubmission:
         """Pi ``Conversation.submit(draft)``: admit a write, input or continue
         draft in its own commit (DE31a/b rules) and resume the scheduler."""
-        return await host.asubmit(self._scheduler, self.id, draft)
+        return await host.asubmit(self._scheduler, self.id, draft, telemetry=telemetry)
 
-    async def asubmit_in(self, tx: object, draft: object) -> int:
+    async def asubmit_in(
+        self, tx: object, draft: object, *, telemetry: TelemetryContext | None = None
+    ) -> int:
         """Pi ``Conversation.submit(tx, draft)``: admit in the caller's
         ``acommit()`` transaction before its first table write; the
         submission ID."""
-        return await host.asubmit_in(self._scheduler, self.id, tx, draft)
+        return await host.asubmit_in(
+            self._scheduler, self.id, tx, draft, telemetry=telemetry
+        )
 
     def compact(self, instructions: str | None = None) -> int:
         """Pi ``Conversation.compact``: admit a manual compaction (DE29b) with

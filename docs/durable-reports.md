@@ -13,7 +13,7 @@ def on_report(report: Report) -> None:
 session = Session(storage, on_report=on_report)
 ```
 
-A Session without `on_report` drops reports. The scheduler, agent
+The optional `telemetry` adapter counts reports even when the host omits `on_report`. The scheduler, agent
 resolution, hooks, sections, tools and host callbacks all report through the
 Session's sink; `SessionReport`, `Reporter`, `AgentSource.report` and
 `HostCallbackError` are gone (no compatibility shims).
@@ -88,13 +88,17 @@ invocation ended, as every runtime call does.
   default silently, as Pi 1.5.0's Session does (its `documentRetentionMs`
   getter is caught without a report).
 
+Adapter failures during admission, propagation or publication report
+`host_error` with callback `telemetry`. Failures recording a report's
+own event or counter are dropped to prevent recursion.
+[Durable telemetry](durable-telemetry.md#conversation-admissions)
+
 ## Sites native does not have
 
 Listed here and in DE39f's declared differences, not invented:
 
 * `registry`: pipy's `Registry` is pipy's own class and does not run host
   code when snapshotted.
-* `telemetry`: the kind exists; telemetry arrives in DE39c–e.
 * `task_error` for a failure running a task (Pi `#start`): native's scheduler
   fails the Session on a failed step commit (`storage_failed`).
 * A failed progress commit of a tool or generation (Pi reports `task_error`)

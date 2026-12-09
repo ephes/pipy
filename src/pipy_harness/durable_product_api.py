@@ -1016,6 +1016,7 @@ class DurableProductSession:
             encode_canonical(seed(template, message)),
             ownership={"kind": "conversation"},
             conversation_id=cid,
+            trace=None,
         )
         placed = await open_run(
             tx, cid, entry.id, task_id, key, clear_failure=failure is not None

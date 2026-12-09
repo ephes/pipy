@@ -18,13 +18,14 @@ drain (DE31c, ``conversation_drain``).
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, cast, final
 
+from ..telemetry import TelemetryContext
 from .codec import OwnedJson
 from .conversation_inputs import InputDraft, admit_input, input_draft
-from .records import OMITTED, SubmissionRecord, entry_draft, safe_integer
+from .records import OMITTED, SubmissionRecord, TaskRecord, entry_draft, safe_integer
 from .storage import TaskQuery
+from .telemetry import Admission
 
 if TYPE_CHECKING:
     from .scheduler import TaskRuntime, TaskScheduler, _Invocation
@@ -61,24 +62,62 @@ def write_draft(draft: object) -> tuple[object, str | None] | InputDraft:
     return payload, key
 
 
-def _admission(
-    scheduler: TaskScheduler, cid: int, draft: object
-) -> Callable[[AsyncTx], Awaitable[int]]:
-    """The admission of a checked draft inside ``admit_in``; its submission ID."""
-    parsed = write_draft(draft)
-    if type(parsed) is InputDraft:
-        checked = parsed
-        return lambda owned: admit_input(scheduler, owned, cid, checked)
-    payload, key = cast("tuple[object, str | None]", parsed)
+async def public_submit(
+    scheduler: TaskScheduler,
+    cid: int,
+    draft: object,
+    caller: TelemetryContext | None,
+    *,
+    invocation: _Invocation | None = None,
+    transaction: AsyncTx | None = None,
+) -> int:
+    """Own the public span through its commit, or just its provisional admission."""
+    from .product_values import DurableProductError
+    from .submissions import admit_in
 
-    async def write(owned: AsyncTx) -> int:
-        return (await admit_write(owned, cid, payload, key)).id
+    kind = draft.get("type") if type(draft) is dict else None
+    if kind not in ("input", "write", "continue") or type(kind) is not str:
+        raise DurableProductError("invalid_request")
+    session = scheduler._session
+    if caller is None and transaction is not None:
+        caller = transaction._core.telemetry
+    if caller is None and invocation is not None:
+        caller = invocation.telemetry
+    with session._telemetry.submit_span(cid, kind, caller) as scope:
+        span = scope.span
+        parsed = write_draft(draft)
 
-    return write
+        async def admit(tx: AsyncTx) -> Admission:
+            if isinstance(parsed, InputDraft):
+                admission = await admit_input(scheduler, tx, cid, parsed, span)
+            else:
+                payload, key = parsed
+                admission = Admission.from_record(
+                    await admit_write(tx, cid, payload, key)
+                )
+            tx._core.trace_admission(admission.id, span)
+            scope.admission = admission
+            if transaction is None:
+                tx._core.submit_span = scope
+            return admission
+
+        async def change(tx: AsyncTx) -> Admission:
+            return await admit_in(session, tx, admit)
+
+        result: Admission
+        if transaction is not None:
+            result = await change(transaction)
+        elif invocation is None:
+            result = await session.acommit(change, telemetry=span)
+        else:
+            result = await scheduler._gated(
+                invocation, lambda tx, _: change(tx), telemetry=span
+            )
+        return result.id
 
 
-async def _busy(tx: AsyncTx, cid: int) -> bool:
-    """``inbox._busy``: a live generation of this conversation."""
+async def _live_generation(tx: AsyncTx, cid: int) -> TaskRecord | None:
+    """Newest live generation of this conversation, including its stored trace."""
     from .generation_tasks import GENERATION_NAME
 
     query = TaskQuery(
@@ -87,14 +126,16 @@ async def _busy(tx: AsyncTx, cid: int) -> bool:
     cursor = None
     while True:
         page = await tx.scan_tasks(query, 64, cursor)
-        if any(
-            cast(dict[str, Any], row.to_tree()["state"])["status"] != "terminal"
-            for row in page.items
-        ):
-            return True
+        for row in page.items:
+            if cast(dict[str, Any], row.to_tree()["state"])["status"] != "terminal":
+                return row
         cursor = page.next
         if cursor is None:
-            return False
+            return None
+
+
+async def _busy(tx: AsyncTx, cid: int) -> bool:
+    return await _live_generation(tx, cid) is not None
 
 
 async def admit_write(
@@ -248,22 +289,20 @@ class ConversationHandle:
     def __repr__(self) -> str:
         return f"ConversationHandle({self._id})"
 
-    async def submit(self, draft: object) -> BoundSubmission:
+    async def submit(
+        self, draft: object, *, telemetry: TelemetryContext | None = None
+    ) -> BoundSubmission:
         """Admit ``draft`` in its own commit, gated by the invocation."""
-        from .submissions import admit_in
-
         scheduler, invocation, cid = self._scheduler, self._invocation, self._id
         scheduler._check(invocation)
-        admit = _admission(scheduler, cid, draft)
-        session = scheduler._session
-
-        async def change(tx: AsyncTx, _current: dict[str, Any]) -> int:
-            return await admit_in(session, tx, admit)
-
-        sid: int = await scheduler._gated(invocation, change)
+        sid = await public_submit(
+            scheduler, cid, draft, telemetry, invocation=invocation
+        )
         return BoundSubmission(scheduler, invocation, sid)
 
-    async def submit_in(self, tx: object, draft: object) -> int:
+    async def submit_in(
+        self, tx: object, draft: object, *, telemetry: TelemetryContext | None = None
+    ) -> int:
         """Admit ``draft`` in the caller's commit (Pi ``submit(tx, draft)``).
 
         ``tx`` is the ``TaskTx`` of this invocation's ``runtime.commit()`` or
@@ -273,11 +312,10 @@ class ConversationHandle:
         runs the same in-transaction checks first (``authorize``).
         """
         from .scheduler import TaskTx
-        from .submissions import ForeignTransaction, admit_in
+        from .submissions import ForeignTransaction
 
         scheduler, invocation, cid = self._scheduler, self._invocation, self._id
         scheduler._check(invocation)
-        admit = _admission(scheduler, cid, draft)
         if type(tx) is TaskTx:
             if tx._task_id != invocation.task_id:
                 raise ForeignTransaction()
@@ -286,7 +324,14 @@ class ConversationHandle:
             await authorize(scheduler, invocation, cast("AsyncTx", tx))
         else:
             raise ForeignTransaction()
-        return await admit_in(scheduler._session, tx, admit)
+        return await public_submit(
+            scheduler,
+            cid,
+            draft,
+            telemetry,
+            invocation=invocation,
+            transaction=cast("AsyncTx", tx),
+        )
 
     async def wait_for_idle(self) -> None:
         """Pi ``waitForIdle``: no live foreground task in the conversation's

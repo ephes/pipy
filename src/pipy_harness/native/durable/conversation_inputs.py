@@ -33,7 +33,9 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from pipy_harness.native.agent.messages import AgentUserMessage
 
+from ..telemetry import TelemetrySpan
 from .records import OMITTED
+from .telemetry import Admission
 
 if TYPE_CHECKING:
     from .inbox import QueueModes
@@ -184,28 +186,50 @@ async def _run_active(tx: AsyncTx, cid: int, binding: dict[str, Any]) -> bool:
     return run["active"] is True
 
 
+async def _busy_input(
+    scheduler: TaskScheduler,
+    tx: AsyncTx,
+    cid: int,
+    draft: InputDraft,
+    span: TelemetrySpan,
+    binding: dict[str, Any] | None,
+    product: ProductAdmission | None,
+) -> bool:
+    from .conversation_handles import _live_generation
+
+    live = await _live_generation(tx, cid)
+    if live is not None and draft.when_busy == "steer":
+        trace = live.to_tree().get("trace")
+        if trace is not None:
+            scheduler._session._telemetry.link_run(span, cast("dict[str, str]", trace))
+    return live is not None or (
+        binding is not None
+        and product is not None
+        and await _run_active(tx, cid, binding)
+    )
+
+
 async def admit_input(
-    scheduler: TaskScheduler, tx: AsyncTx, cid: int, draft: InputDraft
-) -> int:
+    scheduler: TaskScheduler,
+    tx: AsyncTx,
+    cid: int,
+    draft: InputDraft,
+    span: TelemetrySpan,
+) -> Admission:
     """Pi ``admitSubmission`` for an input or continue; the submission ID.
 
     Runs inside ``admit_in``: every table read precedes the first write.
     """
-    from .conversation_handles import _busy
     from .product_values import DurableProductError
     from .submissions import same_type
 
     if draft.key is not None:
         known = same_type(await tx.submission_by_request(cid, draft.key), draft.kind)
         if known is not None:
-            return known.id
+            return Admission.from_record(known)
     binding = _binding(tx)
     product = _product(scheduler, binding, cid)
-    busy = await _busy(tx, cid) or (
-        binding is not None
-        and product is not None
-        and await _run_active(tx, cid, binding)
-    )
+    busy = await _busy_input(scheduler, tx, cid, draft, span, binding, product)
     if draft.kind == "continue" and busy:
         raise DurableProductError("busy")
     if draft.kind == "input":
@@ -214,7 +238,7 @@ async def admit_input(
         if not busy and draft.when_idle == "reject":
             raise DurableProductError("idle")
     if busy:
-        return cast(int, (await _queue_item(tx, cid, draft))["id"])
+        return Admission(cast(int, (await _queue_item(tx, cid, draft))["id"]), "queued")
     if product is not None:
         if draft.entry is not None:
             # DE18d places ``pi.user`` only.
@@ -222,7 +246,10 @@ async def admit_input(
         admitted = await product._admission(
             tx, draft.kind, draft.message, draft.key, None, in_commit=True
         )
-        return cast(int, admitted.submission_id)
+        return Admission(
+            admitted.submission_id,
+            "queued" if admitted.generation_task_id is None else "placed",
+        )
     return await _start(tx, cid, draft)
 
 
@@ -372,7 +399,7 @@ def _caller_authority(tx: AsyncTx, cid: int) -> dict[str, Any] | None:
     }
 
 
-async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
+async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> Admission:
     """An idle conversation's input or continue starts a run (Pi ``startRun``).
 
     Reads (the agent, the inbox and its boundary, ``runFailure``) come
@@ -401,7 +428,7 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
         opened = await open_run(
             tx, cid, entry.id, task_id, draft.key, clear_failure=failure is not None
         )
-        return opened.id
+        return Admission(opened.id, "placed")
     boundary = await prepare_boundary(tx, cid, MODES)
     # The latest run is the newest generation (``start_continue``'s header
     # ``latest_generation`` for the product).
@@ -447,7 +474,9 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
                 placed.first,
                 failure,
             )
-        return row.id
+        return Admission(
+            row.id, "placed" if any(u.id == row.id for u in placed.users) else "queued"
+        )
     # An idle continue: the kept items first, then the continue itself.
     await _seed(tx, cid, None)
     placed = await apply_boundary(tx, boundary, "final")
@@ -477,7 +506,7 @@ async def _start(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
         first,
         failure,
     )
-    return continued.id
+    return Admission(continued.id, "placed")
 
 
 async def _generation(tx: AsyncTx, cid: int, seed: dict[str, Any]) -> int:
@@ -488,6 +517,7 @@ async def _generation(tx: AsyncTx, cid: int, seed: dict[str, Any]) -> int:
         seed,
         ownership={"kind": "conversation"},
         conversation_id=cid,
+        trace=None,
     )
 
 
@@ -502,6 +532,7 @@ async def _open(
     """The run document of a started run; it clears ``runFailure``."""
     from .submissions import LIVE, RUN
 
+    tx._core.run_inputs[task_id] = inputs
     run = await tx.doc(RUN, conversation_id=cid, key=str(task_id), seed=None)
     if run:
         raise ValueError("Run already exists")

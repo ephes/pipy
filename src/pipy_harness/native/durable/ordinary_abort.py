@@ -26,6 +26,7 @@ from .task_values import identity
 from .tasks import Task
 
 if TYPE_CHECKING:
+    from ..telemetry import TelemetryContext
     from .scheduler import TaskRuntime, TaskScheduler, TaskTx, _Invocation
 
 Tree = dict[str, Any]
@@ -648,6 +649,8 @@ def running(
 async def commit(
     runtime: TaskRuntime,
     change: Callable[[TaskTx, Tree], object | Awaitable[object]],
+    *,
+    telemetry: TelemetryContext | None = None,
 ) -> None:
     from .scheduler import TaskTx, UnsupportedTaskExecution, _state
 
@@ -677,7 +680,9 @@ async def commit(
         tx.set_task(_state(current, state))
 
     ignored: object = await runtime._scheduler._gated(
-        runtime._invocation, cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply)
+        runtime._invocation,
+        cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply),
+        telemetry=telemetry,
     )
     del ignored
 

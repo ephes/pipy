@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
+from ..telemetry import TelemetryContext
 from . import background_lane, run_slots
 from . import scheduler_reports as reports
 from .codec import OwnedJson
@@ -150,6 +151,7 @@ class _Invocation:
     conversation_id: int
     execution: _Execution
     context: TaskContext
+    telemetry: TelemetryContext | None = None
     cancellation_changed: asyncio.Event = field(default_factory=asyncio.Event)
     owned_requests: set[int] = field(default_factory=set)
     # Nested tool calls this running tool asked its phase host to run (DE24b).
@@ -483,6 +485,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
         context: TaskContext | None = None,
         *,
         persistence: CommitPersistence | None = None,
+        telemetry: TelemetryContext | None = None,
     ) -> None:
         """Commit on the task's line; ``persistence`` may defer progress (DE26).
 
@@ -491,14 +494,15 @@ class TaskRuntime(TaskWatching, TaskConversations):
         if self._invocation.execution.mode == "abort":
             from .ordinary_abort import commit
 
-            await commit(self, change)
+            await commit(self, change, telemetry=telemetry)
             return
-        await self._commit_run(change, persistence)
+        await self._commit_run(change, persistence, telemetry)
 
     async def _commit_run(
         self,
         change: Callable[[TaskTx, Tree], object | Awaitable[object]],
         persistence: CommitPersistence | None = None,
+        telemetry: TelemetryContext | None = None,
     ) -> None:
         async def apply(tx: AsyncTx, current: Tree) -> None:
             tasks, conversations = await _tasks(tx), await _conversations(tx)
@@ -582,6 +586,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
             self._invocation,
             cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply),
             persistence=persistence,
+            telemetry=telemetry,
         )
         del ignored
 
@@ -2132,6 +2137,7 @@ class TaskScheduler(TaskGraphViewing):
         change: Callable[[AsyncTx, Tree], T | Awaitable[T]],
         *,
         persistence: CommitPersistence | None = None,
+        telemetry: TelemetryContext | None = None,
     ) -> T:
         self._check(invocation)
 
@@ -2162,6 +2168,7 @@ class TaskScheduler(TaskGraphViewing):
             conversation_id=invocation.conversation_id,
             task_id=invocation.task_id,
             persistence=persistence,
+            telemetry=invocation.telemetry if telemetry is None else telemetry,
         )
 
     async def _require_execution_authority(

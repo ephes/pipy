@@ -95,6 +95,7 @@ from typing import (
     final,
 )
 
+from ..telemetry import TelemetryContext
 from .codec import JsonValueError, OwnedJson
 from .documents import (
     CheckpointInfo,
@@ -143,6 +144,7 @@ from .storage import (
 from .tasks import Task
 from .tasks import capture as capture_task
 from .tasks import initialize as initialize_task
+from .telemetry import INHERIT_TRACE, SubmitSpan
 
 T = TypeVar("T")
 T_co = TypeVar("T_co", covariant=True)
@@ -1166,6 +1168,9 @@ class _TxCore:
         conversation_id: int | None = None,
         task_id: int | None = None,
         healthy: Callable[[], None] | None = None,
+        telemetry: TelemetryContext | None = None,
+        inject: Callable[[TelemetryContext | None], dict[str, str] | None]
+        | None = None,
     ) -> None:
         if type(storage) is not GuardedStorage:
             raise TypeError("The Tx core reads and writes only through the guard")
@@ -1176,6 +1181,10 @@ class _TxCore:
         self._driver = driver
         self._now = now
         self._healthy = healthy
+        self.submit_span: SubmitSpan | None = None
+        self.telemetry = telemetry
+        self._inject = inject
+        self.run_inputs: dict[int, list[int]] = {}
         self._scope_conversation = (
             None if conversation_id is None else _id(conversation_id, "conversation")
         )
@@ -1537,7 +1546,7 @@ class _TxCore:
         conversation_id: int | None = None,
         background: bool = False,
         abandon_on_restart: bool = False,
-        trace: object = None,
+        trace: object = INHERIT_TRACE,
     ) -> _Handle[int]:
         self._writing()
         owner = _ownership(ownership, {"conversation", "task"})
@@ -1548,6 +1557,8 @@ class _TxCore:
             raise TypeError("Task flags must be booleans")
         definition = capture_task(task)
         fields: Tree = {"kind": definition.name, "version": definition.version}
+        if trace is INHERIT_TRACE:
+            trace = self._inject(self.telemetry) if self._inject is not None else None
         if trace is not None:
             fields["trace"] = trace
         fields = _plain_tree(fields)
@@ -1632,6 +1643,40 @@ class _TxCore:
         record = SubmissionRecord({**create, "id": id})
         self._submissions[id] = record
         return record
+
+    def trace_admission(
+        self, sid: int, span: TelemetryContext
+    ) -> dict[str, str] | None:
+        """Attach the new submit span only to a newly staged submission."""
+        record = self._submissions.get(sid)
+        if record is not None and self._inject is not None:
+            trace = self._inject(span)
+            if trace:
+                self._submissions[sid] = SubmissionRecord(
+                    {**record.to_tree(), "trace": trace}
+                )
+                return trace
+        return None
+
+    def _bind_run_traces(self) -> None:
+        # Placement already resolved every member in this batch (including
+        # previously queued rows). Reuse those records in run membership order.
+        for tid, ids in self.run_inputs.items():
+            first, *others = (
+                self._submissions[sid].to_tree().get("trace") for sid in ids
+            )
+            links = [trace for trace in others if trace is not None]
+            if first is None and not links:
+                continue
+            task = self._tasks[tid]
+            assert task.write is not None
+            kind, record = task.write
+            row = record.to_tree()
+            if first is not None:
+                row["trace"] = first
+            if links:
+                row["links"] = links
+            task.write = (kind, TaskRecord(row))
 
     def settle_submission(self, id: int, settlement: object) -> None:
         """Synchronous; resolved at assembly, so it works after table writes."""
@@ -2188,6 +2233,7 @@ class _TxCore:
                 if task is not None:
                     plan.conversation_id = _tree(task)["conversationId"]
         await self._resolve_submissions()
+        self._bind_run_traces()
         if self._aborted:
             raise TransactionSettled()
         self._checkpoints(plans)
