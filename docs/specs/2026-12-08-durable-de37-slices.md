@@ -313,10 +313,15 @@ records why. Numbered from 1 for this spec.
    (pinned revision): for a call-phase rejection that is still an error
    after `afterTool`, Pi's `afterHarnessResult` drops the result's
    `structuredOutput` (for a schema-less tool, its text), so the script
-   gets the rejection diagnostic even when the hook rewrote the text. So
-   a rejection's reason comes first, for every tool; for any other error
-   the order is the schema-less tool's text, then the error diagnostics,
-   then `Tool <name> failed`. The model-facing projection
+   gets the rejection diagnostic even when the hook rewrote the text. The
+   message's order is therefore, for every tool: a call-phase
+   rejection's reason; else the stored interruption or restart-limit
+   reason (an interrupted tool may have retained progress text, and that
+   text must not hide that the tool may already have taken effect); else
+   the schema-less tool's text; else the other error diagnostics; else
+   `Tool <name> failed`. The property is independent of the message: a
+   schema-less tool's text (retained progress included) is still its
+   `structuredOutput`. The model-facing projection
    ignores the field, so no rejection gains `<harness>` text and DE22b's
    rejection tests and reference traces stay as they are. Pinned
    separately: a structured and a schema-less tool blocked by `beforeTool`,
@@ -537,7 +542,10 @@ SQLite:
   the script gets its text, live and replayed. A nested call interrupted
   by a restart, and one ended by the restart limit: the script's error
   message is the stored interruption or restart-limit reason the model
-  would see, not `Tool <name> failed`, live and replayed.
+  would see, not `Tool <name> failed`, live and replayed; for a
+  schema-less tool interrupted with retained progress text, the message
+  is still that reason and the error's `structured_output` is the
+  retained text.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,

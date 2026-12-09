@@ -363,12 +363,20 @@ records why. Numbered from 1 for this spec.
    time limit is pinned as the effective deadline: today the start stores
    a deadline only for an explicit `timeout_ms`, and without one the run
    takes the configured `wall_seconds`, so a rerun could get a fresh,
-   another or no timeout. DE36a stores a deadline in every start
-   (`startedAt` plus `timeout_ms` when given, else plus the configured
-   `wall_seconds`), and a rerun's `wall_seconds` is the time left until
-   it (DE35b's remaining-time rule, now for every start). A start without
-   pinned limits or deadline (written by a DE35b build, never released)
-   reruns with the current limits and DE35b's rule.
+   another or no timeout. DE36a stores the effective deadline in every
+   start: `startedAt` plus `timeout_ms` when given, else plus the
+   configured `wall_seconds`, else (the default, `wall_seconds` is
+   `None`) an explicit `null`, which pins "no time limit". A rerun's
+   `wall_seconds` is the time left until a pinned deadline (DE35b's
+   remaining-time rule, now for every start), or `None` for a pinned
+   `null`, whatever is configured now. **Legacy starts are refused.** A
+   start without the pinned `limits` and `deadline` fields (written by a
+   DE35b build, never released) cannot show what its deliveries were
+   computed under, and a smaller limit could turn a stored success into
+   an error with the same call count. Its rerun is refused before any
+   worker starts, as a module-version refusal is: the stored text is
+   "The script cannot resume: it was started by an earlier code mode.",
+   nothing is run or admitted, and the journal is untouched.
 10. **A run ended from outside decides nothing only while the host goes
     away.** Pi stores nothing when someone other than the call closed the
     sandbox, but first waits until the call's own abort signal fires (the
@@ -489,7 +497,12 @@ event:
   the uninterrupted run's. A script without `timeout_ms` under a
   configured `wall_seconds`, cut and rerun after the configuration
   changed (longer, shorter): the rerun times out at the first attempt's
-  deadline, and a rerun after the deadline is DE35b's stored refusal.
+  deadline, and a rerun after the deadline is DE35b's stored refusal. A
+  script started without any time limit (`deadline: null`), rerun under
+  a newly configured `wall_seconds`: the rerun has no time limit. A start
+  without `limits` and `deadline` (written into storage by the test) with
+  journal entries: refused with the legacy text before any worker
+  starts.
 - **Deadline.** A rerun of a journaled script whose remaining time runs
   out during the replay ends as a timeout without admitting a call.
 - **Interim.** A rerun that reaches release ends with decision 11's text
