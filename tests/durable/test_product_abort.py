@@ -342,6 +342,50 @@ def test_an_executing_resume_cleans_up_what_a_cold_preflight_refuses(
     asyncio.run(asyncio.wait_for(run(), 30))
 
 
+def test_a_resume_before_its_preflight_does_not_skip_the_checks(tmp_path, monkeypatch):
+    """A resume registered after an earlier run (its scheduler is open) has
+    not passed its preflight yet: the abort makes the checks itself and
+    refuses before writing what that resume would refuse (review round 3)."""
+    from pipy_harness import durable_product_api as api
+
+    entered, release = threading.Event(), threading.Event()
+    driving = api.DurableProductSession._run_to_rest
+
+    async def held(self, *args, **kwargs):
+        entered.set()
+        await asyncio.to_thread(release.wait, 10)
+        return await driving(self, *args, **kwargs)
+
+    def foreign(self, root):
+        raise DurableProductError("foreign_live_task")
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            await product.submit("first")
+            assert (await product.resume()).inspection.outcome == "completed"
+            assert product._scheduler is not None
+            await product.submit("second")
+            monkeypatch.setattr(api.DurableProductSession, "_run_to_rest", held)
+            monkeypatch.setattr(
+                api.DurableProductSession, "_preflight_ownership", foreign
+            )
+            running = asyncio.create_task(product.resume())
+            try:
+                assert await asyncio.to_thread(entered.wait, 10)
+                before = await state(product)
+                with pytest.raises(DurableProductError, match="foreign_live_task"):
+                    await product.abort()
+                assert await state(product) == before
+            finally:
+                release.set()
+            with pytest.raises(DurableProductError, match="foreign_live_task"):
+                await running
+        assert len(wire.calls) == 1
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
 def test_a_compaction_call_that_drives_nothing_does_not_hold_the_abort(tmp_path):
     """A ``compact()`` parked until the next ``resume()`` executes nothing;
     the abort does not wait for it (review round 2). A pending future

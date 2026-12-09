@@ -365,9 +365,10 @@ Decided in the slice:
    `resume(selection)` and a marked compaction beside a newer run. RPC
    drives its runs, so its `abort` starts a resume when nothing executes
    there, and answers after that resume. No host-commit admission changes.
-   Review round 2: the checks are skipped while a resume executes on the
-   open scheduler (it retires the marked work, also live nested calls a
-   cold preflight refuses), include the retry evidence `select_run`
+   Review round 2: the checks are skipped while a resume or compaction
+   drive executes past its own preflight (round 3: not before it), whose
+   scheduler retires the marked work, also live nested calls a cold
+   preflight refuses; include the retry evidence `select_run`
    validates (a valid retry still needs `resume(selection)`), and a version
    refusal is `incompatible`. `abort()` waits only while a resume or a
    compaction drive executes, not for a `compact()` parked until the next
@@ -387,10 +388,12 @@ Decided in the slice:
    such a store (`capture_error`). While the round is still open,
    `aborted_result_id` reads a receipt the call's abort saved before the
    generation closes it (review round 1). Review round 2: a generation-
-   written result must equal the whole message the writer writes (blocks
-   too) apart from its request ID; a pre-DE25 inline result of an unoffered
-   call, which the handler keeps, is read as the round reader reads it, and
-   an earlier round of an aborted generation is read as any closed round.
+   written result must equal the whole message the writer writes apart
+   from its request ID (round 3: its canonical stored value, every
+   persisted field); a pre-DE25 inline result of an unoffered call, which
+   the handler keeps, must be the message that writer wrote. Every round of
+   an aborted generation is read this way (round 3), so no generation-written
+   result passes as a legacy inline one.
    The tool-details ABI is unchanged.
 7. **`abort_retry`.** Refused `incompatible` in RPC and both SDKs: no
    operation cancels one retry attempt (DE17 backoff, DE19c operator
@@ -428,7 +431,10 @@ abort, retry evidence and a changed task version refuse `incompatible`
 before writing, RPC answers its cleanup resume's `selection_required` and
 starts no resume for unmarked work, and
 `test_aborted_round_values.py` (an extra block refused, a pre-DE25 inline
-result kept); each fails on the round-1 repair. Core:
+result kept); each fails on the round-1 repair. Round 3: a resume before
+its preflight does not skip the checks, every persisted field and the
+`_closed_links` routing of an aborted generation's rounds; each fails on
+the round-2 repair. Core:
 `test_compaction_blocking.py::test_a_conversation_abort_aborts_the_waiting_generation`
 (Pi "is aborted with its generation by Esc": compaction and generation
 both `aborted`), `test_conversation_abort.py` (a reserved root is marked

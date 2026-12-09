@@ -2082,7 +2082,7 @@
     },
     {
       "path": "src/pipy_harness/native/durable/tool_graph.py",
-      "current_sha256": "68560100ca7361c771bd46c9791e0395b97682755ef5c46bc1803b9026e6d68e",
+      "current_sha256": "5c01ffdc95b9e9c164c968ba3c188a2112e7b717f6bf06e683b3a943375c4d3c",
       "disposition": "Compare result using its recorded arena version, without changing raw task status/ownership/control validation.; DE43c4 reads the coded details of an aborted round's harness results, details ABI unchanged"
     },
     {

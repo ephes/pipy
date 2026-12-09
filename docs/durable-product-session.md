@@ -200,8 +200,9 @@ after it. With nothing live `abort()` only withdraws queued inputs (with
 none, it writes nothing). Before writing it makes the checks `resume()`
 makes: with live work and without a profile it refuses `profile_required`,
 and with a changed tool catalog, invalid retry evidence or a changed task
-version `incompatible`; while a `resume()` executes on the open scheduler,
-which retires the marked work (nested calls included), it skips them. A
+version `incompatible`; while a `resume()` or compaction drive that passed
+its own checks executes, its scheduler retires the marked work (nested
+calls included), so the abort skips them. A
 `compact()` waiting for the next `resume()` executes nothing, so `abort()`
 does not wait for it. After a SIGKILL behind the mark's commit the next
 `resume()` finishes the abort without a provider request.

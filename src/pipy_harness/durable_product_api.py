@@ -519,6 +519,8 @@ class DurableProductSession:
         # Compaction drives under the control (idle ``compact()`` and
         # handoffs): they execute runs, unlike a reset or a host commit.
         self._compaction_drives = 0
+        # Runs past their preflight whose scheduler executes (``abort``).
+        self._checked_drives = 0
         # Host queue settings for the inbox boundaries (Pi steeringMode and
         # followUpMode). Changing them requires durable configuration.
         self._queue_modes: tuple[str, str] = DEFAULT_QUEUE_MODES
@@ -1472,6 +1474,7 @@ class DurableProductSession:
         watcher = asyncio.create_task(watch.wait_closed())
         closed = asyncio.create_task(self._session.await_closed())
         scheduler = None
+        checked = False
         try:
             if root["state"]["status"] != "terminal" or compactions:
                 if self._profile is None:
@@ -1480,6 +1483,9 @@ class DurableProductSession:
                 scheduler = await self._scheduler_for_run(value, catalog)
                 await scheduler.apause()
                 self._admission_check()
+                # Its preflight passed: this drive retires marked work.
+                self._checked_drives += 1
+                checked = True
                 scheduler.resume()
             self._admission_check()
             return await self._wait_result(
@@ -1494,6 +1500,7 @@ class DurableProductSession:
                 drained=frozenset(compactions) if own else None,
             )
         finally:
+            self._checked_drives -= checked
             bridge.stop()
             watch.stop()
             with contextlib.suppress(ValueError):  # observe_completed may prune it
@@ -2337,7 +2344,8 @@ class DurableProductSession:
         preflight's ``foreign_live_task`` and ``incompatible`` (also for a
         changed tool catalog, whose recovery cannot clean up a marked run,
         invalid retry evidence or a changed task version), unless a
-        ``resume()`` executes on the open scheduler; ``closed``;
+        ``resume()`` or compaction drive past its own preflight executes;
+        ``closed``;
         ``incompatible`` for options.
         """
         _options(unsupported)
@@ -2398,9 +2406,9 @@ class DurableProductSession:
         ``resume()`` could clean up afterwards (its preflight's checks)."""
         if not reached:
             return
-        if self._scheduler is not None and self._executing():
-            # The open scheduler passed them with this catalog and retires
-            # the marked work, nested calls included.
+        if self._checked_drives:
+            # A resume or compaction drive past its preflight executes: its
+            # scheduler retires the marked work, nested calls included.
             return
         if self._profile is None:
             raise DurableProductError("profile_required")

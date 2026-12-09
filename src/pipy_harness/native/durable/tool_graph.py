@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Any, cast
 
 from pipy_harness.native.agent.content import ProductContent
+from pipy_harness.native.agent.identity import AGENT_TOOL_REQUEST_ID_PREFIX
 from pipy_harness.native.agent.messages import (
     AgentAssistantMessage,
     AgentToolCall,
@@ -355,36 +356,52 @@ def aborted_round_slot(
         if child is None or flagged
         else ended_result(call, ending)
     )
-    message = decode_canonical(tree["model"][0]) if len(tree["model"]) == 1 else None
-    if tree["kind"] == "pi.tool-result" and _same_harness(message, harness):
+    if _written(tree, harness):
         return slot
     if child is not None or not flagged:
         refuse()
-    return _inline_slot(found, message, parent, assistant_id, call)
+    return _inline_slot(found, tree, parent, assistant_id, call)
 
 
 def _inline_slot(
     found: EntryRecord,
-    message: object,
+    tree: Tree,
     parent: Tree,
     assistant_id: int,
     call: AgentToolCall,
 ) -> Tree:
     """A pre-DE25 round's inline result of an unoffered call, which the
-    abort handler keeps; validated as the round reader validates it."""
-    if type(message) is not AgentToolResultMessage or message.blocks:
+    abort handler keeps: the message that writer wrote (DE08 round
+    admission), read as the round reader reads it."""
+    legacy = AgentToolResultMessage(
+        AGENT_TOOL_REQUEST_ID_PREFIX + "legacy",
+        call.tool_name,
+        ProductContent("Tool is not available"),
+        call.provider_correlation_id,
+        True,
+        details={"code": "tool_unavailable"},
+    )
+    if not _written(tree, legacy):
         refuse()
     inline: Tree = {"callId": call.provider_correlation_id, "entryId": found.id}
     result_value(found, parent, assistant_id, call, inline)
     return inline
 
 
-def _same_harness(message: object, harness: AgentToolResultMessage) -> bool:
-    """The whole stored message (blocks too) but its generated request ID."""
-    return (
-        type(message) is AgentToolResultMessage
-        and replace(message, tool_request_id=harness.tool_request_id) == harness
-        and message.details == harness.details
+def _written(tree: Tree, expected: AgentToolResultMessage) -> bool:
+    """Whether the entry stores exactly ``expected``: its canonical model
+    value (every persisted field) but the generated request ID."""
+    model = tree.get("model")
+    if tree.get("kind") != "pi.tool-result" or type(model) is not list:
+        return False
+    if len(model) != 1:
+        return False
+    message = decode_canonical(model[0])
+    if type(message) is not AgentToolResultMessage:
+        return False
+    own = replace(expected, tool_request_id=message.tool_request_id)
+    return OwnedJson(model[0]) == OwnedJson(
+        encode_canonical(own, codec_version=model[0]["codec_version"])
     )
 
 

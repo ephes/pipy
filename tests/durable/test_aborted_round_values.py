@@ -65,7 +65,7 @@ def test_a_pre_de25_inline_unoffered_result_is_kept():
     legacy = AgentToolResultMessage(
         "pipy-tool-legacy",
         "read",
-        ProductContent("Tool read is not available"),
+        ProductContent("Tool is not available"),
         "call-1",
         True,
         details={"code": "tool_unavailable"},
@@ -74,3 +74,81 @@ def test_a_pre_de25_inline_unoffered_result_is_kept():
     with pytest.raises(DurableToolError):
         # Only an unoffered call's result was written inline.
         read(legacy, offered=True)
+    with pytest.raises(DurableToolError):
+        # Only as that writer wrote it (review round 3).
+        read(
+            replace(legacy, details={"code": "tool_unavailable", "x": 1}), offered=False
+        )
+
+
+def test_an_extra_block_on_an_unoffered_abort_result_is_refused():
+    """Not read as a legacy inline result either (review round 3)."""
+    written = unstarted_result(CALL, {"unoffered": True})
+    assert read(written, offered=False) == {"callId": "call-1", "unoffered": True}
+    tampered = replace(
+        written,
+        blocks=(
+            TextContent(written.content.value),
+            ImageContent("aGVsbG8=", "image/png"),
+        ),
+    )
+    with pytest.raises(DurableToolError):
+        read(tampered, offered=False)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"terminate": True},
+        {"add_tools": ("write",)},
+        {"handoff": "next"},
+    ],
+    ids=["terminate", "add_tools", "handoff"],
+)
+def test_a_changed_persisted_field_is_refused(change):
+    """Every stored field takes part, not only message equality (review
+    round 3)."""
+    written = unstarted_result(CALL, {})
+    with pytest.raises(DurableToolError):
+        read(replace(written, **change), offered=True)
+
+
+def test_a_round_of_an_aborted_generation_is_read_by_the_abort_reader(monkeypatch):
+    """The completed view reads every round of an aborted generation with
+    the abort handler's validation, so an unoffered call's written result
+    with an extra block is not taken as a legacy inline result (review
+    round 3)."""
+    from pipy_harness.native.durable import completed_values
+    from pipy_harness.native.durable.generation_tasks import (
+        GENERATION_NAME,
+        GENERATION_VERSION,
+    )
+
+    head = (
+        SimpleNamespace(tool_calls=(CALL,)),
+        SimpleNamespace(authorizes=lambda name: False),
+    )
+    monkeypatch.setattr(completed_values, "_round_head", lambda by_id, id: head)
+    parent = {
+        **PARENT,
+        "kind": GENERATION_NAME,
+        "version": GENERATION_VERSION,
+        "state": {"status": "terminal", "outcome": {"status": "aborted"}},
+    }
+    assistant = SimpleNamespace(id=5, to_tree=lambda: {"byTaskId": PARENT["id"]})
+    written = unstarted_result(CALL, {"unoffered": True})
+
+    def links(message):
+        by_id = {5: assistant, 11: stored(message)}
+        return completed_values._closed_links(by_id, [parent], {"rounds": {"5": [11]}})
+
+    assert links(written) == {11}
+    tampered = replace(
+        written,
+        blocks=(
+            TextContent(written.content.value),
+            ImageContent("aGVsbG8=", "image/png"),
+        ),
+    )
+    with pytest.raises(DurableToolError):
+        links(tampered)

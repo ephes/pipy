@@ -48,7 +48,6 @@ from .tool_graph import (
     started,
 )
 from .tool_history import ORDER_DOC, ordered_entries
-from .tool_values import DurableToolError
 from .tx import _migrated
 from .usage_ledger import USAGE_DOC
 
@@ -362,13 +361,9 @@ def _closed_links(
         if parent is None or not generation_row(parent):
             refuse()
         if parent["state"].get("outcome", {}).get("status") == "aborted":
-            # A round the abort handler closed (DE43c4) holds results only
-            # that writer writes; an earlier round of the generation (also a
-            # legacy one) was closed as any other.
-            try:
-                linked |= _round_links(by_id, rows, parent, assistant_id, ids)
-            except (ProjectionError, DurableToolError):
-                linked |= _aborted_links(by_id, rows, parent, assistant_id, ids)
+            # Each round of an aborted generation, the one its abort handler
+            # closed included, holds what that writer writes (DE43c4).
+            linked |= _aborted_links(by_id, rows, parent, assistant_id, ids)
         else:
             linked |= _round_links(by_id, rows, parent, assistant_id, ids)
     return linked
