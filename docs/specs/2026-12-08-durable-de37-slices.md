@@ -262,7 +262,12 @@ records why. Numbered from 1 for this spec.
    its text, one image or its text and image blocks) as separate values,
    added to `NestedToolResult` as two fields `returned()` fills
    (`error_messages`, `collapsed_output`), so live and replayed calls map
-   from the same stored values. The model-facing projection is unchanged.
+   from the same stored values. `collapsed_output` is built with the
+   output limits stored with the result (the tree's `limits`, DE24e2,
+   through `output_value(result, limits)`), so a script never sees more
+   of a tool's text than the native nested result already bounds; the
+   diagnostics are read apart and are not bounded by it. The model-facing
+   projection is unchanged.
    Pi's case "permission denied" (a schema-less error whose text is the
    message) and a structured tool's refusal without a value (message from
    the diagnostics) pin both paths.
@@ -274,14 +279,20 @@ records why. Numbered from 1 for this spec.
    (`durable/tool_execution.py`) stores the message only as the result's
    text, so the mapping above would hand a structured tool's script `Tool
    <name> failed`. Identified by provenance, not by text: DE37b makes
-   `_reject` (the one path every call-phase rejection takes) record
-   `rejection: {"code": <code>, "message": <text>}` in the stored native
-   output (an optional field of version 2, absent on every other result;
+   `_reject` (the one path every call-phase rejection takes) record, for
+   a nested call only (`is_nested(record)`; only a nested call's result
+   reaches a script), `rejection: {"code": <code>, "message": <text>}` in
+   the stored native output (an optional field of version 2, absent on
+   every other result, so top-level rejections keep their version-1
+   `nativeToolOutput` carrier and their tests;
    `code` is `blocked`, `tool_unavailable` or `invalid_arguments`,
    `message` the harness's rejection text before `afterTool`, not
    clipped further: a `beforeTool` block reason is already capped at
    16 384 characters by `before_tool` (`BLOCK_TEXT`, DE22b), and that
-   cap is the one a script sees). `returned()` fills `error_messages` from it ahead of the
+   cap is the one a script sees). A nested rejection's output becomes
+   version 2 and so is saved through `nativeToolReceipt` (`_append_saved`);
+   DE37b updates the nested rejection tests and fixtures that read the
+   carrier. `returned()` fills `error_messages` from it ahead of the
    error diagnostics, live and replayed alike. Precedence follows Pi
    (pinned revision): for a call-phase rejection that is still an error
    after `afterTool`, Pi's `afterHarnessResult` drops the result's
@@ -490,6 +501,9 @@ SQLite:
   cancelled, `durationMs >= 0`; details on a refusal and a divergence; a
   rerun's details list the replayed calls.
 - A version-1 start is refused on its rerun with the version text.
+- A schema-less nested tool with lowered `OutputLimits` returning a
+  longer text: the script's value is the bounded text, live and replayed
+  (decision 6).
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
@@ -506,18 +520,20 @@ local environment in a temp directory:
   "inside the tool's output limits" case against the native bound
   (decision 9): a 1 MB ASCII output, a 1 MB CJK output (3 bytes per
   unit), an astral-character output and a 10 000-line output, each also
-  with 20 shown images (16 shown, 4 in the "more images" line), an
-  image-only output of 1000 images with failing writes (long error texts
-  with line breaks; the line counts 0 saved and 984 failed), the same
-  with half the writes failing (both counts asserted), and a
-  `max_output_tokens` of 100 with images (200 units at each end), give a
-  result within 51 200 bytes, 2000 lines and
+  with 20 shown images (16 shown, 4 in the "more images" line), and a
+  `max_output_tokens` of 100 with images (200 units at each end), with a
+  working writer: each result is within 51 200 bytes, 2000 lines and
   65 536 characters, cut once by `format_result` (the native truncation
-  reports no cut), an astral character straddling the head's end and
-  another the tail's start (both cut inward, the result valid UTF-8),
-  with decision 9's budgets at each end (6 400 units or
-  950 lines when no fixed part is large) and the whole text in
-  `output.txt`.
+  reports no cut) with decision 9's budgets at each end (6 400 units or
+  950 lines when no fixed part is large), and `output.txt` holds the
+  whole body. An astral character straddling the head's end and another
+  the tail's start are both cut inward (the result valid UTF-8).
+- **Failing writes.** An image-only output of 1000 images whose writes
+  all fail (long error texts with line breaks), and the same with half
+  the writes failing: the result is within the same bounds, there is no
+  cut and no `output.txt`, each shown label is one line with the cut
+  error, and the "more images" line counts 0 saved and 984 failed, then
+  the saved and failed halves.
 - **Fixtures.** Both codemode fixtures rewritten and rehashed (decision
   15).
 - **Stable paths.** Pi's crash case: the environment's `write_file` blocks

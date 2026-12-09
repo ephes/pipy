@@ -132,9 +132,9 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again, the key read first (decision 2, with `admitted_call` of decision 6), no admission or drain after the stop (decision 4); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
+| DE36a | Replay of a journal: a rerun with journal entries starts the worker from the pin; the fingerprint is checked (another one: stored refusal, run cancelled) or, when missing, recorded before anything is delivered; journaled entries are delivered in journal order (decision 1), globals from their recorded outcome, tool calls reattached only to an existing key and journaled refusals answered again, the key read first (decision 2, with `admitted_call` of decision 6), no dispatch after the stop or the script's end (decision 4) with the codemode tool's admissions-only `join` it needs (decision 16); the catch-up barrier compares and records counts (decision 3); the divergence mechanism (decision 4) for a count mismatch, a journaled call answered with another target or global, a key refusal, and a script that waits without a call it made before. A script that ends within the replayed part completes and stores its outcome. Until DE36b, a rerun that must go live (release) ends with a narrowed interim error (decision 11), and a rerun without journal entries keeps DE35b's. | main (DE35b) | Open |
 | DE36b | Release on a rerun: `earlier` for every held call in one read, reusing DE36a's `admitted_call` (decision 6), release after the replay caught up and, for a rerun without entries, at the first run's acknowledgement (decision 7); held calls that match launch and reattach by key; live continuation after the replay; the interim refusal and `INTERRUPTED` removed. | DE36a | Open |
-| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), `join` waiting for admissions only so nested calls running when the script ends are aborted at settlement (decision 16), no admission after the script ended, the module-version refusal of a rerun. | DE36b | Open |
+| DE36c | The divergence and cleanup matrix: Pi's divergence cases (other count, other global arguments, other target, other arguments at an admitted key, every held call checked before any launch, no call of a diverging replay admitted), the end-too-early check (decision 8), a run ended from outside (decision 10), nested calls running when the script ends aborted and signalled at settlement (decision 16, on DE36a's admissions-only `join`), no admission after the script ended, the module-version refusal of a rerun. | DE36b | Open |
 | DE36d | Evidence and docs: restart stress with the real guest (decision 13), the native replay fixture `codemode-replay-v1` with its manifest and declared differences, the codemode recovery guide in [durable tools](../durable-tools.md) and [Python codemode](../codemode.md); P36 and P37 pass at branch level. | DE36c | Open |
 
 Order: a, b, c, d, each after the one before; each is sized for about one
@@ -192,7 +192,7 @@ DE24/DE25d's and stay green; DE36c adds the codemode-owned ones.
 
 | Area | Other work | Who takes what |
 | --- | --- | --- |
-| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in three bounded ways: a read-only `admitted_call` (decisions 2, 6, DE36a), `execute`'s `dispatch_stop`, checked in the admission body and passed with the drain request (decision 4, DE36a), and `join` waiting for admissions only (decision 16, DE36c). It does not change how nested tasks recover or which rows `end_nested` ends; DE36c adds the signal to the children it ended (decision 16). DE24/DE25d's tests are the guard. |
+| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in three bounded ways: a read-only `admitted_call` (decisions 2, 6, DE36a), `execute`'s `dispatch_stop`, checked in the admission body and passed with the drain request (decision 4, DE36a), and the codemode tool's admissions-only `join` (decision 16, DE36a). It does not change how nested tasks recover or which rows `end_nested` ends; DE36c adds the signal to the children it ended (decision 16). DE24/DE25d's tests are the guard. |
 | Deterministic run (`codemode/deterministic.py`, worker, prelude) | DE35a, done | No worker or prelude change (decision 15). DE36c may add a host-side field to `ScriptOutcome`/`ScriptRun` (decision 10). |
 | The durable store, result mapping, output files, details | DE37 | Not touched. DE36's tests vary a rerun through `start.store` written directly into storage, as Pi's tests do, which `load()` already reads (DE35b passes `start["store"]` to the run). |
 | Globals with effects, `models.*` | DE38 | Not added (decision 14). |
@@ -276,8 +276,13 @@ records why. Numbered from 1 for this spec.
    not `execute`'s `signal`: DE25d's contract for that one stays (it ends
    only the caller's wait, and the same key later returns the result), so
    a regular caller's queued child is never dropped. `execute` gains a
-   keyword `dispatch_stop` (an event, default none) that only the
-   codemode attempt passes, set together with its `signal`; `_call`
+   keyword `dispatch_stop` (any object with `is_set()`, default none)
+   that only the codemode attempt passes. Its `is_set()` is true once
+   the attempt's stop event is set *or* the script's run has finished
+   (`ScriptRun.finished`, which turns true when the guest's done line is
+   read, before worker cleanup and before the attempt sees the outcome),
+   so a call the script made before ending is never dispatched after the
+   guest ended, whatever the attempt is still doing; `_call`
    passes it with its drain request (`_start_owned_drain(...,
    nested=True, dispatch_stop=...)`, kept per requested task), and
    `_drive_owned` looks at it after `_reserve` returned the
@@ -416,8 +421,10 @@ records why. Numbered from 1 for this spec.
     `nested.join()`, which waits for every call's whole run, before it
     saves the receipt; a child that runs until it is aborted (a `hold` the
     script never awaited) would keep the codemode call from settling, so
-    `end_nested` would never run. DE36c ports Pi's rule into
-    `durable/tool_nested.py` for the codemode tool only: `DurableNestedCalls`
+    `end_nested` would never run, and decision 4's dropped children
+    would never settle at all. DE36a, together with the dispatch drop,
+    ports Pi's rule into `durable/tool_nested.py` for the codemode tool
+    only: `DurableNestedCalls`
     tracks each call's admission (done when its admission commit is) apart
     from its result wait, and a flag the codemode tool sets when it builds
     its nested calls (`join_admissions_only`, default off) makes `join`
@@ -496,10 +503,16 @@ event:
   the session open settles the call as a failed tool call (receipt
   stored); the same error while the tool call's cancel event has fired
   stores nothing and the next attempt replays.
+- **The guest's end stops dispatch (decision 4).** A script that
+  submits a tool call and returns at once, with the attempt's outcome
+  publication held (test hook) and the call's drain request held until
+  the run reports `finished`: the tool never runs, the call settles, the
+  child ends `aborted`.
 - **The stop at dispatch (decision 4).** Two submitted tool calls, the
   first holding, the second admitted and queued behind it: the stop set
   then, and the first released, the second is never dispatched (tool run
-  count 0) and ends `aborted` at settlement. A stop set after the drain
+  count 0) and ends `aborted` at settlement; the codemode call settles
+  (its `join` waits for admissions only, decision 16). A stop set after the drain
   request while the driver's reservation commit is held (test hook): the
   tool never runs. An admission paused (test hook) before its body's
   stop check while the stop is set: no task is created. An admission
