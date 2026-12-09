@@ -129,8 +129,11 @@ are synced before the writer admits its first input and before it
 releases the lease. If the acquisition write, rename or sync fails, the
 open refuses before any admission and releases ownership. If it fails at
 close, the close reports it as a diagnostic and still performs its
-existing cleanup and lease release; the session keeps its previous
-marker, which is the worst case for its rank. Exactly three holders write it,
+existing cleanup and lease release. A failure before the rename leaves
+the previous marker in force. A failure after the rename (directory sync)
+leaves the new marker visible and it ranks the session; a later power
+loss may revert it to the previous marker. Both are times of real use by
+this identity, so either rank is accepted. Exactly three holders write it,
 each while holding the store's exclusive writer lease or activation
 fence: activation, after it publishes the route; the product writer,
 after product validation at acquisition and before its first admission;
@@ -170,7 +173,9 @@ inspect`: the empty store stays oldest. With an injected recording
 file-operations seam, assert the order write, file sync, rename,
 directory sync happens before the first admission and before a normal
 lease release, and inject a failure at each step at acquisition and at
-close. Restore a populated store
+close. Assert the surviving marker and the `-c` choice for each: the
+previous marker for failures before the rename, the new one after it, and
+no admission after any acquisition failure. Restore a populated store
 without its marker: it is listed, ranks oldest, and ranks by its new
 marker after one open and close. Run `pipy durable inspect` and
 the viewer against an older routed session that still has committed WAL
