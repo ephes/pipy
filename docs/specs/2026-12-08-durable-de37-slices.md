@@ -280,10 +280,12 @@ records why. Numbered from 1 for this spec.
    argument rejection is harness-written as well: a `ToolArgumentError`
    raised inside a tool port bypasses `_reject` (the executor turns it
    into a completed error with `malformed_arguments`), and `afterTool`
-   may still add a schema-valid value; `returned()` sets `"harness"`
-   when the stored outcome's `malformed_arguments` is true, and the
-   message is the result's text (the argument error the executor wrote)
-   for every tool. The stored
+   may still add a schema-valid value and rewrite the text. For a nested
+   call, `_Tool.run` records the executor's original argument error as
+   `rejection: {"code": "invalid_arguments", "message": <the executor's
+   text>}` before `afterTool` runs, the same field `_reject` writes, so
+   `returned()` sets `"harness"` from it and the message is that original
+   text for every tool, whatever the hook did. The stored
    abort path is harness-written too: `_store_ended`
    (`durable/tool_execution.py`) writes an aborted, interrupted or
    abandoned child's result into `NESTED_CALL_DOC` with `ending:
@@ -386,7 +388,11 @@ records why. Numbered from 1 for this spec.
 7. **Properties on the wire and in the guest.** `Outcome` gains
    `properties` (a JSON object, default none); the deterministic reply
    carries it; the prelude's `ToolError` gets attribute
-   `structured_output` set only when the outcome has the property (Pi's
+   `structured_output` set only when the outcome has the property, and
+   `PendingCall.result()`, which today caches only `str(exc)` and raises
+   a fresh `ToolError`, caches the message with the property's presence
+   and value, so the first and every later `.result()` of a submitted
+   call raise a `ToolError` with the same `structured_output` (Pi's
    `error.structuredOutput` is absent otherwise). A global's error has no
    properties. This changes `prelude.py` and so its hash in the
    fingerprint: DE37b reruns `codemode-journal-v1` (and DE36's
@@ -573,6 +579,9 @@ Memory and SQLite (SQLite with a reopen between steps):
 `tests/durable/test_durable_codemode_tool.py` (extended), Memory and
 SQLite:
 
+- A submitted call that fails with a property: the first and a second
+  `.result()` both raise with the same `structured_output`, and one
+  without a property raises without the attribute, live and replayed.
 - Pi's three result-mapping cases in Python (`error.structured_output`,
   a structured tool's error with and without a value, a schema-less tool
   with images resolving with its text), live and replayed after a SIGKILL
@@ -614,8 +623,9 @@ SQLite:
   (aborted, interrupted, abandoned): the script's message is the fault,
   orphan, hold or ending reason, with disposition `harness`. A
   structured tool whose port raises `ToolArgumentError`, with an
-  `afterTool` hook adding a schema-valid value: the script's call
-  rejects with the argument error's text, live and replayed.
+  `afterTool` hook adding a schema-valid value and rewriting the text:
+  the script's call rejects with the original argument error's text,
+  live and replayed.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,

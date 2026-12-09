@@ -286,9 +286,12 @@ records why. Numbered from 1 for this spec.
    refusal, timeout, fingerprint), the script's finished run, and an
    unexpected error (`_fail`). The finish is fenced where it happens:
    `ScriptRun.finished` turns true on the run's I/O thread, before the
-   attempt hears of it, so the attempt passes the run a callback that
-   the same step calls synchronously, and the callback sets the stop
-   through `DurableNestedCalls.stop(event)`. A launch that checks
+   attempt hears of it, so the attempt passes the run a callback
+   (`on_finished`) that the I/O thread calls *before* it sets
+   `finished`, and the callback sets the stop through
+   `DurableNestedCalls.stop(event)` under the admission lock. Stop and
+   finish are therefore one ordered transition: by the time anything can
+   see `finished`, no `execute` can schedule a child. A launch that checks
    `_stopped` before the finish and resumes inside `execute` after it
    therefore meets the stop under the lock and admits nothing; one
    scheduled before the finish is a call the running script launched,
@@ -311,13 +314,19 @@ records why. Numbered from 1 for this spec.
    and the reopen replays. Only a host that is closing interrupts instead
    (the tool call's cancel event has fired: nothing is stored, DE35
    decision 28, decision 10). A closing commit that fails is the
-   session's failure: a storage failure fails the session as any failed
+   session's failure when, and only when, storage failed or the closing
+   callback raised: a storage failure fails the session as any failed
    commit does, and an exception the closing transaction's callback
    raises itself (for example `end_nested` failing while it stages the
    children's end), which would only roll the transaction back and leave
    the session open with `join` waiting on the live child, is passed to
    the session explicitly (`fail(error)`), so nothing waits and the
-   reopen replays; because it is one commit,
+   reopen replays. A cancellation is not a failure: when an ordinary
+   abort wins while the closing commit waits for the line
+   (`InvocationEnded` at the scheduler gate, `ToolApiCancelled` at the
+   tool API), the attempt ends without storing and the abort's own path
+   settles the call and its children, as for any aborted tool call; the
+   session stays open; because it is one commit,
    storage holds both the outcome and the children's end or neither,
    also when the commit reached storage and failed only before its
    acknowledgement (SQLite can do that): the reopen's first commit then
@@ -421,7 +430,12 @@ records why. Numbered from 1 for this spec.
    with Pi's text through decision 4 (a refusal before any delivery); a
    missing one is recorded as on a first attempt. Replay starts only after
    the check (the gate is the loop order: `_on_call` queues, delivery
-   waits for `_gate_open`).
+   waits for `_gate_open`). Completion is gated too: today
+   `_check_fingerprint` returns when `_stopped` is set, so a fast rerun
+   could finish and store the guest's outcome before a scheduled check
+   runs. Whenever the guest reported `started` (with its fingerprint),
+   `_complete` waits for the fingerprint decision first; a mismatch
+   stores the refusal and the guest's outcome is dropped.
    **The run's limits are pinned too.** What a script sees from a stored
    result also depends on `ScriptLimits` (a reply over `reply_bytes`
    becomes a catchable `ToolError`; the output limits decide when a
@@ -559,7 +573,9 @@ event:
   rerun's pump; a journaled global answered by a call with other
   arguments, or by a tool call, diverges.
 - **The fingerprint.** A recorded fingerprint edited in storage ends the
-  rerun with Pi's refusal before any delivery; a start without a
+  rerun with Pi's refusal before any delivery, also for a rerun whose
+  script returns at once without any host call (its outcome is not
+  stored); a start without a
   fingerprint (SIGKILL before its commit, with a journal entry written
   into storage by the test) records it and replays.
 - **Pinned limits.** A first attempt whose tool reply is just under
@@ -594,10 +610,11 @@ event:
   refused arguments at that id diverges; an entry without key and
   without `refusal` diverges.
 - **The guest's finish.** With the real guest, a script that submits a
-  tool call and returns at once while the launch is paused (test hook)
-  after its `_stopped` check and before `execute` takes the lock: the
-  finish callback sets the stop, the launch admits nothing, and no
-  child exists.
+  tool call, awaits a discovery global (so the guest acknowledges and the
+  launch gate opens) and returns, with the launch paused (test hook)
+  after its `_stopped` check and before `execute` takes the lock until
+  the run reports `finished`: the stop was set before `finished`, the
+  launch admits nothing, and no child exists.
 - **Stop against scheduling.** A launch paused (test hook) inside
   `execute` before it takes the lock, the stop set, then released: it
   admits nothing; paused after scheduling `_call`, the stop set: the
@@ -631,7 +648,9 @@ event:
   that lands and then fails before its acknowledgement (test hook)
   leaves both, and the reopen returns the stored result; a closing
   callback that raises (test hook in `end_nested`) fails the session,
-  nothing is stored, and the reopen replays. An error whose
+  nothing is stored, and the reopen replays; a conversation abort that
+  wins while the closing commit waits for the line leaves the session
+  open, and the call and its children settle aborted. An error whose
   message holds a lone surrogate and a private marker: the stored text is
   the fixed one, without either. A child held
   (test hook) in `_transport` until the closing commit is published
