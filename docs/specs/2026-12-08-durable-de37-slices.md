@@ -359,38 +359,19 @@ records why. Numbered from 1 for this spec.
    **Call-phase rejections keep their reason** (rewritten for DE24e2d,
    2026-12-09). Pi's harness writes a rejection decided before the tool
    runs (a `beforeTool` block, an unavailable tool, invalid arguments)
-   with an error diagnostic carrying its message (`Tool call blocked:
-   <reason>`, ...), so a script gets that message whatever the tool's
-   schema. Since DE24e2d native `_reject` (`durable/tool_execution.py`,
-   the one path every call-phase rejection takes) stores the same shape,
-   for model-issued and nested calls alike: version 2 output with an
-   empty text and one `error` diagnostic whose code is `blocked`,
-   `tool_unavailable` or `invalid_arguments` and whose message is the
-   rejection text, shortened to a diagnostic's budget
-   (`DIAGNOSTIC_CHARACTERS`, about 13 KiB). The diagnostic is dropped
-   once a hook turned the result into a success, also if a later hook
-   makes it an error again
+   with an error diagnostic carrying its message, so a script gets that
+   message whatever the tool's schema. Since DE24e2d native `_reject`
+   stores the same shape for model-issued and nested calls: version 2
+   output with an empty text and one coded `error` diagnostic (`blocked`,
+   `tool_unavailable` or `invalid_arguments`), its message shortened to a
+   diagnostic's budget, kept only while every `afterTool` hook left the
+   result an error
    ([DE24e2d decisions](2026-12-02-durable-de24-slices.md#de24e2d-decisions)).
-   DE37b therefore adds no `rejection` field for these, but it
-   identifies them by provenance, not by the diagnostic's code: a tool
-   may report `blocked`, `tool_unavailable` or `invalid_arguments` itself
-   (`report_diagnostic`), and such a structured error with a value is
-   ordinary. The stored facts decide it: `_reject` is the only writer of
-   a receipt with `intent: null` and `ending: completed` (a call-phase
-   restart-limit ending is `interrupted`); the tool never ran, so the
-   only diagnostic such an output can hold is the Harness's coded one,
-   and it holds it exactly while every `afterTool` hook left the result
-   an error. A final error with both markers and that diagnostic is a
-   call-phase rejection, whose message is the diagnostic's. Every error
-   without that diagnostic maps as an ordinary error, whatever its output
-   version: a hook's own error (a hook made it a success, a later one an
-   error) and a rejection stored before DE24e2d (its message as text, in
-   version 1 output, or version 2 when the text exceeded the output
-   bound). `nested_result` copies only the native
-   output into the parent's keyed `NESTED_CALL_DOC`, so DE37b adds that
-   provenance there (for example the receipt's `intent` being null),
-   which `returned()` then reads live and on a replay. The runtime
-   `ToolArgumentError` path keeps its `rejection` field (above).
+   So `_reject` needs no `rejection` field. How `returned()` tells such a
+   rejection apart (a tool may report the same codes) and how it maps
+   rejections stored before DE24e2d (message as text) is DE37b's
+   decision; the runtime `ToolArgumentError` path and the ending-based
+   cases above are unaffected.
    `returned()` fills `error_messages` from the
    rejection ahead of the other
    error diagnostics, live and replayed alike. Precedence follows Pi

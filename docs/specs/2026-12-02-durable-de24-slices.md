@@ -939,6 +939,14 @@ harness's highest effort.
 
 Codex `gpt-6.2-sol` (effort high, baseline `2cd7a3de`) found one Warning in
 the same DE37b text: a pre-DE24e2d rejection whose text exceeded the output
-bound was stored as version 2 without diagnostics. Taken as one rule: every
-error without the coded diagnostic maps as an ordinary error, whatever its
-output version.
+bound was stored as version 2 without diagnostics. See round 6.
+
+## DE24e2d review round 6
+
+Codex `gpt-6.2-sol` (effort high, baseline `70b5bae9`) found one Warning:
+round 5's rule (every error without the diagnostic is ordinary) conflicted
+with DE37b's runtime and ending-based cases. The loop asked to simplify
+(rounds 3 to 6 all on DE37b text this slice added): the DE37b work order
+now states only what DE24e2d changed (the stored shape, no `rejection`
+field for `_reject`) and leaves how `returned()` identifies a call-phase
+rejection and maps pre-DE24e2d ones to DE37b, which owns that mapping.
