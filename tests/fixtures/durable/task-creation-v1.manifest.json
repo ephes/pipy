@@ -3,7 +3,7 @@
   "phase": "task-creation-a-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "ba74cc66b0b231a21eae2fcbedea6d0cd9b29857294e735d79507f03e8168067"
+    "documents": "c02e00bb663e577aa030c863cf59aa4f6083e388631cf91da9932283cde76265"
   },
   "closure": {
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -43,7 +43,7 @@
     "src/pipy_harness/native/durable/storage.py": "4cbd9c13bf287d3a636241ea9509445a0001f6e1d4d218840ceb00e4fd25b92e",
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
     "src/pipy_harness/native/durable/tx.py": "09b4b8b02df185f587340a1f629d5619a68095ac79e332e7390e61dc7c07594b",
-    "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
+    "tests/durable/sqlite_child_support.py": "c0ae65b7f13cdee2f44863c41b06a6bc50207788a738c5976af168587d9b2b55",
     "tests/durable/storage_contract_cases.py": "d4c30899d4fd6c40f7fc08bb832daca0d08dafcf878f8ef28d4a7ef89f725ba7",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",
     "tests/durable/test_document_definitions.py": "04ef93da1f98bf952667aa34b35d6da4516b99f1e4281c6f8dd1029a8dedab02",
@@ -57,7 +57,7 @@
     "tests/durable/test_session_deltas.py": "a2211e3574390724119b5739809b657d461e41f6a16f9af0a12d570ac3e0e559",
     "tests/durable/test_session_documents.py": "855208beeb421e49821543289748017673cae908a5e61135dbb44e56a21dcc90",
     "tests/durable/test_session_guard_comparison.py": "76db2d001bfddba5f5c8c7568bb5df6373bfb2e9692e9a8952854794c78d626e",
-    "tests/durable/test_session_sqlite.py": "5d30cddb6dee9850eba9cd1389ec8d47f60b4fc6c713c54b85380b5f7e21a9b4",
+    "tests/durable/test_session_sqlite.py": "9ca373a80172169719cf31b6efed05903721880825bca492d9cd7d725ec3059f",
     "tests/durable/test_session_storage_guard.py": "04892ecc3a3eb332093ea0612d7826c927be87cc56e583f1409685a1289e7296",
     "tests/durable/test_session_tx_core.py": "e447745bfaecfb21c3daff0c5828279c443b7104064995987c3d2d8bac61e9ba",
     "tests/durable/test_sqlite_comparison.py": "2b2262455b3c1b075569c812095b809b3a8ae11e1587b57bdfc383327f9828b3",

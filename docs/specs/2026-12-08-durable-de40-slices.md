@@ -152,7 +152,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE40b | `jsonl.py` `JsonlStorage`: `open` (recovery of item 5 without the records reclamation lets be missing), `commit` (item 3, decision 5), reads, `mint_id`, `close`, poisoning (`JsonlStoragePoisonedError`), the `fsync` option, and the factory `open_jsonl_storage` with its lock, modes, marker-file rule and private file-system parameter (decision 7), which every test opens through; Pi `jsonl-storage.test.ts`'s publication and recovery cases that need no reclamation, ported with an instrumented `FileSystem` (failures before, after and short at each append and flush; decision 18). | DE40a | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
 | DE40b2 | Reclamation (item 4, decision 6): replacement and removal after a new base, a retirement or a terminal task, under the lock before the receipts, `main.jsonl` flushed to authorize it with `fsync`, failures ignored; recovery's optional records (decision 16: reclaimed document records replayed with the placeholder, task records a later terminal write makes optional) and reclamation after recovery; Pi's reclaim cases (rename, remove, authorizing and temporary flush failures, later deltas in a replacement, rewindable history never reclaimed, retired task/session/latest sidecars, unconfirmed tails without resurrecting terminal tasks, the reclaim half of the flush-order case) and DE40b's acceptance items that name reclamation. | DE40b | Implemented |
 | DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b2 | Implemented |
-| DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Open |
+| DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Implemented on the slice branch |
 | DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Open |
 
 Order: a, b, b2, c; d and e after c (d first if one worker runs both,
@@ -613,6 +613,24 @@ records why.
     visible history and restart semantics; DE40b2 supplies physical
     reclamation and its crash-independent recovery cases.
 
+21. **DE40d crash oracles (2026-12-09).** Both batches change the same
+    document and live task. Each sidecar append therefore contains two
+    records, so a cut can preserve just the first record. The seed includes
+    a second current-only document so a single reclaiming commit exercises
+    both removals and a replacement. Complete marker lines on disk select
+    the Memory prefix. A separate uninterrupted call supplies the expected
+    file bytes, including reclaimed files' absence. A probe commit checks
+    the next sequence. SIGKILL covers process loss under decision 8.
+22. **DE40d restart cases.** Run the same assertions on SQLite and JSONL
+    for the mixed Session commit and continued IDs, loaded delta counts,
+    and a mixed commit killed in its receipt before Session adoption.
+    For the scheduler use all eight reservation, checkpoint and close
+    cuts, keyed and uncertain effects, repeated kills at reservation and
+    effect with restart limits 2 and 5, and healthy owner retirement.
+    JSONL observes the task write at Storage entry and receipt so each
+    phase runs its normal Session and scheduler path. SQLite keeps its
+    transaction hooks for the existing before/after-COMMIT evidence.
+
 ## DE40a acceptance
 
 `tests/durable/test_durable_jsonl_format.py`, pure functions (no files,
@@ -885,7 +903,7 @@ JSONL; they close with the delivered revision's gates. P42 stays OPEN
 | DE40b | equal after decision 16's task cases | — | Pi's publication and recovery cases | every recovery case | Pi's byte-exact and multi-record cases | — | publication flush order, failures |
 | DE40b2 | equal after decision 16's reclaimed histories | — | Pi's reclaim cases | reclaimed records on replay | — | — | authorizing and temporary flushes, deferred reclamation |
 | DE40c | differential reference | differential, reopened | every contract case, plain and reopened | `jsonl-reopen` backend | — | owner lock after SIGKILL | — |
-| DE40d | expected states | restart cases as baseline | crash cuts, Session on JSONL | after every cut | every byte of the last append | every file operation, fsync off and on | cuts with `fsync=True` |
+| DE40d | replay of the confirmed prefix | same Session and scheduler restart cases | publication, reclamation, inode and creation cuts | state, file bytes and next sequence | each marker and sidecar byte, including confirmed-data refusals | before/after every publication and reclamation operation, first/last receipt, umask 0777 | same operation matrix with flushes enabled |
 | DE40e | — | — | Pi vs native, both directions | Pi's and native's recovery of each other's files | Pi-written torn tails | — | Pi's flush order compared |
 
 ## Declared differences to Pi (expected; DE40e declares the final list)

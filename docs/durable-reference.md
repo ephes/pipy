@@ -2390,3 +2390,21 @@ private modes, path aliases, refused entries and process lifetime. Two
 creators may both pass the initial directory check. Each repeats it under
 the lock, so the loser leaves the winner's marker, sidecars and lock
 diagnostic intact. [DE40c acceptance](specs/2026-12-08-durable-de40-slices.md#de40c-acceptance)
+
+## Portable JSONL process-crash evidence (DE40d)
+
+A fresh owner reads the complete commit markers left by a killed process.
+If the process dies after the marker append and before the first receipt,
+the whole call can already be visible. If a marker append tears between
+batches, only batches with complete marker lines survive. Opening removes
+torn and unconfirmed tails and retries pending reclamation. A complete
+marker whose required sidecar record is missing raises `JsonlCorruptionError`.
+
+`tests/durable/test_jsonl_crash.py` compares the reopened state with Memory
+and the recovered files with the bytes of an uninterrupted call. It kills
+real children at publication and reclamation boundaries under both fsync
+settings and checks each byte offset separately. The Session and scheduler
+restart cases also run on SQLite and JSONL, including the cut before a
+Session receives its durable sequence and the restart-limit fault after
+repeated process loss. These tests exercise the process-crash guarantees in
+[DE40 decision 8](specs/2026-12-08-durable-de40-slices.md#design-decisions).

@@ -271,3 +271,39 @@ class Child:
         trace: TracebackType | None,
     ) -> None:
         self.reap()
+
+
+def restart_store(backend, path, *, mode):
+    """Open the selected disk backend for a portable Session restart case."""
+    if backend == "jsonl":
+        from pipy_harness.native.durable.jsonl import open_jsonl_storage
+
+        return open_jsonl_storage(path, mode=mode)
+    assert backend == "sqlite"
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    return open_sqlite_storage(path, mode=mode)
+
+
+def observe_jsonl_task(store, task_id, observe):
+    """Report the task write before publication and at its durable receipt."""
+    commit = store.commit
+
+    def observed(batches, receive):
+        def task_rows(batch):
+            for write in batch:
+                if write.head.type == "task" and write.head.id == task_id:
+                    yield write.to_tree()["value"]
+
+        for batch in batches:
+            for row in task_rows(batch):
+                observe(row, "before")
+
+        def received(index, seq):
+            for row in task_rows(batches[index]):
+                observe(row, "after")
+            receive(index, seq)
+
+        return commit(batches, received)
+
+    store.commit = observed

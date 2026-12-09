@@ -1,4 +1,4 @@
-"""Actual SQLite process-death boundaries for DE05b, with bounded child groups."""
+"""Actual SQLite and JSONL process-death boundaries for DE05b, with bounded child groups."""
 
 import json
 import signal
@@ -6,7 +6,7 @@ import sqlite3
 import threading
 
 import pytest
-from sqlite_child_support import Child
+from sqlite_child_support import Child, restart_store
 from test_task_runtime import abort
 
 from pipy_harness.native.durable.scheduler import TaskScheduler
@@ -17,12 +17,12 @@ from pipy_harness.native.durable.tasks import define_task
 CUT_CHILD = r"""
 import threading
 from pipy_harness.native.durable import sqlite
-from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.tasks import define_task
-path, cut, effects = sys.argv[1:]
-store = open_sqlite_storage(path, mode="create")
+from sqlite_child_support import observe_jsonl_task, restart_store
+path, cut, effects, backend = sys.argv[1:]
+store = restart_store(backend, path, mode="create")
 session = Session(store)
 conversation = session.commit(lambda tx: tx.create_conversation({"kind": "ownerless"})).id
 
@@ -55,14 +55,18 @@ session.commit(seed)
 scheduler = TaskScheduler(session, [definition])
 scheduler.open()
 
-def at(connection, point):
-    row = sqlite._decode(connection.execute("SELECT record FROM tasks WHERE id = ?", (id,)).fetchone()[0])
+def at(row, point):
     state = row["state"]
     stage = "close" if state["status"] == "pending" else "reservation" if state["checkpoint"]["step"] == 0 else "checkpoint"
     if cut == stage + "-" + point:
         barrier(cut)
-sqlite._before_commit = lambda connection: at(connection, "before")
-sqlite._after_commit = lambda connection: at(connection, "after")
+if backend == "jsonl":
+    observe_jsonl_task(store, id, at)
+else:
+    def row(connection):
+        return sqlite._decode(connection.execute("SELECT record FROM tasks WHERE id = ?", (id,)).fetchone()[0])
+    sqlite._before_commit = lambda connection: at(row(connection), "before")
+    sqlite._after_commit = lambda connection: at(row(connection), "after")
 say("ready", id=id)
 assert command() == "go"
 if cut == "before-reservation":
@@ -87,9 +91,14 @@ if not threading.Event().wait(60):
         "close-after",
     ],
 )
-def test_real_sigkill_recovery_requires_explicit_resume_and_counts_once(tmp_path, cut):
-    path, effects = tmp_path / "cut.sqlite", tmp_path / "phases.txt"
-    with Child(CUT_CHILD, str(path), cut, str(effects), home=tmp_path) as child:
+@pytest.mark.parametrize("backend", ["sqlite", "jsonl"])
+def test_real_sigkill_recovery_requires_explicit_resume_and_counts_once(
+    tmp_path, cut, backend
+):
+    path, effects = tmp_path / f"cut.{backend}", tmp_path / "phases.txt"
+    with Child(
+        CUT_CHILD, str(path), cut, str(effects), backend, home=tmp_path
+    ) as child:
         id = child.expect("ready")["id"]
         child.send("go")
         assert child.expect("cut")["label"] == cut
@@ -103,8 +112,9 @@ def test_real_sigkill_recovery_requires_explicit_resume_and_counts_once(tmp_path
         if cut in ("before-reservation", "reservation-before", "reservation-after")
         else ["phase"]
     )
-    with sqlite3.connect(path) as reader:
-        assert reader.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    if backend == "sqlite":
+        with sqlite3.connect(path) as reader:
+            assert reader.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     persisted_running = cut not in (
         "before-reservation",
         "reservation-before",
@@ -136,7 +146,7 @@ def test_real_sigkill_recovery_requires_explicit_resume_and_counts_once(tmp_path
         "work", 1, lambda _: pytest.fail("initializer reran"), {"start": phase}, abort
     )
     for attempt in range(2):
-        store = open_sqlite_storage(str(path), mode="open")
+        store = restart_store(backend, str(path), mode="open")
         session = Session(store)
         scheduler = TaskScheduler(session, [definition])
         scheduler.open()
@@ -157,15 +167,16 @@ def test_real_sigkill_recovery_requires_explicit_resume_and_counts_once(tmp_path
             assert done.wait(5)
         session.close(timeout=5)
     assert len(resumed) == 1
-    store = open_sqlite_storage(str(path), mode="open")
+    store = restart_store(backend, str(path), mode="open")
     try:
         row = store.task(id).to_tree()
         assert row["state"]["status"] == "terminal"
         assert "memos" not in row and "restarts" not in row
     finally:
         store.close()
-    with sqlite3.connect(path) as reader:
-        assert reader.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    if backend == "sqlite":
+        with sqlite3.connect(path) as reader:
+            assert reader.execute("PRAGMA integrity_check").fetchone() == ("ok",)
     (tmp_path / "recovery.json").write_text(
         json.dumps(
             {
@@ -174,7 +185,7 @@ def test_real_sigkill_recovery_requires_explicit_resume_and_counts_once(tmp_path
                 "reopened": reopened_rows,
                 "final": row,
                 "resumed_calls": len(resumed),
-                "integrity": "ok",
+                "integrity": "ok" if backend == "sqlite" else "replayed",
                 "lock_reacquired": True,
             },
             indent=2,
@@ -295,12 +306,12 @@ def test_real_storage_fault_seals_owner_and_reopen_uses_actual_state(
 
 EFFECT_CHILD = r"""
 import sqlite3, threading
-from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.tasks import define_task
-path, external = sys.argv[1:]
-store = open_sqlite_storage(path, mode="create")
+from sqlite_child_support import restart_store
+path, external, backend = sys.argv[1:]
+store = restart_store(backend, path, mode="create")
 session = Session(store)
 conversation = session.commit(lambda tx: tx.create_conversation({"kind": "ownerless"})).id
 async def abort(*args):
@@ -327,16 +338,18 @@ if not threading.Event().wait(60):
 @pytest.mark.parametrize(
     "safe", [False, True], ids=["unsafe-uncertainty", "keyed-safe-retry"]
 )
+@pytest.mark.parametrize("backend", ["sqlite", "jsonl"])
 def test_actual_effect_after_intent_before_receipt_has_no_generic_exactly_once_claim(
-    tmp_path, safe
+    tmp_path, safe, backend
 ):
-    path, external = tmp_path / "effect.sqlite", tmp_path / "external.sqlite"
+    path, external = tmp_path / f"effect.{backend}", tmp_path / "external.sqlite"
     with sqlite3.connect(external) as effect:
         effect.execute("CREATE TABLE calls (key TEXT NOT NULL)")
         effect.execute("CREATE TABLE applications (key TEXT PRIMARY KEY)")
-    with Child(EFFECT_CHILD, str(path), str(external), home=tmp_path) as child:
+    with Child(EFFECT_CHILD, str(path), str(external), backend, home=tmp_path) as child:
         assert child.expect("applied")["key"] == "committed-key"
         child.kill_group()
+        assert child.wait() == -signal.SIGKILL
         child.wait_stdout_eof()
         (tmp_path / "process.json").write_text(json.dumps(child.evidence(), indent=2))
     done = threading.Event()
@@ -366,7 +379,7 @@ def test_actual_effect_after_intent_before_receipt_has_no_generic_exactly_once_c
         {"effect": phase},
         abort,
     )
-    store = open_sqlite_storage(str(path), mode="open")
+    store = restart_store(backend, str(path), mode="open")
     session = Session(store)
     scheduler = TaskScheduler(session, [definition])
     scheduler.open()

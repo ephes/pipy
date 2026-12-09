@@ -16,13 +16,13 @@ from pipy_harness.native.durable import sqlite
 from pipy_harness.native.durable.inspection import inspect_task
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
-from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from sqlite_child_support import observe_jsonl_task, restart_store
 from pipy_harness.native.durable.storage import TaskQuery
 from pipy_harness.native.durable.tasks import define_task
-path, effects, cut, limit = sys.argv[1:]
+path, effects, cut, limit, backend = sys.argv[1:]
 limit = float(limit)
 fresh = not Path(path).exists()
-store = open_sqlite_storage(path, mode="create" if fresh else "open")
+store = restart_store(backend, path, mode="create" if fresh else "open")
 session = Session(store)
 
 def stop_at(label):
@@ -69,11 +69,16 @@ async def observed():
 
 scheduler._reserve = observed
 if cut == "reservation":
-    def after(connection):
-        current = sqlite._decode(connection.execute("SELECT record FROM tasks WHERE id=?", (tid,)).fetchone()[0])
-        if current["state"]["status"] == "running":
+    def at(current, point):
+        if point == "after" and current["state"]["status"] == "running":
             stop_at("reservation")
-    sqlite._after_commit = after
+    if backend == "jsonl":
+        observe_jsonl_task(store, tid, at)
+    else:
+        def after(connection):
+            row = connection.execute("SELECT record FROM tasks WHERE id=?", (tid,)).fetchone()
+            at(sqlite._decode(row[0]), "after")
+        sqlite._after_commit = after
 action = command()
 if action == "go":
     scheduler.resume()
@@ -116,15 +121,16 @@ def closed(child):
 
 @pytest.mark.parametrize("limit", [2, 5])
 @pytest.mark.parametrize("cut", ["reservation", "effect"])
+@pytest.mark.parametrize("backend", ["sqlite", "jsonl"])
 def test_real_repeated_sigkill_faults_at_exact_limit_and_stays_ended(
-    tmp_path, limit, cut
+    tmp_path, limit, cut, backend
 ):
-    path, ledger = tmp_path / "crash.sqlite", tmp_path / "effects.txt"
+    path, ledger = tmp_path / f"crash.{backend}", tmp_path / "effects.txt"
     evidence = []
     task_id = None
     for count in range(limit):
         with Child(
-            ACTOR, str(path), str(ledger), cut, str(limit), home=tmp_path
+            ACTOR, str(path), str(ledger), cut, str(limit), backend, home=tmp_path
         ) as child:
             opened = child.expect("opened")
             row = opened["row"]
@@ -147,7 +153,13 @@ def test_real_repeated_sigkill_faults_at_exact_limit_and_stays_ended(
     # owner, even with a higher limit, finds it ended and runs nothing.
     for owner_limit in (limit, limit + 1):
         with Child(
-            ACTOR, str(path), str(ledger), "ended", str(owner_limit), home=tmp_path
+            ACTOR,
+            str(path),
+            str(ledger),
+            "ended",
+            str(owner_limit),
+            backend,
+            home=tmp_path,
         ) as child:
             opened = child.expect("opened")
             row = opened["row"]
@@ -181,11 +193,12 @@ def test_real_repeated_sigkill_faults_at_exact_limit_and_stays_ended(
     (tmp_path / "physical-evidence.json").write_text(json.dumps(evidence, indent=2))
 
 
-def test_healthy_close_preserves_crash_count_and_joins_actual_phase(tmp_path):
-    path, ledger = tmp_path / "healthy.sqlite", tmp_path / "effects.txt"
+@pytest.mark.parametrize("backend", ["sqlite", "jsonl"])
+def test_healthy_close_preserves_crash_count_and_joins_actual_phase(tmp_path, backend):
+    path, ledger = tmp_path / f"healthy.{backend}", tmp_path / "effects.txt"
     evidence = []
     with Child(
-        ACTOR, str(path), str(ledger), "reservation", "5", home=tmp_path
+        ACTOR, str(path), str(ledger), "reservation", "5", backend, home=tmp_path
     ) as child:
         child.expect("opened")
         child.send("go")
@@ -198,7 +211,7 @@ def test_healthy_close_preserves_crash_count_and_joins_actual_phase(tmp_path):
         evidence.append(child.evidence())
     for _ in range(2):
         with Child(
-            ACTOR, str(path), str(ledger), "healthy", "5", home=tmp_path
+            ACTOR, str(path), str(ledger), "healthy", "5", backend, home=tmp_path
         ) as child:
             assert child.expect("opened")["row"]["restarts"] == 1
             child.send("go")

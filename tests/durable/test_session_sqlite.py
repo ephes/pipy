@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
-from sqlite_child_support import Child
+from sqlite_child_support import Child, restart_store
 from task_support import task_definition
 from test_session_commit import ASYNC, SYNC
 
@@ -60,9 +60,9 @@ class Recording:
 
 
 @contextlib.contextmanager
-def rig(tmp_path):
-    path = str(tmp_path / "session.sqlite")
-    storage = open_sqlite_storage(path, mode="create")
+def rig(tmp_path, backend="sqlite"):
+    path = str(tmp_path / f"session.{backend}")
+    storage = restart_store(backend, path, mode="create")
     allowed_close = []
 
     def close_storage():
@@ -162,8 +162,11 @@ def assert_persisted(storage, ids, value):
 
 
 @MODES
-def test_mixed_commit_publication_identity_and_fresh_session_reopen(tmp_path, mode):
-    with rig(tmp_path) as r:
+@pytest.mark.parametrize("backend", ["sqlite", "jsonl"])
+def test_mixed_commit_publication_identity_and_fresh_session_reopen(
+    tmp_path, mode, backend
+):
+    with rig(tmp_path, backend) as r:
         spec = raw()
         publications = []
 
@@ -196,7 +199,7 @@ def test_mixed_commit_publication_identity_and_fresh_session_reopen(tmp_path, mo
             await mode.close(r)
 
         mode.run(close)
-        reopened = open_sqlite_storage(r.path, mode="open")
+        reopened = restart_store(backend, r.path, mode="open")
         with contextlib.ExitStack() as cleanup:
             cleanup.callback(reopened.close)
             fresh = SimpleNamespace(session=Session(reopened))
@@ -529,8 +532,9 @@ say("drained")
 
 
 @MODES
+@pytest.mark.parametrize("backend", ["sqlite", "jsonl"])
 def test_loaded_delta_counts_survive_fresh_sessions_and_independent_documents(
-    tmp_path, mode
+    tmp_path, mode, backend
 ):
     specs = (
         raw(),
@@ -543,7 +547,7 @@ def test_loaded_delta_counts_survive_fresh_sessions_and_independent_documents(
         ),
     )
     old_values = []
-    with rig(tmp_path) as r:
+    with rig(tmp_path, backend) as r:
 
         async def run():
             async def initial(tx):
@@ -569,7 +573,7 @@ def test_loaded_delta_counts_survive_fresh_sessions_and_independent_documents(
                 old_values.append(current.value)
 
         mode.run(run)
-    storage = open_sqlite_storage(r.path, mode="open")
+    storage = restart_store(backend, r.path, mode="open")
     fresh = SimpleNamespace(session=Session(storage), storage=storage)
     try:
 
@@ -684,3 +688,57 @@ def test_loaded_delta_real_failure_keeps_old_cache_and_publication_until_reopen(
             mode.run(verify)
         finally:
             fresh.session.close(timeout=WAIT)
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "jsonl"])
+def test_mixed_session_sigkill_before_receipt_returns(tmp_path, backend):
+    """The commit is on disk while the Session still awaits its first receipt."""
+    import signal
+
+    path = str(tmp_path / f"mixed.{backend}")
+    with Child(
+        """
+from sqlite_child_support import restart_store
+from test_session_sqlite import mixed, raw
+from pipy_harness.native.durable.session_core import Session
+from pipy_harness.native.durable.storage import StorageWrite, commit_writes
+import threading
+store = restart_store(sys.argv[1], sys.argv[2], mode="create")
+commit_writes(store, (StorageWrite({"type": "conversation", "value": {"id": 1}}),))
+commit = store.commit
+def held(batches, receive):
+    def at_receipt(index, seq):
+        say("receipt", index=index, seq=seq)
+        threading.Event().wait(30)
+        raise AssertionError("parent did not kill at the receipt")
+    return commit(batches, at_receipt)
+store.commit = held
+session = Session(store)
+import asyncio
+async def run():
+    await session.acommit(lambda tx: mixed(tx, raw(), {"cut": "receipt"}))
+asyncio.run(run())
+""",
+        backend,
+        path,
+        home=tmp_path,
+    ) as child:
+        event = child.expect("receipt")
+        assert (event["index"], event["seq"]) == (0, 2)
+        child.kill_child_only()
+        assert child.wait() == -signal.SIGKILL
+    store = restart_store(backend, path, mode="open")
+    session = Session(store)
+    try:
+        assert_persisted(
+            store,
+            {"conversation": 3, "entry": 4, "task": 5, "submission": 6},
+            {"cut": "receipt"},
+        )
+        assert session.snapshot(raw()).value.thaw() == {"items": [{"cut": "receipt"}]}
+        next_id = session.commit(
+            lambda tx: tx.append_entry(3, {"kind": "continued"})
+        ).id
+        assert next_id == 7 and store.entry(next_id).commit_seq == 3
+    finally:
+        session.close(timeout=WAIT)

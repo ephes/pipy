@@ -51,6 +51,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - A competing JSONL store creator now preserves the winning owner's lock
   diagnostic. Storage contract and document-history tests cover JSONL
   across reopen, with a seeded comparison against Memory and SQLite (DE40c).
+- JSONL process-crash tests cover publication, reclamation and interrupted
+  creation, every byte of torn marker and sidecar appends, and Session and
+  scheduler recovery on the same restart cases as SQLite (DE40d).
 
 - Frozen parity inventory for the final durable audit (DE45a):
   `scripts/durable_parity_inventory.py check` compares the worksheet
