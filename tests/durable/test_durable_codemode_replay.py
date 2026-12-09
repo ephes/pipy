@@ -1727,9 +1727,21 @@ def string_output(first: Any, _second: Any) -> None:
     first["result"]["output"] = "done"
 
 
+def without_result(first: Any, _second: Any) -> None:
+    del first["result"]
+
+
 @needs_runtime
 @pytest.mark.parametrize(
-    "change", [whole_result, output_only, without_output, null_result, string_output]
+    "change",
+    [
+        whole_result,
+        output_only,
+        without_output,
+        null_result,
+        string_output,
+        without_result,
+    ],
 )
 def test_a_key_holding_another_calls_result_diverges(rig, tmp_path, change):
     """``c1`` keeps its own task but holds ``c2``'s result (or only its
@@ -1750,3 +1762,53 @@ def test_a_key_holding_another_calls_result_diverges(rig, tmp_path, change):
         'call 1 is tools.echo({"v":1}), but was another call'
     )
     assert port.of("rerun", "delivered") == []
+
+
+def test_a_completed_call_without_its_stored_result_is_refused():
+    """Settlement stores the result with the ``nested`` marker: a completed
+    child without it cannot answer (review round 13)."""
+    row = nested_row(
+        state={
+            "status": "terminal",
+            "outcome": {"status": "completed", "result": {"kind": "nested"}},
+        }
+    )
+    with pytest.raises(NestedCallRefused, match="lost its stored result"):
+        tool_nested._unstored(row, "call-1/c1", "echo")
+
+
+class ReadTx:
+    """The ``TaskTx`` surface ``admitted_call`` reads: task 9 and ``c1``."""
+
+    def __init__(self, state: dict[str, Any], *rows: dict[str, Any]) -> None:
+        self.state, self._tx, self._task_id = state, Rows(*rows), 9
+
+    async def peek_doc(self, _raw: Any, *, key: str) -> Any:
+        assert key == "c1"
+        return SimpleNamespace(thaw=lambda: self.state)
+
+
+@pytest.mark.parametrize(
+    ("state", "admitted"),
+    [
+        ({"status": "pending", "checkpoint": {"phase": "call"}}, False),
+        ({"status": "running", "checkpoint": {"phase": "call"}}, False),
+        (
+            {
+                "status": "terminal",
+                "outcome": {"status": "completed", "result": {"kind": "nested"}},
+            },
+            False,
+        ),
+        ({"status": "terminal", "outcome": {"status": "cancelled"}}, True),
+    ],
+    ids=["pending", "running", "completed-without-result", "ended-without-result"],
+)
+def test_the_key_read_decides_whether_the_key_can_answer(state, admitted):
+    """The read, not only the reattachment, refuses a key that cannot
+    answer, so a guest that finishes before the reattachment still
+    diverges (review round 13)."""
+    tx = ReadTx({"taskId": 12}, nested_row(state=state))
+    found = asyncio.run(tool_nested.admitted_call(tx, "c1", "call-1/c1"))
+    assert found is not None
+    assert (found["name"] == "echo") is admitted

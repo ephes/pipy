@@ -242,7 +242,7 @@ records why. Numbered from 1 for this spec.
    a thread of its own with `reattach=True`, which returns the stored
    nested result without running the tool again; a key without a stored
    result answers from its child's row (ended or held) and a child still
-   to run is refused, never scheduled (review round 11). A
+   to run is refused, never scheduled (review rounds 11 and 13). A
    `NestedCallRefused` it raises diverges with its message; a
    `NestedWaitCancelled` means the call stopped meanwhile. Any other
    error goes through `_fail`, as every other unexpected error of an
@@ -955,11 +955,14 @@ Without the change the fixture and its manifest do not exist.
     and arguments, another caller's call, another task, a malformed
     document or result) is no admitted call: the replay diverges instead
     of replaying another call's result or raising.
-  - *Reattachment never schedules* (review round 11). A reattached key
-    without a stored result answers from its child's row: ended (the
-    fallback text) or held (the held text); a child still to run is
-    refused, so an inconsistent journal cannot run a tool before the
-    replay caught up. An ordinary keyed call (`reattach=False`) still
+  - *Reattachment never schedules* (review rounds 11 and 13). A
+    reattached key without a stored result answers from its child's row:
+    ended (the fallback text) or held (the held text); a child still to
+    run, or a completed one whose outcome records the `nested` result
+    marker (settlement stores the result in the same commit), is refused,
+    so an inconsistent journal cannot run a tool before the replay caught
+    up. The key read (`admitted_call`) already applies this rule, so a
+    guest that finishes before the reattachment still diverges. An ordinary keyed call (`reattach=False`) still
     starts the drain of the child it admits or finds and waits for it, as
     before; only the replay's reattachment never does.
   - *Reattachment never admits* (review round 1). Besides the key read,

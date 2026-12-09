@@ -338,11 +338,16 @@ class DurableNestedCalls:
 
 def _unstored(row: Tree, call_id: str, name: str) -> NestedToolResult:
     """A reattached call without a stored result, as its row says: ended
-    without one, or held; still to run is a refusal (DE36a)."""
+    without one, or held. A child still to run, or one whose outcome says
+    its result was stored (settlement writes both at once), is refused
+    (DE36a review rounds 11 and 13)."""
     from .tool_values import blocked_record
 
     if row["state"]["status"] == "terminal":
-        return fallback_result(call_id, name, row["state"]["outcome"])
+        outcome = row["state"]["outcome"]
+        if outcome.get("result") == {"kind": "nested"}:
+            raise NestedCallRefused(f"Nested call {call_id} lost its stored result")
+        return fallback_result(call_id, name, outcome)
     if blocked_record(row):
         return held_result(call_id, name)
     raise NestedCallRefused(f"Nested call {call_id} has not settled")
@@ -352,7 +357,8 @@ async def admitted_call(tx: Any, key: str, call_id: str) -> Tree | None:
     """The call ``call_id`` admitted under ``key`` below the task of ``tx``
     (a ``TaskTx``), or ``None`` when the key was never admitted: ``taskId``
     and the ``name`` and ``arguments`` it was admitted with (both ``None``
-    when the key does not hold this call, see ``_key_call``). Reads only
+    when the key does not hold this call, see ``_key_call``, or cannot
+    answer, see ``_unstored``). Reads only
     (DE36a: Pi ``earlier``'s ``NestedCallDoc`` and task input)."""
     stored = await tx.peek_doc(NESTED_CALL_DOC, key=key)
     state = None if stored is None else stored.thaw()
@@ -364,7 +370,12 @@ async def admitted_call(tx: Any, key: str, call_id: str) -> Tree | None:
         return None
     try:
         row = await _key_call(tx._tx, task_id, tx._task_id, key, call_id, None, None)
-        _key_result(cast(Tree, state), task_id, call_id, row["input"]["call"]["name"])
+        name = row["input"]["call"]["name"]
+        if _key_result(cast(Tree, state), task_id, call_id, name) is None:
+            # The read decides whether the key can answer at all, so a
+            # guest that finishes before the reattachment still diverges
+            # (review round 13).
+            _unstored(row, call_id, name)
     except NestedCallRefused:
         return {"taskId": task_id, "name": None, "arguments": None}
     call = row["input"]["call"]
