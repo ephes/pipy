@@ -1,0 +1,260 @@
+# DE45 — final durable parity audit
+
+**Work order, 2026-12-09.** The audit compares the integrated DE44 default
+with `@earendil-works/pi-durable` 1.5.0, commit
+`f9a26365568127461c47a07a37dcb42c140a3ac5`, tree
+`b7734e15f2c1a10846284f77034a2214746a4da6`. The reference runner pins
+Node 26.13.0 and npm 11.20.0. The evidence listed below is a starting point
+on pipy `aa4faec2`. No measurement or parent-row closure is claimed by this
+spec. [Reference procedure](../durable-reference.md) ·
+[Contracts P01–P43](2026-10-19-durable-execution-plan.md#4-traceable-parity-matrix)
+· [Evidence ledger](2026-10-19-durable-execution-evidence.md#parity-status)
+· [Gap inventory](2026-11-30-durable-parity-gap.md)
+
+## Design decisions
+
+1. **Audit by observable capability.** Use the 43 campaign IDs as the
+   checklist. Within each, enumerate the pinned source/test cases and
+   applicable release changes U01–U61. Each included export and public
+   operation needs a Python entry point, fixture and documented outcome.
+   A parent passes only when every required child passes. This catches an
+   exported operation missing from a green broad scenario.
+2. **Require paired evidence.** Each cell records pin/source/case,
+   native entry point and test, backend/reopen/cut, expected and actual
+   observation, artifact or manifest digest, reviewed implementation SHA and
+   tested integration SHA. Preserve a reason and both observations for each
+   exact difference. Use the existing coverage registry, manifests, dated
+   ledger and source-derived fixtures. A changed fixture alone cannot turn
+   a mismatch green. Retired 1.3/1.4 cases retain their historical receipts.
+3. **Keep the audit independent.** Expected values come from the pin.
+   Native product-only behavior uses its existing public contract and a
+   process exercising it. Count external calls separately from persisted
+   intents. Compare rich fields, error causes and causal ordering; opaque
+   ID mapping and independent scheduling may vary. Record failures as
+   scoped repair slices. Re-run the affected comparisons and the final
+   integrated gates after the repair. Required behavior, missing evidence,
+   unclassified exports and unresolved correctness findings block release.
+4. **Decide D1 using matched workloads.** Keep the line held through storage
+   during the audit. Measure the attributable cost of batching on Pi as well
+   as end-to-end performance on pipy. Use the decision rule below to retain
+   D1 or require a separately reviewed implementation. This avoids inferring
+   a concurrency design from a Python/Node speed ratio.
+5. **Scope differences follow the approved boundary.** Python names, finite
+   JSON DTOs, local storage formats, Python WASI and local/fake-remote envs
+   have native contracts. Preserve observable values, replay gates, wake
+   semantics, portable conformance and output bounds. JS types/Chord wire
+   encoding, IndexedDB, Chord StoreStorage/registryReader, Cloudflare host
+   bindings, Node/Photon loading and Windows process hosting are excluded.
+   PowerShell behavior remains covered with a capable environment. U56
+   read-only access remains included. The removed experimental TUI and
+   event stream do not supply a current Pi oracle. Document pipy's
+   cross-mode operations against its product contract. A temporary declared
+   fixture divergence remains open until its owner fixes it or the behavior
+   satisfies a documented scope decision. [Scope](2026-10-19-durable-execution-plan.md#explicit-scope-boundaries)
+   · [Release dispositions and D1](2026-11-03-durable-release-1.5-bridge.md)
+
+## Worker order
+
+Each letter produces one independently reviewable audit receipt. Preparation
+of the inventory and workloads can start on current main. Execute b–h on
+the actual DE44 candidate. Earlier green opt-in runs are baselines.
+
+| Slice | Work and acceptance | Dependencies |
+| --- | --- | --- |
+| DE45a | Freeze the inventory and preregister workloads, cuts, projections and budgets below. Diff the pinned package exports, test registrars, plan P IDs and bridge U IDs against the worksheet. Fail on missing, duplicate or unclassified items. | Pin and DE01 registry now. Final inventory reads DE36–44 deliveries. |
+| DE45b | P01–P13, P29. Run the existing storage, document, task, abort and submission comparisons on Memory, SQLite and reopened SQLite. Add DE40 portable JSONL storage cases, including sidecars/markers, power-loss limits and reclamation. Check reduced retention and negative controls. | a, DE27–28, DE31, DE40; final product receipts after DE44. |
+| DE45c | P14–P26, P30–P32. Compare provider/tool/agent behavior, rich request/response wires, ownership, forks and compaction through the pinned faux cases. Verify one supported live path from adoption on the audited build. Index actual wire attempts and possible charges. | a, DE13–31 and DE44 integration. |
+| DE45d | P33–P40 plus P27–P28. Compare env/tool/search results, real WASI replay, views and content-free telemetry. Audit hidden inputs and privacy by planted synthetic sentinels. | a, DE32–35, DE36 catch-up, DE37 store/output, DE38 models/installation, DE39 reports. |
+| DE45e | P41–P42 and cross-cutting SIGKILL table. Drive the ordinary entry points through the DE44 rehearsal with the default unset. Confirm single writer, rollback, output and repeat-open evidence. | DE40, completed DE41 migration, DE42 PTY, DE43 and DE44h. |
+| DE45f | D1 comparison, measurements and retain/replace disposition. Deliver raw samples, aggregate and correctness receipts for the same workload. | a, R15-3/4, DE16 invocation/close cuts, DE44. |
+| DE45g | P43 operational budgets, watcher/history limits and read/cache/partial scaling. Verify on supported Linux and macOS with fixed input sizes. | a; b–e workload manifests, DE36–40, DE41 long imports, DE42 views, DE44. Can run independently of f. |
+| DE45h | Reconcile every row against receipts and the bridge. Record local full gates, final independent Opus review, tested revision and coordinator confirmation of the delivered main ref. | b–g, including any D1/other corrective slice and reruns, on one delivered revision. |
+
+## Capability checklist
+
+Each row names the Pi behavior and a pipy evidence locator. Test stems below
+are under `tests/durable/` with suffix `.py`. An arrow or named DE
+dependency describes work or verification due. Inspect the full contract
+in the plan row as well as the cases named here.
+
+| ID | Pinned capability and decisive observation | Pipy evidence to verify or difference to resolve |
+| --- | --- | --- |
+| P01 | Session transaction, immutable IDs, detached reads/drafts, batch stored prefix and receipt, adoption, poisoning and publication order | `test_session_commit_comparison`, `test_session_guard_comparison`, `test_observer_failure_reopen`; R15-3/4, U07–09 and U13–17. Recheck lost-ack plus observer-failure precedence; D1 below. |
+| P02 | SQLite schema versions, cursor/index and as-of queries, retained bases/tails after reopen | `test_sqlite_comparison`, `test_document_history`, DE03d workload. Include migration interruption, newer refusal and historical reconstruction. |
+| P03 | Memory and portable JSONL batch conformance, sidecars before markers, torn tail versus confirmed corruption | `test_memory_comparison` plus DE40's three-backend suite and marker/reclaim cuts. Legacy tree import does not exercise this backend. |
+| P04 | Scoped typed singleton/family docs, strict JSON, retirement/recreation, checkpoints | `test_documents_comparison`, `test_document_incarnations`, `test_session_checkpoints_comparison`. Compare latest and rewindable policies including required checkpoint policy. |
+| P05 | Lazy migration, detached historical values, unknown definitions on fork, observed cache pins | `test_document_migration`, `test_session_history_reads`, `test_session_document_retention`; compare zero and default retention through recreate/fork. |
+| P06 | Task reserve, phase/checkpoint, first-writer memo, recovery without dispatch at open | `test_task_creation_comparison`, `test_task_runtime_comparison`; check pre-effect intent and post-effect receipt separately. |
+| P07 | Changed/missing/newer definitions, handover, failed migration, restart-limit endings and abort/orphan choice | `test_definition_publication_comparison`, `test_orphan_failed_migration_comparison`, `test_restart_policy_live_comparison`; R15-2 replaces retry/park. |
+| P08 | Absolute sleep, early/late alarms, paused scheduling and wake(active/at) on reopen | `test_de17_scheduler_sleep`, `test_sleep_parked_owners`; disposition of Pi startup transient/native repeated wake in gap inventory. |
+| P09 | Task and conversation ownership, completing holds, background boundary, wait-cycle checks, allSettled/failFast | `test_ordinary_owned_live_comparison`, `test_background_waits`, DE16m and DE31; compare sibling marks and terminal drains. |
+| P10 | Mark before signal, bottom-up handlers, wait cancellation and close with admitted commit | `test_owned_abort_cascade`, `test_abort_queued_inbox`, DE16 checklist. Under D1 the queued handle rejects before admission; verify the admitted-child cascade separately. Include host-death guard limit. |
+| P11 | Input/write/idle-only continue, request-key conflict/dedupe, in-commit admission and settlement | `test_initial_submission_identity`, `test_submission_admission`, `test_host_commit`; caller commit and admission share the cut. |
+| P12 | Inbox order, all/one steer/follow-up, postTools/final selection, passive writes, reset/handoff and after-run holds | `test_inbox_boundaries`, `test_product_after_run`, DE19/25/30. Compare selected IDs on reopen through a stale head. |
+| P13 | Failed-run reason and keep/continue/withdraw policy, abort settles each placed input once | `test_continue_failed_run`, `test_abort_queued_inbox`; exercise passive writes and every run-failure reason. |
+| P14 | Context at cutoff, system baseline/deltas, edits, missing tool results and raw entry reads | `test_context_cutoffs`, `test_context_entry_reads`, `test_fork_context`; compare exact request order and unchanged raw history. |
+| P15 | Canonical ordered rich blocks, signatures, redaction, images, thinking on stream/poll, tool diagnostics, controls and timestamps | `test_checkpoint_comparison`, `test_details_comparison`, `test_generation_images`, DE33g. Compare full encoded values, including fields omitted by DTO equality. |
+| P16 | Frozen target/options, credential reconstruction, client/session/cache identity and target projection | `test_provider_checkpoint`, `test_client_identity_capture`, DE12/S2/S4. Exercise an actual wrapped model method, exact and changed targets and every native wire family. |
+| P17 | Saved response reuse, interrupted request versus clean close, same-handle deferred poll/cancel | `test_de17_generation_sigkill`, `test_cli_process`; compare stored partial and actual charged attempts before/after receipt. |
+| P18 | Durable attempts, backoff, layered retries, overflow compaction and cancellation | `test_compaction_comparison`, DE17 generation cuts. Count transport invocations including inner SDK retries and classify overflow/nonretryable errors. |
+| P19 | Partial/model/tool/compaction cost and tokens, provider totals, bucket sums and zero fork spend | DE26 deferred progress, DE29i `test_compaction_comparison`, DE30/31 fork usage. Check zero before first store, cache duration, provider total and cost spelling disposition. |
+| P20 | Offered/callable authority, schema coercion, before/after-hook validation, final arguments and replay intersection | `test_tool_comparison`, `test_tool_hooks`, DE24/25. Check U46 unoffered task plus U49 validation/error behavior, including registry drift. |
+| P21 | Interrupted unsafe top-level and nested tool returns uncertainty, continued run, no second effect | `test_interrupted_comparison`, `test_tool_nested_restart`, DE13/16/31. Preserve explicit holds for old records lacking authority; compare restart-limit result. |
+| P22 | Sequential/parallel round admission, bounded turns, ordered addTools/terminate/handoff and abort of unstarted slots | `test_round_admission_vectors`, `test_round_controls`, `test_tool_rounds`; require execution of overlapping calls for the parallel case. |
+| P23 | Keyed nested calls, ordered receipts/usage, schema errors, progress, abandonment and cancellation | `test_tool_nested`, `test_tool_nested_abandon`, `test_tool_nested_restart`; compare caller limit, suppression of controls and actual child invocations. |
+| P24 | Ordered registry/wrapper replacement, caller exposure, agent config and phase-bound host getters | `test_agent_registry`, `test_registry_agent_reopen`, `test_agent_generation`; compare model selection and tools through a changed registration. |
+| P25 | Ordered hooks, contained errors, memo replay, beforeProviderRequest, afterRun, afterTool on all written results | `test_hook_memo_replay`, `test_after_run`, `test_tool_hooks`; require aborted and unavailable result paths as well as success. |
+| P26 | Resource/code reload, in-flight generation handover, task/doc migration and watch overflow | `test_registry_reload`, `test_definition_publication_comparison`, `test_env_conformance_comparison`; capture old resources until join and new ones after handover. |
+| P27 | Live slots, partial and output deltas, reader/deadline/close flush and terminal settlement | `test_deferred_progress_reopen`, DE26/32–33 output and DE42t/43f2. Multi-document deferred writes store immediately on pipy. Check exact recoverable window and U58 costs. |
+| P28 | Atomic baseline+subscription, folded deliveries, ended/failed/aborted and listener isolation, windowed views | `test_watches_views_comparison`, `test_completed_comparison`. Revisit live-run/usage projection differences; use 1.5 watches after removal of watchEvents. |
+| P29 | Live graph of waits, blocks, sleeps and completing owners; bounded retained contexts/documents | `test_scheduler_retention`, `test_idle_scopes`, DE28e task graph. Check U18–19 budgets in g. |
+| P30 | Manual/background/blocking compaction, range/trigger, stale placement, retry, failure, cancellation and usage | `test_compaction_comparison` (DE29i), plus DE42/43 Esc or abort during blocking work. Check next request after a crash. |
+| P31 | Fork at concrete entry, asOf/current/initial doc policies, no inherited work/spend, reset/handoff | `test_fork_context`, `test_product_forks`; compare queue and context after a racing reset. |
+| P32 | Per-conversation agents/envs, foreground/background subagents, cleanup and reusable completed children | `test_subagent_tool`, `test_subagent_background`, DE31 and DE32b7. Parent kill while child tool is active leaves one effect. |
+| P33 | Stable file namespace, reads/scan/list/watch, shell argv/string, cancellation, spills and overflow | `test_env_conformance_comparison`, `test_env_line_scan_comparison` on local and fake remote. Account for all registered and capability-conditioned Pi cases. |
+| P34 | Built-in read/write/edit/bash and available PowerShell, mutation ordering, rich image/text output | `test_coding_tools_comparison`, DE33g. Pair image fixtures, supported processor modes, edit conflict and effect cuts. |
+| P35 | Deferred discovery, BM25, name/namespace ranking, hidden tools and frozen schemas | `test_tool_search_comparison`, `test_durable_codemode_discovery`; DE34e records Unicode segmentation differences. |
+| P36 | Codemode start/fingerprint/time/seed, journal delivery/issue acknowledgements and gate before new effects | `test_codemode_journal_fixture` (DE35c, first attempts); require DE36 replay through catch-up with the real pinned Python WASI guest. |
+| P37 | Changed args/order/global/module or early finish diverges before new effect; reattach and clean owned calls | DE35b interim rerun refusal plus DE36 divergence/cancellation receipt. Refusal alone cannot demonstrate successful replay. |
+| P38 | Codemode globals/result mapping, rewindable store and atomic outcome, fork/as-of, directories/images/limits | DE34c discovery and DE37 successful store/result and output receipts. Include Store64 checkpoint boundary and failed run with no store mutation. |
+| P39 | Secret-free model catalog, hidden classify/image tools, four concurrent slots, cancellation and once-only usage | DE38 catalog/hidden-tool matrix required. Kill after a paid effect, count calls and prove waiters do not launch after guest exit. |
+| P40 | Submit-root/phase/entry/replay traces, tagged reports, gauges and failing exporter isolation | R15-4 `test_reporting_comparison` is partial. DE39 required for U03, U34–36, exporter failures, sentinel checks and gauges after terminal/close. |
+| P41 | Ordinary native CLI/TUI/RPC/SDK recovery and queue/abort/compaction/config/tree workflows | `test_cross_mode_process` covers opt-in handovers. Require DE44c–h receipts from the same **ordinary** commands/factories. |
+| P42 | Private storage lifecycle, viewer without recovery/writes, explicit migration/export, sole writer | `test_legacy_activation`, `test_legacy_reverse_export`, `test_durable_viewer_modes`, DE40/41/44. Include deletion, backup, startup with old data, switch-0 and damaged route. |
+| P43 | Storage/env registrars, negative controls, performance bounds and reproducible integrated evidence | `test_pi_comparison_coverage`, native SQLite workload, DE27f/28f budgets, DE45f/g and h. Budgets cannot substitute for correct output. |
+
+**Export coverage for a.** Start at `packages/durable/package.json#exports`
+and follow re-exports at the pin. The root Session/Harness/document/task,
+submission/conversation, hook/registry, usage, view and report groups map
+to P01–32/P40–42. Map `./env` and portable `./env/node` behavior to P33,
+`./codemode` to P35–39, `./tool-search` to P35, `./tools` and
+`./images` to P34. Map Memory/JSONL/SQLite and their portable host
+operations to P01–05, testing registrars and workload exports to P43.
+Account explicitly for `./images/node`, `./images/cloudflare`,
+`./storage/jsonl/node`, `./storage/sqlite/node`,
+`./storage/sqlite/cloudflare`, `./storage/indexeddb` and `./storage/store`
+using decision 5. Treat `./package.json` as version/provenance evidence.
+For every conditional platform binding check the portable operation under
+the corresponding P ID. [Pinned package exports](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/package.json)
+
+## Process, wire and privacy evidence (b–e)
+
+Use a paused child signalling the exact cut and blocking until SIGKILL.
+Use independent effects counters and fresh writer/reader processes. In each
+case perform the first recovery and a second reopen; compare identities,
+sequences, settled outcomes, usage, display keys and counts.
+
+| Cut family | Observation required |
+| --- | --- |
+| Admission, committed intent, external effect, saved receipt, commit before client ack | A stored prefix and one result owned by the original run; no success invented for an unsafe uncertain effect. Retry a deduplicated request and report paid uncertainty before receipt. |
+| Partial/flush, retry deadline, poll/cancel, abort mark, owner/child end, boundary/fork | Stored partial only survives a kill, wake resumes at its deadline, no post-mark run write, final queue selection and child outcome once. Recheck clean-close differences. |
+| WASI issue/delivery/ack/release, successful store/result | With DE36–38, reorder nested completions, lose an ack, change code/inputs and compare divergence with successful catch-up. No new effect before the historical gate; one store/result. |
+| Portable JSONL sidecars/marker/unlink; failed read, commit and close | Truncated unconfirmed tail versus confirmed corruption, stored prefix on lost ack, refusal and actual lease release. Compare to Memory and SQLite and document filesystem durability assumptions. |
+| Native route, first seed, reverse export, ordinary cross-mode handover | Run the [DE44 cuts](2026-12-09-durable-de44-slices.md) on both sides of selection and refusal. Check metadata-only inspection and viewer beside the writer; no archive copy or second writer. |
+
+Bind the offline wire inventory to `provider_checkpoint.FAMILIES` on the
+audited SHA (completions, Responses, Azure, Anthropic, Google, Vertex,
+Mistral, Cloudflare, Bedrock, Codex and fake on this base). Compare changed
+and matching targets, headers reconstructed from auth, signed blocks,
+provider-reported costs, retry limits, overflow, cache/session identity
+and capability refusals. One supported live path must exercise
+start/stream/kill/reopen/tool/retry/cancel. Missing credentials for others
+are recorded per family. Preserve only redacted metadata and uncertainty,
+including actual attempt counts. Inspect DB/WAL, attachments, spill and
+staging permissions; check planted secret/prompt/output sentinels are absent
+from reports, telemetry, workflow events and evidence artifacts.
+
+## DE45f — measure group commit and decide D1
+
+Use the pinned conc probe design in
+[Pi group commit §9](https://github.com/earendil-works/pi/blob/f9a26365568127461c47a07a37dcb42c140a3ac5/packages/durable/docs/group-commit.md).
+Run a fixed faux interaction with one tool, three parallel tools and a
+streamed response, on 1, 8, 32, 64 and 128 independent conversations in a
+**single Session**. Exercise 0, 1, 4 and 20 ms **per storage call** on
+Memory and local SQLite. Keep WAL/sync and transaction work equal. Report
+cold setup separately from warm steady state. Compare (i) unmodified pinned
+Pi, (ii) the same Pi fixture with each independent Session job admitted
+only after the previous commit publishes (serial admission control, validate
+one batch/call), and (iii) unmodified pipy D1. Gate operation submissions,
+never serialize whole runs or add a delay to every batch within a call.
+Keep Pi's unmodified results as the oracle. Publish the exact control
+driver and batch histogram; if the control cannot reproduce D1's schedule
+and useful work, its attribution is invalid.
+
+Use the same number of completed interactions and bytes in each paired
+cell, separate private stores, one warm-up and five measured runs in
+alternating engine order. Run exclusively; record machine/OS, Python,
+Node, SQLite, durability settings and timer implementation. Report median
+runs/s and commits/s, p50/p95 end-to-end run latency, batch size histogram,
+storage calls, gates/waits per run, publication/fence delay, CPU and peak
+RSS. Include raw repetitions, dispersion and stalled/failed runs. Assert
+separate sequences, causal publication, stored-prefix recovery and identical
+tool/result counts first. Recheck abort, observer failure and close during
+in-flight storage from the bridge under D1. Measure the reduction in
+storage round trips and the fraction of total time spent inside storage.
+
+**Decision rule, fixed before running.** The deployment case is local
+SQLite at its measured native latency, recorded separately from injected
+delay. Retain D1 if g's budgets pass and the median gain of grouped Pi
+over its serial control is below 25% in local SQLite at 32 conversations
+for the one-tool and parallel-tool workloads. If either local workload
+gains at least 25%, require the gain in at least four of the five paired
+repeats and evidence that pipy also spends at least 25% of elapsed run
+time waiting for the serialized storage line (use critical-path intervals,
+avoid counting overlapping waits twice). If confirmed, require a separate
+group-commit design/implementation, including U13–17, then rerun f/g and
+the crash suite before h. Otherwise retain D1 with the measured reason.
+A failed budget always requires a scoped repair and rerun. A noisy or
+incomplete comparison is an open measurement. Report the slow-storage
+results even when the local case keeps D1. The bridge's historical ~30%
+SQLite observation is neither the measurement nor a release target.
+
+## DE45g — budgets and acceptance
+
+Carry forward measured native budgets. The extra workload sizes and
+decision thresholds below are proposed audit gates, not results measured
+on this revision. Record workload, iterations, machine, cold/warm status,
+raw latency/RSS, store reads, bytes and counts with each result. Exclude
+fixture seeding from timed reads. Check both retention settings and repeat
+reopen on file stores.
+
+| Workload | Acceptance |
+| --- | --- |
+| DE03d1 current-base SQLite | Existing closed dataset of 1,000 entries, 300 tasks and 300 documents. Seed/read each ≤30 s, each open/write sample ≤15 s, DB ≤16 MiB, WAL ≤32 MiB, 120 s child watchdog. Require all returned rows, sequences, clean and SIGKILL readbacks. [Workload](../durable-reference.md#native-current-base-sqlite-workload-de03d1) |
+| DE27f history/cache | Preserve <5 s per measured read; sample old/new bases, 0/16/128/1,024 deltas (SQLite fixture tops at 512), depth-eight fork/100-entry page. Read 2,000 entries once, then only each appended row. Measure write-side tail/checkpoint cost separately. Zero/default retention must give the same view. |
+| U18/U19 scheduler and cache | Count reads on the warm ordinary agent program against Pi's zero-storage-read trace; account for every extra read. Repeat a one-conversation commit amid 1/100/1,000 idle conversations. Zero unrelated conversation/task visits; after retention expiry and close, zero retained idle contexts, active callbacks and waiting invocations. Verify bounded ended-task cache with Pi's retention tests. |
+| DE28f watch publication and cold history | Preserve ≤64 additional thawed tokens per irrelevant watcher at W=1 and 16, H=6,146 tokens. A relevant view decodes a new entry once per shared mount. Qualify 16 concurrent watchers and 16 MiB of committed transcript per conversation as the default supported load. Measure baseline acquisition, off-line consumer work, p95 publish latency and peak RSS at 1/4/16 MiB. Increasing only irrelevant history from 1 to 16 MiB adds zero history reads on the publication line. For larger transcripts, page/window reads and report any resource refusal explicitly; prohibit silent history loss. |
+| Progress and output (U20/U21/U58) | Double streamed chunks with fixed chunk size and window. Total encoded delta bytes and producer CPU should scale linearly (≤2.5× for 2× chunks after warm-up); no full prior transcript copy per partial. Retained window/spill sizes obey the configured caps on every call, including nested images. Check final bytes, flush and once-only usage. Measure the ordinary executor's existing window (~150 KB per active call observed) separately. |
+| Fanout, reopen and WASI | Compare 32/128 tasks and 100/1,000 journal deliveries after a killed real guest. Record allocation/peak RSS, p95 reopen-to-first-runnable and catch-up time. Each recorded delivery is consumed once per replay; zero new effect before catch-up. Finishing/closing releases watch, task, spill and guest resources according to their lifetime. Check long imported histories and fork replay at the same sizes as the owning fixtures. |
+
+For time/RSS cells without an existing absolute ceiling, a sets a baseline
+on the same hardware using the owning native workload on the last reviewed
+pre-switch build that supports it (first qualifying build if newly added).
+Freeze workload counts and the reference digest before collecting candidate
+samples. Fail if median of five warm p95 latency or peak-RSS samples exceeds
+1.25× that recorded baseline on the same host; repeat one full paired set
+to distinguish host noise and retain both sets. No raising the baseline
+after a failed run. Document per-host absolute values and sustained load
+limits in the product docs, including watcher count/history bytes and
+latency. These are service envelopes; the audit does not introduce an
+arbitrary cap on stored user history.
+
+## DE45h — close on the delivered revision
+
+Reconcile the row-by-row receipts with `tests/fixtures/durable/coverage.json`,
+the plan, evidence ledger, parity-gap dispositions and release notes.
+Require all P IDs exactly once, every in-scope bridge obligation evidenced,
+each difference scoped and every required negative control sensitive to
+its mutation (lost field, repeated effect, post-abort write, stale head).
+Run the full pinned reference chain in fresh private roots plus the full
+native suite, architecture guards, docs and public compatibility gates on
+the same integrated SHA. Include Linux/macOS PTY evidence, supported host
+Pythons and the real pinned guest. A skip needs a scoped platform decision
+and the portable counterpart; a missing required comparison remains OPEN.
+
+The final record names the pin/tree, tested main SHA, manifests, actual
+commands/platforms, results, timing tables, D1 decision and independent
+Opus verdict. The coordinator confirms the delivered ref against that SHA
+and records the integration gates locally. A subsequent code change
+invalidates final acceptance until the affected cases and integrated gates
+pass again. Only then record DE45 and P01–P43 complete.
