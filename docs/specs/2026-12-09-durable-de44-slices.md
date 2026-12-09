@@ -113,6 +113,30 @@ rename/delete, symlink/path aliases, a stale picker choice and a lost create
 acknowledgement. Empty bound store after a cut is reopenable with zero inputs.
 Never list a stage as a session or make another identity at a reserved path.
 
+*Routed identities.* Discovery resolves DE41 route records before any
+ambiguity check or latest choice: one migrated identity is one candidate,
+listed at the frozen source's bucket position, with the routed kind and
+target, wherever the SQLite destination lives. The frozen JSONL and its
+store are never two candidates, and an out-of-bucket destination is not
+listed on its own. After `reverse` the JSONL is selected again and the
+retained store is reachable only by its exact path. A damaged route is
+one candidate that refuses with the recovery action. Test activation and
+reversal with an in-bucket and an out-of-bucket destination, by ID, prefix,
+`-c`, `-r` and the picker.
+
+*New sessions from an existing one.* Startup `--fork`, a confirmed
+foreign-workspace selection that copies the session, and TUI `/fork` or
+clone create a new outer identity and file; they never use the DE30
+in-store `fork`/`clone`, which rebinds the source store. Decision: the
+new session's kind follows the source. A JSONL source forks into JSONL
+under switch 0 and into a new SQLite store seeded by the DE41 import of
+the selected branch under switch 1. A SQLite source always produces a new
+SQLite store (no JSONL is fabricated), under either value. This slice
+delivers that store-to-store branch copy with its cuts (before and after
+the new store's publish, lost acknowledgement): the source keeps its
+original branch, head and run, and both identities reopen independently
+in fresh processes.
+
 **DE44b — migration controls.** Expose explicit `pipy durable migrate`
 actions `stage`, `validate`, `activate` and `reverse` for one source,
 workspace and destination. Use existing DE41 calls under their existing
