@@ -215,26 +215,20 @@ def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
         b'{"cases": {}}',
         b'{"pin": null, "node": null, "cases": null, "onNative": null}',
         b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
-        b' "cases": {"a": [1]}, "onNative": {"a": {}}}',
-        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
-        b' "cases": {"a": []}, "onNative": {"a": {"x": [{}]}}}',
-        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
-        b' "cases": {"a": []}, "onNative": {}}',
-        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v0.0.0",'
         b' "cases": {"a": []}, "onNative": {"a": {}}}',
         b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
-        b' "cases": {"a": [{}]}, "onNative": {"a": {}}}',
-        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
-        b' "cases": {"a": [{"ops": 17}]}, "onNative": {"a": {}}}',
-        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
-        b' "cases": {"a": [{"ops": [], "outcome": {"stored": 1}}]},'
-        b' "onNative": {"a": {}}}',
-        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
-        b' "cases": {"a": [{"ops": [], "files": {"x": 1}}]}, "onNative": {"a": {}}}',
+        b' "cases": {"a": []}, "onNative": {}}',
     ],
 )
 def test_invalid_output_is_invalid(monkeypatch, tmp_path, raw):
     fake(monkeypatch, tmp_path, raw=raw)
+    assert cli(monkeypatch, tmp_path) == 2
+    assert not (tmp_path / "output/result.json").exists()
+
+
+def cli(monkeypatch, tmp_path):
+    """The script's exit status over the faked reference."""
+
     monkeypatch.setattr(
         sys,
         "argv",
@@ -246,7 +240,73 @@ def test_invalid_output_is_invalid(monkeypatch, tmp_path, raw):
             str(tmp_path / "output"),
         ],
     )
-    assert m.main() == 2
+    return m.main()
+
+
+BATCH = "batch-markers-one-write"
+
+
+def _step(index, **fields):
+    """Replace fields of one step of an otherwise valid capture (``None``
+    drops the field)."""
+
+    def edit(capture):
+        record = capture["cases"][BATCH][index]
+        for name, value in fields.items():
+            if value is None:
+                record.pop(name)
+            else:
+                record[name] = value
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        # Operation lists.
+        _step(1, ops=17),
+        _step(1, ops=[17]),
+        # Commit outcomes.
+        _step(1, outcome={"stored": 1}),
+        _step(1, outcome={"stored": "1", "refused": False, "receipts": [[0, 1]]}),
+        _step(1, outcome={"stored": 1, "refused": 0, "receipts": [[0, 1]]}),
+        _step(1, outcome={"stored": 1, "refused": False, "receipts": [[0]]}),
+        _step(1, outcome={"error": "Error", "receipts": []}),
+        _step(1, outcome="ok"),
+        # Open outcomes and directories.
+        _step(0, outcome={"error": "Error"}),
+        _step(0, outcome="unopened"),
+        _step(0, before=None),
+        _step(0, before={"main.jsonl": 1}),
+        # File contents.
+        _step(6, files={"main.jsonl": 1}),
+        _step(6, files={"main.jsonl": {"hex": 1}}),
+        _step(6, files={"main.jsonl": {"hex": "00", "text": ""}}),
+        _step(6, files=[]),
+        # Reads.
+        _step(5, value=5),
+        _step(5, value=None, outcome={"error": "Error"}),
+        # A field the step kind never writes.
+        _step(3, value="1"),
+        # A record that is not an object, in a run over a native directory.
+        lambda capture: capture["onNative"][BATCH]["9"].__setitem__(0, []),
+        # A run over a directory native never wrote.
+        lambda capture: capture["onNative"][BATCH].__setitem__(
+            "3", capture["onNative"][BATCH]["9"]
+        ),
+        # A foreign pin.
+        lambda capture: capture.__setitem__("pin", "0" * 40),
+    ],
+)
+def test_an_invalid_record_in_a_valid_capture_is_invalid(monkeypatch, tmp_path, edit):
+    """Each refusal reached through an otherwise complete capture, so a
+    regressed check of that one field shows."""
+
+    captured = m.o.load(m.EXPECTED)
+    edit(captured)
+    fake(monkeypatch, tmp_path, captured=captured)
+    assert cli(monkeypatch, tmp_path) == 2
     assert not (tmp_path / "output/result.json").exists()
 
 
