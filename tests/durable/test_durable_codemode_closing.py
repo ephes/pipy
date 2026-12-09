@@ -28,13 +28,17 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from test_durable_codemode_replay import (
+    SUBMITTED,
     Attempts,
     Rig,
+    edit,
     entries_after,
+    hold_until_the_run_ended,
     output_of,
     stored_docs,
 )
@@ -56,6 +60,7 @@ from pipy_harness.native.codemode import deterministic
 from pipy_harness.native.durable import (
     codemode_journal,
     codemode_tool,
+    run_slots,
     tool_execution,
     tool_nested,
 )
@@ -515,14 +520,14 @@ def test_the_guests_finish_stops_a_launch_before_it_admits(
 
 @needs_runtime
 def test_a_divergence_while_the_pump_commit_is_held_closes_after_it(
-    session, tmp_path, hooks
+    session, tmp_path, hooks, monkeypatch
 ):
     order: list[str] = []
     held = threading.Event()
 
     def commit(real: Callable[..., Any], change: Any) -> Any:
         what = kind(change)
-        if what == "journal" and not held.is_set():
+        if what == "journal" and journal_batch(change) and not held.is_set():
             held.set()
             hooks.soon(hooks.attempt._diverge, "the test diverged")
             wait_for(lambda: hooks.attempt._ended is not None, "the divergence")
@@ -535,11 +540,16 @@ def test_a_divergence_while_the_pump_commit_is_held_closes_after_it(
             order.append(f"{what} end")
 
     hooks.commit = commit
+    seen: list[str] = []
+    monkeypatch.setattr(codemode_journal, "_observe", lambda e, _v: seen.append(e))
     code = 'a = tools.echo({"v": 1})\nb = tools.echo({"v": 2})\ntext(a + b)\n'
     result, _cid = run(session, tmp_path, code, hooks)
     assert result.content.value == codemode_journal.DIVERGED + "the test diverged"
     assert order.index("journal end") < order.index("close start")
     assert order[order.index("close start") :] == ["close start", "close end"]
+    # The held commit carried a result; it never reaches the guest, whose
+    # run is cancelled only after the closing commit (review round 1).
+    assert "journal" in seen and "delivered" not in seen
 
 
 # -- decision 4: an unexpected error ---------------------------------------------------------
@@ -830,6 +840,121 @@ def test_a_reattachment_error_while_the_host_closes_stores_nothing(
     assert not result.is_error, result.content.value
     assert output_of(result) == "echo 1 echo 2"
     assert runs(tmp_path) == ["1", "2"]
+
+
+@needs_runtime
+def test_a_count_commit_that_raises_after_the_rerun_ended_is_the_stored_error_result(
+    rig, tmp_path, monkeypatch
+):
+    """The counts a replay acknowledged are recorded after its run ended;
+    that commit's failure is decided as an unexpected error (review
+    round 1), not raised past the closing commit."""
+
+    def change(_run: dict[str, Any], journal: dict[str, Any]) -> None:
+        for entry in journal["entries"]:
+            entry.pop("issuedAfter", None)
+
+    port = Attempts(tmp_path, entries_after(3), edit(change))
+    port.rerun_hook = hold_until_the_run_ended(port)
+    real = CodemodeCall._record_counts
+    raised: list[str] = []
+
+    async def record_counts(self: CodemodeCall) -> None:
+        if port.phase == "rerun" and sys._getframe(1).f_code.co_name == (
+            "_rerun_ended"
+        ):
+            raised.append("counts")
+            raise Boom(PRIVATE)
+        await real(self)
+
+    monkeypatch.setattr(CodemodeCall, "_record_counts", record_counts)
+    result = rig.run(SUBMITTED, port)
+    assert raised == ["counts"]
+    assert result.is_error
+    assert result.content.value == FAILED
+    (stored,) = port.of("rerun", "result")
+    assert stored == {"output": [{"type": "text", "text": FAILED}], "isError": True}
+
+
+def bounded(fn: Callable[[], Any]) -> Any:
+    """``fn()`` on a thread of its own, failing the test after ``WAIT``."""
+    done: list[Any] = []
+
+    def body() -> None:
+        try:
+            done.append(("ok", fn()))
+        except BaseException as error:  # noqa: BLE001 - reported below
+            done.append(("raised", error))
+
+    worker = threading.Thread(target=body, daemon=True)
+    worker.start()
+    worker.join(WAIT)
+    assert done, "the codemode call never settled"
+    ((how, value),) = done
+    if how == "raised":
+        raise value
+    return value
+
+
+@needs_runtime
+def test_a_launch_whose_thread_never_starts_is_not_waited_for(
+    session, tmp_path, hooks, monkeypatch
+):
+    """The admission a launch registered resolves when its worker thread
+    cannot start, so the closing commit of the fixed text does not wait for
+    it (review round 1)."""
+    fail_next = [False]
+
+    class Thread(threading.Thread):
+        def start(self) -> None:
+            if fail_next[0]:
+                fail_next[0] = False
+                raise RuntimeError("can't start new thread")
+            super().start()
+
+    shim = SimpleNamespace(**{**vars(threading), "Thread": Thread})
+    monkeypatch.setattr(codemode_journal, "threading", shim)
+    real = codemode_journal._in_thread
+
+    async def in_thread(fn: Any, /, *args: Any, **kwargs: Any) -> Any:
+        if "admitted" in kwargs:
+            fail_next[0] = True
+        return await real(fn, *args, **kwargs)
+
+    monkeypatch.setattr(codemode_journal, "_in_thread", in_thread)
+    code = 'text(tools.echo({"v": 1}))\n'
+    result, _cid = bounded(lambda: run(session, tmp_path, code, hooks))
+    assert result.is_error
+    assert result.content.value == FAILED
+    assert runs(tmp_path) == []
+    assert nested_rows(session) == {}
+
+
+def test_an_ended_run_an_earlier_mark_fenced_is_signalled_at_once():
+    """A terminal publication signals a run an earlier mark already fenced
+    (that one only queued its signal for the phase host; review round 1)."""
+    signal_ = TaskSignal()
+    invocation = SimpleNamespace(
+        execution=SimpleNamespace(mode="run"),
+        task_id=7,
+        mark_published=True,
+        context=SimpleNamespace(signal=signal_),
+    )
+    scheduler: Any = SimpleNamespace(
+        _invocation=None, _owned_invocations={7: invocation}
+    )
+    assert run_slots.fence(scheduler, set(), {7}) == ()
+    assert signal_.cancelled
+    fresh = TaskSignal()
+    other = SimpleNamespace(
+        execution=SimpleNamespace(mode="run"),
+        task_id=8,
+        mark_published=False,
+        context=SimpleNamespace(signal=fresh),
+    )
+    scheduler._owned_invocations = {8: other}
+    assert run_slots.fence(scheduler, {8}, ()) == (other,)
+    assert other.mark_published and not fresh.cancelled
 
 
 # -- process death --------------------------------------------------------------------------

@@ -855,8 +855,8 @@ A commit can make the row of a running task terminal while the task's
 phase still runs: `end_nested` in a caller's commit settles a nested child
 `aborted`, as every abort settlement does. When such a commit is published
 (its row is terminal and carries the abort mark), the scheduler signals the
-task's run before the publication returns, as it does for a published mark,
-and its late commits meet the terminal row and change nothing. A task that
+task's run before the publication returns, also when an earlier mark
+already fenced it, and its late commits meet the terminal row and change nothing. A task that
 publishes its own terminal outcome is not signalled by it; its signal is
 set when its phase retires, as before.
 

@@ -397,7 +397,11 @@ class CodemodeCall:
         decided = await self._decided_so_far()
         if decided is not None:
             return decided
-        await self._record_counts()
+        try:
+            await self._record_counts()
+        except Exception as error:  # noqa: BLE001 - decided as _past_journal's is
+            self._fail(error)
+            return await self._decided_so_far()
         return None
 
     async def _record_counts(self) -> None:
@@ -921,6 +925,7 @@ class CodemodeCall:
             key=f"c{call.id}",
             signal=self._stop,
             admitted=admitted,
+            unstarted=admitted,
         )
         return _outcome_of(call.name, self._structured(call.name), result), None
 
@@ -977,6 +982,10 @@ class CodemodeCall:
         finally:
             _resolve(in_flight)
         _seen("journal", committed)
+        if self._stopped:
+            # The attempt ended while the commit was in flight; the closing
+            # commit waits for it, nothing reaches the guest (review round 1).
+            return
         for _seq, issued in acks:
             self._durable_issued = max(self._durable_issued, issued)
         if not self._deliver(batch):
@@ -1064,22 +1073,37 @@ def _argument_refusal(arguments: object) -> str | None:
     return None
 
 
-async def _in_thread(fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
+async def _in_thread(
+    fn: Callable[..., T],
+    /,
+    *args: Any,
+    unstarted: Callable[[], None] | None = None,
+    **kwargs: Any,
+) -> T:
     """``fn`` on a thread of its own: a nested call waits as long as the
     call runs, so waits must not queue behind each other or hold up the
-    journal's commits, as they would in a bounded pool."""
+    journal's commits, as they would in a bounded pool. ``unstarted`` runs
+    when ``fn`` never will: the thread did not start, or the wait was
+    cancelled before it ran (review round 1)."""
 
     done: concurrent.futures.Future[T] = concurrent.futures.Future()
 
     def run() -> None:
         if not done.set_running_or_notify_cancel():
+            if unstarted is not None:
+                unstarted()
             return
         try:
             done.set_result(fn(*args, **kwargs))
         except BaseException as error:  # noqa: BLE001 - handed to the awaiting task
             done.set_exception(error)
 
-    threading.Thread(target=run, name="codemode-call", daemon=True).start()
+    try:
+        threading.Thread(target=run, name="codemode-call", daemon=True).start()
+    except BaseException:
+        if unstarted is not None:
+            unstarted()
+        raise
     return await asyncio.wrap_future(done)
 
 

@@ -72,15 +72,17 @@ def fence(
     port sees its cancellation event set (DE36 decision 4 (e))."""
     fenced = []
     for invocation in slots(scheduler):
+        if invocation.execution.mode != "run":
+            continue
+        if invocation.task_id in ended:
+            # Even when an earlier publication's mark already fenced it:
+            # that one only queued its signal for the phase host.
+            invocation.context.signal._signal()
         if (
-            invocation.execution.mode == "run"
-            and (invocation.task_id in marks or invocation.task_id in ended)
-            and not invocation.mark_published
-        ):
+            invocation.task_id in marks or invocation.task_id in ended
+        ) and not invocation.mark_published:
             invocation.mark_published = True
             fenced.append(invocation)
-            if invocation.task_id in ended:
-                invocation.context.signal._signal()
     return tuple(fenced)
 
 

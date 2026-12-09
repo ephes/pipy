@@ -1004,15 +1004,21 @@ Without the change the fixture and its manifest do not exist.
   - *"Ended by another task's commit"* is a published row that is terminal
     and carries the abort mark: every settlement by another commit
     (`end_nested`, an abort handler) sets the mark, and a task's own
-    completion does not. A run fenced by an earlier mark is not signalled
-    again.
+    completion does not. A run an earlier mark fenced is signalled again
+    by the terminal publication (review round 1): the earlier one only
+    queued its signal for the phase host.
   - *The claim is in `_PinnedPort.invoke`*, the last step before a tool's
     own code on its worker; a failed claim is an invocation failure that
     `_transport` turns into `ProgressEnded` (the signal is set), so nothing
     is stored for the ended child.
   - *The admission report* is a callback, `execute(..., admitted=...)`,
     called once: after the admission's commit landed or failed, or when
-    `execute` returned or raised before scheduling one.
+    `execute` returned or raised before scheduling one; also when the
+    launch's worker thread never runs `execute` (review round 1).
+  - *A pump commit that lands after the stop* delivers nothing to the
+    guest and launches nothing; the closing commit waits for it. A failed
+    count commit after a rerun's run ended is decided as an unexpected
+    error, as in `_past_journal` (review round 1).
   - *Every decided outcome is a closing commit*, the refusals before the
     worker included (they also end live children an earlier attempt left).
     Once an outcome is decided, a later `_fail` is ignored: the closing
