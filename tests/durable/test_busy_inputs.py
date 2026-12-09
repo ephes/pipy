@@ -739,6 +739,29 @@ def test_rpc_prompt_beside_a_compaction_awaiting_a_resume_resumes(tmp_path):
     assert "NEXT" in users
 
 
+def _hold_rpc_resume_after_return(server, returned, hold) -> None:
+    """Set ``returned`` once the server's product resume returns, then keep
+    the RPC resume task alive in its drain until ``hold`` (as while it waits
+    for a drain a ``get_state`` holds)."""
+    product, watch = server._product, server._watch
+    assert product is not None and watch is not None
+    resume_once, drain_once = product.resume, watch.drain
+
+    async def held_resume(*args, **kwargs):
+        try:
+            return await resume_once(*args, **kwargs)
+        finally:
+            returned.set()
+
+    async def held_drain(*args, **kwargs):
+        if returned.is_set() and asyncio.current_task() is server._active:
+            await asyncio.to_thread(hold.wait, 10)
+        return await drain_once(*args, **kwargs)
+
+    product.resume = held_resume
+    watch.drain = held_drain
+
+
 def test_rpc_prompt_on_a_run_a_compaction_handoff_drives_starts_no_owner(
     tmp_path,
 ):
@@ -770,6 +793,7 @@ def test_rpc_prompt_on_a_run_a_compaction_handoff_drives_starts_no_owner(
     wire = Script()
     rpc = Client(tmp_path, wire, settings=HarnessSettings(compaction=MANUAL))
     ran, release, handed = threading.Event(), threading.Event(), threading.Event()
+    returned, hold = threading.Event(), threading.Event()
     try:
         for index in range(3):
             rpc.send(
@@ -799,6 +823,7 @@ def test_rpc_prompt_on_a_run_a_compaction_handoff_drives_starts_no_owner(
 
         product._run = finishing
         product._compaction_result = observed
+        _hold_rpc_resume_after_return(rpc.server, returned, hold)
         rpc.send({"id": "f", "type": "prompt", "message": "FAILS"})
         assert rpc.response("f")["data"] == {"disposition": "started"}
         assert wire.holds[3][0].wait(10)
@@ -809,18 +834,19 @@ def test_rpc_prompt_on_a_run_a_compaction_handoff_drives_starts_no_owner(
         rpc.send({"id": "c", "type": "compact"})
         assert handed.wait(10)
         release.set()
-        deadline = time.monotonic() + 10
-        while not (rpc.server._active is not None and rpc.server._active.done()):
-            assert time.monotonic() < deadline
-            time.sleep(0.01)
-        # The handoff drives the compaction (and the kept items' run).
+        assert returned.wait(10)
+        # The handoff drives the compaction (and the kept items' run) while
+        # the RPC resume task is still alive: only the compaction drives it.
         assert wire.holds[5][0].wait(10)
+        active = rpc.server._active
+        assert active is not None and not active.done()
         rpc.send({"id": "sb", "type": "get_state"})
-        streaming = rpc.response("sb")["data"]["isStreaming"]
+        assert rpc.response("sb")["data"]["isStreaming"] is False
         rpc.send({"id": "late", "type": "prompt", "message": "LATE " + "y" * 400})
         assert rpc.response("late")["data"] == {"disposition": "queued"}
         rpc.send({"id": "s0", "type": "get_state"})
-        assert rpc.response("s0")["data"]["isStreaming"] is streaming
+        assert rpc.response("s0")["data"]["isStreaming"] is False
+        hold.set()
         assert product._current is None or product._current.task.done()
         wire.holds[5][1].set()
         assert rpc.response("c")["success"] is True
@@ -828,6 +854,7 @@ def test_rpc_prompt_on_a_run_a_compaction_handoff_drives_starts_no_owner(
         assert rpc.response("s")["data"]["pendingMessageCount"] == 0
     finally:
         release.set()
+        hold.set()
         for _reached, gate in wire.holds.values():
             gate.set()
         assert rpc.close() == 0

@@ -235,7 +235,9 @@ it sent during a run; they drive nothing a later prompt starts, so that prompt
 resumes at once instead of waiting behind them, except while a handoff drive
 runs, which drives a prompt queued on its run like an idle compaction (round
 18), and `isStreaming` stays false
-for a run only an idle `compact` drives (documented). On a
+for a run only an idle `compact` drives (documented), also a handoff run that
+starts while the RPC resume, its product resume returned, still drains
+(round 19: `isStreaming` holds only while that product resume runs). On a
 legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
 Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
 reservation, under which a different request ID was `busy` at once. The

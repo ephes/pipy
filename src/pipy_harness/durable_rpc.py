@@ -319,6 +319,9 @@ class DurableRpcServer:
         self._awaiting_resume: set[asyncio.Task[None]] = set()
         # A prompt admitted while an idle compaction here owned execution.
         self._resume_after_compaction = False
+        # A ``product.resume()`` of this server is running (``isStreaming``):
+        # after it returns, a run a compaction handoff starts is not ours.
+        self._product_resuming = False
         # ``self._events.run_open``: whether the last run the written events
         # started has not ended (``isStreaming`` follows the stream the
         # client has seen); ``self._events.refused``: the projection refused.
@@ -716,6 +719,7 @@ class DurableRpcServer:
     async def _resume(self, startup: bool) -> None:
         product, watch = self._product, self._watch
         assert product is not None and watch is not None
+        self._product_resuming = True
         try:
             result = await product.resume()
         except DurableProductError as error:
@@ -726,6 +730,8 @@ class DurableRpcServer:
             if not self._closing:
                 self._notice("run refused (unavailable)")
             return
+        finally:
+            self._product_resuming = False
         if result.status == "held":
             self._notice(
                 f"run {result.task_id} is held for an operator decision; see "
@@ -816,9 +822,15 @@ class DurableRpcServer:
 
     def _streaming(self) -> bool:
         """A run executes here and its written events have not ended it
-        (without events, after the projection refused a shape: it executes)."""
-        active = self._active is not None and not self._active.done()
-        return active and (self._events.run_open or self._events.refused)
+        (without events, after the projection refused a shape: it executes).
+
+        Only while this server's ``product.resume()`` runs: once it returned,
+        a run a compaction handoff starts belongs to that compaction, even
+        while the resume task still waits for its drain (DE43c3 round 19).
+        ``get_state`` drains first, so the returned run's end is written."""
+        return self._product_resuming and (
+            self._events.run_open or self._events.refused
+        )
 
     async def _get_state(self) -> dict[str, Any]:
         snapshot = await self._view()
