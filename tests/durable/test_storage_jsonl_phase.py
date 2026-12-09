@@ -35,43 +35,61 @@ def test_manifest_is_closed_and_current():
     assert config["reference_commit"] == m.o.PIN
 
 
-def _imports(module: str) -> set[str]:
-    """The durable modules ``module`` imports relatively (paths under the
-    package)."""
+SRC = m.ROOT / "src"
 
+
+def _module(name: str) -> Path | None:
+    target = SRC / name.replace(".", "/")
+    for candidate in (target.with_suffix(".py"), target / "__init__.py"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _imports(path: Path) -> set[Path]:
+    """The repository modules ``path`` imports, relative or absolute."""
+
+    package = ".".join(path.relative_to(SRC).with_suffix("").parts)
+    if path.name != "__init__.py":
+        package = package.rsplit(".", 1)[0]
     found = set()
-    package = Path(module).parent
-    for node in ast.walk(ast.parse((DURABLE / module).read_text())):
-        if not isinstance(node, ast.ImportFrom) or node.level == 0:
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                parts = package.split(".")
+                parts = parts[: len(parts) - (node.level - 1)]
+                base = ".".join(parts + ([node.module] if node.module else []))
+            else:
+                base = node.module or ""
+            names = [base] + [f"{base}.{alias.name}" for alias in node.names]
+        elif isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        else:
             continue
-        directory = package
-        for _ in range(node.level - 1):
-            directory = directory.parent
-        names = [node.module] if node.module else [a.name for a in node.names]
         for name in names:
-            target = directory / name.replace(".", "/")
-            for candidate in (target.with_suffix(".py"), target / "__init__.py"):
-                if (DURABLE / candidate).is_file():
-                    found.add(str(candidate))
-                    break
+            if name.startswith("pipy_harness") and (module := _module(name)):
+                found.add(module)
     return found
 
 
 def test_the_closure_holds_every_module_the_jsonl_backend_imports():
-    """Every durable module the JSONL modules reach, transitively, is pinned."""
+    """Every repository module the JSONL modules reach, transitively and in
+    either import spelling, is pinned (the ancestor packages' ``__init__``
+    modules, which only importing by package path loads, are the product's
+    facade and are not followed)."""
 
-    reached: set[str] = set()
-    pending = ["jsonl.py", "jsonl_format.py"]
+    reached: set[Path] = set()
+    pending = [DURABLE / "jsonl.py", DURABLE / "jsonl_format.py"]
     while pending:
         module = pending.pop()
         if module not in reached:
             reached.add(module)
             pending.extend(_imports(module))
-    assert {"codec.py", "delta_ops.py", "memory.py"} <= reached
-    closure = {
-        path.removeprefix("src/pipy_harness/native/durable/") for path in m.CLOSURE
-    }
-    assert reached <= closure
+    names = {str(path.relative_to(m.ROOT)) for path in reached}
+    assert "src/pipy_harness/native/agent/json_values.py" in names
+    assert "src/pipy_harness/native/durable/codec.py" in names
+    assert names == set(m.NATIVE_MODULES)
+    assert names <= m.CLOSURE
 
 
 def test_a_changed_closure_file_refuses(monkeypatch):
@@ -172,6 +190,17 @@ def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
         b' "cases": {"a": []}, "onNative": {"a": {"x": [{}]}}}',
         b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
         b' "cases": {"a": []}, "onNative": {}}',
+        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v0.0.0",'
+        b' "cases": {"a": []}, "onNative": {"a": {}}}',
+        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b' "cases": {"a": [{}]}, "onNative": {"a": {}}}',
+        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b' "cases": {"a": [{"ops": 17}]}, "onNative": {"a": {}}}',
+        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b' "cases": {"a": [{"ops": [], "outcome": {"stored": 1}}]},'
+        b' "onNative": {"a": {}}}',
+        b'{"pin": "f9a26365568127461c47a07a37dcb42c140a3ac5", "node": "v26.13.0",'
+        b' "cases": {"a": [{"ops": [], "files": {"x": 1}}]}, "onNative": {"a": {}}}',
     ],
 )
 def test_invalid_output_is_invalid(monkeypatch, tmp_path, raw):

@@ -649,11 +649,17 @@ records why.
       JSON text and the test parses it. Reason: Pi reads decision 3's big
       integer as `1000000000000000100`, which the repository's strict
       evidence loader refuses as a JSON number.
-    - **The native closure is transitive.** The manifest pins every durable
-      module `jsonl.py` and `jsonl_format.py` reach through relative
-      imports (`codec.py`, `delta_ops.py`, `memory.py`, the SQLite modules
-      among them); the phase test derives the set, so a new import joins
-      the closure or fails.
+    - **The native closure is transitive.** The manifest pins every
+      repository module `jsonl.py` and `jsonl_format.py` reach through
+      their imports, relative or absolute (`codec.py`, `delta_ops.py`,
+      `memory.py`, the SQLite modules and `agent/json_values.py`, which
+      implements `OwnedJson`, among them); the phase test derives the set,
+      so a new import joins the closure or fails. Ancestor package
+      `__init__` modules are not followed: they are the product's facade,
+      loaded by package path, and would pin the whole product.
+    - **The capture's shape is checked.** Output that is not the driver's
+      record shape (fields, types, the pinned Node version) is invalid
+      (exit 2), not a mismatch.
     - **Truncation is an operation.** The instrumented file systems record
       `truncate` besides Pi's append, flush, write, rename and remove, so
       recovery's tail truncations are compared in order.

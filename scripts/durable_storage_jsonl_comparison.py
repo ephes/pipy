@@ -56,25 +56,42 @@ SOURCES = {
     "packages/chord/src/context/index.ts",
     o.RESOLVER,
 }
-_DURABLE = "src/pipy_harness/native/durable/"
-# Every durable module the two JSONL modules import, transitively
-# (tests/durable/test_storage_jsonl_phase.py derives the set).
-NATIVE_MODULES = (
-    "bash_guard.py",
-    "codec.py",
-    "delta_ops.py",
-    "jsonl.py",
-    "jsonl_format.py",
-    "memory.py",
-    "ownership.py",
-    "records.py",
-    "sqlite.py",
-    "sqlite_connection.py",
-    "sqlite_schema.py",
-    "storage.py",
-    "env/local.py",
-    "env/results.py",
-    "env/types.py",
+# Every repository module the two JSONL modules import, transitively and in
+# either spelling (tests/durable/test_storage_jsonl_phase.py derives the set;
+# the ancestor packages' __init__ modules, the product's facade, are not
+# followed).
+NATIVE_MODULES = tuple(
+    "src/pipy_harness/native/" + name
+    for name in (
+        "agent/identity.py",
+        "agent/json_values.py",
+        "durable/__init__.py",
+        "durable/bash_guard.py",
+        "durable/codec.py",
+        "durable/delta_ops.py",
+        "durable/env/__init__.py",
+        "durable/env/decode.py",
+        "durable/env/launch.py",
+        "durable/env/line_scan.py",
+        "durable/env/list_files.py",
+        "durable/env/local.py",
+        "durable/env/local_shell.py",
+        "durable/env/local_watch.py",
+        "durable/env/results.py",
+        "durable/env/types.py",
+        "durable/jsonl.py",
+        "durable/jsonl_format.py",
+        "durable/memory.py",
+        "durable/ownership.py",
+        "durable/records.py",
+        "durable/sqlite.py",
+        "durable/sqlite_connection.py",
+        "durable/sqlite_schema.py",
+        "durable/storage.py",
+        "tools/fs_errors.py",
+        "tools/glob_match.py",
+        "tools/ignore_walk.py",
+    )
 )
 CLOSURE = {
     "scripts/durable_storage_jsonl_comparison.py",
@@ -83,7 +100,7 @@ CLOSURE = {
     "scripts/durable_reference_acceptance.py",
     "scripts/durable_reference/jsonl_storage_capture.mts",
     "scripts/durable_reference/jsonl_storage_cases.py",
-    *(_DURABLE + name for name in NATIVE_MODULES),
+    *NATIVE_MODULES,
     "tests/durable/jsonl_storage_runner.py",
     "tests/durable/test_jsonl_storage_comparison.py",
     "tests/durable/test_storage_jsonl_phase.py",
@@ -155,8 +172,73 @@ def parse(raw: bytes) -> Any:
     return value
 
 
+def _files(value: Any) -> bool:
+    return type(value) is dict and all(
+        type(content) is str
+        or (
+            type(content) is dict
+            and set(content) == {"hex"}
+            and type(content["hex"]) is str
+        )
+        for content in value.values()
+    )
+
+
+def _error(value: Any, *extra: str) -> bool:
+    return (
+        type(value) is dict
+        and set(value) == {"error", "message", *extra}
+        and type(value["error"]) is str
+        and type(value["message"]) is str
+    )
+
+
+def _receipts(value: Any) -> bool:
+    return type(value) is list and all(
+        type(receipt) is list
+        and len(receipt) == 2
+        and all(type(number) is int for number in receipt)
+        for receipt in value
+    )
+
+
+def _outcome(value: Any) -> bool:
+    if value in ("ok", "unopened") or _error(value):
+        return True
+    if type(value) is not dict or not _receipts(value.get("receipts")):
+        return False
+    if "error" in value:
+        return _error(value, "receipts")
+    return (
+        set(value) == {"stored", "refused", "receipts"}
+        and type(value["stored"]) is int
+        and type(value["refused"]) is bool
+    )
+
+
+def _record(value: Any) -> bool:
+    """One step's record as the driver writes it."""
+
+    if type(value) is not dict or not set(value) <= {
+        "before",
+        "files",
+        "outcome",
+        "value",
+        "ops",
+    }:
+        return False
+    ops = value.get("ops")
+    return (
+        type(ops) is list
+        and all(type(op) is str for op in ops)
+        and all(_files(value[key]) for key in ("before", "files") if key in value)
+        and ("outcome" not in value or _outcome(value["outcome"]))
+        and ("value" not in value or type(value["value"]) in (str, type(None)))
+    )
+
+
 def _records(value: Any) -> bool:
-    return type(value) is list and all(type(record) is dict for record in value)
+    return type(value) is list and all(_record(record) for record in value)
 
 
 def _capture(value: Any) -> bool:
@@ -169,7 +251,7 @@ def _capture(value: Any) -> bool:
     cases, runs = value["cases"], value["onNative"]
     return (
         value["pin"] == o.PIN
-        and type(value["node"]) is str
+        and value["node"] == o.contract.RUNTIME["node"]
         and type(cases) is dict
         and all(_records(records) for records in cases.values())
         and type(runs) is dict
