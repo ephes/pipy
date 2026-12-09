@@ -247,7 +247,14 @@ compaction it executes as its own placer instead of adding per-handoff run
 ownership, a one-line rule rather than more bookkeeping. The drive follows
 its run chain back from the latest run to a summary it executed, run by run
 (round 21: an observer that saw only the last run of the chain paused the
-scheduler early). On a
+scheduler early). Decision (round 21): RPC refuses a `prompt` `unsupported`
+from the events written before its admission, not inside the admission's
+commit; a boundary of the running run that commits a shape the projection
+refuses just before the admission lets that prompt in (answered as usual,
+the stderr notice marks where the events stop). Checking in the commit would
+run the event projection inside the Session line for every busy prompt; the
+input itself is durable and readable either way (documented in
+`docs/durable-rpc.md`). On a
 legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
 Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
 reservation, under which a different request ID was `busy` at once. The

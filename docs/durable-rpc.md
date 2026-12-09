@@ -124,7 +124,11 @@ once).
 A store whose committed history the event projection refuses (for example
 a run started by a continue before any input) writes a notice on stderr,
 writes no further events and, as the TUI, takes no `prompt`
-(`unsupported`); the reads still answer.
+(`unsupported`); the reads still answer. The refusal follows the events
+written before the prompt's admission: a prompt admitted while a boundary
+of the running run commits such a shape, before the events reach it, is
+admitted and answered as usual (`queued` or `started`), and the stderr
+notice marks where the events stop.
 
 One such store the TUI continues: a fork (DE30f; `/fork` or `/clone`
 in the TUI, DE42u1, or the SDKs) whose view inherits model messages from
