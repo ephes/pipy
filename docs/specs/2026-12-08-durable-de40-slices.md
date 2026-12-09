@@ -15,8 +15,8 @@ Plan row
 [DE40 / DE39](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
 parity row P03 (Memory and portable JSONL equivalent semantics) and the
 portable-backend part of P42, bridge row U07 (the JSONL batch append:
-all sidecars, then all markers in one write). P03 closes with DE40e when
-DE27's batch copy has its own evidence (parity gap row P03); P42 stays
+all sidecars, then all markers in one write). DE40e's comparison closes
+P03 (its batch-copy item has evidence since DE27a) and U07; P42 stays
 OPEN for DE41–DE44. Docs: a new `docs/durable-storage-jsonl.md` and the
 storage sections of [durable reference](../durable-reference.md).
 
@@ -139,11 +139,11 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records exactly as Pi, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), `memory.py` gains `prepare(batch, seq=None) -> PreparedCommit` (resolved, detached writes; the candidate; `seq` at least the next one) and `adopt(prepared)`, with `commit` rewritten on them and no observable change (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Open |
+| DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records as Pi on the shared subset and losslessly beyond it, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), and in `jsonl.py` a private Memory subclass that prepares a batch with a given sequence and adopts a candidate later, built on `memory.py`'s private helpers without changing `memory.py` (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Open |
 | DE40b | `jsonl.py` `JsonlStorage` over a `FileSystem`: `open` (recovery of item 5), `commit` (item 3, decisions 5–6), reads, `mint_id`, `close`, reclamation (item 4), poisoning (`JsonlStoragePoisonedError`), the `fsync` option; Pi `jsonl-storage.test.ts`'s publication and recovery cases ported with an instrumented `FileSystem` (failures before, after and short at each append, flush, rename and remove). | DE40a | Open |
-| DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history and batch cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; `open_jsonl_storage(path, *, mode, fsync=False)` with directory ownership (decision 7). | DE40b | Open |
+| DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; `open_jsonl_storage(path, *, mode, fsync=False)` with directory ownership and store-file checks (decision 7). | DE40b | Open |
 | DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Open |
-| DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and, with DE27's copy evidence, P03. | DE40d | Open |
+| DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Open |
 
 Order: a, b, c; d and e after c (d first if one worker runs both,
 since e's declared differences cite d's cuts). Each slice is sized for
@@ -164,7 +164,7 @@ and Pi's reclaim cases) moves to a DE40b2 before c.
 
 | Area | Other work | Who takes what |
 | --- | --- | --- |
-| Storage port, Memory, SQLite | DE02, DE03, R15-3, DE27 (done) | DE40a adds the Memory seam without changing Memory's behaviour or its pinned phase's values (the `storage-memory-v1` closure is re-hashed). `storage.py` and `sqlite*.py` are not changed. |
+| Storage port, Memory, SQLite | DE02, DE03, R15-3, DE27 (done) | Not changed: `storage.py`, `memory.py` and `sqlite*.py` stay as they are, so none of the 27 pinned manifests that hash `memory.py` moves (decisions 4, 14). |
 | Telemetry and reports | DE39 | A poisoned or corrupt JSONL store fails the Session like any Storage error; DE39 reports it as `storage_failed`. DE40 adds no telemetry. |
 | Codemode | DE35–DE38 (in progress) | Their run, journal and store documents are ordinary documents; JSONL stores them like any other. No codemode file is touched. |
 | Product persistence, legacy import | DE41 (open) | DE41 migrates ordinary JSONL session trees into SQLite; it neither uses nor is used by DE40. The product keeps SQLite (decision 13). A later choice of backend for products is DE41/DE44's. |
@@ -183,50 +183,71 @@ records why.
    read, scan, cursor, history point and copy is Memory's by
    construction, and Memory's detaching copies are the ownership boundary
    of spec §11.3 (the plan row's "detach").
-2. **Pi's file format, byte for byte.** Same file names, field names and
-   order, compact separators, one `\n` per line, `FORMAT_VERSION = 1`.
-   Strings are written as `JSON.stringify` writes them: non-ASCII
-   characters as UTF-8, `"`, `\\` and the control characters `\b \f \n
-   \r \t` as short escapes, other controls as `\u00xx` in lower-case hex,
-   and a lone surrogate as `\udxxx` (so every file is valid UTF-8, which
-   Pi's strict decoder requires and pipy's reader requires too). Finite
-   floats use JavaScript's `Number.prototype.toString` spelling (exponent
-   from `1e21` and below `1e-6`, `e+`/`e-`), so a value both runtimes
-   hold gives the same bytes. A directory one implementation writes is a
-   directory the other opens (DE40e proves both directions).
-3. **Values outside JavaScript's, kept exact.** Owned values may hold
-   what a JavaScript number cannot: integers beyond 2**53 are written
-   as their digits, and `-0.0` as `-0` (JavaScript's `JSON.parse` keeps
-   that sign; `JSON.stringify` writes `0`). Native reads both back
-   exactly, as the SQLite backend does (D1). Pi writes `-0` as `0` and
-   rounds big integers when it reads them; DE40e declares both.
-4. **Memory's seam: prepare with a sequence, adopt later.**
-   `MemoryStorage.prepare(batch, seq=None)` runs everything `_prepare`
-   runs today (copies resolved, claims, document actions, the complete
-   candidate) and returns the resolved, detached writes and the
-   candidate; `seq` defaults to the next one and must not be lower
-   (recovery replays markers with their own `seq`, gaps allowed, as Pi).
-   `adopt(prepared)` installs the candidate if the state is still the one
-   it was prepared on, else raises. `MemoryStorage.commit` uses the two
-   and keeps its behaviour; Memory's acceptance and pinned phase are
-   unchanged.
+2. **Pi's file format; Pi's bytes on the shared subset.** Same file
+   names, field names and order, compact separators, one `\n` per line,
+   `FORMAT_VERSION = 1`. Owned values distinguish more than JavaScript
+   values do, so the encoder has two tiers. On the *shared subset* (no
+   integral `float`, no integer beyond 2**53 − 1, no `-0.0`, no surrogate
+   code point that is part of an adjacent high/low pair, and no object
+   whose key order JavaScript would change, that is no array-index key
+   after another key) native writes exactly `JSON.stringify`'s bytes:
+   non-ASCII characters as UTF-8, `"`, `\\` and `\b \f \n \r \t` as short
+   escapes, other controls as `\u00xx` in lower-case hex, a lone surrogate
+   as `\udxxx`, finite floats in `Number.prototype.toString` spelling
+   (exponent from `1e21` and below `1e-6`, `e+`/`e-`). Every file is valid
+   UTF-8, which Pi's strict decoder and native's require.
+3. **Beyond the shared subset, lossless and still valid JSON.** Native
+   keeps every owned value exact across reopen, as its SQLite backend
+   does (D1): an integral float is written with a fraction (`1.0`, so it
+   reads back as `float`), an integer beyond 2**53 − 1 as its digits,
+   `-0.0` as `-0.0`, two surrogate code points that form a pair as two
+   `\udxxx` escapes (raw UTF-8 is a single astral code point), and keys
+   in insertion order. Native's reader decodes strings itself, one
+   `\uXXXX` escape to one code point (it never joins an escaped pair, as
+   `json.loads` would), and keeps `int`/`float` as written. Pi parses each
+   of these to the nearest JavaScript value (`1`, a rounded number, `-0`,
+   the astral character, its own key order), so a directory either
+   implementation writes is a directory the other opens; the values
+   outside the subset are DE40e's declared differences. DE40a's round trip
+   and DE40b's reopen cover every distinction.
+4. **The Memory seam lives in `jsonl.py`; `memory.py` is unchanged.**
+   As `sqlite.py` reuses Memory's admission helpers, `jsonl.py` defines a
+   private `MemoryStorage` subclass whose `prepare(batch, seq=None)` runs
+   `memory._prepare` (copies resolved, claims, document actions, the
+   complete candidate) on its state, with `next_seq` set to `seq` first
+   when one is given (recovery replays markers with their own `seq`, gaps
+   allowed, never lower, as Pi's `prepareCommit(writes, seq)`), and
+   returns the resolved, detached writes and the candidate; `adopt(
+   prepared)` installs the candidate under Memory's lock if the state is
+   still the one it was prepared on, else raises. Changing `memory.py`
+   would move the source digest of 27 pinned manifests
+   (`storage-memory-v1`, `storage-sqlite-v1`, `session-documents-v1`, …);
+   if a slice finds the subclass cannot work without a change there, it
+   lists every manifest whose closure holds `memory.py`, re-hashes them
+   and reruns their phases in that slice.
 5. **Memory never runs ahead of the files.** Pi applies each batch to
    memory before it appends and poisons on failure, while reads wait on
    the append. Native chains the candidates (each batch prepared on the
    previous candidate, as Memory's `commit` does), appends, and adopts the
-   last candidate only after the markers' write returned. A failure
-   before the marker write starts with nothing written (the first sidecar
-   append fails before writing) leaves the store usable; any other
-   failure from the first file operation on poisons it, because a
-   sidecar or marker may be on disk. Readers block on the backend's lock
-   for the duration of an append, which is Pi's observable "reads wait".
-6. **One lock, receipts outside, reclamation under the lock.** The
-   storage is synchronous like Memory and SQLite. `commit` holds the lock
-   through preparation, append and adoption, runs the receipts outside it
-   (the port's rule), then takes it again for reclamation, so a direct
-   caller's next commit cannot interleave with a rename (Pi relies on the
-   Session's single line for that). A forked child is refused as SQLite
-   refuses one.
+   last candidate only after the markers' write returned. Any failed file
+   operation of a commit poisons the instance, as Pi: `append_file`
+   reports no byte count, so a failed append may have left bytes that a
+   later commit at the same sequence would contradict. Readers block on
+   the backend's lock for the duration of an append, which is Pi's
+   observable "reads wait".
+6. **One lock; reclamation before the receipts.** The storage is
+   synchronous like Memory and SQLite. `commit` holds the lock through
+   preparation, append, adoption *and reclamation*, then runs the receipts
+   outside it (the port's rule). Pi reclaims after the receipts and relies
+   on the Session's single line; native cannot, because a receipt may
+   commit again: a delta it adds to a current-only document whose base
+   this call is about to reclaim would be lost when the replacement,
+   planned before the receipt, renames over the sidecar. Reclaiming
+   before the receipts, under the same lock hold, means every replacement
+   is computed from, and written against, the state no other commit has
+   moved. A reclamation failure is still ignored (Pi: deferred to the next
+   open) and does not delay the receipts beyond the attempt. A forked
+   child is refused as SQLite refuses one.
 7. **Ownership: one writer per directory.** Pi has no locking; the plan
    requires "never dual writer". `open_jsonl_storage(path, *, mode:
    "create" | "open", fsync=False)` takes an exclusive `flock` on a
@@ -240,9 +261,24 @@ records why.
    `ownership.py`'s classifier, registry and fork hook where they fit and
    adds a directory variant; it does not change the SQLite owner's
    behaviour. Pi's recovery lists only sidecar and `.reclaim` names, so
-   the `lock` file does not disturb a Pi reader. `JsonlStorage.open(path,
-   fs, *, fsync=False)` over a caller's `FileSystem` stays Pi's
-   unguarded constructor for tests and other hosts.
+   the `lock` file does not disturb a Pi reader. The factory is the only
+   writable opener: Pi's `JsonlStorage.open(directory, fs)` over any
+   `FileSystem` would let two callers recover the same next sequence and
+   both append a marker for it, so native keeps the `FileSystem`-generic
+   constructor private, and tests that inject failures pass an
+   instrumented wrapper of the local file system through a private
+   parameter of the factory, which still takes the lock on the real
+   directory.
+
+   **Store files are regular files.** Recovery truncates and appends to
+   every sidecar it lists, and `LocalExecutionEnv` follows symbolic links,
+   so before any write the open `lstat`s every file it will touch
+   (`main.jsonl`, each `doc-*`/`task-*` sidecar, each `.reclaim` file):
+   anything that is not a regular file owned by this user with one link
+   refuses the open before any file is changed (a `.reclaim` symbolic
+   link is unlinked, never followed). During ownership, replacing or
+   linking store files by another actor is outside the contract, as for
+   SQLite's store files (`sqlite_connection.py`, "Contract boundary").
 8. **Durability claims, exactly Pi's, written down.** Without `fsync`:
    every acknowledged commit survives the end of the process (SIGKILL,
    exception) because its bytes are in the page cache; nothing is
@@ -278,8 +314,9 @@ records why.
     CLI option, setting or product host opens it. Products keep SQLite
     until an owner decision (open question 1 of the final report).
 14. **No pin raised.** `scheduler.py`, `session_core.py`, `session.py`,
-    `storage.py` and the SQLite modules are not changed by DE40; the only
-    change to an existing module is decision 4's seam in `memory.py`.
+    `storage.py`, `memory.py` and the SQLite modules are not changed by
+    DE40 (decision 4); its modules are new and join only the new phase's
+    closure and the contract tests.
 15. **Errors.** `JsonlCorruptionError` subclasses
     `sqlite_schema.StorageCorruption` (one class for a store that is
     damaged, whatever the backend), and its messages name the file and
@@ -303,19 +340,22 @@ so no Memory/SQLite/JSONL or SIGKILL cases):
   `JsonlStorage` encoder (a test-only export through a driver copy, as
   earlier captures); the fixture is
   `tests/fixtures/durable/jsonl-format-v1.expected.json`. Native encodes
-  every case to the same bytes except the declared values of decision 3,
-  which the test pins.
+  every shared-subset case to Pi's bytes; for each value outside the
+  subset (decision 3) the test pins native's bytes; DE40e checks Pi's
+  parse of them.
 - **Parsing.** Every shape check of Pi's `parseMainMarker`,
   `validateMainOperation`, `parseSidecarRecord` and
   `validateDocumentContent` (wrong format, type, `seq < 1`, negative
   ordinal, terminal task in a sidecar, live task in a marker, unknown
   write or payload type, bad content) raises `JsonlCorruptionError`;
   invalid UTF-8 in a complete line raises it with the line number; every
-  encoded value decodes back exactly (round trip over the corpus).
+  encoded value decodes back exactly, `int`/`float`, signed zero, big
+  integers, an escaped surrogate pair against the astral character and
+  key order included (round trip over the corpus).
 - **The Memory seam.** `prepare` changes nothing observable, refuses
   with the error Memory's `commit` gives, rejects a `seq` below the next
-  one and accepts a gap; `adopt` of a stale preparation raises; every
-  `test_memory_storage.py` and contract case still passes unchanged.
+  one and accepts a gap; `adopt` of a stale preparation raises;
+  `memory.py` is byte-identical to the base revision.
 
 Without the change the file fails at import (no `durable.jsonl_format`).
 
@@ -348,12 +388,16 @@ written) at the n-th append, flush, truncate, rename or remove:
   invalid confirmed content and malformed complete lines refused at open;
   a batch's markers in one write and a shorter prefix recovered from a
   torn one.
-- **Native rules.** Decision 5: a failing first sidecar append that wrote
-  nothing leaves the store usable and unchanged; every other failure
-  poisons; adoption only after the marker write. Decision 6: a receipt
-  that commits again from inside `receive` does not deadlock and sees the
-  batch stored. Decision 15: corruption messages contain no stored value
+- **Native rules.** Decision 5: every failed file operation poisons,
+  adoption only after the marker write (a reader blocked during the append
+  never sees the batch before it is in `main.jsonl`). Decision 6: a
+  receipt that commits a delta to the current-only document whose base
+  the call reclaimed does not deadlock, and after a reopen the document
+  holds that delta; the operation log shows the reclamation before the
+  receipt. Decision 15: corruption messages contain no stored value
   (sentinel strings in the corrupted data never appear).
+- **Values across reopen.** DE40a's corpus committed in documents and
+  entries reads back exactly after a reopen.
 
 Without the change the file fails at import (no `durable.jsonl`).
 
@@ -365,8 +409,9 @@ Without the change the file fails at import (no `durable.jsonl`).
   views for the hooks (`state` from the private Memory and a reopen's
   equality, `at_commit` after the marker write and before adoption,
   `set_next_seq`, `locked`, `replace_authority`); one-instance cases
-  exclude the reopening wrapper as for SQLite. `test_document_history.py`
-  and the batch cases run on JSONL too. No case is skipped or xfailed for
+  exclude the reopening wrapper as for SQLite. `test_document_history.py`,
+  the batch cases and `test_storage_batch_copy_vectors.py` (the pinned Pi
+  batch-copy trace) run on JSONL too. No case is skipped or xfailed for
   JSONL; a case whose observation is backend-specific gets a JSONL variant
   with the same meaning, listed in the module docstring.
 - **Three backends, one outcome.** A seeded workload (at least 200 calls
@@ -379,7 +424,10 @@ Without the change the file fails at import (no `durable.jsonl`).
   this process is refused; aliases (symlinked parent, `..`, relative,
   case variant) meet the same lock; fork and exec leave no lock holder;
   umask 0 still gives `0700` and `0600`; a network or shared filesystem
-  and a symlinked `main.jsonl` are refused; `create` on an existing store,
+  is refused; a symbolic link, a hard-linked file or a non-regular file in
+  place of `main.jsonl` or of any sidecar refuses the open and leaves the
+  link's target byte-identical (a sidecar link to a file outside the
+  store with a torn tail is not truncated); `create` on an existing store,
   `open` on a missing one and invalid input change nothing on disk; the
   lock is free after close and after a SIGKILL of the owner.
 
@@ -395,18 +443,23 @@ after the kill as in earlier cut tests:
   before and right after each `FileSystem` operation (each sidecar
   append, each flush, the marker append, the authorizing flush, the
   temporary write and flush, the rename, the remove), with `fsync` off
-  and on. The parent reopens: the state equals Memory's after the
-  batches whose receipt the child reported (all of the call's batches
-  once the marker append returned, none before), a receipted commit is
-  never lost, no unconfirmed record is applied, the files hold no torn or
-  unconfirmed tail after the open, and a reclamation cut leaves the same
-  state with or without the reclaimed file.
-- **Torn tails, byte by byte.** From a store after a known call, the test
-  truncates the last-appended file at every byte offset of its last
-  append (the marker line, then each sidecar's records with the marker
-  absent): every cut reopens to the state before the call, never to an
-  error; cutting a sidecar record that a complete marker confirms is the
-  only refusal (`JsonlCorruptionError`, missing confirmed data).
+  and on. After the kill the parent reads the files as they are and
+  derives the expected state from them: Memory after exactly the batches
+  whose markers are complete lines in `main.jsonl`. The reopened store
+  equals it, no unconfirmed record is applied, the files hold no torn or
+  unconfirmed tail after the open, and a reclamation cut gives the same
+  state with or without the reclaimed file. Independently, every receipt
+  the child reported before the kill names a batch that survived (a kill
+  right after the marker append may leave all batches confirmed and no
+  receipt reported; that is allowed).
+- **Torn tails, byte by byte.** From a store after a known two-batch call,
+  the test truncates the last-appended file at every byte offset of its
+  last append (the markers' write, then each sidecar's records with the
+  markers absent). Each cut reopens to Memory after the batches whose
+  markers remain complete lines (none, or the first batch when the cut
+  falls after its marker's newline, or both), never to an error; cutting
+  a sidecar record that a complete marker confirms is the only refusal
+  (`JsonlCorruptionError`, missing confirmed data).
 - **Stale descriptors.** After a replacement rename, the next commit's
   append lands in the new sidecar's inode (checked by `os.stat` before
   and after) and the old inode's content is not extended.
@@ -446,9 +499,12 @@ with the committed fixtures (0 equal, 1 mismatch, 2 invalid):
   publication protocol, recovery, reclamation, decision 8's durability
   claims word for word, ownership, the reopen cost, what Pi does not do.
 
-U07 passes with this phase; P03 passes when DE27's batch-copy evidence
-is recorded (the parity gap's remaining P03 item), else it stays OPEN
-with only that item. P42 stays OPEN (DE41–DE44).
+U07 and P03 pass with this phase: P03's batch-copy item already has its
+evidence on Memory and SQLite
+([batch copy reference](2026-10-19-durable-execution-evidence.md#batch-copy-reference-2026-11-30),
+`test_storage_batch_copy_vectors.py` since DE27a), which DE40c extends to
+JSONL; they close with the delivered revision's gates. P42 stays OPEN
+(DE41–DE44).
 
 ## Evidence each slice brings
 
@@ -462,18 +518,21 @@ with only that item. P42 stays OPEN (DE41–DE44).
 
 ## Declared differences to Pi (expected; DE40e declares the final list)
 
-- Values outside JavaScript's numbers: native writes `-0` and big
-  integers exactly (decision 3).
+- Values outside the shared subset: integral floats, `-0.0`, big
+  integers, escaped surrogate pairs and key order are written losslessly
+  by native and read by Pi as the nearest JavaScript value (decisions
+  2–3).
 - Ownership: native's factory locks the directory, refuses a second
   owner, shared filesystems and wrong modes, and distinguishes `create`
   from `open` (decision 7); Pi's `open` creates and does not lock.
-  `JsonlStorage.open` over a `FileSystem` behaves as Pi's.
-- Poisoning timing: native adopts after the marker write and leaves the
-  store usable when the first sidecar append failed before writing
-  (decision 5); Pi poisons once a batch applied. The files and the
-  recovered state are the same.
-- Reclamation runs under the backend's lock after the receipts
-  (decision 6); Pi relies on the Session's line.
+- Adoption timing: native adopts after the marker write (decision 5); Pi
+  applies first and poisons on failure. Both poison on every failed file
+  operation; the files and the recovered state are the same.
+- Reclamation runs before the receipts, under the backend's lock
+  (decision 6); Pi reclaims after them and relies on the Session's line.
+- Native refuses non-regular or linked store files (decision 7); Pi
+  follows them.
+- No public `FileSystem`-generic writable open (decision 7).
 - Synchronous calls: native readers block during an append; Pi's
   readers await it.
 - Error classes: `JsonlCorruptionError` is a `StorageCorruption`,
