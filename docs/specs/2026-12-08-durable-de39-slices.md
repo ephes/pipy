@@ -273,10 +273,14 @@ records why.
     `str(error)`, capped at 500 characters) into the span's error status;
     a phase exception can quote a credential, prompt or tool result, so
     native records the status name (`task_faulted`, `task_failed`,
-    `task_orphaned`) with a fixed message (the exception's class name, or
-    the orphan reason, which is one of a fixed set) and never the text. The
-    sentinel test faults a phase with an exception whose message is a
-    sentinel and asserts it is absent; DE39f declares the difference.
+    `task_orphaned`) with a fixed literal message per status (`Task
+    faulted`, `Task failed`, `Task orphaned`): no exception text, no class
+    name (a class can be created with any name) and no orphan reason (the
+    outcome validator accepts any string there). The sentinel test faults
+    a phase with an exception whose message and class name are sentinels,
+    orphans a task with a sentinel reason, and asserts that no status
+    message differs from the three literals; DE39f declares the
+    difference.
 11. **Correctness independent of the adapter.** A chaos adapter that
     raises from every method at seeded points (start, attributes, events,
     links, status, metrics, inject, extract) runs the same scenario as
@@ -285,7 +289,9 @@ records why.
     `host_error`/`telemetry` reports. Durable never calls an adapter's
     `start_span` directly: a guard passes it a wrapper of the work that
     records whether the work started and how it ended. If the adapter
-    raises before the wrapper ran, the guard runs the work once under a
+    raises before the wrapper ran, or returns without having called it,
+    the guard closes the wrapper (a late call from the adapter then raises
+    inside the adapter and runs nothing) and runs the work once under a
     NOOP span; if it raises after the wrapper ran (while settling, from a
     returned awaitable, or by not returning the work's value), the guard
     returns the work's own value or re-raises the work's own exception;
@@ -442,8 +448,9 @@ An admission that fails records `error` without a message.
   observers advance.
 - **Chaos equals NOOP (decision 11).** Three seeds; stored state and
   transcript identical to the NOOP run.
-- **The span guard.** Adapters that raise before calling back, raise
-  after the callback returned, raise from the settled awaitable, return
+- **The span guard.** Adapters that raise before calling back, return
+  without calling back (and call back later from a timer), raise after
+  the callback returned, raise from the settled awaitable, return
   another value, and call back twice, each around a phase and around a
   submission whose commit stored: the work ran once, the caller got the
   work's value or exception, the stored state equals NOOP's, one report
