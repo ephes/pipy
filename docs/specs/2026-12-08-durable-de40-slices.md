@@ -288,8 +288,10 @@ records why.
    the process before `flock` (inode registry), closes its descriptors on
    exec and poisons owners in a forked child, refuses shared and network
    filesystems, creates the directory `0700` and new files `0600`
-   whatever the umask, refuses at `open` a directory or store file with
-   any group or other permission bit, and keeps SQLite's explicit modes (D9: `create`
+   whatever the umask, refuses in both modes, before any write, a
+   directory (existing or just created) or store file with any group
+   or other permission bit, so a store `create` accepted always
+   reopens, and keeps SQLite's explicit modes (D9: `create`
    refuses a non-empty directory (below) and writes an empty
    `main.jsonl` before anything else, `open` refuses a missing directory
    and a directory without `main.jsonl` before any file is changed, so a
@@ -313,7 +315,9 @@ records why.
    normalization, HFS+ ignoring characters such as U+200C), the
    factory keeps the directory exclusive: `create` requires a missing
    or empty directory, and `open`, before any write, lists the
-   directory and refuses it if any entry's name is not exactly one of
+   directory with a raw enumeration (`os.scandir`, which returns every
+   entry, FIFOs, sockets and devices included; `LocalExecutionEnv.list_dir`
+   omits some kinds and is not used for this check) and refuses it if any entry's name is not exactly one of
    the names the backend generates: `main.jsonl`, `lock`,
    `doc-<id>.jsonl`, `task-<id>.jsonl` and `<sidecar>.reclaim` for
    those sidecars, with `<id>` the canonical decimal spelling of a
@@ -324,8 +328,9 @@ records why.
    names (plus no `lock`), so they pass. DE40c covers a case variant, a
    normalization variant and a U+200C variant of a sidecar, of a
    `.reclaim` link and of `main.jsonl`, and an unrelated `notes.reclaim`
-   and `notes.txt`: each refuses the open with every file unchanged, and
-   `create` on a non-empty directory is refused.
+   and `notes.txt`, and a FIFO and a socket named `doc-2.jsonl`: each
+   refuses the open with every file unchanged, and `create` on a
+   non-empty directory (a FIFO alone included) is refused.
 
    **Store files are regular files.** Recovery truncates and appends to
    every sidecar it lists, and `LocalExecutionEnv` follows symbolic links,
@@ -578,7 +583,9 @@ Without the change the file fails at import (no `durable.jsonl`).
 - **The factory's ownership (decision 7).** A second owner in another process and in
   this process is refused; aliases (symlinked parent, `..`, relative,
   case variant) meet the same lock; fork and exec leave no lock holder;
-  umask 0 still gives `0700` and `0600`; `open` of a directory or store file
+  umask 0 still gives `0700` and `0600`; `create` in an existing empty
+  `0755` directory is refused before any write, and `create`, commit,
+  close and `open` of a `0700` one succeed; `open` of a directory or store file
   with a group or other permission bit is refused and changes nothing; a network or shared filesystem
   is refused; a symbolic link, a hard-linked file or a non-regular file in
   place of `main.jsonl` or of any sidecar refuses the open and leaves the
