@@ -4,8 +4,9 @@ Pi stores each bucket entry of ``pi.usage`` as its pi-ai ``Usage``:
 ``input``, ``output``, ``cacheRead``, ``cacheWrite``, ``totalTokens``,
 ``cost`` (``input``, ``output``, ``cacheRead``, ``cacheWrite``, ``total``),
 and ``cacheWrite1h``/``reasoning`` once reported; their order follows the
-provider's object. Native version 2 stores the same keys in a fixed order
-(the counters, ``cost``, then the optional ones); the comparisons check
+provider's object. Native version 2 stores the same keys in a fixed order at a first write
+or migration (the counters, ``cost``, then the optional ones; an optional
+counter first reported later is appended); the comparisons check
 spelling and values, not key order. Version 1 (native before P19u)
 spelled them ``cache_read``, ``cache_write``, ``total_tokens`` and
 ``cache_write_1h``; its documents are migrated through the token's
@@ -17,7 +18,8 @@ version 1 writer stored refuses the migration.
 
 from __future__ import annotations
 
-from typing import Any
+import math
+from typing import Any, cast
 
 from pipy_harness.native.agent.messages import AgentMessageUsage
 
@@ -71,12 +73,13 @@ def add_usage(ledger: Any, key: str, usage: Tree) -> None:
 
 
 def _number(value: object, kinds: tuple[type, ...]) -> bool:
-    return type(value) in kinds
+    """A non-negative finite amount, as the version 1 writer stored."""
+    return type(value) in kinds and 0 <= cast(float, value) < math.inf
 
 
 def _row(row: object) -> Tree:
     """One version 1 entry, checked as the version 1 writer stored it
-    (every counter, every cost component, numbers only), in Pi's spelling
+    (every counter, every cost component, non-negative numbers only), in Pi's spelling
     and the writer's order."""
     counters = ("input", "output", "cache_read", "cache_write", "total_tokens")
     optional = ("reasoning", "cache_write_1h")

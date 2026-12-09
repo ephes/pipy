@@ -10395,7 +10395,7 @@ divergence the DE29i phase recorded is closed.
 
 | Criterion | P19u evidence | Still open for this criterion |
 | --- | --- | --- |
-| P19 | `pi.usage` entries stored with Pi 1.5's `Usage` keys (native key order fixed, not compared); malformed version 1 entries refuse the migration; the generation, tool, completed, product, headless, inspection and DE29i compaction comparisons read the ledger as stored, without a spelling projection; version 1 stores read in Pi's spelling on Memory and SQLite with reopen, add new spend, store one version 2 base; SIGKILL before and after the migrating commit | DE26 partials, DE31 child spend, provider-reported cost totals |
+| P19 | `pi.usage` entries stored with Pi 1.5's `Usage` keys (key order not compared: native's fixed at a first write or migration, a later optional counter appended); malformed version 1 entries refuse the migration; the generation, tool, completed, product, headless, inspection and DE29i compaction comparisons read the ledger as stored, without a spelling projection; version 1 stores read in Pi's spelling on Memory and SQLite with reopen, add new spend, store one version 2 base; SIGKILL before and after the migrating commit | DE26 partials, DE31 child spend, provider-reported cost totals |
 
 [Native test](../../tests/durable/test_usage_spelling.py). Declared: the
 stored document version is 2 where Pi's is 1 (no comparison sees a

@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "78f32362870b2e3ef9b3a942d17418940ccab3506479804dd9725a4084276649"
+    "generation": "cb429e420afc4e7fabb3fbfa2f9e5a435e270266ab2bf6a74ab95a76c51668a1"
   },
   "closure": {
     "CHANGELOG.md": "52a9c4c2a6f54caa9c8ab9ec8e201a286875b872199d9e7b114529142eabe24a",
@@ -19,7 +19,7 @@
     "docs/durable-tools.md": "dc64732a9deb4f6cead7e4cad244781e46f300d088ba9bb7dacbdadd90e74199",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "f09a2c50cc27f8b1e0ef01eb26c7f27bf257b078f5a78f35b1922e9b76cd55cf",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "2eaeb397f1efcabb5091ab35fdbfb47cbc6ec43a07bde38ba297a80ce38fc2b1",
     "docs/specs/2026-10-19-durable-execution-plan.md": "6de9c4607772ec4e1bd31d0088798e31e6ef95272192843b60bf57b61c1f0bf8",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",
@@ -693,7 +693,7 @@
     "src/pipy_harness/native/durable/codemode_tool.py": "1d1b4df9b6ad00ef63f078e172f1ca1d6d0306997ca7f846595016e151ec1cd5",
     "src/pipy_harness/native/durable/coding_tools/extension.py": "8906da3ab27af1fd180279d9954bf5cb173c43eefac2aecfa44408b8ac53956f",
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
-    "src/pipy_harness/native/durable/usage_ledger.py": "6773cd00801cc6a9d12cfa1b69de774d7a11e066c4a08a45123985efc0aea4bc"
+    "src/pipy_harness/native/durable/usage_ledger.py": "6aada256612d6f09549b23b56f39ccea20b6e7c6e9b02545ecbbe1ad680d680b"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

@@ -381,8 +381,10 @@ def test_sigkill_at_the_first_writing_commit(tmp_path, cut, monkeypatch):
         lambda row: row["cost"].pop("cache_read"),
         lambda row: row.__setitem__("total_tokens", "30"),
         lambda row: row.__setitem__("cacheRead", 1),
+        lambda row: row.__setitem__("output", -1),
+        lambda row: row["cost"].__setitem__("total", -0.5),
     ],
-    ids=["counter", "cost", "type", "new-spelling"],
+    ids=["counter", "cost", "type", "new-spelling", "negative", "negative-cost"],
 )
 def test_malformed_version_1_ledger_refuses_the_migration(backend, tmp_path, broken):
     """A version 1 ledger without every counter (cost included) is not
