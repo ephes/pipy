@@ -196,7 +196,7 @@ DE24/DE25d's and stay green; DE36c adds the codemode-owned ones.
 | Deterministic run (`codemode/deterministic.py`, worker, prelude) | DE35a, done | No worker or prelude change (decision 15). DE36c may add a host-side field to `ScriptOutcome`/`ScriptRun` (decision 10). |
 | The durable store, result mapping, output files, details | DE37 | Not touched. DE36's tests vary a rerun through `start.store` written directly into storage, as Pi's tests do, which `load()` already reads (DE35b passes `start["store"]` to the run). |
 | Globals with effects, `models.*` | DE38 | Not added (decision 14). |
-| Scheduler, session core, restart limits | — | `durable/scheduler.py` signals a running invocation whose row another commit made terminal (decision 4, DE36a); otherwise not changed (DE35 decision 12 stands). |
+| Scheduler, session core, restart limits | — | `durable/scheduler.py` signals a running invocation whose row another commit made terminal, and `_Tool.run` (`durable/tool_execution.py`) checks its signal as the last step before `invoke` (decision 4, DE36a); otherwise not changed (DE35 decision 12 stands). |
 
 ## Design decisions
 
@@ -242,9 +242,9 @@ records why. Numbered from 1 for this spec.
    for the running call) without running the tool again. A
    `NestedCallRefused` it raises diverges with its message; a
    `NestedWaitCancelled` means the call stopped meanwhile. Any other
-   error goes through DE35b's `_fail`, as every other unexpected error of
-   an attempt does: `execute` reraises it, `_PinnedPort` and `_Tool.run`
-   store a failed receipt, and the call settles as a failed tool call
+   error goes through `_fail`, as every other unexpected error of an
+   attempt does, which decision 4 makes a decided outcome: the error
+   result is stored in the closing commit and the call settles with it
    (no replay). Only a host that is closing interrupts instead: when the
    tool call's own cancel event has fired, the attempt stores nothing and
    raises as DE35 decision 28 (the next attempt replays), the path
@@ -279,7 +279,23 @@ records why. Numbered from 1 for this spec.
    is `execute`'s `signal` (DE25d's contract, unchanged). (b) The stop is
    set on every way the attempt ends: an outcome it decides (divergence,
    refusal, timeout, fingerprint), the script's finished run, and an
-   unexpected error (`_fail`). (c) Before its closing commit, the
+   unexpected error (`_fail`). **An unexpected error is a decided
+   outcome.** DE35b's `_fail` reraised, so `_PinnedPort` and `_Tool.run`
+   stored a failed receipt in a commit of their own; ending the children
+   in yet another commit before it would let a crash in between leave a
+   replayable call whose admitted children were already aborted, and a
+   rerun could then see an abort where the first attempt saw a result.
+   DE36a therefore stores the error as the call's result ("Code mode
+   failed: <error type>: <message>", the message cut to 500 characters)
+   through `_decide`, in the closing commit together with the children's
+   end, and the attempt returns normally, so `_Tool.run` saves that
+   result's receipt. A crash before the closing commit leaves neither,
+   and the reopen replays. Only a host that is closing interrupts instead
+   (the tool call's cancel event has fired: nothing is stored, DE35
+   decision 28, decision 10); a failing closing commit is the session's
+   failure, as any failed commit, and stores nothing. DE35b's tests that
+   expected an invocation failure from an attempt error now expect the
+   stored error result. (c) Before its closing commit, the
    attempt waits until every tool call it launched has passed its
    admission (admitted, refused, or cancelled before admission;
    `DurableNestedCalls` reports this per call, one commit each), and
@@ -292,11 +308,9 @@ records why. Numbered from 1 for this spec.
    codemode task: every live nested child, of this attempt or an earlier
    one, is settled `aborted` with the tool abort handler's terminal state
    (DE24c), deepest first. For an outcome the closing commit is the
-   outcome's own (`_decide` or `_complete`); for `_fail` it is a commit
-   of its own before the error is reraised (if that commit fails, the
-   error is the session's, as any failed commit). Then `join` (unchanged
-   for every tool) returns, because each `_call` waits for a terminal
-   row, and the failed receipt or the result is saved. (e) A child whose
+   outcome's own (`_decide`, `_fail`'s included, or `_complete`). Then
+   `join` (unchanged for every tool) returns, because each `_call` waits
+   for a terminal row, and the result's receipt is saved. (e) A child whose
    row became terminal is never reserved by the owned driver (the
    reservation's existing check), so a child not yet dispatched never
    invokes its tool. A child already running is told to stop: DE36a
@@ -305,9 +319,16 @@ records why. Numbered from 1 for this spec.
    invocation's `TaskSignal` as it does for an abort mark (`_observe`
    signals only nonterminal marks today); its late commits meet the
    terminal row and change nothing. This is a general fix: `end_nested`
-   at any settlement has the same gap. A child dispatched and invoked in
-   the window between the script's end and the closing commit is
-   cancelled that way, the window Pi has between a script's end and its
+   at any settlement has the same gap. **The fence at the invocation.**
+   A reserved child can pass `_Tool.run`'s cancellation check and then
+   wait (building its environment in `_transport`) while the closing
+   commit ends it. DE36a makes `_Tool.run` check its task signal as the
+   last synchronous step before it hands the call to the executor's
+   `invoke`, with no await between that check and the handoff; a set
+   signal settles the call `aborted` without invoking the tool (its row
+   is already terminal, so this stores nothing). A child past the fence
+   is the tool's own invocation and is cancelled cooperatively through
+   that signal, the window Pi has between a script's end and its
    settlement. A crash before the closing commit leaves no outcome and
    no ended children, and the rerun decides again.
 5. **JSON equality is the keyed executor's.** Every comparison of
@@ -453,8 +474,8 @@ records why. Numbered from 1 for this spec.
     sees from stored results. `durable/scheduler.py` changes in one way
     (decision 4's signal to a running invocation whose row became
     terminal); `durable/session_core.py` is not changed. Every slice that
-    changes a file a fixture manifest pins (the scheduler and
-    `tool_nested.py` are in many closures,
+    changes a file a fixture manifest pins (the scheduler,
+    `tool_execution.py` and `tool_nested.py` are in many closures,
     `tool-execution-v1` and `task-runtime-v1` among them) rehashes every
     such manifest in the same change.
 16. **A settling codemode call finds its children ended.** Pi's
@@ -529,13 +550,13 @@ event:
   refused arguments at that id diverges; an entry without key and
   without `refusal` diverges.
 - **Closing after a held pump commit.** A divergence while the pump's
-  journal commit is held (test hook): the closing commit lands after it,
-  and no journal entry is written after the stored outcome; with the
-  pump's commit released after the closing commit instead, its change
-  finds the result and writes nothing.
+  journal commit is held (test hook): the closing commit waits and lands
+  after it, and no journal entry is written after the stored outcome.
+  The guard itself is tested directly: a journal change applied to a
+  task whose `result` is stored changes nothing.
 - **Reattachment errors.** An unexpected error from a reattachment with
-  the session open settles the call as a failed tool call (receipt
-  stored); the same error while the tool call's cancel event has fired
+  the session open settles the call with the stored error result of
+  decision 4; the same error while the tool call's cancel event has fired
   stores nothing and the next attempt replays.
 - **Children end with the attempt (decisions 4, 16).** A script that
   submits `hold` and returns: the outcome's commit ends the hold
@@ -548,8 +569,12 @@ event:
   held when the stop is set: the closing commit waits for it and ends
   the admitted child. A launch still before scheduling when the stop is
   set admits nothing. An unexpected error (`_fail`, test hook) while a
-  `hold` runs: the hold is ended in `_fail`'s commit and the codemode
-  call settles as a failed tool call with its receipt. A SIGKILL before
+  `hold` runs: the error result and the hold's end are stored in one
+  commit and the codemode call settles with that result; a SIGKILL
+  before that commit (the hook blocks after the kill) leaves neither,
+  and the reopen replays to the uninterrupted output. A child held
+  (test hook) in `_transport` until the closing commit is published
+  never invokes its tool. A SIGKILL before
   the closing commit leaves neither outcome nor ended children. An
   ordinary tool that cancels its wait right after admitting a slow child
   still settles only after the child finished its work (DE25d).

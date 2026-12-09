@@ -315,13 +315,18 @@ records why. Numbered from 1 for this spec.
    `structuredOutput` (for a schema-less tool, its text), so the script
    gets the rejection diagnostic even when the hook rewrote the text. The
    message's order is therefore, for every tool: a call-phase
-   rejection's reason; else the stored interruption or restart-limit
-   reason (an interrupted tool may have retained progress text, and that
-   text must not hide that the tool may already have taken effect); else
+   rejection's reason; else, for any stored `ending` other than
+   `completed` (`interrupted`, a restart limit, and `failed`, the native
+   ending of a tool that raised), the text the projection derives from
+   the ending (`ending_text()`, `durable/tool_output_values.py`), which is
+   the authoritative cause (a tool that raised or was interrupted may
+   have retained progress text, and that text must not hide the cause or
+   that the tool may already have taken effect); else
    the schema-less tool's text; else the other error diagnostics; else
    `Tool <name> failed`. The property follows Pi too: for a
    harness-written error (a call-phase rejection, an interruption, a
-   restart limit) Pi's `afterHarnessResult` drops `structuredOutput`, so
+   restart limit, a failed ending) Pi's `afterHarnessResult` drops
+   `structuredOutput`, so
    a schema-less tool's property is `textOf` of nothing, the empty
    string, and a structured tool's error has no property; retained
    progress or hook-rewritten text is not exposed as the property. For
@@ -558,8 +563,11 @@ SQLite:
   would see, not `Tool <name> failed`, live and replayed; for a
   schema-less tool interrupted with retained progress text, the message
   is still that reason and the error's `structured_output` is `""` (Pi's
-  dropped property). A nested child that faulted, one orphaned and one
-  held: the script's message is the fault, orphan or hold reason.
+  dropped property). A schema-less tool that raises after retaining
+  progress text: the message is the failed ending's text, not the
+  progress text, live and replayed. A nested child that faulted, one
+  orphaned and one held: the script's message is the fault, orphan or
+  hold reason.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
