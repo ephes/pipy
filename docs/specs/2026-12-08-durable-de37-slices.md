@@ -538,16 +538,15 @@ records why. Numbered from 1 for this spec.
     Output directories are never deleted, as in Pi (coordinator
     decision, 2026-12-09).
 11. **Images.** A script's `ScriptImage` items become image blocks of the
-    stored result, each after a text label "[Image saved to <path>
-    (<mime>, <n> bytes)]" (or "[Image (<mime>, <n> bytes) could not be
-    saved: <error>]"); an image shown twice is saved once; images follow
+    stored result, each after a text label `[Image saved to <path> (<mime>, <n> bytes)]` (or
+    `[Image (<mime>, <n> bytes) could not be saved: <error>]`); an image shown twice is saved once; images follow
     the cut text when the text was cut. The stored result holds the image
     data, as Pi's does; the tool result returned to the model carries the
     blocks (native `ToolExecutionResult` blocks, DE33). At most 16 images
     are shown (the first 16 in output order); the guest allows up to
     100 000 output items, and a label per image would not fit the native
     bound. Every image is still written to its file; past the 16th, one
-    line "[<n> more images: <s> saved to <dir>, <f> could not be saved]"
+    line `[<n> more images: <s> saved to <dir>, <f> could not be saved]`
     replaces their labels and blocks, counting successful and failed
     writes apart (without an environment all of them fail).
 12. **Timeouts and expiry.** A live timeout is a failed script ("Script
