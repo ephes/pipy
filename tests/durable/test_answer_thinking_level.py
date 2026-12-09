@@ -363,3 +363,36 @@ def test_projections_show_the_requested_level_beside_the_used_one():
         "high",
         "low",
     )
+
+
+def test_cancelled_provider_answer_settles_without_a_level(stores, tmp_path):
+    """A provider that streams and is then cancelled leaves no provider
+    result: its aborted answer records no level (Pi ``convertPartial``) and
+    its receipt still settles."""
+    from pipy_harness.native.cancellation import ProviderCancelledError
+
+    class Cancelled(Streaming):
+        def complete(self, request, **kwargs):
+            kwargs["stream_sink"]("hel")
+            raise ProviderCancelledError
+
+    clock, real = Timers(), generation.reconstruct_provider
+    task = definition(tmp_path, Wire(), spec=REASONING, thinking="high")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            generation,
+            "reconstruct_provider",
+            lambda *args, **kwargs: Cancelled(real(*args, **kwargs)),
+        )
+        session, scheduler = stores("cancelled", task, clock)
+        conversation, _, task_id = admit(session, task, seed(tmp_path))
+        done, _ = completion(session, task_id)
+        scheduler.resume()
+        assert done.wait(5)
+    outcome = session.commit(lambda tx: tx.task(task_id)).to_tree()["state"]["outcome"]
+    assert outcome["status"] != "faulted", outcome
+    session.close(timeout=5)
+    session, _ = stores("cancelled", task, clock)
+    answer, version = stored_answer(session, conversation)
+    assert answer.stop_reason.value == "aborted" and answer.content.value == "hel"
+    assert (answer.thinking_level, version) == (None, 1)

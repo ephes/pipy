@@ -3,7 +3,7 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "22a4e40a1af6ccf127b1ccda4ef59f48828a809fba6ee1c88c35e8b4381873ab"
+    "orphan_missing_migration": "e9ee852b4dc47f67da3ef006370d73ee3b6cccb5a589075ef8133ba606ad5e7f"
   },
   "closure": {
     "CHANGELOG.md": "d26aaa1cfb52768241affb577f85df4d66fc95a1ce847a0ae762078412706b18",
@@ -258,7 +258,7 @@
     "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "2c9ea609c83faf61f04050a6b575e01dd9b059b17322421ed1b247dbde5595df",
-    "src/pipy_harness/native/durable/generation.py": "1bdfc0f13e6ade63495d59e0336a0a47bd8a9a23f05e9c1e29d2464fe50a1634",
+    "src/pipy_harness/native/durable/generation.py": "06999db4955885f6907086628a117e443ca3d369e11cd012c7af9b2dff63ff87",
     "src/pipy_harness/native/durable/generation_tasks.py": "12237ad7dd97aa13de067e832d61c5d218671c568adfc36ad39b2ff8e91d2695",
     "src/pipy_harness/native/durable/generation_transport.py": "aadbe713ff20c3ab2ea4d54242e8df9484d1289e5431f6e35194f6a417079828",
     "src/pipy_harness/native/durable/inspection.py": "9e0537f244b3e615f9d15f2de574070bc95cf8715aa2b1eebef2a80fd4ba2e54",
@@ -754,7 +754,7 @@
     "tests/fixtures/durable/task-orphan-missing-definition-v1.input.json": "caaac05e0f31c50ed8bfd498f8d4a3d60b3965164810234071688a425e0862c7",
     "tests/fixtures/durable/task-orphan-missing-migration-v1.input.json": "aad0c25438486fb7cbc6aba42a5eb95da5dfac55a9a9865d6dfa28e0119e29a7",
     "tests/fixtures/durable/task-orphan-task-too-old-v1.input.json": "7c6797d8f8cefb4f560c8d680a67d5202b3f6886f61ad36cbcf4d5d9aa34b4e3",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "ad783568686a8e73b4e3b719dbf9259b90c95d35c99141837009412ac354cc1a",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "1fd5959d7353c0ee9db22649c85b61c8d199e0f490735ae36c9655b285c26552",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",
@@ -852,7 +852,7 @@
     "src/pipy_harness/native/durable/round_settlement.py": "a7774667ca08708615f2cd3d17e7563240fc2f24842711374f4441753e35da9c",
     "src/pipy_harness/native/legacy_export.py": "fec5c6cfedfec857c1cc2700201c3a5ee35a4ef4ce47b3457666c91686cc1b18",
     "src/pipy_harness/native/durable/product_hold.py": "72f83f9da3e1e66b7f531625ceed28126560a8875a527f3350e92fa232b9ec9f",
-    "src/pipy_harness/native/durable/generation_yield.py": "27ebe8e5594180034ee95be0fa7ade0c8cbd0fd747594947abf1a88675dcb45a",
+    "src/pipy_harness/native/durable/generation_yield.py": "16d4048e5ffca426b0410ae547435acaa3617659d0553728c2c59addcd0e8087",
     "src/pipy_harness/native/durable/history_reads.py": "7099ef144fca7af64673fe6807345f0d52c060ce48c4c39d74b799becf5eb79c",
     "src/pipy_harness/native/durable/forks.py": "50278ee9fa03de1ccada3772e14163aa099c2516233ab1b78ee8a48c253a0af5",
     "src/pipy_harness/native/durable/document_retention.py": "9bdb3ed5cda907280a70e8a6bd7d890ae904a255c8b0378d9e753d2655cf7d50",

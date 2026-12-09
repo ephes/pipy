@@ -78,6 +78,7 @@ async def _answer(
     message = None if found[0] is None else decode_canonical(found[0])
     if type(message) is not AgentAssistantMessage:
         return None
+    # The hooks run only for a provider result, whose answer records it.
     requested = None if settings is None else settings.thinking
     return receipt_answer(message, found[0]["codec_version"], requested)
 

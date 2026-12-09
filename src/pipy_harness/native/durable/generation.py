@@ -621,7 +621,9 @@ def receipt_answer(
     assistant: AgentAssistantMessage, codec_version: int, requested: str | None
 ) -> AgentAssistantMessage:
     """A receipt's answer as it settles: one saved before answers recorded
-    the requested thinking level (arena v1-v3, U50) gains ``requested``."""
+    the requested thinking level (arena v1-v3, U50) gains ``requested``, the
+    level an answer built from its outcome records (none without a provider
+    result)."""
     if codec_version < 4 and assistant.thinking_level is None and requested:
         return replace(assistant, thinking_level=requested)
     return assistant
@@ -657,7 +659,8 @@ def _validate_receipt(
         cast(tuple[TextContent | ThinkingContent, ...], buffered),
         saved.thinking,
     )
-    assistant = receipt_answer(assistant, codec_version, saved.thinking)
+    # Only an answer from a provider result records the level.
+    assistant = receipt_answer(assistant, codec_version, expected.thinking_level)
     if OwnedJson(encode_canonical(expected)) != OwnedJson(encode_canonical(assistant)):
         _fail()
     return assistant
