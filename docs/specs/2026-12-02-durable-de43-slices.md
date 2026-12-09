@@ -398,7 +398,13 @@ and [sdk.md](../sdk.md). Decided in the slice:
   or from a task it starts while it runs, refuse `reentrant` (a context
   variable, so a task left behind may call once the commit ended).
 - The commit does not take the product control: host writes alone commit
-  while a run executes; an admission refuses there as in DE18d.
+  while a run executes. Since DE43c3 an input admitted there follows the
+  `submit` policy: it queues on the active run as a follow-up by default,
+  `when_busy="steer"` queues a steer and `when_busy="reject"` refuses
+  `busy`; a busy continue refuses `busy`. Once the run settled while its
+  `resume()` still owns execution, a fresh idle start refuses
+  (`already_admitted`, a continue `busy`): the commit holds the Session
+  line and cannot wait for that resume.
 
 Pi comparison (`harness-submit-in-commit.test.ts` at the pin, whose 36
 cases with `harness-continue.test.ts` DE18d ran): the host's own check and
@@ -408,8 +414,8 @@ also after reopening with the repeated key; request-ID deduplication, also
 before `whenIdle` reject and busy; rejections before any write may be
 caught; `ReadAfterWrite` after a table write and for a second admission; a
 continue through the commit and a busy continue; the commit only admits.
-Not mapped: steering a busy run and queued write submissions (native busy
-input stays refused), the tool and task conversation handles (DE31),
+Not mapped: queued write submissions (DE43c3 maps busy input and
+steering, see above), the tool and task conversation handles (DE31),
 telemetry spans, and a foreign or wrapped transaction (`host_tx` is bound to
 its product; DE18d pins the internal refusals).
 
@@ -423,14 +429,15 @@ Design:
 - `DurableProductSession.commit(callback)` runs `callback(host_tx)` inside
   one `acommit()` on the product's Session line and returns its value after
   the commit is durable. `host_tx` exposes only `submit(content, *,
-  request_id, when_idle)` and `submit_continue(*, request_id)` (DE18d's
+  request_id, when_idle, when_busy)` (`when_busy` since DE43c3) and `submit_continue(*, request_id)` (DE18d's
   `_submit_in_commit`), a host document write in a `host.` namespace of the
   product conversation, and a display-only custom entry append.
 - DE18d's rules stay: admission precedes the commit's first table write; a
   foreign, wrapped or synchronous transaction refuses; the callback must
   not await other product calls (reentry refuses); a raise or a refused
   admission rolls back everything; a busy conversation refuses `busy`,
-  including while a `resume()` is active after its run settled. The commit
+  including while a `resume()` is active after its run settled (historical:
+  DE43c3 queues busy input, see the implemented rules above). The commit
   only admits: execution still needs `resume()`.
 - The sync facade passes the same async callback to the loop thread
   (`DurableSyncSession.commit(callback)`); RPC has no callable and does not

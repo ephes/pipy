@@ -628,13 +628,15 @@ class DurableRpcServer:
     async def _prompt(self, cid: Any, message: str, steer: bool) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
-        active = self._active
         while True:
             await self._view()
             async with gate:
                 if self._events.refused:
                     self._respond_error(cid, "prompt", UNSUPPORTED)
                     return
+                # Read under the gate: a finishing compaction may have
+                # started a resume while the view drained.
+                active = self._active
                 running = active is not None and not active.done()
                 try:
                     receipt = await product.submit(
@@ -685,10 +687,20 @@ class DurableRpcServer:
         return [t for t in self._compactions if not t.done() and t is not current]
 
     def _start_resume(self, *, startup: bool) -> None:
-        if self._active is not None and not self._active.done():
-            # A resent request ID during its run: the run already executes.
+        previous = self._active
+        if previous is None or previous.done():
+            self._active = asyncio.get_running_loop().create_task(self._resume(startup))
             return
-        self._active = asyncio.get_running_loop().create_task(self._resume(startup))
+
+        # A resume is still finishing (its product run may already have
+        # returned): one more runs after it, so newly placed input is never
+        # left without a resume. With nothing left it stays quiet.
+        async def after() -> None:
+            await asyncio.gather(previous, return_exceptions=True)
+            if not self._closing:
+                await self._resume(True)
+
+        self._active = asyncio.get_running_loop().create_task(after())
 
     async def _resume(self, startup: bool) -> None:
         product, watch = self._product, self._watch

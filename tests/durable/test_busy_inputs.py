@@ -715,3 +715,38 @@ def test_busy_admission_validates_retry_evidence_before_writing(tmp_path, stores
             assert (await snapshot(p))[0] == []
 
     asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_rpc_resume_requested_while_one_finishes_still_runs(tmp_path):
+    """A resume still draining its events (its product run returned) must
+    not swallow the next request: the input admitted meanwhile runs."""
+    from test_durable_rpc import Client, TextWire
+
+    wire = TextWire()
+    rpc = Client(tmp_path, wire)
+    try:
+        rpc.send({"id": "p1", "type": "prompt", "message": "FIRST"})
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        server = rpc.server
+        release = threading.Event()
+
+        async def finishing() -> None:
+            # Stands for a resume whose product run returned and whose
+            # event drain is still running.
+            await asyncio.to_thread(release.wait, 10)
+
+        async def admit_beside_it() -> object:
+            server._active = asyncio.get_running_loop().create_task(finishing())
+            product = server._product
+            receipt = await product.submit("SECOND")
+            server._start_resume(startup=False)
+            return receipt
+
+        receipt = server._owner.schedule(admit_beside_it).result(10)
+        assert receipt.generation_task_id is not None
+        release.set()
+        rpc.until(lambda r: r.get("type") == "agent_end")
+    finally:
+        release.set()
+        assert rpc.close() == 0
+    assert len(wire.calls) == 2
