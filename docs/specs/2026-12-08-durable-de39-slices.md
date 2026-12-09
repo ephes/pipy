@@ -469,10 +469,11 @@ records why.
     when the consumer has yet to await it. Reviews 2026-12-09: every
     awaitable result, a Future included, is joined by one coroutine
     object of its own (not an `async def` wrapper and not a chained
-    Future), so a throw or close before its first step still ends the
-    span: a coroutine result is closed unrun, a Future result is
-    cancelled and the join then returns whatever the work does with
-    that cancellation, as awaiting the Future directly would. A Future
+    Future). Before its first step, a throw or close of a non-Future
+    result closes it unrun and ends the span; for a Future result only
+    a thrown `CancelledError` acts on the work: the Future is cancelled
+    and the join then returns whatever the work does with that
+    cancellation, as awaiting the Future directly would. A Future
     ends its span when it settles, read without marking a failure
     retrieved, so asyncio still reports an exception nobody awaits. The
     join is a coroutine, so a cancellation reaches a Future's work at the

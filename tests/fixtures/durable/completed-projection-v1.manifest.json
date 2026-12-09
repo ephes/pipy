@@ -3,7 +3,7 @@
   "phase": "completed-projection-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "tools": "241c3b4d5262d7dcaa34cac370cdbf1eca32a2d1008bcff5461b491dd11a6316"
+    "tools": "0e1eb444e3779033b5740d5a2eb816fe7d4d2ec66841f789d70d38c2a7b4107a"
   },
   "closure": {
     "CHANGELOG.md": "ffe42497c85424ac3535d49ae6b9630f604b0efede7d9d10897ddeddd684dc07",
@@ -715,7 +715,7 @@
     "src/pipy_harness/native/telemetry/noop.py": "0092d20310e36b18b7e4eb1c56b57bc877801f6b691a50167491e85bacea9cd9",
     "src/pipy_harness/native/telemetry/schema.py": "75ed2fa526d59b4c8c414c8d33e2dee3c8a59cb08876ad4824ad285b7a8d8d3f",
     "src/pipy_harness/native/telemetry/testing.py": "94590778a5a8e1b2631ac2a0b7f07e14f0355f262aca4dae819daa73694f1540",
-    "src/pipy_harness/native/telemetry/types.py": "eb9f5ad78f6c5d459d6af44ef75ff6d25a503b058e32a6c37c0d8599495b1b4c"
+    "src/pipy_harness/native/telemetry/types.py": "5f7ed956f43db20ad3ceead9b975fb1aee1ba8274a471e2298871d11587afbe5"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

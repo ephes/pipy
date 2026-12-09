@@ -96,6 +96,8 @@ def _peek_exception(done: asyncio.Future[object]) -> BaseException | None:
 
 
 def _close(awaitable: object) -> None:
+    if isinstance(awaitable, asyncio.Future):
+        return  # A Future finishes on its own; the join never cancels it here.
     close = getattr(awaitable, "close", None)
     if callable(close):
         close()

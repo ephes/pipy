@@ -709,17 +709,29 @@ def test_closing_a_started_join_records_cleanup_before_the_span_ends():
     assert [event.name for event in record.events] == ["cleanup"]
 
 
-def test_closing_a_future_join_leaves_the_span_to_the_future():
+class _ClosableFuture(asyncio.Future):
+    def close(self):
+        self.cancel()
+
+
+def test_closing_or_throwing_into_a_future_join_leaves_the_span_to_the_future():
     async def exercise():
         ctx = InMemoryTelemetryContext()
-        gate = asyncio.get_running_loop().create_future()
-        joined = run_span(ctx, SpanOptions("future"), lambda _: gate)
-        joined.close()
-        assert not gate.cancelled() and not ctx.get_spans()[0].settled
-        gate.set_result(1)
+        gates = [_ClosableFuture(), _ClosableFuture()]
+        closed = run_span(ctx, SpanOptions("closed"), lambda _: gates[0])
+        thrown = run_span(ctx, SpanOptions("thrown"), lambda _: gates[1])
+        closed.close()
+        with pytest.raises(ValueError):
+            thrown.throw(ValueError("caller"))
+        assert not any(gate.cancelled() for gate in gates)
+        assert not any(record.settled for record in ctx.get_spans())
+        for gate in gates:
+            gate.set_result(1)
         await asyncio.sleep(0)
         return ctx
 
     ctx = asyncio.run(asyncio.wait_for(exercise(), 5))
-    (record,) = ctx.get_spans()
-    assert record.settled and record.status == SpanStatus("ok")
+    assert [(r.settled, r.status) for r in ctx.get_spans()] == [
+        (True, SpanStatus("ok")),
+        (True, SpanStatus("ok")),
+    ]
