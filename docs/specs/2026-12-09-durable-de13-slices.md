@@ -257,7 +257,37 @@ The [archived B producer](../../tests/durable/test_verification_witness_legacy.p
 records its original keyless rejection, with no request ID and no tool calls.
 The [DE13d opener](../../tests/durable/test_verification_marker_open.py)
 accepts the unmarked control and refuses the marked store without writes on
-both backends. DE13f2, g and h remain open.
+both backends.
+
+**DE13f2 implemented** (private scheduler settlement and readers).
+The [settlement tests](../../tests/durable/test_verified_settlement.py) take the
+DE13f1 journal rejection and committed effect through the same child on Memory
+and SQLite. They check the next request, a cold completed view, fork history,
+SQLite CLI output and the original prepare, call and application counts.
+Separate checkpoint, entry and terminal-link damage refuses. Existing fact1
+and receipt2 controls remain in the
+[reader matrix](../../tests/durable/test_tool_fact2_reader_matrix.py).
+DE13g owns witness admission, cross-operation replay, race and process-death
+evidence. DE13h owns the historical end-to-end comparison.
+
+Decisions taken in DE13f2:
+
+- Keep the existing tool definition and scheduler phase. Within v1 `settle`,
+  the closed `{phase, version, nonce, failure}` form has its own decoder.
+  A private task memo repeats the nonce so replacing the checkpoint with
+  `call` or `execute` cannot dispatch the decided child. Normal task retirement
+  clears this memo. Neither form changes the original call-key memo.
+- The private decision stores the source task, round, witness identity and
+  digest, disposition, receipt absence or empty incarnation, and a fingerprint
+  of the frozen failure. Settlement reads the actual frame and writes
+  `nativeVerifiedFailure` once. The result retains only the original model input,
+  tool name, disposition, and bound output, details and diagnostics.
+- The public model message needs a pipy-owned request ID. Derive it from the
+  assistant entry ID and provider call ID, which together identify the slot and
+  survive reopen. The child error carries the fixed message and
+  `detail: {reason: "verified", decision}` so readers can check the terminal
+  link independently. Completed messages have no execution duration or full
+  historical tool output. The normal receipt decoders keep their existing domains.
 
 Decisions taken in DE13f1:
 

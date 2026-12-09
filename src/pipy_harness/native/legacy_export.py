@@ -102,7 +102,13 @@ _ENTRY_FIELDS = frozenset({"id", "conversationId", "kind", "model", "data", "byT
 _PROVENANCE: Mapping[str, frozenset[str]] = {
     "pi.assistant": frozenset({"receipt", "request", "intermediate"}),
     "pi.tool-result": frozenset(
-        {"nativeToolReceipt", "nativeToolOutput", "call", "key"}
+        {
+            "nativeToolReceipt",
+            "nativeToolOutput",
+            "nativeVerifiedFailure",
+            "call",
+            "key",
+        }
     ),
 }
 
@@ -248,6 +254,12 @@ def export_store(
     """
     _require_quiet(storage, value["conversation"])
     rows = _seed_rows(storage, value)
+    from pipy_harness.native.durable.verified_settlement import check_visible_results
+
+    try:
+        check_visible_results(storage, rows)
+    except (ValueError, KeyError, TypeError, IndexError):
+        raise ExportRefused(UNREPRESENTABLE) from None
     try:
         frozen_tree = _strict_tree(frozen)
     except Exception:  # noqa: BLE001 - the seed proof read it already

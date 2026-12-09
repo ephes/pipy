@@ -275,6 +275,13 @@ def _ordered(
 ) -> tuple[EntryRecord, ...]:
     ordered = ordered_entries(entries, index)
     by_id = {entry.id: entry for entry in entries}
+    from .verified_failure import needs_check
+
+    for row in rows:
+        if needs_check(row):
+            from .verified_settlement import check_read
+
+            check_read(storage, row, rows, by_id)
     _entry_owners(entries, rows, _owner_task(storage, cid))
     groups: dict[int, list[int]] = {}
     hidden: set[int] = set()

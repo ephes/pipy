@@ -81,6 +81,13 @@ async def fork_binding(tx: AsyncTx, storage: Storage, value: Tree, at: int) -> i
     """
     cid = value["conversation"]
     visible(storage, cid, at)
+    if "verification" in value:
+        from .completed_values import ProjectionError, capture
+
+        try:
+            capture(storage, cid)
+        except ProjectionError:
+            raise DurableProductError("incompatible") from None
     if (
         doc_stored(tx, INBOX, cid)
         and (await tx.doc(INBOX, conversation_id=cid))["items"]

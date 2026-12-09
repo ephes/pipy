@@ -136,7 +136,13 @@ def committed(storage: Any, row: Tree, current: Tree) -> Recovery:
         nested_child,
         result_value,
     )
+    from .verified_failure import REFERENCE
 
+    if REFERENCE in row.get("memos", {}) or "failure" in row["state"]["checkpoint"]:
+        from .verified_settlement import pending
+
+        pending(storage, row)
+        return Recovery("settle", None, None, None)
     rows = tasks(storage)
     parent = next((r for r in rows if r["id"] == row.get("owner")), None)
     if is_nested(row):

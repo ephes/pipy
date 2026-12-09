@@ -153,6 +153,20 @@ def _capture(
         restart_count=row.get("restarts"),
         restart_limit=policy.limit,
     )
+    from .verified_failure import marked, needs_check
+
+    try:
+        if (
+            needs_check(row)
+            or tool_row(row)
+            and state["status"] == "terminal"
+            and marked(storage)
+        ):
+            from .verified_settlement import inspect_verified
+
+            inspect_verified(storage, row)
+    except (ValueError, KeyError, TypeError, IndexError):
+        return replace(result, compatibility="unsupported", reason="incompatible")
     if state["status"] in ("terminal", "completing"):
         # Do not decode an arbitrary outcome result or consult current code.
         return replace(

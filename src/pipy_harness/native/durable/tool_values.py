@@ -98,6 +98,17 @@ def intent(value: object) -> Tree:
         refuse()
 
 
+def _settle_frame(value: Tree) -> None:
+    if "failure" in value:
+        from .verified_failure import verified_frame
+
+        verified_frame(value)
+    else:
+        shape(value, {"phase", "version", "key"})
+        if type(value["key"]) is not str or not value["key"]:
+            refuse()
+
+
 def checkpoint(value: object) -> Tree:
     try:
         result = OwnedJson(value).thaw()
@@ -131,9 +142,7 @@ def checkpoint(value: object) -> Tree:
             ):
                 refuse()
         elif phase == "settle":
-            shape(result, {"phase", "version", "key"})
-            if type(result["key"]) is not str or not result["key"]:
-                refuse()
+            _settle_frame(result)
         else:
             refuse()
         return result

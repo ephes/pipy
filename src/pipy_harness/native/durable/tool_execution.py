@@ -85,6 +85,7 @@ from .tool_values import (
     receipt,
     refuse,
 )
+from .verified_failure import REFERENCE
 
 Tree = dict[str, Any]
 RECEIPT_DOC: Doc[Tree] = define_doc(
@@ -1078,6 +1079,10 @@ class _Tool:
 
         async def settled(tx: TaskTx, current: Tree) -> Tree:
             _same(current, previous)
+            if REFERENCE in current.get("memos", {}) or "failure" in previous:
+                from .verified_settlement import settle
+
+                return await settle(tx, current)
             model = await (tx.nested_tool_call() if nested else tx.model_tool_call())
             raw = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
             try:
@@ -1316,6 +1321,11 @@ async def _interrupted_receipt_after(
 def _safe(handler: Any) -> Any:
     async def invoke(record: Tree, runtime: TaskRuntime, context: TaskContext) -> None:
         try:
+            if (
+                REFERENCE in record.get("memos", {})
+                and record["state"]["checkpoint"].get("phase") != "settle"
+            ):
+                refuse()
             await handler(record, runtime, context)
         except UnadaptedHook:
             # Names only host extensions and hooks: safe to persist.
@@ -1343,6 +1353,8 @@ async def settle_aborted_tool(tx: TaskTx, current: Tree) -> Tree:
     uncertainty; a nested call always leaves its caller a result (DE25d)."""
     frame = checkpoint(current["state"]["checkpoint"])
     terminal: Tree = {"status": "aborted"}
+    if "failure" in frame:
+        return {"status": "terminal", "outcome": terminal}
     if frame["phase"] != "call":
         raw = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
         if raw:

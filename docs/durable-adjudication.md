@@ -262,13 +262,37 @@ still unavailable.
 The private reader checks the graph and receipt class again on the Session
 line. A nonempty or unknown receipt keeps its existing disposition. The
 SDK and CLI currently admit only the receipt migration described above.
-DE13f2 owns scheduler settlement and the verified entry readers. DE13g owns
-public witness admission and acknowledgement recovery.
+Public witness admission and acknowledgement recovery belong to DE13g.
+
+## Settling a verified failure (DE13f2)
+
+The private verifier can stage a decision for an intent-less leaf after binding
+the original witness. That commit marks the header, saves the private decision
+and places the same child at `settle`. It freezes the bound output, details and
+diagnostics and preserves receipt absence or the existing empty incarnation.
+Settlement checks the private decision, call, leaf, round and receipt again. Its
+single commit appends a `pi.tool-result` entry and ends the child as failed,
+with one model entry reference.
+
+| Verified fact | Fixed child error and model explanation |
+| --- | --- |
+| `not_applied` | The operation was not applied. |
+| `applied` | An effect was recorded. The original tool result is unavailable. |
+
+The closed entry carrier is `data.nativeVerifiedFailure`, version 1. Its
+projection uses the original tool name and provider call ID. When retained
+output or diagnostics exist, the model gets that output and a harness trailer
+with the diagnostics and fixed explanation. Retained details stay on the
+completed message. The entry carries no controls, invocation key, timestamps,
+duration or attempt counts. The provider can continue from this error once the
+round closes. Inspection, CLI output and fork history use the same validated
+result and terminal link. The scheduler never consults the external journal or
+ledger. A damaged checkpoint, entry or child link cannot authorize a new call.
 
 ## Scope and remaining work
 
 C1 landed at `5897353`; this bounded C2 operation landed at `06823ad`; DE13d's
-classifier, DE13e's receipt migration and DE13f1's private witness readers followed.
+classifier, DE13e's receipt migration and DE13f's private witness settlement followed.
 Unsupported intent-less/opaque historical authority remains owned by later DE13
 repair. The [restart limits](durable-restart-parking.md) are a separate increment; broader DE14
 policy, P15/P16, nested DE24, ownership/retention and whole DE13/P21 parity

@@ -299,8 +299,12 @@ def _unclaimed(facts: Tree, call: AgentToolCall) -> None:
             continue
         data = entry.get("data")
         carriers = [data] if type(data) is dict else []
-        if carriers and type(data.get("nativeToolReceipt")) is dict:
-            carriers.append(data["nativeToolReceipt"])
+        if carriers:
+            carriers.extend(
+                data[k]
+                for k in ("nativeToolReceipt", "nativeVerifiedFailure")
+                if type(data.get(k)) is dict
+            )
         if entry.get("byTaskId") == row["id"] or any(
             type(c.get("call")) is dict
             and (c["call"].get("assistant"), c["call"].get("callId")) == slot

@@ -562,6 +562,11 @@ async def _context_rows(
     order = (await tx.doc(ORDER_DOC)).snapshot().thaw()
     entries = await tx.entries()
     ordered_entries(entries, order)  # refuses a malformed round index
+    if product and "verification" in (await tx.doc(HEADER)).snapshot().thaw():
+        from .storage import Storage
+        from .verified_settlement import check_visible_results
+
+        check_visible_results(cast(Storage, tx._tx._core._storage), entries)
     rounds = {int(key): ids for key, ids in order["rounds"].items()}
     head = await tx._tx.latest_head_marker(tx._conversation_id)
     cut = await _run_cut(tx, current, tuple(entries)) if product else None

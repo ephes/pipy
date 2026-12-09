@@ -37,6 +37,7 @@ from .tool_values import (
     match_result,
     refuse,
 )
+from .verified_failure import entry_failure, projection, verified_error
 
 Tree = dict[str, Any]
 LIVE = ("pending", "running", "waiting", "sleeping", "completing")
@@ -206,6 +207,18 @@ def owned_child(
     return child
 
 
+def _failed_error(data: Tree, child: Tree, rows: list[Tree]) -> Tree:
+    verified = entry_failure(data)
+    if verified is not None:
+        if any(r.get("owner") == child["id"] for r in rows):
+            refuse()
+        return verified_error(verified)
+    raw = entry_tool_output(data)[0]
+    if raw["version"] != 2 or raw["ending"] not in ("failed", "interrupted"):
+        refuse()
+    return ending_error(raw)
+
+
 def _child_result_id(
     parent: Tree,
     assistant_id: int,
@@ -231,12 +244,10 @@ def _child_result_id(
         if found is None or found.id != id:
             refuse()
         result_value(found, parent, assistant_id, call, slot)
-        raw = entry_tool_output(cast(Tree, found.to_tree())["data"])[0]
+        error = _failed_error(cast(Tree, found.to_tree())["data"], child, rows)
         if (
-            raw["version"] != 2
-            or raw["ending"] not in ("failed", "interrupted")
-            or set(terminal) != {"status", "error", "result"}
-            or terminal["error"] != ending_error(raw)
+            set(terminal) != {"status", "error", "result"}
+            or terminal["error"] != error
             or set(output) != {"kind", "entryId"}
             or child["abortRequested"]
             or child["background"]
@@ -340,21 +351,22 @@ def result_value(
     if "taskId" in slot:
         if tree.get("byTaskId") != slot["taskId"]:
             refuse()
-        full, actual, recorded_call, key = entry_tool_output(tree["data"])
-        if (
-            recorded_call
-            != model_input(
-                assistant_id,
-                call.provider_correlation_id,
-                slot.get("unoffered") is True,
-            )
-            or type(key) is not str
-            or not key
+        verified = entry_failure(tree["data"])
+        if verified is None:
+            full, actual, recorded_call, key = entry_tool_output(tree["data"])
+            if type(key) is not str or not key:
+                refuse()
+            expected = project_tool_output(full, actual)
+        else:
+            recorded_call = verified["call"]
+            expected = projection(verified)
+        if recorded_call != model_input(
+            assistant_id, call.provider_correlation_id, slot.get("unoffered") is True
         ):
             refuse()
         if OwnedJson(tree["model"][0]) != OwnedJson(
             encode_canonical(
-                project_tool_output(full, actual),
+                expected,
                 codec_version=tree["model"][0]["codec_version"],
             )
         ):
