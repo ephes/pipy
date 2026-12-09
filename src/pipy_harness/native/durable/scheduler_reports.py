@@ -17,8 +17,9 @@ loop calls it, and a sink cannot cancel the phase that reported.
 from __future__ import annotations
 
 import asyncio
+import math
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .reports import Report, ReportFrom, ReportTask
 from .task_values import identity
@@ -137,53 +138,52 @@ def cut_off(scheduler: TaskScheduler, tx: AsyncTx, row: Tree, message: str) -> N
 
 
 def deliver_stored(
-    scheduler: TaskScheduler, queued: list[Report], stored: bool
+    scheduler: TaskScheduler, queued: list[Report], committed: bool
 ) -> None:
-    """Deliver the reports a reservation queued once its commit ``stored``;
-    drop them when it did not. Each reservation has its own queue, keyed by
-    its transaction while it runs."""
+    """Deliver the reports a reservation queued for the tasks its commit
+    stored. A commit that returned stored them all; one that raised may
+    still have stored its batches (a backend that acknowledged and then
+    threw: the Session publishes them before it fails), so a report goes out
+    when the task's published row is terminal, and a rolled-back cut-off
+    reports nothing. Each reservation has its own queue, keyed by its
+    transaction while it runs."""
     for tx in [
         tx for tx, value in scheduler._stored_reports.items() if value is queued
     ]:
         del scheduler._stored_reports[tx]
-    pending = list(queued) if stored else []
+    pending = list(queued)
     queued.clear()
+    if not committed:
+        with scheduler._guard:
+            pending = [
+                value for value in pending if _published_terminal(scheduler, value)
+            ]
     for value in pending:
         report(scheduler, value)
 
 
-def interruption(
-    current: Tree, state: object
-) -> tuple[str, Literal["restart_limit", "interrupted"], int] | None:
-    """Pi: a task that ends itself ``failed`` for crashes says so
-    (``task_interrupted``): its message, reason and stored restart count."""
-    if type(state) is not dict or state.get("status") != "terminal":
-        return None
-    outcome = state.get("outcome")
-    if type(outcome) is not dict or outcome.get("status") != "failed":
-        return None
-    error = outcome.get("error")
-    detail = error.get("detail") if type(error) is dict else None
-    reason = detail.get("reason") if type(detail) is dict else None
-    if reason not in ("restart_limit", "interrupted"):
-        return None
-    message = error.get("message") if type(error) is dict else None
-    restarts = current.get("restarts", 0)
-    return (
-        message if type(message) is str else "",
-        reason,
-        restarts if type(restarts) is int else 0,
-    )
+def _published_terminal(scheduler: TaskScheduler, value: Report) -> bool:
+    record = None if value.task is None else scheduler._index.get(value.task.id)
+    if record is None:
+        return False
+    row = cast(Tree, record.to_tree())
+    return bool(row["state"]["status"] == "terminal")
 
 
 def interrupted(
-    scheduler: TaskScheduler,
-    invocation: _Invocation,
+    runtime: TaskRuntime,
     message: str,
     reason: Literal["restart_limit", "interrupted"],
-    restarts: int,
+    restarts: object,
 ) -> None:
-    """Report a task that ended for crashes, after its ending stored."""
+    """Report a built-in task that ended for crashes (Pi ``task_interrupted``),
+    called by the built-in ending once the commit that ended it stored.
+    ``restarts`` is the restart count the ending decided on, as stored (a
+    missing or unreadable count reports 0)."""
+    scheduler, invocation = runtime._scheduler, runtime._invocation
+    count: int | float = 0
+    if type(restarts) in (int, float) and math.isfinite(cast(float, restarts)):
+        count = cast("int | float", restarts)
     report(
         scheduler,
         Report(
@@ -192,7 +192,7 @@ def interrupted(
             task=invocation_task(invocation),
             extension=invocation.extension,
             reason=reason,
-            restarts=restarts,
+            restarts=count,
         ),
     )
 

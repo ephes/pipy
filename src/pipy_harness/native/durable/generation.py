@@ -1507,9 +1507,17 @@ class _Generation:
             await self._cancel(frame, attempt, runtime, context)
 
         draft = None if failed is None else _attempt_entry(frame, *failed)
+        cause = (
+            "the model was answering"
+            if phase == "request"
+            else "the deferred answer was fetched"
+        )
+        text = f"The host stopped while {cause}, on attempt {attempt.number}"
+        restarts: list[object] = []
 
         async def charge(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
+            restarts[:] = [current.get("restarts")]
             ending = await self._failure(tx, current) if decision.at is None else None
             if failed is None:
                 await _convert_partial(tx, frame)
@@ -1518,12 +1526,6 @@ class _Generation:
                 await _append_attempt(tx, frame, draft, failed[1])
                 (await tx.doc(PARTIAL_DOC))["blocks"] = []
             if decision.at is None:
-                cause = (
-                    "the model was answering"
-                    if phase == "request"
-                    else "the deferred answer was fetched"
-                )
-                text = f"The host stopped while {cause}, on attempt {attempt.number}"
                 if ending is not None:
                     from .submissions import end_failed_run
 
@@ -1550,6 +1552,10 @@ class _Generation:
             }
 
         await runtime.commit(charge)
+        if decision.at is None:
+            from .scheduler_reports import interrupted
+
+            interrupted(runtime, text, "interrupted", restarts[0] if restarts else None)
         return True
 
     async def _dispatch(
@@ -2068,6 +2074,9 @@ async def _end_cut_off(
         }
 
     await runtime.commit(ended)
+    from .scheduler_reports import interrupted
+
+    interrupted(runtime, text, "restart_limit", record.get("restarts"))
 
 
 async def _background_compaction(

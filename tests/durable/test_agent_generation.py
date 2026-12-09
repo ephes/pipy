@@ -67,7 +67,9 @@ class Rig:
     """Ports ``read`` and ``bash``, a registry offering both, a seed
     authorizing ``authorized`` and a generation reading the agent."""
 
-    def __init__(self, tmp_path, rounds, authorized=("read", "bash"), sections=()):
+    def __init__(
+        self, tmp_path, rounds, authorized=("read", "bash"), sections=(), settings=None
+    ):
         self.calls: list[Any] = []
         self.ports = {name: KeyedTool(name, self.calls) for name in ("read", "bash")}
         self.registry: Registry[DurableTool] = Registry()
@@ -82,7 +84,7 @@ class Rig:
         listen(lambda error, extension: self.reports.append((str(error), extension)))
         self.wire = MultiRound(rounds)
         self.generation = definition(
-            tmp_path, self.wire, agent=AgentSource(self.registry)
+            tmp_path, self.wire, agent=AgentSource(self.registry, settings)
         )
         self.tool = define_tool_task(
             {

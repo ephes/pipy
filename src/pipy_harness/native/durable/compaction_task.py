@@ -403,6 +403,9 @@ class _Compaction:
             },
             message,
         )
+        from .scheduler_reports import interrupted
+
+        interrupted(runtime, message, "restart_limit", record.get("restarts"))
         return True
 
     async def _place(self, runtime: TaskRuntime, record: Tree, entry: Tree) -> None:

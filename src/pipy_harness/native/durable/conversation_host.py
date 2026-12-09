@@ -146,7 +146,7 @@ def _resolve(
 
     if scheduler is None or scheduler._agent is None:
         raise RuntimeError("The attached scheduler has no agent source")
-    inputs = phase_snapshot(scheduler._agent)
+    inputs = phase_snapshot(scheduler._agent, scheduler=scheduler)
     # Wrapper failures outside a task name the conversation (Pi resolveAgent).
     report = wrapper_sink(scheduler, cid)
     return resolve_agent(state, inputs.registry, inputs.settings, report)

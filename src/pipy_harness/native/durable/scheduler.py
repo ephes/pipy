@@ -565,7 +565,6 @@ class TaskRuntime(TaskWatching, TaskConversations):
             ):
                 raise UnsupportedTaskExecution("Unsupported task state transition")
             _validate_deadline(state)
-            ended[:] = [reports.interruption(current, state)]
             state = hold_terminal(current, state, ownership)
             tx.set_task(
                 _state(current, state, progress=not json_equal(current["state"], state))
@@ -579,15 +578,12 @@ class TaskRuntime(TaskWatching, TaskConversations):
                 )
             reconcile_run_end(tx, tasks)
 
-        ended: list[Any] = []
         ignored: object = await self._scheduler._gated(
             self._invocation,
             cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply),
             persistence=persistence,
         )
         del ignored
-        if ended and ended[0] is not None:
-            reports.interrupted(self._scheduler, self._invocation, *ended[0])
 
     async def outcomes(
         self, ids: Iterable[int], context: TaskContext | None = None
@@ -788,7 +784,7 @@ class TaskScheduler(TaskGraphViewing):
         self._startup_failed = False
         self._loop = asyncio.new_event_loop()
         clock = now if now is not None else lambda: time.time_ns() // 1_000_000
-        self._now = safe_now(clock, session._report)
+        self._now = safe_now(clock, lambda value: reports.report(self, value))
         self._stored_reports: dict[AsyncTx, list[Report]] = {}  # per reservation tx
         self._timers = ForegroundTimers(self._loop, set_timer, self._timer_error)
         self._kept = KeptContexts(self, context_retention_ms)

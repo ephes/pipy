@@ -87,8 +87,10 @@ work again, as Pi durable release 1.5 does (bridge U01, U05):
 
 Committed task progress still starts the count over, and a terminal outcome
 drops it. The ending records its reason and restart count (in the tool receipt
-and in the error message) for the DE39 reports; pipy has no task report channel
-yet, so nothing reports `task_interrupted`. The pinned
+and in the error message), and once the ending stored, the built-in task
+reports it to the Session's `on_report` sink as `task_interrupted` with that
+reason and restart count (DE39b, [Reports](durable-reports.md)); a tool call
+reports from its receipt when it settles. The pinned
 `interrupted-tool-continuation-v1` comparison adds the case `safe_limit`: an
 actual release 1.5.0 run of a safe call cut off once at limit 1 and pipy's
 SIGKILL cut and CLI resume with `--restart-limit 1` agree that the call is not

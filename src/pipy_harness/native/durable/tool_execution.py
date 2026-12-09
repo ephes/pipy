@@ -61,7 +61,12 @@ from .tool_hooks import (
     stored_arguments,
 )
 from .tool_nested import NESTED_CALL_DOC, bound, end_nested, nested_result
-from .tool_output_values import OutputLimits, ending_error, project_tool_output
+from .tool_output_values import (
+    OutputLimits,
+    ending_error,
+    ending_text,
+    project_tool_output,
+)
 from .tool_output_window import (
     NATIVE_WINDOW,
     harness_result_diagnostics,
@@ -1129,9 +1134,11 @@ class _Tool:
         previous = checkpoint(record["state"]["checkpoint"])
 
         nested = is_nested(record)
+        ended: list[Tree] = []  # an interrupted receipt this commit settles
 
         async def settled(tx: TaskTx, current: Tree) -> Tree:
             _same(current, previous)
+            ended.clear()
             if REFERENCE in current.get("memos", {}) or "failure" in previous:
                 from .verified_settlement import settle
 
@@ -1170,9 +1177,23 @@ class _Tool:
             }
             if full["version"] == 2 and full["ending"] in ("failed", "interrupted"):
                 terminal["outcome"].update(status="failed", error=ending_error(full))
+                if full["ending"] == "interrupted":
+                    ended.append(full)
             return terminal
 
         await runtime.commit(settled)
+        if ended:
+            # The receipt holds the recovery's decision: its reason and the
+            # restart count it was made at (the row's count is gone by now).
+            from .scheduler_reports import interrupted
+
+            recovery = ended[0]["recovery"]
+            interrupted(
+                runtime,
+                ending_text(ended[0]),
+                recovery["reason"],
+                recovery["restarts"],
+            )
 
     async def end_cut_off(
         self,

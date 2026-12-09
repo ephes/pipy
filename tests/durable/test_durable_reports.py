@@ -62,7 +62,9 @@ class Host:
     """A Session reporting to ``reports`` with a registry-bound scheduler,
     as Pi's Harness with ``onReport`` (the ``open`` helper of Pi's test)."""
 
-    def __init__(self, backend, tmp_path, *, storage=None, sink=None, **options):
+    def __init__(
+        self, backend, tmp_path, *, storage=None, sink=None, settings=None, **options
+    ):
         self.reports: list[Report] = []
         self.registry: Registry[Any] = Registry()
         inner = (
@@ -77,7 +79,7 @@ class Host:
             **options.pop("session", {}),
         )
         self.scheduler = TaskScheduler(
-            self.session, [], agent=AgentSource(self.registry), **options
+            self.session, [], agent=AgentSource(self.registry, settings), **options
         )
         self.scheduler.open()
 
@@ -325,8 +327,10 @@ def test_reports_tell_extension_listener_wake_and_timer_from_a_failed_session(
 
     disk = RuntimeError("disk gone")
 
-    def fail(_writes):
-        raise disk
+    def fail(writes):
+        # Only the commit below: the sleeper's own commit may still be underway.
+        if any(write.to_tree()["type"] == "conversation" for write in writes):
+            raise disk
 
     h.storage.before_commit = fail
     with pytest.raises(RuntimeError):
@@ -559,6 +563,176 @@ def test_settings_and_now_host_callbacks(host):
     }
 
 
+def test_a_sink_cancelled_error_cannot_fail_the_scheduler_clock_or_retention(host):
+    """Review round 1: the scheduler's clock and the retention's settings
+    report through the scheduler's delivery, which drops a sink's
+    ``CancelledError``; wall time and retention 0 serve, nothing seals."""
+    seen: list[Report] = []
+
+    def sink(report):
+        seen.append(report)
+        if report.kind == "host_error":
+            raise asyncio.CancelledError
+
+    def now():
+        raise RuntimeError("clock")
+
+    def retention():
+        raise RuntimeError("settings")
+
+    times = []
+
+    async def run(task, runtime, context):
+        times.append(runtime.now())
+        await runtime.commit(_completed())
+
+    task_def = _task("test.clock", {"run": run})
+    h = host(sink=sink, now=now, context_retention_ms=retention)
+    h.registry.install(Extension("jobs", tasks=(task_def,)))
+    _, task_id = h.create(task_def)
+    h.scheduler.resume()
+    assert h.wait(task_id).to_tree()["state"]["outcome"]["status"] == "completed"
+    assert h.scheduler._kept.retention() == 0.0
+    assert times and times[0] > 1_000_000_000_000
+    assert h.session.failure is None
+    assert [r.callback for r in seen if r.kind == "host_error"] == ["now", "settings"]
+    assert [r for r in seen if r.kind == "storage_failed"] == []
+
+
+def test_a_raising_settings_getter_is_reported_when_an_agent_resolves(host):
+    """Review round 1: ``Conversation.agent()`` with a raising settings
+    getter reports ``host_error``/``settings`` and the defaults serve."""
+    broken = RuntimeError("settings getter")
+
+    def settings():
+        raise broken
+
+    h = host(settings=settings)
+    conversations = Conversations(h.session)
+    conversations.attach(h.scheduler)
+    agent = conversations.root().agent()
+    assert agent.model is None
+    assert h.of("host_error") == [Report("host_error", broken, callback="settings")]
+
+
+def test_a_raising_settings_getter_in_a_phase_reports_with_the_task(
+    backend, tmp_path, monkeypatch
+):
+    """The generation's phase snapshot reports the raising getter with its
+    task and runs with the default settings."""
+    isolated(monkeypatch, tmp_path)
+    store = (
+        MemoryStorage()
+        if backend == "memory"
+        else open_sqlite_storage(str(tmp_path / "s.sqlite"), mode="create")
+    )
+    reports: list[Report] = []
+    session = Session(store, on_report=reports.append)
+    broken = RuntimeError("settings getter")
+
+    def settings():
+        raise broken
+
+    try:
+        rig = Rig(tmp_path, ((),), settings=settings)
+        conversation, record = rig.run(session)
+        assert record["state"]["outcome"]["status"] == "completed", record
+    finally:
+        session.close(timeout=TIMEOUT)
+    generation = ReportTask(record["id"], "pi.generation", conversation)
+    found = [r for r in reports if r.kind == "host_error"]
+    assert found and set(found) == {
+        Report("host_error", broken, task=generation, callback="settings")
+    }
+    assert [r for r in reports if r.kind != "host_error"] == []
+
+
+def test_a_host_task_failing_with_a_crash_reason_reports_no_interruption(host):
+    """Review round 1: only the built-in endings report ``task_interrupted``;
+    a host task that fails with ``detail.reason`` ``interrupted`` or
+    ``restart_limit`` reports nothing."""
+
+    def ending(reason):
+        async def run(task, runtime, context):
+            await runtime.commit(
+                lambda tx, current: {
+                    "status": "terminal",
+                    "outcome": {
+                        "status": "failed",
+                        "error": {"message": "mine", "detail": {"reason": reason}},
+                    },
+                }
+            )
+
+        return _task("test." + reason, {"run": run})
+
+    defs = [ending("interrupted"), ending("restart_limit")]
+    h = host()
+    h.registry.install(Extension("jobs", tasks=tuple(defs)))
+    ids = [h.create(each)[1] for each in defs]
+    h.scheduler.resume()
+    for task_id in ids:
+        h.wait(task_id)
+    h.close()
+    assert h.reports == []
+
+
+@pytest.mark.parametrize("cut", ["before", "after"])
+def test_a_cut_off_is_reported_when_the_backend_stored_it_before_raising(host, cut):
+    """Review round 1: a reservation commit that raises after the backend
+    stored it (the Session publishes, then fails) still reports the stored
+    fault; one refused before storage reports no fault."""
+    looping = _task("test.looping", {"run": lambda *_: None})
+    h = host(storage=ObservedStorage, restart_limit=2)
+    h.registry.install(Extension("jobs", tasks=(looping,)))
+    cid, task_id = h.create(looping)
+
+    def crashed(tx):
+        row = tx.task(task_id).to_tree()
+        row["restarts"] = 2
+        tx.set_task(row)
+
+    h.session.commit(crashed)
+    boom = RuntimeError("backend raised")
+
+    def faults(writes):
+        for write in writes:
+            tree = write.to_tree()
+            value = tree["value"]
+            if (
+                tree["type"] == "task"
+                and value["id"] == task_id
+                and value["state"]["status"] == "terminal"
+            ):
+                raise boom
+
+    if cut == "before":
+        h.storage.before_commit = faults
+    else:
+        h.storage.after_commit = faults
+    h.scheduler.resume()
+    h.eventually(lambda: bool(h.of("storage_failed")))
+    if cut == "after":
+        h.eventually(lambda: bool(h.of("task_faulted")))
+    try:
+        h.close()
+    except Exception:  # noqa: BLE001 - the Session failed on purpose
+        pass
+    assert h.of("storage_failed") == [Report("storage_failed", boom)]
+    faulted = h.of("task_faulted")
+    if cut == "before":
+        assert faulted == []
+        return
+    (report,) = faulted
+    assert report == Report(
+        "task_faulted",
+        report.error,
+        task=ReportTask(task_id, "test.looping", cid),
+        extension="jobs",
+        reason="restart_limit",
+    )
+
+
 def test_a_raising_session_clock_is_reported_once_and_wall_time_serves(
     backend, tmp_path
 ):
@@ -641,8 +815,10 @@ def test_a_report_from_inside_an_adoption_finds_the_session_failed(backend, tmp_
 
     session = Session(storage, on_report=sink)
 
-    def fail(_writes):
-        raise disk
+    def fail(writes):
+        # Only the commit below: the sleeper's own commit may still be underway.
+        if any(write.to_tree()["type"] == "conversation" for write in writes):
+            raise disk
 
     storage.before_commit = fail
     with pytest.raises(RuntimeError):

@@ -28,7 +28,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.native.agent.messages import AgentTranscriptMessage
 from pipy_harness.native.agent.request import (
@@ -48,7 +48,7 @@ from .prompt import PromptInput, PromptSection, render_sections, replay_sections
 from .registry import Caller, Registry, RegistrySnapshot
 
 if TYPE_CHECKING:
-    from .scheduler import TaskRuntime, TaskTx
+    from .scheduler import TaskRuntime, TaskScheduler, TaskTx
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,20 +125,39 @@ class PhaseInputs:
 
 
 def phase_snapshot(
-    source: AgentSource, runtime: TaskRuntime | None = None
+    source: AgentSource,
+    runtime: TaskRuntime | None = None,
+    scheduler: TaskScheduler | None = None,
 ) -> PhaseInputs:
     """The registry snapshot and settings of a phase (Pi's phase snapshot).
 
     For the scheduler's own source the registry snapshot is the one the
     scheduler took when the phase started (DE23b), so a publication during
     the phase's first awaits applies from the next phase; settings are read
-    here."""
+    here. A settings getter that raises is reported (``host_error``,
+    ``settings``; with the task in a phase, from ``scheduler`` outside one)
+    and the default settings serve, as a raising retention gives 0."""
     snapshot = None
     if runtime is not None and runtime._scheduler._agent is source:
         snapshot = runtime._invocation.snapshot
     if snapshot is None:
         snapshot = source.registry.snapshot()
-    return PhaseInputs(snapshot, current_settings(source.settings)())
+    given: object = source.settings
+    if callable(given):
+        try:
+            given = given()
+        except Exception as error:
+            from .reports import Report, ReportFrom
+            from .scheduler_reports import report
+
+            if runtime is not None:
+                runtime.report(error, ReportFrom("host", callback="settings"))
+            elif scheduler is not None:
+                report(scheduler, Report("host_error", error, callback="settings"))
+            else:
+                raise
+            given = None
+    return PhaseInputs(snapshot, current_settings(cast(SettingsSource, given))())
 
 
 def _offered(

@@ -26,10 +26,11 @@ time serves.
 
 from __future__ import annotations
 
+import math
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Final, Literal, cast
 
 __all__ = [
     "HOST_CALLBACKS",
@@ -124,6 +125,11 @@ def _id(value: object) -> bool:
     return type(value) is int and value >= 0
 
 
+def _count(value: object) -> bool:
+    """A stored restart count: any finite number a task record holds."""
+    return type(value) in (int, float) and math.isfinite(cast(float, value))
+
+
 @dataclass(frozen=True, slots=True)
 class ReportTask:
     """The task a report is about: its ID, registered kind and conversation."""
@@ -150,7 +156,7 @@ class Report:
     task: ReportTask | None = None
     extension: str | None = None
     reason: str | None = None
-    restarts: int | None = None
+    restarts: int | float | None = None
     callback: HostCallback | None = None
     conversation_id: int | None = None
 
@@ -181,8 +187,8 @@ class Report:
             raise TypeError("A report's extension is a string")
         if self.reason is not None and self.reason not in reasons:
             raise ValueError(f"Unknown {self.kind} reason {self.reason!r}")
-        if self.restarts is not None and not _id(self.restarts):
-            raise TypeError("A report's restarts is a count")
+        if self.restarts is not None and not _count(self.restarts):
+            raise TypeError("A report's restarts is a stored restart count")
         if self.callback is not None and self.callback not in HOST_CALLBACKS:
             raise ValueError(f"Unknown host callback {self.callback!r}")
         if self.conversation_id is not None and not _id(self.conversation_id):

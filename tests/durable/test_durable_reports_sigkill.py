@@ -21,11 +21,13 @@ from __future__ import annotations
 
 import asyncio
 import signal
+import sqlite3
 import subprocess
 import sys
 import threading
+from contextlib import closing
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from generation_support import admit, definition, seed
@@ -36,7 +38,7 @@ from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.reports import Report, ReportTask
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
-from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from pipy_harness.native.durable.sqlite import _decode, open_sqlite_storage
 
 TIMEOUT = 20
 KEYS = ("HOME", "XDG_STATE_HOME", "PIPY_CONFIG_HOME", "PIPY_AUTH_DIR")
@@ -50,7 +52,7 @@ from generation_support import definition
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
-from pipy_harness.native.durable.sqlite import open_sqlite_storage
+from pipy_harness.native.durable.sqlite import _decode, open_sqlite_storage
 root = Path(sys.argv[1])
 
 class Dying:
@@ -174,11 +176,21 @@ def _row(session: Session, task_id: int) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(
-    ("kills", "limit", "retry", "reason"),
-    [(1, 5, OFF, "interrupted"), (1, 1, FAST, "restart_limit")],
+    ("kills", "limit", "retry", "reason", "stored"),
+    [
+        (1, 5, OFF, "interrupted", None),
+        (1, 1, FAST, "restart_limit", None),
+        # A stored count the record holds as a fraction is reported as stored.
+        (1, 2, FAST, "restart_limit", 2.5),
+    ],
 )
 def test_a_generation_ended_by_crashes_reports_task_interrupted(
-    store: Store, kills: int, limit: int, retry: GenerationRetry, reason: str
+    store: Store,
+    kills: int,
+    limit: int,
+    retry: GenerationRetry,
+    reason: str,
+    stored: float | None,
 ) -> None:
     root = store.root
     session = store.open()
@@ -186,6 +198,16 @@ def test_a_generation_ended_by_crashes_reports_task_interrupted(
     store.keep(session)
     for _ in range(kills):
         store.cut()
+    if stored is not None:
+        session = store.open()
+
+        def count(tx: Any) -> None:
+            row = tx.task(task_id).to_tree()
+            row["restarts"] = stored - 1  # the reopen counts the cut
+            tx.set_task(row)
+
+        session.commit(count)
+        store.keep(session)
 
     reports: list[Report] = []
     session = store.open(on_report=reports.append)
@@ -196,7 +218,7 @@ def test_a_generation_ended_by_crashes_reports_task_interrupted(
         )
         scheduler.open()
         restarts = _row(session, task_id)["restarts"]
-        assert restarts == kills
+        assert restarts == (kills if stored is None else stored)
         scheduler.resume()
 
         async def wait() -> Any:
@@ -222,3 +244,59 @@ def test_a_generation_ended_by_crashes_reports_task_interrupted(
     assert type(report.error) is RuntimeError
     assert str(report.error) == outcome["error"]["message"]
     assert [r.kind for r in reports] == ["task_interrupted"]
+
+
+@pytest.mark.parametrize(
+    ("limit", "reason"), [(5, "interrupted"), (1, "restart_limit")]
+)
+def test_a_tool_call_ended_by_a_crash_reports_from_its_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, limit: int, reason: str
+) -> None:
+    """Review round 1: an unsafe tool call SIGKILLed after its intent ends
+    ``interrupted`` below the limit and ``restart_limit`` at limit 1; the
+    report carries the reason and the restart count of the recovery receipt
+    (the row's count is cleared by the settle transition). SQLite only: the
+    cut is the real child process of ``test_tool_checkpoints``."""
+    from generation_support import agent_of
+    from test_tool_boundaries import isolated, run_idle
+    from test_tool_checkpoints import cut_after_intent
+    from test_tool_hooks import hooked
+
+    isolated(monkeypatch, tmp_path)
+    cut_after_intent(tmp_path, "unsafe")
+    generation, tool, _ = hooked(tmp_path, replay="unsafe")
+    with closing(sqlite3.connect(tmp_path / "session.sqlite")) as db:
+        rows = [
+            cast(dict[str, Any], _decode(row[0]))
+            for row in db.execute("SELECT record FROM tasks")
+        ]
+    (before,) = [r for r in rows if r["kind"] == "pi.tool"]
+    reports: list[Report] = []
+    session = Session(
+        open_sqlite_storage(str(tmp_path / "session.sqlite"), mode="open"),
+        on_report=reports.append,
+    )
+    try:
+        scheduler = TaskScheduler(
+            session,
+            [generation, tool],
+            agent=agent_of([generation]),
+            restart_limit=limit,
+        )
+        run_idle(session, [generation, tool], scheduler=scheduler)
+        after = _row(session, before["id"])
+    finally:
+        session.close(timeout=TIMEOUT)
+    assert "restarts" not in before  # the reopen counts the cut: 1
+    assert "restarts" not in after
+    interrupted = [r for r in reports if r.kind == "task_interrupted"]
+    assert len(interrupted) == 1, reports
+    (report,) = interrupted
+    assert report == Report(
+        "task_interrupted",
+        report.error,
+        task=ReportTask(before["id"], "pi.tool", before["conversationId"]),
+        reason=reason,
+        restarts=1,
+    )
+    assert str(report.error) == after["state"]["outcome"]["error"]["message"]

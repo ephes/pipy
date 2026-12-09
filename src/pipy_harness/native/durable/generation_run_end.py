@@ -353,14 +353,7 @@ async def _end_cut_off(
         + " phase"
     )
     await _end_answered(driver, runtime, checkpoint, answer, boundary=False)
-    restarts = record.get("restarts", 0)
-    interrupted(
-        runtime._scheduler,
-        runtime._invocation,
-        text,
-        "restart_limit",
-        restarts if type(restarts) is int else 0,
-    )
+    interrupted(runtime, text, "restart_limit", record.get("restarts"))
 
 
 def run_end_wait(

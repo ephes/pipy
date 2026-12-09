@@ -597,7 +597,21 @@ Defaults unchanged: nothing uses the package yet.
   drops `Exception`, so a report never cancels the step that sent it.
 - **Reports of a reservation's cut-off are queued per transaction** and
   delivered after the outcome is known, so a rolled-back cut-off
-  reports nothing.
+  reports nothing. A commit that raised after the backend stored it
+  still reports: the task's published row (the scheduler's index, kept
+  by the publication) is terminal.
+- **`task_interrupted` comes from the built-in endings only** (review
+  round 1): generation, compaction and answered-run endings report after
+  their commit, a tool call from its recovery receipt when it settles
+  (the row's count is cleared by then). The scheduler infers nothing from
+  an outcome's `detail.reason`, so a host task that fails with such a
+  reason reports nothing.
+- **`restarts` is the stored number** (int or float, as the task record
+  holds it), not truncated to an integer.
+- **A raising settings getter while the agent resolves** (a phase's
+  snapshot, `Conversation.agent()`) is reported (`host_error`, `settings`)
+  and the default settings serve, as a raising retention gives 0: a
+  report is for a failure that does not fail its caller (decision 5).
 
 ## DE39c acceptance
 

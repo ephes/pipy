@@ -530,8 +530,10 @@ without a schema returns no value, and a schema tool returns one on success
 that matches its schema. When a result breaks this:
 
 - a model-issued call only loses the value; its text, status and the
-  model's view do not change, and the host is told through the agent
-  source's report sink (`StructuredOutputBroken`, with no extension name);
+  model's view do not change, and the host is told through the Session's
+  `on_report` sink: an `extension_error` with the running task, a
+  `StructuredOutputBroken` error and the extension whose tool the call
+  resolved to, when known ([Reports](durable-reports.md));
 - a nested call gets an error result without the value and an
   `invalid_structured_output` diagnostic, which its caller sees.
 
