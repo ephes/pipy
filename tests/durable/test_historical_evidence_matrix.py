@@ -681,3 +681,71 @@ def test_a_newer_progress_document_does_not_hide_the_c1_route(tmp_path):
         "action": "route",
         "detail": "c1",
     }
+
+
+@pytest.mark.parametrize("change", ["source-call", "other-task-bad-key"])
+def test_decided_binds_the_source_call_and_ignores_other_tasks(tmp_path, change):
+    """A receipt decision over an intent-less frame; then one audit change."""
+    from pipy_harness.native.durable.historical_evidence import AUDIT
+    from pipy_harness.native.durable.inspection_read import peek_document
+
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    def edit(product, cid, task_id):
+        def write(tx):
+            if change == "source-call":
+                found = peek_document(
+                    product._session._owner.storage, AUDIT, cid, key="a" * 32
+                )
+                value = found["value"]
+                frame = value["source"]["state"]["checkpoint"]
+                assert frame["intent"] is None
+                frame["call"] = {**frame["call"], "callId": "call:9"}
+                doc = tx.doc(AUDIT, conversation_id=cid, key="a" * 32, seed=None)
+                doc.clear()
+                doc.update(value)
+            else:
+                tx.doc(AUDIT, conversation_id=cid, key="NOT-A-NONCE", seed=None).update(
+                    {"proposal": {"task_id": task_id + 1000}}
+                )
+
+        product._session.commit(write)
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            admission = await product.submit("input")
+            assert (await product.resume()).status == "held"
+            task_id = await asyncio.to_thread(
+                install_control, product, "keyed-receipt-intentless"
+            )
+            ack = await product.adjudicate_interrupted(task_id, nonce="a" * 32)
+            assert ack.decision == "receipt"
+            await asyncio.to_thread(edit, product, admission.conversation_id, task_id)
+            return task_id
+
+    task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
+    expected = (
+        REFUSED if change == "source-call" else {"action": "decided", "detail": None}
+    )
+    assert reclassify(tmp_path, task_id, registry) == expected
+
+    async def replay():
+        async with await open_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            if change == "source-call":
+                with pytest.raises(DurableProductError, match="incompatible"):
+                    await product.adjudicate_interrupted(task_id, nonce="a" * 32)
+            else:
+                ack = await product.adjudicate_interrupted(task_id, nonce="a" * 32)
+                assert ack.decision == "receipt"
+
+    asyncio.run(asyncio.wait_for(replay(), 20))

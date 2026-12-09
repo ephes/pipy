@@ -125,6 +125,12 @@ def _source(
     if found is None:
         raise ResolutionError("incompatible")
     row = cast(Tree, found.to_tree())
+    frame = checkpoint(source["state"]["checkpoint"])
+    if frame["phase"] == "blocked":
+        # The saved source must name the same call, with or without intent.
+        bound = frame["call"] if frame["intent"] is None else frame["intent"]["call"]
+        if bound != source["input"]:
+            raise ResolutionError("incompatible")
     if (
         source["id"] != task_id
         or source["conversationId"] != actual["conversation"]

@@ -21,9 +21,9 @@ from .canonical_codec import decode_canonical
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
 from .generation_tasks import tool_row
-from .inspection_read import peek_document, round_facts
+from .inspection_read import round_facts
 from .product_binding import owns_round
-from .records import safe_integer, shape
+from .records import DocumentId, safe_integer, shape
 from .recovery_catalog import RecoveryCatalog
 from .resolution_policy import _prefix, leaf
 from .resolution_values import ResolutionError
@@ -72,7 +72,12 @@ class BlockedEvidence:
 
 
 def decision_nonces(storage: Storage, cid: int, task_id: int) -> list[str]:
-    """Every explicit decision audit of the conversation naming this task."""
+    """Every explicit decision audit of the conversation naming this task.
+
+    An audit naming another task is not this task's concern; an audit whose
+    proposal cannot be read, or that names this task under a malformed key,
+    refuses.
+    """
     found: list[str] = []
     cursor = None
     while True:
@@ -88,15 +93,18 @@ def decision_nonces(storage: Storage, cid: int, task_id: int) -> list[str]:
             cursor,
         )
         for row in page.items:
-            nonce = row.to_tree().get("key")
+            record = row.to_tree()
+            stored = storage.document(DocumentId(safe_integer(record["id"])))
+            value = None if stored is None else stored.to_tree()["value"]
+            if type(value) is not dict:
+                raise ResolutionError("incompatible")
+            proposal = shape(value.get("proposal"), {"task_id"})
+            if safe_integer(proposal["task_id"]) != task_id:
+                continue
+            nonce = record.get("key")
             if type(nonce) is not str or re.fullmatch("[0-9a-f]{32}", nonce) is None:
                 raise ResolutionError("incompatible")
-            audit = peek_document(storage, AUDIT, cid, key=nonce)
-            if audit is None or type(audit["value"]) is not dict:
-                raise ResolutionError("incompatible")
-            proposal = shape(audit["value"].get("proposal"), {"task_id"})
-            if safe_integer(proposal["task_id"]) == task_id:
-                found.append(nonce)
+            found.append(nonce)
         cursor = page.next
         if cursor is None:
             return found

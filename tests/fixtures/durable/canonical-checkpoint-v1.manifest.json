@@ -3,7 +3,7 @@
   "phase": "canonical-checkpoint-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "task-runtime": "2fd27bc3b66237b931cb9af5ed04effb81405d130a5fbe9d4bf1fdc33f2f15f1"
+    "task-runtime": "da3e8118f6cb02d38870c4ef57dd721e5494fecb71527d0010b82f20197aa0db"
   },
   "closure": {
     "CHANGELOG.md": "aa2e8cca2e1ed8d187f9362f13bad3eadb84661c63bcbe2b7e007f1443f23cec",
@@ -153,7 +153,7 @@
     "src/pipy_harness/native/diagnostics.py": "08c48291ea9051a220e9a5941419f069844dcec8789db4f99708c035697e5c81",
     "src/pipy_harness/native/ds4.py": "eb30642fd93d017f0f3213f28ea2d8613312817f94428adb4e091005aa1965d3",
     "src/pipy_harness/native/durable/__init__.py": "1dcf6af8d570dec83b08eb60242dea08564f014cd15381fa4d2358a9579911d4",
-    "src/pipy_harness/native/durable/adjudication.py": "180bac563788f8039d14a8005c90119697b1cfba5c21750a0a532998898311a8",
+    "src/pipy_harness/native/durable/adjudication.py": "ea920a01dda8996e9a649f20eedc54732d5993c34c90c5c08d0dbc555d888956",
     "src/pipy_harness/native/durable/adjudication_policy.py": "8329f48a8303757e671c4cd726612cebf33993070554744320ac94999c025bf2",
     "src/pipy_harness/native/durable/canonical_codec.py": "aceb0b1a5734624d8928eefcaae5a848570d7233ace532458dd29f79e8e90597",
     "src/pipy_harness/native/durable/checkpoint_codec.py": "d5855de4238ea87048a1f4be6158fbe1fb3865d2625ea65f66c3c9f6e52cbea6",
@@ -674,7 +674,7 @@
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
     "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629",
     "src/pipy_harness/durable_tui_tree.py": "5a3d10c287a8fc4c51adce93e8ac806b5cc566003a2f065d06ceec4a628e61ec",
-    "src/pipy_harness/native/durable/historical_evidence.py": "333c5b4c4e63a1ba0153f8bf733dec083d868f34418dcc68d4d1ae7818271662"
+    "src/pipy_harness/native/durable/historical_evidence.py": "ede6b655d43b9ae6272e98f09ea0ead51a1e6aa0a614cff36d2341c23927a692"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

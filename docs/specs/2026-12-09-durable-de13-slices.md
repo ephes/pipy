@@ -245,8 +245,10 @@ Decisions taken in DE13d:
   is a `route`, without graph checks: its own recovery owns them.
 - **`decided` needs exactly one validated winner.** Two audits naming one task
   are an ambiguous winner and refuse `incompatible`, in the classifier, in the
-  C2 second-decision fence and in C2 nonce replay alike. The classifier validates
-  the audit naming the task with the C2 nonce winner check; an audit it cannot validate
+  C2 second-decision fence and in C2 nonce replay alike. Audits naming other
+  tasks are ignored, even under a malformed key. The C2 winner check now also
+  binds an intent-less saved source frame's `call` to the task. The classifier
+  validates the audit naming the task with the C2 nonce winner check; an audit it cannot validate
   refuses `incompatible` instead of reporting a decision.
 - **The graph check includes the frame call and the target slot.** An intent-less
   frame whose `call` differs from the task input, or any result entry already
