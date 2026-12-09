@@ -768,12 +768,15 @@ class DurableProductSession:
         previous = self._admission_tail
         if previous is not None and previous.done():
             previous = None
-        if previous is None and not self._executing(draft):
+        # Decided at call time: a continue called during a resume() stays
+        # busy even if that resume ends before the admission ahead of it.
+        executing = self._executing(draft)
+        if previous is None and not executing:
             work = self._start_owned(lambda: self._admit(draft))
         else:
             ahead = [previous]
             previous = None
-            work = self._spawn(lambda: self._admit_after(ahead, draft))
+            work = self._spawn(lambda: self._admit_after(ahead, draft, executing))
         self._admission_tail = work
 
         def finished(done: asyncio.Task[DurableAdmission]) -> None:
@@ -785,20 +788,23 @@ class DurableProductSession:
         return await asyncio.shield(work)
 
     async def _admit_after(
-        self, ahead: list[asyncio.Task[DurableAdmission] | None], draft: InputDraft
+        self,
+        ahead: list[asyncio.Task[DurableAdmission] | None],
+        draft: InputDraft,
+        executing_at_call: bool,
     ) -> DurableAdmission:
         previous = ahead.pop()
         if previous is not None:
             await asyncio.wait([previous])
             # A failure's traceback keeps this frame: drop the predecessor.
             previous = None
-        if self._executing(draft):
+        if executing_at_call or self._executing(draft):
             try:
                 return await self._admit(draft, pause=False, busy_only=True)
             except DurableProductError as error:
                 if error.code != "idle" or draft.when_idle == "reject":
                     raise
-                if draft.kind == "continue":
+                if draft.kind == "continue" and executing_at_call:
                     raise DurableProductError("busy") from None
             # The final boundary committed first: the idle admission waits
             # for the owner. The old resume must never drive an unrelated input.

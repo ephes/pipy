@@ -750,3 +750,41 @@ def test_rpc_resume_requested_while_one_finishes_still_runs(tmp_path):
         release.set()
         assert rpc.close() == 0
     assert len(wire.calls) == 2
+
+
+@pytest.mark.usefixtures("stores")
+def test_continue_called_during_a_resume_stays_busy_behind_an_admission(tmp_path):
+    """The busy decision for a continue is taken at call time: a resume that
+    ends while the continue waits behind an earlier admission still owned
+    execution when it was called (DE18a/DE43c3)."""
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            await product.submit("first")
+            wire.release.clear()
+            running = asyncio.create_task(product.resume())
+            ahead = asyncio.Event()
+
+            async def admission_ahead():
+                # Stands for an earlier admission still in the chain.
+                await ahead.wait()
+
+            try:
+                assert await asyncio.to_thread(wire.entered.wait, 5)
+                product._admission_tail = asyncio.create_task(admission_ahead())
+                follow = asyncio.create_task(product.submit_continue(request_id="c"))
+                for _ in range(5):
+                    await asyncio.sleep(0)
+                wire.release.set()
+                assert (await running).inspection.outcome == "completed"
+                ahead.set()
+                with pytest.raises(DurableProductError, match="busy"):
+                    await asyncio.wait_for(follow, 10)
+            finally:
+                wire.release.set()
+                ahead.set()
+            assert len(wire.calls) == 1
+            assert len((await snapshot(product))[1]) == 1
+
+    asyncio.run(asyncio.wait_for(run(), 25))
