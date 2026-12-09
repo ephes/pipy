@@ -41,6 +41,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   live. The interim errors "cannot resume: resuming a script is not
   supported yet" and "cannot resume past its journal yet" are gone. See
   `docs/durable-tools.md`.
+- Durable task phases record content-free `pi.durable.phase` spans under
+  their task's stored trace when the Session has a telemetry adapter: a
+  phase after a reopen or crash joins its original trace and is marked
+  `resumed`, phases end with their outcome and a fixed error status, tool
+  phases name the resolved tool, and checkpoint, nested-call replay and
+  report events land on the running phase. See `docs/durable-telemetry.md`.
 - Durable conversation submissions and resets record content-free admission
   spans with an optional telemetry adapter. Generation tasks keep their
   admission traces and links across SQLite reopen. Commit events and tagged

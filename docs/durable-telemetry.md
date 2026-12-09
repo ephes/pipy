@@ -75,7 +75,70 @@ them. Durable copies them only to the propagation fields. Its own span,
 event and measurement attributes contain validated record IDs and fixed
 control labels. User-defined entry kinds appear as `custom`. Input text,
 handoffs, request keys, results and exception messages stay out of those
-records. Phase instrumentation follows in DE39d.
+records.
+
+## Phase spans
+
+Each task phase invocation, together with the decision commit that follows
+it, is one `pi.durable.phase` span (DE39d). Its parent is the task's stored
+`trace`, extracted through the Session adapter, or the Session's root when
+the task stores none. A phase after a SQLite reopen or a crash therefore
+joins the trace its task was created in. The first invocation of a task
+that never ran (no `startedAt`) links every run link the task stored, so a
+queued input that joined a run is linked to that run's first phases.
+
+The span starts with `task.id`, `task.name` (the running definition's
+name), `phase`, `kind` (`run` or `abort`), `attempt` and `resumed`. It ends
+with `outcome`: `next=<phase>` when the invocation goes on to another
+phase, `waiting`, `sleeping`, `done`, `aborted` (an interrupted or closed
+invocation, and an abort handler that ended the task) or `faulted` (also
+for `failed` and `orphaned`). A faulted, failed or orphaned task's phase
+has an error status named `task_faulted`, `task_failed` or `task_orphaned`
+with the fixed message `Task faulted`, `Task failed` or `Task orphaned`.
+Every other phase, an aborted one included, is `ok`.
+
+`resumed` is true only for the first invocation, in this process, of a task
+the scheduler loaded at open. `attempt` is the scheduler's own count of the
+task's invocations of that phase and kind in this process, starting at 1;
+a stored checkpoint's `attempt` field is never read. A phase name is
+emitted only when the running definition has that phase, else
+`unresolved`; this also holds for `next=<phase>` and for the
+`pi.durable.checkpoint` event a runtime commit records when it moves the
+running phase.
+
+While a phase runs, its span is the invocation's caller context: commits
+made through the runtime record their entry and settlement events on it,
+tasks they create without an explicit `trace` store its carrier, reports
+about the task (`runtime.report`, hook and section failures, faults,
+interruptions, outdated definitions) are its `pi.durable.report` events,
+and conversation handles, nested tool calls and tool APIs use it as their
+caller. A background compaction created by a generation's prepare phase
+therefore runs its phases as children of that prepare phase, and a
+subagent's reporter task created in a tool's commit as children of the
+tool's phase. An input a tool submits inside its turn (the foreground
+subagent) is a root submit span linked to the tool's phase; the child's
+run phases are children of that submit span. A clock failure is counted
+but is not a phase event. Durable has no provider spans (`pi.ai.*`).
+
+A `pi.tool` task's phases end with `tool.name`, the registered tool the
+call resolved to (`unresolved` for none, such as a model call of a tool it
+was not offered), and `tool.call_id`, the tool task's own storage ID as a
+decimal string, never the provider's or a caller's call ID. A nested call
+answered from its stored result records `pi.durable.replay` with the tool's
+name on the calling phase. A report event's `extension` is an extension
+this process loaded (an agent-registry extension or a definition's
+installer), else `unresolved`.
+
+Durable brackets the work itself: the adapter starts and ends the span and
+never sees the work's value or exception. A raising `start_span` or
+`extract` gives a NOOP span or the root and one `host_error` report with
+callback `telemetry`; the phase runs either way. With the default NOOP
+adapter no span is started and phases run as before.
+
+Content-free means: no string other than a record ID's canonical decimal
+spelling (`tool.call_id`), and no number other than a record ID, schema
+value, count or duration, comes from stored or caller data. Propagation
+carriers stored in tasks reach the adapter only as `extract`'s argument.
 
 ## Adapter contract
 

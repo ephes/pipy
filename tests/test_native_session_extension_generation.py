@@ -3185,7 +3185,11 @@ def test_r3b_call_inventory_is_complete_and_installed_across_package() -> None:
     assert actual == {
         # This legitimate durable abort callback is unrelated to reload;
         # the package-wide call inventory remains exhaustive by name.
-        ("abort", "native/durable/ordinary_abort.py", ("function:run",)),
+        (
+            "abort",
+            "native/durable/ordinary_abort.py",
+            ("function:run", "function:phase"),
+        ),
         # DE31d: a durable tool's conversation view aborts through its
         # invocation-bound handle.
         (

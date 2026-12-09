@@ -99,7 +99,14 @@ class DurableTelemetry:
         self.root = NOOP_TELEMETRY_CONTEXT if root is None else root
         self.sink = sink
 
-    def report(self, value: Report, ctx: TelemetryContext | None = None) -> None:
+    def report(
+        self,
+        value: Report,
+        ctx: TelemetryContext | None = None,
+        extension: str | None = None,
+    ) -> None:
+        """``extension`` is the report's resolved extension label (decision
+        10); without one a named extension is ``unresolved``."""
         safe_report(self.sink, value)
         # A report's own telemetry failures never produce another report.
         with suppress(Exception, asyncio.CancelledError):
@@ -117,9 +124,9 @@ class DurableTelemetry:
                         "type": value.kind,
                         "reason": value.reason,
                         "task.id": value.task.id if value.task else None,
-                        "extension": "unresolved"
-                        if value.extension is not None
-                        else None,
+                        "extension": None
+                        if value.extension is None
+                        else extension or "unresolved",
                     },
                 )
 

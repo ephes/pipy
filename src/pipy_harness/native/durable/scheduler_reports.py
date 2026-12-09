@@ -31,12 +31,35 @@ if TYPE_CHECKING:
 Tree = dict[str, Any]
 
 
-def report(scheduler: TaskScheduler, value: Report) -> None:
-    """Deliver ``value`` to the Session's sink; a failing sink is dropped."""
+def report(
+    scheduler: TaskScheduler, value: Report, invocation: _Invocation | None = None
+) -> None:
+    """Deliver ``value`` to the Session's sink; a failing sink is dropped.
+    A report about ``invocation`` is an event of its running phase span
+    (Pi: the report's context), with its extension resolved (DE39d)."""
+    ctx = None if invocation is None else invocation.telemetry
+    label = None if ctx is None else extension_label(scheduler, value)
     try:
-        scheduler._session._report(value)
+        scheduler._session._report(value, ctx, label)
     except asyncio.CancelledError:  # a sink cannot cancel the reporting phase
         pass
+
+
+def extension_label(scheduler: TaskScheduler, value: Report) -> str | None:
+    """Decision 10: a report's extension in telemetry is an extension this
+    process loaded (its agent registry, or a definition's installer), else
+    ``unresolved``."""
+    name = value.extension
+    if name is None:
+        return None
+    with scheduler._guard:
+        installers = scheduler._definition_generation.installers
+    if name in installers.values():
+        return name
+    agent = scheduler._agent
+    if agent is not None and agent.registry.snapshot().extension(name) is not None:
+        return name
+    return "unresolved"
 
 
 def invocation_task(invocation: _Invocation) -> ReportTask:
@@ -80,7 +103,7 @@ def runtime_report(
         value = Report("extension_error", error, task=task, extension=from_.extension)
     else:
         value = Report("host_error", error, task=task, callback=from_.callback)
-    report(scheduler, value)
+    report(scheduler, value, invocation)
 
 
 def extension_error(
@@ -102,6 +125,7 @@ def extension_error(
             extension=extension,
             conversation_id=None if task is not None else conversation_id,
         ),
+        invocation,
     )
 
 
@@ -120,6 +144,7 @@ def faulted(
             extension=invocation.extension,
             reason="threw",
         ),
+        invocation,
     )
 
 
@@ -170,7 +195,7 @@ def interrupted(
         reason=reason,
         restarts=count,
     )
-    when_stored(tx, lambda: report(scheduler, value))
+    when_stored(tx, lambda: report(scheduler, value, invocation))
 
 
 def wrapper_sink(

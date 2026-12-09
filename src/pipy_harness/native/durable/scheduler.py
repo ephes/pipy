@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import inspect
-import math
 import threading
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
@@ -20,7 +19,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
 
 from ..telemetry import TelemetryContext
-from . import background_lane, run_slots
+from . import background_lane, phase_telemetry, run_slots
 from . import scheduler_reports as reports
 from .codec import OwnedJson
 from .context_retention import ContextView as View
@@ -46,12 +45,9 @@ from .generation_run_end import reconcile_run_end, run_end_wait
 from .idle_scopes import IdleScopes
 from .ordinary_ownership import (
     _AsyncOwnedLive,
-    _cancellation_intent,
     _capture_async,
     _Conversation,
     _conversation,
-    _fail_fast_wait,
-    _failed_outcome,
 )
 from .records import OMITTED, ConversationRecord, EntryRecord, TaskRecord, safe_integer
 from .reports import Report, ReportFrom, safe_now
@@ -75,6 +71,9 @@ from .scheduler_registry import (
     sync_registry,
     unsubscribe,
 )
+from .scheduler_states import cancellation_changed as _cancellation_changed
+from .scheduler_states import due_rows as _due_rows
+from .scheduler_states import validate_deadline as _validate_deadline
 from .scheduler_timers import Disarm, ForegroundTimers, SetTimer
 from .scheduler_tool_admission import tool_wait
 from .scheduler_wake import Wake, project
@@ -152,6 +151,7 @@ class _Invocation:
     execution: _Execution
     context: TaskContext
     telemetry: TelemetryContext | None = None
+    links: tuple[dict[str, str], ...] = ()
     cancellation_changed: asyncio.Event = field(default_factory=asyncio.Event)
     owned_requests: set[int] = field(default_factory=set)
     # Nested tool calls this running tool asked its phase host to run (DE24b).
@@ -202,37 +202,6 @@ async def _conversations(tx: AsyncTx) -> list[Tree]:
             return result
 
 
-def _cancellation_changed(
-    record: TaskRecord, previous: TaskRecord | None, *, watch_ancestors: bool
-) -> bool:
-    row = cast(Tree, record.to_tree())
-    old = None if previous is None else cast(Tree, previous.to_tree())
-    if watch_ancestors and (
-        _cancellation_intent(record)
-        or old is not None
-        and (old.get("owner"), old["background"])
-        != (row.get("owner"), row["background"])
-    ):
-        return True
-    # A mark alone preserves the wait and its outcome. Do not start a second
-    # storage read behind the published fence for that already-signalled run.
-    if _fail_fast_wait(row):
-        return bool(
-            old is None
-            or old["state"].get("policy") != "failFast"
-            or old["state"]["on"] != row["state"]["on"]
-        )
-    return (
-        "owner" in row
-        and _failed_outcome(row["state"])
-        and (
-            old is None
-            or old.get("owner") != row["owner"]
-            or not _failed_outcome(old["state"])
-        )
-    )
-
-
 def _ordinary(record: Tree) -> bool:
     from .generation_tasks import GENERATION_NAME, TOOL_NAME, provider_phase
 
@@ -275,34 +244,6 @@ def _ordinary_wait(
     if refusal is not None:
         raise UnsupportedTaskExecution(refusal)
     return True
-
-
-def _validate_deadline(state: Tree) -> None:
-    if state["status"] == "sleeping":
-        until = state.get("until")
-        if (
-            not isinstance(until, (int, float))
-            or isinstance(until, bool)
-            or not math.isfinite(until)
-            or until < 0
-        ):
-            raise ValueError("Sleep deadline must be a nonnegative finite time")
-
-
-def _due_rows(rows: list[Tree], now: float) -> tuple[list[Tree], float | None]:
-    ready = []
-    deadlines = []
-    for row in rows:
-        state = row["state"]
-        if (
-            state["status"] == "sleeping"
-            and not row["abortRequested"]
-            and state["until"] > now
-        ):
-            deadlines.append(state["until"])
-        else:
-            ready.append(row)
-    return ready, min(deadlines, default=None)
 
 
 def _execution_ready(row: Tree, ownership: _AsyncOwnedLive | None) -> bool:
@@ -569,6 +510,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
             ):
                 raise UnsupportedTaskExecution("Unsupported task state transition")
             _validate_deadline(state)
+            moved[:] = phase_telemetry.moved(current, state)
             state = hold_terminal(current, state, ownership)
             tx.set_task(
                 _state(current, state, progress=not json_equal(current["state"], state))
@@ -582,6 +524,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
                 )
             reconcile_run_end(tx, tasks)
 
+        moved: list[object] = []
         ignored: object = await self._scheduler._gated(
             self._invocation,
             cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply),
@@ -589,6 +532,7 @@ class TaskRuntime(TaskWatching, TaskConversations):
             telemetry=telemetry,
         )
         del ignored
+        phase_telemetry.checkpoint(self._scheduler, self._invocation, moved)
 
     async def outcomes(
         self, ids: Iterable[int], context: TaskContext | None = None
@@ -790,6 +734,7 @@ class TaskScheduler(TaskGraphViewing):
         self._loop = asyncio.new_event_loop()
         clock = now if now is not None else lambda: time.time_ns() // 1_000_000
         self._now = safe_now(clock, lambda value: reports.report(self, value))
+        self._phases = phase_telemetry.PhaseTracer(session._telemetry)
         self._timers = ForegroundTimers(self._loop, set_timer, self._timer_error)
         self._kept = KeptContexts(self, context_retention_ms)
         self._on_wake = on_wake
@@ -937,6 +882,7 @@ class TaskScheduler(TaskGraphViewing):
                     and row["state"]["status"] != "terminal"
                 )
             del old
+            self._phases.loaded(rows)
             for row in rows:
                 if row["state"]["status"] == "running":
                     pending = _state(
@@ -1399,6 +1345,7 @@ class TaskScheduler(TaskGraphViewing):
         # A failure or a new wait can publish while any phase holds the slot.
         # Reconcile marks independently of that phase's physical retirement.
         derive = run_slots.derive(watching, updates, old, _cancellation_changed)
+        self._phases.settled(terminal)
         del old
         del retired
         return lambda: self._wake_after_publication(signal, derive)
@@ -1779,6 +1726,7 @@ class TaskScheduler(TaskGraphViewing):
                 ),
                 TaskContext(TaskSignal()),
                 extension=used[0].installers.get(identity(row["kind"])),
+                links=phase_telemetry.first_links(row),
             )
             if not self._claim_slot(invocation, owner):
                 return
@@ -2346,26 +2294,34 @@ class TaskScheduler(TaskGraphViewing):
                 admitted = not self._owner._line_sealed and not invocation.ended
             if not admitted:
                 return
-            checkpoint = current["state"]["checkpoint"]
-            failure = None
-            try:
-                phase = checkpoint.get("phase") if type(checkpoint) is dict else None
-                handler = (
-                    invocation.execution.phases.get(identity(phase))
-                    if type(phase) is str
-                    else None
-                )
-                if handler is None:
-                    raise UnsupportedTaskExecution(
-                        "Task checkpoint has no phase handler"
-                    )
-                pin_phase_snapshot(self, invocation, current)
-                await handler(current, runtime, invocation.context)
-            except Exception as error:  # noqa: BLE001 - phase faults commit on the line
-                failure = error
-            current = await self._step(invocation, checkpoint, failure)
+            row = current
+            current = await self._phases.run(
+                self, invocation, row, lambda: self._phase(invocation, runtime, row)
+            )
+
+    async def _phase(
+        self, invocation: _Invocation, runtime: TaskRuntime, current: Tree
+    ) -> Tree | None:
+        """One phase handler, then the step that decides on its result."""
+        checkpoint = current["state"]["checkpoint"]
+        failure = None
+        try:
+            phase = checkpoint.get("phase") if type(checkpoint) is dict else None
+            handler = (
+                invocation.execution.phases.get(identity(phase))
+                if type(phase) is str
+                else None
+            )
+            if handler is None:
+                raise UnsupportedTaskExecution("Task checkpoint has no phase handler")
+            pin_phase_snapshot(self, invocation, current)
+            await handler(current, runtime, invocation.context)
+        except Exception as error:  # noqa: BLE001 - phase faults commit on the line
+            failure = error
+        return await self._step(invocation, checkpoint, failure)
 
     async def _stop(self) -> None:
+        self._phases.forget()
         self._arm_sleep(None)
         self._wake_changed.set()
         with self._guard:

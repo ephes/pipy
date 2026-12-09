@@ -29,6 +29,7 @@ from pipy_harness.native.tools.base import NestedToolResult, ToolInfo
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
 from .generation_tasks import TOOL_TASK, nested_key, nested_tool_input
+from .phase_telemetry import replay
 from .records import safe_integer
 from .tool_hooks import copy_json
 from .tool_output_values import project_tool_output
@@ -287,6 +288,7 @@ class DurableNestedCalls:
         runtime = self.runtime
         call_id = f"{self.call_id}/{key}"
         found: list[tuple[int, Tree | NestedToolResult | None]] = []
+        replayed: list[bool] = []
 
         async def admit(tx: Any, _current: Tree) -> None:
             raw = tx._tx
@@ -306,6 +308,7 @@ class DurableNestedCalls:
                     else None
                 )
                 found.append((existing, answer))
+                replayed[:] = [stored is not None]
                 return None
             if reattach:
                 raise NestedCallRefused(f"Nested call {call_id} was never made")
@@ -335,6 +338,11 @@ class DurableNestedCalls:
             if admitted is not None:
                 admitted()
         task_id, answer = found[0]
+        if replayed and replayed[0]:
+            # Pi ``pi.durable.replay``: answered from its stored result,
+            # named only as a tool this caller may call (decision 10).
+            known = any(info.name == name for info in self.callable)
+            replay(runtime, name if known else None)
         if answer is None:
             answer = await self._settled(task_id, key, name)
         if isinstance(answer, NestedToolResult):

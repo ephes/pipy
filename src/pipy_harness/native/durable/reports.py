@@ -26,11 +26,12 @@ time serves.
 
 from __future__ import annotations
 
+import asyncio
 import math
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Final, Literal, cast
+from typing import Any, Final, Literal, cast
 
 __all__ = [
     "HOST_CALLBACKS",
@@ -257,3 +258,14 @@ def safe_now(now: Callable[[], float], report: OnReport) -> Callable[[], float]:
 def report_listener(sink: OnReport | None, error: BaseException) -> None:
     """Deliver a ``listener_error`` report of ``error``."""
     safe_report(sink, Report("listener_error", error))
+
+
+def future_outcome(
+    on_error: Callable[[BaseException], None], future: asyncio.Future[Any]
+) -> None:
+    """A listener's settled Future: its exception goes to ``on_error``."""
+    if future.cancelled():
+        return
+    error = future.exception()
+    if error is not None:
+        on_error(error)

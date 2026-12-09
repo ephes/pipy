@@ -337,4 +337,5 @@ def report_outdated(
                 extension=invocation.extension,
                 reason=reason,
             ),
+            invocation,
         )

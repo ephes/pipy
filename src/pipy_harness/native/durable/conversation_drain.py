@@ -309,7 +309,8 @@ async def awaited_candidate(
     """The next live task of an awaited conversation's ordinary scope."""
     from .generation_run_end import reconcile_run_end
     from .ordinary_ownership import _capture_async
-    from .scheduler import _conversations, _due_rows
+    from .scheduler import _conversations
+    from .scheduler_states import due_rows as _due_rows
     from .tool_graph import capture_entries, overlay, reconcile
 
     with scheduler._guard:

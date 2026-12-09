@@ -114,6 +114,7 @@ from .records import (
     TaskRecord,
 )
 from .reports import OnReport, Report, safe_now, safe_report
+from .reports import future_outcome as _future_outcome
 from .reports import report_listener as _report_listener
 from .scheduler_timers import SetTimer
 from .session import (
@@ -2288,9 +2289,18 @@ class Session(ConversationWatching):
     def _listener_error(self, error: BaseException) -> None:
         _report_listener(self._reporter, error)
 
-    def _report(self, report: Report) -> None:
-        """Deliver one report to the Session's sink (Pi ``safeReport``)."""
-        safe_report(self._reporter, report)
+    def _report(
+        self,
+        report: Report,
+        ctx: TelemetryContext | None = None,
+        label: str | None = None,
+    ) -> None:
+        """Deliver one report to the Session's sink (Pi ``safeReport``), an
+        event of ``ctx`` with the resolved extension ``label`` when given."""
+        sink = self._reporter
+        if ctx is not None:
+            sink = partial(self._telemetry.report, ctx=ctx, extension=label)
+        safe_report(sink, report)
 
     # -- close ---------------------------------------------------------------------
 
@@ -2355,16 +2365,6 @@ class Session(ConversationWatching):
                 await done
             finally:
                 self._owner._forget_closed(wake)
-
-
-def _future_outcome(
-    on_error: Callable[[BaseException], None], future: asyncio.Future[Any]
-) -> None:
-    if future.cancelled():
-        return
-    error = future.exception()
-    if error is not None:
-        on_error(error)
 
 
 def _close_off_loop(run: Callable[[], object]) -> bool:

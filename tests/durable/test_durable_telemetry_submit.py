@@ -39,6 +39,36 @@ CALLER = SpanOptions(
 )
 
 
+def callers(recorder):
+    """The spans these tests start or admit: everything but the phases the
+    scheduler runs (DE39d), which ``run_phases`` groups by task."""
+    return [
+        s
+        for s in recorder.get_spans()
+        if s.name != "pi.durable.phase" or s.start_attributes["task.name"] == "test"
+    ]
+
+
+def run_phases(recorder):
+    found: dict = {}
+    for span in recorder.get_spans():
+        if span.name == "pi.durable.phase" and span not in callers(recorder):
+            found.setdefault(span.start_attributes["task.id"], []).append(span)
+    return found
+
+
+def check_run_phases(recorder, rows, first, follow, steer):
+    """DE39d: each run's phases sit in its first admission's trace; the
+    shared run's first invocation links the other queued input."""
+    runs = run_phases(recorder)
+    assert runs[rows[0]["runId"]] and runs[rows[1]["runId"]]
+    for span in runs[rows[0]["runId"]]:
+        assert span.parent_context == first.context and span.links == []
+    for span in runs[rows[1]["runId"]]:
+        assert span.parent_context == follow.context
+        assert [link.context for link in span.links] == [steer.context]
+
+
 class StorageProbe:
     def __init__(self, inner):
         self.inner = inner
@@ -201,7 +231,7 @@ def test_queued_runs_steer_and_dedup_without_reads(rig, monkeypatch):
 
     rows = asyncio.run(run())
     caller.end()
-    phase, first, follow, duplicate, steer, rejected = rig.recorder.get_spans()
+    phase, first, follow, duplicate, steer, rejected = callers(rig.recorder)
     assert [s.end_attributes["result"] for s in (first, follow, duplicate, steer)] == [
         "placed",
         "queued",
@@ -215,6 +245,7 @@ def test_queued_runs_steer_and_dedup_without_reads(rig, monkeypatch):
     assert rig.recorder not in injections and None not in extractions
     assert [r["trace"] for r in rows] == [first.context, follow.context, steer.context]
     assert rows[1]["runId"] == rows[2]["runId"] != rows[0]["runId"]
+    check_run_phases(rig.recorder, rows, first, follow, steer)
 
     def verify(store):
         assert store.task(rows[0]["runId"]).to_tree()["trace"] == first.context
@@ -346,7 +377,9 @@ def test_in_turn_continue_links_to_its_explicit_caller(rig):
     scheduler = rig.attach(definition_)
     assert asyncio.run(scheduler.await_task(task)).to_tree()["state"] == DONE
     caller.end()
-    phase_span, submit, write = rig.recorder.get_spans()
+    phase_span, submit, write = callers(rig.recorder)
+    (ran,) = run_phases(rig.recorder)[task]
+    assert ran.start_attributes["task.name"] == definition_.name
     assert write.parent_context == phase_span.context and write.events == []
     assert [e.name for e in phase_span.events] == [
         "pi.durable.entry",

@@ -772,11 +772,15 @@ async def run(scheduler: TaskScheduler, invocation: _Invocation) -> None:
         admitted = not scheduler._owner._line_sealed and not invocation.ended
     if not admitted:
         return
-    failure = None
-    try:
-        await invocation.execution.definition.abort(
-            current, TaskRuntime(scheduler, invocation), invocation.context
-        )
-    except Exception as error:  # noqa: BLE001 - real callback fault commits on line
-        failure = error
-    await _step(scheduler, invocation, finished=True, failure=failure)
+
+    async def phase() -> None:
+        failure = None
+        try:
+            await invocation.execution.definition.abort(
+                current, TaskRuntime(scheduler, invocation), invocation.context
+            )
+        except Exception as error:  # noqa: BLE001 - real callback fault commits on line
+            failure = error
+        await _step(scheduler, invocation, finished=True, failure=failure)
+
+    await scheduler._phases.run(scheduler, invocation, current, phase)

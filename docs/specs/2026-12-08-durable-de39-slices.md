@@ -147,7 +147,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 | DE39a | The telemetry contract, no Session: package `telemetry/` (decision 1) with the protocols, Python spelling (decision 2), `NOOP_*`, `InMemoryTelemetryContext`, propagation and links, metrics and `create_typed_metrics`, schema values and a schema validator (decision 4), the adapter conformance suite; `durable/telemetry_schema.py` `DURABLE_TELEMETRY_SCHEMA` equal to Pi's (captured). pi-telemetry's tests and conformance ported. | main | Implemented; review CLEAN (gpt-6.2-sol high, round 6, 2026-12-09) |
 | DE39b | Tagged reports and one sink: `durable/reports.py` (`Report`, `ReportTask`, the kinds, reasons and callbacks of item 5, `ReportFrom`), the Session's `on_report` replacing `reporter` and `SessionReport`, every report site of decision 7 routed through it (`AgentSource.report` removed), `TaskRuntime.report(error, from_=...)`, `safe_report` and `safe_now` containment; Pi `harness-reports.test.ts` and a kind-by-kind matrix on Memory and SQLite, `task_interrupted` with `restarts` after real SIGKILLs. | main | Done |
 | DE39c | Submit spans and stored traces: the `telemetry` keyword of the public entry points (decision 3), `pi.durable.submit` for input, continue and write admissions with root/child/link relations, the carrier written to the submission and the run's task, queued, steer and in-turn links, entry and submission events after storage only, the report event and counter wired to DE39b's sink. | DE39a, DE39b | Implemented |
-| DE39d | Phase spans: `pi.durable.phase` under the task's stored trace, `resumed` after reopen, attempt, outcome and status, tool name and call ID, checkpoint and replay events, compaction and subagent parenting, the phase span carried to nested calls and providers' call sites (decision 3); the sentinel test (decision 10). | DE39c | Open |
+| DE39d | Phase spans: `pi.durable.phase` under the task's stored trace, `resumed` after reopen, attempt, outcome and status, tool name and call ID, checkpoint and replay events, compaction and subagent parenting, the phase span carried to nested calls and providers' call sites (decision 3); the sentinel test (decision 10). | DE39c | Implemented |
 | DE39e | Metrics, lifetime and containment: phase duration, `tasks.active` counted at creation, load, terminal settlement, close and reopen; a throwing adapter at every call site reported as `host_error`/`telemetry` with the commit standing; a chaos adapter run that gives the same stored state as NOOP (decision 11); SIGKILL and reopen with the gauge and the resumed parents. | DE39d | Open |
 | DE39f | The pinned comparison, product wiring and docs: reference phase `telemetry-v1` (Pi's three test files as scenarios on Pi and native over the faux provider, normalized traces, events, metrics and reports compared, decision 12), the product hosts' report line (decision 8), `docs/durable-telemetry.md`; closes P40, U03, U34–U36. | DE39e | Open |
 
@@ -705,6 +705,52 @@ An admission that fails records `error` without a message.
   with the tool name and does not run the nested tool again.
 - Subagents: a subagent run's phases sit in the trace of the tool call
   that started it (DE31's tool), its reporter task's phases too.
+
+### DE39d decisions (worker, 2026-12-10)
+
+- **One span per phase and its decision** (Pi `#phase`): the span wraps a
+  phase handler and the step that decides on its result, and an abort
+  handler and its step (`phase_telemetry.PhaseTracer.run`). While it runs
+  it is the invocation's `telemetry`, so runtime commits, task creation
+  without `trace`, reports about the task, conversation handles and
+  nested tool calls take it as their caller without a parameter. With the
+  NOOP adapter no span starts and no bookkeeping is kept.
+- **Outcome from the state after the decision.** The tracer reads the
+  task's record from the scheduler's index once the step's commit
+  published: `terminal`/`completing` give `done`, `aborted` or `faulted`
+  (also for `failed` and `orphaned`), `waiting`/`sleeping` themselves,
+  `next=<phase>` only when the step returned the still running task, and
+  anything else (an ended or closing invocation) `aborted`, all `ok`
+  except decision 10's three fixed error statuses.
+- **`attempt` and `resumed` bookkeeping** is per scheduler: `attempt`
+  counts invocations per task, kind and phase label; a task's counts and
+  its `resumed` mark end when it is published terminal, and all of them at
+  close (Pi `#seal`), so nothing grows with finished tasks.
+- **Tool names.** The call and execute phases label the call by
+  `resolve` with the phase's agent (an unoffered model call never
+  resolves); the settle phase loads no agent and resolves against the tool
+  task's own registrations. Native's tool task settles in its own phase,
+  so its call phase ends `next=settle` where Pi's ends `done` (DE39f
+  declares it). A replay event names the tool when the caller's callable
+  tools list it.
+- **Report extensions.** A report event's `extension` is an extension the
+  process loaded (the agent registry's or a definition's installer), else
+  `unresolved`; DE39c's events outside a phase keep `unresolved`.
+- **Subagents follow item 3.** A foreground subagent's input is admitted
+  inside the tool's turn: a root submit span linked to the tool's phase,
+  the child's run phases its children. A background reporter, created in
+  the tool's commit, inherits the tool phase's carrier and runs its phases
+  as its children.
+- **Evidence shape.** Pi's first case runs as two native tests (a
+  submitted run, and nested tools through a directly admitted
+  generation), because a submit to an ownerless native conversation
+  offers no tools; its hook-and-clock case as two (one scheduler per
+  Session). Reopen and SIGKILL cases run on SQLite (Memory has no
+  process to kill). Phase duration and the gauge stay with DE39e.
+- **Pinned files stay small.** `scheduler.py`'s pure state checks moved to
+  `scheduler_states.py` and the listener Future helper to
+  `reports.future_outcome`, so `scheduler.py` and `session_core.py` end
+  below their pre-DE39d sizes.
 
 ## DE39e acceptance
 

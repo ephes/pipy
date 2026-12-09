@@ -48,6 +48,7 @@ from .hooks import (
     phase_hooks,
     scheduler_source,
 )
+from .phase_telemetry import tool as tool_span
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .reports import ReportFrom
 from .scheduler import TaskContext, TaskRuntime, TaskTx
@@ -529,6 +530,27 @@ class _Tool:
             value = record["input"]
             hooks.parent = ToolHookParent(value["parent"], value["parentCallId"])
 
+    def _label(
+        self, runtime: TaskRuntime, hooks: HookRunner | None, record: Tree, call: Any
+    ) -> None:
+        """The phase's tool attributes (DE39d, Pi ``readCall``): the
+        registered tool the call resolves to, ``unresolved`` for none (an
+        unoffered model call never resolves its name)."""
+        if runtime._invocation.telemetry is None:
+            return  # no phase span (NOOP telemetry): nothing to resolve
+        nested = is_nested(record)
+        found = (
+            None
+            if not nested and unoffered(record["input"])
+            else resolve(
+                self,
+                None if hooks is None else hooks.agent,
+                call.tool_name,
+                nested=nested,
+            )
+        )
+        tool_span(runtime, call.tool_name if isinstance(found, _Registration) else None)
+
     def support(self) -> ExecutionSupport:
         return ExecutionSupport(support_tree(self.workspace, self.registrations))
 
@@ -551,6 +573,7 @@ class _Tool:
         ending = runtime.restart_ending(record)
         hooks = await self._hooks(runtime, context)
         self._parent(hooks, record)
+        self._label(runtime, hooks, record, model.call)
         if ending is not None:
             await self.end_cut_off(
                 record, runtime, previous, model.call, hooks, ending == "salvage"
@@ -772,6 +795,7 @@ class _Tool:
                 self, hooks.agent, model.call.tool_name, nested=nested
             )
             resolved[:] = [registration]
+            self._label(runtime, hooks, current, model.call)
             try:
                 decision = classify(
                     current,
@@ -1142,6 +1166,7 @@ class _Tool:
 
                 return await settle(tx, current)
             model = await (tx.nested_tool_call() if nested else tx.model_tool_call())
+            self._label(runtime, None, current, model.call)
             raw = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
             try:
                 saved, outcome = receipt(raw)
