@@ -146,6 +146,13 @@ class _SpanJoin(Coroutine[Any, Any, T]):
 
     def _complete(self, error: BaseException | None) -> None:
         self._finished = True
+        awaitable = self._awaitable
+        if isinstance(awaitable, asyncio.Future):
+            # A Future's span follows the Future. Settle it now if the join saw
+            # the outcome before the done callback ran.
+            if awaitable.done():
+                self._observe(awaitable)
+            return
         self._end(_error_status(error) if error is not None else OK_STATUS)
 
     def _step(self, advance: Callable[[], Any]) -> Any:
@@ -170,7 +177,16 @@ class _SpanJoin(Coroutine[Any, Any, T]):
             raise RuntimeError("cannot reuse already awaited coroutine")
         iterator = self._iterator
         if iterator is None:
-            iterator = self._iterator = self._step(self._begin)
+            try:
+                iterator = self._iterator = self._begin()
+            except StopIteration as stop:
+                # Setup is not completion: await raises here, as for a generator.
+                error = RuntimeError("__await__() raised StopIteration")
+                self._complete(error)
+                raise error from stop
+            except BaseException as exc:
+                self._complete(exc)
+                raise
         if value is None:
             return self._step(lambda: next(iterator))
         return self._step(lambda: iterator.send(value))
@@ -190,11 +206,13 @@ class _SpanJoin(Coroutine[Any, Any, T]):
                 # whatever the work does with that cancellation.
                 awaitable.cancel(exc.args[0] if exc.args else None)
                 return self.send(None)
-            self._complete(exc)
+            self._finished = True
             try:
                 _close(awaitable)
             except BaseException:  # noqa: BLE001 - the thrown exception wins; cleanup's stays its context
+                self._complete(exc)
                 raise exc  # noqa: B904
+            self._complete(exc)
             raise exc
         thrower = getattr(self._iterator, "throw", None)
         if thrower is None:
@@ -203,10 +221,20 @@ class _SpanJoin(Coroutine[Any, Any, T]):
         return self._step(lambda: thrower(exc))
 
     def close(self) -> None:
+        """Close the result (never cancelling a Future), then end the span.
+
+        A started coroutine's cleanup runs first, so its events and an explicit
+        status are recorded; the span ends even if that cleanup raises.
+        """
         if self._finished:
             return
+        self._finished = True
+        try:
+            _close(self._awaitable if self._iterator is None else self._iterator)
+        except BaseException as exc:
+            self._complete(exc)
+            raise
         self._complete(GeneratorExit())
-        _close(self._awaitable if self._iterator is None else self._iterator)
 
 
 @overload

@@ -10,11 +10,13 @@ Start a root on a context and start children on the span it returns. Use
 `run_span` to invoke a callback immediately and end the span when its work
 finishes. A synchronous callback returns its value directly. Await the
 result of an asynchronous callback; the result is a coroutine that joins
-the work. An asyncio Future also ends its span when the work settles,
-awaited or not, and a failure nobody retrieves is still reported by
-asyncio. Cancelling the join before its first step still ends the span:
+the work. An asyncio Future result's span follows the Future: it ends
+when the work settles, awaited or not, and a failure nobody retrieves is
+still reported by asyncio. Cancelling the join before its first step still ends the span:
 it closes a coroutine result without running it and cancels a Future
-result, then returns what the work does with that cancellation.
+result, then returns what the work does with that cancellation. An
+explicit `close()` never cancels a Future; it closes any other result,
+running a started coroutine's cleanup before the span ends.
 Exceptions, including cancellation, propagate to the caller unchanged. An explicit `set_status` takes precedence over
 the default success or error status. For direct use, bracket work with
 `start_span` and `end` and supply a fallback status on failure.

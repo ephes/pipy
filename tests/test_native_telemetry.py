@@ -625,7 +625,7 @@ def test_a_failing_close_still_ends_the_span():
     ctx = asyncio.run(asyncio.wait_for(exercise(), 5))
     assert [(r.settled, r.status.name) for r in ctx.get_spans()] == [
         (True, "CancelledError"),
-        (True, "GeneratorExit"),
+        (True, "RuntimeError"),
     ]
 
 
@@ -658,12 +658,68 @@ class _Untouchable(Mapping):
 
 def test_a_settled_span_ignores_calls_without_reading_their_arguments():
     ctx = InMemoryTelemetryContext()
+    target = ctx.start_span(SpanOptions("target"))
+    target.end()
     span = ctx.start_span(SpanOptions("done"))
     span.end()
     bad = _Untouchable()
     span.set_attributes(bad)
     span.add_event("late", bad)
-    span.add_link(SpanLink(ctx, bad))
-    child = span.start_span(SpanOptions("late", bad, (SpanLink(ctx, bad),)))
+    span.add_link(SpanLink(target, bad))
+    child = span.start_span(SpanOptions("late", bad, (SpanLink(target, bad),)))
     child.end()
-    assert [r.name for r in ctx.get_spans()] == ["done"]
+    assert [r.name for r in ctx.get_spans()] == ["target", "done"]
+    assert ctx.get_spans()[1].links == []
+
+
+def test_stop_iteration_from_await_setup_is_an_error():
+    class Stops:
+        def __await__(self):
+            raise StopIteration(42)
+
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        with pytest.raises(RuntimeError, match="StopIteration"):
+            await run_span(ctx, SpanOptions("stops"), lambda _: Stops())
+        return ctx
+
+    ctx = asyncio.run(asyncio.wait_for(exercise(), 5))
+    (record,) = ctx.get_spans()
+    assert record.settled and record.status.name == "RuntimeError"
+
+
+def test_closing_a_started_join_records_cleanup_before_the_span_ends():
+    @types.coroutine
+    def pause():
+        yield
+
+    async def callback(span):
+        try:
+            await pause()
+        finally:
+            span.add_event("cleanup")
+            span.set_status(SpanStatus("ok"))
+
+    ctx = InMemoryTelemetryContext()
+    joined = run_span(ctx, SpanOptions("closed"), callback)
+    joined.send(None)
+    joined.close()
+    (record,) = ctx.get_spans()
+    assert record.settled and record.status == SpanStatus("ok")
+    assert [event.name for event in record.events] == ["cleanup"]
+
+
+def test_closing_a_future_join_leaves_the_span_to_the_future():
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        gate = asyncio.get_running_loop().create_future()
+        joined = run_span(ctx, SpanOptions("future"), lambda _: gate)
+        joined.close()
+        assert not gate.cancelled() and not ctx.get_spans()[0].settled
+        gate.set_result(1)
+        await asyncio.sleep(0)
+        return ctx
+
+    ctx = asyncio.run(asyncio.wait_for(exercise(), 5))
+    (record,) = ctx.get_spans()
+    assert record.settled and record.status == SpanStatus("ok")

@@ -481,7 +481,14 @@ records why.
     latter; only a Future proxy with its own cancel could give it, and
     the chained Future of round 1's repair broke exception identity and
     closed-loop awaits, so the coroutine semantics stand). Generator
-    based coroutines are joined as `await` joins them.
+    based coroutines are joined as `await` joins them; a `StopIteration`
+    from `__await__()` itself is a `RuntimeError`, never a result. A
+    Future's span follows the Future alone: neither a throw other than
+    cancellation nor `close()` ends it early. An explicit `close()`
+    never cancels a Future; for any other result it closes the result
+    first, so a started coroutine's cleanup records its events and an
+    explicit status, then ends the span (`GeneratorExit`, or the error
+    the cleanup raised).
 16. **Recording and validation (DE39a).** Keep start and end attribute
     maps in detached snapshots and expose their merged view. This lets
     validation catch a missing start field even if work supplies it later.
