@@ -248,7 +248,11 @@ that ended earlier falls back to its inputs and its generation's entries.
   retried run's input, keyed `attempt:<task id>`.
 
 Explicit `resume()` without a selection follows the successor runs that its
-boundaries start and returns the last one's result. A held terminate round and
+boundaries start and returns the last one's result. That includes a run a
+concurrent `compact()` summary starts by draining items a failed run kept
+(DE43c3), also one that already ended before the resume paused its
+scheduler: the result's `task_id` names the run it describes, which can be
+newer than the run the resume started with. A held terminate round and
 a retry successor leave the inbox untouched (DE25, DE19c: a retry never runs a
 boundary). So does a recovery resume whose tool catalog differs from
 the saved one: it must not seed a successor with the saved tools. When the
@@ -427,7 +431,7 @@ The factories and `DurableProductSession`, `DurableHostTransaction`,
 | `await product.get_submission(id)` | Return the conversation's handle, or `None` if absent. |
 | `await handle.status()` / `await product.submission_status(id)` | Read the current immutable `SubmissionRecord`. Use `.to_tree()` for an owned copy. |
 | `await handle.wait()` / `await product.wait_submission(id)` | Return the first stored `done` or `unanswered` record. Pending waits reject on Session close. Cancellation detaches one waiter. |
-| `await product.resume(selection=None)` | Join active same-selection work or request fresh execution until selected terminal outcome or positively proven hold; disable/quiesce before releasing the control lease. |
+| `await product.resume(selection=None)` | Join active same-selection work or request fresh execution until selected terminal outcome or positively proven hold; disable/quiesce before releasing the control lease. Without a selection, return the newest run it executed (a successor, or a run a concurrent compaction summary started); its `task_id` says which. |
 | `await product.inspect(task_id=None)` | Existing DE10 closed live metadata or one same-conversation task, with material still not_checked. |
 | `await product.observe_completed()` | Actual DE09 completed replacement watch; no accumulator or durable replay cursor. |
 | `await product.authorize_retry(task_id, nonce=...)` | A new DE10 attempt under the paused control lease. Same nonce recovers its winner; a fresh sibling generation refuses. No request override is accepted. A generation retry stores its run link in the audit commit and may follow later runs (DE19c). |
