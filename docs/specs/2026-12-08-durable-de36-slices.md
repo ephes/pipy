@@ -192,7 +192,7 @@ DE24/DE25d's and stay green; DE36c adds the codemode-owned ones.
 
 | Area | Other work | Who takes what |
 | --- | --- | --- |
-| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in two bounded ways: a read-only `admitted_call` (decisions 2, 6, DE36a) and a per-call report of a passed admission (decision 4, DE36a), and nothing else: `execute`'s `signal`, `join` and `end_nested` keep their contracts; the codemode attempt calls `end_nested` in its closing commit (decision 4). DE24/DE25d's tests are the guard. |
+| Nested call admission, recovery, `end_nested` | DE24, DE25d, DE31j | DE36 calls `DurableNestedCalls.execute(..., key=...)` and changes `durable/tool_nested.py` in three bounded ways (and `durable/tool_conversations.py`'s `_run` in the same way as `_waited`): a read-only `admitted_call` (decisions 2, 6, DE36a), the polling wait that passes on a work-raised `TimeoutError` (decision 4), and a per-call report of a passed admission (decision 4, DE36a), and nothing else: `execute`'s `signal`, `join` and `end_nested` keep their contracts; the codemode attempt calls `end_nested` in its closing commit (decision 4). DE24/DE25d's tests are the guard. |
 | Deterministic run (`codemode/deterministic.py`, worker, prelude) | DE35a, done | No worker or prelude change (decision 15). DE36a adds the host-side `on_finished` callback (decision 4); DE36c may add a host-side field to `ScriptOutcome`/`ScriptRun` (decision 10). |
 | The durable store, result mapping, output files, details | DE37 | Not touched. DE36's tests vary a rerun through `start.store` written directly into storage, as Pi's tests do, which `load()` already reads (DE35b passes `start["store"]` to the run). |
 | Globals with effects, `models.*` | DE38 | Not added (decision 14). |
@@ -345,7 +345,19 @@ records why. Numbered from 1 for this spec.
    tool, and the stored result is not delivered (DE37a applies no store
    writes then). DE35b's tests that
    expected an invocation failure from an attempt error now expect the
-   stored error result. (c) Before its closing commit, the
+   stored error result. **Errors must reach the attempt.** The two
+   polling waits a worker thread uses, `_waited` in
+   `durable/tool_nested.py` and `_run` in `durable/tool_conversations.py`
+   (which carries the closing commit), poll `future.result(timeout=...)`
+   and catch `TimeoutError` as "not done yet"; since Python 3.11 that is
+   the builtin `TimeoutError`, so a commit or reattachment whose own work
+   raises `TimeoutError` would be taken for a poll timeout, the loop
+   would spin until the signal fires and the failure would surface as a
+   cancellation, or never. DE36a makes both loops check `future.done()`
+   on a poll timeout and, when the work has finished, return or raise its
+   own result, so a work-raised `TimeoutError` reaches the attempt like
+   any other error (and the closing commit's failure handling above).
+   (c) Before its closing commit, the
    attempt waits until every tool call it launched has passed its
    admission (admitted, refused, or cancelled before admission;
    `DurableNestedCalls` reports this per call, one commit each), and
@@ -683,7 +695,11 @@ event:
   open, and the call and its children settle aborted; a healthy close
   that seals the line while the closing commit waits (before the tool's
   cancel event fires) closes healthily, stores nothing, and the reopen
-  replays without consuming restart budget for a failure. An error whose
+  replays without consuming restart budget for a failure. A closing
+  callback and a reattachment whose work raises `TimeoutError`: the
+  error reaches the attempt at once (the session fails for the closing
+  commit; the reattachment's error is stored as decision 4's error
+  result), not a cancellation after the signal. An error whose
   message holds a lone surrogate and a private marker: the stored text is
   the fixed one, without either. A child held
   (test hook) in `_transport` until the closing commit is published

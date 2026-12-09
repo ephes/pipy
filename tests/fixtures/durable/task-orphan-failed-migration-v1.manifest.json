@@ -3,7 +3,7 @@
   "phase": "task-orphan-failed-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_task_too_old": "a90375cc04194d7bb617b3db77a0bc69deb582409c28c5343c1cbb5e379d7297"
+    "orphan_task_too_old": "a7a4ae07d431e664139906b34cc93ff171adcf255dd0be11e57e5aff3ee8792b"
   },
   "closure": {
     "CHANGELOG.md": "6dcd0c3ef3c5edde10ab99582f97d2ac9f5190639b187961598e56ef398fbee2",
@@ -32,7 +32,7 @@
     "docs/sdk.md": "67bc61a284792a7ce12f1a9cf27b1968bb31b29cf63d2479641d9bef269f57de",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "a6aa0b57c6bf37a17bfce46d57dc834ba693355401da8187863800b4ce373fe4",
-    "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
+    "docs/specs/2026-10-19-durable-execution-plan.md": "6de9c4607772ec4e1bd31d0088798e31e6ef95272192843b60bf57b61c1f0bf8",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c1-interrupted-continuation-plan.md": "4dadbf722734c313860f1e2a70b081f3663578efe34eeccf7618c26c7aaabc92",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",

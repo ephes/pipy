@@ -202,9 +202,16 @@ records why. Numbered from 1 for this spec.
    `STORE_DOC` (deletes, then sets) in the commit that saves the call's
    receipt, through a registration hook DE37a adds (`on_receipt(tx,
    completed)`, called by `_Tool.receive` in its receipt transaction;
-   `completed` is true only when the receipt holds the result the port
-   returned, not a harness failure from a port exception or an invalid
-   result). Codemode's hook applies `pendingWrites` only when `completed`
+   `completed` is true only when the codemode port returned normally
+   with a valid native result, as `_Tool.run` saw it before `afterTool`,
+   and `_Tool.run` passes that provenance to `_Tool.receive` explicitly;
+   a port exception, an invalid result, and a port-raised
+   `ToolArgumentError` that the executor turned into a
+   `malformed_arguments` outcome are not completions, and a hook that
+   changes the status changes nothing about it: a returned success
+   rewritten to an error by `afterTool` still applies the writes (the
+   script succeeded; hooks change what the model sees), and a raised
+   argument error rewritten to a success does not). Codemode's hook applies `pendingWrites` only when `completed`
    is true; a failed receipt never publishes them. The receipt is saved after
    `afterTool`, so hooks act as on any completion and nothing bypasses
    them; an abort or a restart-limit ending before the receipt leaves the
@@ -603,7 +610,10 @@ Memory and SQLite (SQLite with a reopen between steps):
   receipt (test hook): the call settles interrupted and the store is
   unchanged. A fault injected after `_complete` and before the port
   returns (the port raises): the receipt is a harness failure and the
-  store is unchanged. A cut at the receipt's own commit: a commit that
+  store is unchanged. A successful script whose result an `afterTool`
+  hook rewrites to an error: the writes are applied with the receipt; a
+  port-raised `ToolArgumentError` (test hook) rewritten to a success by
+  a hook: no writes. A cut at the receipt's own commit: a commit that
   rolls back leaves neither receipt nor writes (the reopen returns the
   stored result and the next receipt applies them once); a receipt that
   committed but whose acknowledgement was lost wins on reopen and the
