@@ -385,9 +385,13 @@ records why.
     **Carriers are opaque propagation data, not content.** A carrier
     (a submission's or task's `trace`, a link's `carrier`) is the
     adapter's own propagation context: durable stores only carriers,
-    never a context. For the `telemetry` keyword (a `TelemetryContext`,
-    decision 3) it stores the validated result of that context's
-    `inject`; `Tx.create_task(trace=...)` already takes a carrier
+    never a context, and never the caller's carrier. An admitted
+    submission stores the validated `inject` result of its own new
+    `pi.durable.submit` span, and the run task it creates stores that
+    same carrier, so phases (also after a reopen) join the admission's
+    trace (item 3); the caller's `telemetry` context (decision 3) only
+    supplies the link of an input or continue admission and the parent
+    of a write; `Tx.create_task(trace=...)` already takes a carrier
     (a string-to-string dict, checked with the same rule). Durable
     hands a stored carrier back to `extract` unchanged. Durable never puts a value it
     composed from content into a carrier, and never copies a carrier
