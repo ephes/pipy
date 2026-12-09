@@ -248,6 +248,12 @@ CONTROLS = {
         {"action": "receipt_held_needs_repair", "detail": None},
     ),
     "parent-progress": (True, "keep", "parent-progress", REFUSED),
+    "taskless-conversation-receipt": (
+        True,
+        "keep",
+        "taskless-receipt",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
     "output-null": (
         True,
         "keep",
@@ -341,6 +347,19 @@ def _rewrite_progress(tx, name, task_id):
 
 def _stray_carrier(tx, kind, child, saved):
     """A second carrier of the same kind at a misaddressed location."""
+    if kind == "taskless-receipt":
+        cid = tx.create_conversation({"kind": "ownerless"}).id
+        family = define_doc_family(
+            "pi.tool.receipt",
+            1,
+            "conversation",
+            lambda _: {},
+            "latest",
+            "initial",
+            checkpoint_when=lambda *_: False,
+        )
+        tx.doc(family, conversation_id=cid, key="stray", seed=None).update(saved)
+        return
     if kind in ("parent-receipt", "parent-progress"):
         token = RECEIPT_DOC if kind == "parent-receipt" else PROGRESS_DOC
         value = saved if kind == "parent-receipt" else {"call": child["input"]}
@@ -431,6 +450,7 @@ def install_control(product, name):
             "conversation-receipt",
             "parent-receipt",
             "parent-progress",
+            "taskless-receipt",
         ):
             _stray_carrier(tx, kind, child, _receipt(original, call))
         elif kind not in (None, "frame-call"):
@@ -618,8 +638,10 @@ def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken
                     }
                 )
             elif broken == "mixed-carrier":
+                # Before the assistant entry: only the outer call can refuse.
                 facts["entries"].append(
                     {
+                        "id": 1,
                         "kind": "pi.tool-result",
                         "data": {
                             "nativeToolReceipt": {},
@@ -855,3 +877,27 @@ def test_a_carrier_appearing_before_the_commit_is_stale(tmp_path, monkeypatch):
                 await product.adjudicate_interrupted(child.task_id, nonce="a" * 32)
 
     asyncio.run(asyncio.wait_for(scenario(), 20))
+
+
+def test_a_non_tool_target_is_not_supported_after_a_decision(tmp_path):
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            await product.submit("input")
+            assert (await product.resume()).status == "held"
+            rows = (await product.inspect()).tasks
+            child = next(t for t in rows if t.phase == "blocked")
+            generation = next(t for t in rows if t.family != "model_tool")
+            await product.adjudicate_interrupted(child.task_id, nonce="a" * 32)
+            with pytest.raises(DurableProductError, match="not_supported"):
+                await product.adjudicate_interrupted(generation.task_id, nonce="b" * 32)
+            return generation.task_id
+
+    task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
+    assert reclassify(tmp_path, task_id, registry) == {"refused": "not_supported"}

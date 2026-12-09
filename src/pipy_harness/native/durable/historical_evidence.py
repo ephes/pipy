@@ -21,7 +21,7 @@ from .canonical_codec import decode_canonical
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
 from .generation_tasks import tool_row
-from .inspection_read import round_facts
+from .inspection_read import conversations, round_facts
 from .product_binding import owns_round
 from .records import DocumentId, safe_integer, shape
 from .recovery_catalog import RecoveryCatalog
@@ -147,11 +147,13 @@ def competing_carriers(storage: Storage, task: Tree, rows: list[Tree]) -> Tree:
     payload names the child's call. Captured with the facts, so a carrier that
     appears before the commit makes the decision ``stale``.
     """
+    found: Tree = {RECEIPT_DOC.kind: [], PROGRESS_DOC.kind: []}
+    if not tool_row(task) or task["input"].get("kind") != "model":
+        return found  # Not a target; the classifier refuses it first.
     scopes = [{"kind": "session"}] + [
-        {"kind": "conversation", "conversationId": cid}
-        for cid in sorted({r["conversationId"] for r in rows})
+        {"kind": "conversation", "conversationId": c["id"]}
+        for c in conversations(storage)
     ]
-    found: Tree = {}
     for kind in (RECEIPT_DOC.kind, PROGRESS_DOC.kind):
         competing = [r for scope in scopes for r in _current(storage, scope, kind)]
         for other in rows:

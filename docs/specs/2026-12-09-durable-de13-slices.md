@@ -261,7 +261,7 @@ Decisions taken in DE13d:
   `interrupted` class also runs C1's saved-intent/progress/counter validation and
   the owned-work check, so unbound progress refuses before any class is reported.
 - **A carrier must be the only one.** The capture also records every competing
-  receipt or progress document: any at the session or a conversation scope, a
+  receipt or progress document: any at the session or any conversation scope, a
   keyed (malformed) address or extra document under the child, and one under
   another task whose payload names the child's call. Any such carrier makes the
   receipt `receipt_held_needs_repair` and progress-dependent classes
