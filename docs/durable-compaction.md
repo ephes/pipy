@@ -469,11 +469,12 @@ knows it too.
   or a hook declined, and for a failure `reason` (`no_model`,
   `model_error`, `restart_limit`) and `error`. Idle, it drives the
   scheduler itself; a summary that drains items a failed run kept starts
-  their run, which the call executes (no other run). The drive waits for
+  their run, which the call executes; it executes no run a host or SDK
+  admission started independently. The drive waits for
   the compactions live when it starts; it follows the runs any summary its
   scheduler executes starts (also another compaction's, one admitted while
-  it drives included) and, after its pause, a run such a summary started
-  late. A compaction admitted while it drives that has not finished by then
+  it drives included) and the runs their endings start, and, after its
+  pause, a run such a summary started late. A compaction admitted while it drives that has not finished by then
   stays pending and finishes through its own call. While a `resume()` executes, the
   running scheduler takes it and the summary queues for that run's
   boundary; the call drives what is left once the run returns, unless the

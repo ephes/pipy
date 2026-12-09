@@ -64,7 +64,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE30c | Context and history at a fork entry: a fork's first generation sends the parent's context at the fork entry plus its own input, resets before and after the fork point (a parent reset after the point never reaches the child; a child reset cuts inherited entries; a fork at an entry before a parent reset reads the cut history without resurrecting it in the parent), fork-aware entry pages through deep ancestor caps and same-commit prefixes, a fork of a fork. | DE30b | Implemented |
 | DE30d | Reset races: a reset an idle conversation with kept items admits (Pi queues it and runs a final boundary at once), a reset a failed run kept (`harness-continue`), a reset that cut the run kept by the run its queued input starts (`harness-run-failure`), a reset queued while after-run tasks run (when native has them), an `onYield` continuation dropped for a queued reset, and the public reset against compaction summaries (stale while summarizing, in a fork, queued before and after a summary). | DE30c, DE29d | Implemented |
 | DE30e | Conversation tree: a read of a conversation's children with their fork entries and ownership, its ancestry chain to the root, and the active range of each branch (where its newest head marker cuts), over Memory and SQLite, page-bounded; the data a `/tree` view and a fork picker render. | DE30c | Implemented |
-| DE30f | Product surface: the opt-in durable product session and the sync SDK replace the `reset`, `handoff`, `fork`, `clone` and `tree` refusals: `reset(handoff)` on the bound conversation, `fork(entry_id)` creating a DE30b fork and rebinding the session's conversation in the same commit, `tree()` from DE30e; busy and closed refusals as for `submit`. | DE30e | Implemented |
+| DE30f | Product surface: the opt-in durable product session and the sync SDK replace the `reset`, `handoff`, `fork`, `clone` and `tree` refusals: `reset(handoff)` on the bound conversation, `fork(entry_id)` creating a DE30b fork and rebinding the session's conversation in the same commit, `tree()` from DE30e; busy and closed refusals as for `submit_continue` (`submit` refused busy input when DE30f landed; since DE43c3 it queues on an active run, while reset, handoff, fork and clone still refuse `busy`). | DE30e | Implemented |
 
 Order: DE30a first (it only adds a public spelling over the DE19 inbox and
 needs nothing new). DE30b before DE30c (a fork's first run needs the
@@ -254,7 +254,9 @@ records why.
     (raw Storage writes only; a Session refuses an unknown parent) raises
     `RuntimeError` instead of looping.
 
-22. **The product reset is the DE30d admission, busy as `submit` (DE30f).**
+22. **The product reset is the DE30d admission, busy as `submit_continue`
+    (DE30f).** (Written when `submit` also refused busy input; since DE43c3
+    `submit` queues on an active run, the reset still refuses `busy`.)
     `reset(handoff=None, *, request_id=None)` runs `admit_reset` in an
     `acommit()` under the product's control lock, after the same gates as
     `submit_continue` (`_admission_gates`): while `resume()` runs or the
