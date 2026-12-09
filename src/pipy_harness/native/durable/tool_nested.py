@@ -48,6 +48,11 @@ NESTED_CALL_DOC: DocFamily[None, Tree] = define_doc_family(
 )
 
 
+# The outcome result of a nested call that stored its result in its key
+# document (``tool_execution``'s nested settlement).
+NESTED_SETTLED = {"kind": "nested"}
+
+
 class NestedCallRefused(ValueError):
     """A key reused for another call, or an unusable key or arguments."""
 
@@ -256,7 +261,7 @@ class DurableNestedCalls:
     ) -> NestedToolResult:
         runtime = self.runtime
         call_id = f"{self.call_id}/{key}"
-        found: list[tuple[int, Tree | None, Tree | None]] = []
+        found: list[tuple[int, Tree | NestedToolResult | None]] = []
 
         async def admit(tx: Any, _current: Tree) -> None:
             raw = tx._tx
@@ -267,9 +272,15 @@ class DurableNestedCalls:
                 row = await _key_call(
                     raw, existing, runtime.task_id, key, call_id, name, arguments
                 )
-                found.append(
-                    (existing, _key_result(state, existing, call_id, name), row)
+                stored = _key_result(state, existing, call_id, name)
+                # A reattachment never schedules its child (review round
+                # 11): a journaled call has settled or is held.
+                answer = (
+                    _answer(row, stored, call_id, name)
+                    if stored is not None or reattach
+                    else None
                 )
+                found.append((existing, answer))
                 return None
             if reattach:
                 raise NestedCallRefused(f"Nested call {call_id} was never made")
@@ -290,21 +301,16 @@ class DurableNestedCalls:
             if inspect.isawaitable(created):
                 created = await created
             document.update({"taskId": created})
-            found.append((created, None, None))
+            found.append((created, None))
             return None
 
         await runtime.commit(admit)
-        task_id, stored, child = found[0]
-        if stored is None and reattach:
-            # A reattachment never schedules its child (review round 11): a
-            # journaled call has settled or is held.
-            return _unstored(cast(Tree, child), call_id, name)
-        if stored is None:
-            settled = await self._settled(task_id, key, name)
-            if isinstance(settled, NestedToolResult):
-                return settled
-            stored = settled
-        return returned(stored, call_id, cast(Tree, copy_json(arguments)), None)
+        task_id, answer = found[0]
+        if answer is None:
+            answer = await self._settled(task_id, key, name)
+        if isinstance(answer, NestedToolResult):
+            return answer
+        return returned(answer, call_id, cast(Tree, copy_json(arguments)), None)
 
     async def _settled(
         self, task_id: int, key: str, name: str
@@ -330,10 +336,27 @@ class DurableNestedCalls:
             read.append(_key_result(state, task_id, call_id, name))
 
         await runtime.commit(result)
-        stored = read[0]
-        if stored is None:
-            return fallback_result(call_id, name, row["state"]["outcome"])
-        return stored
+        return _answer(row, read[0], call_id, name)
+
+
+def _answer(
+    row: Tree, stored: Tree | None, call_id: str, name: str
+) -> Tree | NestedToolResult:
+    """What a key answers: its stored result, which settlement writes in
+    the same commit as the child's terminal ``nested`` outcome (so a result
+    beside any other row is refused, review round 14), or without one what
+    ``_unstored`` says."""
+    if stored is None:
+        return _unstored(row, call_id, name)
+    state = row["state"]
+    if (
+        state["status"] != "terminal"
+        or state["outcome"].get("result") != NESTED_SETTLED
+    ):
+        raise NestedCallRefused(
+            f"Nested call {call_id} holds a result it never settled with"
+        )
+    return stored
 
 
 def _unstored(row: Tree, call_id: str, name: str) -> NestedToolResult:
@@ -345,7 +368,7 @@ def _unstored(row: Tree, call_id: str, name: str) -> NestedToolResult:
 
     if row["state"]["status"] == "terminal":
         outcome = row["state"]["outcome"]
-        if outcome.get("result") == {"kind": "nested"}:
+        if outcome.get("result") == NESTED_SETTLED:
             raise NestedCallRefused(f"Nested call {call_id} lost its stored result")
         return fallback_result(call_id, name, outcome)
     if blocked_record(row):
@@ -358,7 +381,7 @@ async def admitted_call(tx: Any, key: str, call_id: str) -> Tree | None:
     (a ``TaskTx``), or ``None`` when the key was never admitted: ``taskId``
     and the ``name`` and ``arguments`` it was admitted with (both ``None``
     when the key does not hold this call, see ``_key_call``, or cannot
-    answer, see ``_unstored``). Reads only
+    answer, see ``_answer``). Reads only
     (DE36a: Pi ``earlier``'s ``NestedCallDoc`` and task input)."""
     stored = await tx.peek_doc(NESTED_CALL_DOC, key=key)
     state = None if stored is None else stored.thaw()
@@ -371,11 +394,12 @@ async def admitted_call(tx: Any, key: str, call_id: str) -> Tree | None:
     try:
         row = await _key_call(tx._tx, task_id, tx._task_id, key, call_id, None, None)
         name = row["input"]["call"]["name"]
-        if _key_result(cast(Tree, state), task_id, call_id, name) is None:
-            # The read decides whether the key can answer at all, so a
-            # guest that finishes before the reattachment still diverges
-            # (review round 13).
-            _unstored(row, call_id, name)
+        # The read decides whether the key can answer at all, so a guest
+        # that finishes before the reattachment still diverges (review
+        # rounds 13 and 14).
+        _answer(
+            row, _key_result(cast(Tree, state), task_id, call_id, name), call_id, name
+        )
     except NestedCallRefused:
         return {"taskId": task_id, "name": None, "arguments": None}
     call = row["input"]["call"]

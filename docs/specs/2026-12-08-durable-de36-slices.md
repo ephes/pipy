@@ -961,8 +961,11 @@ Without the change the fixture and its manifest do not exist.
     run, or a completed one whose outcome records the `nested` result
     marker (settlement stores the result in the same commit), is refused,
     so an inconsistent journal cannot run a tool before the replay caught
-    up. The key read (`admitted_call`) already applies this rule, so a
-    guest that finishes before the reattachment still diverges. An ordinary keyed call (`reattach=False`) still
+    up. Conversely a stored result answers only beside a terminal child
+    whose outcome records that marker (review round 14); one rule,
+    `_answer`, serves the key read, the admission and the read after a
+    wait. The key read (`admitted_call`) already applies it, so a guest
+    that finishes before the reattachment still diverges. An ordinary keyed call (`reattach=False`) still
     starts the drain of the child it admits or finds and waits for it, as
     before; only the replay's reattachment never does.
   - *Reattachment never admits* (review round 1). Besides the key read,

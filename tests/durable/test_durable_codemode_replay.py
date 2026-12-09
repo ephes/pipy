@@ -1812,3 +1812,39 @@ def test_the_key_read_decides_whether_the_key_can_answer(state, admitted):
     found = asyncio.run(tool_nested.admitted_call(tx, "c1", "call-1/c1"))
     assert found is not None
     assert (found["name"] == "echo") is admitted
+
+
+SETTLED = {
+    "status": "terminal",
+    "outcome": {"status": "completed", "result": {"kind": "nested"}},
+}
+
+
+@pytest.mark.parametrize(
+    ("state", "admitted"),
+    [
+        ({"status": "pending", "checkpoint": {"phase": "call"}}, False),
+        ({"status": "running", "checkpoint": {"phase": "call"}}, False),
+        ({"status": "terminal", "outcome": {"status": "cancelled"}}, False),
+        (SETTLED, True),
+    ],
+    ids=["pending", "running", "ended-otherwise", "settled"],
+)
+def test_a_stored_result_answers_only_beside_its_settlement(
+    state, admitted, monkeypatch
+):
+    """Settlement writes the result and the ``nested`` outcome in one
+    commit: a result beside any other row is refused, by the read and by
+    the reattachment alike (review round 14)."""
+    stored = {"taskId": 12, "output": {}}
+    monkeypatch.setattr(tool_nested, "_key_result", lambda *_args: stored)
+    row = nested_row(state=state)
+    tx = ReadTx({"taskId": 12, "result": stored}, row)
+    found = asyncio.run(tool_nested.admitted_call(tx, "c1", "call-1/c1"))
+    assert found is not None
+    assert (found["name"] == "echo") is admitted
+    if admitted:
+        assert tool_nested._answer(row, stored, "call-1/c1", "echo") is stored
+    else:
+        with pytest.raises(NestedCallRefused, match="never settled with"):
+            tool_nested._answer(row, stored, "call-1/c1", "echo")
