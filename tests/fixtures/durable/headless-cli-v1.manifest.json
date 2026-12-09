@@ -3,10 +3,10 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "72ac1f4dcbfca286ff18d8ab49db10671c97ce9dcfa8eaf7cb8cf3241b7d1873"
+    "product": "fcc89c31ccc217dbd53f4c83537b346dba11acf5e156965e25b057c41577d02d"
   },
   "closure": {
-    "CHANGELOG.md": "d26aaa1cfb52768241affb577f85df4d66fc95a1ce847a0ae762078412706b18",
+    "CHANGELOG.md": "fb3c813d3dbeed23e3725a8ff54be4f83d3864e7d160eb60dc738dd6f7744a1f",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",

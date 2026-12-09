@@ -2373,7 +2373,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   provider used, which replay reads, so later requests send what they sent
   before. Canonical codec version 4 stores the field only when set:
   answers without a level keep their old bytes, stored answers read with
-  none, and a response receipt saved before the field still settles.
+  none, and a response receipt saved before the field still settles (with
+  the level when it holds a provider result). An aborted partial records
+  none.
   Durable RPC messages show `thinkingLevel` and `pipy durable` JSON output
   `thinking_level`.
 
