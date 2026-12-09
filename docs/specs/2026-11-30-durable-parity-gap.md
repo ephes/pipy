@@ -230,7 +230,7 @@ and the [DE17 criteria](2026-11-30-durable-de16-remainder-slices.md#de17-accepta
 Every condition names passing tests on Memory and SQLite, with the process
 tests. The Round 4 gaps of P10 are closed: DE19d withdraws queued inputs on
 abort and DE31a/DE31b replay the literal handle submit. DE17 adds a saved
-poll whose deferred binding is missing on the new host and a charge cut off
+poll that reaches dispatch on a host without its deferred binding and a charge cut off
 until the restart limit. U50 stays open (a separate requested-level field).
 
 | Criterion | New evidence | Still missing |
@@ -238,7 +238,7 @@ until the restart limit. U50 stays open (a separate requested-level field).
 | P08 | DE17 criteria hold: deadline across reopen, no busy loop, post-adoption wake | Integrated validation (the two wake differences stay declared differences, decision below) |
 | P10 | Every DE16/P10 checklist condition holds, the host-death writer limit shared with Pi | Integrated validation |
 | P17 | Charge once, same handle, clean-close resend, cancel on run end | DE26 live partials |
-| P18 | Retry, backoff, abort while sleeping or polling, one logical attempt allowance per durable attempt (the layered bound; an adapter's transport fallback, at most three Codex requests, stays inside it) | Integrated validation |
+| P18 | Retry, backoff, abort while sleeping or polling, one logical attempt allowance per durable attempt (the layered bound; an adapter's transport fallback, at most three Codex transport starts, stays inside it) | Integrated validation |
 | P15, P16 | None new | U50 (requested thinking level on stored answers) and the other P15/P16 boundaries above |
 
 **Closure check.** P08, P10 and P18 now lack only `just test-full` and the

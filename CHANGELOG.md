@@ -2048,8 +2048,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   tests included; DE31a/DE31b's handle submit was the last replay. Formal
   acceptance waits for the integrated `just test-full` and pinned chain,
   and DE17's also for U50 (the requested thinking level on stored
-  answers). New cases pin a saved deferred poll whose binding is missing
-  on the new host (faults without a paid resend) and a charge cut off
+  answers). New cases pin a saved deferred poll that reaches dispatch on a
+  host without its binding (faults without a paid resend) and a charge cut off
   until the restart limit. No runtime change. See `docs/specs/2026-11-30-durable-de16-remainder-slices.md`.
 - Publication filters no longer thaw whole table writes (DE28f).
   `StorageWrite.head` gives a write's table, record, conversation, terminal

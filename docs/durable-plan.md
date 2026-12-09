@@ -161,8 +161,8 @@ journal and effect-ledger readers with original attempt binding. DE13f2
    is charged once (pinned Pi traces and SQLite SIGKILL), the restart limit
    bounds a charge that keeps being cut off, the poll handle is reused,
    cleanly closed work is resent within policy, and stale or early timers
-   dispatch nothing. A saved poll without its deferred binding faults
-   without a paid resend. **Left:** U50, the requested thinking level on a
+   dispatch nothing. A saved poll that reaches dispatch without its
+   deferred binding faults without a paid resend. **Left:** U50, the requested thinking level on a
    stored answer, which needs its own field because replay reads the
    reported one; then the same integrated gate as item 1.
    [DE17 acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09)

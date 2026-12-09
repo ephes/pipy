@@ -127,8 +127,8 @@ even after another reopen or a change to the host policy. The frozen request,
 construction target and pricing remain authoritative for subsequent dispatch.
 Each normal transport call receives one logical attempt allowance; an
 adapter's bounded transport fallback stays inside it (Codex: one fresh
-WebSocket after a connection-limit error, then SSE; at most three physical
-requests). The native
+WebSocket after a connection-limit error, then SSE; at most three adapter
+transport starts). The native
 error classifier excludes billing failures and context overflow from reissue.
 
 A running request or poll recovered with a restart count consumes its stored
@@ -158,9 +158,11 @@ binding, the frozen outgoing request, and the invocation's cancellation signal.
 They return a completed provider result or `DeferredResponse(handle, poll_after_ms)`.
 The initial default poll delay is 5000 ms. After a deferred poll, the next poll
 deadline advances by at least 1 ms relative to its previous poll time.
-A missing or incompatible binding refuses dispatch: a saved poll on a host
-without its binding faults the task without polling, cancelling or a
-synchronous resend. Built-in synchronous
+A missing or incompatible binding refuses dispatch: when the host reaches
+the poll dispatch of a saved poll (for example after a clean close) without
+its binding, the task faults without polling, cancelling or a synchronous
+resend. Recovery of a poll cut off by host death charges the attempt first
+and follows the retry policy. Built-in synchronous
 providers continue to use their existing completion port.
 
 A standalone request, sleeping retry or deferred poll accepts the scheduler's
