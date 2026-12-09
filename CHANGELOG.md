@@ -2039,10 +2039,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `ToolHookCall.message`; a blocked result no longer has details. Stored
   results of these calls change: a result the tool task writes in its
   `call` phase (`tool_unavailable`, `invalid_arguments`, `blocked`) is
-  stored in a version 2 receipt, and the completed projection's
-  `tool_output` is its empty output with the diagnostic; the `aborted` and
-  `tool_unavailable` results the generation's abort closure writes carry
-  only the rendered block. Earlier stores read unchanged. A message longer
+  stored in a version 2 receipt while its diagnostic applies (until a hook
+  makes it a success), and the completed projection's `tool_output` is that
+  stored output (with any text a hook gave it); the `aborted` and
+  `tool_unavailable` results the generation's abort closure writes have no
+  receipt and no `tool_output`, only the rendered block and
+  `details.code`. Earlier stores read unchanged. A message longer
   than a result can hold (a tool's `prepare_arguments` error) is shortened
   to the diagnostic budget instead of faulting the tool task. See
   `docs/durable-tools.md`.

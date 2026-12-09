@@ -896,7 +896,7 @@ transcript and stored output read again after a reopen):
   settles `invalid_arguments` with the message shortened to the diagnostic
   budget (decision 10; faulted the tool task without the change).
 
-Eighteen of the twenty cases fail without the change (the two
+Twenty of the twenty-two cases fail without the change (the two
 success-drop cases guard decision 3). `test_tool_callers_structured.py`
 now declares only the rendered code for these results and fails without
 the change (the nested codes are missing). Updated expectations:
@@ -990,4 +990,7 @@ effort high, baseline `49967afb`) round 1 found two Warnings, both taken:
 a `prepare_arguments` error longer than a result message faulted the tool
 task (decision 10, test added), and the release note promised a receipt
 and `tool_output` also for the generation-written results (limited to the
-tool task's `call` phase results).
+tool task's `call` phase results). Round 2 found the release note still
+too broad (a hook can add text or drop the diagnostic; generation-written
+results keep `details.code`), taken, and a stale case count (Suggestion,
+taken).
