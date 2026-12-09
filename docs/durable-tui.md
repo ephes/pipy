@@ -94,8 +94,9 @@ A refused fork shows one line and keeps the binding: `Nothing to fork yet.`
 first: ...` (a migrated store before its first prompt seeds it), and the
 product's code otherwise (`busy` while items a failed run kept are
 queued). A migrated store whose history cannot be seeded turns read-only
-with its reason, as a prompt does. `/fork` with anything but one positive
-entry ID shows its usage line. `/tree` and Pi's prompt selector for
+with its reason, as a prompt does. `/fork` takes at most one argument, an
+entry ID of 1–16 ASCII digits that is not zero; any other argument (and
+any argument to `/clone`) shows the usage line. `/tree` and Pi's prompt selector for
 `/fork` are DE42u2.
 
 EOF (Ctrl+D on an empty editor), `/quit` or `/exit` disconnects: the
