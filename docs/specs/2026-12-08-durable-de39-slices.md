@@ -319,7 +319,15 @@ records why.
     unknown phase (which `TaskRuntime.commit` stores before the
     scheduler refuses it) emits `unresolved`. The sentinel test adds a
     checkpoint whose phase is a sentinel and a stored task whose name is
-    a sentinel. Numbers follow the same rule: `attempt` is not read from
+    a sentinel. IDs are no exception: an ID attribute (`entry.id`,
+    `submission.id`, `answer.entry_id`, `task.id`, `conversation.id`)
+    is emitted only when it names a record of that type in the state
+    the event describes (the commit's stored state), else it is
+    omitted; `Session.commit` can settle a submission with a
+    caller-supplied `answer` that names no entry, so `answer.entry_id`
+    is checked against the stored entries. The sentinel test settles a
+    submission whose `answer` is a sentinel number naming no entry and
+    asserts the number appears nowhere. Numbers follow the same rule: `attempt` is not read from
     the checkpoint (Pi forwards the checkpoint's field, which native
     storage accepts as any JSON) but is the scheduler's own count of
     this task's invocations of the phase in this process, starting at 1
@@ -385,14 +393,21 @@ records why.
     **Carriers are opaque propagation data, not content.** A carrier
     (a submission's or task's `trace`, a link's `carrier`) is the
     adapter's own propagation context: durable stores only carriers,
-    never a context, and never the caller's carrier. An admitted
-    submission stores the validated `inject` result of its own new
+    never a context, and an admission never stores the caller's
+    carrier. An admitted submission stores the validated `inject` result of its own new
     `pi.durable.submit` span, and the run task it creates stores that
     same carrier, so phases (also after a reopen) join the admission's
     trace (item 3); the caller's `telemetry` context (decision 3) only
     supplies the link of an input or continue admission and the parent
-    of a write; `Tx.create_task(trace=...)` already takes a carrier
-    (a string-to-string dict, checked with the same rule). Durable
+    of a write. A task created through `Tx.create_task` follows Pi's
+    three cases with a Python spelling: `trace` omitted (the default
+    sentinel `INHERIT_TRACE`) stores the validated `inject` result of
+    the commit caller's span (nothing when it has none or `inject`
+    gives nothing); `trace=None` is an explicit root and stores no
+    carrier; `trace=<carrier>` stores that string-to-string dict,
+    checked with the same rule. DE39c's "inherits omitted or undefined
+    task traces and stores no carrier for an explicit root" covers all
+    three. Durable
     hands a stored carrier back to `extract` unchanged. Durable never puts a value it
     composed from content into a carrier, and never copies a carrier
     into an attribute, event, status or measurement, so the content-free
