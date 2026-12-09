@@ -3,7 +3,7 @@
   "phase": "task-runtime-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "56ba42a3278c42ccb6a273f5063c3f42e9af3fe0a610c6f82e491242e25e35bc"
+    "documents": "ba74cc66b0b231a21eae2fcbedea6d0cd9b29857294e735d79507f03e8168067"
   },
   "closure": {
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
@@ -479,7 +479,7 @@
     "src/pipy_session/recorder.py": "4bce4fa9fca5c242d0c91b1162ad2498ba69ba311af4adade1ce1c3158980288",
     "tests/durable/adjudication_sdk_support.py": "b4cafbe5e3a95530a233478c13b76602a68b9a5b5e5b8181f648f0be8fa46056",
     "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
-    "tests/durable/storage_contract_cases.py": "b85f8b103754f5da70d8a5532111734963ee4fd27ebca6e5cf438d6ba34ad284",
+    "tests/durable/storage_contract_cases.py": "d4c30899d4fd6c40f7fc08bb832daca0d08dafcf878f8ef28d4a7ef89f725ba7",
     "tests/durable/task_migration_support.py": "0a04eb200d32a41fc7670b300f3e5125f11908f60f3919937254901a024db810",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",
     "tests/durable/test_document_definitions.py": "04ef93da1f98bf952667aa34b35d6da4516b99f1e4281c6f8dd1029a8dedab02",

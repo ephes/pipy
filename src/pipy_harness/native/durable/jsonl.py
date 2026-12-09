@@ -1000,11 +1000,6 @@ def _lock_directory(dir_fd: int, directory: str) -> ownership._Held:
                 raise ownership.StorageOwnershipError(
                     f"The {label} was replaced while it was being locked"
                 )
-            os.ftruncate(fd, 0)
-            try:
-                os.pwrite(fd, ownership._diagnostic(), 0)
-            except OSError:
-                pass  # Only the lock decides ownership.
             held = ownership._Held(key, fd, -1, os.getpid())
             ownership._REGISTRY[key] = held
             return held
@@ -1120,6 +1115,13 @@ def _own_directory(
             )
         entries = _entries(dir_fd, directory)
         _check_mode(entries, mode, directory)
+        # A competing creator may have completed since the first check.
+        # Publish this owner's diagnostic only after admission under the lock.
+        os.ftruncate(held.fd, 0)
+        try:
+            os.pwrite(held.fd, ownership._diagnostic(), 0)
+        except OSError:
+            pass  # Only the lock decides ownership.
         for entry, entry_info in entries.items():
             if entry != LOCK_FILE:
                 _make_private(dir_fd, entry, entry_info, f"store file {entry!r}")

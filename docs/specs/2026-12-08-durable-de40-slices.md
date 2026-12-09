@@ -150,8 +150,8 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | --- | --- | --- | --- |
 | DE40a | The format and the Memory seam, no files: `jsonl_format.py` (encode markers and sidecar records as Pi on the shared subset and losslessly beyond it, decisions 2–3; parse and validate complete lines with Pi's shape checks; strict UTF-8; `JsonlCorruptionError`), and in `jsonl.py` a private Memory subclass that prepares a batch with a given sequence and adopts a candidate later, built on `memory.py`'s private helpers without changing `memory.py` (decision 4). Pi's encode and parse cases; a captured fixture of Pi's line text for a value corpus. | main | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
 | DE40b | `jsonl.py` `JsonlStorage`: `open` (recovery of item 5 without the records reclamation lets be missing), `commit` (item 3, decision 5), reads, `mint_id`, `close`, poisoning (`JsonlStoragePoisonedError`), the `fsync` option, and the factory `open_jsonl_storage` with its lock, modes, marker-file rule and private file-system parameter (decision 7), which every test opens through; Pi `jsonl-storage.test.ts`'s publication and recovery cases that need no reclamation, ported with an instrumented `FileSystem` (failures before, after and short at each append and flush; decision 18). | DE40a | Implemented (review CLEAN, gpt-6.2-sol high; coordinator integration pending) |
-| DE40b2 | Reclamation (item 4, decision 6): replacement and removal after a new base, a retirement or a terminal task, under the lock before the receipts, `main.jsonl` flushed to authorize it with `fsync`, failures ignored; recovery's optional records (decision 16: reclaimed document records replayed with the placeholder, task records a later terminal write makes optional) and reclamation after recovery; Pi's reclaim cases (rename, remove, authorizing and temporary flush failures, later deltas in a replacement, rewindable history never reclaimed, retired task/session/latest sidecars, unconfirmed tails without resurrecting terminal tasks, the reclaim half of the flush-order case) and DE40b's acceptance items that name reclamation. | DE40b | Implemented on the slice branch (coordinator integration pending) |
-| DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b2 | Open |
+| DE40b2 | Reclamation (item 4, decision 6): replacement and removal after a new base, a retirement or a terminal task, under the lock before the receipts, `main.jsonl` flushed to authorize it with `fsync`, failures ignored; recovery's optional records (decision 16: reclaimed document records replayed with the placeholder, task records a later terminal write makes optional) and reclamation after recovery; Pi's reclaim cases (rename, remove, authorizing and temporary flush failures, later deltas in a replacement, rewindable history never reclaimed, retired task/session/latest sidecars, unconfirmed tails without resurrecting terminal tasks, the reclaim half of the flush-order case) and DE40b's acceptance items that name reclamation. | DE40b | Implemented |
+| DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b2 | Implemented |
 | DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Open |
 | DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Open |
 
@@ -597,6 +597,22 @@ records why.
     kind and ID of any superseded record still present. A missing task
     record is skipped only before that task's last terminal write.
 
+20. **DE40c conformance and ownership (2026-12-09).** The JSONL
+    candidate hook wraps entry to `_publish`: every accepted batch has
+    been prepared and even a marker-only call has issued no append. The
+    reopening test wrapper compares Memory tables, indices, history and
+    sequence across every call. It compares a retired current-only
+    document by its record because its payload can be reclaimed. The next
+    mint after replay follows the largest stored ID because uncommitted
+    mints have no marker. Both JSONL factories replay Pi's Memory batch-copy
+    trace because JSONL resolves copies through Memory.
+    The local factory writes the lock diagnostic after repeating the entry
+    and mode checks under the lock. A losing creator can then acquire and
+    release the lock without overwriting the winner's diagnostic.
+    This slice uses DE40b as its worktree base. Its evidence exercises
+    visible history and restart semantics; DE40b2 supplies physical
+    reclamation and its crash-independent recovery cases.
+
 ## DE40a acceptance
 
 `tests/durable/test_durable_jsonl_format.py`, pure functions (no files,
@@ -697,6 +713,11 @@ reclamation:
 Without the change the file fails at import (no `durable.jsonl`).
 
 ## DE40c acceptance
+
+`tests/durable/test_sqlite_storage.py` collects the shared contract. The
+additional evidence runs in `test_document_history.py`,
+`test_storage_batch_copy_vectors.py`, `test_jsonl_differential.py` and
+`test_jsonl_ownership.py` in the same directory.
 
 - **Conformance.** `storage_contract_cases.py` gains the backends `jsonl`
   and `jsonl-reopen` (closed and reopened after every commit, Pi's

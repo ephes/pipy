@@ -2374,3 +2374,19 @@ worksheet. Each item is `included`, `type`, `excluded` (with a reason and
 its portable P ID where one exists) or `provenance`. The classification
 decisions are in the
 [DE45 work order](specs/2026-12-09-durable-de45-slices.md#de45a-frozen-inventory-and-preregistration).
+
+## Portable JSONL conformance and ownership (DE40c)
+
+The Storage contract runs against Memory, SQLite and JSONL, with additional
+SQLite and JSONL runs that close and reopen the store after every commit
+call. JSONL replay restores committed records, document history and the
+next commit sequence. An ID minted without a corresponding stored record
+may be minted again after reopen.
+
+A seeded 201-call workload checks receipts, refusals, paginated scans,
+record lookups and retained document points against Memory, including
+after randomly reopening each file store. The ownership matrix checks
+private modes, path aliases, refused entries and process lifetime. Two
+creators may both pass the initial directory check. Each repeats it under
+the lock, so the loser leaves the winner's marker, sidecars and lock
+diagnostic intact. [DE40c acceptance](specs/2026-12-08-durable-de40-slices.md#de40c-acceptance)

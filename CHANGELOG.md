@@ -47,6 +47,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   DE40b2 reclaims superseded current-only document content and terminal task
   sidecars before receipts. Reopening retries deferred reclamation and
   preserves rewindable document history.
+  Sidecar reclamation follows in DE40b2.
+- A competing JSONL store creator now preserves the winning owner's lock
+  diagnostic. Storage contract and document-history tests cover JSONL
+  across reopen, with a seeded comparison against Memory and SQLite (DE40c).
 
 - Frozen parity inventory for the final durable audit (DE45a):
   `scripts/durable_parity_inventory.py check` compares the worksheet

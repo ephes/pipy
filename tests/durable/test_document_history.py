@@ -2,8 +2,8 @@
 """DE27a: document history at a point and ``document.copy`` in Storage.
 
 Ported from Pi durable 1.5.0 ``testing/storage-conformance.ts`` (the cases are
-named in each docstring) over Memory, SQLite and the SQLite store reopened
-after every commit, plus native equivalence, reclamation and SIGKILL cuts.
+named in each docstring) over Memory, SQLite and JSONL, including both file stores
+reopened after every commit. SQLite also has physical reclamation and SIGKILL cuts.
 """
 
 from __future__ import annotations
@@ -550,8 +550,8 @@ def test_history_survives_bases_and_retirement_while_current_only_reclaims(backe
     end = commit(store, retire(kept), retire(latest))
     assert [value(store, kept, seq)["v"] for seq in range(first, end)] == [1, 2, 3, 4]
     assert store.document(kept, end) is None
-    if backend.name == "memory":
-        history = store._state.history
+    if backend.name in ("memory", "jsonl", "jsonl-reopen"):
+        history = backend.state(store).history
         assert kept in history and latest not in history
     else:
         rows = backend._connection(store).execute(

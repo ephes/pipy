@@ -8,8 +8,8 @@
     "a2b": "5d920ae3eb1a33b76ab4efd61bab6aaf42640c31dfe758b5a60cc07aa4e94f69",
     "b1b": "4e881d81f17d30ffdc0419408732daec0af93c55629ad0dc0c743b8a26a38ba5",
     "b3": "fb690fbe2e1688112ee1b0de1002553058f830158ab56f0c5e692ef76e3c5880",
-    "sqlite": "556c49076e3c9647191a65a2b5b8e73a4d2bdf250d7667dd6d6102132e2ebcc7",
-    "documents": "56ba42a3278c42ccb6a273f5063c3f42e9af3fe0a610c6f82e491242e25e35bc",
+    "sqlite": "57f80dbafa3ee3bf8960195aea8ca2db8bdc77fc4261a3ce168155304458bc43",
+    "documents": "ba74cc66b0b231a21eae2fcbedea6d0cd9b29857294e735d79507f03e8168067",
     "tracker": "5fb1422de1048d4058a2d5a1532dcb120e2d664d578d6360d0ea924c422b5993"
   },
   "closure": {
@@ -57,7 +57,7 @@
     "src/pipy_harness/native/durable/tasks.py": "a74e2c57b1de7ba41ad8be03435b4657cf62f1d9e1348697179fb9b9faf5b941",
     "src/pipy_harness/native/durable/tx.py": "09b4b8b02df185f587340a1f629d5619a68095ac79e332e7390e61dc7c07594b",
     "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
-    "tests/durable/storage_contract_cases.py": "b85f8b103754f5da70d8a5532111734963ee4fd27ebca6e5cf438d6ba34ad284",
+    "tests/durable/storage_contract_cases.py": "d4c30899d4fd6c40f7fc08bb832daca0d08dafcf878f8ef28d4a7ef89f725ba7",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",
     "tests/durable/test_document_definitions.py": "04ef93da1f98bf952667aa34b35d6da4516b99f1e4281c6f8dd1029a8dedab02",
     "tests/durable/test_documents_comparison.py": "23b75db695f5d80a147934f7ea40596dc1e3fde26818ca7c00acac0efd860de2",

@@ -5,7 +5,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from storage_contract_cases import Reopening
 
+from pipy_harness.native.durable.jsonl import open_jsonl_storage
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import StorageWrite
@@ -129,24 +131,30 @@ def _replay(storage: Any) -> dict[str, Any]:
         storage.close()
 
 
-@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+@pytest.mark.parametrize("backend", ["memory", "sqlite", "jsonl", "jsonl-reopen"])
 def test_native_replays_the_pinned_trace(backend, tmp_path):
-    """Native Memory and SQLite give Pi's trace (DE27a).
+    """SQLite follows its Pi trace. Memory and both JSONL variants follow Pi Memory.
 
     One declared difference: Pi SQLite refuses a copy whose source the batch
     changes with that check's own message; native SQLite, like Pi Memory, with
     ``Document copy <id> was rejected`` (the check is its cause).
     """
-    expected = json.loads(FIXTURE.read_text())[backend]
+    expected = json.loads(FIXTURE.read_text())[
+        "sqlite" if backend == "sqlite" else "memory"
+    ]
     if backend == "sqlite":
         refusal = expected["commits"][2]
         assert (
             refusal["refused"] == "Document copy 6 source is changed in the copy batch"
         )
         refusal["refused"] = "Document copy 6 was rejected"
-    storage = (
-        MemoryStorage()
-        if backend == "memory"
-        else open_sqlite_storage(str(tmp_path / "store.sqlite"), mode="create")
-    )
+    path = str(tmp_path / "store")
+    if backend == "jsonl-reopen":
+        storage: Any = Reopening(path, open_jsonl_storage, "create")
+    elif backend == "jsonl":
+        storage = open_jsonl_storage(path, mode="create")
+    elif backend == "sqlite":
+        storage = open_sqlite_storage(path, mode="create")
+    else:
+        storage = MemoryStorage()
     assert _replay(storage) == expected

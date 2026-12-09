@@ -28,6 +28,13 @@ seam inside the transaction), ``set_next_seq``, ``locked`` and
 ``replace_authority``. ``ONE_INSTANCE`` cases leave out the reopening wrapper,
 which replaces its instance between calls, so threads would race the wrapper
 instead of one store's authority.
+
+DE40c adds JSONL plain and reopened to every shared case. Its candidate
+view wraps the publication call before any append. Address conflicts fail in
+preparation and process-control exceptions discard the unpublished prefix.
+Only stored IDs survive replay, including when a mint precedes an empty
+commit (the root/exhaustion variant). The history case checks JSONL's
+materialized Memory history. The bounded reentry child opens its own factory.
 """
 
 from __future__ import annotations
@@ -60,6 +67,7 @@ from test_memory_storage import (
 )
 
 from pipy_harness.native.durable import memory, sqlite
+from pipy_harness.native.durable.jsonl import JsonlStorage, open_jsonl_storage
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.records import SAFE_INTEGER, RecordError
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -76,9 +84,11 @@ from pipy_harness.native.durable.storage import (
     UnsupportedStorageOperation,
 )
 
-BACKENDS = ("memory", "sqlite", "reopen")
+BACKENDS = ("memory", "sqlite", "reopen", "jsonl", "jsonl-reopen")
 ALL = pytest.mark.parametrize("backend", BACKENDS, indirect=True)
-ONE_INSTANCE = pytest.mark.parametrize("backend", ["memory", "sqlite"], indirect=True)
+ONE_INSTANCE = pytest.mark.parametrize(
+    "backend", ["memory", "sqlite", "jsonl"], indirect=True
+)
 _TABLES = (
     "durable_metadata",
     "record_ids",
@@ -200,10 +210,13 @@ class _SqliteView:
 class Reopening:
     """Pi's ReopeningStorage: the store is closed and opened after every commit."""
 
-    def __init__(self, path: str) -> None:
+    def __init__(
+        self, path: str, factory: Any = open_sqlite_storage, mode: str = "open"
+    ) -> None:
         self._path = path
         self._closed = False
-        self.current = open_sqlite_storage(path, mode="open")
+        self._factory = factory
+        self.current = factory(path, mode=mode)
 
     def commit(self, batches: Any, receive: Any) -> Any:
         if self._closed:
@@ -211,8 +224,11 @@ class Reopening:
         try:
             return self.current.commit(batches, receive)
         finally:
-            self.current.close()
-            self.current = open_sqlite_storage(self._path, mode="open")
+            self._reopen()
+
+    def _reopen(self) -> None:
+        self.current.close()
+        self.current = self._factory(self._path, mode="open")
 
     def close(self) -> None:
         if self._closed:
@@ -307,6 +323,81 @@ class MemoryBackend:
 
     def finish(self) -> None:
         pass
+
+
+def _durable_jsonl_state(state):
+    # A retired current-only incarnation retains its record. Its former
+    # value can be reclaimed, and an uncommitted mint has no marker.
+    documents = {}
+    for id, doc in state.documents.items():
+        record = doc.to_tree()["record"]
+        documents[id] = (
+            record if "retiredAt" in record and id not in state.history else doc
+        )
+    return replace(state, documents=documents, next_id=max((1, *state.roles)) + 1)
+
+
+class _JsonlReopening(Reopening):
+    def _reopen(self) -> None:
+        expected = _durable_jsonl_state(self.current._memory._state)
+        super()._reopen()
+        actual = self.current._memory._state
+        assert actual.next_id == expected.next_id
+        assert _durable_jsonl_state(actual) == expected
+
+
+class JsonlBackend:
+    def __init__(self, root, monkeypatch, name):
+        self.name = name
+        self._root = root
+        self._monkeypatch = monkeypatch
+        self._publish = JsonlStorage._publish
+        self._stores = []
+
+    @property
+    def made(self):
+        return len(self._stores)
+
+    def new(self):
+        path = str(self._root / f"jsonl-{self.made}")
+        if self.name == "jsonl-reopen":
+            store = _JsonlReopening(path, open_jsonl_storage, "create")
+        else:
+            store = open_jsonl_storage(path, mode="create")
+        self._stores.append(store)
+        return store
+
+    def inner(self, store):
+        return store.current if isinstance(store, Reopening) else store
+
+    def view(self, store):
+        return _MemoryView(self.inner(store)._memory._state)
+
+    def state(self, store):
+        state = self.inner(store)._memory._state
+        return _durable_jsonl_state(state) if isinstance(store, Reopening) else state
+
+    def at_commit(self, callback):
+        def publish(store, prepared):
+            if callback is not None:
+                callback(_MemoryView(prepared[-1].candidate))
+            self._publish(store, prepared)
+
+        self._monkeypatch.setattr(JsonlStorage, "_publish", publish)
+
+    def set_next_seq(self, store, value):
+        mem = self.inner(store)._memory
+        mem._state = replace(mem._state, next_seq=value)
+
+    def locked(self, store):
+        return self.inner(store)._lock.locked()
+
+    def replace_authority(self, store, lock):
+        self.inner(store)._lock = lock
+
+    def finish(self):
+        for store in self._stores:
+            store.close()
 
 
 _EMPTY_DATABASE = pytest.StashKey[Path]()
@@ -413,17 +504,18 @@ def backend(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Any:
     kind = request.param
-    made: Any = (
-        MemoryBackend(tmp_path, monkeypatch)
-        if kind == "memory"
-        else SqliteBackend(
-            tmp_path,
-            monkeypatch,
-            template=_closed_empty_database(request.session, tmp_path_factory)
+    if kind == "memory":
+        made: Any = MemoryBackend(tmp_path, monkeypatch)
+    elif kind in ("jsonl", "jsonl-reopen"):
+        made = JsonlBackend(tmp_path, monkeypatch, kind)
+    else:
+        assert kind in ("sqlite", "reopen")
+        template = (
+            _closed_empty_database(request.session, tmp_path_factory)
             if kind == "reopen"
-            else None,
+            else None
         )
-    )
+        made = SqliteBackend(tmp_path, monkeypatch, template=template)
     yield made
     made.finish()
 
@@ -503,8 +595,30 @@ _BODIES = [
 def test_memory_storage_body(backend, body, monkeypatch):
     name, kwargs = body
     monkeypatch.setattr(originals, "MemoryStorage", backend.new)
-    getattr(originals, name)(**kwargs)
+    if (
+        backend.name == "jsonl-reopen"
+        and name == "test_root_global_namespace_mint_seq_empty_and_exhaustion"
+    ):
+        _jsonl_reopened_mints(backend)
+    else:
+        getattr(originals, name)(**kwargs)
     assert backend.made, "the body must build its stores through the backend"
+
+
+def _jsonl_reopened_mints(backend):
+    store = backend.new()
+    assert store.conversation(1) is None and store.mint_id() == 2
+    assert commit(store, {"type": "conversation", "value": {"id": 1}}) == 1
+    assert commit(store) == 2
+    assert store.mint_id() == 2
+    assert commit(store, entry(100)) == 3 and store.mint_id() == 101
+    with pytest.raises(RuntimeError, match="already belongs to entry"):
+        commit(store, task(100))
+    commit(store, entry(SAFE_INTEGER))
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="exhausted"):
+            store.mint_id()
+    assert store.entry(100).commit_seq == 3 and store.conversation(1).id == 1
 
 
 # Variants of the bodies that observe Memory internals ------------------------------
@@ -1177,7 +1291,9 @@ def test_document_point_reentry_child_is_bounded_and_never_runs_hook(
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
 from pipy_harness.native.durable.storage import DocumentAddress
-store = MemoryStorage() if sys.argv[1] == "memory" else open_sqlite_storage(sys.argv[2], mode="create")
+from pipy_harness.native.durable.jsonl import open_jsonl_storage
+opener = open_jsonl_storage if sys.argv[1].startswith("jsonl") else open_sqlite_storage
+store = MemoryStorage() if sys.argv[1] == "memory" else opener(sys.argv[2], mode="create")
 class Point:
     def __eq__(self, other):
         say("hook-entered")
@@ -1443,9 +1559,41 @@ def test_minted_ids_exceed_every_id_minted_since_open_and_every_stored_id(backen
     assert above == 11 and store.mint_id() == 12
     if backend.name != "memory":
         inner = store.current if isinstance(store, Reopening) else store
-        path = inner._database.path.database
+        if isinstance(inner, JsonlStorage):
+            path, factory = inner._directory, open_jsonl_storage
+        else:
+            path, factory = inner._database.path.database, open_sqlite_storage
         store.close()
-        store = open_sqlite_storage(path, mode="open")
+        store = factory(path, mode="open")
         # Above every stored ID; the unstored 11 and 12 may be minted again.
         assert store.mint_id() == 11
         store.close()
+
+
+@pytest.mark.parametrize("backend", ["jsonl", "jsonl-reopen"], indirect=True)
+@pytest.mark.parametrize("writes", [[], [entry(100)]], ids=["empty", "entry"])
+def test_jsonl_marker_only_late_candidate_failure(backend, writes):
+    store = root(backend)
+    commit(store, task(2))
+    assert backend.name.startswith("jsonl")
+    directory = Path(backend.inner(store)._directory)
+
+    def contents():
+        return {p.name: p.read_bytes() for p in directory.glob("*.jsonl")}
+
+    before = contents()
+    assert set(before) == {"main.jsonl", "task-2.jsonl"}
+    fired = []
+
+    def fail(candidate):
+        fired.append(candidate.entry_ids())
+        raise RuntimeError("before first append")
+
+    receipts = _Receipts()
+    backend.at_commit(fail)
+    with pytest.raises(RuntimeError, match="before first append"):
+        store.commit(_batches(writes), receipts)
+    assert fired == [{100} if writes else set()]
+    assert receipts.seqs == [] and contents() == before
+    backend.at_commit(None)
+    assert commit(store, entry(100)) == 3

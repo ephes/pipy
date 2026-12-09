@@ -3,17 +3,17 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "f34b5298b5e6d472a2dc0b9965e7ca09ebead248e608c31641baa23840897e5b"
+    "completed": "cbcb83ac74b55a016806fa9284e414ae377182b0c0dbbd06018e5a411e0627b6"
   },
   "closure": {
-    "CHANGELOG.md": "d616884b080f589afbccb05506447a030a8d54c6d917c24e8ff91e04ab472986",
+    "CHANGELOG.md": "d8f3d38d9c129fdba4b83b98c3f595e909e505964ef57dc274300e157a2296f7",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
-    "docs/durable-reference.md": "693c995ef1d049d78490d014ea5cdc565ebbc685b035b8486ba5069956fa97f8",
+    "docs/durable-reference.md": "ece92ec47be4a38c8ad6976abd2bfa92aab71ef28b691448b00e4a84461e9b9b",
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
@@ -492,7 +492,7 @@
     "tests/durable/adjudication_sdk_support.py": "b4cafbe5e3a95530a233478c13b76602a68b9a5b5e5b8181f648f0be8fa46056",
     "tests/durable/generation_support.py": "30bf61c1ce35c0179ef8d6f2b57d5e58e5e7c2e3c0735f4c4b04ba9359beb872",
     "tests/durable/sqlite_child_support.py": "9453ade614c44cb3fe81ca61fa5f112bc6860ce79140531b744677a0691d4368",
-    "tests/durable/storage_contract_cases.py": "b85f8b103754f5da70d8a5532111734963ee4fd27ebca6e5cf438d6ba34ad284",
+    "tests/durable/storage_contract_cases.py": "d4c30899d4fd6c40f7fc08bb832daca0d08dafcf878f8ef28d4a7ef89f725ba7",
     "tests/durable/task_migration_support.py": "0a04eb200d32a41fc7670b300f3e5125f11908f60f3919937254901a024db810",
     "tests/durable/task_support.py": "4f0921533de8627e35d17b7a7c48e1e067888b7c1fd4cbca85600e1e53fe1483",
     "tests/durable/test_auth_material.py": "94ce3884bf9ee734e8024e19301b7ff0e371bc8f68890fe0538241eb66a3adcc",
