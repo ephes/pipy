@@ -238,6 +238,20 @@ class DurableSyncSession:
             )
         )
 
+    def verify_blocked(
+        self,
+        task_id: int,
+        *,
+        nonce: str,
+        witness: object = None,
+        **unsupported: object,
+    ) -> DurableAdjudication:
+        return self._call(
+            lambda: self._product.verify_blocked(
+                task_id, nonce=nonce, witness=witness, **unsupported
+            )
+        )
+
     # -- committed reads ------------------------------------------------------
 
     def submission_status(self, submission_id: int) -> SubmissionRecord:

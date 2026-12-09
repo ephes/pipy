@@ -19,14 +19,14 @@ from . import run_slots
 from .adjudication_policy import Decision, capture, decide
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
-from .documents import resolve
+from .documents import DocFamily, resolve
 from .generation_tasks import generation_row, tool_row
-from .historical_evidence import AUDIT, decision_nonces
+from .historical_evidence import AUDIT, FAMILIES, PROPOSALS, VERIFICATION, decisions
 from .inspection_read import entries, peek_document, tasks
 from .product_binding import header, owns_round
 from .product_values import DurableAdjudication
 from .records import DocumentCreate, TaskId, TaskRecord, safe_integer, shape
-from .recovery_catalog import RecoveryCatalog
+from .recovery_catalog import HEADER, RecoveryCatalog
 from .resolution_values import ResolutionError
 from .scheduler import TaskScheduler
 from .session_core import Session, SyncTx
@@ -37,6 +37,9 @@ from .tool_values import checkpoint, intent, receipt
 from .tx import CommittedDocument, _Created
 
 Tree = dict[str, Any]
+# The action each decision family records (C2 ``interrupted``, DE13e ``verify``).
+ACTIONS = {AUDIT.kind: "interrupted", VERIFICATION.kind: "verify"}
+MARKER = "verification"  # the versioned header feature marker (DE13e)
 
 
 def fingerprint(value: object) -> str:
@@ -105,12 +108,18 @@ def metadata(scheduler: TaskScheduler | None, *, drained: bool = True) -> None:
 
 
 def prepare(
-    storage: Storage, path: Path, workspace: Path, task_id: int, current: Tree
+    storage: Storage,
+    path: Path,
+    workspace: Path,
+    task_id: int,
+    current: Tree,
+    family: DocFamily[None, Tree] = AUDIT,
 ) -> Decision:
     try:
         actual = header(storage, path, workspace)
         catalog = RecoveryCatalog.capture(actual, current)
-        return decide(storage, capture(storage, task_id, actual), catalog)
+        found = capture(storage, task_id, actual)
+        return decide(storage, found, catalog, ACTIONS[family.kind])
     except ResolutionError:
         raise
     except (ValueError, TypeError, KeyError, IndexError, StopIteration):
@@ -195,18 +204,30 @@ def _authority(
             chosen = call
     if chosen is None:
         raise ResolutionError("incompatible")
-    final = intent(audit["authority"])
+    catalog = RecoveryCatalog.capture(actual, actual["tools"])
+    catalog.next_snapshot(actual, row["conversationId"], snapshot)
+    _bound_authority(catalog, row, audit, chosen)
+    return chosen
+
+
+def _bound_authority(
+    catalog: RecoveryCatalog, row: Tree, audit: Tree, chosen: AgentToolCall
+) -> None:
     source_frame = checkpoint(audit["source"]["state"]["checkpoint"])
+    if audit["authority"] is None:
+        # A migrated pre-intent receipt (DE13e): never beside a prepared
+        # frame. Its call and key bind through the receipt itself.
+        if audit["action"] != "verify" or source_frame["intent"] is not None:
+            raise ResolutionError("incompatible")
+        return
+    final = intent(audit["authority"])
     if (
         final["call"] != row["input"]
         or source_frame["intent"] is not None
         and OwnedJson(source_frame["intent"]) != OwnedJson(final)
     ):
         raise ResolutionError("incompatible")
-    catalog = RecoveryCatalog.capture(actual, actual["tools"])
-    catalog.next_snapshot(actual, row["conversationId"], snapshot)
     catalog.validate_intent(final, chosen.tool_name)
-    return chosen
 
 
 def _preterminal(storage: Storage, row: Tree, audit: Tree) -> None:
@@ -214,8 +235,12 @@ def _preterminal(storage: Storage, row: Tree, audit: Tree) -> None:
     frame = checkpoint(state["checkpoint"])
     if state["status"] not in ("pending", "running"):
         raise ResolutionError("incompatible")
+    found = peek_document(storage, RECEIPT_DOC, row["conversationId"], row["id"])
+    if found is None:
+        raise ResolutionError("incompatible")
     if frame["phase"] == "settle":
-        if frame["key"] != audit["authority"]["key"]:
+        # The receipt key equals a non-null authority's key (``receipt``).
+        if frame["key"] != receipt(found["value"])[0]["key"]:
             raise ResolutionError("incompatible")
     elif state != {
         "status": "pending",
@@ -228,10 +253,8 @@ def _preterminal(storage: Storage, row: Tree, audit: Tree) -> None:
         },
     }:
         raise ResolutionError("incompatible")
-    found = peek_document(storage, RECEIPT_DOC, row["conversationId"], row["id"])
     if (
-        found is None
-        or OwnedJson(document_identity(found)) != OwnedJson(binding["identity"])
+        OwnedJson(document_identity(found)) != OwnedJson(binding["identity"])
         or fingerprint(found["value"]) != binding["digest"]
     ):
         raise ResolutionError("incompatible")
@@ -319,10 +342,14 @@ def _audit_binding(audit: Tree, task_id: int) -> None:
 
 
 def winner(
-    storage: Storage, actual: Tree, task_id: int, nonce: str
+    storage: Storage,
+    actual: Tree,
+    task_id: int,
+    nonce: str,
+    family: DocFamily[None, Tree] = AUDIT,
 ) -> DurableAdjudication | None:
     try:
-        found = peek_document(storage, AUDIT, actual["conversation"], key=nonce)
+        found = peek_document(storage, family, actual["conversation"], key=nonce)
         if found is None:
             return None
         audit = shape(
@@ -338,16 +365,24 @@ def winner(
                 "round",
             },
         )
-        proposal = shape(audit["proposal"], {"task_id"})
+        proposal = shape(audit["proposal"], PROPOSALS[family.kind])
         if safe_integer(proposal["task_id"]) != task_id:
             raise ResolutionError("conflict")
-        # Exactly one decision may name a task; two are an ambiguous winner.
-        if decision_nonces(storage, actual["conversation"], task_id) != [nonce]:
+        # A witness proposal is a different proposal (DE13f/g admit one).
+        if proposal.get("witness", None) is not None:
+            raise ResolutionError("conflict")
+        # Exactly one decision may name a task, across both families; two
+        # are an ambiguous winner.
+        if decisions(storage, actual["conversation"], task_id) != [
+            (family.kind, nonce)
+        ]:
             raise ResolutionError("incompatible")
         if (
             type(audit["version"]) is not int
             or audit["version"] != 1
-            or audit["action"] != "interrupted"
+            or audit["action"] != ACTIONS[family.kind]
+            or family is VERIFICATION
+            and audit["decision"] != "receipt"
         ):
             raise ResolutionError("incompatible")
         _audit_binding(audit, task_id)
@@ -378,12 +413,12 @@ def refuse_second_decision(storage: Storage, actual: Tree, task_id: int) -> None
 
 
 def _existing_decisions(storage: Storage, actual: Tree, task_id: int) -> None:
-    nonces = decision_nonces(storage, actual["conversation"], task_id)
-    for nonce in nonces:
+    found = decisions(storage, actual["conversation"], task_id)
+    for kind, nonce in found:
         # The same validation as the classifier's: one valid winner only.
-        if winner(storage, actual, task_id, nonce) is None:
+        if winner(storage, actual, task_id, nonce, FAMILIES[kind]) is None:
             raise ResolutionError("incompatible")
-    if nonces:
+    if found:
         raise ResolutionError("not_supported")
 
 
@@ -395,22 +430,30 @@ def commit(
     expected: Decision,
     nonce: str,
     scheduler: TaskScheduler | None,
+    family: DocFamily[None, Tree] = AUDIT,
 ) -> DurableAdjudication:
     facts = cast(Tree, expected.facts.thaw())
+    action = ACTIONS[family.kind]
     task_id, cid = facts["task"]["id"], facts["task"]["conversationId"]
 
     def change(tx: SyncTx) -> DurableAdjudication:
         storage = session._owner.storage
         metadata(scheduler)
         actual = header(storage, path, workspace)
-        prior = winner(storage, actual, task_id, nonce)
+        prior = winner(storage, actual, task_id, nonce, family)
         if prior is not None:
             return prior
         refuse_second_decision(storage, actual, task_id)
         captured = capture(storage, task_id, actual)
         if OwnedJson(captured) != expected.facts:
             raise ResolutionError("stale")
-        decide(storage, captured, RecoveryCatalog.capture(actual, current))
+        catalog = RecoveryCatalog.capture(actual, current)
+        if decide(storage, captured, catalog, action).decision != expected.decision:
+            raise ResolutionError("stale")
+        if family is VERIFICATION and MARKER not in actual:
+            # Older C2 openers cannot enforce this decision family after a
+            # reblock: they reject an unknown header member (DE13e).
+            tx.doc(HEADER)[MARKER] = 1
         saved = cast(Tree, expected.saved.thaw())
         doc = tx.doc(RECEIPT_DOC, task_id=task_id)
         if expected.decision == "interrupted":
@@ -418,12 +461,15 @@ def commit(
         elif OwnedJson(doc.snapshot().thaw()) != expected.saved:
             raise ResolutionError("stale")
         identity = _acquired_receipt_identity(tx, task_id)
-        audit = tx.doc(AUDIT, conversation_id=cid, key=nonce, seed=None)
+        audit = tx.doc(family, conversation_id=cid, key=nonce, seed=None)
+        proposal: Tree = {"task_id": task_id}
+        if family is VERIFICATION:
+            proposal["witness"] = None
         audit.update(
             {
                 "version": 1,
-                "action": "interrupted",
-                "proposal": {"task_id": task_id},
+                "action": action,
+                "proposal": proposal,
                 "source": facts["task"],
                 "authority": saved["intent"],
                 "round": facts["round"]["value"],

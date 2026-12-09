@@ -24,6 +24,7 @@ from pipy_harness.sdk import (
 )
 
 from .native.automation.durable_args import (
+    OPERATOR_ACTIONS,
     DurableCLIError,
     DurableCommand,
     DurableHelp,
@@ -220,7 +221,7 @@ async def _execute(
     if command.action == "start":
         assert content is not None
         await owner.stage(owner.accept(product.submit(content)))
-    if command.action in ("authorize-retry", "adjudicate-interrupted"):
+    if command.action in OPERATOR_ACTIONS:
         output = await _operator(command, owner, product)
         code = 0
     else:
@@ -238,10 +239,7 @@ async def _execute(
         )
         code = run_exit_code(result, unanswered)
     text = json_output(output)
-    if command.format == "text" and command.action not in (
-        "authorize-retry",
-        "adjudicate-interrupted",
-    ):
+    if command.format == "text" and command.action not in OPERATOR_ACTIONS:
         text = final_text(result) + "\n" if code == 0 else ""
     if text:
         await owner.stage(owner.accept(write_output(text, owner)))
@@ -276,6 +274,11 @@ async def _operator(
             owner.accept(
                 product.adjudicate_interrupted(command.task_id, nonce=command.nonce)
             )
+        )
+        payload = decision.to_tree()
+    elif command.action == "verify-blocked":
+        decision = await owner.stage(
+            owner.accept(product.verify_blocked(command.task_id, nonce=command.nonce))
         )
         payload = decision.to_tree()
     else:

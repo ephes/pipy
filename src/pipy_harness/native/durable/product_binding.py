@@ -68,6 +68,7 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
                 "latest_generation",
                 "legacy_import",
                 "legacy_seed",
+                "verification",
             }
         )
         != {
@@ -88,6 +89,12 @@ def header(storage: Storage, path: Path, workspace: Path) -> Tree:
     if value["path"] != str(path) or value["workspace"] != str(workspace):
         raise DurableProductError("incompatible")
     _legacy_keys(value)
+    # The first DE13e verifier decision marks the store (storage format, not
+    # catalog). Openers that predate the member refuse it as incompatible.
+    if "verification" in value and (
+        type(value["verification"]) is not int or value["verification"] != 1
+    ):
+        raise DurableProductError("incompatible")
     safe_integer(value["conversation"])
     selected = value["selection"]
     if (

@@ -145,7 +145,7 @@ def cli(
         "--format",
         "json",
     ]
-    if action == "adjudicate-interrupted":
+    if action in ("adjudicate-interrupted", "verify-blocked"):
         args += ["--task", str(task_id), "--nonce", nonce]
     if kind != "none":
         args += ["--provider", "openai", "--model", "gpt-test"]

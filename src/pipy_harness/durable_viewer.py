@@ -321,7 +321,7 @@ class DurableViewer:
         raise DurableProductError("read_only")
 
     submit = submit_continue = resume = _read_only
-    authorize_retry = adjudicate_interrupted = commit = _read_only
+    authorize_retry = adjudicate_interrupted = verify_blocked = commit = _read_only
     steer = follow_up = abort = abort_retry = compact = configure = _read_only
 
     # -- lifetime -------------------------------------------------------------

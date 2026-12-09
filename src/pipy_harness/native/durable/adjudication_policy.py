@@ -71,12 +71,23 @@ def capture(storage: Storage, task_id: int, header: Tree) -> Tree:
     return facts
 
 
-def decide(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -> Decision:
+def decide(
+    storage: Storage, facts: Tree, catalog: RecoveryCatalog, action: str
+) -> Decision:
+    """Map the class for C2 (``interrupted``) or the verifier (``verify``)."""
     evidence = classify(storage, facts, catalog)
     row = facts["task"]
-    if evidence.action == RECEIPT:
+    migrated = (RECEIPT, PRE_INTENT_RECEIPT) if action == "verify" else (RECEIPT,)
+    if evidence.action in migrated:
+        # The actual first winner is preserved; nothing is synthesized.
         saved, _ = receipt(facts["receipt"]["value"])
         return Decision(OwnedJson(facts), OwnedJson(saved), "receipt")
+    if action == "verify":
+        if evidence.action == REPAIR:
+            raise ResolutionError("receipt_held_needs_repair")
+        # A decision replays by nonce; the interrupted class stays C2's, and
+        # the witness class needs DE13f/g's verified evidence.
+        raise ResolutionError("not_supported")
     if evidence.action in (REPAIR, PRE_INTENT_RECEIPT):
         # C2 records a prepared authority; a null-intent winner awaits DE13e.
         raise ResolutionError("receipt_held_needs_repair")

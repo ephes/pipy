@@ -32,6 +32,7 @@ from pipy_harness.native.tools.base import ToolDefinition
 from .native.durable import product_forks
 from .native.durable.agent_settings import SettingsSource
 from .native.durable.canonical_codec import decode_canonical, encode_canonical
+from .native.durable.changed_frontier import changed_frontier
 from .native.durable.completed_projection import (
     CompletedWatch,
     ProjectionClosed,
@@ -56,7 +57,6 @@ from .native.durable.inspection_read import (
     peek_document,
     round_facts,
     tasks,
-    terminate_index,
 )
 from .native.durable.inspection_values import (
     InspectionError,
@@ -1238,9 +1238,9 @@ class DurableProductSession:
         ):
             raise DurableProductError("incompatible")
         rows = tasks(storage)
-        doc, assistant, snapshot, entries = round_facts(storage, root, rows)
-        if terminate_index(root, doc["value"], assistant, rows, entries) is not None:
-            raise DurableProductError("incompatible")
+        _, assistant, snapshot, _ = round_facts(storage, root, rows)
+        # The admission's own changed-catalog frontier predicate (DE13e).
+        changed_frontier(storage, root, rows, catalog)
         catalog.next_snapshot(self._header(), root["conversationId"], snapshot)
         for row in children:
             frame = row["state"]["checkpoint"]
@@ -1586,13 +1586,45 @@ class DurableProductSession:
         Replaying a validated decision may be auth-free. Fresh admission needs
         a matching profile; only a later explicit resume can execute a provider.
         """
-        from .native.durable import adjudication
+        from .native.durable.historical_evidence import AUDIT
 
         _options(unsupported)
-        self._check("durable_adjudicate_interrupted")
+        task_id = self._operator_admit("durable_adjudicate_interrupted", task_id, nonce)
+        return await self._decide(task_id, nonce, AUDIT)
+
+    async def verify_blocked(
+        self,
+        task_id: int,
+        *,
+        nonce: str,
+        witness: object = None,
+        **unsupported: object,
+    ) -> DurableAdjudication:
+        """Migrate a historical blocked call's stored first winner (DE13e).
+
+        Evidence only: a supported receipt moves to its ordinary settlement,
+        preserved unchanged. A supplied witness is not admitted yet. Replay
+        and profiles work as for ``adjudicate_interrupted``.
+        """
+        from .native.durable.historical_evidence import VERIFICATION
+
+        _options(unsupported)
+        task_id = self._operator_admit("durable_verify_blocked", task_id, nonce)
+        if witness is not None:
+            raise DurableProductError("not_supported")  # DE13f/g's verifier
+        return await self._decide(task_id, nonce, VERIFICATION)
+
+    def _operator_admit(self, method: str, task_id: int, nonce: str) -> int:
+        self._check(method)
         self._mutation_gate()
         task_id = product_task_id(task_id)
         DurableRunSelection(task_id, nonce)
+        return task_id
+
+    async def _decide(
+        self, task_id: int, nonce: str, family: Any
+    ) -> DurableAdjudication:
+        from .native.durable import adjudication
 
         def target() -> Any:
             value = self._header()
@@ -1602,17 +1634,18 @@ class DurableProductSession:
             ):
                 raise DurableProductError("incompatible")
             storage = self._session._owner.storage
-            found = adjudication.winner(storage, value, task_id, nonce)
+            found = adjudication.winner(storage, value, task_id, nonce, family)
             if found is not None:
                 return found
             if self._profile is None:
                 raise DurableProductError("profile_required")
             adjudication.refuse_second_decision(storage, value, task_id)
-            catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+            current = _tool_tree(self._tool)
+            catalog = RecoveryCatalog.capture(value, current)
             if self._scheduler is not None and self._catalog != catalog:
                 raise DurableProductError("incompatible")
             return adjudication.prepare(
-                storage, self._path, self._workspace, task_id, _tool_tree(self._tool)
+                storage, self._path, self._workspace, task_id, current, family
             )
 
         async def authorize() -> DurableAdjudication:
@@ -1634,6 +1667,7 @@ class DurableProductSession:
                         chosen,
                         nonce,
                         self._scheduler,
+                        family,
                     )
                 )
             except ResolutionError as error:

@@ -42,6 +42,9 @@ def _identity(header: object) -> Tree:
             "initial_generation",
             "initial_request_id",
             "latest_generation",
+            # The DE13e storage-format marker is validated by the opener,
+            # outside the catalog, so a drained owner can still resume.
+            "verification",
         }
     }
 

@@ -14,6 +14,9 @@ from pipy_harness.native.agent.messages import AgentUserMessage
 from pipy_harness.native.catalog import THINKING_LEVELS
 from pipy_harness.native.durable.product_values import DurableRunSelection
 
+# The explicit operator decisions: each takes ``--task`` and ``--nonce``.
+OPERATOR_ACTIONS = ("authorize-retry", "adjudicate-interrupted", "verify-blocked")
+
 
 class DurableCLIError(ValueError):
     """Only fixed codes cross the process output boundary."""
@@ -75,6 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
         "inspect",
         "authorize-retry",
         "adjudicate-interrupted",
+        "verify-blocked",
         "tui",
         "rpc",
     ):
@@ -97,7 +101,13 @@ def build_parser() -> argparse.ArgumentParser:
             _profile(
                 sub,
                 required=action
-                not in ("resume", "adjudicate-interrupted", "tui", "rpc"),
+                not in (
+                    "resume",
+                    "adjudicate-interrupted",
+                    "verify-blocked",
+                    "tui",
+                    "rpc",
+                ),
             )
         if action == "start":
             source = sub.add_mutually_exclusive_group(required=True)
@@ -106,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
         if action == "resume":
             sub.add_argument("--task")
             sub.add_argument("--resolution-nonce", dest="nonce")
-        if action in ("authorize-retry", "adjudicate-interrupted"):
+        if action in OPERATOR_ACTIONS:
             sub.add_argument("--task", required=True)
             sub.add_argument("--nonce", required=True)
     return parser

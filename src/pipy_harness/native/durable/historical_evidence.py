@@ -18,6 +18,7 @@ from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
 from . import tool_recovery
 from .canonical_codec import decode_canonical
+from .changed_frontier import changed_frontier
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
 from .generation_tasks import tool_row
@@ -44,6 +45,20 @@ AUDIT: DocFamily[None, Tree] = define_doc_family(
     "initial",
     checkpoint_when=lambda _value, _ops, _info: False,
 )
+# DE13e: the verifier's own private first-winner audit, keyed by nonce. A
+# separate family, so C2's audit version stays readable; every decision
+# fence consults both families (``decisions``).
+VERIFICATION: DocFamily[None, Tree] = define_doc_family(
+    "pipy.operator.verification",
+    1,
+    "conversation",
+    lambda _: {},
+    "latest",
+    "initial",
+    checkpoint_when=lambda _value, _ops, _info: False,
+)
+FAMILIES = {AUDIT.kind: AUDIT, VERIFICATION.kind: VERIFICATION}
+PROPOSALS = {AUDIT.kind: {"task_id"}, VERIFICATION.kind: {"task_id", "witness"}}
 MEMO = "pi.tool.call-key"
 
 # The stored-evidence classes, in the order the work order's table applies.
@@ -71,47 +86,53 @@ class BlockedEvidence:
         return {"action": self.action, "detail": self.detail}
 
 
-def decision_nonces(storage: Storage, cid: int, task_id: int) -> list[str]:
+def decisions(storage: Storage, cid: int, task_id: int) -> list[tuple[str, str]]:
     """Every explicit decision audit of the conversation naming this task.
 
-    An audit names a task by its proposal's integer ``task_id``; one naming
-    another task is not this task's concern. An audit without a readable
-    ``task_id`` may be this task's decision and refuses, as does one naming
-    this task without an exact proposal and a nonce key.
+    Both decision families count: C2's adjudication and DE13e's verification,
+    as ``(kind, nonce)``. An audit names a task by its proposal's integer
+    ``task_id``; one naming another task is not this task's concern. An audit
+    without a readable ``task_id`` may be this task's decision and refuses, as
+    does one naming this task without an exact proposal and a nonce key.
     """
-    found: list[str] = []
-    cursor = None
-    while True:
-        page = storage.scan_documents(
-            DocumentQuery(
-                {
-                    "scope": {"kind": "conversation", "conversationId": cid},
-                    "at": "current",
-                    "kind": AUDIT.kind,
-                }
-            ),
-            128,
-            cursor,
-        )
-        for row in page.items:
-            record = row.to_tree()
-            stored = storage.document(DocumentId(safe_integer(record["id"])))
-            value = None if stored is None else stored.to_tree()["value"]
-            proposal = value.get("proposal") if type(value) is dict else None
-            named = None if type(proposal) is not dict else proposal.get("task_id")
-            if type(named) is not int:
-                # Unreadable: it may be this task's decision, so it refuses.
-                raise ResolutionError("incompatible")
-            if named != task_id:
-                continue
-            shape(proposal, {"task_id"})
-            nonce = record.get("key")
-            if type(nonce) is not str or re.fullmatch("[0-9a-f]{32}", nonce) is None:
-                raise ResolutionError("incompatible")
-            found.append(nonce)
-        cursor = page.next
-        if cursor is None:
-            return found
+    found: list[tuple[str, str]] = []
+    for kind, keys in PROPOSALS.items():
+        cursor = None
+        while True:
+            page = storage.scan_documents(
+                DocumentQuery(
+                    {
+                        "scope": {"kind": "conversation", "conversationId": cid},
+                        "at": "current",
+                        "kind": kind,
+                    }
+                ),
+                128,
+                cursor,
+            )
+            for row in page.items:
+                record = row.to_tree()
+                stored = storage.document(DocumentId(safe_integer(record["id"])))
+                value = None if stored is None else stored.to_tree()["value"]
+                proposal = value.get("proposal") if type(value) is dict else None
+                named = None if type(proposal) is not dict else proposal.get("task_id")
+                if type(named) is not int:
+                    # Unreadable: it may be this task's decision, so it refuses.
+                    raise ResolutionError("incompatible")
+                if named != task_id:
+                    continue
+                shape(proposal, keys)
+                nonce = record.get("key")
+                if (
+                    type(nonce) is not str
+                    or re.fullmatch("[0-9a-f]{32}", nonce) is None
+                ):
+                    raise ResolutionError("incompatible")
+                found.append((kind, nonce))
+            cursor = page.next
+            if cursor is None:
+                break
+    return found
 
 
 def _current(storage: Storage, scope: Tree, kind: str) -> list[Tree]:
@@ -247,6 +268,9 @@ def catalog_admission(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -
                 if c.provider_correlation_id == child["input"]["callId"]
             )
             catalog.validate_intent(frame["intent"], call.tool_name)
+    # The shared changed-catalog frontier predicate (DE13e): no unstarted
+    # slot and no recorded or projected ``terminate`` in the round.
+    changed_frontier(storage, parent, facts["tasks"], catalog)
 
 
 def _memo(row: Tree) -> str | None:
@@ -404,13 +428,13 @@ def _decided(storage: Storage, facts: Tree) -> bool:
     from .adjudication import winner
 
     row = facts["task"]
-    nonces = decision_nonces(storage, row["conversationId"], row["id"])
-    if len(nonces) > 1:
+    found = decisions(storage, row["conversationId"], row["id"])
+    if len(found) > 1:
         raise ResolutionError("incompatible")  # an ambiguous winner
-    for nonce in nonces:
-        if winner(storage, facts["header"], row["id"], nonce) is None:
+    for kind, nonce in found:
+        if winner(storage, facts["header"], row["id"], nonce, FAMILIES[kind]) is None:
             raise ResolutionError("incompatible")
-    return bool(nonces)
+    return bool(found)
 
 
 def _stored_receipt(
