@@ -1076,7 +1076,10 @@ Without the change the fixture and its manifest do not exist.
   - *A failed read* ends the call through `_fail` (Pi `fail`). A release
     that would start, or a read that returns, after the run ended does
     nothing (Pi `stopped`); the held calls of a run that ended are
-    DE36c's (the end-too-early check, cleanup).
+    DE36c's (the end-too-early check, cleanup). The release's task checks
+    the stop again before it reads, and a read that fails after the stop
+    fails nothing, so it never replaces the run's own outcome (review
+    round 1).
   - *Test seam:* `_observe("admission", id)` once a launched call passed
     its admission (decision 4 (c)'s report), on the attempt's loop.
   - *The declared difference "one read for `earlier`"* goes into the

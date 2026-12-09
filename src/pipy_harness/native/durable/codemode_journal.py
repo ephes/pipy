@@ -869,6 +869,10 @@ class CodemodeCall:
         first mismatch diverges before any launch. Calls made while the
         read runs are new."""
 
+        if self._stopped:
+            # The run ended between the release and this task (review
+            # round 1): nothing is read, nothing is released.
+            return
         calls = sorted(self._held, key=lambda call: call.id)
         self._held.clear()
         prefix = self._setup.call_id
@@ -884,7 +888,10 @@ class CodemodeCall:
         try:
             found = cast(list[Tree | None], await self._commit(read))
         except Exception as error:  # noqa: BLE001 - ends the call, reraised by execute
-            self._fail(error)
+            # A read that fails after the run ended does not replace the
+            # run's outcome: nothing was released.
+            if not self._stopped:
+                self._fail(error)
             return
         if self._stopped:
             return

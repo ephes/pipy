@@ -27,6 +27,7 @@ rerun harness; SQLite reruns after a SIGKILL and a reopen are in
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 from pathlib import Path
@@ -56,6 +57,7 @@ from test_durable_codemode_tool import (
 from test_tool_boundaries import isolated
 
 from pipy_harness.native.durable import codemode_journal
+from pipy_harness.native.durable.codemode_journal import CodemodeCall
 from pipy_harness.native.durable.registry import Extension
 from pipy_harness.native.tools.base import ToolDefinition, ToolExecutionResult
 
@@ -164,6 +166,14 @@ def admitted_both(*ids: int) -> Any:
         return passed >= set(ids)
 
     return cut
+
+
+def assert_one_gate_at_most(root: Path) -> None:
+    """The first attempt's two calls run in turn and the gate never opens:
+    the one admitted first (either: the launches admit in either order) may
+    start, before or after the cut, until the divergence's commit ends it;
+    the other never does (review round 1)."""
+    assert len(gate_runs(root)) <= 1
 
 
 def key_tasks(rig: Rig) -> dict[str, int]:
@@ -277,7 +287,7 @@ def test_a_rerun_without_entries_releases_at_its_first_acknowledgement(
         assert not result.is_error, result.content.value
         assert output_of(result) == "gate 1 gate 2"
         assert port.of("rerun", "launch") == [1, 2]
-        assert gate_runs(tmp_path) == ["1", "2"]
+        assert sorted(gate_runs(tmp_path)) == ["1", "2"]
         return
     assert result.is_error
     assert result.content.value == diverged(
@@ -286,8 +296,7 @@ def test_a_rerun_without_entries_releases_at_its_first_acknowledgement(
         else 'call 1 is tools.gate({"v":5}), but was tools.gate({"v":1})'
     )
     assert port.of("rerun", "launch") == []
-    # The first attempt's gate ran; the second call never did.
-    assert gate_runs(tmp_path) == ["1"]
+    assert_one_gate_at_most(tmp_path)
 
 
 @needs_runtime
@@ -430,7 +439,7 @@ def test_a_held_call_differing_only_in_json_spelling_diverges(
     )
     assert port.of("rerun", "launch") == []
     assert key_tasks(rig) == seen["keys"]
-    assert gate_runs(tmp_path) == ['{"x": 1, "y": 2}']
+    assert_one_gate_at_most(tmp_path)
 
 
 # -- what the attempt checks before a launch ------------------------------------------------
@@ -462,6 +471,61 @@ def test_earlier_reads_every_held_key_in_one_commit(rig, tmp_path, gate, monkeyp
     assert [key for key, _tx in reads] == ["c1", "c2"]
     # The transactions are kept alive by ``reads``: one object, one commit.
     assert len({id(tx) for _key, tx in reads}) == 1
+
+
+# -- a release the run's end overtakes (review round 1) ----------------------------------
+
+
+def detached_call(commit: Any) -> CodemodeCall:
+    """An attempt of a rerun outside any session, for its release alone."""
+    from pipy_harness.native.codemode.deterministic import HostCall
+    from pipy_harness.native.codemode.outcome import ScriptLimits
+    from pipy_harness.native.durable.codemode_journal import CodemodeCallSetup
+
+    def execute(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("nothing launches")
+
+    call = CodemodeCall(
+        CodemodeCallSetup(
+            commit=commit,
+            execute=execute,
+            record={},
+            cancel=threading.Event(),
+            limits=ScriptLimits(),
+            paths=None,
+            call_id="t",
+        )
+    )
+    call._rerun = True
+    call._held = [HostCall(1, "tool", "echo", {"v": 1})]
+    return call
+
+
+@pytest.mark.parametrize("when", ["before the read", "during the read"])
+def test_a_release_overtaken_by_the_stop_reads_nothing_and_fails_nothing(when):
+    """A stop between ``_release`` and its task starts no read; a read that
+    fails after the stop does not replace the run's outcome with the fixed
+    internal error."""
+    reads: list[Any] = []
+
+    def commit(change: Any) -> Any:
+        reads.append(change)
+        call._stop.set()
+        raise RuntimeError("the read failed")
+
+    call = detached_call(commit)
+
+    async def main() -> None:
+        call._loop = asyncio.get_running_loop()
+        call._release()
+        if when == "before the read":
+            call._stop.set()
+        await call._settle_tasks()
+
+    asyncio.run(main())
+    assert len(reads) == (0 if when == "before the read" else 1)
+    assert call._failure is None and call._ended is None
+    assert not call._released
 
 
 # -- no interim -----------------------------------------------------------------------------
