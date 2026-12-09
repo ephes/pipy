@@ -396,7 +396,11 @@ records why. Numbered from 1 for this spec.
    and the structured tool's error has none.
 7. **Properties on the wire and in the guest.** `Outcome` gains
    `properties` (a JSON object, default none); the deterministic reply
-   carries it; the prelude's `ToolError` gets attribute
+   carries it, within the pinned `reply_bytes` (DE36 decision 9): a
+   reply whose encoding with its properties exceeds the limit becomes
+   the encoder's existing size-limit `ToolError`, without properties,
+   exactly as an oversized reply does today, and since the limit is
+   pinned a replay gives the same; the prelude's `ToolError` gets attribute
    `structured_output` set only when the outcome has the property, and
    `PendingCall.result()`, which today caches only `str(exc)` and raises
    a fresh `ToolError`, caches the message with the property's presence
@@ -407,7 +411,10 @@ records why. Numbered from 1 for this spec.
    fingerprint: DE37b reruns `codemode-journal-v1` (and DE36's
    `codemode-replay-v1`) and DE35c's host-Python matrix (DE35 decision 33).
 8. **Details rows.** Built as Pi's: a row on `_on_call` of a tool call
-   (`status: "running"`), finished when the keyed call returns, or, for
+   (`status: "running"`), recorded before `_on_call`'s stop guard, so a
+   call the guest sent together with `done` (handed over after the stop
+   was set, DE36 decision 4) still gets its row and is reported
+   `cancelled` without a child, finished when the keyed call returns, or, for
    a call refused locally (DE35 decision 29) or answered from a recorded
    refusal on a replay (DE36 decision 2), when that refusal is delivered
    with status `error` and the refusal text. A returned call's status is
@@ -589,6 +596,11 @@ Memory and SQLite (SQLite with a reopen between steps):
 `tests/durable/test_durable_codemode_tool.py` (extended), Memory and
 SQLite:
 
+- A schema-less error whose text fits `reply_bytes` alone but not
+  together with its `structured_output` copy: the script gets the
+  size-limit `ToolError` without the attribute, live and replayed. A
+  script that submits a tool call and returns at once: the call has a
+  `cancelled` row and no child.
 - A submitted call that fails with a property: the first and a second
   `.result()` both raise with the same `structured_output`, and one
   without a property raises without the attribute, live and replayed.

@@ -287,9 +287,11 @@ records why. Numbered from 1 for this spec.
    unexpected error (`_fail`). The finish is fenced where it happens:
    `ScriptRun.finished` turns true on the run's I/O thread, before the
    attempt hears of it, so the attempt passes the run a callback
-   (`on_finished`) that the I/O thread calls at the moment it accepts
-   the guest's terminal `done` line, before it kills the worker, collects
-   diagnostics or sets `finished`, and the callback sets the stop through
+   (`on_finished`) that the I/O thread calls at the moment it decides
+   the run is over, on every terminal path (the guest's `done` line, a
+   timeout, a protocol error, the worker's exit, a cancel), before it
+   kills the worker, collects diagnostics or sets `finished`, and the
+   callback sets the stop through
    `DurableNestedCalls.stop(event)` under the admission lock. Stop and
    finish are therefore one ordered transition: by the time anything can
    see `finished`, no `execute` can schedule a child. A launch that checks
@@ -315,14 +317,14 @@ records why. Numbered from 1 for this spec.
    and the reopen replays. Only a host that is closing interrupts instead
    (the tool call's cancel event has fired: nothing is stored, DE35
    decision 28, decision 10). A closing commit that fails is the
-   session's failure when, and only when, storage failed or the closing
-   callback raised: a storage failure fails the session as any failed
-   commit does, and an exception the closing transaction's callback
-   raises itself (for example `end_nested` failing while it stages the
-   children's end), which would only roll the transaction back and leave
-   the session open with `join` waiting on the live child, is passed to
-   the session explicitly (`fail(error)`), so nothing waits and the
-   reopen replays. A cancellation is not a failure: when an ordinary
+   session's failure for every exception but a cancellation: a storage
+   failure fails the session as any failed commit does, and any other
+   exception from the closing commit (its callback, for example
+   `end_nested` failing while it stages the children's end, or the
+   transaction's assembly after the callback returned), which would only
+   roll the transaction back and leave the session open with `join`
+   waiting on the live child, is passed to the session explicitly
+   (`fail(error)`), so nothing waits and the reopen replays. A cancellation is not a failure: when an ordinary
    abort wins while the closing commit waits for the line
    (`InvocationEnded` at the scheduler gate, `ToolApiCancelled` at the
    tool API), the attempt ends without storing and the abort's own path
@@ -628,7 +630,8 @@ event:
   resumed while the run's cleanup after accepting `done` is held (test
   hook, before the worker is killed and before `finished`): the stop was
   set when `done` was accepted, the launch admits nothing, and no child
-  exists.
+  exists. The same with a script that times out instead of returning
+  (cleanup after the timeout held): no child exists.
 - **Stop against scheduling.** A launch paused (test hook) inside
   `execute` before it takes the lock, the stop set, then released: it
   admits nothing; paused after scheduling `_call`, the stop set: the
@@ -661,8 +664,9 @@ event:
   and the reopen replays to the uninterrupted output; a closing commit
   that lands and then fails before its acknowledgement (test hook)
   leaves both, and the reopen returns the stored result; a closing
-  callback that raises (test hook in `end_nested`) fails the session,
-  nothing is stored, and the reopen replays; a conversation abort that
+  callback that raises (test hook in `end_nested`), and a closing
+  commit whose assembly fails after `end_nested` returned (test hook),
+  fail the session, nothing is stored, and the reopen replays; a conversation abort that
   wins while the closing commit waits for the line leaves the session
   open, and the call and its children settle aborted. An error whose
   message holds a lone surrogate and a private marker: the stored text is
