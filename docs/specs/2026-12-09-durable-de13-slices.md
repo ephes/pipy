@@ -356,6 +356,12 @@ Decisions taken in DE13e:
 - **Replay checks the stored binding before decoding.** The live receipt's
   document identity and digest are compared with the audit before it is
   parsed, so a replaced receipt refuses `incompatible`, for C2 too.
+- **The no-write guarantee covers the operation, not the open.** The SDK and
+  CLI open the store with the ordinary writer opener, whose existing startup
+  repairs (a stranded run's submission, legacy retry links) every writer
+  applies, C2 included. A separate repair-free maintenance opener would let a
+  decision run on an unrepaired store, so it is not added; the docs state the
+  open effect (review round 4).
 - **Retry is unchanged.** Its ANY-receipt fence already refuses a migrated
   task; the test pins it.
 - **Memory through the product seam.** The Memory cases run the real product

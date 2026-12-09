@@ -198,7 +198,12 @@ differs, an opaque, malformed or newer document) refuses
 `receipt_held_needs_repair`; invalid retained progress beside a valid receipt
 does not matter. The interrupted class stays C2's and the absent/empty
 intent-less class needs DE13f/g's witness, so both refuse `not_supported`, as
-does any supplied `witness` for now. Refusals write nothing. Retry keeps its
+does any supplied `witness` for now. A refusal of the operation writes
+nothing. Opening the store is the ordinary writer open, for the SDK and the CLI
+alike (`adjudicate-interrupted` included): it applies its existing startup
+repairs, such as settling a stranded run's submission or linking legacy
+retries, before any operation runs, so a CLI refusal can follow those repair
+writes. Use the read-only viewer to look without them. Retry keeps its
 ANY-receipt fence, so a migrated call never gets a new attempt from it.
 
 ## Scope and remaining work

@@ -3,13 +3,13 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "2a79aae6f264e918131c74ceef1e14005662dbe2780574bd55b98efccdac6896"
+    "orphan_failed_migration": "6d0422e6a20d40f8ae61214a6ac69ee0bf1b1a507323c2e64f192caca9acf31c"
   },
   "closure": {
     "CHANGELOG.md": "c24413052619fa4e3e9bc7a44fff5af1524a07ccc1fee21a7376539ebd0308be",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
-    "docs/durable-adjudication.md": "b26fda49bf8d34d8397a459ad4ed3bf707a652efab09db2da5f8afbe60b9a862",
+    "docs/durable-adjudication.md": "b3a190eec325576e1fcf3f0a377aa0ee8070ab82ae5578c4f235438f973b07c0",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",
