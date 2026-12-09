@@ -324,7 +324,12 @@ records why. Numbered from 1 for this spec.
    transaction's assembly after the callback returned), which would only
    roll the transaction back and leave the session open with `join`
    waiting on the live child, is passed to the session explicitly
-   (`fail(error)`), so nothing waits and the reopen replays. A cancellation is not a failure: when an ordinary
+   (`fail(error)`), so nothing waits and the reopen replays. A healthy
+   close is not a failure either: a shutdown seals the commit line before
+   it signals the tool, so the closing commit can meet
+   `SessionClosedError` while the tool's cancel event is still unset; the
+   attempt treats that as an interruption (nothing stored, DE35 decision
+   28), so the close stays healthy and the reopen replays. A cancellation is not a failure: when an ordinary
    abort wins while the closing commit waits for the line
    (`InvocationEnded` at the scheduler gate, `ToolApiCancelled` at the
    tool API), the attempt ends without storing and the abort's own path
@@ -668,7 +673,10 @@ event:
   commit whose assembly fails after `end_nested` returned (test hook),
   fail the session, nothing is stored, and the reopen replays; a conversation abort that
   wins while the closing commit waits for the line leaves the session
-  open, and the call and its children settle aborted. An error whose
+  open, and the call and its children settle aborted; a healthy close
+  that seals the line while the closing commit waits (before the tool's
+  cancel event fires) closes healthily, stores nothing, and the reopen
+  replays without consuming restart budget for a failure. An error whose
   message holds a lone surrogate and a private marker: the stored text is
   the fixed one, without either. A child held
   (test hook) in `_transport` until the closing commit is published

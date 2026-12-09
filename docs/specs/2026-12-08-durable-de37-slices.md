@@ -191,7 +191,17 @@ records why. Numbered from 1 for this spec.
    if `result` is there, return it and apply nothing; else store the
    result and, when the script succeeded and its `StoreWrites` is not
    empty, delete `deleted` and then set `values` in `STORE_DOC`. `_decide`
-   never touches the store.
+   never touches the store. **A committed outcome wins at the restart
+   limit.** The result and the writes land in the codemode call's
+   `RUN_DOC` before the harness writes the call's receipt. If a kill
+   between the two uses up the call's restart budget, `_Tool.execute`
+   would store a restart-limit error without invoking codemode, so the
+   store would hold the writes while the model sees an error. DE37a
+   gives the codemode registration a read-only `stored_result(tx)` (the
+   `RUN_DOC` result, if any) that `_Tool.execute` consults before it
+   stores a restart-limit ending: when there is one, that result becomes
+   the receipt, no worker starts and nothing else runs. The same holds
+   for every stored codemode outcome (a divergence or refusal of DE36).
 4. **Values are stored as their JSON text.** The run already hands the
    guest each value as the text `store()` writes (`store_json`, the
    host's `_store_snapshot`), and the guest tells `1` from `1.0` and
@@ -414,7 +424,12 @@ records why. Numbered from 1 for this spec.
    (`status: "running"`), recorded before `_on_call`'s stop guard, so a
    call the guest sent together with `done` (handed over after the stop
    was set, DE36 decision 4) still gets its row and is reported
-   `cancelled` without a child, finished when the keyed call returns, or, for
+   `cancelled` without a child; and because the deterministic dispatcher
+   drops queued `HostCall` events when a timeout or protocol error ends
+   the run without `done`, the rows are completed from the run's own
+   record of every call it accepted (`ScriptRun` keeps them host-side
+   with their ids), so an accepted call that never reached `_on_call`
+   is listed `cancelled` too, finished when the keyed call returns, or, for
    a call refused locally (DE35 decision 29) or answered from a recorded
    refusal on a replay (DE36 decision 2), when that refusal is delivered
    with status `error` and the refusal text. A returned call's status is
@@ -566,7 +581,9 @@ Memory and SQLite (SQLite with a reopen between steps):
   there unchanged.
 - **Atomic.** SIGKILL after the result's commit (the hook blocks after the
   kill): the rerun returns the stored result without a worker and the
-  store holds each write once; SIGKILL after the script ended and before
+  store holds each write once; the same kill with the restart budget
+  exhausted: the receipt is the stored result, not a restart-limit
+  error; SIGKILL after the script ended and before
   the commit: the rerun replays (DE36) and the writes land once; a failed
   script, a diverged rerun, a fingerprint, version or deadline refusal
   change no value.
@@ -600,7 +617,9 @@ SQLite:
   together with its `structured_output` copy: the script gets the
   size-limit `ToolError` without the attribute, live and replayed. A
   script that submits a tool call and returns at once: the call has a
-  `cancelled` row and no child.
+  `cancelled` row and no child. A script that submits a tool call and
+  then times out with the call still queued: the row is there,
+  `cancelled`.
 - A submitted call that fails with a property: the first and a second
   `.result()` both raise with the same `structured_output`, and one
   without a property raises without the attribute, live and replayed.
