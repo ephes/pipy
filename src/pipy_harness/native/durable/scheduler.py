@@ -139,6 +139,8 @@ class _Execution:
     definition: Task[Any, Any, Any]
     phases: Mapping[bytes, Callable[..., Awaitable[None]]]
     mode: Literal["run", "abort"]
+    # The registered spelling of each phase, for telemetry labels (DE39d).
+    names: Mapping[bytes, str] = MappingProxyType({})
 
 
 _UNREPORTED = object()
@@ -510,7 +512,9 @@ class TaskRuntime(TaskWatching, TaskConversations):
             ):
                 raise UnsupportedTaskExecution("Unsupported task state transition")
             _validate_deadline(state)
-            moved[:] = phase_telemetry.moved(current, state)
+            phase_telemetry.checkpoint(
+                self._scheduler, self._invocation, tx, current, state
+            )
             state = hold_terminal(current, state, ownership)
             tx.set_task(
                 _state(current, state, progress=not json_equal(current["state"], state))
@@ -524,7 +528,6 @@ class TaskRuntime(TaskWatching, TaskConversations):
                 )
             reconcile_run_end(tx, tasks)
 
-        moved: list[object] = []
         ignored: object = await self._scheduler._gated(
             self._invocation,
             cast(Callable[[AsyncTx, Tree], Awaitable[object]], apply),
@@ -532,7 +535,6 @@ class TaskRuntime(TaskWatching, TaskConversations):
             telemetry=telemetry,
         )
         del ignored
-        phase_telemetry.checkpoint(self._scheduler, self._invocation, moved)
 
     async def outcomes(
         self, ids: Iterable[int], context: TaskContext | None = None
@@ -1714,15 +1716,15 @@ class TaskScheduler(TaskGraphViewing):
             if candidate is None:
                 return
             definition, row = candidate
+            phases = tuple(definition.phases.items())
             invocation = _Invocation(
                 row["id"],
                 row["conversationId"],
                 _Execution(
                     definition,
-                    MappingProxyType(
-                        {identity(k): v for k, v in definition.phases.items()}
-                    ),
+                    MappingProxyType({identity(k): v for k, v in phases}),
                     "abort" if row["abortRequested"] else "run",
+                    MappingProxyType({identity(k): k for k, _ in phases}),
                 ),
                 TaskContext(TaskSignal()),
                 extension=used[0].installers.get(identity(row["kind"])),
@@ -2237,7 +2239,9 @@ class TaskScheduler(TaskGraphViewing):
 
         outdated: Outdated = []
         try:
-            stepped: Tree | None = await self._session.acommit(change)
+            stepped: Tree | None = await self._session.acommit(
+                change, telemetry=invocation.telemetry
+            )
         except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
             self._end(invocation)
             with self._guard:

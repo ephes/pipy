@@ -302,10 +302,54 @@ def test_nested_tool_phases(rig):
     calls = spans_named(rig.recorder, **{"tool.name": "caller"})
     assert merged(calls[-1])["outcome"] == "done"
     assert {"phase": "execute"} in events(caller, "pi.durable.checkpoint")
+    # Every phase of a tool task carries the label its call resolved, the
+    # settle phase too (it resolves nothing itself).
+    for span in (caller, inner, keyed):
+        task_id = span.start_attributes["task.id"]
+        same = spans_named(rig.recorder, **{"task.id": task_id})
+        assert {s.start_attributes["phase"] for s in same} >= {"call", "settle"}
+        assert {merged(s)["tool.name"] for s in same} == {merged(span)["tool.name"]}
     generations = spans_named(rig.recorder, **{"task.name": "pi.generation"})
     assert any(merged(s)["outcome"] == "waiting" for s in generations)
     assert "call:0" not in content(rig.recorder)
     assert rig.reports == []
+
+
+def test_a_faulting_phase_settles_its_submission_on_the_phase(rig):
+    """The decision commit of a phase that threw faults its run: the run's
+    settlement is an event of that phase, like a runtime commit's."""
+    rig.scheduler([definition(rig.tmp, Wire(failure=True), retry=NO_RETRY)])
+
+    async def run():
+        submitted = await rig.conv.asubmit({"type": "input", "content": SECRET})
+        await asyncio.wait_for(submitted.await_settled(), WAIT)
+        await rig.conv.await_idle()
+        return await submitted.astatus()
+
+    row = asyncio.run(run())
+    assert row["status"] == "unanswered"
+    settled(rig.recorder)
+    (faulted,) = spans_named(rig.recorder, outcome="faulted")
+    assert faulted.status == SpanStatus("error", "task_faulted", "Task faulted")
+    assert events(faulted, "pi.durable.submission") == [
+        {"submission.id": row["id"], "status": "unanswered"}
+    ]
+    assert [r.kind for r in rig.reports] == ["task_faulted"]
+
+
+def test_phase_labels_use_the_registered_spelling():
+    """A checkpoint phase that names a registered phase by another UTF-16
+    spelling (a surrogate pair written as two lone surrogates) is labelled
+    with the registered name; one the definition lacks is ``unresolved``."""
+    from pipy_harness.native.durable.phase_telemetry import phase_label
+    from pipy_harness.native.durable.task_values import identity
+
+    registered = "go\U0001f600"
+    names = {identity(registered): registered}
+    assert phase_label(names, {"phase": "go\ud83d\ude00"}) == registered
+    assert phase_label(names, {"phase": "other"}) == "unresolved"
+    assert phase_label(names, {"phase": 1}) == "unresolved"
+    assert phase_label(names, None) == "unresolved"
 
 
 # -- Pi "records checkpoints only when the running phase changes" ----------------

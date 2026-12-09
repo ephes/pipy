@@ -57,9 +57,8 @@ def extension_label(scheduler: TaskScheduler, value: Report) -> str | None:
     if name in installers.values():
         return name
     agent = scheduler._agent
-    if agent is not None and agent.registry.snapshot().extension(name) is not None:
-        return name
-    return "unresolved"
+    found = None if agent is None else agent.registry.snapshot().extension(name)
+    return "unresolved" if found is None else found.name
 
 
 def invocation_task(invocation: _Invocation) -> ReportTask:

@@ -101,13 +101,15 @@ Every other phase, an aborted one included, is `ok`.
 the scheduler loaded at open. `attempt` is the scheduler's own count of the
 task's invocations of that phase and kind in this process, starting at 1;
 a stored checkpoint's `attempt` field is never read. A phase name is
-emitted only when the running definition has that phase, else
-`unresolved`; this also holds for `next=<phase>` and for the
-`pi.durable.checkpoint` event a runtime commit records when it moves the
-running phase.
+emitted, in the definition's registered spelling, only when the running
+definition has that phase, else `unresolved`; this also holds for
+`next=<phase>` and for the `pi.durable.checkpoint` event a runtime commit
+records, once it stored, when it moves the running phase.
 
 While a phase runs, its span is the invocation's caller context: commits
-made through the runtime record their entry and settlement events on it,
+made through the runtime, and the decision commit that follows the
+handler (a fault ending its run, for example), record their entry and
+settlement events on it,
 tasks they create without an explicit `trace` store its carrier, reports
 about the task (`runtime.report`, hook and section failures, faults,
 interruptions, outdated definitions) are its `pi.durable.report` events,
@@ -120,18 +122,20 @@ subagent) is a root submit span linked to the tool's phase; the child's
 run phases are children of that submit span. A clock failure is counted
 but is not a phase event. Durable has no provider spans (`pi.ai.*`).
 
-A `pi.tool` task's phases end with `tool.name`, the registered tool the
-call resolved to (`unresolved` for none, such as a model call of a tool it
-was not offered), and `tool.call_id`, the tool task's own storage ID as a
+Every phase of a `pi.tool` task, its settle and abort phases included,
+ends with `tool.name`, the registered tool the call or execute phase
+resolved to in this process (`unresolved` when none did, such as a model
+call of a tool it was not offered, or a task reopened straight into its
+settle or abort phase), and `tool.call_id`, the tool task's own storage ID as a
 decimal string, never the provider's or a caller's call ID. A nested call
 answered from its stored result records `pi.durable.replay` with the tool's
 name on the calling phase. A report event's `extension` is an extension
 this process loaded (an agent-registry extension or a definition's
-installer), else `unresolved`.
+installer), in its registered spelling, else `unresolved`.
 
 Durable brackets the work itself: the adapter starts and ends the span and
-never sees the work's value or exception. A raising `start_span` or
-`extract` gives a NOOP span or the root and one `host_error` report with
+never sees the work's value or exception. `extract` gets a detached copy
+of a stored carrier. A raising `start_span` or `extract` gives a NOOP span or the root and one `host_error` report with
 callback `telemetry`; the phase runs either way. With the default NOOP
 adapter no span is started and phases run as before.
 

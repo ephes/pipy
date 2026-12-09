@@ -35,7 +35,9 @@ from ..telemetry import (
     TelemetryContext,
     TelemetrySpan,
 )
+from .generation_tasks import TOOL_NAME
 from .records import carrier
+from .scheduler_reports import when_stored
 from .task_values import identity
 
 if TYPE_CHECKING:
@@ -53,14 +55,16 @@ _ERRORS = {
 }
 _OK = SpanStatus("ok")
 _LIVE = frozenset({"pending", "running", "waiting", "sleeping", "completing"})
+_SAME = object()
 
 
-def phase_label(phases: Mapping[bytes, Any], checkpoint: object) -> str:
-    """A checkpoint's phase when the running definition has it."""
+def phase_label(names: Mapping[bytes, str], checkpoint: object) -> str:
+    """A checkpoint's phase in the running definition's registered
+    spelling (``names``), else ``unresolved``."""
     phase = checkpoint.get("phase") if type(checkpoint) is dict else None
-    if type(phase) is str and identity(phase) in phases:
-        return phase
-    return UNRESOLVED
+    if type(phase) is not str:
+        return UNRESOLVED
+    return names.get(identity(phase), UNRESOLVED)
 
 
 def first_links(row: Tree) -> tuple[dict[str, str], ...]:
@@ -89,6 +93,8 @@ class PhaseTracer:
         self._lock = threading.Lock()
         self._resumed: set[int] = set()
         self._attempts: dict[int, dict[tuple[str, str], int]] = {}
+        # The registered tool each tool task's call last resolved to here.
+        self._tools: dict[int, str] = {}
 
     @property
     def enabled(self) -> bool:
@@ -120,7 +126,8 @@ class PhaseTracer:
 
         def extract() -> TelemetryContext:
             propagation = root.propagation
-            return root if propagation is None else propagation.extract(trace)
+            detached = dict(trace) if type(trace) is dict else trace
+            return root if propagation is None else propagation.extract(detached)
 
         return self._telemetry.guard(extract, root)
 
@@ -136,8 +143,11 @@ class PhaseTracer:
             return await work()
         telemetry = self._telemetry
         execution = invocation.execution
-        phase = phase_label(execution.phases, row["state"].get("checkpoint"))
+        phase = phase_label(execution.names, row["state"].get("checkpoint"))
         attempt, resumed = self._count(row["id"], execution.mode, phase)
+        # The label a tool task's earlier phase resolved: its settlement
+        # (``settled``) may drop the entry before this phase ends.
+        tool = self._tool(row["id"]) if execution.definition.name == TOOL_NAME else None
         options = SpanOptions(
             "pi.durable.phase",
             {
@@ -163,11 +173,14 @@ class PhaseTracer:
             invocation.telemetry = previous
             stepped = result[0] if result else None
             outcome, status = self._outcome(scheduler, invocation, stepped)
-            telemetry.guard(lambda: span.set_attributes({"outcome": outcome}), None)
+            ended: dict[str, str] = {"outcome": outcome}
+            if tool is not None:
+                ended.update(self._tool_attributes(row["id"], tool))
+            telemetry.guard(lambda: span.set_attributes(ended), None)
             try:
                 telemetry.guard(lambda: span.set_status(status), None)
             finally:
-                telemetry.guard(span.end, None)
+                telemetry.guard(lambda: span.end(), None)
 
     def _outcome(
         self, scheduler: TaskScheduler, invocation: _Invocation, stepped: object
@@ -188,9 +201,24 @@ class PhaseTracer:
         if status in ("waiting", "sleeping"):
             return cast(str, status), _OK
         if type(stepped) is dict and status == "running":
-            phases = invocation.execution.phases
-            return f"next={phase_label(phases, state.get('checkpoint'))}", _OK
+            names = invocation.execution.names
+            return f"next={phase_label(names, state.get('checkpoint'))}", _OK
         return "aborted", _OK
+
+    def resolved_tool(self, task_id: int, name: str) -> None:
+        if self.enabled:
+            with self._lock:
+                self._tools[task_id] = name
+
+    def _tool(self, task_id: int, default: str = UNRESOLVED) -> str:
+        with self._lock:
+            return self._tools.get(task_id, default)
+
+    def _tool_attributes(self, task_id: int, before: str) -> dict[str, str]:
+        """Pi ``readCall``'s tool attributes on every phase of a tool task:
+        the registered tool its call resolved to in this process
+        (``unresolved`` when none did) and the tool task's own ID."""
+        return {"tool.name": self._tool(task_id, before), "tool.call_id": str(task_id)}
 
     def settled(self, ids: set[int]) -> None:
         """Tasks published terminal run no phase again (Pi deletes them
@@ -200,58 +228,57 @@ class PhaseTracer:
                 self._resumed.difference_update(ids)
                 for task_id in ids:
                     self._attempts.pop(task_id, None)
+                    self._tools.pop(task_id, None)
 
     def forget(self) -> None:
         """Close (Pi ``#seal``): no count outlives its scheduler."""
         with self._lock:
             self._resumed.clear()
             self._attempts.clear()
+            self._tools.clear()
 
 
 def _span(invocation: _Invocation) -> TelemetryContext | None:
     return invocation.telemetry
 
 
-def moved(current: Tree, state: object) -> list[object]:
-    """The new running phase a commit's state moves to, if it moves."""
+def _moved(current: Tree, state: object) -> object:
+    """The new running phase a commit's state moves to, else ``_SAME``."""
     if type(state) is not dict or state.get("status") != "running":
-        return []
+        return _SAME
     before, after = current["state"].get("checkpoint"), state.get("checkpoint")
     phase = after.get("phase") if type(after) is dict else None
     if type(before) is dict and before.get("phase") == phase:
-        return []
-    return [phase]
+        return _SAME
+    return phase
 
 
 def checkpoint(
-    scheduler: TaskScheduler, invocation: _Invocation, moved: list[Any]
+    scheduler: TaskScheduler,
+    invocation: _Invocation,
+    tx: object,
+    current: Tree,
+    state: object,
 ) -> None:
-    """Pi ``pi.durable.checkpoint``: a stored runtime commit moved the
-    running phase; the phase is labelled against the running definition."""
+    """Pi ``pi.durable.checkpoint``: a runtime commit that moves the running
+    phase records it on the phase span once that commit stored; the phase is
+    labelled against the running definition."""
     span = _span(invocation)
-    if span is None or not moved:
+    phase = _moved(current, state)
+    if span is None or phase is _SAME:
         return
-    label = phase_label(invocation.execution.phases, {"phase": moved[-1]})
-    scheduler._session._telemetry.event(span, "pi.durable.checkpoint", {"phase": label})
+    label = phase_label(invocation.execution.names, {"phase": phase})
+    telemetry = scheduler._session._telemetry
+    when_stored(
+        tx, lambda: telemetry.event(span, "pi.durable.checkpoint", {"phase": label})
+    )
 
 
-def tool(runtime: Any, name: str | None) -> None:
-    """Pi ``readCall``'s tool attributes: the registered tool the call
-    resolved to (``unresolved`` when none) and the tool task's own ID."""
+def resolved_tool(runtime: Any, name: str) -> None:
+    """A tool task's call resolved to the registered tool ``name``; its
+    phases carry it as ``tool.name`` (Pi ``readCall``)."""
     invocation = runtime._invocation
-    span = _span(invocation)
-    if span is None:
-        return
-    attributes = {
-        "tool.name": UNRESOLVED if name is None else name,
-        "tool.call_id": str(invocation.task_id),
-    }
-    telemetry = runtime._scheduler._session._telemetry
-
-    def set_attributes() -> None:
-        cast(TelemetrySpan, span).set_attributes(attributes)
-
-    telemetry.guard(set_attributes, None)
+    runtime._scheduler._phases.resolved_tool(invocation.task_id, name)
 
 
 def replay(runtime: Any, name: str | None) -> None:

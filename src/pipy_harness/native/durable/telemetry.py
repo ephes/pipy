@@ -91,7 +91,7 @@ class SubmitSpan:
         try:
             self.adapter.guard(lambda: self.span.set_status(status), None)
         finally:
-            self.adapter.guard(self.span.end, None)
+            self.adapter.guard(lambda: self.span.end(), None)
 
 
 class DurableTelemetry:
@@ -153,10 +153,14 @@ class DurableTelemetry:
         return self.guard(read, None)
 
     def link_run(self, span: TelemetrySpan, trace: dict[str, str]) -> None:
+        """Link ``span`` to a stored run trace; the adapter gets a
+        detached copy, never the stored record's own carrier."""
+        detached = dict(trace)
+
         def link() -> None:
             propagation = span.propagation
             if propagation is not None:
-                span.add_link(SpanLink(propagation.extract(trace)))
+                span.add_link(SpanLink(propagation.extract(detached)))
 
         self.guard(link, None)
 

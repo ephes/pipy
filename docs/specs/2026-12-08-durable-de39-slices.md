@@ -726,13 +726,24 @@ An admission that fails records `error` without a message.
   counts invocations per task, kind and phase label; a task's counts and
   its `resumed` mark end when it is published terminal, and all of them at
   close (Pi `#seal`), so nothing grows with finished tasks.
-- **Tool names.** The call and execute phases label the call by
-  `resolve` with the phase's agent (an unoffered model call never
-  resolves); the settle phase loads no agent and resolves against the tool
-  task's own registrations. Native's tool task settles in its own phase,
-  so its call phase ends `next=settle` where Pi's ends `done` (DE39f
+- **Tool names come from the phase's own resolution.** The call and
+  execute phases record the registration they already resolved (never a
+  second `resolve`, which reads extension properties); the tracer keeps
+  that name per tool task and puts it, with `tool.call_id`, on every phase
+  of the task, settle and abort included. A task reopened straight into
+  settle or abort resolves nothing in this process and is labelled
+  `unresolved`: re-resolving only for a label would run fallible extension
+  code the phase itself does not. Native's tool task settles in its own
+  phase, so its call phase ends `next=settle` where Pi's ends `done` (DE39f
   declares it). A replay event names the tool when the caller's callable
   tools list it.
+- **Registered spellings, stored events.** Phase labels map the
+  checkpoint's phase to the definition's registered key by UTF-16
+  identity, and report extensions use the registry's name. The
+  checkpoint event is registered on the runtime commit's storage receipt
+  (`when_stored`), and the decision commit carries the phase span, so a
+  fault's run settlement is an event of the phase that threw. Stored
+  carriers reach `extract` only as detached copies.
 - **Report extensions.** A report event's `extension` is an extension the
   process loaded (the agent registry's or a definition's installer), else
   `unresolved`; DE39c's events outside a phase keep `unresolved`.

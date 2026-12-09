@@ -7,9 +7,9 @@
     "a1": "ce4d222a8ba9872c91a4784f2f00a4bf8003dc8c19b4b299bd7c4b314e81ff6b",
     "a2b": "33a4aa6984806447f7f641c073f8bd6a82012baa6941ac2c3361bf5f344bdf2d",
     "b1b": "26fc7818b9cb216213639de330806731437c6fce0cd4aab1a5760615bee7eee5",
-    "b3": "28d6567ba7a83101e0ca571b43202432b1afd4810dd68a7e578e65ba8ef03d15",
-    "sqlite": "f282b3d260b4d225a8a2187a4caf287081f3fc724866fd5fb9c9251127500285",
-    "documents": "12d142d38008c040ef4f174748c2b702603d271f62dad8f22ea123d7bdd1d08f",
+    "b3": "a0961ddb4eae2dc91fd3dd178a3669a039cf81c9d1847627827a8d6ed81a7d28",
+    "sqlite": "65b3570a9dd9ca6e8f6daa732bf56dae59f9b4c0ae9bf7c76ac5b4bbde3de7c0",
+    "documents": "06d9a3d102843efa0ffe75c279d22226ea70117936eb4d1915c109b1ae44cefd",
     "tracker": "5fb1422de1048d4058a2d5a1532dcb120e2d664d578d6360d0ea924c422b5993"
   },
   "closure": {
@@ -102,7 +102,7 @@
     "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
     "src/pipy_harness/native/durable/reports.py": "a5840cd9c8fe8f8386a109429b05722d567409cc7576d0f3818269f63518a176",
     "src/pipy_harness/native/durable/session_persistence.py": "a63d40a141439a2d1cb64718c38db6c467fed5008feb469ede1a1980e83dbe67",
-    "src/pipy_harness/native/durable/telemetry.py": "539cda3d9772621286774d4a02f3476f7dc60234443f737f1c97f3e7b3e31fbb",
+    "src/pipy_harness/native/durable/telemetry.py": "dc08a82a152503603f2b9df0dd617dd9f48160d3db3fa752e57f0be5d52f0090",
     "src/pipy_harness/native/durable/telemetry_schema.py": "e435aab2986b0a697a23e27fa6ea5950392668ae2571e5a8d22f445d152a3165",
     "src/pipy_harness/native/telemetry/__init__.py": "7397526181bb958c653ef766d289f961ad9b0cbee1a7be76b319ec671bf068c3",
     "src/pipy_harness/native/telemetry/memory.py": "234f4263d3328b3d7c3593cf53b2d76a28188523f4f8e9c88bf207ca0da8c374",

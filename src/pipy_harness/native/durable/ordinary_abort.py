@@ -752,7 +752,7 @@ async def _step(
         return None
 
     try:
-        return await scheduler._session.acommit(change)
+        return await scheduler._session.acommit(change, telemetry=invocation.telemetry)
     except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
         scheduler._end(invocation)
         with scheduler._guard:
