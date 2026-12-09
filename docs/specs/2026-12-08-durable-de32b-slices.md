@@ -634,8 +634,12 @@ changes to the file a watched symbolic link points to"; they run in
   sees it edited during the load gets the change. A recent small file whose
   content changes with inode, size and modification time restored is
   reported (the hash); a file that ages out of the hash window is not
-  reported again, and such an edit seen only after the window (polls 800 ms
-  apart, a 300 ms window) still is.
+  reported again, and such an edit seen only after the window still is.
+  Both scan themselves on a fake wall clock (`local_watch._now_ms`) and
+  assert the file was hashed while recent; until 2026-12-09 they polled
+  every 50 or 800 ms against a 300 ms window, so on a loaded machine a
+  poll inside `write_file` (truncated, not yet written) reported a second
+  change, and a slow `watch` could skip the hash entirely.
 - **Reports**: an ancestor renamed away reports the target below it, not
   itself; paths are sorted.
 - **Overflow** (local): listing fails with `EMFILE` for several polls →

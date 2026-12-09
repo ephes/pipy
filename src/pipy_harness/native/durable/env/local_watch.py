@@ -325,10 +325,17 @@ def _recorded(path: str, st: os.stat_result) -> _Entry:
     if (
         stat.S_ISREG(st.st_mode)
         and st.st_size <= HASH_MAX_BYTES
-        and time.time() * 1000 - st.st_mtime_ns / 1e6 < HASH_RECENT_MS
+        and _now_ms() - st.st_mtime_ns / 1e6 < HASH_RECENT_MS
     ):
         digest = _digest(path)
     return _entry(st, digest)
+
+
+def _now_ms() -> float:
+    """The wall clock modification times are compared with, in milliseconds
+    (the tests replace it to age a file out of the hash window)."""
+
+    return time.time() * 1000
 
 
 def _digest(path: str) -> str | None:

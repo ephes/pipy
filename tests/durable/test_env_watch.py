@@ -30,7 +30,9 @@ from pipy_harness.native.durable.env.local import LocalExecutionEnv
 from pipy_harness.native.durable.env.local_watch import (
     DEFAULT_MAX_DIRECTORIES,
     DEFAULT_POLL_MS,
+    HASH_RECENT_MS,
     LocalWatchOptions,
+    PollingWatcher,
 )
 from pipy_harness.native.durable.env.remote import FakeRemote
 from pipy_harness.native.durable.env.results import get_or_throw
@@ -196,44 +198,89 @@ def test_a_recent_small_file_is_compared_by_content(
     watcher.stop()
 
 
+class Scans:
+    """Scans a local watch on a fake wall clock (``local_watch._now_ms``).
+
+    The poll thread waits an hour between scans, so only ``scan`` compares
+    snapshots: none runs inside a write (whose truncation a scan would see
+    as one more change) and none depends on how long a step took.
+    """
+
+    def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.now = 0.0
+        monkeypatch.setattr(local_watch, "_now_ms", lambda: self.now)
+        self.env = LocalExecutionEnv(
+            cwd=str(root), watch=LocalWatchOptions(poll_interval_ms=3_600_000)
+        )
+        self.changes = Changes()
+        self.watcher: PollingWatcher | None = None
+
+    def written(self, path: Path) -> None:
+        """Set the clock to ``path``'s modification: the file is recent."""
+        self.now = path.stat().st_mtime_ns / 1e6
+
+    def watch(self, name: str) -> PollingWatcher:
+        watcher = get_or_throw(self.env.watch([WatchTarget(name)], self.changes))
+        assert isinstance(watcher, PollingWatcher)
+        self.watcher = watcher
+        return watcher
+
+    def hashed(self, path: Path) -> bool:
+        assert self.watcher is not None
+        return self.watcher._snapshot[str(path)].hash is not None
+
+    def scan(self) -> list[FileChange]:
+        assert self.watcher is not None
+        self.watcher._flush()
+        return self.changes.all()
+
+
+@pytest.fixture
+def scans(root: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Scans]:
+    made = Scans(root, monkeypatch)
+    yield made
+    if made.watcher is not None:
+        made.watcher.stop()
+
+
 def test_a_file_that_ages_out_of_the_hash_window_is_not_a_change(
-    root: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path, scans: Scans
 ) -> None:
-    monkeypatch.setattr(local_watch, "HASH_RECENT_MS", 300)
-    env = LocalExecutionEnv(cwd=str(root), watch=FAST)
-    get_or_throw(env.write_file("note.md", "aaa"))
-    changes = Changes()
+    note = root / "note.md"
+    get_or_throw(scans.env.write_file("note.md", "aaa"))
+    scans.written(note)
+    scans.watch("note.md")
     # Hashed while recent, then no longer: nothing about the file changed.
-    watcher = get_or_throw(env.watch([WatchTarget("note.md")], changes))
-    time.sleep(1.0)
-    assert changes.all() == []
-    get_or_throw(env.write_file("note.md", "bbbb"))
-    target = str(root / "note.md")
-    changes.wait(lambda change: covers(change, target))
-    time.sleep(1.0)
-    assert len(changes.all()) == 1
-    watcher.stop()
+    assert scans.hashed(note)
+    scans.now += HASH_RECENT_MS
+    assert scans.scan() == []
+    assert not scans.hashed(note)
+    get_or_throw(scans.env.write_file("note.md", "bbbb"))
+    scans.written(note)
+    assert scans.scan() == [PathsChange((str(note),))]
+    assert scans.hashed(note)
+    scans.now += HASH_RECENT_MS
+    assert scans.scan() == [PathsChange((str(note),))]
+    assert not scans.hashed(note)
 
 
 def test_an_edit_seen_only_after_the_file_aged_out_is_still_reported(
-    root: Path, monkeypatch: pytest.MonkeyPatch
+    root: Path, scans: Scans
 ) -> None:
-    # Polls further apart than the hash window: the next scan no longer
-    # hashes the file, and its metadata is unchanged.
-    monkeypatch.setattr(local_watch, "HASH_RECENT_MS", 300)
-    env = LocalExecutionEnv(
-        cwd=str(root), watch=LocalWatchOptions(poll_interval_ms=800)
-    )
-    get_or_throw(env.write_file("note.md", "aaa"))
-    before = os.stat(root / "note.md")
-    changes = Changes()
-    watcher = get_or_throw(env.watch([WatchTarget("note.md")], changes))
-    with open(root / "note.md", "r+b") as handle:
+    # The first scan after the edit no longer hashes the file, and its
+    # metadata is unchanged.
+    note = root / "note.md"
+    get_or_throw(scans.env.write_file("note.md", "aaa"))
+    before = os.stat(note)
+    scans.written(note)
+    scans.watch("note.md")
+    assert scans.hashed(note)
+    with open(note, "r+b") as handle:
         handle.write(b"bbb")
-    os.utime(root / "note.md", ns=(before.st_atime_ns, before.st_mtime_ns))
-    target = str(root / "note.md")
-    changes.wait(lambda change: covers(change, target))
-    watcher.stop()
+    os.utime(note, ns=(before.st_atime_ns, before.st_mtime_ns))
+    scans.now += HASH_RECENT_MS
+    assert scans.scan() == [PathsChange((str(note),))]
+    assert not scans.hashed(note)
 
 
 def test_reports_sorted_paths_and_a_moved_ancestor_as_the_target(

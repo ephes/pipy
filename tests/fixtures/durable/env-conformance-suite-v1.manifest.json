@@ -27,7 +27,7 @@
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
     "src/pipy_harness/native/durable/env/local.py": "057926536f2aac98ee0de10946f865233ab02282854ee3d39338be5f845b5f27",
     "src/pipy_harness/native/durable/env/local_shell.py": "5aacec7d666ba395aa4968af91476712d904b106a364865100da3e18322e0f34",
-    "src/pipy_harness/native/durable/env/local_watch.py": "f38ee769dfeb62b21fde16afdad9986c03dcfceeb38e7d5c3c2125e4d35b4984",
+    "src/pipy_harness/native/durable/env/local_watch.py": "3e909b5710506fd9fc4fe4bfd67984bd82dcc5627caacb222d6ab689d06bc150",
     "src/pipy_harness/native/durable/env/output_window.py": "07fe3838748d5a3edeff660903b26e054b6ee553bfd32bd9384f31780095e322",
     "src/pipy_harness/native/durable/env/remote.py": "5f5884fceccb133456e494e230327186ae0d1b1073f0f34b0e5ccfbf381d8f0c",
     "src/pipy_harness/native/durable/env/remote_server.py": "cb49d17bed46a7b519d2a73ad25ce86618ba5c61e0a7dacc5b677bfe58cc9cda",
