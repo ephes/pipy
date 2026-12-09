@@ -201,7 +201,8 @@ uv run pytest -q tests/durable/test_jsonl_storage_comparison.py \
 
 The script exits 0 when Pi's output equals the committed capture, 1 on a
 mismatch and 2 on invalid input (a drifted runtime or closure, an
-unverified reference, invalid Pi output). After a native change that moves
+unverified reference, invalid Pi output) or any other error that kept the
+comparison from completing; only a complete capture that differs exits 1. After a native change that moves
 native's directories, `uv run python tests/durable/jsonl_storage_runner.py`
 rewrites `storage-jsonl-v1.native.json`, and the capture has to be rerun
 over the reference, because Pi opens those directories.

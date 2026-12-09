@@ -661,7 +661,10 @@ records why.
       complete record of the scripted steps (every case, one record per
       step with the fields that step kind always has, one run per native
       directory over exactly its steps, the pinned Node version) is
-      invalid (exit 2), not a mismatch.
+      invalid (exit 2), not a mismatch. The script fails closed: exit 1 is
+      reserved for a complete capture that differs, and any other error
+      (a shape the checks did not foresee, nesting too deep to walk) is
+      exit 2, because a caller reads 1 as evidence of a difference.
     - **Truncation is an operation.** The instrumented file systems record
       `truncate` besides Pi's append, flush, write, rename and remove, so
       recovery's tail truncations are compared in order.

@@ -162,19 +162,27 @@ def verified_snapshot(reference: Path) -> Path:
 
 
 def parse(raw: bytes, steps: dict[str, Any], native: Any) -> Any:
-    """Pi's output, refused unless it is a complete capture of ``steps``."""
+    """Pi's output, refused unless it is a complete capture of ``steps``.
+
+    Every failure to decode or check it, a shape the checks did not foresee
+    or nesting too deep to walk included, is this refusal (exit 2), never a
+    crash."""
 
     try:
         value = json.loads(raw, object_pairs_hook=o._pairs, parse_constant=o._constant)
-    except ValueError as error:
-        raise o.EvidenceError("Invalid storage-jsonl output") from error
-    o.finite(value)
-    try:
+        o.finite(value)
         complete = _capture(value, steps, native)
-    except (TypeError, KeyError, IndexError, AttributeError):
-        # A shape the checks below did not foresee is refused, never a
-        # crash with another exit status.
-        complete = False
+    except o.EvidenceError:
+        raise
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        RecursionError,
+    ) as error:
+        raise o.EvidenceError("Invalid storage-jsonl output") from error
     if not complete:
         raise o.EvidenceError("Invalid storage-jsonl output")
     return value
@@ -386,8 +394,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         return run(args.reference, args.output)
-    except (o.EvidenceError, OSError, ValueError, KeyError) as error:
-        print(str(error), file=sys.stderr)
+    except Exception as error:  # noqa: BLE001 - only a mismatch exits 1
+        # 1 means Pi's output differs from the capture; anything that kept
+        # the comparison from completing is invalid input, never a mismatch.
+        print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 2
 
 

@@ -212,6 +212,24 @@ def test_a_shape_the_checks_do_not_foresee_is_refused(monkeypatch, tmp_path):
     assert not (tmp_path / "output/result.json").exists()
 
 
+@pytest.mark.parametrize("depth", [600, 100_000])
+def test_nesting_too_deep_to_walk_is_invalid_output(depth):
+    raw = b'{"pin": ' + b"[" * depth + b"]" * depth + b"}"
+    with pytest.raises(m.o.EvidenceError, match="^Invalid storage-jsonl output$"):
+        m.parse(raw, {}, {"cases": {}})
+
+
+def test_any_failure_but_a_mismatch_exits_2(monkeypatch, tmp_path):
+    """Exit 1 is reserved for a capture that differs; an unexpected error is
+    invalid input, not a mismatch."""
+
+    def broken():
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(m, "manifest", broken)
+    assert cli(monkeypatch, tmp_path) == 2
+
+
 def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
     fake(monkeypatch, tmp_path)
     monkeypatch.setitem(m.o.contract.RUNTIME, "node", "v0.0.0")
@@ -228,6 +246,9 @@ def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
         b"[]",
         b'"capture"',
         b"17",
+        # Nesting that decodes but is too deep to walk.
+        b"[" * 100_000 + b"]" * 100_000,
+        b'{"pin": ' + b"[" * 600 + b"]" * 600 + b"}",
         b'{"a": 1, "a": 2}',
         b"[NaN]",
         b'{"cases": {}}',
