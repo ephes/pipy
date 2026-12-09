@@ -287,8 +287,13 @@ records why.
     model can call a tool that was never offered, and its `pi.tool` task
     still runs a phase, so `tool.name` (and `pi.durable.replay`'s) is
     the name of the registered tool the call resolved to, and the fixed
-    value `unresolved` when it resolved to none. The sentinel test adds
-    a call of an unoffered tool whose name is a sentinel. Pi puts
+    value `unresolved` when it resolved to none. Entry kinds are not
+    closed either (a Session commit may publish any string as an entry's
+    kind), so `pi.durable.entry`'s `entry.kind` is the kind when it is one
+    of durable's own entry kinds (the fixed set the slice lists from
+    `records.py`) and the fixed value `custom` otherwise. The sentinel
+    test adds a call of an unoffered tool whose name is a sentinel and a
+    committed entry whose kind is a sentinel. Pi puts
     a faulted, failed or orphaned phase's diagnostic (the fault's
     `str(error)`, capped at 500 characters) into the span's error status;
     a phase exception can quote a credential, prompt or tool result, so
@@ -321,6 +326,15 @@ records why.
     listener report events and status are recorded on the open span
     before `end`. DE39e tests a raising and a misbehaving adapter around
     a phase and a submission whose commit stored.
+
+    **Carriers are validated before they are stored.** An `inject` that
+    returns normally can still return something the record validator
+    refuses (a non-string value, a non-dict). The guard checks the
+    result with the record rule for carriers and detaches it (a fresh
+    `dict[str, str]`) before it reaches a write; anything else is a
+    telemetry failure (one `host_error`/`telemetry` report) and the
+    record is stored without a carrier or link, so telemetry can never
+    refuse an admission. `extract` gets the stored, validated carrier.
 
     **What "same stored state" means.** Successful propagation stores
     telemetry metadata that NOOP does not produce: the `trace` carrier of
@@ -485,7 +499,10 @@ An admission that fails records `error` without a message.
   identical to the NOOP run; each stored `trace` carrier and link equals
   the adapter's successful `inject` result, none exists for a site whose
   `inject` raised, and a phase whose `extract` raised ran under a root
-  span with its task's stored carrier unchanged.
+  span with its task's stored carrier unchanged. An adapter whose
+  `inject` returns `{"traceparent": 42}`, a list or `None` around an
+  input, a write and a run's task: each admission stores, without a
+  carrier or link, with one report each.
 - **The span guard.** Adapters whose `start_span` raises, whose span's
   `set_attributes`, `add_event`, `set_status` or `end` raises, and whose
   `end` is called again later, each around a sync submission whose
@@ -558,7 +575,10 @@ delivered revision's gates.
 - Product report lines carry no exception class name (decision 8).
 - `tool.call_id` is the tool task's storage-minted ID, not the provider's
   or the caller's tool call ID, and an unresolved tool's name is
-  `unresolved` (decision 10).
+  `unresolved` (decision 10); an entry kind outside durable's own set is
+  `custom` (decision 10).
+- Malformed `inject` results are dropped with a report instead of
+  reaching the record validator (decision 11).
 - The adapter protocol has explicit `start_span`/`end`; Pi's callback
   form is the package helper `run_span` (decision 2).
 - A faulted phase's error status carries a fixed message, not the fault's

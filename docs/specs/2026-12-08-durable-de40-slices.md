@@ -87,8 +87,10 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
    the live records of a task that ended). Sidecar records no marker
    confirms form an unconfirmed tail, which is truncated; a confirmed
    record after an unconfirmed one is corruption. Then reclamation runs
-   as after a commit. A torn marker therefore loses exactly the last
-   append's commits, and the next commit reuses their sequence numbers.
+   as after a commit. A torn marker write therefore keeps the complete
+   marker lines of that append and loses only the commits of the torn
+   suffix, and the next commit reuses the sequence numbers of that
+   discarded suffix only.
 6. **Durability claims (spec §11.3).** `fsync` defaults to `false`:
    consistency across a process crash only, nothing about power, kernel
    or filesystem failure. With `fsync: true` every affected sidecar is
@@ -360,9 +362,9 @@ records why.
     `document.change` of a current-only document whose content a base
     or retirement of the same document has superseded, where that base
     or retirement is confirmed by a later marker or, for a retirement,
-    by the same marker (the contract accepts a create, changes and the
-    retirement of one document in one batch, and the reclamation of
-    that batch removes the sidecar). Memory's `_prepare` cannot replay
+    by the same marker (the contract accepts one create or change of a
+    document together with its retirement in one batch, and the
+    reclamation of that batch removes the sidecar). Memory's `_prepare` cannot replay
     such a write without content, so recovery uses one rule and no
     replay-only path: it first scans every marker and sidecar, and each
     reclaimed write is replayed as the same write type with the
@@ -386,6 +388,29 @@ records why.
     one and retires it, in both orders, each reopening with no sidecar.
     A batch that creates, changes and retires one document is refused
     as on Memory (two content commands for one ID) and changes nothing.
+
+    **Task records a later terminal write makes optional.** A task write
+    replaces the whole record, and Memory accepts a task written live,
+    then terminal, then live again, in one call or across calls. A live
+    task record is optional exactly when a marker after it (or a later
+    write in the same marker) writes that task terminal; recovery skips
+    such a write when its record is missing (the later write replaces
+    the record either way, and the role and ID counters come out the
+    same). Live records after the task's last terminal write stay
+    required. DE40b reopens a task written live, terminal and live in
+    three calls, and in three batches of one call, each equal to Memory;
+    if Pi's capture refuses its own store there, DE40e declares the
+    difference.
+
+    **Document versions.** Memory admits any number the storage port's
+    content shape admits as a document version (`0`, `0.5`), while Pi's
+    sidecar parser requires a positive safe integer. Native's reader
+    checks content with the storage port's rule, so every acknowledged
+    commit reopens; Pi's stricter rule is not applied. A version that is
+    not a positive safe integer is outside the interoperable subset
+    (Pi refuses such a directory) and is a declared difference; DE40b
+    commits and reopens versions `0`, `0.5` and `2**53 - 1`, and DE40a's
+    parse cases keep every other Pi content check.
 
     **Reclamation follows the call's final state.** A commit call may
     write a task terminal in one batch and live again in a later batch
@@ -419,7 +444,8 @@ so no Memory/SQLite/JSONL or SIGKILL cases):
   parse of them.
 - **Parsing.** Every shape check of Pi's `parseMainMarker`,
   `validateMainOperation`, `parseSidecarRecord` and
-  `validateDocumentContent` (wrong format, type, `seq < 1`, negative
+  `validateDocumentContent` (except its version rule, decision 16)
+  (wrong format, type, `seq < 1`, negative
   ordinal, terminal task in a sidecar, live task in a marker, unknown
   write or payload type, bad content) raises `JsonlCorruptionError`;
   invalid UTF-8 in a complete line raises it with the line number; every
@@ -628,6 +654,10 @@ JSONL; they close with the delivered revision's gates. P42 stays OPEN
   (decision 6); Pi reclaims after them and relies on the Session's line.
 - Native refuses non-regular or linked store files (decision 7); Pi
   follows them.
+- Document versions that are not positive safe integers are written and
+  reopened by native and refused by Pi's parser; a live task record
+  superseded by a later terminal write is optional on native's replay
+  (decision 16).
 - No public `FileSystem`-generic writable open, and `open` refuses a
   directory without `main.jsonl` (decision 7).
 - Synchronous calls: native readers block during an append; Pi's
