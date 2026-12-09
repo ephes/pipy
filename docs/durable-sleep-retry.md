@@ -125,7 +125,9 @@ to `define_generation` or `DurableProviderProfile`. Defaults are three retries,
 charge time. Once charged, a retry sleeps until its committed absolute deadline
 even after another reopen or a change to the host policy. The frozen request,
 construction target and pricing remain authoritative for subsequent dispatch.
-Each normal transport call receives one logical attempt allowance. The native
+Each normal transport call receives one logical attempt allowance; an
+adapter's bounded transport fallback (Codex WebSocket, then SSE) stays inside
+it. The native
 error classifier excludes billing failures and context overflow from reissue.
 
 A running request or poll recovered with a restart count consumes its stored
@@ -178,12 +180,9 @@ COMMIT the replacement clock determines the deadline. After COMMIT the saved
 deadline and aborted entry survive together. The final host issues one retry
 or polls the same job, with no second conversion of the partial.
 
-A stored answer, streamed or polled, records the thinking level the
-provider reported, else the one its frozen request asked for (bridge U50).
-An adapter that clamps the request (Anthropic's `minimal` to `low`) stores the
-clamped level where Pi stores the requested one, a declared difference. A
-receipt stored before U50 still settles without a resend.
+A stored answer records only the thinking level the provider adapter
+reported; Pi also records the level its request asked for (bridge U50, open).
 
-Every DE17 criterion holds on 2026-12-09 on the DE16k–n scheduler; formal
-acceptance shares DE16/P10's integrated gate.
+Every DE17 criterion except U50 holds on 2026-12-09 on the DE16k–n
+scheduler; formal acceptance also shares DE16/P10's integrated gate.
 [Acceptance table](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09)

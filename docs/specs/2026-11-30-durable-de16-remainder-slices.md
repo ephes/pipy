@@ -6,11 +6,12 @@ DE16j supersedes DE16e’s initial built-in refusal. DE16k’s owner-bound abort
 now joins DE16n restart cleanup, preserving the child’s reason. A writer
 that drops its store guard and acts after takeover is an explicit,
 Pi-equivalent limit with a pinning test, accepted on 2026-12-01 as a known limit.
-**On 2026-12-09 every DE16/P10 condition and every DE17 criterion holds** on
-branch evidence: DE31a and DE31b replay the literal handle submit, DE19d
-withdraws queued inputs, and DE17 settles U50. Formal acceptance completes when
-the coordinator's `just test-full` and pinned reference chain pass on the
-integrated revision. See the [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01)
+**On 2026-12-09 every DE16/P10 condition holds** on branch evidence: DE31a
+and DE31b replay the literal handle submit and DE19d withdraws queued inputs.
+**Every DE17 criterion holds except U50** (the requested thinking level on a
+stored answer). Formal acceptance of DE16/P10 completes when the coordinator's
+`just test-full` and pinned reference chain pass on the integrated revision;
+DE17's also needs U50. See the [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01)
 and the [DE17 acceptance](#de17-acceptance-2026-12-09).
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
@@ -325,8 +326,8 @@ The plan orders delivery **DE16 → DE17 → DE18 → DE19**. Three parts of DE1
 prepared and reviewed independently of DE16e. DE17 now runs on the implemented
 DE16a–n scheduler on main, and DE18/DE19 implementation can build on it. The
 formal dependencies were unchanged: DE17 and Milestone B are accepted only after
-DE16/P10 acceptance. On 2026-12-09 every DE17 criterion holds (below); DE17's
-formal acceptance shares DE16/P10's integrated gate. Milestone B (DE13–DE28)
+DE16/P10 acceptance. On 2026-12-09 every DE17 criterion holds except U50
+(below); DE17's formal acceptance also shares DE16/P10's integrated gate. Milestone B (DE13–DE28)
 stays open.
 
 | Preparatory work | Evidence available before DE16 | Integration after DE16 |
@@ -339,7 +340,7 @@ stays open.
 native scheduler on Memory and SQLite. Their tests replay the deadline and
 post-adoption wake observations from Pi 1.5.0 (`f9a26365`, `harness-sleep`,
 U15), including early and late SQLite reopen. They now run on the DE16k–n
-scheduler; every DE17 criterion holds on 2026-12-09. The U04 implementation executes the pinned
+scheduler; every DE17 criterion except U50 holds on 2026-12-09. The U04 implementation executes the pinned
 `harness-restart-failure` request, poll, clean-close and exhaustion cases on
 Memory and SQLite. A second SQLite SIGKILL before or after the recovery COMMIT
 distinguishes a rolled-back charge from a saved attempt, partial and deadline.
@@ -367,31 +368,34 @@ scheduler.
 | The poll handle is reused, also on a replacement clock behind the original | `test_native_recovery_matches_pi[poll-crash, poll-clock]`, `test_de17_generation.py::test_clean_close_preserves_original_poll`, `::test_late_retry_poll_with_zero_delay_advances_deadline`, the poll cases of `test_atomic_charge_across_two_process_deaths`, `test_de17_attempts.py::test_no_budget_to_retry_a_cut_off_poll_on_an_earlier_clock` | Holds |
 | Cleanly closed work is resent within policy | `test_native_recovery_matches_pi[clean-close]`, `test_de17_attempts.py::test_due_poll_after_clean_close` | Holds |
 | Partial retention: an aborted entry once, before the retry | `test_de17_generation.py::test_cut_converts_streamed_partial_once` | Holds |
-| Fixed due times and bounded layered retries | `test_de17_attempts.py` (classifier, capped absolute due time); `test_de17_generation.py::test_retry_provider_error_until_budget`: the real provider adapter over an injected HTTP client that answers 503 makes one client call per durable attempt (a mutant that lets the adapter's own retry loop reissue fails it, checked 2026-12-09) | Holds |
+| Fixed due times and bounded layered retries | `test_de17_attempts.py` (classifier, capped absolute due time); `test_de17_generation.py::test_retry_provider_error_until_budget`: the real provider adapter over an injected HTTP client that answers 503 makes one client call per durable attempt (a mutant that lets the adapter's managed retry loop reissue fails it, checked 2026-12-09). The bound is one logical attempt allowance: an adapter's own transport fallback inside that attempt (the Codex WebSocket-to-SSE fallback) is not a reissue and is not counted here | Holds |
 | Abort while sleeping or polling; a run that ends cancels the job | `test_de17_generation.py::test_abort_cancels_original_deferred_response`, `::test_abort_adopts_no_late_job`, `::test_abort_rechecks_route_after_task_replacement`, `::test_cut_poll_at_restart_limit_cancels_job` | Holds |
 | The restart limit bounds a charge that keeps being cut off (U04) | `test_de17_generation.py::test_restart_limit_bounds_a_charge_that_keeps_being_cut` (added 2026-12-09): after a cut request or poll, two recoveries die inside their charge commit; each reopen counts one restart, and at the limit the task ends `restart_limit` with one request, no second poll and the job cancelled. `test_native_recovery_matches_pi[exhausted]` covers the separate retry budget | Holds |
-| The stored answer records the requested thinking level, also after a poll (U50) | `test_de17_generation.py::test_stored_answer_records_the_requested_thinking_level[request, poll]` (added 2026-12-09; failed before the fix): the answer carries the provider's reported level, else the request's, as Pi's `answer-thinking` capture stores `high` on both | Holds |
+| The stored answer records the requested thinking level, also after a poll (U50) | None. A stored answer carries only the level the provider adapter reported; with `thinking="high"` and an adapter that reports none (the fixture provider, a deferred poll) it stores none, where Pi's `answer-thinking` capture stores `high` | **Open** (decision below) |
 | An unknown deferred model refuses a saved poll | `test_de17_generation.py::test_changed_binding_refuses_saved_poll[changed, missing]`: the task faults with no poll, cancel or paid resend (the `missing` case was added on 2026-12-09; a mutant that falls back to a synchronous request fails it) | Holds |
 | Retry, deferred and host settings documented | [Sleep and retry](../durable-sleep-retry.md) | Holds |
 
 **Decision (2026-12-09).** The "layered SDK retry bound" of P18 is read as the
-native durable transport's single allowance per attempt
-(`generation_transport.py`): the provider's own retry loop cannot reissue
-inside a durable attempt, so the durable retry is the only layer. The parent
+native durable transport's single logical attempt allowance
+(`generation_transport.py`): the adapter's managed retry loop cannot reissue
+inside a durable attempt, so the durable retry is the only retry layer. A
+bounded transport fallback inside one attempt (Codex WebSocket, then SSE) stays
+part of that attempt. The parent
 P rows keep the closure rule of the
 [parity gap](2026-11-30-durable-parity-gap.md); they close on a delivered
 revision that carries `just test-full` and the pinned chain.
 
-**Decision (2026-12-09), U50.** Pi stores the requested level; native keeps a
-level the provider adapter reports and falls back to the frozen request's
-level (an empty requested level counts as none). The reported level is what
-native transcript replay sends back, and the ordinary loop stores it too, so
-durable generation stays equal to it. Where an adapter clamps the request, for
-example Anthropic sending `low` for a requested `minimal` on models without
-it, native stores `low` and Pi `minimal`: a declared difference, not covered
-by Pi's `answer-thinking` capture (`high` on both sides). A receipt stored
-before this change, without the fallback, still settles: validation accepts
-the answer with or without the requested level, and nothing is resent.
+**Decision (2026-12-09), U50 stays open.** Native has one field for the
+level, `provider_thinking_level`, and transcript replay reads it as the
+effort the provider actually used (Anthropic replays it as `output_config`).
+Writing the requested level into it, as a fallback, changes what a later
+request sends for that historical answer, and an adapter that clamps the
+request (Anthropic's `minimal` to `low`) would still store the clamped level.
+An attempt on this branch did exactly that and was reverted after review. The
+fix needs a separate stored field for the requested level that replay never
+reads, with its codec, receipt validation that still settles receipts stored
+without it, and the `answer-thinking` comparison on both paths. That is a
+DE17 follow-up slice (U50) on the canonical message ABI.
 
 DE18 owns submission identity, admission and settlement. DE19 owns inbox boundaries and
 failed-run policy. Neither supplies a prerequisite for the ordinary task and Session races

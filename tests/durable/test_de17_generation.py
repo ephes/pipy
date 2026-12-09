@@ -512,43 +512,6 @@ def test_abort_rechecks_route_after_task_replacement(owners, tmp_path, monkeypat
     assert saved["kind"] == task.name and saved["abortRequested"]
 
 
-@pytest.mark.parametrize("path", ["request", "poll"])
-def test_stored_answer_records_the_requested_thinking_level(owners, tmp_path, path):
-    """Bridge U50 (Pi `answer-thinking`): the stored answer carries the
-    thinking level its request asked for, also after polling a deferred
-    response whose result reports none."""
-    clock, remote = Timers(), Deferred()
-    remote.entered.set()  # The first poll answers at once.
-
-    async def poll(provider, request, handle, context):
-        remote.polls.append(handle)
-        return answer(provider)
-
-    remote.poll = poll
-    task = definition(
-        tmp_path,
-        Wire(),
-        thinking="high",
-        deferred=remote if path == "poll" else None,
-    )
-    session, scheduler = owners(task, clock)
-    cid, _, tid = admit(session, task, seed(tmp_path))
-    done, _ = completion(session, tid)
-    scheduler.resume()
-    if path == "poll":
-        alarm = clock.armed.get(timeout=5)
-        clock.advance_to(alarm.at)
-        alarm.late_fire()
-    assert done.wait(5)
-    (stored,) = [
-        decode_canonical(entry.to_tree()["model"][0])
-        for entry in entries(session, cid)
-        if entry.to_tree()["kind"] == "pi.assistant"
-    ]
-    assert stored.provider_thinking_level == "high"
-    assert remote.polls == (["job-47"] if path == "poll" else [])
-
-
 class _ChargeCut(Exception):
     pass
 
@@ -615,14 +578,6 @@ def _charge_cut(tid, cuts):
     return charge
 
 
-def _answers(session, cid):
-    return [
-        decode_canonical(entry.to_tree()["model"][0])
-        for entry in entries(session, cid)
-        if entry.to_tree()["kind"] == "pi.assistant"
-    ]
-
-
 @pytest.mark.parametrize("backend", ["memory", "sqlite"])
 @pytest.mark.parametrize("phase", ["request", "poll"])
 def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
@@ -673,64 +628,3 @@ def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
     finally:
         wire.release.set()
         _close_all(opened)
-
-
-@pytest.mark.parametrize("backend", ["memory", "sqlite"])
-def test_receipt_stored_without_the_requested_level_still_settles(
-    tmp_path, monkeypatch, backend
-):
-    """A receipt committed before U50 (the request asked for `high`, the
-    provider reported none, the answer has no level) settles after a reopen
-    with that stored answer, without a second request."""
-    from pipy_harness.native.durable import generation
-
-    wire, clock = Wire(), Timers()
-    task = definition(tmp_path, wire, thinking="high")
-    owner, opened = _observed_owners(tmp_path, monkeypatch, backend, task, clock)
-
-    def after(writes):
-        if any("pi.generation.receipt" in repr(w.to_tree()) for w in writes):
-            raise _ChargeCut  # Host death right after the receipt COMMIT.
-
-    legacy = generation._assistant
-    try:
-        storage, session, scheduler = owner()
-        cid, _, tid = admit(session, task, seed(tmp_path))
-        storage.after_commit = after
-        with monkeypatch.context() as patch:
-            # The rule before U50: the requested level was not recorded.
-            patch.setattr(generation, "_assistant", lambda *args: legacy(*args[:4]))
-            scheduler.resume()
-            assert session.wait_closed(timeout=5).kind == "failed"
-        assert len(wire.calls) == 1
-        _, session, scheduler = owner()
-        done, _ = completion(session, tid)
-        scheduler.resume()
-        assert done.wait(5)
-        row = session.commit(lambda tx: tx.task(tid)).to_tree()
-        assert row["state"]["outcome"]["status"] == "completed"
-        (stored,) = _answers(session, cid)
-        assert stored.provider_thinking_level is None
-        assert len(wire.calls) == 1
-    finally:
-        _close_all(opened)
-
-
-def test_an_empty_requested_level_is_no_level(owners, tmp_path):
-    """A frozen request whose thinking is "" (construction reads it as
-    unset) settles its answer without a level instead of faulting."""
-    clock = Timers()
-    task = definition(tmp_path, Wire(), thinking="")
-    session, scheduler = owners(task, clock)
-    cid, _, tid = admit(session, task, seed(tmp_path))
-    done, _ = completion(session, tid)
-    scheduler.resume()
-    assert done.wait(5)
-    row = session.commit(lambda tx: tx.task(tid)).to_tree()
-    assert row["state"]["outcome"]["status"] == "completed"
-    (stored,) = [
-        decode_canonical(entry.to_tree()["model"][0])
-        for entry in entries(session, cid)
-        if entry.to_tree()["kind"] == "pi.assistant"
-    ]
-    assert stored.provider_thinking_level is None

@@ -568,25 +568,14 @@ async def _context_rows(
     return tuple(entries), head, rounds, cut
 
 
-def _requested_thinking(saved: PreparedProviderSettings | None) -> str | None:
-    """The thinking level the frozen request asked for (bridge U50); an
-    empty level is none, as provider construction reads it."""
-    return (saved.to_tree()["thinking"] or None) if saved is not None else None
-
-
 def _assistant(
     outcome: ProviderTurnOutcome,
     snapshot: AgentProviderRequestSnapshot,
     pricing: AgentTokenPricing | None,
     streamed: tuple[TextContent | ThinkingContent, ...],
-    requested: str | None = None,
 ) -> AgentAssistantMessage:
-    """The stored answer. Its thinking level is the one the provider
-    reported, else the one the request asked for, as Pi records it on
-    streamed and polled answers (bridge U50)."""
     result = outcome.result
     if result is None:
-        reported = outcome.partial.provider_thinking_level if outcome.partial else None
         return stopped_assistant(
             agent_blocks(outcome.partial.content_blocks)
             if outcome.partial
@@ -594,7 +583,9 @@ def _assistant(
             AgentStopReason.ABORTED,
             usage=AgentMessageUsage(),
             request=snapshot.request,
-            provider_thinking_level=reported or requested,
+            provider_thinking_level=(
+                outcome.partial.provider_thinking_level if outcome.partial else None
+            ),
         )
     validate_provider_result(result, snapshot)
     usage = message_usage(AgentProviderUsageSample.from_mapping(result.usage), pricing)
@@ -602,10 +593,7 @@ def _assistant(
         result, provider_name=snapshot.request.provider_name
     )
     if status.action is AgentProviderStatusAction.SUCCEEDED:
-        message = assistant_message(result, usage, snapshot.request, streamed)
-        if message.provider_thinking_level is None and requested is not None:
-            message = replace(message, provider_thinking_level=requested)
-        return message
+        return assistant_message(result, usage, snapshot.request, streamed)
     assert status.failure is not None
     return stopped_assistant(
         failed_provider_blocks(result, streamed),
@@ -613,7 +601,7 @@ def _assistant(
         status.failure.message.value,
         usage=usage,
         request=snapshot.request,
-        provider_thinking_level=result.provider_thinking_level or requested,
+        provider_thinking_level=result.provider_thinking_level,
     )
 
 
@@ -637,23 +625,13 @@ def _validate_receipt(
         for block in assistant.ordered_content()
         if type(block) in (TextContent, ThinkingContent)
     )
-    stored = OwnedJson(encode_canonical(assistant))
-    # A receipt stored before U50 carries no requested level; it settles too.
-    if not any(
-        OwnedJson(
-            encode_canonical(
-                _assistant(
-                    outcome,
-                    snapshot,
-                    saved.pricing,
-                    cast(tuple[TextContent | ThinkingContent, ...], buffered),
-                    requested,
-                )
-            )
-        )
-        == stored
-        for requested in (_requested_thinking(saved), None)
-    ):
+    expected = _assistant(
+        outcome,
+        snapshot,
+        saved.pricing,
+        cast(tuple[TextContent | ThinkingContent, ...], buffered),
+    )
+    if OwnedJson(encode_canonical(expected)) != OwnedJson(encode_canonical(assistant)):
         _fail()
 
 
@@ -823,9 +801,7 @@ async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
         for kind, text in partial_blocks(blocks)
     )
     snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
-    assistant = _assistant(
-        outcome, snapshot, None, streamed, _requested_thinking(frame.settings)
-    )
+    assistant = _assistant(outcome, snapshot, None, streamed)
     await _append_attempt(
         tx, frame, _attempt_entry(frame, outcome, assistant), assistant
     )
@@ -1700,9 +1676,7 @@ class _Generation:
         _outcome_api(outcome, saved)
         # Own the exact provider result AND the completed fallback assistant
         # before either crosses the Session queue/suspension boundary.
-        assistant = _assistant(
-            outcome, snapshot, saved.pricing, buffered, _requested_thinking(saved)
-        )
+        assistant = _assistant(outcome, snapshot, saved.pricing, buffered)
         if outcome.result is not None and outcome.result.status is HarnessStatus.FAILED:
             from .generation_overflow import compact_overflow
 

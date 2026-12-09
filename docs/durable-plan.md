@@ -155,16 +155,16 @@ journal and effect-ledger readers with original attempt binding. DE13f2
    acceptance.
    [Acceptance checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) ·
    [Host-death evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
-2. **DE17: every criterion holds (2026-12-09).** Scheduler timers, sleeping
+2. **DE17: every criterion but U50 holds (2026-12-09).** Scheduler timers, sleeping
    reservations, host wake and provider recovery run on the DE16k–n
    scheduler. Reopen preserves the deadline, an interrupted request or poll
    is charged once (pinned Pi traces and SQLite SIGKILL), the restart limit
    bounds a charge that keeps being cut off, the poll handle is reused,
    cleanly closed work is resent within policy, and stale or early timers
    dispatch nothing. A saved poll without its deferred binding faults
-   without a paid resend. Stored answers now carry the requested thinking
-   level when the provider reports none (U50). **Left:** the same
-   integrated gate as item 1.
+   without a paid resend. **Left:** U50, the requested thinking level on a
+   stored answer, which needs its own field because replay reads the
+   reported one; then the same integrated gate as item 1.
    [DE17 acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09)
 3. **Connect submissions and runs (DE18/DE19).** Persist submission identity,
    inbox order and the input/run/generation link, including retries.

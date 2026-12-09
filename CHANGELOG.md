@@ -2043,6 +2043,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   saved deferred poll whose binding is missing on the new host (faults
   without a paid resend) and a charge cut off until the restart limit.
   See `docs/specs/2026-11-30-durable-de16-remainder-slices.md`.
+- Every DE16/P10 condition and every DE17 criterion but U50 holds
+  (2026-12-09), each naming passing tests on Memory and SQLite, process
+  tests included; DE31a/DE31b's handle submit was the last replay. Formal
+  acceptance waits for the integrated `just test-full` and pinned chain,
+  and DE17's also for U50 (the requested thinking level on stored
+  answers). New cases pin a saved deferred poll whose binding is missing
+  on the new host (faults without a paid resend) and a charge cut off
+  until the restart limit. No runtime change. See `docs/specs/2026-11-30-durable-de16-remainder-slices.md`.
 - Publication filters no longer thaw whole table writes (DE28f).
   `StorageWrite.head` gives a write's table, record, conversation, terminal
   task state and owner task; the completed projection, document observers,
