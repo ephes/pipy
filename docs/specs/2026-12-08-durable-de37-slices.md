@@ -111,7 +111,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result and a successful script's writes in one commit (decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Open |
+| DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result with a successful script's writes as pending, and the receipt's commit applies them (`on_receipt`, decision 3); values stored as their JSON text and `store()` refusing surrogate code points in the prelude, with the host-Python matrix rerun (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36d | Open |
 | DE37b | The result mapping: Pi's `outcomeOf` complete from the stored nested output's diagnostics and bounded text (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); call-phase rejections keep their reason (decision 6); both fixtures rewritten and the host-Python matrix rerun (decisions 7, 15). | DE37a | Open |
 | DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Open |
 | DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
@@ -187,21 +187,30 @@ records why. Numbered from 1 for this spec.
    and the ordinary loop never reads `pi.codemode.store`: the two stores
    are separate, as the two tools are. This is the plan row's "replace the
    custom-entry-only durable path".
-3. **One commit for the outcome and the writes.** `_complete` commits:
-   if `result` is there, return it and apply nothing; else store the
-   result and, when the script succeeded and its `StoreWrites` is not
-   empty, delete `deleted` and then set `values` in `STORE_DOC`. `_decide`
-   never touches the store. **A committed outcome wins at the restart
-   limit.** The result and the writes land in the codemode call's
-   `RUN_DOC` before the harness writes the call's receipt. If a kill
-   between the two uses up the call's restart budget, `_Tool.execute`
-   would store a restart-limit error without invoking codemode, so the
-   store would hold the writes while the model sees an error. DE37a
-   gives the codemode registration a read-only `stored_result(tx)` (the
-   `RUN_DOC` result, if any) that `_Tool.execute` consults before it
-   stores a restart-limit ending: when there is one, that result becomes
-   the receipt, no worker starts and nothing else runs. The same holds
-   for every stored codemode outcome (a divergence or refusal of DE36).
+3. **The writes land with the receipt.** Pi applies a successful
+   script's writes in the commit that stores its result. Natively the
+   result lands in the codemode call's `RUN_DOC` before the harness runs
+   `afterTool` and saves the call's receipt, and between the two a
+   conversation abort (`settle_aborted_tool` sees no receipt and settles
+   the call interrupted) or a kill that uses up the restart budget
+   (`_Tool.execute` stores a restart-limit error) would leave the
+   writes in the store while the model is told the call did not
+   complete. So the store follows the receipt instead: `_complete`
+   commits, once, the result together with the successful script's
+   writes as pending (`pendingWrites` in `RUN_DOC`; if `result` is there,
+   it returns it and changes nothing), and the writes are applied to
+   `STORE_DOC` (deletes, then sets) in the commit that saves the call's
+   receipt, through a registration hook DE37a adds (`on_receipt(tx)`,
+   called by `_Tool.receive` in its receipt transaction; codemode's reads
+   `pendingWrites` and applies them). The receipt is saved after
+   `afterTool`, so hooks act as on any completion and nothing bypasses
+   them; an abort or a restart-limit ending before the receipt leaves the
+   store unchanged, matching what the model sees. A rerun after a cut
+   before the receipt returns the stored result through the ordinary
+   path (DE35b), and the receipt then applies the writes once. `_decide`
+   never stores writes. Pi's single commit becomes the receipt's (a
+   declared difference: the writes become visible with the receipt, not
+   with the script's result).
 4. **Values are stored as their JSON text.** The run already hands the
    guest each value as the text `store()` writes (`store_json`, the
    host's `_store_snapshot`), and the guest tells `1` from `1.0` and
@@ -562,7 +571,8 @@ records why. Numbered from 1 for this spec.
     DE37c, `error-properties` retired by DE37b, `module-version` updated
     by DE37b). DE37a and DE37b, which change the prelude, also each
     rerun the host-Python matrix (DE35 decision 33). Every other fixture
-    manifest that pins a file a DE37 slice changes (DE37b's
+    manifest that pins a file a DE37 slice changes (DE37a's
+    `durable/tool_execution.py` for `on_receipt`, DE37b's
     `durable/tool_execution.py` and `durable/tool_values.py` for the
     `rejection` field, `codemode/host.py` for the store texts) is rehashed
     in the same change.
@@ -579,12 +589,17 @@ Memory and SQLite (SQLite with a reopen between steps):
 - **Checkpoints.** Pi's checkpoint case on the store document: 64 deltas,
   a checkpoint at the 65th, `snapshot_as_of` at the 32nd entry and a fork
   there unchanged.
-- **Atomic.** SIGKILL after the result's commit (the hook blocks after the
-  kill): the rerun returns the stored result without a worker and the
-  store holds each write once; the same kill with the restart budget
-  exhausted: the receipt is the stored result, not a restart-limit
-  error; SIGKILL after the script ended and before
-  the commit: the rerun replays (DE36) and the writes land once; a failed
+- **Atomic with the receipt.** SIGKILL after the result's commit and
+  before the receipt (the hook blocks after the kill): the store is
+  unchanged; the rerun returns the stored result without a worker, runs
+  `afterTool` as on any completion (a redacting hook's output is the
+  same with and without the kill), and the receipt applies each write
+  once. The same kill with the restart budget exhausted: the call ends
+  with the restart-limit error and the store is unchanged. A
+  conversation abort that lands between the result's commit and the
+  receipt (test hook): the call settles interrupted and the store is
+  unchanged. SIGKILL after the script ended and before the result's
+  commit: the rerun replays (DE36) and the writes land once; a failed
   script, a diverged rerun, a fingerprint, version or deadline refusal
   change no value.
 - **Exact values.** A key set to `1`, then to `1.0`, then `0.0`, then
@@ -754,6 +769,7 @@ local environment in a temp directory:
 | Script language | JavaScript scripts in the script-level cases | Python scripts; the layout itself is compared with Pi's | DE35c, DE37d |
 | Output limits | 4 MiB, 100 000 lines; default budget 40 000 units | The native bound (50 KiB, 2000 lines): 12 800 units (6 400 at each end) and 950 lines at each end | DE37c (coordinator decision 2026-12-09) |
 | Images shown | Every image with its label | At most 16 shown; the rest saved and counted in one line (decision 11) | DE37c |
+| When the writes land | With the script's result (`complete`) | With the call's receipt, after `afterTool` (decision 3) | DE37a |
 | Store values | JSON values in `pi.codemode.store`; any JavaScript string | Each value's JSON text as the guest sent it; `store()` refuses keys and values with surrogate code points (decision 4) | DE37a |
 | Writer error labels | Error text verbatim | One line, lone surrogates repaired, cut to 200 units (decision 9; DE37d projection `error-label`) | DE37c |
 | Cut boundary | `truncate` may keep half a surrogate pair | The cut moves inward to a whole character (decision 9) | DE37c |
