@@ -59,9 +59,12 @@ def assert_public_completion(snapshot, stored):
         # DE43f2 the running tool round (Pi ``pi.live``).
         "tools",
         "nested_tools",
+        # DE43c2 exposes only the number of queued inputs.
+        "pending_input_count",
     }
     # No host wrote a display-only entry here.
     assert snapshot.displays == ()
+    assert snapshot.pending_input_count == 0
     for message in snapshot.messages:
         assert {field.name for field in fields(message)} == {
             "conversation_id",

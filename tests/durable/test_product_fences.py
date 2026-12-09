@@ -97,10 +97,9 @@ async def product_api_commit(product, change):
 @pytest.mark.parametrize(
     "method",
     [
-        "steer",
-        "follow_up",
         "inject",
         "abort",
+        "abort_retry",
         "configure",
     ],
 )

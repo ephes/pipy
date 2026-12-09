@@ -45,6 +45,7 @@ def _relevant(publication: CommitPublication, cid: int) -> bool:
                 "pi.tool.round-order",
                 "pi.generation.round",
                 "pi.usage",
+                "pi.inbox",  # queued input count, including withdrawal (DE43c2)
                 # Run attribution (DE19c, ``CompletedSnapshot.runs``).
                 "pipy.run",
                 "pipy.run.retry",

@@ -82,8 +82,10 @@ An admitted input has a numeric `submission_id`. An optional conversation-scoped
 type and payload. Repeating the key returns the saved ID before the busy check,
 even after reopen. A different type conflicts. Concurrent callers sharing an
 admission can cancel their own waits independently. A fresh input can start a
-run once the previous run has ended, with or without tools. Busy product input
-is still refused; the private inbox below queues it. Explicit resume without a
+run once the previous run has ended, with or without tools. For a busy run, use `steer(text, request_id=...)` or
+`follow_up(text, request_id=...)` on either SDK. Both commit to the DE19 inbox
+and return a `DurableAdmission`. A fresh control on an idle conversation
+refuses `idle`; a known input key returns its receipt. Explicit resume without a
 selection selects the last admitted run; a retry needs its explicit selection
 (see the DE19c section below).
 
@@ -116,8 +118,7 @@ and the inbox before the commit's first table write. It places every write in ID
 order first; a write whose head lies before the active range settles
 `unanswered`/`stale`. Then it places the selected users in ID order: the first or
 all steers, and at the final boundary the first or all follow-ups. The host queue
-modes default to `one-at-a-time` and stay private until busy product admission
-lands; the generation captures them when a resume first opens the scheduler. Entries, placements, settlements, run documents, the new generation and
+modes default to `one-at-a-time` and stay private pending durable configuration; the generation captures them when a resume first opens the scheduler. Entries, placements, settlements, run documents, the new generation and
 the inbox removals commit together.
 
 - **Final boundary.** An ordinary answer settles every placed input of the run
@@ -270,14 +271,14 @@ user message. A boundary settles an item queued earlier
 in another shape `unanswered` with reason `not_supported` before it selects
 users, so such an item takes no slot and such a reset does not end the run. The
 event projection also refuses a run that a queued reset ended, and CLI final
-text skips application messages. The event projection refuses
-snapshots with entries a generation placed, application entries and adjacent
-inputs of one run; DE19c's run links attribute only operator retries so far. A deferred idle
-boundary that places a single plain input is projected like an ordinary
-admission, which it equals. CLI JSON marks a placed application entry
+text skips application messages. DE43c2 projects plain inputs placed at boundaries using their committed
+run membership. After tools a steer opens the next turn. At a final boundary
+the first selected user opens the successor and additional inputs join the
+same turn. Application messages and inputs without sufficient attribution
+still refuse projection. CLI JSON marks a placed application entry
 with `"application": true`. A run that a queued reset ended without a successor
 still completes its generation with the tool-calling assistant, as Pi does; CLI
-presentation of that ending waits for public busy admission.
+presentation of that ending remains open.
 
 DE18d shares one admission between `submit()`, `submit_continue()` and an
 internal admission inside the caller's own `acommit()` transaction (Pi

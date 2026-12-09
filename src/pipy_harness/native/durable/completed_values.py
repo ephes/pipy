@@ -37,7 +37,7 @@ from .records import (
     SubmissionId,
     safe_integer,
 )
-from .storage import DocumentQuery, EntryQuery, Storage, TaskQuery
+from .storage import DocumentQuery, EntryQuery, Storage, SubmissionQuery, TaskQuery
 from .submissions import RETRY_RUN, RUN
 from .tool_graph import (
     _round_calls,
@@ -113,6 +113,7 @@ class RunLink:
     task_id: int
     run_id: int
     input_entry_id: int
+    additional_input_entries: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -130,6 +131,7 @@ class CompletedSnapshot:
     # open round's calls and the nested calls of its running calls.
     tools: tuple[ToolSlot, ...] = ()
     nested_tools: tuple[NestedToolSlot, ...] = ()
+    pending_input_count: int = 0
 
 
 def document(
@@ -503,6 +505,37 @@ def _documents(storage: Storage, cid: int, kind: str) -> list[object]:
             return values
 
 
+def _pending_inputs(storage: Storage, cid: int) -> int:
+    """Queued user messages in this conversation, including kept inputs."""
+    query = SubmissionQuery({"conversationId": cid, "status": "queued"})
+    cursor = None
+    count = 0
+    while True:
+        page = storage.scan_submissions(query, 128, cursor)
+        count += sum(row.to_tree()["type"] == "input" for row in page.items)
+        cursor = page.next
+        if cursor is None:
+            return count
+
+
+def _additional_inputs(
+    storage: Storage, cid: int, run: dict[str, Any]
+) -> tuple[int, ...]:
+    additional = []
+    for sid in run["inputs"][1:]:
+        record = storage.submission(SubmissionId(safe_integer(sid)))
+        fields = {} if record is None else record.to_tree()
+        if fields.get("type") == "continue":
+            continue
+        if (fields.get("conversationId"), fields.get("runId")) != (
+            cid,
+            run["runId"],
+        ):
+            refuse()
+        additional.append(safe_integer(fields.get("entry")))
+    return tuple(additional)
+
+
 def _runs(storage: Storage, cid: int) -> tuple[RunLink, ...]:
     """Every product generation's run (DE19c): run documents name their own
     generation, retry links the run of the generation they retry. A run
@@ -520,7 +553,11 @@ def _runs(storage: Storage, cid: int) -> tuple[RunLink, ...]:
             # Unattributed: the projection then keeps its pre-DE19c rules.
             continue
         inputs[safe_integer(run["runId"])] = entry
-        links.append(RunLink(run["runId"], run["runId"], entry))
+        links.append(
+            RunLink(
+                run["runId"], run["runId"], entry, _additional_inputs(storage, cid, run)
+            )
+        )
     for link in _documents(storage, cid, RETRY_RUN.kind):
         if type(link) is not dict or type(link.get("chain")) is not list:
             refuse()
@@ -600,6 +637,7 @@ def _inherit(
         ),
         own.tools,
         own.nested_tools,
+        own.pending_input_count,
     )
 
 
@@ -649,6 +687,7 @@ def _capture_own(storage: Storage, cid: int, *, forked: bool) -> CompletedSnapsh
             _runs(storage, cid),
             tuple(displays),
             *_live(storage, cid, entries, rows, index),
+            pending_input_count=_pending_inputs(storage, cid),
         )
     except (ValueError, TypeError, KeyError, IndexError, RecursionError):
         refuse()

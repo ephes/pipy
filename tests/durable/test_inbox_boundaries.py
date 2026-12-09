@@ -660,11 +660,11 @@ def test_unsupported_shapes_refuse_at_admission_and_settle_when_already_queued(
             ("pi.user", ("text",)),
             ("pi.assistant", ("done",)),
         ]
-        # Boundary-placed inputs are not attributed by the event projection.
+        # The successor opener is attributed through its committed run link.
         from pipy_harness.native.durable.event_projection import _facts
 
-        with pytest.raises(ValueError, match="boundary-placed"):
-            _facts(result.completed)
+        facts, _, _ = _facts(result.completed)
+        assert sum(key.startswith("outcome:") for key, _, _ in facts) == 2
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
 
@@ -1001,8 +1001,8 @@ def test_deep_application_input_data_and_idle_multi_input_projection(tmp_path):
             result = await p.resume()
             seen = await state(p)
         assert seen["runs"][seen["latest"]]["inputs"] == [a, b]
-        with pytest.raises(ValueError, match="boundary-placed"):
-            _facts(result.completed)
+        facts, _, _ = _facts(result.completed)
+        assert sum(key.startswith("outcome:") for key, _, _ in facts) == 2
 
     asyncio.run(asyncio.wait_for(exercise(), 30))
 

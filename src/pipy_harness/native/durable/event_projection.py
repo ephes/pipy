@@ -21,8 +21,8 @@ commit order except within a tool round, where the projection follows the
 committed round order (the loop's call order) and holds results behind an
 unfinished earlier call. The opt-in durable TUI (DE42,
 ``native/ui/durable_transcript.py``) is its first product consumer; JSON/RPC
-is DE43, streaming partials DE26, and queued-input and provider-failure
-events wait for DE18/DE19's run records.
+is DE43. Plain queued inputs are attributed through their committed run
+links (DE43c2).
 
 A host's display-only entries (``snapshot.displays``, DE43f) have no agent
 event; a caller that draws them passes ``on_display``, which receives each
@@ -400,16 +400,22 @@ def _facts(
     # own run may follow another input directly: the earlier run ended
     # before committing an assistant.
     starts = _run_inputs(snapshot)
+    # A boundary can start a successor with several inputs, or place a
+    # steer into the current run. Attribute only entries the run owns.
+    additional = {
+        entry: link.input_entry_id
+        for link in snapshot.runs
+        for entry in link.additional_input_entries
+    }
+    placed = starts.union(additional)
     if any(
-        message.application or (message.by_task_id is not None and user)
+        message.application
+        or (user and message.by_task_id is not None and message.entry_id not in placed)
         for message, user in zip(snapshot.messages, users, strict=True)
     ) or any(
-        a and b and later.entry_id not in starts
+        a and b and later.entry_id not in placed
         for a, b, later in zip(users, users[1:], snapshot.messages[1:], strict=False)
     ):
-        # A boundary placed these entries: one run can hold several inputs
-        # (adjacent user messages) and steers join a run mid-way. Attribution needs DE19c's persisted
-        # run membership.
         raise ValueError("boundary-placed entries are not projected")
     by_entry = {m.entry_id: m for m in snapshot.messages}
     for outcome in snapshot.outcomes:
@@ -425,7 +431,7 @@ def _facts(
             # A queued reset ended the run after tools without an answer; the
             # unanswered settlement is not in the completed snapshot.
             raise ValueError("a run ended at a queued reset is not projected")
-    builder = _Facts(snapshot)
+    builder = _Facts(snapshot, additional)
     for message in snapshot.messages:
         builder.add(message)
     return builder.finish(), builder.turns, builder.combined
@@ -443,7 +449,8 @@ def _run_inputs(snapshot: CompletedSnapshot) -> frozenset[int]:
 
 
 class _Facts:
-    def __init__(self, snapshot: CompletedSnapshot) -> None:
+    def __init__(self, snapshot: CompletedSnapshot, additional: dict[int, int]) -> None:
+        self.additional = additional
         self.closed = {r.assistant_id: r.result_ids for r in snapshot.rounds}
         self.outcomes = {
             o.task_id: o for o in snapshot.outcomes if o.kind == GENERATION_NAME
@@ -492,7 +499,11 @@ class _Facts:
         for task_id in sorted(self.outcomes):
             if task_id in claimed or task_id in self.retries:
                 continue
-            owner = max((i for i in inputs if i < task_id), default=None)
+            owner = (
+                links[task_id].input_entry_id
+                if task_id in links
+                else max((i for i in inputs if i < task_id), default=None)
+            )
             if owner is None:
                 raise ValueError("a generation before any input is not projected")
             self.attributable(owner)
@@ -568,6 +579,9 @@ class _Facts:
         key = f"entry:{message.entry_id}"
         self.enter_attempt(message, value)
         if type(value) is AgentUserMessage:
+            if message.entry_id in self.additional:
+                self.join_input(key, message, value)
+                return
             if self.run is not None:
                 self.settle(self.run)
                 self.run = None
@@ -608,6 +622,25 @@ class _Facts:
                 self.round_seq = message.commit_seq
             return
         self.result(run, message, value)
+
+    def join_input(
+        self, key: str, message: CompletedMessage, value: AgentUserMessage
+    ) -> None:
+        run = self.run
+        if run is None or run.input_id != self.additional[message.entry_id]:
+            raise ValueError("boundary-placed input outside its run")
+        # A postTools steer opens the next turn. Additional users
+        # placed at the same boundary share that turn.
+        joined: list[AgentEvent] = []
+        if run.assistant is not None:
+            run.turn += 1
+            joined.append(TurnStarted(run.turn))
+            run.assistant = None
+        run.messages.append(value)
+        joined.extend(
+            (MessageStarted(run.turn, value), MessageCompleted(run.turn, value))
+        )
+        self.facts.append((key, message.commit_seq, tuple(joined)))
 
     def result(self, run: _Run, message: CompletedMessage, value: object) -> None:
         key = f"entry:{message.entry_id}"

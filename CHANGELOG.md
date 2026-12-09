@@ -8,6 +8,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Added
 
+- Durable RPC and both SDKs accept keyed `steer` and `follow_up` text on
+  an active run (DE43c2). A lost acknowledgement can be retried after reopen.
+  RPC projects the placed inputs in their committed runs. See `docs/durable-rpc.md`.
+
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a

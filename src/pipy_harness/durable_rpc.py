@@ -46,8 +46,8 @@ call. The main thread reads stdin and dispatches one command at a time.
   ``{}`` when there was nothing to compact) or the error ``compaction
   <status>`` with its reason. ``get_state.isCompacting`` reads the
   committed ``pipy.live`` compaction status.
-- Busy controls with a durable product counterpart (``steer``,
-  ``follow_up``, ``abort``, ``abort_retry`` and the
+- ``steer`` and ``follow_up`` admit keyed input at a busy boundary (DE43c2).
+- Remaining controls (``abort``, ``abort_retry`` and the
   model/thinking/queue/auto settings) report that counterpart's refusal
   (DE43c). Every other command answers the error ``unsupported``. Product refusals
   are reported with their ``DurableProductError`` code as the response's
@@ -127,21 +127,10 @@ UNSUPPORTED = "unsupported"
 DRAIN_TIMEOUT = 120.0
 
 
-# Busy controls and settings with a durable product counterpart (DE43c): the
-# command reports what that counterpart says. None is public yet: steering
-# and follow-up need busy admission over the DE19 inbox, abort the public
-# conversation abort (DE16l) and DE25's round abort, ``abort_retry`` the
-# selected run's retry cancellation (refused here directly) and the settings a durable configuration
-# document (DE18 submission policy). Each refuses with the product's
-# payload-free ``incompatible`` before any write. ``compact`` has its own
-# handler since DE29h.
-_PRODUCT_CONTROLS: dict[str, str | None] = {
-    "steer": "steer",
-    "follow_up": "follow_up",
+# Remaining DE43c refusals. Explicit inputs and compaction have handlers.
+_PRODUCT_CONTROLS: dict[str, str] = {
     "abort": "abort",
-    # No counterpart: retry-attempt cancellation is not ``abort`` and must
-    # never become it when a public abort lands.
-    "abort_retry": None,
+    "abort_retry": "abort_retry",
     "set_model": "configure",
     "cycle_model": "configure",
     "set_thinking_level": "configure",
@@ -428,17 +417,8 @@ class DurableRpcServer:
             self._respond_error(cid, ctype, "unavailable")
 
     def _dispatch(self, ctype: str, cid: Any, command: dict[str, Any]) -> None:
-        if ctype == "prompt":
-            message = command.get("message")
-            if not isinstance(message, str) or not message:
-                self._respond_error(
-                    cid, "prompt", "prompt requires a non-empty message"
-                )
-                return
-            if command.get("images"):
-                self._respond_error(cid, "prompt", UNSUPPORTED)
-                return
-            self._call(lambda: self._prompt(cid, message))
+        if ctype in ("prompt", "steer", "follow_up"):
+            self._input_command(ctype, cid, command)
             return
         if ctype == "bash":
             self._bash(cid, command.get("command"))
@@ -456,15 +436,25 @@ class DurableRpcServer:
             self._respond(cid, ctype, data)
             return
         if ctype in _PRODUCT_CONTROLS:
-            control = _PRODUCT_CONTROLS[ctype]
-            if control is not None:
-                # Raises the product's refusal (``_handle_line`` answers it).
-                self._call(lambda: self._control(control))
-                # A counterpart that stopped refusing needs its own response
-                # here before it is routed: never report an effect as refused.
-                raise AssertionError("busy control dispatch needs its response")
-            raise DurableProductError("incompatible")
+            self._call(lambda: self._control(_PRODUCT_CONTROLS[ctype]))
+            raise AssertionError("busy control dispatch needs its response")
         self._respond_error(cid, ctype, UNSUPPORTED)
+
+    def _input_command(self, command: str, cid: Any, fields: dict[str, Any]) -> None:
+        message = fields.get("message")
+        if not isinstance(message, str) or not message:
+            reason = (
+                "prompt requires a non-empty message"
+                if command == "prompt"
+                else "invalid_request"
+            )
+            self._respond_error(cid, command, reason)
+        elif fields.get("images"):
+            self._respond_error(cid, command, UNSUPPORTED)
+        elif command == "prompt":
+            self._call(lambda: self._prompt(cid, message))
+        else:
+            self._call(lambda: self._busy_input(cid, command, message))
 
     def _compact_command(self, cid: Any, instructions: object) -> None:
         if instructions is not None and not isinstance(instructions, str):
@@ -726,6 +716,20 @@ class DurableRpcServer:
                     cid, "compact", f"compaction {result.status}{detail}"
                 )
 
+    async def _busy_input(self, cid: Any, command: str, message: str) -> None:
+        product, gate = self._product, self._gate
+        assert product is not None and gate is not None
+        control = product.steer if command == "steer" else product.follow_up
+        async with gate:
+            receipt = await control(
+                message, request_id=cid if isinstance(cid, str) else None
+            )
+            self._respond(
+                cid,
+                command,
+                {"disposition": "queued", "submissionId": receipt.submission_id},
+            )
+
     async def _control(self, method: str) -> None:
         product = self._product
         assert product is not None
@@ -760,7 +764,7 @@ class DurableRpcServer:
             "sessionName": None,
             "autoCompactionEnabled": False,
             "messageCount": len(committed_messages(snapshot)),
-            "pendingMessageCount": 0,
+            "pendingMessageCount": snapshot.pending_input_count,
         }
 
     async def _product_compacting(self) -> bool:

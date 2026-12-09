@@ -73,7 +73,11 @@ stay held; explicit new-attempt authorization retains its existing guards.
 
 The facade is caller-loop affiliated. Cancellation detaches an API waiter while
 accepted work remains owned; await `close()` or use `async with` before destroying
-that loop. A second input refuses while busy. `observe_completed()` returns the
+that loop. A fresh `submit()` refuses while busy. Use `await session.steer(text,
+request_id=...)` to queue text after tools or at the final boundary, or
+`await session.follow_up(text, request_id=...)` to queue at the final
+boundary. Both return a `DurableAdmission` after commit. A fresh key while
+idle raises `DurableProductError("idle")`. `observe_completed()` returns the
 actual completed watch; callbacks receive full canonical product content and
 remain caller-owned. Close stops future delivery without joining arbitrary
 consumer callbacks. `inspect()` returns metadata only. Do not put completed
@@ -189,9 +193,10 @@ leaves the accepted work owned until close; an interrupt during `close()` is
 raised after the work is joined. `reset`, `handoff`, `fork`, `clone`,
 `tree` and `children` block on the async session's calls (DE30f,
 [forks and reset](durable-forks.md#product-surface-de30f)); after a `fork`
-or `clone`, `completed()` reads the fork. Controls the async session
-refuses (`steer`, `follow_up`, `abort`, `compact`, ...) refuse here the
-same way, with `UnsupportedDurableCapability`. [`pipy durable rpc`](durable-rpc.md)
+or `clone`, `completed()` reads the fork. The blocking `steer` and `follow_up`
+methods return the same admission as on the async SDK. `compact()` waits for
+the manual compaction result. `abort`, `abort_retry`, `configure` and `inject`
+raise `UnsupportedDurableCapability`. [`pipy durable rpc`](durable-rpc.md)
 serves the same store over the ordinary RPC framing, and
 `open_durable_viewer` reads it read-only beside a live writer without the
 lease ([read-only viewer](durable-viewer.md)). `commit(callback)` runs the

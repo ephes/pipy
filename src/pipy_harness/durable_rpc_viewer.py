@@ -62,7 +62,15 @@ READ_ONLY = "read_only"
 FOLLOW_THREAD_NAME = "pipy-durable-view-rpc"
 # What the writer mode serves by writing or executing: refused here.
 WRITE_COMMANDS = frozenset(
-    {"prompt", "bash", "abort_bash", "compact", *_PRODUCT_CONTROLS}
+    {
+        "prompt",
+        "steer",
+        "follow_up",
+        "bash",
+        "abort_bash",
+        "compact",
+        *_PRODUCT_CONTROLS,
+    }
 )
 
 
@@ -203,7 +211,7 @@ class DurableRpcViewer:
             "sessionName": None,
             "autoCompactionEnabled": False,
             "messageCount": len(committed_messages(snapshot)),
-            "pendingMessageCount": 0,
+            "pendingMessageCount": snapshot.pending_input_count,
         }
 
     def _get_messages(

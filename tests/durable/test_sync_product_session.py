@@ -177,7 +177,7 @@ def test_sync_calls_from_other_threads_share_one_owner(tmp_path):
         assert results[0].status == "terminal"
 
 
-@pytest.mark.parametrize("control", ["steer", "follow_up", "abort", "configure"])
+@pytest.mark.parametrize("control", ["abort", "abort_retry", "configure"])
 def test_busy_controls_refuse_while_a_run_executes_and_leave_it(tmp_path, control):
     """DE43c: a busy control while another thread's run executes refuses like
     the async session and does not touch the run."""
@@ -449,10 +449,9 @@ def test_completed_reports_a_refused_attach_as_a_product_error(tmp_path):
 @pytest.mark.parametrize(
     "control",
     [
-        "steer",
-        "follow_up",
         "inject",
         "abort",
+        "abort_retry",
         "configure",
     ],
 )

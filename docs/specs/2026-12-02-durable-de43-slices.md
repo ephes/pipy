@@ -48,7 +48,7 @@ Paths are relative to `src/pipy_harness/`.
 | --- | --- | --- | --- |
 | DE43a | Synchronous durable SDK: `create_durable_sync_session`, `open_durable_sync_session`, `DurableSyncSession` with blocking `submit`, `submit_continue`, `resume`, `authorize_retry`, `adjudicate_interrupted`, `submission_status`, `wait_submission`, `inspect`, `completed` and `close`. | DE11–DE19 product surface only | Implemented |
 | DE43b | `pipy durable rpc --store … --workspace …`: ordinary RPC framing and idle commands over one store. | DE43a loop owner; committed event projection | Implemented |
-| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Routing done; capabilities wait |
+| DE43c | Busy controls through RPC and both SDKs: `steer`, `follow_up`, `abort`, `abort_retry`, config while running. | Busy product admission over the DE19 inbox; public conversation abort (DE16l); DE25 round abort | Explicit busy inputs in DE43c2; remaining controls below |
 | DE43d | Read-only viewer (U56) for SDK, RPC and TUI. | Owner decision below (coordinator: A) | Implemented (SDK viewer; RPC and TUI modes in DE43d2) |
 | DE43e | Public host-commit API (Pi `harness.commit`) on the async and sync SDK. | DE18d shared admission | Implemented |
 | DE43f | Tool output across modes: `bash` and nested output, tool progress, subagent calls in RPC events and the SDK view. | DE24 nested output, DE25 scheduler, DE26 tool progress, DE31 subagents | Implemented (RPC `bash` record and committed tool output in DE43f; progress, nested and subagent calls in DE43f2) |
@@ -142,7 +142,7 @@ slice); the ordinary automation comparison gate stays green.
 
 ### DE43c — busy controls
 
-Delivered as far as the durable side supports them: RPC routes `steer`,
+Original DE43c delivery (superseded by DE29h and DE43c2 below): RPC routes `steer`,
 `follow_up`, `abort`, `compact`
 and the model, thinking, queue-mode and auto settings to the product
 counterparts both SDKs share (`abort_retry` has none and refuses directly), so all three modes report the same
@@ -166,6 +166,48 @@ stay refused. Acceptance: abort, retry and compaction or config while
 running, each with a SIGKILL on both sides of its commit, on the RPC and the
 sync SDK; Pi `harness-submissions`, `harness-ownership` and
 `harness-failed-run-inbox` as the reference. Compaction waits for DE27.
+
+#### DE43c2 — explicit busy inputs (work order, baseline `aa4faec2`)
+
+- DE18d/DE19a–d and DE31b provide keyed admission, a committed inbox, placement
+  at postTools/final boundaries and failed-run settlement. Expose text
+  `steer` and `follow_up` on RPC and both SDKs. Admit on the Session line into
+  the bound active run, including before its first resume. Use Pi's
+  `whenIdle: "reject"` so a late control cannot start an unrelated run.
+  A known input key replays first, including after settlement. Product
+  stores predating run membership cannot guarantee placement and refuse.
+  Empty text reports the product code `invalid_request` across the three
+  durable interfaces. RPC's legacy `prompt` retains its framing error.
+  The event projection uses the run's submission entries to emit starts for
+  successors and place additional users in the same turn. The completed
+  view counts queued input submissions for RPC `pendingMessageCount`.
+- Exercise running and idle, Memory and SQLite, lost acknowledgements and
+  SQLite SIGKILL before and after each control's commit through RPC and
+  the sync SDK. Use Pi 1.5.0 `harness-submissions`, `harness-ownership` and
+  `harness-failed-run-inbox` as the oracle.
+- DE29h already serves manual `compact` while executing and idle through
+  all three interfaces. DE30a/f supplies reset and handoff, which change
+  context. Neither operation persists host policy.
+
+#### DE43c3 — remaining busy controls
+
+- Add busy `prompt` / ordinary SDK `submit` and in-commit admission together.
+  These entry points also start idle runs. They need a single decision at
+  the final boundary and a matching RPC disposition and resume owner.
+- DE16l, DE25 and DE31h supply abort cleanup and owned-conversation abort.
+  `ordinary_abort.mark_conversation` still rejects a bare reserved
+  generation root. Extend that authority and cover the product scheduler's
+  mark, physical join, inbox withdrawal and recovery before exposing `abort`.
+- `abort_retry` needs cancellation scoped to one retry attempt. DE19c
+  records operator retries and DE17 persists backoff deadlines. Neither
+  exposes cancellation for one attempt. Both SDKs
+  expose the same explicit refusal as RPC.
+- `pi.agent` already stores model and thinking selections. The product binds
+  its provider/model and request template on open. Setters and cycling need
+  a way to resolve and apply a changed selection at the next prepare.
+  Queue modes, auto-compaction and auto-retry need durable product settings
+  read at the corresponding execution boundary. These controls refuse
+  `incompatible` while running and idle.
 
 ### DE43d — read-only viewer (U56)
 

@@ -386,20 +386,25 @@ class DurableSyncSession:
         """Compact the context and wait for the outcome (async ``compact``)."""
         return self._call(lambda: self._product.compact(instructions, **unsupported))
 
+    def steer(self, content: str, *, request_id: str | None = None) -> DurableAdmission:
+        return self._call(lambda: self._product.steer(content, request_id=request_id))
+
+    def follow_up(
+        self, content: str, *, request_id: str | None = None
+    ) -> DurableAdmission:
+        return self._call(
+            lambda: self._product.follow_up(content, request_id=request_id)
+        )
+
     # -- refused controls -----------------------------------------------------
-    # The async session refuses these with the payload-free
-    # ``UnsupportedDurableCapability``; the facade refuses the same way.
-
-    def steer(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
-
-    def follow_up(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
 
     def inject(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     def abort(self, *args: object, **kwargs: object) -> None:
+        raise UnsupportedDurableCapability
+
+    def abort_retry(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     def configure(self, *args: object, **kwargs: object) -> None:

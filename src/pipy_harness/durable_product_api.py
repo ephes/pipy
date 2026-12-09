@@ -497,7 +497,7 @@ class DurableProductSession:
         self._close_work: asyncio.Task[None] | None = None
         self._current: RunOperation | None = None
         # Host queue settings for the inbox boundaries (Pi steeringMode and
-        # followUpMode). Private until busy product admission lands.
+        # followUpMode). Changing them requires durable configuration.
         self._queue_modes: tuple[str, str] = DEFAULT_QUEUE_MODES
         # Pi HarnessSettings.afterFailedRun, private with the queue modes.
         # Captured with them when a resume first opens the scheduler.
@@ -649,7 +649,7 @@ class DurableProductSession:
         """Admit one input in its own commit (Pi ``Conversation.submit``).
 
         ``when_idle="reject"`` refuses an idle conversation with ``idle``
-        before any write. Busy input stays refused until busy admission lands.
+        before any write. Use steer() or follow_up() to queue on a busy run.
         """
         _options(unsupported)
         self._check("durable_submit")
@@ -2056,16 +2056,61 @@ class DurableProductSession:
             closed.cancel()
             await asyncio.gather(closed, return_exceptions=True)
 
-    async def steer(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
+    async def steer(
+        self, content: str, *, request_id: str | None = None
+    ) -> DurableAdmission:
+        """Queue text for the active run's next postTools or final boundary."""
+        return await self._busy_input("steer", content, request_id)
 
-    async def follow_up(self, *args: object, **kwargs: object) -> None:
-        raise UnsupportedDurableCapability
+    async def follow_up(
+        self, content: str, *, request_id: str | None = None
+    ) -> DurableAdmission:
+        """Queue text for the active run's final boundary."""
+        return await self._busy_input("followUp", content, request_id)
+
+    async def _busy_input(
+        self, mode: str, content: str, request_id: str | None
+    ) -> DurableAdmission:
+        from .native.durable.conversation_inputs import InputDraft, queue_input
+
+        self._check("durable_busy_input")
+        self._mutation_gate()
+        if type(content) is not str or not content:
+            raise DurableProductError("invalid_request")
+        key = request_key(request_id)
+        draft = InputDraft("input", key, _user_message(content), when_busy=mode)
+
+        async def change(tx: AsyncTx) -> DurableAdmission:
+            value = self._header()
+            cid = value["conversation"]
+            if key is not None:
+                known = same_type(await tx.submission_by_request(cid, key), "input")
+                if known is not None:
+                    return _input_receipt(known)
+            if not latest_active(self._session._owner.storage, value):
+                raise DurableProductError("idle")
+            if value.get("latest_generation") is None:
+                raise DurableProductError("incompatible")
+            sid = await queue_input(tx, cid, draft)
+            return DurableAdmission(cid, None, None, sid)
+
+        async def admit() -> DurableAdmission:
+            try:
+                return await self._session.acommit(change)
+            except Exception as error:  # noqa: BLE001 - public refusal codes only
+                raise self._product_error(error) from None
+
+        # A resume owns the product control until it returns. Only its Session
+        # line can order this admission with the run's active/ending boundary.
+        return await asyncio.shield(self._spawn(admit))
 
     async def inject(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     async def abort(self, *args: object, **kwargs: object) -> None:
+        raise UnsupportedDurableCapability
+
+    async def abort_retry(self, *args: object, **kwargs: object) -> None:
         raise UnsupportedDurableCapability
 
     async def configure(self, *args: object, **kwargs: object) -> None:

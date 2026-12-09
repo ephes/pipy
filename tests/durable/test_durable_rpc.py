@@ -368,13 +368,15 @@ def test_a_store_the_projection_refuses_takes_no_prompt(client, tmp_path):
     asyncio.run(asyncio.wait_for(prepare(), 30))
     wire = TextWire()
     rpc = client(wire)
+    rpc.send({"id": "q", "type": "steer", "message": "late"})
+    assert rpc.response("q")["error"] == "idle"
     rpc.send({"id": "p", "type": "prompt", "message": "ROOT"})
     assert rpc.response("p")["error"] == "unsupported"
     rpc.send({"id": "s", "type": "get_state"})
     state = rpc.response("s")["data"]
     assert state["isStreaming"] is False and state["messageCount"] == 0
     assert rpc.close() == 0
-    assert [r["type"] for r in rpc.seen] == ["response", "response"]
+    assert [r["type"] for r in rpc.seen] == ["response"] * 3
     assert "cannot show yet" in rpc.errors.read_text()
     assert wire.calls == []
 
@@ -403,14 +405,8 @@ def test_prompt_while_a_run_executes_refuses_with_the_product_code(client):
     assert len(wire.calls) == 1
 
 
-# DE43c: the busy controls and settings that have a durable product
-# counterpart report its refusal; none of them is a public product capability
-# yet (busy admission over the DE19 inbox, public conversation abort DE16l,
-# DE25 round abort, a durable configuration document). ``compact`` has its
-# own handler since DE29h.
+# Controls still awaiting a durable product implementation.
 BUSY_CONTROLS = (
-    "steer",
-    "follow_up",
     "abort",
     "abort_retry",
     "set_model",

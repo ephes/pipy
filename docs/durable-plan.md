@@ -194,9 +194,9 @@ store killed in one mode during a tool call finishes in the other.
 `pipy durable rpc` (DE43b) serves the ordinary RPC framing from the store,
 with events from committed facts keyed by `durableKey`; a killed RPC process
 hands its run to the next one without a repeated effect.
-[Durable JSON/RPC](durable-rpc.md) Busy controls (DE43c) route to the
-shared product counterparts and refuse until DE19 inbox admission, DE16l/DE25
-abort, a configuration document and DE27 land. A read-only viewer (DE43d,
+[Durable JSON/RPC](durable-rpc.md) DE43c2 exposes keyed `steer` and `follow_up` on an active run in RPC and both SDKs.
+DE29h serves manual compaction. DE43c3 covers busy prompt admission, abort of a bare
+generation, retry-attempt cancellation and durable settings. A read-only viewer (DE43d,
 option A) reads a store beside its live writer without the lease.
 [Read-only viewer](durable-viewer.md) The host commit (DE43e,
 `commit(callback)` on both SDKs) admits with `host.` document writes and

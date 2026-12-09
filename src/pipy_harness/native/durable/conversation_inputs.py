@@ -212,7 +212,7 @@ async def admit_input(
         if not busy and draft.when_idle == "reject":
             raise DurableProductError("idle")
     if busy:
-        return await _queue(tx, cid, draft)
+        return await queue_input(tx, cid, draft)
     if product is not None:
         if draft.entry is not None:
             # DE18d places ``pi.user`` only.
@@ -224,7 +224,7 @@ async def admit_input(
     return await _start(tx, cid, draft)
 
 
-async def _queue(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
+async def queue_input(tx: AsyncTx, cid: int, draft: InputDraft) -> int:
     """A busy input waits in ``pi.inbox`` for the run's next boundary."""
     from .inbox import INBOX
 

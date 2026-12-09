@@ -97,6 +97,8 @@ def test_completed_output_field_inventory_requires_explicit_future_alignment():
         # DE43f2 running tool round; the CLI prints the settled run only.
         "tools",
         "nested_tools",
+        # DE43c2 exposes only the number of queued inputs.
+        "pending_input_count",
     }
     assert {f.name for f in fields(DurableRunResult)} == {
         "task_id",
