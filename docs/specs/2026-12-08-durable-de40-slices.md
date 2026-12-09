@@ -381,10 +381,23 @@ records why.
     scan: a reclaimed create with a later base; a reclaimed create and
     deltas, then a retirement in a later call; two bases in separate
     calls with deltas after each (the first base and its deltas
-    reclaimed); and one batch that creates, changes and retires a
-    current-only document, in both orders of a change and the
-    retirement that the contract admits (the refused order refused as
-    on Memory, the admitted one reopening with no sidecar).
+    reclaimed); and same-marker retirements: one batch that creates and
+    retires a current-only document, and one that changes an existing
+    one and retires it, in both orders, each reopening with no sidecar.
+    A batch that creates, changes and retires one document is refused
+    as on Memory (two content commands for one ID) and changes nothing.
+
+    **Reclamation follows the call's final state.** A commit call may
+    write a task terminal in one batch and live again in a later batch
+    (Memory accepts it and leaves the task live). Native plans every
+    removal from the call's last candidate: a task's sidecar is removed
+    only if the task is terminal there, and a current-only document's
+    only if it is retired there; a replacement keeps every record a
+    later batch of the call appended (item 4). DE40b tests a terminal
+    then a live write of one task in one call, and the reverse, across
+    a reopen; if Pi's capture shows Pi removing the live sidecar, DE40e
+    declares the difference (Pi's own reopen would then refuse the
+    store).
 
 ## DE40a acceptance
 
