@@ -375,10 +375,15 @@ records why. Numbered from 1 for this spec.
    identifies them by provenance, not by the diagnostic's code: a tool
    may report `blocked`, `tool_unavailable` or `invalid_arguments` itself
    (`report_diagnostic`), and such a structured error with a value is
-   ordinary. A call-phase rejection is the result `_reject` stored: its
-   receipt has `intent: null` and its output `ending: completed` (a
-   call-phase restart-limit ending is `interrupted`), and its message is
-   the output's last diagnostic. `nested_result` copies only the native
+   ordinary. The stored facts decide it: `_reject` is the only writer of
+   a receipt with `intent: null` and `ending: completed` (a call-phase
+   restart-limit ending is `interrupted`); the tool never ran, so the
+   only diagnostic such an output can hold is the Harness's coded one,
+   and it holds it exactly while every `afterTool` hook left the result
+   an error. A final error with both markers and that diagnostic is a
+   call-phase rejection, whose message is the diagnostic's; one without a
+   diagnostic is a hook's own error (a hook made it a success, a later one
+   an error) and maps as an ordinary error. `nested_result` copies only the native
    output into the parent's keyed `NESTED_CALL_DOC`, so DE37b adds that
    provenance there (for example the receipt's `intent` being null),
    which `returned()` then reads live and on a replay. The runtime

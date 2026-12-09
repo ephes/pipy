@@ -923,3 +923,14 @@ still said `_reject` writes the runtime path's `rejection` field, and it
 identified a call-phase rejection by its diagnostic code, which a tool can
 report too. The work order now separates the two paths and identifies the
 rejection by provenance (receipt without intent, `ending: completed`).
+
+## DE24e2d review round 4
+
+Codex `gpt-6.2-sol` (effort high, baseline `4268cd65`) found one Warning in
+the DE37b text of round 3: a hook's own error after a success has both
+provenance markers but no diagnostic. Taken; since this was the second
+round in a row about text this slice added to the DE37b work order, the
+fix only states the stored facts (the tool never ran, so a diagnostic
+there is the Harness's and present exactly while every hook left an
+error) instead of adding rules. The reviewer already runs at `high`, the
+harness's highest effort.
