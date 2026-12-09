@@ -14,6 +14,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 - `/fork` and `/clone` in `pipy durable tui` (DE42u1): `/clone` and a bare
   `/fork` fork the bound conversation at its newest entry, `/fork
+- In `pipy durable tui`, `/tree` lists the current conversation's ancestry,
+  fork points and direct children with their active ranges. Bare `/fork`
+  opens a prompt picker. Choosing a prompt forks immediately before it and
+  restores its full text to the editor (DE42u2).
+- `/fork` and `/clone` in `pipy durable tui` (DE42u1): `/clone`
+  forks the bound conversation at its newest entry, `/fork
   <entry-id>` at that entry, and the TUI redraws the fork's view. A forked
   store (also one forked through the SDKs) now paints its inherited
   history once as restored rows, followed by its own, in the writer TUI

@@ -3,7 +3,7 @@
 A fork's completed view carries its ancestors' messages through the fork
 entry (DE30f decision 27). The transcript feed paints them once as restored
 history (Pi ``renderSessionItems``) and the fork's own facts through the
-unchanged event projection. ``/clone`` and bare ``/fork`` fork at the newest
+unchanged event projection. ``/clone`` forks at the newest
 visible entry, ``/fork <entry-id>`` at that entry; the TUI then paints the
 fork's view. The PTY case forks after prompt A, answers B on the fork and
 reopens the store.
@@ -414,7 +414,7 @@ def test_a_replaced_watch_is_not_kept_by_the_session(tmp_path, stores):  # noqa:
     [
         ("/clone", "clone"),
         ("  /clone ", "clone"),
-        ("/fork", "clone"),
+        ("/fork", "select"),
         ("/fork 12", 12),
         (" /fork   7 ", 7),
         ("/fork x", "usage"),
@@ -469,6 +469,12 @@ class _Session:
     def fork(self, entry_id: int | None) -> None:
         self.calls.append(("fork", entry_id))
 
+    def select_fork(self) -> None:
+        self.calls.append(("select_fork", None))
+
+    def tree(self) -> None:
+        self.calls.append(("tree", None))
+
     def compact(self, instructions: str | None) -> None:
         self.calls.append(("compact", instructions))
 
@@ -484,13 +490,16 @@ class _Session:
 
 def test_prompts_route_fork_and_clone() -> None:
     session = _Session()
-    ui = _Ui("/fork", "/fork 12", "/clone", "/fork x", "/tree", "hello", "/quit")
+    ui = _Ui(
+        "/fork", "/fork 12", "/clone", "/fork x", "/tree", "/tree 2", "hello", "/quit"
+    )
     durable_tui._prompts(ui, session)  # type: ignore[arg-type]
     assert session.calls == [
-        ("fork", None),
+        ("select_fork", None),
         ("fork", 12),
         ("fork", None),
         ("notice", FORK_USAGE),
+        ("tree", None),
         ("notice", COMMANDS_UNAVAILABLE),
         ("prompt", "hello"),
     ]

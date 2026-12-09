@@ -26,14 +26,15 @@ it and takes no input.
 product's ``compact()`` and reports its outcome as a notice; the summary is
 context for the next request and is not painted.
 
-``/clone`` and bare ``/fork`` fork the bound conversation at its newest
+``/clone`` forks the bound conversation at its newest
 visible entry, ``/fork <entry-id>`` at that entry (DE30f, DE42u1); the TUI
 then draws the fork's view: its inherited history as restored rows, then
-its own.
+its own. Bare ``/fork`` selects a prompt to edit on a fork just before it;
+``/tree`` lists the bound path and its fork children.
 
 Not yet (docs/specs/2026-12-09-durable-de42-followups.md): aborting a
 running run (the product has no abort), queued or steering input while a
-run executes (busy admission), ``/tree``, streamed partials, and painting
+run executes (busy admission), tree switching, streamed partials, and painting
 the imported history of a migrated store. Input on a migrated
 store runs on its imported history (DE41 seeding); a history that cannot
 become a durable context is refused with its reason.
@@ -55,8 +56,10 @@ from typing import TypeVar
 
 from pipy_harness.durable_host_agent import HostAgent
 from pipy_harness.durable_sync_api import _LoopOwner
+from pipy_harness.durable_tui_tree import fork_choices, tree_lines
 from pipy_harness.native.automation.durable_args import DurableCLIError, DurableCommand
 from pipy_harness.native.durable.completed_projection import ProjectionClosed
+from pipy_harness.native.durable.completed_values import CompletedSnapshot
 from pipy_harness.native.durable.inspection_values import InspectionPage
 from pipy_harness.native.durable.product_compaction import DurableCompaction
 from pipy_harness.native.durable.product_values import DurableRunResult
@@ -96,7 +99,7 @@ ABORT_UNAVAILABLE = (
 # Every editor hotkey sentinel starts with NUL (custom_editor.HOTKEY_*).
 HOTKEY_MARKER = "\x00"
 COMMANDS_UNAVAILABLE = (
-    "Commands other than /compact, /fork and /clone, and shell lines, are not "
+    "Commands other than /compact, /tree, /fork and /clone, and shell lines, are not "
     "available in the durable TUI yet; /quit or Ctrl+D disconnects."
 )
 HOTKEY_UNAVAILABLE = (
@@ -375,11 +378,7 @@ class DurableTerminalSession:
             self._refused(error, startup=False)
             return
         except ProjectionClosed as closed:
-            self.read_only = True
-            self._transcript.add_error(
-                f"Error: the transcript view stopped ({closed.reason}); reopen "
-                "the store and check its committed state."
-            )
+            self._stopped_view(closed)
             return
         text, failed = compaction_notice(result)
         if failed:
@@ -387,7 +386,54 @@ class DurableTerminalSession:
         else:
             self._transcript.add_notice(text)
 
-    def fork(self, entry_id: int | None) -> None:
+    def tree(self) -> None:
+        product = self._product
+        assert product is not None
+        try:
+            lines = self._worker.schedule(lambda: tree_lines(product)).result()
+        except DurableProductError as error:
+            self._refused(error, startup=False)
+            return
+        for line in lines:
+            self.notice(line)
+
+    def select_fork(self) -> None:
+        if self._view_refused():
+            self.notice(self._read_only_reason)
+            return
+        feed = self._feed
+        assert feed is not None
+        try:
+            snapshot = self._worker.schedule(lambda: _settle_view(feed)).result()
+        except ProjectionClosed as closed:
+            self._stopped_view(closed)
+            return
+        if self._view_refused():
+            self.notice(self._read_only_reason)
+            return
+        choices = {p.label: p for p in fork_choices(snapshot)}
+        if not choices:
+            self.notice("No committed prompts to fork.")
+            return
+        label = self._ui.components.modals.run_extension_select(
+            "Fork before prompt", tuple(choices)
+        )
+        if label is None:
+            return
+        choice = choices[label]
+        if choice.before is None:
+            self.notice("No entry before this prompt to fork at.")
+            return
+        self.fork(choice.before, editor_text=choice.text)
+
+    def _stopped_view(self, closed: ProjectionClosed) -> None:
+        self.read_only = True
+        self._transcript.add_error(
+            f"Error: the transcript view stopped ({closed.reason}); reopen "
+            "the store and check its committed state."
+        )
+
+    def fork(self, entry_id: int | None, *, editor_text: str | None = None) -> None:
         """``/fork [entry-id]`` and ``/clone``: fork, then draw the fork."""
         self._view_refused()
         if self.read_only:
@@ -404,11 +450,7 @@ class DurableTerminalSession:
             return
         except ProjectionClosed as closed:
             # The view ended before the fork: nothing was committed.
-            self.read_only = True
-            self._transcript.add_error(
-                f"Error: the transcript view stopped ({closed.reason}); reopen "
-                "the store and check its committed state."
-            )
+            self._stopped_view(closed)
             return
         try:
             self._worker.schedule(self._show_fork).result()
@@ -419,7 +461,8 @@ class DurableTerminalSession:
             return
         # Named also when the fork's view is refused: the binding moved.
         self._transcript.add_notice(FORKED.format(child=child))
-        self._view_refused()
+        if not self._view_refused() and editor_text is not None:
+            self._ui.components.input_editor.set_input_text(editor_text)
 
     def hotkey(self, marker: str) -> None:
         """Ctrl+O expands tool output as in the ordinary TUI; other hotkeys
@@ -446,24 +489,32 @@ def _prompts(ui: TerminalUi, session: DurableTerminalSession) -> None:
         text = line.rstrip("\n")
         if text.strip() in QUIT_COMMANDS:
             return
-        instructions = compact_instructions(text)
-        fork = fork_request(text)
-        if HOTKEY_MARKER in text:
-            # An application hotkey (Ctrl+P, Ctrl+O, ...) reaches the editor
-            # result as an internal marker: never a prompt.
-            session.hotkey(text)
-        elif instructions is not None:
-            session.compact(instructions or None)
-        elif fork == "usage":
-            session.notice(FORK_USAGE)
-        elif fork is not None:
-            session.fork(fork if isinstance(fork, int) else None)
-        elif text.lstrip().startswith(("/", "!")):
-            # Commands and shell lines mean something else in the ordinary
-            # TUI; never send them to the model as a prompt.
-            session.notice(COMMANDS_UNAVAILABLE)
-        elif text.strip():
-            session.prompt(text)
+        _dispatch(session, text)
+
+
+def _dispatch(session: DurableTerminalSession, text: str) -> None:
+    instructions = compact_instructions(text)
+    fork = fork_request(text)
+    if HOTKEY_MARKER in text:
+        # An application hotkey (Ctrl+P, Ctrl+O, ...) reaches the editor
+        # result as an internal marker: never a prompt.
+        session.hotkey(text)
+    elif instructions is not None:
+        session.compact(instructions or None)
+    elif text.strip() == "/tree":
+        session.tree()
+    elif fork == "select":
+        session.select_fork()
+    elif fork == "usage":
+        session.notice(FORK_USAGE)
+    elif fork is not None:
+        session.fork(fork if isinstance(fork, int) else None)
+    elif text.lstrip().startswith(("/", "!")):
+        # Commands and shell lines mean something else in the ordinary
+        # TUI; never send them to the model as a prompt.
+        session.notice(COMMANDS_UNAVAILABLE)
+    elif text.strip():
+        session.prompt(text)
 
 
 def compact_instructions(text: str) -> str | None:
@@ -477,13 +528,13 @@ def compact_instructions(text: str) -> str | None:
 
 
 def fork_request(text: str) -> int | str | None:
-    """``/clone`` and bare ``/fork``: ``"clone"``; ``/fork N``: the entry ID
+    """``/clone`` returns ``"clone"``, bare ``/fork`` returns ``"select"``; ``/fork N``: the entry ID
     ``N``; a malformed fork command: ``"usage"``; anything else: None."""
     words = text.split()
     if not words or words[0] not in (FORK_COMMAND, CLONE_COMMAND):
         return None
     if len(words) == 1:
-        return "clone"
+        return "clone" if words[0] == CLONE_COMMAND else "select"
     argument = words[1] if len(words) == 2 else ""
     # ASCII digits, at most a safe integer's 16: a longer one is no entry
     # and ``int()`` would refuse a very long one.
@@ -585,7 +636,7 @@ def run_durable_tui(command: DurableCommand) -> int:
 __all__ = ["DurableTerminalSession", "run_durable_tui"]
 
 
-async def _settle_view(feed: DurableTranscriptFeed) -> None:
+async def _settle_view(feed: DurableTranscriptFeed) -> CompletedSnapshot:
     """Wait until the watch has painted every committed fact (or report its end)."""
     assert feed.watch is not None
-    await feed.watch.drain()
+    return await feed.watch.drain()

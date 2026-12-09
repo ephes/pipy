@@ -71,8 +71,7 @@ provider again and paints the new answer once.
 
 ## Fork and clone (DE42u1)
 
-`/clone` and a bare `/fork` fork the bound conversation at its newest
-visible entry; `/fork <entry-id>` forks at that durable entry (the
+`/clone` forks the bound conversation at its newest visible entry; `/fork <entry-id>` forks at that durable entry (the
 product's `clone()` and `fork(entry_id)`, DE30f). The store's binding moves
 to the fork in the same commit, so later prompts, compactions and every
 reopen use the fork, whose model context is the parent's at the fork
@@ -96,8 +95,23 @@ product's code otherwise (`busy` while items a failed run kept are
 queued). A migrated store whose history cannot be seeded turns read-only
 with its reason, as a prompt does. `/fork` takes at most one argument, an
 entry ID of 1–16 ASCII digits that is not zero; any other argument (and
-any argument to `/clone`) shows the usage line. `/tree` and Pi's prompt selector for
-`/fork` are DE42u2.
+any argument to `/clone`) shows the usage line.
+
+### Choose a prompt or inspect the tree (DE42u2)
+
+Use bare `/fork` to edit an earlier prompt. The picker lists committed
+prompts on the current branch, including inherited prompts, newest first.
+Each preview starts with its entry ID. Use the arrow keys to choose a
+prompt and Enter to fork immediately before it. The editor opens with its
+full text. Edit and submit when ready. Escape cancels the picker. If the
+prompt has no preceding entry, the TUI explains why it cannot fork there.
+
+`/tree` lists the path from the root to the current conversation and then
+its direct fork children. Each fork shows its parent and inclusive fork
+entry. The active range runs from the context start to the latest visible
+entry. `first` means the first visible entry, `empty` means there are none,
+and `marker` identifies the entry that set the context start. Listing the
+tree keeps the current binding.
 
 EOF (Ctrl+D on an empty editor), `/quit` or `/exit` disconnects: the
 transcript watch stops, the product session closes and releases the store,
@@ -148,13 +162,13 @@ ones whose capability exists into slices.
   one shows the call's row naming its child, not the child's own
   transcript under it.
 - Steering or follow-up input while a run executes (busy admission).
-- `/tree` (DE42u2: a listing over the product's `tree()`; switching to
-  another existing conversation of the store waits for a product call),
+- Switching to another existing conversation from `/tree` (this needs a
+  product call to bind an existing conversation),
   the session picker (a durable store is opened
   by its exact path; there is no catalog of durable stores), slash commands
   other than `/compact [instructions]` (DE29h: the product's `compact()`,
   its outcome shown as one notice or error line; the summary is not
-  painted), `/fork` and `/clone` (above), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
+  painted), `/fork`, `/clone` and `/tree` (above), and `!` shell lines (DE42u3). Any other line starting with `/` or `!` (other than `/quit` and `/exit`)
   shows a notice and is never sent to the model. Of the editor hotkeys only
   Ctrl+O (expand tool output) works; model and thinking hotkeys show a notice,
   since the store keeps the profile it was started with.
@@ -196,7 +210,10 @@ fork at an entry and a fork of a fork; recorded `!` commands before and
 after the fork at their place; the reopen and the read-only viewer feed)
 and runs a PTY case: prompt A, `/clone`, prompt B answered on the fork with
 A in its request, a clean EOF, then a reopen that paints A and B once and
-sends nothing. `tests/durable/test_tui_running_tools.py` (DE42t) covers running
+sends nothing. `tests/durable/test_tui_tree.py` covers the fork picker
+on Memory and SQLite, an imported seed as the fork point, paginated child
+listings, and a PTY edit whose provider request contains the chosen prefix.
+`tests/durable/test_tui_running_tools.py` (DE42t) covers running
 rows on Memory and SQLite (progress replacing the row's output, a reopen
 painting the running row once, a parallel round in call order (one running
 slot synthetic: the scheduler ran the fixture's calls one at a time), a

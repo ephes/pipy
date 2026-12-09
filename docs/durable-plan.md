@@ -188,12 +188,13 @@ terminal UI, painting committed facts through the existing reducer and
 renderer. Killing it during a tool call and reopening shows one result on
 the right run and a usable next prompt (PTY test, macOS). Step 5 covers a
 retry of A after B and a kill at a stored stream partial; abort, subagent,
-picker and tree/fork wait for durable capabilities. Migrated stores keep
+picker and tree switching wait for durable capabilities. Migrated stores keep
 refusing input (coordinator decision 2026-12-02). DE42t draws a running
 tool round as the ordinary TUI does (pending rows with committed progress,
 nested calls, a subagent call's child), live and once after a reopen.
 DE42u1 adds `/fork` and `/clone` and paints forked stores (inherited
-history as restored rows); the other open items are cut into DE42u2–u7
+history as restored rows). DE42u2 adds the read-only `/tree` listing and
+a prompt picker for bare `/fork`. The remaining slices are DE42u3–u7
 ([follow-ups](specs/2026-12-09-durable-de42-followups.md)).
 [Opt-in durable TUI](durable-tui.md)
 DE43 has started: a synchronous durable SDK serves the same store, and a

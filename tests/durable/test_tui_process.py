@@ -405,7 +405,7 @@ def test_kill_during_a_tool_call_reopen_shows_one_result_and_a_usable_prompt(
         # Ctrl+P is an application hotkey, never a prompt.
         child.type("\x10")
         hotkey = child.ready_after(b"Model and thinking changes", after=answered)
-        child.type("/tree\r")
+        child.type("/settings\r")
         refused = child.ready_after(b"not available in the durable TUI", after=hotkey)
         child.type("prompt B\r")
         child.ready_after(b"answer-for B", after=refused)

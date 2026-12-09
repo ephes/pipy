@@ -84,7 +84,7 @@ class _Session:
 
 def test_prompts_route_compact_and_keep_other_commands_refused() -> None:
     session = _Session()
-    ui = _Ui("/compact", "/compact keep it", "/tree", "!ls", "hello", "/quit", "x")
+    ui = _Ui("/compact", "/compact keep it", "/settings", "!ls", "hello", "/quit", "x")
     durable_tui._prompts(ui, session)  # type: ignore[arg-type]
     assert session.calls == [
         ("compact", None),

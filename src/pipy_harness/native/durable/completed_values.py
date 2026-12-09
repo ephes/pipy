@@ -72,6 +72,8 @@ class CompletedMessage:
     intermediate: bool = False
     # An application entry's model message (a placed write or input entry).
     application: bool = False
+    # Inclusive fork point for the history just before this message.
+    previous_entry_id: int | None = None
 
     def decode(self) -> object:
         """Each consumer owns fresh decoded descendants."""
@@ -409,7 +411,9 @@ def _plain_reset(tree: Tree, id: int) -> bool:
     return True
 
 
-def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage | None:
+def _message(
+    storage: Storage, cid: int, entry: EntryRecord, previous_entry_id: int | None
+) -> CompletedMessage | None:
     tree = cast(Tree, entry.to_tree())
     kinds = {
         "pi.user": AgentUserMessage,
@@ -468,6 +472,7 @@ def _message(storage: Storage, cid: int, entry: EntryRecord) -> CompletedMessage
         tool,
         data.get("intermediate") is True,
         application,
+        previous_entry_id,
     )
 
 
@@ -610,7 +615,9 @@ def capture(storage: Storage, cid: int) -> CompletedSnapshot:
         # The root first; each fork behind its parent's projection.
         snapshot: CompletedSnapshot | None = None
         for current, parent in reversed(chain):
-            own = _capture_own(storage, current, forked=parent is not None)
+            own = _capture_own(
+                storage, current, fork_at=None if parent is None else parent["at"]
+            )
             if snapshot is None or parent is None:
                 snapshot = own
             else:
@@ -664,9 +671,18 @@ def _inherit(
     )
 
 
-def _capture_own(storage: Storage, cid: int, *, forked: bool) -> CompletedSnapshot:
+def _capture_own(
+    storage: Storage, cid: int, *, fork_at: int | None
+) -> CompletedSnapshot:
     try:
-        entries, rows = _rows(storage, cid, forked=forked)
+        entries, rows = _rows(storage, cid, forked=fork_at is not None)
+        # Storage scans newest first. Include unpainted system/seed/compaction
+        # entries and the inherited fork point before the first own entry.
+        previous = fork_at
+        predecessors = {}
+        for record in reversed(entries):
+            predecessors[record.id] = previous
+            previous = record.id
         index = document(storage, ORDER_DOC, cid) or {"rounds": {}}
         ordered = _ordered(storage, cid, entries, rows, index)
         usage = document(storage, USAGE_DOC, cid)
@@ -682,7 +698,7 @@ def _capture_own(storage: Storage, cid: int, *, forked: bool) -> CompletedSnapsh
                 # start; conversation views show it from DE29g. None
                 # projects a message.
                 continue
-            message = _message(storage, cid, entry)
+            message = _message(storage, cid, entry, predecessors[entry.id])
             if message is not None:
                 messages.append(message)
             elif (display := _display(storage, cid, entry, len(messages))) is not None:
