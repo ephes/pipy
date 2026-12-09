@@ -180,6 +180,9 @@ or polls the same job, with no second conversion of the partial.
 
 A stored answer, streamed or polled, records the thinking level the
 provider reported, else the one its frozen request asked for (bridge U50).
+An adapter that clamps the request (Anthropic's `minimal` to `low`) stores the
+clamped level where Pi stores the requested one, a declared difference. A
+receipt stored before U50 still settles without a resend.
 
 Every DE17 criterion holds on 2026-12-09 on the DE16k–n scheduler; formal
 acceptance shares DE16/P10's integrated gate.

@@ -384,12 +384,14 @@ revision that carries `just test-full` and the pinned chain.
 
 **Decision (2026-12-09), U50.** Pi stores the requested level; native keeps a
 level the provider adapter reports and falls back to the frozen request's
-level. Native adapters report the configured level they sent, so both agree
-on every path Pi exercises, and the ordinary loop, which stores the reported
-level, stays equal to durable generation. A stored answer written before this
-change has no level and validates against the earlier rule only if the request
-asked for none; pipy has no users of durable stores yet (no-deprecation
-policy), so no compatibility path is kept.
+level (an empty requested level counts as none). The reported level is what
+native transcript replay sends back, and the ordinary loop stores it too, so
+durable generation stays equal to it. Where an adapter clamps the request, for
+example Anthropic sending `low` for a requested `minimal` on models without
+it, native stores `low` and Pi `minimal`: a declared difference, not covered
+by Pi's `answer-thinking` capture (`high` on both sides). A receipt stored
+before this change, without the fallback, still settles: validation accepts
+the answer with or without the requested level, and nothing is resent.
 
 DE18 owns submission identity, admission and settlement. DE19 owns inbox boundaries and
 failed-run policy. Neither supplies a prerequisite for the ordinary task and Session races

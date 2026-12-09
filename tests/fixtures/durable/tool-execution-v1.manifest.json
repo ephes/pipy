@@ -3,7 +3,7 @@
   "phase": "tool-execution-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "generation": "a4a483a01213dbd47b90b7ad75e011ce8293b4e2566bdffd047d0bbcf94694a6"
+    "generation": "ece18865110ebba63e824d6fce876d0921e6a3c5e3b2ab7139c431fa9c9a8f9e"
   },
   "closure": {
     "CHANGELOG.md": "6982c9c0cc0090a5ccc64a5322ca17939d31d50e66abb1ad6f63061527e661ad",
@@ -19,7 +19,7 @@
     "docs/durable-tools.md": "bde2354f71c5159c4aa093b14076b6fdb43b1ac0452738dae5322f60ff75158d",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "591dac34e661857681374510fe3b35b801f749db671633fda26df5c63aaf28a8",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "94f92f8ce5153bd6d196a6e1785399c672d88ae63e4c162abbabe5739e9be39b",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",
@@ -172,7 +172,7 @@
     "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "2c9ea609c83faf61f04050a6b575e01dd9b059b17322421ed1b247dbde5595df",
-    "src/pipy_harness/native/durable/generation.py": "9be8ee55a645b4497bce5806b05afc04069fff1dccc482a34d29f6f365c085cf",
+    "src/pipy_harness/native/durable/generation.py": "983ccbfd71182e853fdca6590105d1ad95fba7eeb3e88ea710ed18be778caeea",
     "src/pipy_harness/native/durable/generation_tasks.py": "12237ad7dd97aa13de067e832d61c5d218671c568adfc36ad39b2ff8e91d2695",
     "src/pipy_harness/native/durable/generation_transport.py": "aadbe713ff20c3ab2ea4d54242e8df9484d1289e5431f6e35194f6a417079828",
     "src/pipy_harness/native/durable/inspection.py": "64e8b01729794b66db85cbccece8b211458174a171daab54eb7da286134ef458",

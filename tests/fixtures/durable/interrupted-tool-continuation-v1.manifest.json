@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "d7ed49270e1ec6244bca5c3ec6b0b94e9be3291d1d00b413d07a8577dad7fa41"
+    "retained_reporting": "39d7362edb235486e1a1a720d4f846bf0fd5fdd77dd3be41a9a641cb6f73e0b0"
   },
   "closure": {
     "CHANGELOG.md": "6982c9c0cc0090a5ccc64a5322ca17939d31d50e66abb1ad6f63061527e661ad",
@@ -26,7 +26,7 @@
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "d76d26f715e3923c7e383eeb7aec36a128b1978a2490c7ea706bfcac20c4d6fe",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "591dac34e661857681374510fe3b35b801f749db671633fda26df5c63aaf28a8",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "94f92f8ce5153bd6d196a6e1785399c672d88ae63e4c162abbabe5739e9be39b",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c1-interrupted-continuation-plan.md": "4dadbf722734c313860f1e2a70b081f3663578efe34eeccf7618c26c7aaabc92",
@@ -212,7 +212,7 @@
     "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "2c9ea609c83faf61f04050a6b575e01dd9b059b17322421ed1b247dbde5595df",
-    "src/pipy_harness/native/durable/generation.py": "9be8ee55a645b4497bce5806b05afc04069fff1dccc482a34d29f6f365c085cf",
+    "src/pipy_harness/native/durable/generation.py": "983ccbfd71182e853fdca6590105d1ad95fba7eeb3e88ea710ed18be778caeea",
     "src/pipy_harness/native/durable/generation_tasks.py": "12237ad7dd97aa13de067e832d61c5d218671c568adfc36ad39b2ff8e91d2695",
     "src/pipy_harness/native/durable/generation_transport.py": "aadbe713ff20c3ab2ea4d54242e8df9484d1289e5431f6e35194f6a417079828",
     "src/pipy_harness/native/durable/inspection.py": "64e8b01729794b66db85cbccece8b211458174a171daab54eb7da286134ef458",
@@ -663,7 +663,7 @@
     "tests/fixtures/durable/storage-sqlite-v1.expected.json": "a3aca4ae346e6e5a6dc2fef61d872cc44fb80f214c40ca032d1cfda5cbe66eba",
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
-    "tests/fixtures/durable/tool-details-abi-inventory.json": "5d60f2e762a8f44c81ede41ac942091fc81f0844b75fd96067c97cceb48d277f",
+    "tests/fixtures/durable/tool-details-abi-inventory.json": "5978373c146329080269160ef3fe160ba9c51c310c186d82b14e6b6f991286fd",
     "tests/fixtures/durable/tool-details-legacy-deep-v1.json": "6ee23533f78d0f58cad27cc318c07ea00b13a8a1843900d6bc112436de22b5e0",
     "tests/fixtures/durable/tool-details-legacy-strings-v1.json": "8a66bfed257e2574c8962ec91a54331c3e8f81fafaeecec4dc68755d989a2501",
     "tests/fixtures/durable/tool-details-legacy-v1.json": "41073915b0d2416a177ac755246490e81d714e1382cbd4a0ea3e1a8224a6060e",

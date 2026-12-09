@@ -553,15 +553,8 @@ class _ChargeCut(Exception):
     pass
 
 
-@pytest.mark.parametrize("backend", ["memory", "sqlite"])
-@pytest.mark.parametrize("phase", ["request", "poll"])
-def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
-    tmp_path, monkeypatch, backend, phase
-):
-    """Bridge U04: an in-flight request or poll is cut, then every recovery
-    dies inside its charge commit. Each reopen counts one restart; at the
-    limit the task ends `restart_limit` with no second request or poll, and
-    the deferred job is cancelled."""
+def _observed_owners(tmp_path, monkeypatch, backend, task, clock, limit=None):
+    """Successive Session owners over one store, each storage observed."""
     from generation_support import agent_of
     from task_migration_support import ObservedStorage
 
@@ -569,14 +562,6 @@ def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
         monkeypatch.setenv(name, str(tmp_path / name.lower()))
     memory = MemoryStorage()
     monkeypatch.setattr(memory, "close", lambda: None)
-    wire, remote, clock = Wire(), Deferred(), Timers()
-    wire.release.clear()
-    task = definition(
-        tmp_path,
-        wire,
-        retry=GenerationRetry(True, 5, 100),
-        deferred=remote if phase == "poll" else None,
-    )
     opened = []
 
     def owner():
@@ -598,18 +583,65 @@ def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
             agent=agent_of([task]),
         )
         scheduler.open()
-        scheduler.set_restart_limit(3)
+        if limit is not None:
+            scheduler.set_restart_limit(limit)
         return storage, session, scheduler
+
+    return owner, opened
+
+
+def _close_all(opened):
+    for session in reversed(opened):
+        if session.end is None:
+            session.close(timeout=5)
+
+
+def _charge_cut(tid, cuts):
+    """Refuse only the charge: task ``tid`` going to sleep in its retry."""
 
     def charge(writes):
         for write in writes:
             tree = write.to_tree()
-            if tree["type"] == "task" and tree["value"]["state"]["status"] in (
-                "sleeping",
-                "terminal",
+            if tree["type"] != "task" or tree["value"]["id"] != tid:
+                continue
+            state = tree["value"]["state"]
+            if (
+                state["status"] == "sleeping"
+                and state["checkpoint"]["phase"] == "retry"
             ):
+                cuts.append(state["checkpoint"]["execution"]["number"])
                 raise _ChargeCut
 
+    return charge
+
+
+def _answers(session, cid):
+    return [
+        decode_canonical(entry.to_tree()["model"][0])
+        for entry in entries(session, cid)
+        if entry.to_tree()["kind"] == "pi.assistant"
+    ]
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+@pytest.mark.parametrize("phase", ["request", "poll"])
+def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
+    tmp_path, monkeypatch, backend, phase
+):
+    """Bridge U04: an in-flight request or poll is cut, then every recovery
+    dies inside its charge commit. Each reopen counts one restart; at the
+    limit the task ends `restart_limit` with no second request or poll, and
+    the deferred job is cancelled."""
+    wire, remote, clock = Wire(), Deferred(), Timers()
+    wire.release.clear()
+    task = definition(
+        tmp_path,
+        wire,
+        retry=GenerationRetry(True, 5, 100),
+        deferred=remote if phase == "poll" else None,
+    )
+    owner, opened = _observed_owners(tmp_path, monkeypatch, backend, task, clock, 3)
+    cuts = []
     try:
         _, session, scheduler = owner()
         _, _, tid = admit(session, task, seed(tmp_path))
@@ -624,9 +656,10 @@ def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
             storage, session, scheduler = owner()
             row = session.commit(lambda tx: tx.task(tid)).to_tree()
             assert row["restarts"] == restarts and row["state"]["status"] == "pending"
-            storage.before_commit = charge
+            storage.before_commit = _charge_cut(tid, cuts)
             scheduler.resume()
             assert session.wait_closed(timeout=5).kind == "failed"
+        assert cuts == [1, 1]  # Each recovery reached the same charge.
         _, session, scheduler = owner()
         assert session.commit(lambda tx: tx.task(tid)).to_tree()["restarts"] == 3
         done, _ = completion(session, tid)
@@ -639,6 +672,65 @@ def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
         assert remote.cancelled == (["job-47"] if phase == "poll" else [])
     finally:
         wire.release.set()
-        for session in reversed(opened):
-            if session.end is None:
-                session.close(timeout=5)
+        _close_all(opened)
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+def test_receipt_stored_without_the_requested_level_still_settles(
+    tmp_path, monkeypatch, backend
+):
+    """A receipt committed before U50 (the request asked for `high`, the
+    provider reported none, the answer has no level) settles after a reopen
+    with that stored answer, without a second request."""
+    from pipy_harness.native.durable import generation
+
+    wire, clock = Wire(), Timers()
+    task = definition(tmp_path, wire, thinking="high")
+    owner, opened = _observed_owners(tmp_path, monkeypatch, backend, task, clock)
+
+    def after(writes):
+        if any("pi.generation.receipt" in repr(w.to_tree()) for w in writes):
+            raise _ChargeCut  # Host death right after the receipt COMMIT.
+
+    legacy = generation._assistant
+    try:
+        storage, session, scheduler = owner()
+        cid, _, tid = admit(session, task, seed(tmp_path))
+        storage.after_commit = after
+        with monkeypatch.context() as patch:
+            # The rule before U50: the requested level was not recorded.
+            patch.setattr(generation, "_assistant", lambda *args: legacy(*args[:4]))
+            scheduler.resume()
+            assert session.wait_closed(timeout=5).kind == "failed"
+        assert len(wire.calls) == 1
+        _, session, scheduler = owner()
+        done, _ = completion(session, tid)
+        scheduler.resume()
+        assert done.wait(5)
+        row = session.commit(lambda tx: tx.task(tid)).to_tree()
+        assert row["state"]["outcome"]["status"] == "completed"
+        (stored,) = _answers(session, cid)
+        assert stored.provider_thinking_level is None
+        assert len(wire.calls) == 1
+    finally:
+        _close_all(opened)
+
+
+def test_an_empty_requested_level_is_no_level(owners, tmp_path):
+    """A frozen request whose thinking is "" (construction reads it as
+    unset) settles its answer without a level instead of faulting."""
+    clock = Timers()
+    task = definition(tmp_path, Wire(), thinking="")
+    session, scheduler = owners(task, clock)
+    cid, _, tid = admit(session, task, seed(tmp_path))
+    done, _ = completion(session, tid)
+    scheduler.resume()
+    assert done.wait(5)
+    row = session.commit(lambda tx: tx.task(tid)).to_tree()
+    assert row["state"]["outcome"]["status"] == "completed"
+    (stored,) = [
+        decode_canonical(entry.to_tree()["model"][0])
+        for entry in entries(session, cid)
+        if entry.to_tree()["kind"] == "pi.assistant"
+    ]
+    assert stored.provider_thinking_level is None

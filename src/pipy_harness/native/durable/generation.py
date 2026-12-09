@@ -568,10 +568,10 @@ async def _context_rows(
     return tuple(entries), head, rounds, cut
 
 
-def _requested_thinking(frame: CanonicalCheckpoint) -> str | None:
-    """The thinking level the frozen request asked for (bridge U50)."""
-    saved = frame.settings
-    return None if saved is None else saved.to_tree()["thinking"]
+def _requested_thinking(saved: PreparedProviderSettings | None) -> str | None:
+    """The thinking level the frozen request asked for (bridge U50); an
+    empty level is none, as provider construction reads it."""
+    return (saved.to_tree()["thinking"] or None) if saved is not None else None
 
 
 def _assistant(
@@ -637,14 +637,23 @@ def _validate_receipt(
         for block in assistant.ordered_content()
         if type(block) in (TextContent, ThinkingContent)
     )
-    expected = _assistant(
-        outcome,
-        snapshot,
-        saved.pricing,
-        cast(tuple[TextContent | ThinkingContent, ...], buffered),
-        settings["thinking"],
-    )
-    if OwnedJson(encode_canonical(expected)) != OwnedJson(encode_canonical(assistant)):
+    stored = OwnedJson(encode_canonical(assistant))
+    # A receipt stored before U50 carries no requested level; it settles too.
+    if not any(
+        OwnedJson(
+            encode_canonical(
+                _assistant(
+                    outcome,
+                    snapshot,
+                    saved.pricing,
+                    cast(tuple[TextContent | ThinkingContent, ...], buffered),
+                    requested,
+                )
+            )
+        )
+        == stored
+        for requested in (_requested_thinking(saved), None)
+    ):
         _fail()
 
 
@@ -815,7 +824,7 @@ async def _convert_partial(tx: TaskTx, frame: CanonicalCheckpoint) -> None:
     )
     snapshot = cast(AgentProviderRequestSnapshot, frame.payload)
     assistant = _assistant(
-        outcome, snapshot, None, streamed, _requested_thinking(frame)
+        outcome, snapshot, None, streamed, _requested_thinking(frame.settings)
     )
     await _append_attempt(
         tx, frame, _attempt_entry(frame, outcome, assistant), assistant
@@ -1692,7 +1701,7 @@ class _Generation:
         # Own the exact provider result AND the completed fallback assistant
         # before either crosses the Session queue/suspension boundary.
         assistant = _assistant(
-            outcome, snapshot, saved.pricing, buffered, saved.to_tree()["thinking"]
+            outcome, snapshot, saved.pricing, buffered, _requested_thinking(saved)
         )
         if outcome.result is not None and outcome.result.status is HarnessStatus.FAILED:
             from .generation_overflow import compact_overflow
