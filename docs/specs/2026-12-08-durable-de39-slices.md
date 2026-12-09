@@ -628,7 +628,10 @@ Defaults unchanged: nothing uses the package yet.
   before DE39b; the context retention keeps Pi's 0. A `pi.compaction`
   definition's settings getter (read at select, at retry and by a
   generation's thresholds) is reported the same way through the reading
-  task's runtime (review round 9).
+  task's runtime (review round 9). The Session's own
+  `document_retention_ms` getter keeps Pi 1.5.0's silent fallback to the
+  default (review round 11): Pi's Session catches `documentRetentionMs`
+  without a report, so native reports nothing either.
 - **A failed deferred-job cancellation reports what it raised** (review
   rounds 2 and 9): only the host provider's `cancel` is `models`; a
   refused binding, a checkpoint reconstruction refuses (a local

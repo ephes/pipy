@@ -9,7 +9,8 @@ state a crash leaves). The reopened owner, reporting to ``on_report``:
 
 * with retries off ends the generation ``failed``/``interrupted`` and reports
   ``task_interrupted`` with reason ``interrupted`` and ``restarts`` 1;
-* cut off ``restart_limit`` times in a row (two kills, limit 2) ends it
+* cut off at its restart limit (one cut at limit 1, or at limit 2 with a
+  fractional restart count seeded before reopening) ends it
   ``failed``/``restart_limit`` and reports ``task_interrupted`` with reason
   ``restart_limit`` and ``restarts`` equal to the stored count.
 

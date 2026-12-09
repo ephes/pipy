@@ -84,6 +84,9 @@ invocation ended, as every runtime call does.
   nothing is reported.
 * The scheduler's clock and settings reports go through the scheduler's
   own delivery, which also drops a sink's `CancelledError`.
+* A raising `Session(document_retention_ms=...)` getter falls back to the
+  default silently, as Pi 1.5.0's Session does (its `documentRetentionMs`
+  getter is caught without a report).
 
 ## Sites native does not have
 
