@@ -16,6 +16,7 @@ from typing import Any, cast
 from pipy_harness.native.agent.messages import AgentToolCall
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
+from . import tool_recovery
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
 from .generation_tasks import tool_row
@@ -27,7 +28,7 @@ from .resolution_policy import _prefix, leaf
 from .resolution_values import ResolutionError
 from .storage import DocumentQuery, Storage
 from .tool_execution import RECEIPT_DOC
-from .tool_graph import _parent_leaf_round
+from .tool_graph import _parent_leaf_round, nested_child
 from .tool_recovery import committed
 from .tool_values import checkpoint, match_result, receipt
 
@@ -61,6 +62,8 @@ class BlockedEvidence:
     detail: str | None = None
     call: AgentToolCall | None = None
     snapshot: AgentProviderRequestSnapshot | None = None
+    # The validated interrupted synthesis inputs (``interrupted`` only).
+    recovery: tool_recovery.Recovery | None = None
 
     def to_tree(self) -> Tree:
         return {"action": self.action, "detail": self.detail}
@@ -109,6 +112,9 @@ def verify_graph(
     frame = checkpoint(row["state"]["checkpoint"])
     if frame["phase"] != "blocked":
         raise ResolutionError("not_supported")
+    bound = frame["call"] if frame["intent"] is None else frame["intent"]["call"]
+    if bound != row["input"]:
+        raise ResolutionError("incompatible")
     leaf(facts)
     parent = next((r for r in facts["tasks"] if r["id"] == row.get("owner")), None)
     if (
@@ -167,6 +173,45 @@ def catalog_admission(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -
             catalog.validate_intent(frame["intent"], call.tool_name)
 
 
+def _memo(row: Tree) -> str | None:
+    """The child's committed call key; a present malformed value refuses."""
+    memos = row.get("memos", {})
+    if type(memos) is not dict:
+        raise ResolutionError("incompatible")
+    if MEMO not in memos:
+        return None
+    memo = memos[MEMO]
+    if type(memo) is not str or not memo:
+        raise ResolutionError("incompatible")
+    return memo
+
+
+def _unclaimed(facts: Tree) -> None:
+    """No result entry may already claim the blocked child's slot."""
+    row = facts["task"]
+    for entry in facts["entries"]:
+        if entry.get("kind") != "pi.tool-result":
+            continue
+        data = entry.get("data")
+        carrier = data.get("nativeToolReceipt", data) if type(data) is dict else None
+        if entry.get("byTaskId") == row["id"] or (
+            type(carrier) is dict and carrier.get("call") == row["input"]
+        ):
+            raise ResolutionError("incompatible")
+
+
+def _owns_work(facts: Tree) -> bool:
+    """Live owned work, other than its own ended nested calls (DE25d)."""
+    row = facts["task"]
+    return any(
+        r.get("owner") == row["id"]
+        and not (nested_child(r, row["id"]) and r["state"]["status"] == "terminal")
+        for r in facts["tasks"]
+    ) or any(
+        c.get("owner", {}).get("taskId") == row["id"] for c in facts["conversations"]
+    )
+
+
 def _frontier(row: Tree) -> str | None:
     """The route of a frontier that is not a pending blocked checkpoint."""
     state = row["state"]
@@ -187,7 +232,7 @@ def _frontier(row: Tree) -> str | None:
 def _receipt_class(
     raw: object, row: Tree, frame: Tree, call: AgentToolCall, catalog: RecoveryCatalog
 ) -> str:
-    memo = row.get("memos", {}).get(MEMO)
+    memo = _memo(row)
     try:
         saved, outcome = receipt(raw)
         if saved["call"] != row["input"]:
@@ -210,7 +255,7 @@ def _receipt_class(
         ):
             raise ValueError
         catalog.validate_intent(final, call.tool_name)
-    except (ValueError, TypeError, KeyError, IndexError):
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError):
         return REPAIR
     return RECEIPT
 
@@ -226,8 +271,20 @@ def classify(
         return _classify(storage, facts, catalog)
     except ResolutionError:
         raise
-    except (ValueError, TypeError, KeyError, IndexError, StopIteration):
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, StopIteration):
         raise ResolutionError("incompatible") from None
+
+
+def _decided(storage: Storage, facts: Tree) -> bool:
+    """A validated decision exists; an unvalidated audit refuses."""
+    from .adjudication import winner
+
+    row = facts["task"]
+    for nonce in decision_nonces(storage, row["conversationId"], row["id"]):
+        if winner(storage, facts["header"], row["id"], nonce) is None:
+            raise ResolutionError("incompatible")
+        return True
+    return False
 
 
 def _classify(
@@ -236,12 +293,13 @@ def _classify(
     row = facts["task"]
     if not tool_row(row):
         raise ResolutionError("not_supported")
-    if decision_nonces(storage, row["conversationId"], row["id"]):
+    if _decided(storage, facts):
         return BlockedEvidence(DECIDED)
     route = _frontier(row)
     if route is not None:
         return BlockedEvidence(ROUTE, route)
     call, snapshot = verify_graph(storage, facts)
+    _unclaimed(facts)
     catalog.next_snapshot(facts["header"], row["conversationId"], snapshot)
     catalog_admission(storage, facts, catalog)
     frame = checkpoint(row["state"]["checkpoint"])
@@ -254,14 +312,33 @@ def _classify(
         action = _receipt_class(raw, row, frame, call, catalog)
         return BlockedEvidence(action, None, call, snapshot)
     final = frame["intent"]
-    memo = row.get("memos", {}).get(MEMO)
-    if memo is not None and (type(memo) is not str or not memo):
-        raise ResolutionError("incompatible")
+    memo = _memo(row)
     if final is None:
         return BlockedEvidence(
             WITNESS, "keyless" if memo is None else "keyed", call, snapshot
         )
-    if final["call"] != row["input"] or memo is not None and memo != final["key"]:
+    if memo is not None and memo != final["key"]:
         raise ResolutionError("incompatible")
     catalog.validate_intent(final, call.tool_name)
-    return BlockedEvidence(INTERRUPTED, None, call, snapshot)
+    if _owns_work(facts):
+        raise ResolutionError("incompatible")
+    # C1's exact saved-intent/progress/counter validation over a pure phase
+    # projection: broken synthesis evidence refuses here, before any class.
+    retained = facts.get("progress")
+    recovery = tool_recovery.classify(
+        {
+            **row,
+            "state": {
+                "status": "pending",
+                "checkpoint": {"phase": "execute", "version": 1, "intent": final},
+            },
+        },
+        call,
+        snapshot,
+        cast(Tree, catalog.current.thaw()),
+        {},
+        {} if retained is None else retained["value"],
+    )
+    if recovery.retained is None:
+        raise ResolutionError("incompatible")
+    return BlockedEvidence(INTERRUPTED, None, call, snapshot, recovery)

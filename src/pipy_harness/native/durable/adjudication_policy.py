@@ -14,7 +14,6 @@ from typing import Any, cast
 
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 
-from . import tool_recovery
 from .codec import OwnedJson
 from .historical_evidence import (
     INTERRUPTED,
@@ -29,7 +28,6 @@ from .resolution_read import capture_facts
 from .resolution_values import ResolutionError
 from .storage import Storage
 from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
-from .tool_graph import nested_child
 from .tool_progress_values import detail_value
 from .tool_values import checkpoint, native_tool_output, receipt
 
@@ -81,41 +79,9 @@ def decide(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -> Decision:
         # A decision replays by nonce; other routes and the witness class
         # are not this operation's.
         raise ResolutionError("not_supported")
-    assert evidence.call is not None and evidence.snapshot is not None
-    call, snapshot = evidence.call, evidence.snapshot
+    assert evidence.call is not None and evidence.recovery is not None
+    call, recovery = evidence.call, evidence.recovery
     final = checkpoint(row["state"]["checkpoint"])["intent"]
-    # Its ended nested calls stay owned by it; the interrupted result settles
-    # without them (DE25d). Any other owned work is refused.
-    if any(
-        r.get("owner") == row["id"]
-        and not (nested_child(r, row["id"]) and r["state"]["status"] == "terminal")
-        for r in facts["tasks"]
-    ) or any(
-        c.get("owner", {}).get("taskId") == row["id"] for c in facts["conversations"]
-    ):
-        raise ResolutionError("incompatible")
-    retained = facts["progress"]
-    # Reuse C1's exact saved-intent/progress/counter validation. The temporary
-    # phase projection is pure; no prepared intent is invented or persisted.
-    recovering = {
-        **row,
-        "state": {
-            "status": "pending",
-            "checkpoint": {
-                "phase": "execute",
-                "version": 1,
-                "intent": final,
-            },
-        },
-    }
-    recovery = tool_recovery.classify(
-        recovering,
-        call,
-        snapshot,
-        cast(Tree, catalog.current.thaw()),
-        {},
-        {} if retained is None else retained["value"],
-    )
     assert recovery.retained is not None
     value = cast(Tree, recovery.retained.thaw())
     result = ToolExecutor({}).error_result(call, value["output"])

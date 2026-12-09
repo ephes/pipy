@@ -114,8 +114,14 @@ def mirror(path, records):
 
 
 def classify_memory(path, workspace, task_id, registry, records):
-    session = Session(mirror(path, records))
+    memory = mirror(path, records)
+    session = Session(memory)
     try:
-        return _classify_on(session, path, workspace, task_id, registry)
+        # MemoryStorage replaces its state on every commit and ID mint, so an
+        # unchanged state object proves the classification wrote nothing.
+        state = memory._state
+        found = _classify_on(session, path, workspace, task_id, registry)
+        assert memory._state is state
+        return found
     finally:
         session.close()

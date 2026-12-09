@@ -221,8 +221,18 @@ def _receipt(original, call, *, key=None, intent=True):
     return saved
 
 
+REFUSED = {"refused": "incompatible"}
 CONTROLS = {
     # name: (frame intent kept, memo, receipt, expected class)
+    "frame-call-mismatch": (False, "keep", "frame-call", REFUSED),
+    "memo-null": (True, "null", "keyed", REFUSED),
+    "memo-null-empty": (True, "null", "empty", REFUSED),
+    "output-null": (
+        True,
+        "keep",
+        "output-null",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
     "empty": (True, "keep", "empty", {"action": "interrupted", "detail": None}),
     "empty-intentless": (
         False,
@@ -315,6 +325,10 @@ def install_control(product, name):
         memos.pop("pi.tool.call-key")
     elif memo == "wrong":
         memos["pi.tool.call-key"] = "pipy-tool-" + "0" * 32
+    elif memo == "null":
+        memos["pi.tool.call-key"] = None
+    if kind == "frame-call":
+        frame["call"] = {**child["input"], "callId": "call:9"}
     row = {**child, "state": {"status": "pending", "checkpoint": frame}}
     row["memos"] = memos
     if not memos:
@@ -328,11 +342,12 @@ def install_control(product, name):
             original, call, intent=False, key="pipy-tool-" + "1" * 32
         ),
         "malformed": lambda: {"opaque": "CONTROL"},
+        "output-null": lambda: {**_receipt(original, call), "nativeToolOutput": None},
         "newer": lambda: {},
     }
 
     def change(tx):
-        if kind is not None:
+        if kind not in (None, "frame-call"):
             token = newer_receipt_doc() if kind == "newer" else RECEIPT_DOC
             tx.doc(token, task_id=child["id"]).update(values[kind]())
         tx.set_task(row)
@@ -403,3 +418,89 @@ def test_an_existing_decision_is_replayed_even_after_settle(tmp_path):
         "action": "decided",
         "detail": None,
     }
+
+
+def test_an_unvalidated_decision_audit_refuses(tmp_path):
+    from pipy_harness.native.durable.historical_evidence import AUDIT
+
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            admission = await product.submit("input")
+            assert (await product.resume()).status == "held"
+            child = next(
+                t for t in (await product.inspect()).tasks if t.phase == "blocked"
+            )
+            await asyncio.to_thread(
+                product._session.commit,
+                lambda tx: tx.doc(
+                    AUDIT,
+                    conversation_id=admission.conversation_id,
+                    key="a" * 32,
+                    seed=None,
+                ).update({"proposal": {"task_id": child.task_id}}),
+            )
+            return child.task_id
+
+    task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
+    assert reclassify(tmp_path, task_id, registry) == REFUSED
+
+
+@pytest.mark.parametrize("broken", ["result-entry", "progress-key"])
+def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken):
+    """Pure classification over captured facts with one contradiction added."""
+    from pipy_harness.durable_product_api import _paths
+    from pipy_harness.native.durable.adjudication_policy import capture
+    from pipy_harness.native.durable.historical_evidence import classify
+    from pipy_harness.native.durable.product_binding import header
+    from pipy_harness.native.durable.recovery_catalog import RecoveryCatalog
+    from pipy_harness.native.durable.resolution_values import ResolutionError
+    from pipy_harness.native.durable.session_core import Session
+    from pipy_harness.native.durable.sqlite import open_sqlite_storage
+
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            await product.submit("input")
+            assert (await product.resume()).status == "held"
+            return next(
+                t for t in (await product.inspect()).tasks if t.phase == "blocked"
+            ).task_id
+
+    task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
+    path, workspace = _paths(tmp_path / "product.sqlite", tmp_path)
+    before = graph(tmp_path)
+    session = Session(open_sqlite_storage(str(path), mode="open"))
+    try:
+
+        def read():
+            storage = session._owner.storage
+            actual = header(storage, path, workspace)
+            facts = capture(storage, task_id, actual)
+            catalog = RecoveryCatalog.capture(actual, actual["tools"])
+            assert classify(storage, facts, catalog).action == "interrupted"
+            if broken == "result-entry":
+                facts["entries"].append(
+                    {"kind": "pi.tool-result", "byTaskId": task_id, "data": {}}
+                )
+            else:
+                facts["progress"]["value"]["key"] = "pipy-tool-" + "2" * 32
+            with pytest.raises(ResolutionError, match="incompatible"):
+                classify(storage, facts, catalog)
+
+        session.read_on_line(read)
+    finally:
+        session.close()
+    assert graph(tmp_path) == before

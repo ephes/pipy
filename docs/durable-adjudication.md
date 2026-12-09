@@ -120,8 +120,10 @@ Inspection and open stay passive; nothing classifies a store on its own.
 | `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt |
 | `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` until the DE13f/g verifier |
 
-A broken graph, a contradictory memo beside an intact intent, or a changed
-catalog with a sibling still to replay refuses (`incompatible`/`stale`)
+A broken graph (including a frame call that differs from the task, a result
+entry already claiming the child, unbound retained progress, a malformed or
+contradictory memo key, or an audit that does not validate), or a changed
+catalog with a sibling still to replay, refuses (`incompatible`/`stale`)
 without writes. Actual DE12 and B stores classify the same with zero or one
 application; their pre-intent sequential call is `keyless`, and B's version
 2 receipt that DE12 could not parse is `receipt`.
