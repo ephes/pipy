@@ -76,10 +76,13 @@ would start from the saved offer, and the run end after a `terminate` selects
 its hooks from the current registry. Such a round refuses `incompatible` before
 any write, in adjudication, verification and resume alike (one predicate);
 restoring the saved catalog releases it.
-Pre-intent calls, old provider requests, other blocked work and mixed rounds
-still requiring safe replay refuse. Restoring the original catalog is a control.
+For C2's decision, a pre-intent target refuses; verification can migrate a
+supported null-intent receipt under the same rules. Old provider requests,
+other blocked work and mixed rounds still requiring safe replay refuse either
+way. Restoring the original catalog is a control.
 The next request keeps only unchanged current capabilities from the saved offer,
-in saved order; new tools cannot enlarge authority. The header is not rewritten.
+in saved order; new tools cannot enlarge authority. C2 does not rewrite the
+header; the first verification adds its `verification` marker (below).
 
 ## Ownership and nonce recovery
 
@@ -155,8 +158,9 @@ application; their pre-intent sequential call is `keyless`, and B's version
 ## Verifying a stored receipt (DE13e)
 
 `verify_blocked` is the evidence-only maintenance operation for a historical
-blocked call whose stored receipt already holds the first winner. It invokes
-nothing, starts no scheduler, calls no provider and changes no offer:
+blocked call whose stored receipt already holds the first winner. It runs no
+historical tool call, prepare or hook, starts no scheduler, sends no provider
+request and changes no offer:
 
 ```python
 ack = await product.verify_blocked(task_id, nonce=nonce)
@@ -173,7 +177,9 @@ pipy durable verify-blocked --store ./run.sqlite --workspace . \
 Profiles, nonces, exit codes (0 ACK, 1 fixed refusal, 2 invalid arguments),
 ownership, cancellation and replay follow the adjudication rules above. With a
 profile the CLI opens the configured agent, as a run does, so extension and MCP
-tools count in the catalog comparison; profile-free replay opens none. The
+tools count in the catalog comparison. That startup runs extension activation
+code and can start or connect to configured MCP servers before the store is
+read, also when the decision then refuses. Profile-free replay opens no agent. The
 operation accepts the `receipt` and `pre_intent_receipt` classes, with or
 without a frame intent. One commit writes a private, nonce-keyed verification
 audit (`pipy.operator.verification`, a family of its own) and moves the same
