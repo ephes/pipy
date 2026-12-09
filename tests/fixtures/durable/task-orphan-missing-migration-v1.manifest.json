@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-migration-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_failed_migration": "3f838e433e6cf1063e4e730b8cea157c889070759ed128ce2f8c46cecfdd09b3"
+    "orphan_failed_migration": "1e8600022c1aed2e03fe3d03fd6ee088128aa3617d8196af1157ba97e8f02799"
   },
   "closure": {
     "CHANGELOG.md": "631197a56dcded5039f4fe45cf30ed6f5f515d724b0b3b03b1f3af8182ca294f",
@@ -832,7 +832,7 @@
     "src/pipy_harness/native/durable/tool_structured.py": "88114b08d9da86e3f443f728b473c3fec35124d5b6d1e12b570dadc54b0bb680",
     "src/pipy_harness/native/durable/tool_resolution.py": "ee3586f8450a566b2dded8d55bc26161edf27cb47fbee74d1c237f75bb5368b6",
     "src/pipy_harness/native/durable/scheduler_nested.py": "a18c3583e1bf55ef56aad5523cb03b0f41de19e47efdf02d2df729b27fa16a60",
-    "src/pipy_harness/durable_rpc.py": "c813ceb805ca6e5d7a1b3cbfe74501ae5c8dcc4fc2d711e48424323c9bfdb81e",
+    "src/pipy_harness/durable_rpc.py": "73292d0fb513add33d6440a56f203305c1d989500506c3e6f1e40451b79416fc",
     "src/pipy_harness/durable_viewer.py": "961947ade22786eb8694c7fa3b6931981d9dd3877e1134f538f38dad5f441682",
     "src/pipy_harness/native/legacy_seed.py": "8a5fd87754ce9cdca33d8e9cdad08d2d3f8da6eb8f94f707790543a962615673",
     "src/pipy_harness/native/durable/tool_rounds.py": "1b255780922e011ef287e4c4a603801fc56577391d5bfe49b37c0eda38a49cf9",

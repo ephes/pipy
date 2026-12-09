@@ -232,8 +232,9 @@ or without `when_idle="reject"`; only `steer`/`follow_up` tell `incompatible`
 runs, so its prompt passes `when_busy="reject"` and a prompt beside a held run
 refuses `busy` instead of queueing an input its transcript would not show.
 Decision (review round 6): RPC starts no resume beside an idle `compact` of its
-own; it resumes once that compaction ends, which has already driven a prompt
-queued on its run (an empty `no_input` stays quiet).
+own; it resumes once no RPC compaction is pending, also one sent meanwhile
+(round 7). The compaction has already driven a prompt queued on its run (an
+empty `no_input` stays quiet).
 
 Pi 1.5.0 at `f9a26365`: `harness-submissions` covers idle placement, busy
 rejection, key replay and reopen. `harness-ownership` covers a held owner

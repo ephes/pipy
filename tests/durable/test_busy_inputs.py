@@ -593,6 +593,7 @@ def test_rpc_prompt_on_a_compaction_driven_run_starts_no_second_owner(tmp_path):
             super().__init__()
             self.holds = {3: (threading.Event(), threading.Event())}
             self.holds[5] = (threading.Event(), threading.Event())
+            self.holds[7] = (threading.Event(), threading.Event())
 
         def post_json(self, url, **kwargs):
             index = len(self.calls)
@@ -632,8 +633,10 @@ def test_rpc_prompt_on_a_compaction_driven_run_starts_no_second_owner(tmp_path):
             time.sleep(0.01)
         rpc.send({"id": "c", "type": "compact"})
         assert wire.holds[5][0].wait(10)
-        rpc.send({"id": "late", "type": "prompt", "message": "LATE"})
+        rpc.send({"id": "late", "type": "prompt", "message": "LATE " + "y" * 400})
         assert rpc.response("late")["data"] == {"disposition": "queued"}
+        # A second compact sent now owns execution after the first one.
+        rpc.send({"id": "c2", "type": "compact"})
         # A round trip on the loop: any resume the prompt started has run.
         rpc.send({"id": "s0", "type": "get_state"})
         assert rpc.response("s0")["data"]["isStreaming"] is not None
@@ -642,6 +645,13 @@ def test_rpc_prompt_on_a_compaction_driven_run_starts_no_second_owner(tmp_path):
         assert product._current is None or product._current.task.done()
         wire.holds[5][1].set()
         assert rpc.response("c")["success"] is True
+        # The second compaction summarizes (call 7): still no resume beside it.
+        assert wire.holds[7][0].wait(10)
+        rpc.send({"id": "s1", "type": "get_state"})
+        assert rpc.response("s1")["data"]["isCompacting"] is True
+        assert product._current is None or product._current.task.done()
+        wire.holds[7][1].set()
+        assert rpc.response("c2")["success"] is True
         rpc.send({"id": "s", "type": "get_state"})
         assert rpc.response("s")["data"]["pendingMessageCount"] == 0
     finally:
@@ -654,5 +664,5 @@ def test_rpc_prompt_on_a_compaction_driven_run_starts_no_second_owner(tmp_path):
         for m in call["body"]["messages"][-1:]
         if m["role"] == "user"
     ]
-    assert users == ["KEPT", "LATE"]
+    assert users[:2] == ["KEPT", "LATE " + "y" * 400]
     assert "run refused" not in rpc.errors.read_text()

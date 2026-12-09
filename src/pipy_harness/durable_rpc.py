@@ -669,18 +669,22 @@ class DurableRpcServer:
         so it starts once the compaction has ended; an empty ``no_input``
         then stays quiet.
         """
-        pending = [task for task in self._compactions if not task.done()]
-        if not pending:
+        if not self._compacting_here():
             self._start_resume(startup=False)
             return
         if self._active is not None and not self._active.done():
             return
 
         async def after() -> None:
-            await asyncio.gather(*pending, return_exceptions=True)
+            # A compact sent meanwhile owns execution next: wait for it too.
+            while pending := self._compacting_here():
+                await asyncio.gather(*pending, return_exceptions=True)
             await self._resume(startup=True)
 
         self._active = asyncio.get_running_loop().create_task(after())
+
+    def _compacting_here(self) -> list[asyncio.Task[None]]:
+        return [task for task in self._compactions if not task.done()]
 
     def _start_resume(self, *, startup: bool) -> None:
         if self._active is not None and not self._active.done():
