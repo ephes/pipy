@@ -69,7 +69,7 @@ is one worker assignment and starts OPEN.
 | DE38b2 | Native classifier transport and typed rows for capable OpenRouter models | b1 |
 | DE38b3 | Native image-generation transport and typed rows for capable OpenRouter models | b1 |
 | DE38b4 | Execution usage in the nested receipt and conversation ledger | DE24/25 keyed settlement, b1 result contract |
-| DE38b5 | Route the two paid globals to hidden children, with shared admission and cancellation | a1, b1, b4, DE36, DE37 result mapping |
+| DE38b5 | Route the two paid globals to hidden children, with shared admission, concurrent owned-child dispatch and cancellation | a1, b1, b4, DE36, DE37 result mapping |
 | DE38b6 | Recovery cuts, call details and generated-image note through the real guest | b5, DE37 atomic result and output |
 | DE38c1 | Durable host installation, MCP exposure and product options | a2, b2, b3, b6, DE34d |
 | DE38c2 | Pinned comparison, capability documentation and P39 evidence | all above, integrated DE37 |
@@ -96,11 +96,14 @@ both operation families and the recovery path are available.
    models namespace. Validate collisions before starting the guest.
    A callback can run again if killed before its journal commit. Hosts put
    irreversible work behind a keyed, unsafe nested tool. The invocation API
-   gives the executor the durable guest call id, and a callback's nested
-   keys derive from it (`g<id>` plus an optional host suffix), never from
-   arguments or a per-run counter: two identical calls get distinct
-   children, and re-running an unfinished call reattaches its original
-   child even when earlier calls are served from the journal. Before an
+   gives the executor the durable guest call id and admits at most one
+   keyed nested child per global call, under the fixed key `g<id>` that
+   the executor cannot choose (further work runs inside that child). Two
+   identical calls get distinct children, and re-running an unfinished
+   call reattaches its original child even when earlier calls are served
+   from the journal. A replacement executor that asks for another tool or
+   other arguments at that key gets the existing nested key mismatch
+   (`NestedCallRefused`) and admits nothing. Before an
    executor runs, its call's name and arguments are committed as a journal
    intent; a rerun compares that intent (DE36 divergence) before it runs
    the callback again, so a divergent replay cannot enter another callback
@@ -166,6 +169,11 @@ both operation families and the recovery path are available.
    creates no child and sends no request. Release capacity on
    every completion or failure, and wake or cancel waiters on end. The
    16-pending-request guest protocol limit serves a separate purpose.
+   At this revision the scheduler's `_drive_owned` runs one owned child
+   at a time, so four admitted children would still make one provider
+   call. b5 owns that change: owned children of one invocation are
+   dispatched concurrently, keeping `_drive_owned`'s end/seal checks and
+   failure boundary for each child.
 8. **Settle spend once under the child's durable identity.** Persist
    optional typed provider usage in the winning receipt. Add it under the
    internal name in the same transaction that publishes the nested result,
@@ -194,7 +202,7 @@ observations with the delivered revision.
 
 | Slice | Acceptance evidence |
 | --- | --- |
-| **a1** | Port Pi's `next` counter case with the real guest. Before restart the first call returns 1. Change the callback, then verify replay makes zero callback calls and a new call after catch-up executes the replacement. Cover absent vs null, scalars and spread lists, two identical calls with distinct keyed children, a cut inside an unfinished callback whose rerun reattaches its own child, a changed name/args at that intent refused before the callback runs, omitted vs null vs unjournalable arguments told apart on replay, dotted names, declaration collisions, callback errors, cancellation, removed live executor and undeclared wire names. Interleave a tool, discovery and custom global. Check id/order, journal before delivery, and divergence before any new effect for changed historical name/args. Include old-version refusal and stored-outcome reuse. |
+| **a1** | Port Pi's `next` counter case with the real guest. Before restart the first call returns 1. Change the callback, then verify replay makes zero callback calls and a new call after catch-up executes the replacement. Cover absent vs null, scalars and spread lists, two identical calls with distinct keyed children, a cut inside an unfinished callback whose rerun reattaches its own child, a replacement executor asking for another child at that key refused, a changed name/args at that intent refused before the callback runs, omitted vs null vs unjournalable arguments told apart on replay, dotted names, declaration collisions, callback errors, cancellation, removed live executor and undeclared wire names. Interleave a tool, discovery and custom global. Check id/order, journal before delivery, and divergence before any new effect for changed historical name/args. Include old-version refusal and stored-outcome reuse. |
 | **a2** | Through the guest, exercise all three reads for chat, classifier and image, with/without provider, filtered auth, exact-case misses, empty list, missing id and invalid type/argument shapes. Check stable order, detached values and cancellable availability. Cut after answer commit before delivery, change catalog/auth, and observe the old answer on replay and a fresh answer on a later read. Plant distinct synthetic markers in configured headers (including non-Authorization headers), credential state and URL. Assert absence from guest values, persisted start/journal/child inputs, script output, errors, inspection and fixture artifacts. Inspect logical records while task docs are live. |
 | **b1** | Use a fake with independent classifier/image counters. Validate classifier state object, optional image blocks and non-empty questions. Cover choice (non-empty label/string mapping), score (non-empty string levels) and bool (true/false meanings), per-question instructions and bad nested paths. Image input requires a non-empty list of text/image blocks. Match Pi's acceptance of an image-only input. Invalid shapes, unknown/wrong model type and unavailable operation give actionable errors with zero transport calls. Resolve a forged model's URL/headers/API against trusted settings. Check full answers/output, timestamps, stop reason, optional error/usage, including non-stop results that carry a value. |
 | **b2** | Through the native classifier port, capture outgoing requests at an injected HTTP transport for the registered System One row. Compare choice/score/bool wire shapes (including public bool to wire noul), optional image input, parsed answers/usage and provider errors with the pinned adapter. Exercise cancellation and absent auth with no credential in outcomes. A chat-only provider remains explicitly unsupported. |
