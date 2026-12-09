@@ -3,7 +3,7 @@
   "phase": "normal-details-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "headless": "554e09a625c59f1e6d758c6bf54848da7a32bdc06cfaf6c1d886387255b3a867"
+    "headless": "eb33aa6af84559f7f2d8fc307d8a6aacab3feb9130fd0a522047949d32248bfc"
   },
   "closure": {
     "CHANGELOG.md": "219e7d116e6514c2ecf38878694053aa6929447e177ff8fe6215578ef92a5d75",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "53bd48018bd10382e73eb4fe5f467713d0f5c8bf4e13653442713c2fac6e63e2",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "7944599fcf0133a244051ac3ea5f09c10ce5b57f87695a3ee9c997424c3a5a46",
-    "docs/durable-reference.md": "ff089ef50ee157a9a076be54629edce593b16f67e93bbbf499d51434a08ba9c3",
+    "docs/durable-reference.md": "76e2c6260361fa6031b73e5bac368cd54e96d35a92c4905eae39ab42355020ae",
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",

@@ -186,7 +186,17 @@ def _parse(raw: bytes, file: str, line: int, kind: str) -> dict[str, Any]:
         or not _integer(row.get("seq"), minimum=1)
     ):
         raise JsonlCorruptionError(f"Invalid {kind} in {file} line {line}")
+    _framing(row, "format", "seq")
     return row
+
+
+def _framing(row: dict[str, Any], *fields: str) -> None:
+    # Pi's safe-integer checks admit 1.0. Framing numbers are replayed as
+    # sequences, ordinals and IDs, so they become int; stored values keep
+    # their numeric types.
+    for field in fields:
+        if field in row:
+            row[field] = int(row[field])
 
 
 def _integer(value: object, minimum: int = -SAFE_INTEGER) -> bool:
@@ -233,6 +243,11 @@ def parse_main_marker(raw: bytes, line: int) -> dict[str, Any]:
     writes = row.get("writes")
     if not isinstance(writes, list) or not all(_operation(op) for op in writes):
         raise JsonlCorruptionError(f"Invalid writes in main.jsonl line {line}")
+    for op in writes:
+        if op["type"] in ("task.sidecar", "document.change", "document.retire"):
+            _framing(op, "id", "ordinal")
+        elif op["type"] == "document.create":
+            _framing(op, "ordinal")
     return row
 
 
@@ -258,4 +273,7 @@ def parse_sidecar_record(raw: bytes, file: str, line: int) -> dict[str, Any]:
     row = _parse(raw, file, line, "record")
     if not _integer(row.get("ordinal"), minimum=0) or not _payload(row.get("payload")):
         raise JsonlCorruptionError(f"Invalid sidecar record in {file} line {line}")
+    _framing(row, "ordinal")
+    if row["payload"]["type"] == "document":
+        _framing(row["payload"], "id")
     return row

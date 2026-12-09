@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 
 const pin = "f9a26365568127461c47a07a37dcb42c140a3ac5";
-if (process.version !== "v26.13.0") throw new Error("Expected Node v26.13.0");
 const source = execFileSync("git", ["-C", process.argv[2], "show",
     pin + ":packages/durable/src/storage/jsonl/storage.ts"], { encoding: "utf8" });
 // encodeCommit is pure. Drop the backend imports from the test-only module copy,
@@ -18,4 +17,4 @@ const lines = Object.fromEntries(Object.entries(cases).map(([name, writes], inde
     const { marker, sidecars } = encode(index + 1, writes);
     return [name, { marker, sidecars: Object.fromEntries(sidecars) }];
 }));
-process.stdout.write(JSON.stringify({ pin, lines }, null, 2) + "\n");
+process.stdout.write(JSON.stringify({ pin, node: process.version, lines }, null, 2) + "\n");

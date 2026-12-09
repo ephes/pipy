@@ -268,3 +268,43 @@ def test_candidate_invalidated_by_mint_or_close():
     store.close()
     with pytest.raises(StorageClosedError):
         store.adopt(candidate)
+
+
+def test_pi_capture_records_its_runtime():
+    fixture = json.loads(
+        (ROOT / "tests/fixtures/durable/jsonl-format-v1.expected.json").read_text()
+    )
+    assert fixture["pin"] == "f9a26365568127461c47a07a37dcb42c140a3ac5"
+    assert fixture["node"].startswith("v")
+
+
+def test_framing_numbers_written_as_floats_replay_as_integers():
+    # Pi's Number.isSafeInteger admits 1.0; the framing must still replay.
+    marker = parse_main_marker(
+        b'{"format":1.0,"type":"commit","seq":2.0,"writes":['
+        b'{"type":"document.retire","id":5.0},'
+        b'{"type":"task.sidecar","id":4.0,"ordinal":0.0},'
+        b'{"type":"document.change","id":5.0,"ordinal":1.0},'
+        b'{"type":"document.create","record":{"id":6.0},"ordinal":2.0},'
+        b'{"type":"entry","value":{"id":7.0,"x":1.0}}]}',
+        1,
+    )
+    assert type(marker["seq"]) is int and marker["seq"] == 2
+    framing = [(op.get("id"), op.get("ordinal")) for op in marker["writes"][:3]]
+    assert framing == [(5, None), (4, 0), (5, 1)]
+    assert all(type(n) is int for pair in framing for n in pair if n is not None)
+    assert type(marker["writes"][3]["ordinal"]) is int
+    # Stored values keep their numeric types.
+    assert type(marker["writes"][3]["record"]["id"]) is float
+    assert type(marker["writes"][4]["value"]["x"]) is float
+    record = parse_sidecar_record(
+        b'{"format":1,"type":"record","seq":3.0,"ordinal":1.0,"payload":'
+        b'{"type":"document","id":5.0,"content":{"kind":"base","version":1.0,"value":{}}}}',
+        "doc-5.jsonl",
+        1,
+    )
+    assert (record["seq"], record["ordinal"], record["payload"]["id"]) == (3, 1, 5)
+    assert type(record["seq"]) is type(record["ordinal"]) is int
+    assert type(record["payload"]["id"]) is int
+    assert type(record["payload"]["content"]["version"]) is float
+    assert _JsonlMemory().prepare((), seq=marker["seq"]).seq == 2

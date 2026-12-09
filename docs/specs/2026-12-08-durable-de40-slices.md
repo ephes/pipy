@@ -519,7 +519,13 @@ records why.
     comparison phases inherit their common source inventory from the task
     runtime phase. That inventory omits the two private JSONL modules, so
     loading them accidentally in those phases still fails attestation
-    (decision 14).
+    (decision 14). Pi's safe-integer checks admit an integral number
+    written as `1.0`; the parser accepts it the same way and returns the
+    framing numbers (`format`, `seq`, `ordinal`, a marker operation's or
+    a document payload's `id`) as `int`, so a validated line replays
+    directly, while every stored value (records, task values, contents)
+    keeps the numeric type it was written with. The capture driver
+    records the Node version it ran under next to the pin.
 
 ## DE40a acceptance
 
