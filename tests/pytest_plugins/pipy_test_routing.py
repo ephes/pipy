@@ -170,6 +170,10 @@ REPO_GUARDS: dict[str, tuple[str, ...]] = {
     "tests/test_parity_probe_trust.py": ("scripts/parity_checks/",),
     "tests/test_docs_build.py": ("docs/", "zensical.toml", ".readthedocs.yaml"),
     "tests/test_typing_config.py": ("typings/",),
+    "tests/durable/test_comparison_configurations.py": (
+        "scripts/",
+        "tests/fixtures/durable/",
+    ),
 }
 
 # Code-like text that can carry references from one helper to another.
