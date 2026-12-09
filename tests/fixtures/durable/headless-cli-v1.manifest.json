@@ -3,13 +3,13 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "7514c3c14574594c2ecf2543128fc02f4e7f0d037c4d9d8b2911663d585bacd7"
+    "product": "d13ec7e4b0540b4e6a5aaad2f999fab63de187939ae80905f9573286e92ef7c8"
   },
   "closure": {
     "CHANGELOG.md": "c350c2bf32a5ed0d55e5f3dc71beb41515808ddab2472b49275c8555f1d6f86d",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
-    "docs/durable-adjudication.md": "f9e546c5ec5ea90e0a06c5ba7d0329d29ba7d91d4883e50dc6812865316d7c6e",
+    "docs/durable-adjudication.md": "2b2a3c9b8104b26850b58e58a4639b728f1538e93e3182f21faa558493a5f552",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",

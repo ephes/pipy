@@ -345,7 +345,7 @@ def test_verified_witness_continues_once_end_to_end(
             assert prior == {**first, "providers": first["providers"] + 1}
             assert offers(root)[-1] == offers(root)[0] == ["keyed", "later"]
             (reply,) = replies(tool_messages(root)[-1]).values()
-            assert error in reply and "actual fixture output" not in reply
+            assert reply == error
             replay = await product.verify_blocked(task, nonce=NONCE, witness=witness)
             assert replay.to_tree() == {"task_id": task, "decision": decision}
             assert snapshot(handles, root) == state

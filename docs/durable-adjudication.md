@@ -355,10 +355,12 @@ A permanent hold is a supported outcome, not a failure to repair:
 - a broken or ambiguous graph.
 
 A missing, revised or added tool cannot run a historical round either.
-While any call of the round is still to start, or a result of the round asks
-to `terminate`, resume refuses `incompatible` until the saved catalog is
-restored. A round whose calls all have results continues under the changed
-catalog, and a tool added later never enters the saved offer. Held calls never block or
+While any call of the round is still to start, or a result of the round
+(recorded or in a stored receipt) asks to `terminate`, resume refuses
+`incompatible` until the saved catalog is restored. Otherwise the round can
+continue under the changed catalog only where the noninvoking recovery
+rules above admit it, as a verified settlement does. A tool added later
+never enters the saved offer. Held calls never block or
 change unrelated healthy runs. An explicitly authorized DE10 retry stays a
 separate decision that starts a new attempt and can repeat an effect;
 neither repair path calls it.

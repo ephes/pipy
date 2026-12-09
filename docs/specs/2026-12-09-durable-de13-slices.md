@@ -290,8 +290,9 @@ application, and the round's other call running once. The next request
 answers both calls once, and a second resume or reopen writes nothing. The
 current producer's original journal (`keyless`) and effect ledger (`keyed`)
 do the same with their fixed errors. While the round still has a call to
-start, a missing, revised or added tool refuses without writes. A closed
-round continues under an added tool, and the saved offer never grows. The B pre-intent store, an opaque receipt and a
+start, a missing, revised or added tool refuses without writes. A verified
+settlement with no call left to start and no `terminate` continues under an
+added tool, and the saved offer never grows. The B pre-intent store, an opaque receipt and a
 contradictory export stay held through repeated resume and reopen. Every
 record, revision and counter and the independent ledgers stay unchanged
 while an unrelated healthy run completes. The privacy, v1/v2, C1/C2,
