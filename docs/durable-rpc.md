@@ -38,7 +38,7 @@ dying); the next mode opens the same path.
 | `get_commands` | Empty: the durable path takes only the extensions' tools, no commands or prompt templates yet. |
 | `compact` | DE29h: the product's `compact(customInstructions)`, answered once the compaction is terminal with Pi's `CompactionResult` (`{"submissionId": …}`, or `{}` when there was nothing to compact); a compaction that did not complete answers the error `compaction <status> (<reason>)`, a product refusal its code. Other commands are served meanwhile; EOF waits for it as for a run. The server opens the store without `settings`, so the policy is Pi's with `enabled: false`. |
 | `steer`, `follow_up` | Queue a nonempty text `message` for the active run. The acknowledgement carries the submission ID. See busy controls below. |
-| `abort` | DE43c4: the product's `abort()`. One commit marks the conversation's live work (the run's generation, its tool calls, a live compaction) and withdraws its queued inputs (`unanswered`/`aborted`); the run ends `aborted`. The response (`{"type":"response","command":"abort","success":true}`) follows once that work has physically retired and the events it committed (the run's `agent_end`) are written. Idle with nothing live it writes nothing and succeeds. See below. |
+| `abort` | DE43c4: the product's `abort()`. One commit marks the conversation's live work (the run's generation, its tool calls, a live compaction) and withdraws its queued inputs (`unanswered`/`aborted`); the run ends `aborted`. The response (`{"type":"response","command":"abort","success":true}`) follows once that work has physically retired and the events it committed (the run's `agent_end`) are written. With nothing live it only withdraws queued inputs (with none, it writes nothing) and succeeds. When marked work is left after the cleanup resume (it refused, such as `selection_required` for an authorized retry), the response is that refusal. See below. |
 | `abort_retry`, `set_model`, `cycle_model`, `set_thinking_level`, `cycle_thinking_level`, `set_steering_mode`, `set_follow_up_mode`, `set_auto_compaction`, `set_auto_retry` | Busy controls (DE43c4): the durable product counterpart's refusal, `incompatible`, while a run executes and while idle; see below. |
 | everything else | The ordinary well-formed error response with `"error": "unsupported"`. |
 
@@ -82,8 +82,9 @@ withdraws the queued inputs; the generation's abort handler ends the run
 `aborted` (a request in flight is cancelled, a tool round is closed with an
 error result for each call: `aborted` for one that cannot have run,
 `interrupted` for one that may have). While a run executes, its resume runs
-the cleanup; when nothing executes in the server (a run its resume left),
-the abort starts a resume, which only runs the abort handlers. Commands are
+the cleanup; when nothing executes the marked work any more (a run its
+resume left), the abort starts a resume, which only runs the abort handlers;
+work it did not mark (a background compaction) gets none. Commands are
 handled in order, so a `prompt` sent after `abort` waits for its response
 and then starts a run of its own. A process killed before the commit leaves
 the run to finish on the next open; one killed after it leaves the run to end

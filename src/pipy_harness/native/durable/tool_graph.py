@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, cast
 
 from pipy_harness.native.agent.content import ProductContent
@@ -356,17 +356,36 @@ def aborted_round_slot(
         else ended_result(call, ending)
     )
     message = decode_canonical(tree["model"][0]) if len(tree["model"]) == 1 else None
-    if (
-        tree["kind"] != "pi.tool-result"
-        or type(message) is not AgentToolResultMessage
-        or message.is_error is not True
-        or message.details != harness.details
-        or message.content != harness.content
-        or message.tool_name != harness.tool_name
-        or message.provider_correlation_id != harness.provider_correlation_id
-    ):
+    if tree["kind"] == "pi.tool-result" and _same_harness(message, harness):
+        return slot
+    if child is not None or not flagged:
         refuse()
-    return slot
+    return _inline_slot(found, message, parent, assistant_id, call)
+
+
+def _inline_slot(
+    found: EntryRecord,
+    message: object,
+    parent: Tree,
+    assistant_id: int,
+    call: AgentToolCall,
+) -> Tree:
+    """A pre-DE25 round's inline result of an unoffered call, which the
+    abort handler keeps; validated as the round reader validates it."""
+    if type(message) is not AgentToolResultMessage or message.blocks:
+        refuse()
+    inline: Tree = {"callId": call.provider_correlation_id, "entryId": found.id}
+    result_value(found, parent, assistant_id, call, inline)
+    return inline
+
+
+def _same_harness(message: object, harness: AgentToolResultMessage) -> bool:
+    """The whole stored message (blocks too) but its generated request ID."""
+    return (
+        type(message) is AgentToolResultMessage
+        and replace(message, tool_request_id=harness.tool_request_id) == harness
+        and message.details == harness.details
+    )
 
 
 def child_result_id(

@@ -4,11 +4,11 @@ Pi durable v1.5.0 (f9a26365): ``Conversation.abort`` (harness/harness.ts),
 ``abortConversation`` (harness/scheduler.ts) and the generation's abort
 handler (harness/generation.ts). The abort marks the product conversation's
 live foreground work and withdraws its queued inputs in one commit; the
-generation's abort handler ends the run ``aborted``. While a ``resume()``
-executes, its scheduler runs the cleanup and both calls return the aborted
-run; otherwise ``abort()`` drives the cleanup itself under the product
-control. ``abort_retry`` and the configuration controls keep refusing
-``incompatible``.
+generation's abort handler ends the run ``aborted``. ``abort()`` executes
+nothing: while a ``resume()`` executes, its scheduler runs the cleanup and
+both calls return the aborted run; otherwise the next ``resume()`` does.
+Before writing it makes the checks a resume makes. ``abort_retry`` and the
+configuration controls keep refusing ``incompatible``.
 
 Memory and SQLite through the ``stores`` fixture; the RPC and the SIGKILL
 cuts are in ``test_product_abort_modes.py``.
@@ -303,6 +303,123 @@ def test_abort_refuses_a_changed_catalog_before_writing(tmp_path):
             with pytest.raises(DurableProductError, match="incompatible"):
                 await reopened.abort()
             assert await state(reopened) == before
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_an_executing_resume_cleans_up_what_a_cold_preflight_refuses(
+    tmp_path, monkeypatch
+):
+    """The open scheduler of an executing resume retires the marked work
+    (live nested calls included), so the abort makes no cold-resume
+    ownership check then (review round 2)."""
+    from pipy_harness import durable_product_api as api
+
+    async def run():
+        wire = Wire()
+        wire.release.clear()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            first = await product.submit("first")
+            running = asyncio.create_task(product.resume())
+            try:
+                assert await asyncio.to_thread(wire.entered.wait, 10)
+
+                def foreign(self, root):
+                    raise DurableProductError("foreign_live_task")
+
+                monkeypatch.setattr(
+                    api.DurableProductSession, "_preflight_ownership", foreign
+                )
+                aborting = asyncio.create_task(product.abort())
+                await marked(product)
+            finally:
+                wire.release.set()
+            assert await aborting is None
+            result = await running
+            assert result.task_id == first.generation_task_id
+            assert result.inspection.outcome == "aborted"
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_compaction_call_that_drives_nothing_does_not_hold_the_abort(tmp_path):
+    """A ``compact()`` parked until the next ``resume()`` executes nothing;
+    the abort does not wait for it (review round 2). A pending future
+    stands for that call."""
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            first = await product.submit("first")
+            parked = asyncio.get_running_loop().create_future()
+            product._compaction_work.add(parked)
+            try:
+                assert await asyncio.wait_for(product.abort(), 5) is None
+            finally:
+                product._compaction_work.discard(parked)
+                parked.cancel()
+            result = await product.resume()
+            assert result.task_id == first.generation_task_id
+            assert result.inspection.outcome == "aborted"
+        assert wire.calls == []
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_abort_validates_the_retry_evidence_before_writing(tmp_path):
+    """A store whose retry evidence a resume refuses takes no mark either
+    (review round 2), as a busy admission refuses it."""
+    from test_run_ownership import NONCE, fail_a_answer_b
+    from test_submission_settlement import Failing
+
+    from pipy_harness.native.durable.submissions import RETRY_RUN
+    from pipy_harness.sdk import DurableRunSelection
+
+    async def run():
+        path = tmp_path / "product.sqlite"
+        async with await create(path, Failing(fail_at=(0,))) as p:
+            a, b = await fail_a_answer_b(p)
+            retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            selection = DurableRunSelection(retry.new_task_id, NONCE)
+            assert (await p.resume(selection)).inspection.outcome == "completed"
+            await p.submit("pending")
+
+            def tamper(tx):
+                # A link without an audit edge (as test_run_ownership).
+                cid, key = p._conversation_id, str(retry.new_task_id)
+                link = tx.doc(RETRY_RUN, conversation_id=cid, key=key, seed=None)
+                gen_b = b.generation_task_id
+                tx.doc(
+                    RETRY_RUN, conversation_id=cid, key=str(gen_b), seed=None
+                ).update({**link.snapshot().thaw(), "source": gen_b, "chain": [gen_b]})
+
+            await asyncio.to_thread(p._session.commit, tamper)
+            before = await state(p)
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await p.abort()
+            assert await state(p) == before
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_a_changed_task_version_refuses_incompatible(tmp_path, monkeypatch):
+    """The mark's version refusal is the product's ``incompatible``, as a
+    resume reports it (review round 2)."""
+    from pipy_harness import durable_product_api as api
+    from pipy_harness.native.durable.scheduler import UnsupportedTaskExecution
+
+    async def versioned(*args, **kwargs):
+        raise UnsupportedTaskExecution(
+            "Conversation abort requires matching task versions"
+        )
+
+    monkeypatch.setattr(api, "mark_scope", versioned)
+
+    async def run():
+        async with await create(tmp_path / "product.sqlite", Wire()) as product:
+            await product.submit("first")
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await product.abort()
 
     asyncio.run(asyncio.wait_for(run(), 30))
 

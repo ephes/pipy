@@ -17,6 +17,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,11 @@ from test_inbox_boundaries import state
 from test_sync_product_session import texts
 
 from pipy_harness.native.durable import sqlite
-from pipy_harness.sdk import create_durable_sync_session, open_durable_product_session
+from pipy_harness.sdk import (
+    create_durable_product_session,
+    create_durable_sync_session,
+    open_durable_product_session,
+)
 
 
 def test_rpc_abort_while_running_and_idle(tmp_path):
@@ -87,6 +92,83 @@ def test_rpc_abort_while_running_and_idle(tmp_path):
         assert rpc.close() == 0
     assert len(wire.calls) == 2
     assert not rpc.errors.read_text()
+
+
+def test_rpc_abort_answers_the_refusal_of_its_cleanup_resume(tmp_path):
+    """An authorized retry needs its selection, which RPC cannot give: the
+    abort marks it, its cleanup resume refuses, and the response reports
+    that refusal instead of success (review round 2)."""
+    from test_product_session import profile as product_profile
+    from test_run_ownership import NONCE, fail_a_answer_b
+    from test_submission_settlement import Failing
+
+    from pipy_harness.native.durable.inspection_read import tasks
+
+    async def prepare():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=product_profile(tmp_path, Failing(fail_at=(0,))),
+            tools={},
+        ) as p:
+            a, _ = await fail_a_answer_b(p)
+            retry = await p.authorize_retry(a.generation_task_id, nonce=NONCE)
+            return retry.new_task_id
+
+    retry_id = asyncio.run(asyncio.wait_for(prepare(), 30))
+    wire = TextWire()
+    rpc = Client(tmp_path, wire)
+    try:
+        rpc.send({"id": "x", "type": "abort"})
+        assert rpc.response("x") == {
+            "id": "x",
+            "type": "response",
+            "command": "abort",
+            "success": False,
+            "error": "selection_required",
+        }
+    finally:
+        assert rpc.close() == 0
+    assert wire.calls == []
+
+    async def read():
+        async with await open_durable_product_session(
+            tmp_path / "product.sqlite", workspace=tmp_path, tools={}
+        ) as p:
+            return await p._read(lambda: tasks(p._session._owner.storage))
+
+    (row,) = [r for r in asyncio.run(read()) if r["id"] == retry_id]
+    assert row["abortRequested"] and row["state"]["status"] == "pending"
+
+
+def test_rpc_idle_abort_starts_no_resume_for_work_it_did_not_mark(tmp_path):
+    """Live work outside the abort's scope (a background compaction) gets
+    no cleanup resume from it (review round 2); ``_live_work`` stands for
+    that work here."""
+    wire = TextWire()
+    rpc = Client(tmp_path, wire)
+    try:
+        rpc.send({"id": "p", "type": "prompt", "message": "ROOT"})
+        assert rpc.response("p")["success"] is True
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        server = rpc.server
+
+        async def live():
+            return True
+
+        server._live_work = live
+        before = server._active
+        deadline = time.monotonic() + 10
+        while before is not None and not before.done():
+            # The prompt's resume finishes its event drain.
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        rpc.send({"id": "x", "type": "abort"})
+        assert rpc.response("x")["success"] is True
+        assert server._active is before
+    finally:
+        assert rpc.close() == 0
+    assert len(wire.calls) == 1
 
 
 def arm_abort_cut(cut):

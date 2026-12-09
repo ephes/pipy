@@ -365,10 +365,19 @@ Decided in the slice:
    `resume(selection)` and a marked compaction beside a newer run. RPC
    drives its runs, so its `abort` starts a resume when nothing executes
    there, and answers after that resume. No host-commit admission changes.
+   Review round 2: the checks are skipped while a resume executes on the
+   open scheduler (it retires the marked work, also live nested calls a
+   cold preflight refuses), include the retry evidence `select_run`
+   validates (a valid retry still needs `resume(selection)`), and a version
+   refusal is `incompatible`. `abort()` waits only while a resume or a
+   compaction drive executes, not for a `compact()` parked until the next
+   resume. RPC starts its cleanup resume only for work the abort marked and
+   answers the resume's refusal (`selection_required`) when marked work is
+   left.
 5. **Inbox.** As Pi's `abortConversation`, the mark's commit withdraws the
    queued inputs (`unanswered`/`aborted`); an input admitted after the
    mark stays queued for the next run (an abort is no `afterFailedRun`
-   ending). Idle with nothing marked, `abort()` writes nothing.
+   ending). With nothing live it only withdraws queued inputs.
 6. **Completed view of an aborted round.** The round the abort handler
    closes holds results the tool task's abort saved from a receipt, the
    task's own result, or ones the generation wrote (`unstarted_result`,
@@ -377,7 +386,12 @@ Decided in the slice:
    generation whose outcome is `aborted`; before DE43c4 the view refused
    such a store (`capture_error`). While the round is still open,
    `aborted_result_id` reads a receipt the call's abort saved before the
-   generation closes it (review round 1). The tool-details ABI is unchanged.
+   generation closes it (review round 1). Review round 2: a generation-
+   written result must equal the whole message the writer writes (blocks
+   too) apart from its request ID; a pre-DE25 inline result of an unoffered
+   call, which the handler keeps, is read as the round reader reads it, and
+   an earlier round of an aborted generation is read as any closed round.
+   The tool-details ABI is unchanged.
 7. **`abort_retry`.** Refused `incompatible` in RPC and both SDKs: no
    operation cancels one retry attempt (DE17 backoff, DE19c operator
    retries); a later slice owns it.
@@ -408,7 +422,13 @@ another thread; RPC `abort` running and idle (`agent_end` before the
 response, `isStreaming` false, no pending message); SIGKILL before and
 after the abort's commit through RPC and the sync SDK (before: the next
 process finishes the run and its follow-up; after: it ends the run
-`aborted` with no provider request). Core:
+`aborted` with no provider request). Review round 2 added: an executing
+resume skips the cold preflight, a parked `compact()` does not hold the
+abort, retry evidence and a changed task version refuse `incompatible`
+before writing, RPC answers its cleanup resume's `selection_required` and
+starts no resume for unmarked work, and
+`test_aborted_round_values.py` (an extra block refused, a pre-DE25 inline
+result kept); each fails on the round-1 repair. Core:
 `test_compaction_blocking.py::test_a_conversation_abort_aborts_the_waiting_generation`
 (Pi "is aborted with its generation by Esc": compaction and generation
 both `aborted`), `test_conversation_abort.py` (a reserved root is marked

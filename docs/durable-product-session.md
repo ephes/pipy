@@ -196,10 +196,14 @@ has physically retired, after the aborted run's result. Otherwise the mark
 waits for the next `resume()`, which ends the run `aborted` without a
 provider request (`resume(selection)` for a run that needs a retry
 selection); an input admitted after the mark stays queued for the run
-after it. With nothing live `abort()` writes nothing. Before writing it
-makes the checks `resume()` makes: with live work and without a profile it
-refuses `profile_required`, and with a changed tool catalog or task
-version `incompatible`. After a SIGKILL behind the mark's commit the next
+after it. With nothing live `abort()` only withdraws queued inputs (with
+none, it writes nothing). Before writing it makes the checks `resume()`
+makes: with live work and without a profile it refuses `profile_required`,
+and with a changed tool catalog, invalid retry evidence or a changed task
+version `incompatible`; while a `resume()` executes on the open scheduler,
+which retires the marked work (nested calls included), it skips them. A
+`compact()` waiting for the next `resume()` executes nothing, so `abort()`
+does not wait for it. After a SIGKILL behind the mark's commit the next
 `resume()` finishes the abort without a provider request.
 `DurableRunResult` is unchanged; the inputs' submission records carry the
 reason, and the CLI reports a completed generation whose run ended unanswered

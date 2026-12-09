@@ -48,6 +48,7 @@ from .tool_graph import (
     started,
 )
 from .tool_history import ORDER_DOC, ordered_entries
+from .tool_values import DurableToolError
 from .tx import _migrated
 from .usage_ledger import USAGE_DOC
 
@@ -360,50 +361,89 @@ def _closed_links(
         parent = next((r for r in rows if r["id"] == tree.get("byTaskId")), None)
         if parent is None or not generation_row(parent):
             refuse()
-        assistant = decode_canonical(tree["model"][0])
-        assert type(assistant) is AgentAssistantMessage
-        seed = decode_canonical(tree["data"]["request"])
-        if type(seed) is not AgentProviderRequestSnapshot:
-            refuse()
-        slots = []
-        aborted = parent["state"].get("outcome", {}).get("status") == "aborted"
-        for call, id in zip(assistant.tool_calls, ids, strict=True):
-            child_tree = cast(Tree, by_id[id].to_tree())
-            slot: Tree = {"callId": call.provider_correlation_id}
-            offered = seed.authorizes(call.tool_name)
-            if aborted:
-                # The round its abort handler closed (DE43c4).
-                slots.append(
-                    aborted_round_slot(
-                        by_id[id], parent, assistant_id, call, offered, rows
-                    )
-                )
-                linked.add(id)
-                continue
-            if offered or child_tree.get("byTaskId") != parent["id"]:
-                # DE25: an unoffered call's result is its flagged task's.
-                slot["taskId"] = child_tree.get("byTaskId")
-                if not offered:
-                    slot["unoffered"] = True
-                if child_result_id(parent, assistant_id, call, slot, rows, by_id) != id:
-                    refuse()
-            else:
-                slot["entryId"] = id
-            result_value(
-                by_id[id],
-                parent,
-                assistant_id,
-                call,
-                slot,
-            )
-            slots.append(slot)
-            linked.add(id)
-        _round_calls(
-            {"slots": slots, "tools": [s["taskId"] for s in slots if "taskId" in s]},
-            assistant,
-            seed,
-        )
+        if parent["state"].get("outcome", {}).get("status") == "aborted":
+            # A round the abort handler closed (DE43c4) holds results only
+            # that writer writes; an earlier round of the generation (also a
+            # legacy one) was closed as any other.
+            try:
+                linked |= _round_links(by_id, rows, parent, assistant_id, ids)
+            except (ProjectionError, DurableToolError):
+                linked |= _aborted_links(by_id, rows, parent, assistant_id, ids)
+        else:
+            linked |= _round_links(by_id, rows, parent, assistant_id, ids)
     return linked
+
+
+def _round_links(
+    by_id: dict[int, EntryRecord],
+    rows: list[Tree],
+    parent: Tree,
+    assistant_id: int,
+    ids: list[int],
+) -> set[int]:
+    assistant, seed = _round_head(by_id, assistant_id)
+    slots = []
+    for call, id in zip(assistant.tool_calls, ids, strict=True):
+        child_tree = cast(Tree, by_id[id].to_tree())
+        slot: Tree = {"callId": call.provider_correlation_id}
+        offered = seed.authorizes(call.tool_name)
+        if offered or child_tree.get("byTaskId") != parent["id"]:
+            # DE25: an unoffered call's result is its flagged task's.
+            slot["taskId"] = child_tree.get("byTaskId")
+            if not offered:
+                slot["unoffered"] = True
+            if child_result_id(parent, assistant_id, call, slot, rows, by_id) != id:
+                refuse()
+        else:
+            slot["entryId"] = id
+        result_value(by_id[id], parent, assistant_id, call, slot)
+        slots.append(slot)
+    _round_calls(
+        {"slots": slots, "tools": [s["taskId"] for s in slots if "taskId" in s]},
+        assistant,
+        seed,
+    )
+    return set(ids)
+
+
+def _aborted_links(
+    by_id: dict[int, EntryRecord],
+    rows: list[Tree],
+    parent: Tree,
+    assistant_id: int,
+    ids: list[int],
+) -> set[int]:
+    """The round ``generation._close_aborted_round`` closed (DE43c4)."""
+    assistant, seed = _round_head(by_id, assistant_id)
+    slots = [
+        aborted_round_slot(
+            by_id[id],
+            parent,
+            assistant_id,
+            call,
+            seed.authorizes(call.tool_name),
+            rows,
+        )
+        for call, id in zip(assistant.tool_calls, ids, strict=True)
+    ]
+    _round_calls(
+        {"slots": slots, "tools": [s["taskId"] for s in slots if "taskId" in s]},
+        assistant,
+        seed,
+    )
+    return set(ids)
+
+
+def _round_head(
+    by_id: dict[int, EntryRecord], assistant_id: int
+) -> tuple[AgentAssistantMessage, AgentProviderRequestSnapshot]:
+    tree = cast(Tree, by_id[assistant_id].to_tree())
+    assistant = decode_canonical(tree["model"][0])
+    assert type(assistant) is AgentAssistantMessage
+    seed = decode_canonical(tree["data"]["request"])
+    if type(seed) is not AgentProviderRequestSnapshot:
+        refuse()
+    return assistant, seed
 
 
 def _builtin(tree: Tree, id: int, kinds: dict[str, type[Any]]) -> None:

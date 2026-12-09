@@ -121,7 +121,7 @@ from .native.durable.recovery_catalog import HEADER, RecoveryCatalog
 from .native.durable.resolution import GENERATION_ADMISSION, _winner
 from .native.durable.resolution_values import ResolutionError, ResolutionResult
 from .native.durable.restart_policy import RestartPolicy
-from .native.durable.scheduler import TaskScheduler
+from .native.durable.scheduler import TaskScheduler, UnsupportedTaskExecution
 from .native.durable.session import SessionClosedError
 from .native.durable.session_core import AsyncTx, Session, SyncTx
 from .native.durable.sqlite import open_sqlite_storage
@@ -2335,24 +2335,22 @@ class DurableProductSession:
         stays queued for the next run. Refusals before any write:
         ``profile_required`` (live work and no profile), the resume
         preflight's ``foreign_live_task`` and ``incompatible`` (also for a
-        changed tool catalog, whose recovery cannot clean up a marked run),
-        ``closed``, ``incompatible`` for options.
+        changed tool catalog, whose recovery cannot clean up a marked run,
+        invalid retry evidence or a changed task version), unless a
+        ``resume()`` executes on the open scheduler; ``closed``;
+        ``incompatible`` for options.
         """
         _options(unsupported)
+        await self._abort_reached()
+
+    async def _abort_reached(self) -> tuple[int, ...]:
+        """``abort()`` returning the marked task IDs (private for the RPC
+        ``abort``)."""
         self._check("durable_abort")
         self._mutation_gate()
-        await asyncio.shield(self._spawn(self._abort))
+        return await asyncio.shield(self._spawn(self._abort))
 
-    async def _abort(self) -> None:
-        # The owners of execution when the mark commits run its cleanup.
-        executing = [
-            work
-            for work in (
-                None if self._current is None else self._current.task,
-                *self._pending_compactions(),
-            )
-            if work is not None and not work.done()
-        ]
+    async def _abort(self) -> tuple[int, ...]:
         cid = self._conversation_id
         definitions = {identity(d.name): d for d in self._definitions()}
 
@@ -2363,20 +2361,58 @@ class DurableProductSession:
 
         try:
             reached: tuple[int, ...] = await self._session.acommit(mark)
+        except UnsupportedTaskExecution:
+            # A task whose definition version differs (as a resume refuses).
+            raise DurableProductError("incompatible") from None
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
-        if reached and executing:
-            await asyncio.gather(*executing, return_exceptions=True)
+        # A resume or a compaction drive executing now retires the marked
+        # work; a compaction call parked until the next resume drives none.
+        while reached and self._executing():
+            current = None if self._current is None else self._current.task
+            work = [
+                w
+                for w in (current, *self._pending_compactions())
+                if w is not None and not w.done()
+            ]
+            if not work:
+                break
+            await asyncio.wait(work, return_when=asyncio.FIRST_COMPLETED)
+        return reached
+
+    async def _abort_pending(self, reached: tuple[int, ...]) -> bool:
+        """Whether marked work is still live (private for the RPC ``abort``)."""
+        storage = self._session._owner.storage
+
+        def live() -> bool:
+            return any(
+                (found := storage.task(TaskId(id))) is not None
+                and cast(Tree, found.to_tree())["state"]["status"] != "terminal"
+                for id in reached
+            )
+
+        return await self._read(live)
 
     def _abort_check(self, reached: tuple[int, ...]) -> None:
         """On the line, before the mark's first write: refuse what no
-        ``resume()`` could clean up afterwards (as its preflight would)."""
+        ``resume()`` could clean up afterwards (its preflight's checks)."""
         if not reached:
+            return
+        if self._scheduler is not None and self._executing():
+            # The open scheduler passed them with this catalog and retires
+            # the marked work, nested calls included.
             return
         if self._profile is None:
             raise DurableProductError("profile_required")
         storage = self._session._owner.storage
         value = self._header()
+        try:
+            # The retry evidence a resume validates; a valid retry's run
+            # needs its explicit selection, which the next resume gives.
+            select_run(storage, value, None)
+        except DurableProductError as error:
+            if error.code != "selection_required":
+                raise
         catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
         for id in reached:
             found = storage.task(TaskId(id))

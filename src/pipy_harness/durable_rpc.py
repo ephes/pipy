@@ -320,6 +320,8 @@ class DurableRpcServer:
         self._compactions: set[asyncio.Task[None]] = set()
         # Compactions admitted during a resume: they drive nothing until one.
         self._awaiting_resume: set[asyncio.Task[None]] = set()
+        # The last refusal of a resume here (for the RPC ``abort``).
+        self._refusal: str | None = None
         # A prompt admitted while an idle compaction here owned execution.
         self._resume_after_compaction = False
         # A ``product.resume()`` of this server is running (``isStreaming``):
@@ -738,10 +740,12 @@ class DurableRpcServer:
         try:
             result = await product.resume()
         except DurableProductError as error:
+            self._refusal = error.code
             if not (startup and error.code == "no_input") and not self._closing:
                 self._notice(f"run refused ({error.code})")
             return
         except Exception:  # noqa: BLE001 - private backend payloads stay private
+            self._refusal = "unavailable"
             if not self._closing:
                 self._notice("run refused (unavailable)")
             return
@@ -823,19 +827,31 @@ class DurableRpcServer:
             )
 
     async def _abort_run(self, cid: Any) -> None:
-        """Pi RPC ``abort``: answer once the run's cleanup has retired; the
+        """Pi RPC ``abort``: answer once the marked work has retired; the
         events it committed are written first. RPC drives its runs, so when
-        nothing executes here the cleanup gets a resume of its own (it runs
-        abort handlers only)."""
+        nothing executes the marked work any more it gets a resume of its
+        own (abort handlers only). Marked work a resume left (one refused,
+        such as a retry that needs its selection) answers that refusal."""
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
-        await product.abort()
-        if not self._running_here() and await self._live_work():
+        reached = await product._abort_reached()
+        if reached and await product._abort_pending(reached):
+            self._refusal = None
             self._drive_after_compactions()
-        active = self._active
-        if active is not None and not active.done():
-            await asyncio.gather(active, return_exceptions=True)
+        while True:
+            work = [
+                t
+                for t in (self._active, *self._compacting_here())
+                if t is not None and not t.done()
+            ]
+            if not work:
+                break
+            await asyncio.gather(*work, return_exceptions=True)
         await self._view()
+        if reached and await product._abort_pending(reached):
+            async with gate:
+                self._respond_error(cid, "abort", self._refusal or "unavailable")
+            return
         async with gate:
             self._respond(cid, "abort", None)
 
