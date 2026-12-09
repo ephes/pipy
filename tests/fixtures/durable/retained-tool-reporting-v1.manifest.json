@@ -891,9 +891,7 @@
       "automatic-error-diagnostics-and-text",
       "warn-versus-warning-and-final-versus-reported-diagnostic",
       "task-graph-shape",
-      "timing-and-capacity-policy",
-      "head-versus-tail-retained-window-bytes-and-final-newline",
-      "explicit-output-bound-notice-versus-truncated-diagnostic"
+      "timing-and-capacity-policy"
     ],
     "open_gates": [
       "DE13c-unsafe-recovery",

@@ -3,7 +3,7 @@
   "phase": "task-migration-cold-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "interrupted": "349c00da0d71846e5ca559f72c5460d0b2618f9325906ed10b810ed214666fde"
+    "interrupted": "39390016f0d0cf99ee18e56010318280d1b9cf3be5b2d6e9e0e180cb78a9e948"
   },
   "closure": {
     "CHANGELOG.md": "d616884b080f589afbccb05506447a030a8d54c6d917c24e8ff91e04ab472986",
