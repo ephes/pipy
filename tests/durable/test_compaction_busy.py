@@ -440,6 +440,52 @@ def test_an_idle_summary_places_items_a_failed_run_kept_and_starts_their_run(
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
+def test_submit_queues_on_the_run_an_idle_compaction_drives(
+    product: Product,
+) -> None:
+    """DE43c3: an idle ``compact()`` holds the product control while it drives
+    the run of the items a failed run kept. A ``submit()`` meanwhile meets
+    that active run on the Session line and queues (Pi ``admitSubmission``)."""
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            p._after_failed_run = "keep"
+            await product.turns("1", "2", "3")
+            await p.submit_continue()
+            follow = await queue(p, "followUp", "follow-up")
+            await p.resume()
+            requests = len(wire.bodies)
+            wire.hold_at = requests
+            wire.reached.clear()
+            wire.gate.clear()
+            compacting = asyncio.create_task(p.compact())
+            try:
+                assert await asyncio.to_thread(wire.reached.wait, 10)
+                busy, other = await asyncio.wait_for(
+                    asyncio.gather(
+                        p.submit("busy", request_id="busy", when_idle="reject"),
+                        p.submit("other", request_id="other"),
+                    ),
+                    10,
+                )
+                assert (busy.entry_id, busy.generation_task_id) == (None, None)
+                assert (other.entry_id, other.generation_task_id) == (None, None)
+            finally:
+                wire.gate.set()
+            await compacting
+            seen = await state(p)
+            assert seen["submissions"][follow]["status"] == "done"
+            # The compaction drives the runs that run's ending starts.
+            for receipt in (busy, other):
+                row = seen["submissions"][receipt.submission_id]
+                assert row["status"] == "done", row
+            sent = [wire.texts(n)[-1] for n in range(requests, len(wire.bodies))]
+            assert sent == [("user", "follow-up"), ("user", "busy"), ("user", "other")]
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
 # ─── Without a product run: abort and idle waits ──────────────────────────
 
 

@@ -96,8 +96,10 @@ usage, terminal generation and every placed input's `done` receipt commit togeth
 Opening an older DE18a keyed store adopts its validated initial tuple in one commit.
 Ambiguous history refuses adoption. Older unkeyed stores retain their single input.
 
-This store upgrade is one-way. Every admission, keyed or not, now writes
-`latest_generation` into the product header and a `pipy.run` document. Opening a
+This store upgrade is one-way. Every admission that starts a run, keyed or
+not, now writes `latest_generation` into the product header and a `pipy.run`
+document. A busy input commits its submission and inbox item only; a boundary
+assigns its run membership when it places the input. Opening a
 DE18a keyed store rewrites its header: the adoption replaces `initial_request_id`
 with `latest_generation`. Earlier pipy versions refuse a header with an unknown
 key, so they cannot open a store that this version has admitted to or adopted.
@@ -168,7 +170,7 @@ the queue as it is.
 A run that ends unanswered makes the conversation idle, so the next `submit()`
 is admitted, also in a session with tools (DE19c keeps a later retry of the
 failed run out of the new run). When items are still queued, it queues the new input as a
-follow-up behind them and applies the final boundary, as Pi's idle admission
+follow-up behind them (idle, `when_busy` does not apply) and applies the final boundary, as Pi's idle admission
 does: the kept items run first and the receipt has no entry or generation
 until a boundary places the input. A later run that starts without a failure
 removes `runFailure`.
@@ -313,8 +315,10 @@ form through the public host commit (DE43e, below); a task's conversation
 handle (DE31b) reuses its shared admission for an idle product
 conversation, with the same in-commit rules, and queues busy input as Pi
 does ([conversation handles](durable-conversation-handles.md)). A different request ID
-answers `busy` while another admission is running (pinned by the DE18a test);
-that stays as it is for now.
+answers `busy` while another idle admission is pending (pinned by the DE18a
+test). While a `resume()` or an idle `compact()` executes, `submit()` meets the
+active run on the Session line without that reservation, so concurrent busy
+inputs each queue in commit order (DE43c3).
 
 ### Host commit (DE43e)
 

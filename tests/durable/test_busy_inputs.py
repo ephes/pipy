@@ -371,3 +371,83 @@ def test_idle_submit_waits_for_finishing_resume_then_needs_its_own(
             ]
 
     asyncio.run(asyncio.wait_for(run(), 20))
+
+
+@pytest.mark.usefixtures("stores")
+def test_concurrent_busy_submissions_each_queue_on_the_session_line(tmp_path):
+    """Pi ``admitSubmission`` serializes on the Session line: two inputs with
+    distinct keys beside a running resume both queue, none refuses ``busy``."""
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            await product.submit("first")
+            wire.release.clear()
+            running = asyncio.create_task(product.resume())
+            try:
+                assert await asyncio.to_thread(wire.entered.wait, 5)
+                a, b, c = await asyncio.wait_for(
+                    asyncio.gather(
+                        product.submit("a", request_id="a"),
+                        product.submit("b", request_id="b", when_idle="reject"),
+                        product.submit("c"),
+                    ),
+                    10,
+                )
+                assert {a.generation_task_id, b.generation_task_id} == {None}
+                assert c.generation_task_id is None
+                items, _rows = await snapshot(product)
+                assert [i["content"] for i in items] == ["a", "b", "c"]
+            finally:
+                wire.release.set()
+                await running
+            assert texts(running.result().completed)[:2] == ["first", "done"]
+            for receipt in (a, b, c):
+                status = await product.submission_status(receipt.submission_id)
+                assert status.to_tree()["status"] == "done"
+
+    asyncio.run(asyncio.wait_for(run(), 25))
+
+
+@pytest.mark.usefixtures("stores")
+def test_idle_steer_policy_does_not_jump_kept_follow_ups(tmp_path):
+    """Idle behind items a failed run kept, ``when_busy`` does not apply: the
+    new input follows them (Pi idle admission queues a follow-up)."""
+    from test_inbox_boundaries import run_held
+    from test_submission_settlement import Failing
+
+    async def run():
+        wire = Failing()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            product._after_failed_run = "keep"
+            await product.submit("first")
+
+            async def enqueue():
+                return [
+                    await product.submit("f1", request_id="f1"),
+                    await product.submit("f2", request_id="f2"),
+                ]
+
+            (f1, f2), _ = await run_held(product, wire, enqueue)
+            items, _rows = await snapshot(product)
+            assert [i["content"] for i in items] == ["f1", "f2"]
+            new = await product.submit("new", when_busy="steer")
+            assert (new.entry_id, new.generation_task_id) == (None, None)
+            items, _rows = await snapshot(product)
+            assert [(i["content"], i["mode"]) for i in items] == [
+                ("f2", "followUp"),
+                ("new", "followUp"),
+            ]
+            assert (await product.resume()).inspection.outcome == "completed"
+            users = [
+                text
+                for n in range(1, len(wire.bodies))
+                for role, text in wire.texts(n)[-1:]
+                if role == "user"
+            ]
+            assert users == ["f1", "f2", "new"]
+            for receipt in (f1, f2, new):
+                status = await product.submission_status(receipt.submission_id)
+                assert status.to_tree()["status"] == "done"
+
+    asyncio.run(asyncio.wait_for(run(), 25))

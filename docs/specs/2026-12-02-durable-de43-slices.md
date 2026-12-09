@@ -207,15 +207,26 @@ its resume is alive. An idle result lets that resume finish its event drain
 before RPC starts a new one. The prompt response reports placement from the
 committed receipt (`queued` without a run ID and `started` with one).
 Idle admission behind kept items drives the successor even when the new input
-itself remains queued.
+itself remains queued. Idle, the busy policy does not apply: the new input
+queues as a follow-up behind the kept items, also with `when_busy="steer"`.
+
+While a `resume()` or an idle `compact()` owns execution (the product control),
+an SDK `submit()` meets the active run on the Session line without the control
+and without the idle reservation. Concurrent busy inputs with distinct keys
+then each queue in commit order. The DE18a reservation (a different call is
+`busy` at once) covers only a pending idle admission. Decision (review round
+1): the compaction-driven successor is a run like any other, so it must not
+hide behind the control; a reservation for busy inputs would refuse what Pi's
+Session line orders.
 
 Pi 1.5.0 at `f9a26365`: `harness-submissions` covers idle placement, busy
 rejection, key replay and reopen. `harness-ownership` covers a held owner
 remaining busy. `harness-failed-run-inbox` covers keep, continue and
 withdraw. Native acceptance uses `test_busy_inputs.py` (Memory/SQLite,
-host rollback, finishing resume, RPC and sync SDK SIGKILL before and after
-the busy commit), `test_product_hold_cases.py` and
-`test_submission_settlement.py`.
+host rollback, finishing resume, concurrent busy inputs, idle steer behind
+kept items, RPC and sync SDK SIGKILL before and after the busy commit),
+`test_compaction_busy.py` (busy input on a compaction-driven run),
+`test_product_hold_cases.py` and `test_submission_settlement.py`.
 
 #### DE43c4 — abort, retry abort and effective configuration (open)
 
