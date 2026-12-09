@@ -116,9 +116,17 @@ class _Span(_Parent):
         self._record = record
         self._explicit_status = False
 
-    # Caller mappings are read before the lock: reading one may call back into
-    # the recorder, and the lock is not re-entrant.
+    # Caller mappings are read outside the lock, since reading one may call back
+    # into the recorder and the lock is not re-entrant, and only while the span
+    # is open: a settled span ignores the call without touching its arguments.
+    # Settlement is checked again under the lock before anything is recorded.
+    def _settled(self) -> bool:
+        with self._owner._lock:
+            return self._record.settled
+
     def start_span(self, options: SpanOptions) -> TelemetrySpan:
+        if self._settled():
+            return self._owner._inert
         start = _Start.read(options)
         with self._owner._lock:
             if self._record.settled:
@@ -126,18 +134,24 @@ class _Span(_Parent):
             return self._owner._start(start, self._identity)
 
     def set_attributes(self, attributes: SpanAttributes) -> None:
+        if self._settled():
+            return
         values = _attributes(attributes)
         with self._owner._lock:
             if not self._record.settled:
                 self._record.end_attributes.update(values)
 
     def add_link(self, link: SpanLink) -> None:
+        if self._settled():
+            return
         recorded = _link(link)
         with self._owner._lock:
             if not self._record.settled and recorded:
                 self._record.links.append(recorded)
 
     def add_event(self, name: str, attributes: SpanAttributes | None = None) -> None:
+        if self._settled():
+            return
         event = RecordedEvent(name, _attributes(attributes))
         with self._owner._lock:
             if not self._record.settled:

@@ -645,12 +645,12 @@
     "src/pipy_harness/native/durable/verification_witness.py": "8616387827370cd023ef0b023e8022536fef8425fb31f603105453dbac53b952",
     "src/pipy_harness/native/durable/telemetry_schema.py": "e435aab2986b0a697a23e27fa6ea5950392668ae2571e5a8d22f445d152a3165",
     "src/pipy_harness/native/telemetry/__init__.py": "7397526181bb958c653ef766d289f961ad9b0cbee1a7be76b319ec671bf068c3",
-    "src/pipy_harness/native/telemetry/memory.py": "856e556da98e5071e964a0213280ed221d9bad99cd6e66aead47e38b5de5043c",
+    "src/pipy_harness/native/telemetry/memory.py": "234f4263d3328b3d7c3593cf53b2d76a28188523f4f8e9c88bf207ca0da8c374",
     "src/pipy_harness/native/telemetry/metrics.py": "9df45354ebf0951e8b030e4416e052545234423173f46684431440e725ee2ea2",
     "src/pipy_harness/native/telemetry/noop.py": "0092d20310e36b18b7e4eb1c56b57bc877801f6b691a50167491e85bacea9cd9",
     "src/pipy_harness/native/telemetry/schema.py": "75ed2fa526d59b4c8c414c8d33e2dee3c8a59cb08876ad4824ad285b7a8d8d3f",
     "src/pipy_harness/native/telemetry/testing.py": "94590778a5a8e1b2631ac2a0b7f07e14f0355f262aca4dae819daa73694f1540",
-    "src/pipy_harness/native/telemetry/types.py": "af0867f6f47b89cebd6bf3f0079ce80781f56f2603f7027010a7ea70f355a031"
+    "src/pipy_harness/native/telemetry/types.py": "5c81d4f88f06c74a462f83c53d06456f86675bbf94fe3d9d5dc807083132f5a9"
   },
   "reference_sources": {
     "packages/durable/src/session/transaction.ts": "0ed3c94f0f4e06ef8c51463c49fcb52fa9f3f6b31f924b801cb394a27a9ccb86",

@@ -466,14 +466,22 @@ records why.
     status wins if set before settlement. `run_span` calls the callback
     immediately, returns synchronous values directly and joins asynchronous
     work on await. An asyncio Future also closes its span on completion
-    when the consumer has yet to await it. Review round 1 (2026-12-09):
-    a Future result comes back as a new Future chained to it, so
-    cancelling or timing out the returned value cancels the work, and a
-    failure nobody retrieves stays unretrieved there for asyncio's
-    report; any other awaitable is joined by a coroutine object of its
-    own (not an `async def` wrapper), so a cancellation that arrives
-    before its first step still ends the span and closes the callback's
-    coroutine without running it.
+    when the consumer has yet to await it. Reviews 2026-12-09: every
+    awaitable result, a Future included, is joined by one coroutine
+    object of its own (not an `async def` wrapper and not a chained
+    Future), so a throw or close before its first step still ends the
+    span: a coroutine result is closed unrun, a Future result is
+    cancelled and the join then returns whatever the work does with
+    that cancellation, as awaiting the Future directly would. A Future
+    ends its span when it settles, read without marking a failure
+    retrieved, so asyncio still reports an exception nobody awaits. The
+    join is a coroutine, so a cancellation reaches a Future's work at the
+    join's first step, as through any coroutine that awaits it, not at
+    the instant the caller cancels (round 2's finding asked for the
+    latter; only a Future proxy with its own cancel could give it, and
+    the chained Future of round 1's repair broke exception identity and
+    closed-loop awaits, so the coroutine semantics stand). Generator
+    based coroutines are joined as `await` joins them.
 16. **Recording and validation (DE39a).** Keep start and end attribute
     maps in detached snapshots and expose their merged view. This lets
     validation catch a missing start field even if work supplies it later.
@@ -482,8 +490,9 @@ records why.
     shapes in tests, in place of Pi's TypeScript inference; a subclass of
     a value's type (a `StrEnum` member, an `int` subclass) is that type,
     and a `bool` is never a number. The in-memory recorder reads caller
-    attribute mappings and links before it takes its lock, since reading
-    one may call back into the recorder.
+    attribute mappings and links outside its lock, since reading one may
+    call back into the recorder, and only while the span is open: a
+    settled span ignores a call without reading its arguments.
 
 ## No new dependency for exporters (coordinator decision, 2026-12-09)
 

@@ -2,6 +2,7 @@ import asyncio
 import gc
 import json
 import threading
+import types
 import warnings
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -436,7 +437,9 @@ def test_timeout_before_start_cancels_future_work_and_settles_the_span():
                 run_span(ctx, SpanOptions("task"), lambda _: task), 0
             )
         await asyncio.sleep(0)
-        assert task.cancelled()
+        # The join is a coroutine: the cancellation reaches the work at the
+        # join's first step, as it would through any coroutine awaiting it.
+        assert task.cancelled() and len(started) <= 1
         (record,) = ctx.get_spans()
         assert record.settled and record.status == SpanStatus("error", "CancelledError")
 
@@ -531,3 +534,136 @@ def test_reading_caller_attributes_never_holds_the_recorder_lock():
     first = ctx.get_spans()[0]
     assert first.start_attributes == {"spans": 0}
     assert first.end_attributes == {"spans": 1}
+
+
+def test_timeout_joins_the_outcome_of_work_that_handles_its_cancellation():
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        running = asyncio.Event()
+
+        async def work():
+            running.set()
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                await asyncio.sleep(0)
+                return 7
+
+        task = asyncio.ensure_future(work())
+        await running.wait()
+        joined = run_span(ctx, SpanOptions("handled"), lambda _: task)
+        assert await asyncio.wait_for(joined, 0) == 7
+        (record,) = ctx.get_spans()
+        assert record.settled and record.status == SpanStatus("ok")
+
+    asyncio.run(asyncio.wait_for(exercise(), 5))
+
+
+def test_a_cancelled_task_keeps_its_own_cancellation():
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        error = asyncio.CancelledError("payload")
+
+        async def work():
+            await asyncio.sleep(0)
+            raise error
+
+        task = asyncio.ensure_future(work())
+        with pytest.raises(asyncio.CancelledError) as caught:
+            await run_span(ctx, SpanOptions("task"), lambda _: task)
+        assert caught.value is error and caught.value.args == ("payload",)
+        assert ctx.get_spans()[0].settled
+
+    asyncio.run(asyncio.wait_for(exercise(), 5))
+
+
+def test_generator_based_coroutines_and_failing_awaitables():
+    @types.coroutine
+    def legacy():
+        yield
+        return 5
+
+    class Broken:
+        def __await__(self):
+            raise ValueError("no iterator")
+
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        assert await run_span(ctx, SpanOptions("legacy"), lambda _: legacy()) == 5
+        with pytest.raises(ValueError, match="no iterator"):
+            await run_span(ctx, SpanOptions("broken"), lambda _: Broken())
+        return ctx
+
+    ctx = asyncio.run(asyncio.wait_for(exercise(), 5))
+    assert [(r.settled, r.status.status) for r in ctx.get_spans()] == [
+        (True, "ok"),
+        (True, "error"),
+    ]
+
+
+class _FailingClose:
+    def __await__(self):
+        yield
+        return 1
+
+    def close(self):
+        raise RuntimeError("cleanup failed")
+
+
+def test_a_failing_close_still_ends_the_span():
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(
+                run_span(ctx, SpanOptions("timeout"), lambda _: _FailingClose()), 0
+            )
+        joined = run_span(ctx, SpanOptions("closed"), lambda _: _FailingClose())
+        with pytest.raises(RuntimeError, match="cleanup failed"):
+            joined.close()
+        return ctx
+
+    ctx = asyncio.run(asyncio.wait_for(exercise(), 5))
+    assert [(r.settled, r.status.name) for r in ctx.get_spans()] == [
+        (True, "CancelledError"),
+        (True, "GeneratorExit"),
+    ]
+
+
+def test_a_settled_future_from_a_closed_loop_is_still_awaitable():
+    async def settled():
+        future = asyncio.get_running_loop().create_future()
+        future.set_result(3)
+        return future
+
+    future = asyncio.run(settled())
+    ctx = InMemoryTelemetryContext()
+
+    async def exercise():
+        return await run_span(ctx, SpanOptions("done"), lambda _: future)
+
+    assert asyncio.run(exercise()) == 3
+    assert ctx.get_spans()[0].status == SpanStatus("ok")
+
+
+class _Untouchable(Mapping):
+    def __getitem__(self, key):
+        raise AssertionError("settled span read its arguments")
+
+    def __iter__(self):
+        raise AssertionError("settled span read its arguments")
+
+    def __len__(self):
+        raise AssertionError("settled span read its arguments")
+
+
+def test_a_settled_span_ignores_calls_without_reading_their_arguments():
+    ctx = InMemoryTelemetryContext()
+    span = ctx.start_span(SpanOptions("done"))
+    span.end()
+    bad = _Untouchable()
+    span.set_attributes(bad)
+    span.add_event("late", bad)
+    span.add_link(SpanLink(ctx, bad))
+    child = span.start_span(SpanOptions("late", bad, (SpanLink(ctx, bad),)))
+    child.end()
+    assert [r.name for r in ctx.get_spans()] == ["done"]

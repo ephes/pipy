@@ -9,13 +9,13 @@ submissions, scheduler phases and host reports belongs to the later DE39 slices.
 Start a root on a context and start children on the span it returns. Use
 `run_span` to invoke a callback immediately and end the span when its work
 finishes. A synchronous callback returns its value directly. Await the
-result of an asynchronous callback. An asyncio Future result comes back as
-a new Future chained to it: its span ends when the work settles, awaited
-or not, cancelling the returned Future cancels the work, and a failure
-nobody retrieves is still reported by asyncio. A cancellation that reaches
-a coroutine result before its first step ends the span and closes the
-callback's coroutine without running it. Exceptions, including
-cancellation, propagate to the caller. An explicit `set_status` takes precedence over
+result of an asynchronous callback; the result is a coroutine that joins
+the work. An asyncio Future also ends its span when the work settles,
+awaited or not, and a failure nobody retrieves is still reported by
+asyncio. Cancelling the join before its first step still ends the span:
+it closes a coroutine result without running it and cancels a Future
+result, then returns what the work does with that cancellation.
+Exceptions, including cancellation, propagate to the caller unchanged. An explicit `set_status` takes precedence over
 the default success or error status. For direct use, bracket work with
 `start_span` and `end` and supply a fallback status on failure.
 
@@ -47,8 +47,9 @@ events and links in call order, and keeps the last explicit status.
 only when no explicit status exists. Adapters can receive calls from
 multiple threads. The in-memory recorder returns detached snapshots and
 orders spans by start and measurements by recording time. It reads
-caller attribute mappings before taking its lock, so a mapping may read
-the recorder.
+caller attribute mappings outside its lock, so a mapping may read the
+recorder, and a settled span ignores calls without reading their
+arguments.
 
 Expose optional `metrics` and `propagation` capabilities on the root,
 children, inert children and extracted parents. Counters and up-down
