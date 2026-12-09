@@ -3,10 +3,10 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "acd774410c11c78f8024c07a753afd8b8d1fe4809ee4bffffa56da0fada7d594"
+    "completed": "d50dfdc55e1a455e80796ff510d8512b3e0ee9b43d3c92f4115c571e41d8be13"
   },
   "closure": {
-    "CHANGELOG.md": "d890148ed78167115a98c07b3565bc29d4cca69bfcc12ae75d197678342d35c8",
+    "CHANGELOG.md": "ffe42497c85424ac3535d49ae6b9630f604b0efede7d9d10897ddeddd684dc07",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -723,7 +723,15 @@
     "src/pipy_harness/durable_tui_tree.py": "5a3d10c287a8fc4c51adce93e8ac806b5cc566003a2f065d06ceec4a628e61ec",
     "src/pipy_harness/native/durable/historical_evidence.py": "f04cf18fa23c2276b7776fa5ecf4eb8553429793c965ac75e08120f6eb6a4d49",
     "src/pipy_harness/native/durable/changed_frontier.py": "cd1a3b01362364afc54556658bd15c70e0ebb218db779a22bf9f0d53399dadbc",
-    "src/pipy_harness/native/durable/verification_witness.py": "8616387827370cd023ef0b023e8022536fef8425fb31f603105453dbac53b952"
+    "src/pipy_harness/native/durable/verification_witness.py": "8616387827370cd023ef0b023e8022536fef8425fb31f603105453dbac53b952",
+    "src/pipy_harness/native/durable/telemetry_schema.py": "e435aab2986b0a697a23e27fa6ea5950392668ae2571e5a8d22f445d152a3165",
+    "src/pipy_harness/native/telemetry/__init__.py": "7397526181bb958c653ef766d289f961ad9b0cbee1a7be76b319ec671bf068c3",
+    "src/pipy_harness/native/telemetry/memory.py": "d459005e71e7f60d360b5fae49c4408faed0ebe6028a69350af80525a7a50d2b",
+    "src/pipy_harness/native/telemetry/metrics.py": "9df45354ebf0951e8b030e4416e052545234423173f46684431440e725ee2ea2",
+    "src/pipy_harness/native/telemetry/noop.py": "0092d20310e36b18b7e4eb1c56b57bc877801f6b691a50167491e85bacea9cd9",
+    "src/pipy_harness/native/telemetry/schema.py": "bfe37280bfe6ee6bfe67f1a44f2a6aa7eade8d04e07b6dd3df63f07e6f6824ca",
+    "src/pipy_harness/native/telemetry/testing.py": "a3c09ffa125f187dbef25d7eb010e295581858c730af13c181261c4cafe7389a",
+    "src/pipy_harness/native/telemetry/types.py": "34ad294efdc5abb4dad91d18d3bd44586f8662a2875d8e34bbfbba3323f6b4b1"
   },
   "reference_sources": {
     "packages/ai/src/api/anthropic-messages.ts": "f1348f1919aa9c4d2ed69767e4f64727e29df0455e8998a7da55773197fce48b",

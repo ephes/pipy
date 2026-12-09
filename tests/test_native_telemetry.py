@@ -1,0 +1,402 @@
+import asyncio
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+from pipy_harness.native.durable.telemetry_schema import (
+    DURABLE_TELEMETRY_SCHEMA as SCHEMA,
+)
+from pipy_harness.native.telemetry import (
+    NOOP_TELEMETRY_CONTEXT,
+    NOOP_TELEMETRY_METRICS,
+    NOOP_TELEMETRY_PROPAGATION,
+    InMemoryTelemetryContext,
+    SpanLink,
+    SpanOptions,
+    SpanStatus,
+    create_typed_metrics,
+    run_span,
+)
+from pipy_harness.native.telemetry.schema import validate_recording
+
+
+def test_schema_matches_pinned_pi_capture():
+    fixture = (
+        Path(__file__).parent / "fixtures/durable/telemetry-schema-v1.expected.json"
+    )
+    assert SCHEMA == json.loads(fixture.read_text())
+
+
+def test_noop_reuses_span_and_instruments():
+    ctx = NOOP_TELEMETRY_CONTEXT
+    child = ctx.start_span(SpanOptions("outer")).start_span(SpanOptions("inner"))
+    assert child is ctx
+    assert child.metrics is NOOP_TELEMETRY_METRICS
+    assert child.propagation is NOOP_TELEMETRY_PROPAGATION
+    assert child.propagation.inject(child) is None
+    assert child.propagation.extract({"unknown": "carrier"}) is ctx
+    for factory in (
+        child.metrics.counter,
+        child.metrics.up_down_counter,
+        child.metrics.histogram,
+    ):
+        assert factory("first") is factory("second")
+
+
+def test_cross_thread_propagation_and_linked_roots():
+    sender = InMemoryTelemetryContext()
+    receiver = InMemoryTelemetryContext()
+    callers = [sender.start_span(SpanOptions(name)) for name in ("first", "later")]
+    wires = [json.dumps(sender.inject(span)) for span in callers]
+    for span in callers:
+        span.end()
+
+    def receive(wire):
+        parent = receiver.extract(json.loads(wire))
+        span = parent.start_span(SpanOptions("receiver"))
+        span.end()
+        return span
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        received = list(pool.map(receive, wires))
+    root = receiver.start_span(
+        SpanOptions("activation", links=(SpanLink(received[0]),))
+    )
+    root.add_link(SpanLink(receiver.extract(json.loads(wires[1]))))
+    root.end()
+    for wire, span in zip(wires, received, strict=True):
+        record = next(
+            s for s in receiver.get_spans() if s.context == receiver.inject(span)
+        )
+        assert record.parent_context == json.loads(wire)
+        assert record.parent_id is None
+        assert (
+            record.context["pi-memory-trace"]
+            == record.parent_context["pi-memory-trace"]
+        )
+    activation = receiver.get_spans()[-1]
+    assert activation.parent_context is None
+    assert [link.context for link in activation.links] == [
+        receiver.inject(received[0]),
+        json.loads(wires[1]),
+    ]
+
+
+def test_extract_treats_identifiers_as_opaque_and_detaches():
+    ctx = InMemoryTelemetryContext()
+    for empty in (None, {}, {"unknown": "value"}):
+        assert ctx.extract(empty) is ctx
+    carrier = {
+        "pi-memory-scope": "outside",
+        "pi-memory-span": "opaque",
+        "pi-memory-trace": "",
+    }
+    original = carrier.copy()
+    parent = ctx.extract(carrier)
+    carrier.clear()
+    injected = ctx.inject(parent)
+    assert injected == original
+    injected.clear()
+    span = parent.start_span(SpanOptions("child"))
+    span.end()
+    assert ctx.get_spans()[0].parent_context == original
+
+
+def test_cancelled_work_preserves_exception_and_explicit_status():
+    ctx = InMemoryTelemetryContext()
+    error = asyncio.CancelledError("cancelled")
+
+    async def cancel(span):
+        span.set_status(SpanStatus("ok"))
+        await asyncio.sleep(0)
+        raise error
+
+    async def exercise():
+        with pytest.raises(asyncio.CancelledError) as caught:
+            await run_span(ctx, SpanOptions("work"), cancel)
+        assert caught.value is error
+
+    asyncio.run(exercise())
+    (record,) = ctx.get_spans()
+    assert record.settled and record.status == SpanStatus("ok")
+
+
+def test_measurement_metadata_exemplar_and_snapshots():
+    ctx = InMemoryTelemetryContext()
+    schemas = [
+        {
+            "metrics": {
+                "bytes": {"kind": "counter", "description": "Bytes", "unit": "By"}
+            }
+        },
+        {
+            "metrics": {
+                "latency": {
+                    "kind": "histogram",
+                    "description": "Time",
+                    "boundaries": [1, 10],
+                }
+            }
+        },
+    ]
+    instruments = create_typed_metrics(ctx.metrics, schemas)
+    instruments.counter("bytes").add(12, {"direction": "out"})
+    histogram = instruments.histogram("latency")
+    span = ctx.start_span(SpanOptions("measured"))
+    attrs = {"tags": ("original",)}
+    histogram.record(5, attrs, span)
+    attrs.clear()
+    span.end()
+    count, sample = ctx.get_metrics()
+    assert (count.kind, count.description, count.unit, count.value) == (
+        "counter",
+        "Bytes",
+        "By",
+        12,
+    )
+    assert sample.boundaries == (1, 10)
+    assert sample.attributes == {"tags": ("original",)}
+    assert sample.context == ctx.inject(span)
+    sample.attributes.clear()
+    sample.context.clear()
+    assert ctx.get_metrics()[1].context == ctx.inject(span)
+    assert ctx.get_metrics()[1].attributes == {"tags": ("original",)}
+    with pytest.raises(ValueError):
+        instruments.histogram("bytes")
+    with pytest.raises(ValueError):
+        create_typed_metrics(ctx.metrics, [schemas[0], schemas[0]])
+
+
+def example_attributes(definitions, include_optional):
+    examples = {"string": "name", "number": 123, "boolean": False}
+    return {
+        key: spec.get("values", [examples[spec["type"]]])[-1]
+        for key, spec in definitions.items()
+        if include_optional or spec.get("required")
+    }
+
+
+@pytest.mark.parametrize("optional", [False, True])
+def test_validator_accepts_durable_vocabulary(optional):
+    ctx = InMemoryTelemetryContext()
+    for name, definition in SCHEMA["spans"].items():
+        span = ctx.start_span(
+            SpanOptions(
+                name, example_attributes(definition["startAttributes"], optional)
+            )
+        )
+        span.set_attributes(example_attributes(definition["endAttributes"], optional))
+        for event, body in definition["events"].items():
+            span.add_event(event, example_attributes(body["attributes"], optional))
+        span.end()
+    metrics = create_typed_metrics(ctx.metrics, [SCHEMA])
+    for name, definition in SCHEMA["metrics"].items():
+        attrs = example_attributes(definition["attributes"], optional)
+        if definition["kind"] == "histogram":
+            metrics.histogram(name).record(12, attrs)
+        elif definition["kind"] == "counter":
+            metrics.counter(name).add(1, attrs)
+        else:
+            metrics.up_down_counter(name).add(-1, attrs)
+    validate_recording(SCHEMA, ctx.get_spans(), ctx.get_metrics())
+
+
+SUBMIT = {"conversation.id": 1, "submission.type": "input"}
+
+
+@pytest.mark.parametrize(
+    ("name", "attrs", "updates"),
+    [
+        ("sentinel", SUBMIT, {}),
+        ("pi.durable.submit", {"conversation.id": 1}, {"submission.type": "input"}),
+        ("pi.durable.submit", SUBMIT | {"prompt": "sentinel"}, {}),
+        ("pi.durable.submit", SUBMIT | {"submission.type": "sentinel"}, {}),
+        ("pi.durable.submit", SUBMIT | {"conversation.id": True}, {}),
+        ("pi.durable.submit", SUBMIT | {"result": "placed"}, {}),
+        ("pi.durable.submit", SUBMIT, {"prompt": "sentinel"}),
+        ("pi.durable.submit", SUBMIT, {"result": "sentinel"}),
+        ("pi.durable.submit", SUBMIT, {"conversation.id": 2}),
+    ],
+)
+def test_validator_rejects_bad_span(name, attrs, updates):
+    ctx = InMemoryTelemetryContext()
+    span = ctx.start_span(SpanOptions(name, attrs))
+    span.set_attributes(updates)
+    span.end()
+    with pytest.raises(ValueError):
+        validate_recording(SCHEMA, ctx.get_spans(), [])
+
+
+@pytest.mark.parametrize(
+    ("name", "attrs"),
+    [
+        ("sentinel", {}),
+        ("pi.durable.checkpoint", {"phase": "work"}),
+        ("pi.durable.entry", {"entry.id": 123}),
+        ("pi.durable.report", {"type": "sentinel"}),
+    ],
+)
+def test_validator_rejects_bad_event(name, attrs):
+    ctx = InMemoryTelemetryContext()
+    span = ctx.start_span(SpanOptions("pi.durable.submit", SUBMIT))
+    span.add_event(name, attrs)
+    span.end()
+    with pytest.raises(ValueError):
+        validate_recording(SCHEMA, ctx.get_spans(), [])
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "tags"),
+    [
+        ("sentinel", "counter", {}),
+        ("pi.durable.reports", "histogram", {"type": "host_error"}),
+        (
+            "pi.durable.reports",
+            "counter",
+            {"type": "host_error", "task.id": "sentinel"},
+        ),
+        ("pi.durable.reports", "counter", {"type": "sentinel"}),
+        ("pi.durable.reports", "counter", {}),
+    ],
+)
+def test_validator_rejects_bad_measurement(name, kind, tags):
+    ctx = InMemoryTelemetryContext()
+    if kind == "histogram":
+        ctx.metrics.histogram(name).record(1, tags)
+    else:
+        ctx.metrics.counter(name).add(1, tags)
+    with pytest.raises(ValueError):
+        validate_recording(SCHEMA, [], ctx.get_metrics())
+
+
+def test_validator_refuses_metric_id_even_if_declared():
+    ctx = InMemoryTelemetryContext()
+    ctx.metrics.counter("requests").add(1, {"call_id": 12})
+    schema = {
+        "metrics": {
+            "requests": {
+                "kind": "counter",
+                "attributes": {"call_id": {"type": "number"}},
+            }
+        }
+    }
+    with pytest.raises(ValueError, match="call_id"):
+        validate_recording(schema, [], ctx.get_metrics())
+
+
+def test_future_settles_without_waiting_for_the_consumer():
+    async def exercise():
+        ctx = InMemoryTelemetryContext()
+        gate = asyncio.get_running_loop().create_future()
+        joined = run_span(ctx, SpanOptions("future"), lambda _: gate)
+        gate.set_result(42)
+        await asyncio.sleep(0)
+        try:
+            assert ctx.get_spans()[0].settled
+        finally:
+            assert await joined == 42
+
+    asyncio.run(exercise())
+
+
+def test_combined_schemas_bind_child_starter_to_the_parent():
+    from pipy_harness.native.telemetry.schema import create_typed_span_starter
+
+    ctx = InMemoryTelemetryContext()
+    operation = {"spans": {"operation": {"startAttributes": {}}}}
+    request = {"spans": {"request": {"startAttributes": {}}}}
+    start = create_typed_span_starter(ctx, [operation, request])
+    assert (
+        start(
+            "operation", {}, lambda parent, child: child("request", {}, lambda *_: 42)
+        )
+        == 42
+    )
+    first, second = ctx.get_spans()
+    assert second.parent_id == first.id and first.parent_id is None
+    with pytest.raises(ValueError):
+        create_typed_span_starter(ctx, [request, request])
+    with pytest.raises(ValueError):
+        start("unknown", {}, lambda *_: None)
+
+
+@pytest.mark.parametrize(
+    ("kind", "value", "choices", "valid"),
+    [
+        ("string[]", ("read",), ["read", "write"], True),
+        ("string[]", ("sentinel",), ["read", "write"], False),
+        ("number[]", (3, 0.5), None, True),
+        ("number[]", (True,), None, False),
+        ("boolean[]", (), [False], True),
+        ("boolean[]", (True,), [False], False),
+        ("string[]", "read", None, False),
+        ("string", ("read",), None, False),
+    ],
+)
+def test_schema_array_values(kind, value, choices, valid):
+    attr = {"type": kind, "required": True}
+    if choices is not None:
+        attr["elementValues"] = choices
+    schema = {
+        "spans": {"operation": {"startAttributes": {"tags": attr}, "endAttributes": {}}}
+    }
+    recorder = InMemoryTelemetryContext()
+    recorder.start_span(SpanOptions("operation", {"tags": value})).end()
+    if valid:
+        validate_recording(schema, recorder.get_spans(), [])
+    else:
+        with pytest.raises(ValueError):
+            validate_recording(schema, recorder.get_spans(), [])
+
+
+def test_one_recorder_orders_threaded_updates_and_settlement():
+    recorder = InMemoryTelemetryContext()
+    parent = recorder.start_span(SpanOptions("parent"))
+    instrument = recorder.metrics.up_down_counter("tasks")
+
+    def record(index):
+        child = parent.start_span(SpanOptions(str(index)))
+        child.add_event("event", {"i": index})
+        instrument.add(1)
+        child.end()
+        child.end()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(record, range(32)))
+    parent.end()
+    root, *children = recorder.get_spans()
+    assert root.end_sequence == 33
+    assert {s.id for s in children} == set(range(2, 34))
+    assert {s.end_sequence for s in children} == set(range(1, 33))
+    assert all(s.parent_id == root.id for s in children)
+    assert sorted(s.events[0].attributes["i"] for s in children) == list(range(32))
+    assert len(recorder.get_metrics()) == 32
+
+
+def test_overlapping_remote_parents_link_one_shared_activation():
+    caller = InMemoryTelemetryContext()
+    provider = InMemoryTelemetryContext()
+    first, later = [caller.start_span(SpanOptions(name)) for name in ("first", "later")]
+    getters = [
+        provider.extract(caller.inject(span)).start_span(SpanOptions("method"))
+        for span in (first, later)
+    ]
+    shared = provider.start_span(
+        SpanOptions("activation", links=(SpanLink(getters[0]),))
+    )
+    for getter in reversed(getters):
+        getter.add_link(SpanLink(shared))
+        getter.end()
+    shared.end()
+    first.end()
+    later.end()
+    one, two, activation = provider.get_spans()
+    assert [one.parent_context, two.parent_context] == [
+        caller.inject(first),
+        caller.inject(later),
+    ]
+    assert activation.parent_context is None
+    assert activation.links[0].context == one.context
+    assert one.links[0].context == two.links[0].context == activation.context

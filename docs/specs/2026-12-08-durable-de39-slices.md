@@ -110,7 +110,7 @@ Paths below are relative to `src/pipy_harness/native/`.
    `telemetry`, and the commit resolves; memory, views and host observers
    keep it.
 
-## What main already has
+## Baseline before DE39 (002bdd28)
 
 - **Trace carriers in records.** `durable/records.py` validates the
   optional `trace` carrier of submissions and tasks and a task's `links`
@@ -144,7 +144,7 @@ Paths below are relative to `src/pipy_harness/native/`.
 
 | Slice | Scope | Depends on | Status |
 | --- | --- | --- | --- |
-| DE39a | The telemetry contract, no Session: package `telemetry/` (decision 1) with the protocols, Python spelling (decision 2), `NOOP_*`, `InMemoryTelemetryContext`, propagation and links, metrics and `create_typed_metrics`, schema values and a schema validator (decision 4), the adapter conformance suite; `durable/telemetry_schema.py` `DURABLE_TELEMETRY_SCHEMA` equal to Pi's (captured). pi-telemetry's tests and conformance ported. | main | Open |
+| DE39a | The telemetry contract, no Session: package `telemetry/` (decision 1) with the protocols, Python spelling (decision 2), `NOOP_*`, `InMemoryTelemetryContext`, propagation and links, metrics and `create_typed_metrics`, schema values and a schema validator (decision 4), the adapter conformance suite; `durable/telemetry_schema.py` `DURABLE_TELEMETRY_SCHEMA` equal to Pi's (captured). pi-telemetry's tests and conformance ported. | main | Implemented; external review pending |
 | DE39b | Tagged reports and one sink: `durable/reports.py` (`Report`, `ReportTask`, the kinds, reasons and callbacks of item 5, `ReportFrom`), the Session's `on_report` replacing `reporter` and `SessionReport`, every report site of decision 7 routed through it (`AgentSource.report` removed), `TaskRuntime.report(error, from_=...)`, `safe_report` and `safe_now` containment; Pi `harness-reports.test.ts` and a kind-by-kind matrix on Memory and SQLite, `task_interrupted` with `restarts` after real SIGKILLs. | main | Open |
 | DE39c | Submit spans and stored traces: the `telemetry` keyword of the public entry points (decision 3), `pi.durable.submit` for input, continue and write admissions with root/child/link relations, the carrier written to the submission and the run's task, queued, steer and in-turn links, entry and submission events after storage only, the report event and counter wired to DE39b's sink. | DE39a, DE39b | Open |
 | DE39d | Phase spans: `pi.durable.phase` under the task's stored trace, `resumed` after reopen, attempt, outcome and status, tool name and call ID, checkpoint and replay events, compaction and subagent parenting, the phase span carried to nested calls and providers' call sites (decision 3); the sentinel test (decision 10). | DE39c | Open |
@@ -460,6 +460,19 @@ records why.
     NOOP telemetry and no `on_report`.
 14. **Clock.** Phase duration is `time.perf_counter()` in milliseconds,
     as Pi's `performance.now()`; it is never stored and never compared.
+
+15. **Adapter settlement (DE39a).** `end(default_status=ok)` applies its
+    fallback and settles under the same lock, so a concurrent explicit
+    status wins if set before settlement. `run_span` calls the callback
+    immediately, returns synchronous values directly and joins asynchronous
+    work on await. An asyncio Future also closes its span on completion
+    when the consumer has yet to await it.
+16. **Recording and validation (DE39a).** Keep start and end attribute
+    maps in detached snapshots and expose their merged view. This lets
+    validation catch a missing start field even if work supplies it later.
+    The Python schema binders reject duplicate names and unknown names
+    or instrument kinds at lookup. The recording validator checks field
+    shapes in tests, in place of Pi's TypeScript inference.
 
 ## No new dependency for exporters (coordinator decision, 2026-12-09)
 

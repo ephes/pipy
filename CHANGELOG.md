@@ -87,6 +87,9 @@ entries oldest-first, and a version bump shows the new entries at startup.
   that DE12 could not parse, are classified identically on SQLite, a cold
   reopen and Memory without writes. A receipt or intent whose key differs
   from the call's saved key is now held. See `docs/durable-adjudication.md`.
+- Native telemetry adapter contract with explicit spans, propagation, metrics,
+  NOOP and in-memory adapters, conformance checks and Pi durable’s v1 schema
+  (DE39a). See `docs/durable-telemetry.md`.
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a
