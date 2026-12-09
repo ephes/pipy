@@ -155,7 +155,9 @@ binding, the frozen outgoing request, and the invocation's cancellation signal.
 They return a completed provider result or `DeferredResponse(handle, poll_after_ms)`.
 The initial default poll delay is 5000 ms. After a deferred poll, the next poll
 deadline advances by at least 1 ms relative to its previous poll time.
-A missing or incompatible binding refuses dispatch. Built-in synchronous
+A missing or incompatible binding refuses dispatch: a saved poll on a host
+without its binding faults the task without polling, cancelling or a
+synchronous resend. Built-in synchronous
 providers continue to use their existing completion port.
 
 A standalone request, sleeping retry or deferred poll accepts the scheduler's
@@ -175,3 +177,6 @@ request or poll and on both sides of the subsequent charge COMMIT. Before
 COMMIT the replacement clock determines the deadline. After COMMIT the saved
 deadline and aborted entry survive together. The final host issues one retry
 or polls the same job, with no second conversion of the partial.
+
+DE17 was accepted on 2026-12-09 on the DE16k–n scheduler.
+[Acceptance table](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09)

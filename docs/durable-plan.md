@@ -142,26 +142,26 @@ journal and effect-ledger readers with original attempt binding. DE13f2
 
 ## Next work packages
 
-1. **DE16a–n are implemented for the ordinary scheduler. DE16/P10 acceptance
-   remains open.** A writer that drops its guard and acts after host SIGKILL
-   and takeover is an explicit limit shared with Pi 1.5.0, pinned by a test
-   and accepted as a known limit on 2026-12-01. Queued and passive writes survive abort as in Pi, and DE19d withdraws queued inputs in scope. One replay remains:
-   the literal invocation-bound handle submit (DE18d's in-commit admission
-   has landed; a DE31 invocation-bound handle must run it in the
-   invocation's gated commit, and under D1 it must reject before admission;
-   DE31a replays it with a write draft, DE31b with an input draft).
-   Run the integrated gates on a host that permits the process tests.
+1. **DE16/P10 accepted on 2026-12-09.** DE16a–n run on the ordinary
+   scheduler on Memory and SQLite, and every checklist condition names
+   passing tests, process tests included. DE31a/DE31b replay the literal
+   invocation-bound handle submit (write and input draft); under D1 it
+   rejects at grant with no entry, submission or run. Queued and passive
+   writes survive abort as in Pi, and DE19d withdraws queued inputs in
+   scope. A writer that drops its guard and acts after host SIGKILL and
+   takeover stays the explicit limit shared with Pi 1.5.0 (accepted
+   2026-12-01). The coordinator's `just test-full` and pinned chain on the
+   integrated revision are the release gate.
    [Acceptance checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) ·
    [Host-death evidence](durable-tools.md#closing-a-running-posix-bash-tool-de16i)
-2. **Accept DE17 with DE16.** DE17 is on main and later slices build on it;
-   its formal acceptance follows DE16/P10 acceptance. Scheduler timers, sleeping
-   reservations, host wake and provider recovery run on the DE16k–n
-   scheduler, including timers armed by owned cleanup invocations. Charge, partial retention and deferred poll/cancel are
-   exercised against pinned Pi traces and SQLite process death. **Accept** when reopen preserves
-   the deadline, charges an interrupted request or poll once, reuses the poll
-   handle and resends cleanly closed work within policy. **Risk:** clock
-   rollback or a stale timer can dispatch an extra paid attempt.
-   [Integration cases](specs/2026-11-30-durable-de16-remainder-slices.md#de17-preparation-while-de16-is-open)
+2. **DE17 accepted on 2026-12-09.** Scheduler timers, sleeping reservations,
+   host wake and provider recovery run on the DE16k–n scheduler. Reopen
+   preserves the deadline, an interrupted request or poll is charged once
+   (pinned Pi traces and SQLite SIGKILL), the poll handle is reused, cleanly
+   closed work is resent within policy, and stale or early timers dispatch
+   nothing. A saved poll whose deferred binding the new host lacks faults
+   without a paid resend.
+   [DE17 acceptance](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09)
 3. **Connect submissions and runs (DE18/DE19).** Persist submission identity,
    inbox order and the input/run/generation link, including retries.
    **Accept** when two inputs survive reopen, a retry of the first after the

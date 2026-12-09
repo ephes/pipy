@@ -3,10 +3,10 @@
   "phase": "retained-tool-reporting-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "normal_details": "3eed277059b139dc272f452badd705e9c392e938a3d3c6e41bba123cba2a410f"
+    "normal_details": "8e8ca4c086a8212b5552e48bb20a4125a14f43445c5c93578e5e3cd9e3d229fb"
   },
   "closure": {
-    "CHANGELOG.md": "ffe42497c85424ac3535d49ae6b9630f604b0efede7d9d10897ddeddd684dc07",
+    "CHANGELOG.md": "a12a34ce516bc33a7fc3bfbe181beff1d2bb15150ed9b9022651bfaabbfba58d",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-adjudication.md": "93506adf44180c59dd29a4c86c01395f10022c322e907f952006492476ff4b94",
@@ -20,8 +20,8 @@
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
-    "docs/durable-task-runtime.md": "42ef1d44c98d68d2e6be5898f576dbfa6efadaf537a98e0528fb9777fb51a0ad",
-    "docs/durable-tools.md": "dc64732a9deb4f6cead7e4cad244781e46f300d088ba9bb7dacbdadd90e74199",
+    "docs/durable-task-runtime.md": "1cd651cccbfd0dea760ec707cbe50e6888426fbbd9a00f0de153e298a29da5b3",
+    "docs/durable-tools.md": "cb349b32525862ad4b5f95472d3fff3bb3000d8dc5ad0131ed870355ef098660",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
     "docs/sdk.md": "d76d26f715e3923c7e383eeb7aec36a128b1978a2490c7ea706bfcac20c4d6fe",
@@ -835,7 +835,8 @@
     "src/pipy_harness/native/telemetry/noop.py": "0092d20310e36b18b7e4eb1c56b57bc877801f6b691a50167491e85bacea9cd9",
     "src/pipy_harness/native/telemetry/schema.py": "75ed2fa526d59b4c8c414c8d33e2dee3c8a59cb08876ad4824ad285b7a8d8d3f",
     "src/pipy_harness/native/telemetry/testing.py": "94590778a5a8e1b2631ac2a0b7f07e14f0355f262aca4dae819daa73694f1540",
-    "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec"
+    "src/pipy_harness/native/telemetry/types.py": "8876e191f6b0eba40d42fdb89039517734de7e1a48526d48889757ea32e662ec",
+    "tests/durable/memory_state.py": "c84f003114bda07acc875cfd39624f0a5b24edc1e64e6d5b96150336e28db84d"
   },
   "reference_sources": {
     "packages/ai/src/api/bedrock-converse-stream.ts": "1319582e8075d2a6c03fda68d595689188c8d105db92aa2ff118b0f699d3c9b0",

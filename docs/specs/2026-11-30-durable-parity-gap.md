@@ -221,3 +221,31 @@ and as one version 2 base at the first write.
 **Closure check.** The spelling divergence is gone; P19 stays OPEN for its
 other owners.
 [P19u evidence](2026-10-19-durable-execution-evidence.md#p19u-usage-spelling-2026-12-09)
+
+## DE16/P10 and DE17 acceptance (2026-12-09)
+
+Branch `durable-p10acc-1209` on top of `aa4faec2` walks the
+[DE16/P10 checklist](2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01)
+and the [DE17 criteria](2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09).
+Every condition names passing tests on Memory and SQLite, with the process
+tests. The Round 4 gaps of P10 are closed: DE19d withdraws queued inputs on
+abort and DE31a/DE31b replay the literal handle submit. DE17 adds a saved
+poll whose deferred binding is missing on the new host.
+
+| Criterion | New evidence | Still missing |
+| --- | --- | --- |
+| P08 | DE17 accepted: deadline across reopen, no busy loop, post-adoption wake | Integrated validation (the two wake differences stay declared differences, decision below) |
+| P10 | DE16/P10 checklist accepted, the host-death writer limit shared with Pi | Integrated validation |
+| P17 | Charge once, same handle, clean-close resend, cancel on run end | DE26 live partials |
+| P18 | Retry, backoff, abort while sleeping or polling, one transport call per durable attempt (the layered bound) | Integrated validation |
+
+**Closure check.** P08, P10 and P18 now lack only `just test-full` and the
+pinned chain on one delivered revision, which the coordinator runs on the
+integrated revision.
+
+**Decision (2026-12-09).** The two P08 wake differences are dispositioned as
+declared differences, not defects: Pi's transient active wake during startup
+precedes adoption, which native samples after open, and native's repeated
+`onWake` value hands an early alarm back to the host. Neither changes a
+deadline or dispatches work ([sleep and retry](../durable-sleep-retry.md)).
+

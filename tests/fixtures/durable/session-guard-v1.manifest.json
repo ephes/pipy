@@ -33,7 +33,8 @@
     "tests/fixtures/durable/session-guard-v1.input.json": "6e420df9fe0508ed3156fb00022c1e6d6ca5ddb008e2e8767ac9f720c6d71b48",
     "tests/fixtures/durable/storage-memory-v1.input.json": "28c1d6342195e50c0f4df954ebe519ecbab410e4793d55cdc3fdbadf5c6e765c",
     "tests/fixtures/durable/storage-records-v1.input.json": "ec4b33e0e105944863a75f9183fa2c117ffc6bbd762fa3ae379a5bb935ca9adc",
-    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204"
+    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
+    "tests/durable/memory_state.py": "c84f003114bda07acc875cfd39624f0a5b24edc1e64e6d5b96150336e28db84d"
   },
   "reference_sources": {
     "packages/chord/src/context/index.ts": "fb68a9ad4d1d894b215148eb151cd86415dde8d12fc126d2783c28143b12f126",

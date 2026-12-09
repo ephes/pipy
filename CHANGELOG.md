@@ -2021,6 +2021,22 @@ entries oldest-first, and a version bump shows the new entries at startup.
   ledger in the new spelling. See
   `docs/specs/2026-12-08-durable-p19u.md`.
 
+- `MemoryStorage` keeps its indexes incrementally (DE-memidx): a batch
+  changes the stored state and Pi's sorted index lists in place and a
+  journal undoes a refused one, so a commit no longer rebuilds or copies the
+  whole store (6,000 single-entry commits: 16.6 s before, 0.2 s after). An interrupt during the undo of a refused batch reruns
+  it, so a single interrupt never leaves the batch half applied (one that
+  lands as an inverse fails can end the undo early); a batch
+  that is neither stored whole nor undone raises from its commit without a
+  receipt of its own and leaves the store refusing every later call.
+  Behaviour, ordering and
+  refusals are unchanged.
+- DE16/P10 and DE17 are accepted (2026-12-09). Each condition of the
+  DE16/P10 checklist and each DE17 criterion names passing tests on Memory
+  and SQLite, process tests included; DE31a/DE31b's handle submit was the
+  last replay. A new case pins that a saved deferred poll whose binding is
+  missing on the new host faults without a paid resend. No runtime change.
+  See `docs/specs/2026-11-30-durable-de16-remainder-slices.md`.
 - Publication filters no longer thaw whole table writes (DE28f).
   `StorageWrite.head` gives a write's table, record, conversation, terminal
   task state and owner task; the completed projection, document observers,

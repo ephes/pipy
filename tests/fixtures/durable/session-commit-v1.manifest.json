@@ -5,7 +5,7 @@
   "baseline_manifest_sha256": "7a7ba76c1ab830a7a65187cda088bebc49294c682d7b04ed5b709889742d389c",
   "a1_manifest_sha256": "3110979ba12eec36ea8a2ed621fbc74dd1d0d028277d7822524e73b104511887",
   "a2b_manifest_sha256": "5d920ae3eb1a33b76ab4efd61bab6aaf42640c31dfe758b5a60cc07aa4e94f69",
-  "b1b_manifest_sha256": "4e881d81f17d30ffdc0419408732daec0af93c55629ad0dc0c743b8a26a38ba5",
+  "b1b_manifest_sha256": "71dba1ed884de34a8344413d94edcecc535449b3a04014e1821def1dda90130d",
   "closure": {
     "scripts/durable_memory_comparison.py": "ded065542d011ac28b754a086737f347e28ca685aa2bf53f6ab11e575f099a46",
     "scripts/durable_reference/cases/session-commit.mts": "99889d33db6019331c480211a4080e00b64f6bde878dbcb7e638beb81da2acda",
@@ -45,7 +45,8 @@
     "tests/fixtures/durable/storage-memory-v1.input.json": "28c1d6342195e50c0f4df954ebe519ecbab410e4793d55cdc3fdbadf5c6e765c",
     "tests/fixtures/durable/storage-records-v1.input.json": "ec4b33e0e105944863a75f9183fa2c117ffc6bbd762fa3ae379a5bb935ca9adc",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
-    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204"
+    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
+    "tests/durable/memory_state.py": "c84f003114bda07acc875cfd39624f0a5b24edc1e64e6d5b96150336e28db84d"
   },
   "reference_sources": {
     "packages/chord/src/context/index.ts": "fb68a9ad4d1d894b215148eb151cd86415dde8d12fc126d2783c28143b12f126",

@@ -398,7 +398,10 @@ def test_clean_close_preserves_original_poll(owners, tmp_path):
     )
 
 
-def test_changed_binding_refuses_saved_poll(owners, tmp_path):
+@pytest.mark.parametrize("host", ["changed", "missing"])
+def test_changed_binding_refuses_saved_poll(owners, tmp_path, host):
+    """A saved poll whose binding the new host lacks (an unknown deferred
+    model, P18/DE17) faults without polling, cancelling or a paid resend."""
     clock, remote = Timers(), Deferred()
     task = definition(tmp_path, Wire(), deferred=remote)
     session, scheduler = owners(task, clock)
@@ -406,10 +409,13 @@ def test_changed_binding_refuses_saved_poll(owners, tmp_path):
     scheduler.resume()
     alarm = clock.armed.get(timeout=5)
     session.close(timeout=5)
-    other = Deferred()
+    other, wire = Deferred(), Wire()
     other.binding = "different.service"
     clock.advance_to(alarm.at)
-    session, scheduler = owners(definition(tmp_path, Wire(), deferred=other), clock)
+    replacement = definition(
+        tmp_path, wire, deferred=other if host == "changed" else None
+    )
+    session, scheduler = owners(replacement, clock)
     done, _ = completion(session, tid)
     scheduler.resume()
     assert done.wait(5)
@@ -418,6 +424,7 @@ def test_changed_binding_refuses_saved_poll(owners, tmp_path):
         == "faulted"
     )
     assert not other.requests and not other.polls and not other.cancelled
+    assert not wire.calls and remote.requests == 1 and not remote.polls
 
 
 def test_cut_poll_at_restart_limit_cancels_job(owners, tmp_path):

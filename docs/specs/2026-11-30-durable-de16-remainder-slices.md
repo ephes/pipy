@@ -4,11 +4,12 @@
 independent design reviews. DE16a–n are implemented for ordinary tasks on Memory and SQLite.
 DE16j supersedes DE16e’s initial built-in refusal. DE16k’s owner-bound abort
 now joins DE16n restart cleanup, preserving the child’s reason. A writer
-that drops its store guard and acts after takeover is now an explicit,
-Pi-equivalent limit with a pinning test, accepted on 2026-12-01 as a known limit. DE16/P10 acceptance still waits for
-one replay owned by a later slice (the DE31 handle submit) and for integrated validation; DE19d
-landed the queued-input withdrawal. See the
-[acceptance checklist](#de16p10-acceptance-checklist-2026-12-01).
+that drops its store guard and acts after takeover is an explicit,
+Pi-equivalent limit with a pinning test, accepted on 2026-12-01 as a known limit.
+**DE16/P10 and DE17 were accepted on 2026-12-09.** Every condition below holds:
+DE31a and DE31b replay the literal handle submit and DE19d withdraws queued inputs.
+See the [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01) and the
+[DE17 acceptance](#de17-acceptance-2026-12-09).
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
@@ -39,27 +40,27 @@ Tests are in `tests/durable/`. "Evidence" means the named tests on main
 exercise the condition on Memory and SQLite, or on SQLite with real processes
 where the condition concerns process death.
 
-| Condition | Evidence | Missing |
-| --- | --- | --- |
-| Abort mark commits before signal and join; no run write after the mark (DE16a–c) | `test_ordinary_abort.py::test_mark_ACK_is_real_intent_without_dispatch_and_repeat_is_silent`, `test_ordinary_abort_active.py::test_B1_real_mark_COMMIT_precedes_signal_and_late_write_admission`, `::test_B2_four_positive_SIGKILL_boundaries_have_distinct_cold_authority` | — |
-| No runtime write after a normal invocation ends; close keeps resumable work unaborted | `test_task_runtime.py::test_runtime_queued_before_end_refuses_when_executed_after_end`, `::test_close_joins_finally_and_latest_checkpoint` | — |
-| Foreground abort cleanup finishes before the lease is released | `test_ordinary_abort.py::test_close_joins_real_abort_finally_before_backend_and_opener` (an independent opener is refused until the abort finalizer exits) | — |
-| Abort races a completing result, registry publication, a new child and close | `test_ordinary_abort_active_core.py::test_real_runtime_transaction_wins_fifo_before_mark` (the abort request is observed queued behind the held result commit), `test_ordinary_abort.py::test_definition_and_request_take_actual_FIFO_order`, `test_owned_abort_fairness.py::test_new_conversation_child_and_owner_mark_share_fifo`, `test_ordinary_abort.py::test_cancelled_mark_waiter_and_close_join_worker_before_lease_release` | — |
-| A retired waiting leaf aborts from its checkpoint (DE16d) | `test_ordinary_abort_waiting.py::test_abort_retired_waiter_while_target_is_pending` | — |
-| Owner mark in one commit, fair reservation (DE16e) | `test_owned_abort_fairness.py::test_first_free_reservation_selects_control`, `::test_new_conversation_child_and_owner_mark_share_fifo`, `::test_mixed_owner_marks_all_descendants_while_sibling_holds_slot` | — |
-| Job-start gate under D1 (DE16f, U14) | `test_ordinary_abort_active.py::test_held_mark_fences_queued_invocation_at_grant` with the existing invocation-bound transaction | Literal handle-submit replay. DE31a (2026-12-08) replays the case through `runtime.conversation(id).submit(draft)` with a write draft (`test_conversation_handles.py::test_held_mark_fences_a_queued_handle_submit`): the queued submit rejects at grant with zero destination entries and submissions; the input-draft replay through DE18d's admission is DE31b's. Before DE31a: DE18d landed the shared in-commit admission (`DurableProductSession._submit_in_commit`, guarded by `Session.owns_transaction` and the table-write phase), but it cannot replay the case alone: native has no invocation-bound conversation handle and the admission is bound to the product conversation's header. DE31 must add `runtime.conversation(id)` returning a handle bound to the calling invocation, whose `submit(draft)` and `submit(tx, draft)` run DE18d's admission inside that invocation's gated commit (`TaskScheduler._gated`) for the target conversation, including a seed template for a conversation that is not the product's. Under D1 the late submit must then reject at grant before admission, with no run or submission. Pi instead admits it and settles it `unanswered/aborted`. Settling a run admitted before a mark is DE19d's failed-run policy, not part of this replay. |
-| Cancel one wait (DE16g) | `test_task_wait_cancellation.py::test_cancelling_one_wait_leaves_the_run_and_other_waiter`. DE18c reuses the pattern in `test_submission_wait.py`. | — |
-| Close with an admitted commit (DE16h, U17) | `test_session_batch_writer.py::test_close_drains_admitted_commit_and_joins_running_callback`, `::test_wait_selected_by_publication_survives_a_host_observer_closing` | — |
-| Live close stops the bash group and reaps the shell before lease release (DE16i) | `test_product_process.py::test_close_joins_bash_group_before_releasing_store`, `::test_bash_reopen_immediately_after_live_close` | — |
-| After host death, takeover is refused while a descendant holds the guard (DE16i) | `test_product_process.py::test_host_death_leaves_live_bash_effect_and_uncertain_receipt`, `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-hold]`, `::test_completed_bash_background_job_holds_guard_after_clean_close`, `test_guard_inspection_redaction.py::test_inspect_refuses_while_guard_is_held_with_damaged_record` | — |
-| Kill the parent with a live subprocess; claim no absence of unowned mutations; isolate the noncooperative tool or name an explicit blocker | Explicit limit, shared with Pi (below). `test_product_process.py::test_bash_writer_dropping_guard_acts_after_takeover_and_stays_uncertain` and `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-drop]` | Accepted on 2026-12-01 as the plan's "explicit blocker" alternative: the limit matches Pi 1.5.0, is documented and pinned. No process supervisor is planned. |
-| Bottom-up cascade with built-in descendants (DE16j) | `test_owned_abort_cascade.py::test_cleanup_reads_terminal_child_receipts_across_both_edges`, `::test_atomic_owner_mark_reopens_passively_then_drains_once`, `::test_failed_derived_mark_retries_from_held_owner_on_reopen`, `::test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark` | — |
-| Public task abort (DE16k) | `test_public_task_abort.py::test_public_abort_joins_finally_but_not_abort_handler`, `::test_blocked_resolution_and_passive_reopen`, `::test_running_owner_waits_for_direct_child_receipt` | — |
-| Conversation abort scope (DE16l) | `test_conversation_abort.py` (all cases) | — |
-| Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_withdraws_queued_inputs` (public task abort of a waiting owner, and conversation abort): queued writes and a passive entry survive both scopes and two SQLite reopens, the owner's own queued input survives an owner abort, and the queued inputs in scope settle `unanswered/aborted` (below the owner for an owner abort, also the conversation's own for a conversation abort), as in Pi (DE19d) | — |
-| failFast (DE16m) | `test_ordinary_waiting.py::test_fail_fast_held_failure_marks_only_the_wait_subset`, `::test_fail_fast_sequential_subsets`, `::test_fail_fast_reopens_between_failure_and_sibling_mark` | — |
-| Restart abandonment (DE16n) | `test_restart_abandonment.py::test_first_pass_only_marks_work_captured_at_open`, `::test_upgrade_down_tree_holds_missing_child_across_reopen`, `::test_reopened_abort_cutoff_precedes_missing_definition` | — |
-| Integrated validation | Per-slice focused tests, durable tier and reviews | `just test-full` and the pinned reference chain on one delivered revision, on a host that permits the process tests (coordinator). |
+| Condition | Evidence | Missing | Verdict (2026-12-09) |
+| --- | --- | --- | --- |
+| Abort mark commits before signal and join; no run write after the mark (DE16a–c) | `test_ordinary_abort.py::test_mark_ACK_is_real_intent_without_dispatch_and_repeat_is_silent`, `test_ordinary_abort_active.py::test_B1_real_mark_COMMIT_precedes_signal_and_late_write_admission`, `::test_B2_four_positive_SIGKILL_boundaries_have_distinct_cold_authority` | — | Holds |
+| No runtime write after a normal invocation ends; close keeps resumable work unaborted | `test_task_runtime.py::test_runtime_queued_before_end_refuses_when_executed_after_end`, `::test_close_joins_finally_and_latest_checkpoint` | — | Holds |
+| Foreground abort cleanup finishes before the lease is released | `test_ordinary_abort.py::test_close_joins_real_abort_finally_before_backend_and_opener` (an independent opener is refused until the abort finalizer exits) | — | Holds |
+| Abort races a completing result, registry publication, a new child and close | `test_ordinary_abort_active_core.py::test_real_runtime_transaction_wins_fifo_before_mark` (the abort request is observed queued behind the held result commit), `test_ordinary_abort.py::test_definition_and_request_take_actual_FIFO_order`, `test_owned_abort_fairness.py::test_new_conversation_child_and_owner_mark_share_fifo`, `test_ordinary_abort.py::test_cancelled_mark_waiter_and_close_join_worker_before_lease_release` | — | Holds |
+| A retired waiting leaf aborts from its checkpoint (DE16d) | `test_ordinary_abort_waiting.py::test_abort_retired_waiter_while_target_is_pending` | — | Holds |
+| Owner mark in one commit, fair reservation (DE16e) | `test_owned_abort_fairness.py::test_first_free_reservation_selects_control`, `::test_new_conversation_child_and_owner_mark_share_fifo`, `::test_mixed_owner_marks_all_descendants_while_sibling_holds_slot` | — | Holds |
+| Job-start gate under D1 (DE16f, U14) | `test_ordinary_abort_active.py::test_held_mark_fences_queued_invocation_at_grant` (invocation-bound transaction), `test_conversation_handles.py::test_held_mark_fences_a_queued_handle_submit` (DE31a, the literal `runtime.conversation(id).submit(draft)` with a write draft) and `test_conversation_inputs.py::test_held_mark_fences_a_queued_input_submit` (DE31b, an input draft through DE18d's admission): the queued submit raises `InvocationEnded` at grant; the destination has no entry, submission, run document or generation, and the earlier write survives. Pi admits it and settles it `unanswered/aborted` (D1 schedule difference, [task runtime](../durable-task-runtime.md)). | — (the literal handle-submit replay landed with DE31a/DE31b) | Holds |
+| Cancel one wait (DE16g) | `test_task_wait_cancellation.py::test_cancelling_one_wait_leaves_the_run_and_other_waiter`. DE18c reuses the pattern in `test_submission_wait.py`. | — | Holds |
+| Close with an admitted commit (DE16h, U17) | `test_session_batch_writer.py::test_close_drains_admitted_commit_and_joins_running_callback`, `::test_wait_selected_by_publication_survives_a_host_observer_closing` | — | Holds |
+| Live close stops the bash group and reaps the shell before lease release (DE16i) | `test_product_process.py::test_close_joins_bash_group_before_releasing_store`, `::test_bash_reopen_immediately_after_live_close` | — | Holds |
+| After host death, takeover is refused while a descendant holds the guard (DE16i) | `test_product_process.py::test_host_death_leaves_live_bash_effect_and_uncertain_receipt`, `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-hold]`, `::test_completed_bash_background_job_holds_guard_after_clean_close`, `test_guard_inspection_redaction.py::test_inspect_refuses_while_guard_is_held_with_damaged_record` | — | Holds |
+| Kill the parent with a live subprocess; claim no absence of unowned mutations; isolate the noncooperative tool or name an explicit blocker | Explicit limit, shared with Pi (below). `test_product_process.py::test_bash_writer_dropping_guard_acts_after_takeover_and_stays_uncertain` and `::test_detached_bash_writer_after_shell_exit_and_host_death[detached-drop]` | Accepted on 2026-12-01 as the plan's "explicit blocker" alternative: the limit matches Pi 1.5.0, is documented and pinned. No process supervisor is planned. | Holds as the accepted limit |
+| Bottom-up cascade with built-in descendants (DE16j) | `test_owned_abort_cascade.py::test_cleanup_reads_terminal_child_receipts_across_both_edges`, `::test_atomic_owner_mark_reopens_passively_then_drains_once`, `::test_failed_derived_mark_retries_from_held_owner_on_reopen`, `::test_builtin_run_is_fenced_and_signalled_by_atomic_owner_mark` | — | Holds |
+| Public task abort (DE16k) | `test_public_task_abort.py::test_public_abort_joins_finally_but_not_abort_handler`, `::test_blocked_resolution_and_passive_reopen`, `::test_running_owner_waits_for_direct_child_receipt` | — | Holds |
+| Conversation abort scope (DE16l) | `test_conversation_abort.py` (all cases) | — | Holds |
+| Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_withdraws_queued_inputs` (public task abort of a waiting owner, and conversation abort): queued writes and a passive entry survive both scopes and two SQLite reopens, the owner's own queued input survives an owner abort, and the queued inputs in scope settle `unanswered/aborted` (below the owner for an owner abort, also the conversation's own for a conversation abort), as in Pi (DE19d) | — | Holds |
+| failFast (DE16m) | `test_ordinary_waiting.py::test_fail_fast_held_failure_marks_only_the_wait_subset`, `::test_fail_fast_sequential_subsets`, `::test_fail_fast_reopens_between_failure_and_sibling_mark` | — | Holds |
+| Restart abandonment (DE16n) | `test_restart_abandonment.py::test_first_pass_only_marks_work_captured_at_open`, `::test_upgrade_down_tree_holds_missing_child_across_reopen`, `::test_reopened_abort_cutoff_precedes_missing_definition` | — | Holds |
+| Integrated validation | Per-slice focused tests, durable tier and reviews. On 2026-12-09 every file named in this table and the [DE17 table](#de17-acceptance-2026-12-09) ran together on studio with the process tests (616 passed, none skipped), and `tests/durable` passed on the same branch. | `just test-full` and the pinned reference chain on the integrated revision run with the coordinator's gates before push | Holds on the branch; the coordinator's integration gate confirms the revision |
 
 **Host-death limit shared with Pi.** Pi durable 1.5.0 has the same limit, without
 pipy's guard. Its SQLite storage opens the database in WAL mode with no
@@ -278,7 +279,7 @@ withdrawal of queued inputs in scope.
 
 **Implemented on Memory and SQLite.** The [runtime contract and paired traces](../durable-task-runtime.md#ordinary-failfast-waits-de16m)
 cover held failure, sequential subsets, active sibling cancellation and SQLite reopen
-between the failure commit and its derived marks. P10 remains open.
+between the failure commit and its derived marks. DE16/P10 was accepted on 2026-12-09.
 
 After DE16j, extend the existing ordinary wait validator and reconciler in
 `ordinary_ownership.py` and `scheduler.py`. Admit `failFast` only on directly owned
@@ -321,9 +322,8 @@ at exhaustion (U02). DE19 owns the run-failure presentation.
 The plan orders delivery **DE16 → DE17 → DE18 → DE19**. Three parts of DE17 can be
 prepared and reviewed independently of DE16e. DE17 now runs on the implemented
 DE16a–n scheduler on main, and DE18/DE19 implementation can build on it. The
-formal dependencies are unchanged: DE17 and Milestone B are accepted only after
-DE16/P10 acceptance, which still waits for the remaining replays in the
-acceptance checklist (the DE31 handle submit).
+formal dependencies were unchanged: DE17 and Milestone B are accepted only after
+DE16/P10 acceptance. Both were accepted on 2026-12-09 (below).
 
 | Preparatory work | Evidence available before DE16 | Integration after DE16 |
 | --- | --- | --- |
@@ -335,12 +335,44 @@ acceptance checklist (the DE31 handle submit).
 native scheduler on Memory and SQLite. Their tests replay the deadline and
 post-adoption wake observations from Pi 1.5.0 (`f9a26365`, `harness-sleep`,
 U15), including early and late SQLite reopen. They now run on the DE16k–n
-scheduler; main acceptance is pending. The U04 implementation executes the pinned
+scheduler and were accepted on 2026-12-09. The U04 implementation executes the pinned
 `harness-restart-failure` request, poll, clean-close and exhaustion cases on
 Memory and SQLite. A second SQLite SIGKILL before or after the recovery COMMIT
 distinguishes a rolled-back charge from a saved attempt, partial and deadline.
 Additional native cases abort the sleeping and polling provider and redeliver an
 early timer after rollback. [Scheduler and retry status](../durable-sleep-retry.md)
+
+### DE17 acceptance (2026-12-09)
+
+The criteria come from the DE17 row in [plan §5](2026-10-19-durable-execution-plan.md)
+(with its release 1.5 clauses, bridge U04 and U15) and item 2 of the
+[delivery plan](../durable-plan.md). Tests are in `tests/durable/`. Every named
+test runs on Memory and SQLite (its fixture or parameter); process cuts use
+real SQLite owners. Scheduler timers, sleeps, wake and provider recovery run on
+the DE16k–n scheduler.
+
+| Criterion | Evidence | Verdict |
+| --- | --- | --- |
+| Reopen preserves the deadline (early, late, repeated reopen, clock behind) | `test_de17_scheduler_sleep.py::test_reopen_before_and_after_deadline` (opens at 1000, 1499, 900 and 1550), `test_de17_sleeping.py::test_early_due_and_late_reads_preserve_the_absolute_deadline`, `test_de17_generation.py::test_native_recovery_matches_pi` (a retry deadline survives a reopen at 900) | Holds |
+| No busy loop; a stale or early timer dispatches nothing | `test_reopen_before_and_after_deadline` (three timers for three early opens, none left armed), `test_de17_scheduler_sleep.py::test_early_host_alarm_reoffers_deadline_until_due`, `::test_sleep_alarm_disarmed_and_queued_fire_fenced`, `::test_replacing_earliest_alarm_fences_old_handle`, `test_de17_timers.py::test_disarm_and_late_fire`, `test_de17_clock.py` | Holds |
+| Timer failure and owned cleanup timers | `test_de17_timers.py::test_foreground_timer_falls_back_and_reports_once`, `test_de17_owned_timers.py::test_owned_cleanup_timer_fires_and_ends_with_its_invocation` | Holds |
+| Host `onWake` after adoption only (U15), paused scheduling | `test_de17_scheduler_sleep.py::test_paused_wake_matches_post_adoption_pi_trace`, `::test_host_wake_reoffers_failure_and_owns_the_alarm`, `test_de17_sleeping.py::test_leaf_snapshots_and_adopted_wake_notifications`, `test_sleep_parked_owners.py` | Holds, with the two declared wake differences ([sleep and retry](../durable-sleep-retry.md)) |
+| An interrupted request or poll is charged once | `test_de17_generation.py::test_native_recovery_matches_pi[request-crash, poll-crash, exhausted]` against the pinned Pi traces; `test_de17_generation_sigkill.py::test_atomic_charge_across_two_process_deaths` (SIGKILL in a request or poll and on both sides of the charge COMMIT); `test_uncharged_sleep.py` (a sleeping retry or tool wait is not charged) | Holds |
+| The poll handle is reused, also on a replacement clock behind the original | `test_native_recovery_matches_pi[poll-crash, poll-clock]`, `test_de17_generation.py::test_clean_close_preserves_original_poll`, `::test_late_retry_poll_with_zero_delay_advances_deadline`, the poll cases of `test_atomic_charge_across_two_process_deaths`, `test_de17_attempts.py::test_no_budget_to_retry_a_cut_off_poll_on_an_earlier_clock` | Holds |
+| Cleanly closed work is resent within policy | `test_native_recovery_matches_pi[clean-close]`, `test_de17_attempts.py::test_due_poll_after_clean_close` | Holds |
+| Partial retention: an aborted entry once, before the retry | `test_de17_generation.py::test_cut_converts_streamed_partial_once` | Holds |
+| Fixed due times and bounded layered retries | `test_de17_attempts.py` (classifier, capped absolute due time); `test_de17_generation.py::test_retry_provider_error_until_budget` (one transport call per durable attempt over the real HTTP wire; a mutant that lets the inner provider retry fails it, checked 2026-12-09) | Holds |
+| Abort while sleeping or polling; a run that ends cancels the job; restart limit bounds a repeated cut | `test_de17_generation.py::test_abort_cancels_original_deferred_response`, `::test_abort_adopts_no_late_job`, `::test_abort_rechecks_route_after_task_replacement`, `::test_cut_poll_at_restart_limit_cancels_job`, `test_native_recovery_matches_pi[exhausted]` | Holds |
+| An unknown deferred model refuses a saved poll | `test_de17_generation.py::test_changed_binding_refuses_saved_poll[changed, missing]`: the task faults with no poll, cancel or paid resend (the `missing` case was added on 2026-12-09; a mutant that falls back to a synchronous request fails it) | Holds |
+| Retry, deferred and host settings documented | [Sleep and retry](../durable-sleep-retry.md) | Holds |
+
+**Decision (2026-12-09).** The "layered SDK retry bound" of P18 is read as the
+native durable transport's single allowance per attempt
+(`generation_transport.py`): the provider's own retry loop cannot reissue
+inside a durable attempt, so the durable retry is the only layer. The parent
+P rows keep the closure rule of the
+[parity gap](2026-11-30-durable-parity-gap.md); they close on a delivered
+revision that carries `just test-full` and the pinned chain.
 
 DE18 owns submission identity, admission and settlement. DE19 owns inbox boundaries and
 failed-run policy. Neither supplies a prerequisite for the ordinary task and Session races

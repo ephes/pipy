@@ -6,10 +6,10 @@
     "baseline": "7a7ba76c1ab830a7a65187cda088bebc49294c682d7b04ed5b709889742d389c",
     "a1": "3110979ba12eec36ea8a2ed621fbc74dd1d0d028277d7822524e73b104511887",
     "a2b": "5d920ae3eb1a33b76ab4efd61bab6aaf42640c31dfe758b5a60cc07aa4e94f69",
-    "b1b": "4e881d81f17d30ffdc0419408732daec0af93c55629ad0dc0c743b8a26a38ba5",
-    "b3": "fb690fbe2e1688112ee1b0de1002553058f830158ab56f0c5e692ef76e3c5880",
-    "sqlite": "57f80dbafa3ee3bf8960195aea8ca2db8bdc77fc4261a3ce168155304458bc43",
-    "documents": "ba74cc66b0b231a21eae2fcbedea6d0cd9b29857294e735d79507f03e8168067",
+    "b1b": "71dba1ed884de34a8344413d94edcecc535449b3a04014e1821def1dda90130d",
+    "b3": "308b8b4ac35dd2e12908cfeb8797d47dc24499c8e06e8f31b977f4bd47d2b000",
+    "sqlite": "63dc1c48745a2052063ed121f5900ad2cf6830fb6bbc16d90b7779793aea3162",
+    "documents": "fb38f608a499f647ea4da97eab39b3581983b465295323143df70a199bb76931",
     "tracker": "5fb1422de1048d4058a2d5a1532dcb120e2d664d578d6360d0ea924c422b5993"
   },
   "closure": {
@@ -99,7 +99,8 @@
     "tests/fixtures/durable/storage-sqlite-v1.input.json": "03aad7d636e276b3a6dd67f105c22cb81d0f51919202b53c43f0f93bce4803bf",
     "tests/fixtures/durable/storage-sqlite-workload-v1.input.json": "79d43012e682e94f15ad6ff6adef292a5bf63835d6522db7391c19842ace6111",
     "tests/fixtures/durable/session-commit-v1.divergences.json": "b252411308278fac03605329de05e1c41713ee1dbf4c852310f6f19387ec2802",
-    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204"
+    "tests/fixtures/durable/session-guard-v1.divergences.json": "9ebd6156839d97cce5db1ed224f9826aa00b32b21483cb78ce9cbc8f050c7204",
+    "tests/durable/memory_state.py": "c84f003114bda07acc875cfd39624f0a5b24edc1e64e6d5b96150336e28db84d"
   },
   "reference_sources": {
     "packages/chord/src/cell.ts": "3df4917e23926ddf79056204c48d8b0b6579e36d2476ee96278ac926955fa8f8",
