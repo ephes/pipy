@@ -151,8 +151,9 @@ New tool results, partial updates and replacement transforms must not emit it;
 use the ordinary absence marker or a JSON value. The low-level copier preserves
 historical markers and does not authenticate their origin.
 
-The opt-in [headless CLI](durable-headless.md) run envelope is version 2. Its
-tool message has `details_state` (`absent`, `value`, `legacy_unspecified`), and
+The opt-in [headless CLI](durable-headless.md) run envelope is version 3 (version 2
+until P19u; version 3 only changes `completed.usage` to Pi's `pi.usage`
+spelling, `cacheRead`/`cacheWrite`/`totalTokens`). Its tool message has `details_state` (`absent`, `value`, `legacy_unspecified`), and
 includes `details` only for `value`. Its ordinary private tool-output/receipt
 wrapper remains version 1 with an independently versioned canonical arena.
 Inspection and retry envelopes retain their existing formats. Full-content

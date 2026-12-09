@@ -3,10 +3,10 @@
   "phase": "task-ordinary-owned-live-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "orphan_missing_migration": "48f308f2efd569ae1b0a872eaed7197cd106dda2352414942b9e192bc76f5897"
+    "orphan_missing_migration": "715d89242c14894c158ee3c5b877850dd0e1395411fc279ec038da8f86e455d2"
   },
   "closure": {
-    "CHANGELOG.md": "4ab1227f5fbac5b9fc8338f25620c72d13c8d03d88c9e6ff16495d82e6c964af",
+    "CHANGELOG.md": "8f0f8f08df6ba4a817b87fc639f1c7df97d03862bd54230a6a33bc2b1ecd6b8b",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
     "docs/durable-adjudication.md": "f4ae53527b88dba2fa330a06a8269cdee85f1bc2758c313b2e7afc7343bce594",
@@ -49,7 +49,7 @@
     "docs/specs/de14b6-orphan-failed-migration.md": "15878a36a495ace3ea2e749c17f3fa3772c4837db8d273f9ef9fa6df60cc81ea",
     "docs/specs/de14b7-orphan-missing-migration-tests.md": "bd2a8fe514dcc0b051853945503ee8439ca7f6d9140fd301fad854dadaf14072",
     "docs/specs/de14b7-orphan-missing-migration.md": "2cac194b8f515577d87de6b2775f2a034546fef498d80c7e5c7cb427ea43b185",
-    "docs/tool-details.md": "8f02ca58b8e3d8027b4fb16927b0e3710d8ceb13fe204f8e0fe31a1da4a373c9",
+    "docs/tool-details.md": "f594391bb213574f101e4ac81a307043d864710f22fcab2a00a35c12ad17f6e8",
     "docs/usage.md": "c10c0974eb2fba975445d6b447c6a5198316a1fa19b063c03063f977cac59bb6",
     "scripts/durable_checkpoint_comparison.py": "d63612eddd99e269e3186661e49c2d46e5ed4f688cff57139dbbe6d814ec298f",
     "scripts/durable_completed_comparison.py": "35a18dc30d0a73c4097a7d92781faa954c88066f3efb1998fe1292083264d3b8",
@@ -930,7 +930,7 @@
     "src/pipy_harness/native/durable/codemode_tool.py": "1d1b4df9b6ad00ef63f078e172f1ca1d6d0306997ca7f846595016e151ec1cd5",
     "src/pipy_harness/native/durable/coding_tools/extension.py": "8906da3ab27af1fd180279d9954bf5cb173c43eefac2aecfa44408b8ac53956f",
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
-    "src/pipy_harness/native/durable/usage_ledger.py": "b93b43afb71348ce634e4a66e587a675362d3789f58308dd0c64bfa2eb132c2c"
+    "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629"
   },
   "reference_sources": {
     "packages/durable/src/errors.ts": "69e92283781e2cccbb0d5f567b3b2213c862a429a1ca2e9a3c991344a492b52b",

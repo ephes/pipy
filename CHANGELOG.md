@@ -1944,9 +1944,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `cacheWrite1h`, and `cacheRead`/`cacheWrite` in the cost (which keeps
   `input`, `output` and `total`), as document version 2. Stores written with
   the earlier spelling (version 1) open unchanged and read in the new
-  spelling; the first commit that acquires the ledger for writing (a
-  generation charge or a compaction's spend does) stores it as version 2,
-  even without a change, after which an older pipy refuses that document
+  spelling; the first generation or compaction commit that opens the
+  ledger stores it as version 2, even without a change, after which an older pipy refuses that document
   (no downgrade). A version 1 ledger that is not what the earlier writer
   stored (its three buckets, complete non-negative entries, entry-ID
   settlements) refuses the migration. The headless CLI's run output

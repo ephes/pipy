@@ -423,6 +423,8 @@ def test_malformed_version_1_ledger_refuses_the_migration(backend, tmp_path, bro
         lambda ledger: ledger.__setitem__("settlements", []),
         lambda ledger: ledger["settlements"].__setitem__("other", "1"),
         lambda ledger: ledger["settlements"].__setitem__("other", -1),
+        lambda ledger: ledger["settlements"].__setitem__("other", 0),
+        lambda ledger: ledger["settlements"].__setitem__("other", 2**53),
         lambda ledger: ledger.__setitem__("extra", {}),
     ],
     ids=[
@@ -431,6 +433,8 @@ def test_malformed_version_1_ledger_refuses_the_migration(backend, tmp_path, bro
         "settlements-list",
         "entry-text",
         "entry-neg",
+        "entry-zero",
+        "entry-unsafe",
         "extra",
     ],
 )

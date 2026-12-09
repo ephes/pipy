@@ -11,10 +11,10 @@ spelling and values, not key order. Version 1 (native before P19u)
 spelled them ``cache_read``, ``cache_write``, ``total_tokens`` and
 ``cache_write_1h``; its documents are migrated through the token's
 ``migrate`` (DE23c): lazily on read, stored as a version 2 base by the
-first commit that writes them. ``settlements`` (native's DE18 settlement
+first commit that opens them (DE23c). ``settlements`` (native's DE18 settlement
 keys) is kept as it is; a version 1 ledger that is not exactly what the
 version 1 writer stored (its three buckets, every entry complete and
-non-negative, every settlement an entry ID) refuses the migration.
+non-negative, every settlement an entry ID, a positive safe integer) refuses the migration.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from typing import Any, cast
 from pipy_harness.native.agent.messages import AgentMessageUsage
 
 from .documents import Doc, define_doc
+from .records import SAFE_INTEGER
 
 Tree = Any
 USAGE_VERSION = 2
@@ -110,7 +111,10 @@ def migrate_usage(value: Any, from_version: int) -> Tree:
         type(value[bucket]) is dict for bucket in value
     ):
         raise UsageMigrationError("pi.usage version 1 is not a usage ledger")
-    if not all(_number(entry, (int,)) for entry in value["settlements"].values()):
+    if not all(
+        type(entry) is int and 1 <= entry <= SAFE_INTEGER
+        for entry in value["settlements"].values()
+    ):
         raise UsageMigrationError("pi.usage version 1 is not a usage ledger")
     return {
         "models": {key: _row(row) for key, row in value["models"].items()},
