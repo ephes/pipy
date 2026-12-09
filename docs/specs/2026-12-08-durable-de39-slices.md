@@ -319,7 +319,14 @@ records why.
     unknown phase (which `TaskRuntime.commit` stores before the
     scheduler refuses it) emits `unresolved`. The sentinel test adds a
     checkpoint whose phase is a sentinel and a stored task whose name is
-    a sentinel. The same rule covers decision 8's product notices. A
+    a sentinel. Numbers follow the same rule: `attempt` is not read from
+    the checkpoint (Pi forwards the checkpoint's field, which native
+    storage accepts as any JSON) but is the scheduler's own count of
+    this task's invocations of the phase in this process, starting at 1
+    (so the first invocation after a reopen is `attempt` 1 and
+    `resumed`); the sentinel test stores a checkpoint whose attempt
+    field is a sentinel number and string and asserts neither appears.
+    The same rule covers decision 8's product notices. A
     label is resolved once per use: the `tasks.active` gauge records the
     label it counted a task under at the increment, and settlement,
     close and reopen accounting decrement that recorded label, so a
@@ -573,7 +580,11 @@ committed fixture (0 equal, 1 mismatch, 2 invalid).
   and `harness-reports.test.ts` as scripted steps on MemoryStorage and
   Node SQLite; native runs the same steps through the durable host on
   Memory and SQLite; normalized traces, measurements and reports are
-  equal except the declared differences.
+  equal except the declared differences, each pinned per case with
+  both expected values (Pi's and native's), not masked: for example
+  Pi's runtime-report scenario emits the unregistered extension name
+  `reporting-extension` where native emits `unresolved` (decision 10),
+  and `attempt` and `tool.call_id` follow decision 10 on native.
 - **Negative controls.** An edited capture (a parent relation, a link, an
   event attribute, a report kind) fails; a drifted runtime or invalid Pi
   output exits 2.
@@ -619,7 +630,8 @@ delivered revision's gates.
 - Product report lines carry no exception class name (decision 8).
 - `tool.call_id` is the tool task's storage-minted ID, not the provider's
   or the caller's tool call ID, and an unresolved tool's name is
-  `unresolved` (decision 10); an entry kind outside durable's own set is
+  `unresolved`, `attempt` is the scheduler's in-process invocation count,
+  and an unregistered report extension is `unresolved` (decision 10); an entry kind outside durable's own set is
   `custom` (decision 10).
 - Malformed `inject` results are dropped with a report instead of
   reaching the record validator (decision 11).

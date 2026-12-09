@@ -301,6 +301,18 @@ records why.
    parameter of the factory, which still takes the lock on the real
    directory.
 
+   **Store file names are exact.** Pi matches file names
+   case-sensitively, and on a case-insensitive filesystem `DOC-2.JSONL`
+   is the file an append to `doc-2.jsonl` reaches. Before any write the
+   open lists the directory and refuses it when an entry matches a
+   store name (`main.jsonl`, `lock`, `doc-<id>.jsonl`,
+   `task-<id>.jsonl`, their `.reclaim` names) only after case folding
+   or Unicode normalization, so every file the backend will touch is
+   one it listed and checked under its exact name. DE40c adds a
+   case-variant sidecar, a case-variant `.reclaim` link and a
+   case-variant `main.jsonl` on a case-insensitive filesystem (the
+   default on macOS), each refusing the open with its target unchanged.
+
    **Store files are regular files.** Recovery truncates and appends to
    every sidecar it lists, and `LocalExecutionEnv` follows symbolic links,
    so before any write the open `lstat`s every file it will touch
@@ -404,7 +416,11 @@ records why.
     the record either way, and the role and ID counters come out the
     same). Live records after the task's last terminal write stay
     required (in one call the sidecar is not removed at all, by the
-    final-state rule below). DE40b reopens a task written live, terminal
+    final-state rule below; Pi instead replaces the sidecar with only
+    the final live record, so the one-call files and operations differ:
+    DE40e pins both layouts, native's sidecar holding every live record
+    of the call and no replacement, Pi's holding the final one after a
+    `.reclaim` write and rename, as a declared difference). DE40b reopens a task written live, terminal
     and live in three calls, and in three batches of one call, each
     equal to Memory. Pi refuses to reopen both histories; DE40e pins
     that refusal and declares the difference.
