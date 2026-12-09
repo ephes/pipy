@@ -74,7 +74,7 @@ def test_double_actual_model_aggregate_fails_with_settlement_map_unchanged(nativ
     assert not m.usage_matches(assistant.usage, totals)
     changed = copy.deepcopy(actual)
     value = m.v.decode(changed["cases"][0]["observed"])
-    value["ledger_usage"] = m.project_ledger_usage(totals)
+    value["ledger_usage"] = totals
     value["usage_once"] = m.usage_matches(assistant.usage, totals)
     changed["cases"][0]["observed"] = m.v.encode(value)
     m.trace(changed)
@@ -94,7 +94,7 @@ def test_actual_usage_optional_members_match_ledger_presence(
     assistant = m.decode_canonical(entry["model"][0])
     usage = replace(assistant.usage, reasoning=reasoning, cache_write_1h=cache1h)
     totals = copy.deepcopy(raw["ledger"]["models"]["openai/gpt-test"])
-    for key, value in (("reasoning", reasoning), ("cache_write_1h", cache1h)):
+    for key, value in (("cacheWrite1h", cache1h), ("reasoning", reasoning)):
         if value is None:
             totals.pop(key, None)
         else:

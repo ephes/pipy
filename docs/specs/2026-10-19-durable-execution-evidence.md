@@ -268,7 +268,7 @@ commit, pushed ref and any explicit platform exclusion from plan section 1.
 | P16 | Pinned request/provider identity | DE06, DE07, DE10, DE12 | OPEN | [Reporting and projection index, 2026-11-30](#reporting-and-projection-evidence-index-2026-11-30) · [Pi answer thinking](#pi-answer-thinking-2026-11-30) · [Model identity](#model-identity-2026-11-30) |
 | P17 | Provider interruption and result reuse | DE07, DE17, DE26 | OPEN | [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
 | P18 | Retry/backoff/overflow | DE17, DE29 | OPEN | Overflow compaction passes the DE29i pinned comparison (compaction, the same attempt retried without the error entry; Memory/SQLite/reopen); DE17 retry/backoff and the layered SDK retry bound stay open · [DE29i compaction comparison](#de29i-compaction-comparison-2026-12-08) · [Pi request interruption](#pi-request-interruption-2026-11-30) · [Round 4: host death outside a request](#host-death-outside-a-request) |
-| P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | Compaction spend passes the DE29i pinned comparison (each answered summarization charged once, error attempts nothing); divergence: stored `pi.usage` field spelling (`total_tokens` vs `totalTokens`) · [DE29i compaction comparison](#de29i-compaction-comparison-2026-12-08) · [Fork usage after reopen](#fork-usage-after-reopen) |
+| P19 | Usage/cache/cost fidelity | DE06, DE07, DE26, DE29–31 | OPEN | Compaction spend passes the DE29i pinned comparison (each answered summarization charged once, error attempts nothing); the stored `pi.usage` spelling is Pi's since P19u (version 2, version 1 migrated) · [DE29i compaction comparison](#de29i-compaction-comparison-2026-12-08) · [P19u usage spelling](#p19u-usage-spelling-2026-12-09) · [Fork usage after reopen](#fork-usage-after-reopen) |
 | P20 | Tool validation/preparation/replay | DE08, DE21, DE24 | OPEN | None |
 | P21 | Unsafe interrupted-error continuation | DE13, DE16, DE24, DE31 | OPEN | None |
 | P22 | Tool rounds and controls | DE25, DE30 | OPEN | None |
@@ -10385,3 +10385,18 @@ reproduces. The [native test](../../tests/durable/test_env_conformance_compariso
 compares every case on both adapters; declared: the listing cases have no
 Node outcome (Pi's Node environment does not list), native watches only
 poll.
+
+### P19u usage spelling (2026-12-09)
+
+Branch evidence on top of `1f9f802f`. P19 stays OPEN for DE26 partials,
+DE31 child spend and provider-reported cost totals; the spelling
+divergence the DE29i phase recorded is closed.
+[Work order](2026-12-08-durable-p19u.md)
+
+| Criterion | P19u evidence | Still open for this criterion |
+| --- | --- | --- |
+| P19 | `pi.usage` entries stored with Pi 1.5's `Usage` keys and order; the generation, tool, completed, product, headless, inspection and DE29i compaction comparisons read the ledger as stored, without a spelling projection; version 1 stores read in Pi's spelling on Memory and SQLite with reopen, add new spend, store one version 2 base; SIGKILL before and after the migrating commit | DE26 partials, DE31 child spend, provider-reported cost totals |
+
+[Native test](../../tests/durable/test_usage_spelling.py). Declared: the
+stored document version is 2 where Pi's is 1 (no comparison sees a
+document version) and native's `settlements` ledger (DE18).

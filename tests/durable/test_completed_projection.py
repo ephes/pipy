@@ -237,7 +237,7 @@ def test_actual_two_owned_tools_next_answer_and_reconnect(
         assert len(final.outcomes) == 4
         assert all(o.outcome.thaw()["status"] == "completed" for o in final.outcomes)
         assert len(final.usage.thaw()["settlements"]) == 2
-        assert final.usage.thaw()["models"]["openai/gpt-test"]["total_tokens"] == 60
+        assert final.usage.thaw()["models"]["openai/gpt-test"]["totalTokens"] == 60
         assert len(wire.calls) == 2 and len(calls) == 2
         assert sum(m.tool_output is not None for m in final.messages) == 3
         assert sum(m.provider_outcome is not None for m in final.messages) == 2

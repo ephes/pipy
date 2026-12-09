@@ -31,10 +31,10 @@ answers. Declared differences (``_masked``), each with its owner:
   ``errorMessage``; the native OpenAI adapter gives its sanitized HTTP
   status text (no response body reaches a durable record, DE17). Both are
   ``Summarization failed: <error>``; the comparison keeps the prefix.
-- ``pi.usage`` field spelling: native stores ``cache_read``,
-  ``cache_write`` and ``total_tokens`` where Pi stores ``cacheRead``,
-  ``cacheWrite`` and ``totalTokens`` (and a ``settlements`` ledger, DE18).
-  The trace compares the values; the stored spelling stays open under P19.
+
+``pi.usage`` is read as stored: native writes Pi's spelling (P19u), so the
+trace takes ``totalTokens`` from both sides. Native's ``settlements``
+ledger (DE18) is not in the trace.
 """
 
 from __future__ import annotations
@@ -276,7 +276,7 @@ async def observe(chat: Chat) -> None:
     live, models = await chat.read(read)
     chat.wire.trace.live.append(live_tree(live))
     chat.wire.trace.usage.append(
-        [[u["input"], u["output"], u["total_tokens"]] for u in models.values()]
+        [[u["input"], u["output"], u["totalTokens"]] for u in models.values()]
     )
 
 

@@ -174,9 +174,7 @@ def project(case, raw):
         AgentToolResultMessage: "toolResult",
     }
     results = [m for m in messages if type(m) is AgentToolResultMessage]
-    ledger = canonical.canonical.project_ledger_usage(
-        snapshot["usage"]["models"]["openai/gpt-test"]
-    )
+    ledger = snapshot["usage"]["models"]["openai/gpt-test"]
     usages = [
         canonical.canonical.project_usage(m.usage)
         for m in messages

@@ -1939,6 +1939,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 
 ### Changed
 
+- The durable usage ledger `pi.usage` is stored in Pi 1.5's spelling
+  (P19u): `cacheRead`, `cacheWrite`, `totalTokens` and `cacheWrite1h`, in
+  the counters and the cost, as document version 2. Stores written with
+  the earlier spelling (version 1) open unchanged and read in the new
+  spelling; the first new charge stores the ledger as version 2, after
+  which an older pipy refuses that document (no downgrade). See
+  `docs/specs/2026-12-08-durable-p19u.md`.
+
 - Publication filters no longer thaw whole table writes (DE28f).
   `StorageWrite.head` gives a write's table, record, conversation, terminal
   task state and owner task; the completed projection, document observers,

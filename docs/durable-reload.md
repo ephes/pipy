@@ -168,6 +168,13 @@ also `define_doc_family`; Pi `migrate(value, fromVersion)`). Code:
   reloads from Storage: an older token reads the older stored value while a
   newer token migrated only in memory, and is refused once the newer one
   stored its base.
+- The first built-in document with a migration is `pi.usage` version 2
+  (P19u, `usage_ledger.py`): version 1 spelled the counters `cache_read`,
+  `cache_write`, `total_tokens` and `cache_write_1h`; the migration gives
+  Pi's `cacheRead`, `cacheWrite`, `totalTokens` and `cacheWrite1h`. The
+  committed-only projection (`completed_values.capture`) migrates an older
+  version in memory the same way.
+  [Work order](specs/2026-12-08-durable-p19u.md)
 - **Native deviation.** While a document has held (deferred, unstored)
   changes, access with another version is refused and names
   `unload_documents()`, which stores them. Pi stores the held changes before

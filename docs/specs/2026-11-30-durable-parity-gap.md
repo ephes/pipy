@@ -204,3 +204,20 @@ edits and product mutations as negative controls.
 P18 and P19 pass. None closes before a delivered revision carries
 `just test-full` and the pinned chain.
 [DE29i evidence](2026-10-19-durable-execution-evidence.md#de29i-compaction-comparison-2026-12-08)
+
+## P19u (2026-12-09)
+
+The `pi.usage` spelling slice the DE29i row left open
+([work order](2026-12-08-durable-p19u.md)): native stores each ledger
+entry with Pi's keys (`cacheRead`, `cacheWrite`, `totalTokens`,
+`cacheWrite1h`, cost included) as `pi.usage` version 2; a version 1 store
+migrates through the document token's `migrate` (DE23c), lazily on read
+and as one version 2 base at the first write.
+
+| Criterion | New paired evidence | Declared difference | Still missing |
+| --- | --- | --- | --- |
+| P19 | The pinned comparisons compare the stored ledger row as it is (generation, tool, completed, product, headless, inspection, DE29i compaction); old-spelling stores on Memory and SQLite with reopen and a SIGKILL at the migrating commit | Stored document version 2 (Pi 1), seen by no comparison; `settlements` (DE18) | DE26 partials, DE31 child spend, provider-reported cost totals |
+
+**Closure check.** The spelling divergence is gone; P19 stays OPEN for its
+other owners.
+[P19u evidence](2026-10-19-durable-execution-evidence.md#p19u-usage-spelling-2026-12-09)

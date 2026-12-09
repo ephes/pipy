@@ -230,43 +230,16 @@ def project_usage(usage):
             "total": usage.cost.total,
         },
     }
-    if usage.reasoning is not None:
-        result["reasoning"] = usage.reasoning
     if usage.cache_write_1h is not None:
         result["cacheWrite1h"] = usage.cache_write_1h
-    return result
-
-
-def project_ledger_usage(usage):
-    renamed = {
-        "input": "input",
-        "output": "output",
-        "cacheRead": "cache_read",
-        "cacheWrite": "cache_write",
-        "totalTokens": "total_tokens",
-        "reasoning": "reasoning",
-        "cacheWrite1h": "cache_write_1h",
-    }
-    result = {
-        public: usage[native] for public, native in renamed.items() if native in usage
-    }
-    result["cost"] = {
-        public: usage["cost"][native]
-        for public, native in {
-            "input": "input",
-            "output": "output",
-            "cacheRead": "cache_read",
-            "cacheWrite": "cache_write",
-            "total": "total",
-        }.items()
-    }
+    if usage.reasoning is not None:
+        result["reasoning"] = usage.reasoning
     return result
 
 
 def usage_matches(assistant_usage, model_total):
-    return v.encode(project_ledger_usage(model_total)) == v.encode(
-        project_usage(assistant_usage)
-    )
+    """The stored ledger row is Pi's ``Usage`` as it is (P19u)."""
+    return v.encode(model_total) == v.encode(project_usage(assistant_usage))
 
 
 async def resume_terminal(session, scheduler, task_id, expected):
@@ -460,7 +433,7 @@ async def native_case(case, backend, folder):
                 ],
             },
             "usage": project_usage(assistant.usage),
-            "ledger_usage": project_ledger_usage(ledger["models"]["openai/gpt-test"]),
+            "ledger_usage": ledger["models"]["openai/gpt-test"],
             "admission": {
                 "waiting": parent["state"]["status"] == "waiting",
                 "children": [

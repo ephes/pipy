@@ -513,10 +513,10 @@ same usage per answer, so the ledger compares counted answers.
 
 Declared differences: Pi's `pi.system` baseline entries (the product runs
 without an agent), the error text after `Summarization failed: ` (native
-gives the adapter's sanitized HTTP status text), and the stored `pi.usage`
-field names, which are a recorded divergence: native writes `cache_read`,
-`cache_write` and `total_tokens` where Pi writes `cacheRead`, `cacheWrite`
-and `totalTokens` (values agree; open under P19). Pi's background summary
+gives the adapter's sanitized HTTP status text). The stored `pi.usage`
+spelling is Pi's since P19u
+([work order](specs/2026-12-08-durable-p19u.md)), so the ledger is read as
+stored on both sides. Pi's background summary
 runs beside the request and native's after it; the capture holds Pi's
 summary until the answer, the order native always has. Busy placement,
 stale placement, hooks, aborts, the restart limit and SIGKILL cuts stay

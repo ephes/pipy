@@ -65,14 +65,7 @@ from .compaction import (
     summary_prompt,
 )
 from .compaction_placement import admit_summary
-from .generation import (
-    PROVIDER_DOC,
-    USAGE_DOC,
-    GenerationError,
-    _assistant,
-    _safe,
-    _usage_tree,
-)
+from .generation import PROVIDER_DOC, GenerationError, _assistant, _safe
 from .generation_transport import execute_provider, owned_call
 from .hooks import HookRunner, phase_hooks, scheduler_source
 from .inbox import DEFAULT_QUEUE_MODES, QueueModes
@@ -95,6 +88,7 @@ from .scheduler import TaskContext, TaskRuntime, TaskTx
 from .session_core import Session, SyncTx
 from .submissions import LIVE
 from .tasks import Task, define_task
+from .usage_ledger import USAGE_DOC, add_usage, usage_tree
 
 Tree = dict[str, Any]
 
@@ -291,21 +285,6 @@ def _summary_failure(message: AgentAssistantMessage) -> str:
     if message.tool_calls:
         return "Summarization attempted to call a tool"
     return "Summarization produced no text"
-
-
-def _add_usage(ledger: Any, key: str, usage: Tree) -> None:
-    """Pi ``recordUsage`` into ``pi.usage.models``, field by field."""
-    models = ledger["models"]
-    if key not in models:
-        models[key] = usage
-        return
-    total = models[key]
-    for field, value in usage.items():
-        if field == "cost":
-            for component, amount in value.items():
-                total["cost"][component] += amount
-        else:
-            total[field] = total.get(field, 0) + value
 
 
 # ─── beforeCompact (Pi ``hooks.each("beforeCompact")``) ─────────────────────
@@ -626,7 +605,7 @@ class _Compaction:
                 )
             except ValueError:
                 failure = "Summarization produced a summary longer than a message"
-        usage = None if assistant.usage is None else _usage_tree(assistant.usage)
+        usage = None if assistant.usage is None else usage_tree(assistant.usage)
         key = f"{assistant.provider}/{assistant.model}"
         retry = self.settings().retry
         until = (
@@ -642,7 +621,7 @@ class _Compaction:
             if current["state"] != record["state"]:
                 _fail()
             if usage is not None:
-                _add_usage(await tx.doc(USAGE_DOC), key, usage)
+                add_usage(await tx.doc(USAGE_DOC), key, usage)
             if entry is not None:
                 return await self._placed(tx, runtime, entry, current)
             live = await tx.doc(LIVE)

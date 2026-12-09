@@ -334,8 +334,8 @@ def test_example_21_returns_the_child_answer(rig, backend):
     child_usage = doc(session, USAGE_DOC, child)
     assert len(parent_usage["settlements"]) == 2
     assert len(child_usage["settlements"]) == 1
-    assert parent_usage["models"][MODEL_KEY]["total_tokens"] == 60
-    assert child_usage["models"][MODEL_KEY]["total_tokens"] == 30
+    assert parent_usage["models"][MODEL_KEY]["totalTokens"] == 60
+    assert child_usage["models"][MODEL_KEY]["totalTokens"] == 30
     session = reopened(rig, backend)
     assert owned(session, tool["id"]) == [child]
     assert history(session, rig["storage"], child) == (entries, rows)

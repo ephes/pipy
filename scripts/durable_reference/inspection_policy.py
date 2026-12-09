@@ -445,9 +445,7 @@ def _usage(raw, tools, d):
     if not all(type(message) is AgentAssistantMessage for message in assistants):
         return False
     values = [tools.canonical.project_usage(message.usage) for message in assistants]
-    ledger = tools.canonical.project_ledger_usage(
-        raw["ledger_after"]["models"]["openai/gpt-test"]
-    )
+    ledger = raw["ledger_after"]["models"]["openai/gpt-test"]
     return (
         tools.usage_matches(values, ledger)
         and len(raw["ledger_after"]["settlements"]) == len(values)

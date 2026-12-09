@@ -21,7 +21,7 @@ from .checkpoint_codec import decode_checkpoint
 from .codec import OwnedJson
 from .context import SYSTEM_KIND
 from .documents import Token, check_scope, resolve
-from .generation import ROUND_DOC, USAGE_DOC
+from .generation import ROUND_DOC
 from .generation_tasks import (
     GENERATION_NAME,
     frame_version,
@@ -46,6 +46,7 @@ from .tool_graph import (
     started,
 )
 from .tool_history import ORDER_DOC, ordered_entries
+from .usage_ledger import USAGE_DOC
 
 Tree = dict[str, Any]
 
@@ -155,8 +156,17 @@ def document(
         refuse()
     assert found is not None
     value = cast(Tree, found.to_tree())
-    if value["record"] != record.to_tree() or value["version"] != token.version:
+    version = value["version"]
+    older = version < token.version and token.migrate is not None
+    if value["record"] != record.to_tree() or version != token.version and not older:
         refuse()
+    if older:
+        assert token.migrate is not None
+        # DE23c in memory, as a Session read (P19u ``pi.usage`` version 1).
+        try:
+            return cast(Tree, OwnedJson(token.migrate(value["value"], version)).thaw())
+        except Exception:  # noqa: BLE001 - payload-free refusal
+            refuse()
     return cast(Tree, value["value"])
 
 
@@ -573,7 +583,8 @@ def _runs(storage: Storage, cid: int) -> tuple[RunLink, ...]:
 
 
 def capture(storage: Storage, cid: int) -> CompletedSnapshot:
-    """No initialization, migrations, pricing, credentials or effects on this path.
+    """No initialization, store migrations, pricing, credentials or effects on
+    this path; an older document version is migrated in memory only.
 
     A fork (DE30f) projects its parent's messages, displays and closed
     rounds through its fork entry (recursively), then its own; outcomes,

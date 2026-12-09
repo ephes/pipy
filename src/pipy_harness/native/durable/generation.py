@@ -166,6 +166,8 @@ from .tool_rounds import (
     start_next,
     unstarted_result,
 )
+from .usage_ledger import USAGE_DOC as USAGE_DOC
+from .usage_ledger import add_usage, usage_tree
 
 Tree = dict[str, Any]
 PROVIDER_DOC: Doc[Tree] = define_doc(
@@ -198,15 +200,6 @@ ROUND_DOC: Doc[Tree] = define_doc(
     1,
     "task",
     dict,
-    checkpoint_when=lambda _value, _ops, _info: False,
-)
-USAGE_DOC: Doc[Tree] = define_doc(
-    "pi.usage",
-    1,
-    "conversation",
-    lambda: {"models": {}, "tools": {}, "settlements": {}},
-    "latest",
-    "initial",
     checkpoint_when=lambda _value, _ops, _info: False,
 )
 
@@ -612,21 +605,6 @@ def _assistant(
     )
 
 
-def _usage_tree(usage: AgentMessageUsage) -> Tree:
-    value: Tree = {
-        key: getattr(usage, key)
-        for key in ("input", "output", "cache_read", "cache_write", "total_tokens")
-    }
-    value["cost"] = {
-        key: getattr(usage.cost, key)
-        for key in ("input", "output", "cache_read", "cache_write", "total")
-    }
-    for key in ("reasoning", "cache_write_1h"):
-        if getattr(usage, key) is not None:
-            value[key] = getattr(usage, key)
-    return value
-
-
 def _validate_receipt(
     frame: CanonicalCheckpoint,
     outcome: ProviderTurnOutcome,
@@ -676,20 +654,10 @@ def _record_usage(
 ) -> None:
     if request_id in ledger["settlements"]:
         _fail()
-    key = f"{assistant.provider}/{assistant.model}"
     if assistant.usage is None:
         _fail()
-    usage = _usage_tree(assistant.usage)
-    if key not in ledger["models"]:
-        ledger["models"][key] = usage
-    else:
-        total = ledger["models"][key]
-        for field, value in usage.items():
-            if field == "cost":
-                for component, amount in value.items():
-                    total["cost"][component] += amount
-            else:
-                total[field] = total.get(field, 0) + value
+    key = f"{assistant.provider}/{assistant.model}"
+    add_usage(ledger, key, usage_tree(assistant.usage))
     ledger["settlements"][request_id] = entry_id
 
 

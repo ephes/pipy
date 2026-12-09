@@ -38,9 +38,7 @@ def project(raw, parent):
     messages = [row["message"] for row in snapshot["messages"]]
     roles = {"user": "user", "assistant": "assistant", "tool_result": "toolResult"}
     results = [m for m in messages if m["role"] == "tool_result"]
-    usage = parent.generation.project_ledger_usage(
-        snapshot["usage"]["models"]["openai/gpt-test"]
-    )
+    usage = snapshot["usage"]["models"]["openai/gpt-test"]
     samples = [m["usage"] for m in messages if m["role"] == "assistant"]
     tasks = raw["tasks"]
     return {

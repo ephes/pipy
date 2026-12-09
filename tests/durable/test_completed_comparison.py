@@ -81,7 +81,7 @@ def test_actual_aggregate_doubling_without_settlement_change_fails(native_run):
     actual, root = native_run
     raw = m.d.load(root / "native-records/sqlite/completed.json")
     settlements = copy.deepcopy(raw["retained"]["usage"]["settlements"])
-    raw["retained"]["usage"]["models"]["openai/gpt-test"]["total_tokens"] *= 2
+    raw["retained"]["usage"]["models"]["openai/gpt-test"]["totalTokens"] *= 2
     assert raw["retained"]["usage"]["settlements"] == settlements
     projected = m.project(m.recipe()["cases"][0], raw)
     assert not projected["usage_once"]

@@ -305,7 +305,7 @@ def project(case, raw):
         for e in raw["entries"]
         if e["kind"] == "pi.assistant"
     ]
-    total = canonical.project_ledger_usage(raw["ledger"]["models"]["openai/gpt-test"])
+    total = raw["ledger"]["models"]["openai/gpt-test"]
     closed = case["id"] == "loop" or case["stored"] == case["current"] == "safe"
     value = {
         "calls": len(calls),

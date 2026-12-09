@@ -842,8 +842,8 @@ def session_stats(snapshot: CompletedSnapshot, store: Path) -> dict[str, Any]:
     for usage in models.values():
         tokens["input"] += usage["input"]
         tokens["output"] += usage["output"]
-        tokens["cacheRead"] += usage["cache_read"]
-        tokens["cacheWrite"] += usage["cache_write"]
+        tokens["cacheRead"] += usage["cacheRead"]
+        tokens["cacheWrite"] += usage["cacheWrite"]
         cost += usage["cost"]["total"]
     return {
         "sessionFile": str(store),

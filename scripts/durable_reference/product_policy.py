@@ -453,7 +453,7 @@ def ledger_valid(r):
         and list(r["ledger"]["settlements"].values()) == [r["message_ids"][-1]]
         and model["input"] == assistant.usage.input
         and model["output"] == assistant.usage.output
-        and model["total_tokens"] == assistant.usage.total_tokens
+        and model["totalTokens"] == assistant.usage.total_tokens
         and model["cost"]["total"] == assistant.usage.cost.total
     )
 
@@ -499,7 +499,7 @@ def mutate(value, name):
     elif name == "old_success":
         r["source"]["state"]["outcome"] = {"status": "completed", "result": None}
     elif name == "double_usage":
-        r["ledger"]["models"]["openai/gpt-test"]["total_tokens"] *= 2
+        r["ledger"]["models"]["openai/gpt-test"]["totalTokens"] *= 2
     elif name == "lost_lease":
         life["finalizer"]["status"] = "opened"
     else:
