@@ -82,7 +82,7 @@ both operation families and the recovery path are available.
 ## Design decisions and declared differences
 
 1. **Ship generic globals with DE38.** Add a host declaration with name,
-   spread flag and executor(args, invocation API, cancellation context).
+   spread flag and executor(args, cancellation context).
    Store only name and argument convention. Expose a blocking Python
    callable and a submit form sharing the tool id sequence. Preserve DE34
    keyword-dict discovery. For new globals use Pi's first positional
@@ -94,20 +94,15 @@ both operation families and the recovery path are available.
    give the host executor an absence sentinel.
    Reserve guest bindings, Python keywords, private names and the built-in
    models namespace. Validate collisions before starting the guest.
-   A callback can run again if killed before its journal commit. Hosts put
-   irreversible work behind a keyed, unsafe nested tool. The invocation API
-   gives the executor the durable guest call id and admits at most one
-   keyed nested child per global call, under the fixed key `g<id>` that
-   the executor cannot choose (further work runs inside that child). Two
-   identical calls get distinct children, and re-running an unfinished
-   call reattaches its original child even when earlier calls are served
-   from the journal. A replacement executor that asks for another tool or
-   other arguments at that key gets the existing nested key mismatch
-   (`NestedCallRefused`) and admits nothing. Before an
-   executor runs, its call's name and arguments are committed as a journal
-   intent; a rerun compares that intent (DE36 divergence) before it runs
-   the callback again, so a divergent replay cannot enter another callback
-   and admit children under the old call id.
+   A callback can run again if killed before its journal commit, as in
+   Pi, so a generic executor gets no nested-call or other durable-effect
+   API: it is a journaled read or an idempotent host action. Irreversible
+   host work is a tool (visible, or hidden like the two paid model
+   operations), which already has the `c<id>` key, DE36 matching and
+   unsafe-interruption handling. Decision (round 4 review, simplified
+   design): giving executors keyed children needed an intent record, a
+   fixed key and a fatal mismatch path of its own; routing effects through
+   the existing tool path needs none of them.
 2. **Pin each answer where Pi does.** Resolve live calls against the
    current model service. Never refresh the entire catalog in the start
    transaction or while replaying a journaled call. Use exact provider/id
@@ -202,7 +197,7 @@ observations with the delivered revision.
 
 | Slice | Acceptance evidence |
 | --- | --- |
-| **a1** | Port Pi's `next` counter case with the real guest. Before restart the first call returns 1. Change the callback, then verify replay makes zero callback calls and a new call after catch-up executes the replacement. Cover absent vs null, scalars and spread lists, two identical calls with distinct keyed children, a cut inside an unfinished callback whose rerun reattaches its own child, a replacement executor asking for another child at that key refused, a changed name/args at that intent refused before the callback runs, omitted vs null vs unjournalable arguments told apart on replay, dotted names, declaration collisions, callback errors, cancellation, removed live executor and undeclared wire names. Interleave a tool, discovery and custom global. Check id/order, journal before delivery, and divergence before any new effect for changed historical name/args. Include old-version refusal and stored-outcome reuse. |
+| **a1** | Port Pi's `next` counter case with the real guest. Before restart the first call returns 1. Change the callback, then verify replay makes zero callback calls and a new call after catch-up executes the replacement. Cover absent vs null, scalars and spread lists, a cut inside a callback before its journal commit (the callback runs again, the guest sees one answer), omitted vs null vs unjournalable arguments told apart on replay, dotted names, declaration collisions, callback errors, cancellation, removed live executor and undeclared wire names. Interleave a tool, discovery and custom global. Check id/order, journal before delivery, and divergence before any new effect for changed historical name/args. Include old-version refusal and stored-outcome reuse. |
 | **a2** | Through the guest, exercise all three reads for chat, classifier and image, with/without provider, filtered auth, exact-case misses, empty list, missing id and invalid type/argument shapes. Check stable order, detached values and cancellable availability. Cut after answer commit before delivery, change catalog/auth, and observe the old answer on replay and a fresh answer on a later read. Plant distinct synthetic markers in configured headers (including non-Authorization headers), credential state and URL. Assert absence from guest values, persisted start/journal/child inputs, script output, errors, inspection and fixture artifacts. Inspect logical records while task docs are live. |
 | **b1** | Use a fake with independent classifier/image counters. Validate classifier state object, optional image blocks and non-empty questions. Cover choice (non-empty label/string mapping), score (non-empty string levels) and bool (true/false meanings), per-question instructions and bad nested paths. Image input requires a non-empty list of text/image blocks. Match Pi's acceptance of an image-only input. Invalid shapes, unknown/wrong model type and unavailable operation give actionable errors with zero transport calls. Resolve a forged model's URL/headers/API against trusted settings. Check full answers/output, timestamps, stop reason, optional error/usage, including non-stop results that carry a value. |
 | **b2** | Through the native classifier port, capture outgoing requests at an injected HTTP transport for the registered System One row. Compare choice/score/bool wire shapes (including public bool to wire noul), optional image input, parsed answers/usage and provider errors with the pinned adapter. Exercise cancellation and absent auth with no credential in outcomes. A chat-only provider remains explicitly unsupported. |
@@ -221,3 +216,11 @@ public catalog, effective nested model arguments, internal names, native
 providers and the DE35/37 guest/output differences. It must still detect
 different outcomes, spend, visibility and admission. Close P39 only on the
 integrated implementation with this evidence. DE39 and DE45 consume that receipt.
+
+## Review decisions
+
+- The work-order link uses the hosted documentation build's heading slug
+  (`#milestone-c-full-workflows-...`), as commit `41f30c72` did for the
+  DE44 spec. GitHub's Markdown view slugs the em dash differently; an
+  explicit anchor would need an edit to the plan, which this spec slice
+  does not own. The docs build is the reference rendering.
