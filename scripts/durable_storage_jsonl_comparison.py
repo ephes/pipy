@@ -169,7 +169,13 @@ def parse(raw: bytes, steps: dict[str, Any], native: Any) -> Any:
     except ValueError as error:
         raise o.EvidenceError("Invalid storage-jsonl output") from error
     o.finite(value)
-    if not _capture(value, steps, native):
+    try:
+        complete = _capture(value, steps, native)
+    except (TypeError, KeyError, IndexError, AttributeError):
+        # A shape the checks below did not foresee is refused, never a
+        # crash with another exit status.
+        complete = False
+    if not complete:
         raise o.EvidenceError("Invalid storage-jsonl output")
     return value
 

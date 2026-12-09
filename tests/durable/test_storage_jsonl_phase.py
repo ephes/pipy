@@ -199,6 +199,19 @@ def test_an_incomplete_capture_is_invalid(monkeypatch, tmp_path, edit):
         m.run(tmp_path / "reference", tmp_path / "output")
 
 
+def test_a_shape_the_checks_do_not_foresee_is_refused(monkeypatch, tmp_path):
+    """The capture checks fail closed: an error raised inside them is the
+    capture's refusal (exit 2), not an uncaught crash."""
+
+    def unforeseen(*_):
+        raise TypeError("unforeseen")
+
+    monkeypatch.setattr(m, "_capture", unforeseen)
+    fake(monkeypatch, tmp_path)
+    assert cli(monkeypatch, tmp_path) == 2
+    assert not (tmp_path / "output/result.json").exists()
+
+
 def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
     fake(monkeypatch, tmp_path)
     monkeypatch.setitem(m.o.contract.RUNTIME, "node", "v0.0.0")
@@ -210,6 +223,11 @@ def test_a_runtime_drift_is_invalid(monkeypatch, tmp_path):
     "raw",
     [
         b"not json",
+        # Valid JSON that is not the driver's object.
+        b"null",
+        b"[]",
+        b'"capture"',
+        b"17",
         b'{"a": 1, "a": 2}',
         b"[NaN]",
         b'{"cases": {}}',
