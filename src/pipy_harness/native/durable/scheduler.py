@@ -164,6 +164,9 @@ class _Invocation:
     outdated: object = _UNREPORTED
     # The agent source's registry snapshot of the running phase (DE23b).
     snapshot: RegistrySnapshot[Any] | None = None
+    # DE39b: the transaction of the invocation's latest runtime commit, whose
+    # storage receipt tells a stored ending from a rolled-back one.
+    committing: AsyncTx | None = None
     retired: concurrent.futures.Future[None] = field(
         default_factory=concurrent.futures.Future
     )
@@ -2142,6 +2145,7 @@ class TaskScheduler(TaskGraphViewing):
         self._check(invocation)
 
         async def apply(tx: AsyncTx) -> T:
+            invocation.committing = tx
             record = await tx.task(invocation.task_id)
             self._check(invocation)
             if record is None:
@@ -2162,6 +2166,7 @@ class TaskScheduler(TaskGraphViewing):
                 value = await value
             return value
 
+        invocation.committing = None
         return await self._session._acommit(
             apply,
             at_grant=lambda: self._check(invocation),
@@ -2200,6 +2205,7 @@ class TaskScheduler(TaskGraphViewing):
         error: BaseException | None = None,
     ) -> Tree | None:
         async def change(tx: AsyncTx) -> Tree | None:
+            step[:] = [tx]
             found = await tx.task(invocation.task_id)
             current = None if found is None else cast(Tree, found.to_tree())
             with self._guard:
@@ -2284,6 +2290,7 @@ class TaskScheduler(TaskGraphViewing):
 
         outdated: Outdated = []
         fault: list[BaseException] = []
+        step: list[AsyncTx] = []
         try:
             stepped: Tree | None = await self._session.acommit(change)
         except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
@@ -2292,7 +2299,7 @@ class TaskScheduler(TaskGraphViewing):
                 closing = self._owner._line_sealed
             if not closing:
                 self._session.fail(error)
-            reports.fault_stored(self, invocation, fault, False)
+            reports.fault_stored(self, invocation, fault, reports.stored(step))
             return None
         report_outdated(self, invocation, outdated)
         reports.fault_stored(self, invocation, fault, True)

@@ -143,7 +143,7 @@ v1.5.0, and test names are files under `packages/durable/test/` without the
 | --- | --- | --- | --- | --- |
 | U01 | Restart-limited tasks no longer park. At `settings.restartLimit` an extension's task ends `faulted` with detail `{ reason: "restart_limit" }` when the scheduler reserves it, reading the current setting; a raised limit lets it run, and an ended task stays ended. Built-in tasks end themselves visibly: a tool call with a `restart_limit` error result and a failed task, a compaction into `compactionFailure`, a generation with run failure `restart_limit`, while an answered run completes. `retryTask()`, the blocked reason `restart_limit` and the `task_parked` report are removed. | CL Breaking; §5.4; `harness-blocked`, `harness-restart-failure` | R: R15-2 | Removes DE14a parking, the DE14a1 Product `retry_task` and `pipy durable retry-task`, and `restart_parked` and the `restart_limit` hold reason from inspection. The DE14b2 policy publication and the DE14a limit normalization stay. P07, P21. |
 | U02 | An abort handler cut off at the limit still faults `restart_limit`. A run that someone aborted then ends with run failure `aborted` and the cut-off as detail, and an aborted compaction leaves no `compactionFailure`. | §5.4; `harness-restart-failure` | A: DE16, DE19, DE29 | The DE16a exhaustion fault is unchanged. Run and compaction presentation belong to DE19 and DE29. P10, P13, P30. |
-| U03 | `task_interrupted` report (reason `restart_limit` or `interrupted`, the task and its `restarts`) when crashes end a built-in task, with matching telemetry values. | CL Added; §10.1 | A: DE39 | R15-2 records the reason and restart count with each ending, so that DE39 can report them; pipy has no task report channel yet. P40. |
+| U03 | `task_interrupted` report (reason `restart_limit` or `interrupted`, the task and its `restarts`) when crashes end a built-in task, with matching telemetry values. | CL Added; §10.1 | A: DE39 | R15-2 records the reason and restart count with each ending. Historical (until DE39b): pipy had no task report channel. Since DE39b the built-in endings report `task_interrupted` with the reason and `restarts` to `Session(on_report=...)` ([Reports](../durable-reports.md)). P40. |
 | U04 | A model request in flight when the host died is no longer resent on open. The attempt counts as failed under `settings.retry`: its partial becomes an aborted entry, the next attempt waits for the backoff, and with no retry left the run ends `interrupted` and its inputs settle `unanswered`. An in-flight deferred poll is charged the same way and polls the same response again, even when the new host's clock is behind; a run that ends instead cancels it. A close still resends. `restartLimit` bounds a charge that itself keeps being cut off. | CL Breaking, Fixed; §8.3; `harness-restart-failure` | A: DE17 | DE17 implements the native charge, partial retention, backoff and poll/cancel path. DE18/19 own input and run settlement. P17, P18. |
 | U05 | Built-in tasks check the restart count when a phase starts (a tool call after reading its call) and read the setting only when the task has a count. | §5.4; `harness-restart-failure` | R: R15-2 | Part of the R15-2 endings. P07. |
 | U06 | A crash counts a replay-safe caller and its nested calls, so the caller reaches the limit no later than its nested calls, and the model sees the caller's own `restart_limit` result. | §5.4 | A: DE24 | No nested calls exist natively yet. P23. |
@@ -455,10 +455,13 @@ recorded details:
 
 ### R15-4: watch, report and observer shapes
 
-- Delivered for the Session reporter (U34). Its callback takes one
-  `SessionReport(kind, error)`. The first failure reports `storage_failed`
-  once after the seal, outside the owner lock, with the original exception.
-  A contained listener error uses the same callback with kind `listener_error`.
+- Delivered for the Session reporter (U34). Historical: R15-4's callback
+  took one `SessionReport(kind, error)`. Since DE39b the Session's one sink
+  is `Session(on_report=...)`, which receives tagged `Report` values
+  ([Reports](../durable-reports.md)); `SessionReport` and `reporter` are
+  gone. The first failure reports `storage_failed` once after the seal,
+  outside the owner lock, with the original exception. A contained listener
+  error uses the same sink with kind `listener_error`.
 - Delivered for U15 and U22. The private Session listener is `_follow_commits`. The public
   commit observer is `observe_commits(observer)` with `advance` and `end`,
   returning a detachable observation. `end` comes once: `failed` with "session

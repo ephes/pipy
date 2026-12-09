@@ -1220,6 +1220,7 @@ class Session(ConversationWatching):
         except BaseException:
             core.discard()  # _store failed the owner
             raise
+        core.stored = True
         try:
             self._settle_stored(core, writes, seq, rejected, view, publish=publish)
         finally:
@@ -1389,6 +1390,7 @@ class Session(ConversationWatching):
                 except BaseException:
                     core.discard()  # _store failed the owner
                     raise
+                core.stored = True
                 try:
                     self._settle_stored(core, writes, seq, rejected, view)
                 finally:

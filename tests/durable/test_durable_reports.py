@@ -617,6 +617,22 @@ def test_a_raising_settings_getter_is_reported_when_an_agent_resolves(host):
     assert h.of("host_error") == [Report("host_error", broken, callback="settings")]
 
 
+def test_a_settings_getter_s_value_is_not_called_again(host):
+    """Review round 3: the getter's return value is validated as settings;
+    a callable it returns is refused, never called as another getter."""
+    inner = []
+
+    def settings():
+        return lambda: inner.append(1)
+
+    h = host(settings=settings)
+    conversations = Conversations(h.session)
+    conversations.attach(h.scheduler)
+    with pytest.raises(TypeError, match="HarnessSettings"):
+        conversations.root().agent()
+    assert inner == []
+
+
 def test_a_raising_settings_getter_in_a_phase_reports_with_the_task(
     backend, tmp_path, monkeypatch
 ):
@@ -780,6 +796,61 @@ def test_a_phase_fault_the_backend_stored_before_raising_is_reported(host):
     except Exception:  # noqa: BLE001 - the Session failed on purpose
         pass
     assert h.of("storage_failed") == [Report("storage_failed", boom)]
+    assert h.of("task_faulted") == [
+        Report(
+            "task_faulted",
+            thrown,
+            task=ReportTask(task_id, "test.failing", cid),
+            extension="jobs",
+            reason="threw",
+        )
+    ]
+
+
+class _BrokenScope(ObservedStorage):
+    """A backend whose publication scope (Pi ``Storage.publishing``) raises
+    for the batch ``armed`` marks: the batch is stored and acknowledged, and
+    its publication never reaches the scheduler's index."""
+
+    armed = False
+
+    def publishing(self, publish):
+        if self.armed:
+            raise RuntimeError("scope broke")
+        publish()
+
+
+def test_a_stored_fault_reports_although_its_publication_scope_raised(host):
+    """Review round 3: the step commit's storage receipt, not the task's
+    published row, tells that the fault is durable."""
+    thrown = RuntimeError("phase threw")
+
+    async def run(task, runtime, context):
+        raise thrown
+
+    failing = _task("test.failing", {"run": run})
+    h = host(storage=_BrokenScope)
+    h.registry.install(Extension("jobs", tasks=(failing,)))
+    cid, task_id = h.create(failing)
+
+    def after(writes):
+        for write in writes:
+            tree = write.to_tree()
+            if (
+                tree["type"] == "task"
+                and tree["value"]["id"] == task_id
+                and tree["value"]["state"]["status"] == "terminal"
+            ):
+                h.storage.armed = True
+
+    h.storage.after_commit = after
+    h.scheduler.resume()
+    h.eventually(lambda: bool(h.of("storage_failed")) and bool(h.of("task_faulted")))
+    try:
+        h.close()
+    except Exception:  # noqa: BLE001 - the Session failed on purpose
+        pass
+    assert [str(r.error) for r in h.of("storage_failed")] == ["scope broke"]
     assert h.of("task_faulted") == [
         Report(
             "task_faulted",

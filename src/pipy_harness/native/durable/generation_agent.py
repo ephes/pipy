@@ -41,7 +41,13 @@ from pipy_harness.native.models import ProviderRequest, ProviderSystemMessage
 from pipy_harness.native.tools.base import ToolDefinition
 
 from .agent import AGENT_DOC, Agent, resolve_agent, section_extension
-from .agent_settings import Settings, SettingsSource, current_settings
+from .agent_settings import (
+    HarnessSettings,
+    Settings,
+    SettingsSource,
+    current_settings,
+    resolve_settings,
+)
 from .generation_tasks import GENERATION_NAME, TOOL_NAME
 from .hooks import select_hooks
 from .prompt import PromptInput, PromptSection, render_sections, replay_sections
@@ -156,6 +162,8 @@ def phase_snapshot(
             elif scheduler is not None:
                 report(scheduler, Report("host_error", error, callback="settings"))
             raise
+        # The getter's value itself: a value, never called again.
+        return PhaseInputs(snapshot, resolve_settings(cast(HarnessSettings, given)))
     return PhaseInputs(snapshot, current_settings(cast(SettingsSource, given))())
 
 

@@ -137,39 +137,32 @@ def cut_off(scheduler: TaskScheduler, tx: AsyncTx, row: Tree, message: str) -> N
     )
 
 
-def ended(scheduler: TaskScheduler, task_id: int) -> bool:
-    """Whether the task's published row has ended (``terminal``, or
-    ``completing`` while it holds its outcome for owned work).
-
-    The reporting sites end a task that was live when their commit began, so
-    after a commit that raised this tells a stored ending (a backend that
-    acknowledged and then threw: the Session publishes what it received
-    before it fails, and the scheduler's index follows the publication) from
-    a rolled-back one."""
-    with scheduler._guard:
-        record = scheduler._index.get(task_id)
-    if record is None:
-        return False
-    row = cast(Tree, record.to_tree())
-    return row["state"]["status"] in ("terminal", "completing")
+def stored(transactions: list[AsyncTx] | AsyncTx | None) -> bool:
+    """Whether a commit that raised had stored its batch: its transaction
+    has a storage receipt. A backend may acknowledge a batch and then raise;
+    the Session publishes that commit before it fails, so what it ended is
+    reported, and a rolled-back commit reports nothing. ``transactions`` is
+    the commit's transaction, or a list holding the last attempt's."""
+    if isinstance(transactions, list):
+        transactions = transactions[-1] if transactions else None
+    return transactions is not None and bool(transactions._core.stored)
 
 
 def deliver_stored(
     scheduler: TaskScheduler, queued: list[Report], committed: bool
 ) -> None:
     """Deliver the reports a reservation queued for the tasks its commit
-    ended: all of them after a commit that returned; after one that raised,
-    those whose task's published row has ended (:func:`ended`), so a
-    rolled-back cut-off reports nothing. Each reservation has its own
-    queue, keyed by its transaction while it runs."""
-    for tx in [
-        tx for tx, value in scheduler._stored_reports.items() if value is queued
-    ]:
+    ended: after a commit that returned, or one that raised after its
+    storage receipt (:func:`stored`); a rolled-back cut-off reports nothing.
+    Each reservation has its own queue, keyed by its transaction while it
+    runs."""
+    keys = [tx for tx, value in scheduler._stored_reports.items() if value is queued]
+    for tx in keys:
         del scheduler._stored_reports[tx]
     pending = list(queued)
     queued.clear()
-    for value in pending:
-        if committed or (value.task is not None and ended(scheduler, value.task.id)):
+    if committed or any(stored(tx) for tx in keys):
+        for value in pending:
             report(scheduler, value)
 
 
@@ -180,8 +173,9 @@ def fault_stored(
     committed: bool,
 ) -> None:
     """Report the phase or abort fault a step commit stored (Pi: "reported
-    once the fault is durable"), also when the commit raised after storing."""
-    if fault and (committed or ended(scheduler, invocation.task_id)):
+    once the fault is durable"); ``committed`` also for a step commit that
+    raised after its storage receipt."""
+    if fault and committed:
         faulted(scheduler, invocation, fault[0])
 
 
@@ -197,16 +191,18 @@ async def after_ending(
 ) -> T:
     """Await a built-in task's ending ``commit`` and then report it as
     ``task_interrupted`` (Pi): after a commit that returned, or one that
-    raised once the ending stored (:func:`ended`). ``reason`` gives ``None``
+    raised after its storage receipt (:func:`stored`): the receipt of the
+    invocation's last runtime commit inside ``commit``. ``reason`` gives ``None``
     when the commit did not end the task for crashes. ``restarts`` is the
     restart count the ending decided on, as stored (a missing or unreadable
     count reports 0). The callables are read after the commit, so a commit
     callback may fill them in."""
-    scheduler, invocation = runtime._scheduler, runtime._invocation
+    invocation = runtime._invocation
+    invocation.committing = None
     try:
         result = await commit
     except BaseException:
-        if ended(scheduler, invocation.task_id):
+        if stored(invocation.committing):
             _interrupted(runtime, message(), reason(), restarts())
         raise
     _interrupted(runtime, message(), reason(), restarts())

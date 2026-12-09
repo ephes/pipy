@@ -692,9 +692,11 @@ async def _step(
     from .scheduler import _run_ending, _state
 
     fault: list[BaseException] = []
+    step: list[AsyncTx] = []
 
     async def change(tx: AsyncTx) -> Tree | None:
         fault.clear()
+        step[:] = [tx]
         record = await tx.task(invocation.task_id)
         row = None if record is None else cast(Tree, record.to_tree())
         with scheduler._guard:
@@ -755,7 +757,9 @@ async def _step(
             closing = scheduler._owner._line_sealed
         if not closing:
             scheduler._session.fail(error)
-        fault_stored(scheduler, invocation, fault, False)
+        from .scheduler_reports import stored
+
+        fault_stored(scheduler, invocation, fault, stored(step))
         return None
     from .scheduler_reports import fault_stored
 

@@ -1184,6 +1184,9 @@ class _TxCore:
         self._assembled = False
         self._adopted = False
         self._aborted = False
+        # The batch has a storage receipt (DE39b): the commit is durable even
+        # when the storage call raised after it.
+        self.stored = False
         self._has_table_write = False
         self._admitting = False
         self._broken: AdmissionInterrupted | CreationInterrupted | None = None

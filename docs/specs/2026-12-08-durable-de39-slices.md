@@ -599,14 +599,16 @@ Defaults unchanged: nothing uses the package yet.
   delivered after the outcome is known, so a rolled-back cut-off
   reports nothing.
 - **A stored ending reports even when its commit raised** (review rounds
-  1–2). A backend may acknowledge a commit and then raise; the Session
+  1–3). A backend may acknowledge a commit and then raise; the Session
   publishes what it received before it fails. Every site that reports an
   ending (reservation cut-offs, phase and abort faults, the built-in
   `task_interrupted` endings) reports after a commit that returned, and
-  after one that raised when the task's published row (the scheduler's
-  index, kept by the publication) has ended: `terminal`, or `completing`
-  while it holds its outcome for owned work. The task was live when the
-  commit began, so an ended row is that commit's.
+  after one that raised only when that commit's transaction has a storage
+  receipt (`_TxCore.stored`, set when the backend received the batch; an
+  invocation remembers the transaction of its latest runtime commit).
+  The task's current row is no proof: another commit may have ended it,
+  and a publication scope that raises leaves the scheduler's index
+  behind.
 - **`task_interrupted` comes from the built-in endings only** (review
   round 1): generation, compaction and answered-run endings report after
   their commit, a tool call from its recovery receipt when it settles
