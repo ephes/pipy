@@ -15,10 +15,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+# A top-level ``configuration()`` with or without a return annotation.
+DEFINITION = re.compile(r"^def configuration\(\)\s*(?:->[^:]+)?:", re.MULTILINE)
 SCRIPTS = sorted(
     path
     for path in (ROOT / "scripts").glob("durable_*_comparison.py")
-    if re.search(r"^def configuration\(\):", path.read_text(), re.MULTILINE)
+    if DEFINITION.search(path.read_text())
 )
 
 
@@ -26,6 +28,22 @@ def test_comparison_scripts_with_a_configuration_are_discovered():
     names = {path.name for path in SCRIPTS}
     assert "durable_reporting_comparison.py" in names
     assert "durable_interrupted_comparison.py" in names
+    # Annotated definitions count too.
+    assert "durable_session_checkpoints_comparison.py" in names
+    # Nothing that defines a top-level configuration is skipped.
+    defined = {
+        path.name
+        for path in (ROOT / "scripts").glob("durable_*_comparison.py")
+        if "\ndef configuration(" in "\n" + path.read_text()
+    }
+    assert names == defined
+
+
+@pytest.mark.parametrize(
+    "line", ["def configuration():", "def configuration() -> dict[str, Any]:"]
+)
+def test_definition_matches_annotated_and_plain_forms(line):
+    assert DEFINITION.search("x = 1\n" + line + "\n")
 
 
 @pytest.mark.parametrize("path", SCRIPTS, ids=lambda path: path.stem)
