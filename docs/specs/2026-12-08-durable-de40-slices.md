@@ -350,7 +350,26 @@ records why.
    `os.open(..., O_CREAT | O_NOFOLLOW, 0o600)` and `fchmod`ed to `0600`
    on the descriptor before its first byte, so no file is ever group-
    or world-accessible, whatever the umask, even across a crash right
-   after its creation (`LocalExecutionEnv` would create `0666 & ~umask`). During ownership, replacing or
+   after its creation (`LocalExecutionEnv` would create `0666 & ~umask`).
+   A restrictive umask (`0777`) and a crash between creation and the
+   `fchmod` can leave an owner file with fewer bits (`0000`); `open`
+   sets a store file of this user whose mode has no group or other bit
+   but lacks owner read or write to `0600` before reading it (no other
+   state leaves such a file, and nothing in it changes), so acknowledged
+   commits stay readable. DE40d cuts under umask `0777` between the
+   creation and the `fchmod` of a sidecar and of a `.reclaim` file, and
+   the reopen holds every acknowledged commit.
+
+   **Checks under the lock.** The checks above run once without writing
+   (so invalid input changes nothing) and again, authoritatively, after
+   the `flock` is held: `create` then requires that the directory holds
+   nothing but `lock` and creates `main.jsonl` with `O_EXCL`, so of two
+   creators that both passed the first check exactly one creates the
+   store and the other is refused (it may leave only the `lock` file it
+   created, a store name). `open` likewise re-lists and re-checks every
+   entry under the lock. DE40c pauses a creator after its first check,
+   lets another creator create, commit and close, and resumes it: it is
+   refused and every file is byte-identical. During ownership, replacing or
    linking store files by another actor is outside the contract, as for
    SQLite's store files (`sqlite_connection.py`, "Contract boundary").
 8. **Durability claims, exactly Pi's, written down.** Without `fsync`:
