@@ -177,7 +177,7 @@ and Pi's reclaim cases) moves to a DE40b2 before c.
 | Product persistence, legacy import | DE41 (open) | DE41 migrates ordinary JSONL session trees into SQLite; it neither uses nor is used by DE40. The product keeps SQLite and does not offer JSONL (decision 13); the choice is revisited at DE41/DE44. |
 | Read-only viewer | DE43 (U56) | Viewer opens stay SQLite. JSONL has no read-only open (recovery writes); decision 9. |
 | Session and scheduler | — | Not changed (decision 14). |
-| Throughput | DE45 | DE40 measures nothing and claims no performance; reopen cost is linear in history (decision 10). |
+| Throughput | DE45 | DE40 measures nothing and claims no performance; reopen reads every file and replays every marker, at a cost the docs describe and no bound claims (decision 10). |
 
 ## Design decisions
 
@@ -356,28 +356,35 @@ records why.
     SQLite's poisoning does. Pi's messages are kept where they quote no
     data.
 16. **Replaying reclaimed document records.** A reclaimed sidecar
-    record is one that item 5 lets be missing because a later base or
-    retirement of the same document, confirmed by a later marker, proves
-    it unnecessary. Memory's `_prepare` cannot replay such a write as is:
-    a `document.create` needs its content, and skipping the create would
-    make the later base fail (`Unknown document`). Recovery therefore
-    first scans every marker and sidecar, then decides per write: a
-    `document.create` whose record is reclaimed replays with the record
-    from its marker (identity, address, scope, history, `createdAt` from
-    the marker's `seq`) and the placeholder content `{"kind": "base",
-    "version": 0, "value": null}`; a `document.change` whose record is
-    reclaimed replays without content (the lifecycle checks still run:
-    the document must exist and not be retired). Only current-only
-    documents are reclaimed, Memory keeps no history for them and refuses
-    a numeric point, and a retired one is not alive at `current`, so the
-    placeholder is never readable: after the replay every live document
-    must have taken its content from a sidecar record, else the open
-    raises `JsonlCorruptionError` (a missing record that was not proven
-    unnecessary). DE40b covers it: a reopen after a reclaimed create with
-    a later base, a reclaimed create and deltas then a retirement, two
-    bases in separate calls with deltas after each (the first base and its
-    deltas reclaimed), and the
-    placeholder never escaping (every read and scan equals Memory's).
+    record is one that item 5 lets be missing: a `document.create` or
+    `document.change` of a current-only document whose content a base
+    or retirement of the same document has superseded, where that base
+    or retirement is confirmed by a later marker or, for a retirement,
+    by the same marker (the contract accepts a create, changes and the
+    retirement of one document in one batch, and the reclamation of
+    that batch removes the sidecar). Memory's `_prepare` cannot replay
+    such a write without content, so recovery uses one rule and no
+    replay-only path: it first scans every marker and sidecar, and each
+    reclaimed write is replayed as the same write type with the
+    placeholder content `{"kind": "base", "version": 0, "value": {}}`
+    (an object, which a materialized document requires; a base, which
+    needs no matching version). Every lifecycle check of `_prepare` runs
+    as for any write (a change needs a live document, a retired one
+    refuses, `createdAt` and `retiredAt` come from the marker's `seq`).
+    Memory keeps no history for current-only documents and refuses a
+    numeric point for them, and a retired one is not alive at
+    `current`, so a placeholder is readable only if no real base
+    followed it; after the replay every live document's current content
+    must come from a sidecar record, else the open raises
+    `JsonlCorruptionError`. DE40b covers it, each reopen equal to Memory
+    after the same calls and no placeholder visible to any read or
+    scan: a reclaimed create with a later base; a reclaimed create and
+    deltas, then a retirement in a later call; two bases in separate
+    calls with deltas after each (the first base and its deltas
+    reclaimed); and one batch that creates, changes and retires a
+    current-only document, in both orders of a change and the
+    retirement that the contract admits (the refused order refused as
+    on Memory, the admitted one reopening with no sidecar).
 
 ## DE40a acceptance
 
@@ -459,9 +466,9 @@ written) at the n-th append, flush, truncate, rename or remove:
   reopen gives the same state.
 - **The marker file.** `open` of a directory that has sidecars but no
   `main.jsonl` is refused and every sidecar is byte-identical afterwards.
-- **Reclaimed records on replay (decision 16).** The four reopen cases
-  of decision 16, each equal to Memory after the same calls, with no
-  placeholder value visible to any read, scan or history point.
+- **Reclaimed records on replay (decision 16).** Decision 16's reopen
+  cases, each equal to Memory after the same calls, with no placeholder
+  value visible to any read, scan or history point.
 - **Values across reopen.** DE40a's corpus committed in documents and
   entries reads back exactly after a reopen; a `main.jsonl` and sidecar
   holding Pi's spelling `1000000000000000100` open and read
