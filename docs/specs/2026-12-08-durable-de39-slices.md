@@ -256,9 +256,12 @@ records why.
 8. **Products show reports, content-free.** DE39f's headless and TUI
    hosts pass an `on_report` that writes one line per report to the
    notice sink they already have: kind, reason, task ID and kind,
-   extension, callback and the exception's class name, never its message
-   (messages may quote prompts, tool output or paths). The RPC host and
-   SDK add nothing (DE43). Product telemetry stays NOOP.
+   extension and callback, which are Pi's fixed strings, IDs or names
+   from code, and nothing from the exception: no message (messages may
+   quote prompts, tool output or paths) and no class name (decision 10:
+   a class can be created with any name). The RPC host and SDK add
+   nothing (DE43). Product telemetry stays NOOP. DE39f tests the line
+   with an exception whose message and class name are sentinels.
 9. **No provider spans.** Pi's phase spans contain `pi.ai.request` spans
    from pi-ai's own schema; pipy's provider layer is the ordinary loop's
    and has no telemetry. DE39 emits none and declares it; a provider
@@ -287,20 +290,33 @@ records why.
     NOOP; the stored state (every record and document, read back from
     SQLite) and the transcript are identical, and the only difference is
     `host_error`/`telemetry` reports. Durable never calls an adapter's
-    `start_span` directly: a guard passes it a wrapper of the work that
-    records whether the work started and how it ended. If the adapter
-    raises before the wrapper ran, or returns without having called it,
-    the guard closes the wrapper (a late call from the adapter then raises
+    `start_span` with the work itself: a guard passes it a wrapper that
+    runs the work, keeps the work's value or exception privately, sets
+    the span's status itself (`ok`, or `error` with decision 10's fixed
+    literal or no message), and then returns `None` (or an awaitable
+    resolving to `None`) whatever the work did. The adapter therefore
+    never sees the work's exception or value, so it cannot record either
+    (a declared difference: Pi's adapter sees the rejection). After
+    `start_span` the guard returns the kept value or re-raises the kept
+    exception to the caller, whatever the adapter returned or raised. If
+    the adapter raises before the wrapper ran, or returns without having
+    called it, the guard closes the wrapper (a late call then raises
     inside the adapter and runs nothing) and runs the work once under a
-    NOOP span; if it raises after the wrapper ran (while settling, from a
-    returned awaitable, or by not returning the work's value), the guard
-    returns the work's own value or re-raises the work's own exception;
-    if the adapter calls the wrapper twice, the second call raises inside
-    the adapter and the work does not run again. Each adapter failure is
-    one `host_error`/`telemetry` report. The work therefore runs exactly
-    once and its result or exception is never replaced by the adapter's;
-    DE39e tests each of these adapter misbehaviours around a phase and a
-    submission whose commit stored.
+    NOOP span; a second call of the wrapper raises inside the adapter and
+    does not run the work again. Each adapter failure (a raise, a
+    missing or repeated call) is one `host_error`/`telemetry` report.
+    The work therefore runs exactly once and its result or exception is
+    never replaced or seen by the adapter; DE39e tests each misbehaviour
+    around a phase and a submission whose commit stored.
+
+    **What "same stored state" means.** Successful propagation stores
+    telemetry metadata that NOOP does not produce: the `trace` carrier of
+    submissions and tasks and a task's `links` (DE39c). Comparisons with a
+    NOOP run (the chaos run, the span guard cases, decision 13's pinned
+    phases) compare every record and document with exactly these fields
+    removed; the fields themselves are asserted separately: present and
+    equal to what the adapter's `inject` returned where it succeeded, and
+    absent (no carrier, no link) where `inject` or `extract` raised.
 12. **Pi's values, captured, normalized.** As earlier phases: scenario
     scripts under `scripts/durable_reference/cases/` run Pi's test bodies
     over `InMemoryTelemetryContext` and the faux provider on MemoryStorage
@@ -446,15 +462,21 @@ An admission that fails records `error` without a message.
   `host_error`/`telemetry` reports Pi gives (or, where Pi has no such
   site, one per throw, declared), the commit resolves, views and host
   observers advance.
-- **Chaos equals NOOP (decision 11).** Three seeds; stored state and
-  transcript identical to the NOOP run.
+- **Chaos equals NOOP (decision 11).** Three seeds; stored state, with
+  the telemetry fields removed as decision 11 defines, and transcript
+  identical to the NOOP run; each stored `trace` carrier and link equals
+  the adapter's successful `inject` result, and none exists for a site
+  whose `inject` or `extract` raised.
 - **The span guard.** Adapters that raise before calling back, return
   without calling back (and call back later from a timer), raise after
   the callback returned, raise from the settled awaitable, return
   another value, and call back twice, each around a phase and around a
   submission whose commit stored: the work ran once, the caller got the
-  work's value or exception, the stored state equals NOOP's, one report
-  per adapter failure.
+  work's value or exception, the stored state equals NOOP's (decision
+  11's comparison), one report per adapter failure. A recording adapter
+  that keeps everything its callback returns or raises sees only `None`
+  for a phase that faulted with a sentinel exception and for a
+  submission refused with one, and no sentinel appears in its records.
 
 ## DE39f acceptance
 
@@ -477,8 +499,9 @@ committed fixture (0 equal, 1 mismatch, 2 invalid).
   event attribute, a report kind) fails; a drifted runtime or invalid Pi
   output exits 2.
 - **Products (decision 8).** A headless `pipy durable start` with a
-  failing extension section prints one report line without the error's
-  message; the TUI shows it as a notice; RPC output is unchanged.
+  failing extension section, whose exception's message and class name
+  are sentinels, prints one report line with neither; the TUI shows it
+  as a notice with neither; RPC output is unchanged.
 - **Docs.** `docs/durable-telemetry.md`: the schema, trace relations,
   gauge lifetime, the report vocabulary and sink, containment, how to
   write an adapter, what is content-free and the faulted-status
@@ -492,7 +515,7 @@ delivered revision's gates.
 | Slice | Memory | SQLite | Reopen | SIGKILL | Sentinels | Throwing adapter |
 | --- | --- | --- | --- | --- | --- | --- |
 | DE39a | — | — | — | — | schema validator | conformance's broken adapter |
-| DE39b | every kind | every kind | — | restart-limit `task_interrupted` | report line has no message (DE39f) | — |
+| DE39b | every kind | every kind | — | restart-limit `task_interrupted` | report line has no message or class name (DE39f) | — |
 | DE39c | submit cases | submit cases | stored carriers read back | — | admissions | — |
 | DE39d | phase cases | phase cases | `resumed` and stored parent | mid-phase, nested replay | decision 10 | — |
 | DE39e | lifetime | lifetime | gauge after reopen | gauge after kill | — | every call site, chaos = NOOP |
@@ -508,6 +531,10 @@ delivered revision's gates.
   does not have are listed, not invented (decision 7).
 - The span guard (decision 11): work runs exactly once under any
   adapter, where Pi's behaviour depends on the adapter's conformance.
+  The adapter's callback returns `None` and never raises, and durable
+  sets the span status itself, so an adapter never sees the work's value
+  or exception; Pi's adapter sees both.
+- Product report lines carry no exception class name (decision 8).
 - A faulted phase's error status carries a fixed message, not the fault's
   text (decision 10).
 - The codemode journal replay case waits for DE36.

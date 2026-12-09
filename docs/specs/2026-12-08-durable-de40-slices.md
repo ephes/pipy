@@ -66,9 +66,13 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
    current-only document and a task that turned terminal lose their
    sidecar. Replacement writes `<file>.reclaim`, flushes it when `fsync`
    is on, and renames it over the sidecar; removal unlinks. With `fsync`
-   the backend first flushes `main.jsonl` once, so the authorizing marker
-   cannot be lost while its reclamation survives; if that flush fails,
-   reclamation is deferred. Reclamation is best-effort: its failures are
+   the backend first flushes `main.jsonl` once, so the authorizing
+   marker's bytes are flushed before the destructive rename or remove is
+   issued; if that flush fails, reclamation is deferred. This is an
+   ordering of file flushes only, with item 6's limits: no directory is
+   flushed and the flush is plain `fsync`, so after a power failure a
+   rename or removal may survive while the marker that authorized it
+   does not. Reclamation is best-effort: its failures are
    ignored and recovery redoes it. Rewindable conversation history is
    never reclaimed. `main.jsonl` is never compacted.
 5. **Recovery on open.** A torn final line (no trailing `\n`) of any file
@@ -314,10 +318,15 @@ records why.
    unconfirmed tails and finishes reclamations, as Pi. That needs the
    owner's lock, so an `open` that cannot get it is refused before any
    file is read; there is no viewer for JSONL (DE43's viewer is SQLite).
-10. **No compaction, linear reopen.** `main.jsonl` is never rewritten.
-    Opening reads every file completely, so its cost is linear in the
-    store's history; reclamation bounds only the sidecars. DE40 records
-    this in the docs and claims no bound.
+10. **No compaction; reopen cost not bounded.** `main.jsonl` is never
+    rewritten. Opening reads every file completely (a scan linear in the
+    bytes) and then replays every marker through decision 4's `prepare`,
+    which, like Memory's `commit`, builds a complete candidate state per
+    marker; replay therefore costs at least the sum of the state sizes
+    over the history (quadratic for a history that grows the state by
+    one record per commit). Reclamation bounds only the sidecars. DE40
+    records this in the docs, claims no bound and measures nothing
+    (DE45 owns throughput).
 11. **No cached descriptors.** Every append, flush, truncation and rename
     goes through the `FileSystem` by path, and `LocalExecutionEnv` opens
     and closes a descriptor per call, so no append can reach an unlinked
@@ -346,6 +355,29 @@ records why.
     `StorageClosedError` and keeps the first failure as its cause, as
     SQLite's poisoning does. Pi's messages are kept where they quote no
     data.
+16. **Replaying reclaimed document records.** A reclaimed sidecar
+    record is one that item 5 lets be missing because a later base or
+    retirement of the same document, confirmed by a later marker, proves
+    it unnecessary. Memory's `_prepare` cannot replay such a write as is:
+    a `document.create` needs its content, and skipping the create would
+    make the later base fail (`Unknown document`). Recovery therefore
+    first scans every marker and sidecar, then decides per write: a
+    `document.create` whose record is reclaimed replays with the record
+    from its marker (identity, address, scope, history, `createdAt` from
+    the marker's `seq`) and the placeholder content `{"kind": "base",
+    "version": 0, "value": null}`; a `document.change` whose record is
+    reclaimed replays without content (the lifecycle checks still run:
+    the document must exist and not be retired). Only current-only
+    documents are reclaimed, Memory keeps no history for them and refuses
+    a numeric point, and a retired one is not alive at `current`, so the
+    placeholder is never readable: after the replay every live document
+    must have taken its content from a sidecar record, else the open
+    raises `JsonlCorruptionError` (a missing record that was not proven
+    unnecessary). DE40b covers it: a reopen after a reclaimed create with
+    a later base, a reclaimed create and deltas then a retirement, two
+    bases in separate calls with deltas after each (the first base and its
+    deltas reclaimed), and the
+    placeholder never escaping (every read and scan equals Memory's).
 
 ## DE40a acceptance
 
@@ -427,6 +459,9 @@ written) at the n-th append, flush, truncate, rename or remove:
   reopen gives the same state.
 - **The marker file.** `open` of a directory that has sidecars but no
   `main.jsonl` is refused and every sidecar is byte-identical afterwards.
+- **Reclaimed records on replay (decision 16).** The four reopen cases
+  of decision 16, each equal to Memory after the same calls, with no
+  placeholder value visible to any read, scan or history point.
 - **Values across reopen.** DE40a's corpus committed in documents and
   entries reads back exactly after a reopen; a `main.jsonl` and sidecar
   holding Pi's spelling `1000000000000000100` open and read
@@ -527,7 +562,12 @@ with the committed fixtures (0 equal, 1 mismatch, 2 invalid):
   scenario (every write type, a reclaiming history, torn marker and
   sidecar tails, an unconfirmed tail) and native opens it, recovers it and
   reads Pi's state; native writes the same scenarios and Pi opens them.
-  Both recoveries leave identical files.
+  Both recoveries leave the same `main.jsonl` and sidecar files (bytes
+  equal except decision 3's values) and perform the same truncations,
+  `.reclaim` removals and reclamations in the same order; the comparison
+  excludes only the declared differences below: native's `lock` file
+  (created by the factory, never listed by Pi's recovery), the factory's
+  mode bits, and the lock and `lstat` operations of decision 7.
 - **Negative controls.** An edited capture (a marker byte, an operation
   order) fails; without the decision 3 mask the value case fails; a
   drifted runtime, an unverified reference or invalid Pi output exits 2.
