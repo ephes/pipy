@@ -237,7 +237,7 @@ until the restart limit. U50 stays open (a separate requested-level field).
 | --- | --- | --- |
 | P08 | DE17 criteria hold: deadline across reopen, no busy loop, post-adoption wake | Integrated validation (the two wake differences stay declared differences, decision below) |
 | P10 | Every DE16/P10 checklist condition holds, the host-death writer limit shared with Pi | Integrated validation |
-| P17 | Charge once, same handle, clean-close resend, cancel on run end | DE26 live partials |
+| P17 | Charge once, same handle, clean-close resend, cancel on run end; DE26 already publishes generation partials live and converts the stored prefix after a crash (`tests/durable/test_deferred_progress.py`) | DE26 acceptance (its gates are open in the [evidence ledger](2026-10-19-durable-execution-evidence.md)) and integrated validation |
 | P18 | Retry, backoff, abort while sleeping or polling, one logical attempt allowance per durable attempt (the layered bound; an adapter's transport fallback, at most three Codex transport starts, stays inside it) | Integrated validation |
 | P15, P16 | None new | U50 (requested thinking level on stored answers) and the other P15/P16 boundaries above |
 
