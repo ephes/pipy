@@ -1527,8 +1527,9 @@ class DurableProductSession:
         ):
             # Follow the newer run only: the compactions the first pass
             # waited for are terminal, and one admitted since finishes
-            # through its own call (or the next resume), not this one.
-            result = await self._run(None, compactions, boundary=boundary, live=False)
+            # through its own call (or the next resume), not this one. A
+            # terminal newer run is only read; the scheduler stays paused.
+            result = await self._run(None, (), boundary=boundary, live=False)
         return result
 
     def _newer_run(self, returned: int) -> bool:
@@ -2192,8 +2193,12 @@ class DurableProductSession:
         return done
 
     async def _drive_when_idle(self, task_id: int) -> DurableCompaction | None:
-        # Under the control: no admission can start a run meanwhile.
+        # Under the control: no admission can start a run meanwhile. Another
+        # drive may have finished this compaction while it waited for it.
         storage = self._session._owner.storage
+        done = await self._read(lambda: terminal_compaction(storage, task_id))
+        if done is not None:
+            return done
         if await self._read(lambda: latest_active(storage, self._header())):
             return None
         self._handoff_drives += 1

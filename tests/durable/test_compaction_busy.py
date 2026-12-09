@@ -1263,7 +1263,7 @@ def test_a_drive_following_a_late_run_leaves_a_later_compaction_to_its_call(
             product.summarizer.release.clear()
             first = asyncio.create_task(p.compact("first"))
             await asyncio.wait_for(first_admitted.wait(), 5)
-            _second = asyncio.create_task(p.compact("second"))
+            second = asyncio.create_task(p.compact("second"))
             await asyncio.wait_for(second_waiting.wait(), 5)
             end_original.set()
             try:
@@ -1291,5 +1291,165 @@ def test_a_drive_following_a_late_run_leaves_a_later_compaction_to_its_call(
             # The first call returns; the sleeping compaction is not its.
             done, _ = await asyncio.wait({first}, timeout=1)
             assert first in done
+            assert first.result().status == "completed"
+        # The pending calls end with the session; collect them.
+        await asyncio.gather(second, return_exceptions=True)
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_a_handoff_finished_by_another_drive_returns_without_driving(  # noqa: C901
+    product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DE43c3 round 35: three ``compact()`` calls during a resume. The second
+    one's handoff drives and finishes the first compaction too while the
+    first call waits for the product control; once it has the control the
+    first call returns its terminal result instead of starting a drive that
+    waits on the third compaction's retry backoff."""
+    from pipy_harness.native.durable.completed_projection import CompletedWatch
+
+    product.policy = _LongBackoff(100_000, 100_000, 150)
+    product.summarizer.answers = [error(503, "overloaded")]
+
+    async def exercise() -> None:  # noqa: C901
+        async with await product.open(Script()) as p:
+            await product.turns("1", "2", "3")
+            await p.submit("extra turn")
+            run_once = p._run
+            ran, return_run = asyncio.Event(), asyncio.Event()
+            a_waiting, b_waiting, let_a_go = (asyncio.Event() for _ in range(3))
+            b_controls, a_queued, let_b_drive = (asyncio.Event() for _ in range(3))
+            late_waiting, let_late_admit = asyncio.Event(), asyncio.Event()
+            late_admitted, late_sleeping = asyncio.Event(), asyncio.Event()
+            ids: list[int] = []
+
+            async def hold_resume(*args: Any, **kwargs: Any) -> Any:
+                answer = await run_once(*args, **kwargs)
+                p._run = run_once
+                ran.set()
+                await return_run.wait()
+                return answer
+
+            p._run = hold_resume
+            resumer = asyncio.create_task(p.resume())
+            await asyncio.wait_for(ran.wait(), 10)
+            result_once, drive_once = p._compaction_result, p._drive_compaction
+            start_once, admit_once = p._start_owned, p._admit_compaction
+
+            async def admit(instructions: Any, **kwargs: Any) -> Any:
+                if instructions == "late":
+                    late_waiting.set()
+                    await let_late_admit.wait()
+                return await admit_once(instructions, **kwargs)
+
+            async def disclose(task_id: int) -> Any:
+                ids.append(task_id)
+                if len(ids) == 1:
+                    a_waiting.set()
+                    await let_a_go.wait()
+                elif len(ids) == 2:
+                    b_waiting.set()
+                else:
+                    late_admitted.set()
+                return await result_once(task_id)
+
+            async def drive(task_id: int) -> Any:
+                if task_id == ids[1]:
+                    b_controls.set()
+                    await let_b_drive.wait()
+                return await drive_once(task_id)
+
+            def start(body: Any) -> Any:
+                if b_controls.is_set() and not let_b_drive.is_set():
+                    a_queued.set()
+                return start_once(body)
+
+            drain_once = CompletedWatch.drain
+
+            async def drain(watch: Any) -> Any:
+                if p._handoff_drives and not late_sleeping.is_set():
+                    let_late_admit.set()
+                    await late_admitted.wait()
+                    tracker = product.tracker
+                    assert tracker is not None
+                    await asyncio.to_thread(tracker.wait, ids[2], "sleeping")
+                    late_sleeping.set()
+                return await drain_once(watch)
+
+            p._compaction_result = disclose
+            p._drive_compaction = drive
+            p._admit_compaction = admit
+            a = asyncio.create_task(p.compact("a"))
+            await asyncio.wait_for(a_waiting.wait(), 10)
+            b = asyncio.create_task(p.compact("b"))
+            await asyncio.wait_for(b_waiting.wait(), 10)
+            c = asyncio.create_task(p.compact("late"))
+            await asyncio.wait_for(late_waiting.wait(), 10)
+            try:
+                return_run.set()
+                await asyncio.wait_for(resumer, 10)
+                await asyncio.wait_for(b_controls.wait(), 10)
+                p._start_owned = start
+                let_a_go.set()
+                await asyncio.wait_for(a_queued.wait(), 10)
+                monkeypatch.setattr(CompletedWatch, "drain", drain)
+                let_b_drive.set()
+                await asyncio.wait_for(late_sleeping.wait(), 10)
+                assert (await asyncio.wait_for(b, 10)).status == "completed"
+                done, _ = await asyncio.wait([a], timeout=0.5)
+                assert a in done
+                assert a.result().status == "completed"
+            finally:
+                return_run.set()
+                let_a_go.set()
+                let_b_drive.set()
+                let_late_admit.set()
+                await p.close()
+                await asyncio.gather(a, b, c, resumer, return_exceptions=True)
+
+    asyncio.run(asyncio.wait_for(exercise(), 30))
+
+
+def test_following_a_terminal_newer_run_leaves_the_scheduler_paused(
+    product: Product,
+) -> None:
+    """DE43c3 round 35: when the run found after the pause has already ended,
+    the follow-up pass only reads its result; it does not restart the
+    scheduler (which would dispatch a compaction admitted since)."""
+    product.policy = Policy(100_000, 150)
+
+    async def exercise() -> None:
+        async with await product.open(Script()) as p:
+            await product.turns("1", "2", "3")
+            older = await p.resume()
+            await product.turns("4")
+            newest = await p.resume()
+            assert newest.task_id > older.task_id
+            run_once = p._run
+            product.summarizer.release.clear()
+            product.summarizer.entered.clear()
+
+            async def late_terminal(*args: Any, **kwargs: Any) -> Any:
+                if not kwargs.get("live", True):
+                    return await run_once(*args, **kwargs)
+                result = await run_once(*args, **kwargs)
+                assert result.task_id == newest.task_id
+                await asyncio.to_thread(
+                    compact, p._session, product.task, p._conversation_id, "late"
+                )
+                # As a first pass whose result preceded the newest run's end.
+                return older
+
+            p._run = late_terminal
+            call = asyncio.create_task(p.compact("first"))
+            try:
+                done, _ = await asyncio.wait([call], timeout=2)
+                assert call in done
+                assert not product.summarizer.entered.is_set()
+                assert call.result().status == "completed"
+            finally:
+                product.summarizer.release.set()
+                await p.close()
+                await asyncio.gather(call, return_exceptions=True)
 
     asyncio.run(asyncio.wait_for(exercise(), 30))

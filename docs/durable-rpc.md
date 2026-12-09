@@ -183,8 +183,9 @@ The record is display-only, as Pi 1.5 allows a `kind`/`data` write at any
 time, also before the first prompt:
 
 - the model does not see it (Pi's coding agent sends a bash execution to
-  the model as text; that needs a durable model-visible write and waits for
-  busy product admission);
+  the model as text; that needs a durable model-visible write that can
+  queue on an active run like the busy text admission DE43c3 added, which
+  model-visible writes do not have yet);
 - `get_messages` lists it, the TUI draws it as a restored `!` command, and
   the SDKs and the viewer return it under `completed().displays`.
 
