@@ -243,16 +243,21 @@ Decisions taken in DE13d:
   `decided` whatever the frontier (settle, terminal or a validation reblock), so
   no later operation can apply a second decision. Any other non-blocked frontier
   is a `route`, without graph checks: its own recovery owns them.
-- **`decided` needs validated winners.** The classifier validates every audit
-  naming the task with the C2 nonce winner check; an audit it cannot validate
+- **`decided` needs exactly one validated winner.** Two audits naming one task
+  are an ambiguous winner and refuse `incompatible`, in the classifier, in the
+  C2 second-decision fence and in C2 nonce replay alike. The classifier validates
+  the audit naming the task with the C2 nonce winner check; an audit it cannot validate
   refuses `incompatible` instead of reporting a decision.
 - **The graph check includes the frame call and the target slot.** An intent-less
   frame whose `call` differs from the task input, or any result entry already
-  claiming the child (by task, or by the call in either carrier), refuses
+  claiming the child (by task, by the slot's assistant and call ID in either
+  carrier, or as a result of this round correlated to the same call), refuses
   `incompatible`. Nonempty retained progress of an intent-less call must name its
   call and the memo key (none for a keyless call), or the `witness` class refuses. The
   `interrupted` class also runs C1's saved-intent/progress/counter validation and
   the owned-work check, so unbound progress refuses before any class is reported.
+- **Retained progress is read opaquely.** Its document version is checked only by
+  the classes that use it, so a newer progress document cannot hide a `route`.
 - **The memo key is independent authority for every receipt class.** A memo that
   is present but not a nonempty string (including JSON null) refuses. A prepared
   receipt or intent whose key differs from the child's `pi.tool.call-key` memo is

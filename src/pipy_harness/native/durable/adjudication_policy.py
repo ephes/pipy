@@ -51,11 +51,14 @@ def capture(storage: Storage, task_id: int, header: Tree) -> Tree:
     if (found is None or found["version"] == RECEIPT_DOC.version) and (
         type(raw) is dict and not raw
     ):
+        # Read opaquely: the classifier checks the version only for a class
+        # that needs the progress, after the frontier is routed.
         facts["progress"] = peek_document(
             storage,
             PROGRESS_DOC,
             facts["task"]["conversationId"],
             task_id,
+            opaque=True,
         )
     else:
         # Irrelevant counter/progress changes cannot defeat the first winner.

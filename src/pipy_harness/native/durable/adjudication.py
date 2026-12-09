@@ -335,6 +335,9 @@ def winner(
         proposal = shape(audit["proposal"], {"task_id"})
         if safe_integer(proposal["task_id"]) != task_id:
             raise ResolutionError("conflict")
+        # Exactly one decision may name a task; two are an ambiguous winner.
+        if decision_nonces(storage, actual["conversation"], task_id) != [nonce]:
+            raise ResolutionError("incompatible")
         if (
             type(audit["version"]) is not int
             or audit["version"] != 1
@@ -369,8 +372,12 @@ def refuse_second_decision(storage: Storage, actual: Tree, task_id: int) -> None
 
 
 def _existing_decisions(storage: Storage, actual: Tree, task_id: int) -> None:
-    for nonce in decision_nonces(storage, actual["conversation"], task_id):
-        winner(storage, actual, task_id, nonce)
+    nonces = decision_nonces(storage, actual["conversation"], task_id)
+    for nonce in nonces:
+        # The same validation as the classifier's: one valid winner only.
+        if winner(storage, actual, task_id, nonce) is None:
+            raise ResolutionError("incompatible")
+    if nonces:
         raise ResolutionError("not_supported")
 
 

@@ -473,7 +473,16 @@ def test_an_unvalidated_decision_audit_refuses(tmp_path):
     assert reclassify(tmp_path, task_id, registry) == REFUSED
 
 
-@pytest.mark.parametrize("broken", ["result-entry", "mixed-carrier", "progress-key"])
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "result-entry",
+        "mixed-carrier",
+        "unoffered-carrier",
+        "correlated-model",
+        "progress-key",
+    ],
+)
 def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken):
     """Pure classification over captured facts with one contradiction added."""
     from pipy_harness.durable_product_api import _paths
@@ -514,7 +523,34 @@ def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken
             assert classify(storage, facts, catalog).action == "interrupted"
             if broken == "result-entry":
                 facts["entries"].append(
-                    {"kind": "pi.tool-result", "byTaskId": task_id, "data": {}}
+                    {"id": 1, "kind": "pi.tool-result", "byTaskId": task_id, "data": {}}
+                )
+            elif broken == "unoffered-carrier":
+                facts["entries"].append(
+                    {
+                        "id": 1,
+                        "kind": "pi.tool-result",
+                        "data": {"call": {**facts["task"]["input"], "unoffered": True}},
+                    }
+                )
+            elif broken == "correlated-model":
+                from pipy_harness.native.durable.canonical_codec import (
+                    encode_canonical,
+                )
+
+                rows = facts["tasks"]
+                parent = next(r for r in rows if r["id"] == facts["task"]["owner"])
+                _, assistant, _, _ = round_facts(storage, parent, rows)
+                message = ToolExecutor({}).error_result(
+                    assistant.tool_calls[0], "CONTROL"
+                )
+                facts["entries"].append(
+                    {
+                        "id": facts["task"]["input"]["assistant"] + 1000,
+                        "kind": "pi.tool-result",
+                        "model": [encode_canonical(message)],
+                        "data": {},
+                    }
                 )
             elif broken == "mixed-carrier":
                 facts["entries"].append(
@@ -537,10 +573,25 @@ def test_classifier_refuses_a_claimed_slot_and_unbound_progress(tmp_path, broken
     assert graph(tmp_path) == before
 
 
-def test_every_decision_audit_naming_the_task_must_validate(tmp_path):
+@pytest.mark.parametrize("second", ["proposal-only", "valid-copy"])
+def test_every_decision_audit_naming_the_task_must_validate(tmp_path, second):
+    """A second audit naming the task is ambiguous: classifier and SDK refuse."""
     from pipy_harness.native.durable.historical_evidence import AUDIT
+    from pipy_harness.native.durable.inspection_read import peek_document
 
     registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    def add(product, cid, task_id):
+        def change(tx):
+            value = {"proposal": {"task_id": task_id}}
+            if second == "valid-copy":
+                found = peek_document(
+                    product._session._owner.storage, AUDIT, cid, key="a" * 32
+                )
+                value = found["value"]
+            tx.doc(AUDIT, conversation_id=cid, key="b" * 32, seed=None).update(value)
+
+        product._session.commit(change)
 
     async def scenario():
         async with await create_durable_product_session(
@@ -556,15 +607,77 @@ def test_every_decision_audit_naming_the_task_must_validate(tmp_path):
             )
             await product.adjudicate_interrupted(child.task_id, nonce="a" * 32)
             await asyncio.to_thread(
-                product._session.commit,
-                lambda tx: tx.doc(
-                    AUDIT,
-                    conversation_id=admission.conversation_id,
-                    key="b" * 32,
-                    seed=None,
-                ).update({"proposal": {"task_id": child.task_id}}),
+                add, product, admission.conversation_id, child.task_id
             )
             return child.task_id
 
     task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
     assert reclassify(tmp_path, task_id, registry) == REFUSED
+
+    async def sdk():
+        async with await open_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            for nonce in ("a" * 32, "b" * 32, "c" * 32):
+                with pytest.raises(DurableProductError, match="incompatible"):
+                    await product.adjudicate_interrupted(task_id, nonce=nonce)
+
+    before = graph(tmp_path)
+    asyncio.run(asyncio.wait_for(sdk(), 20))
+    assert graph(tmp_path) == before
+
+
+def test_a_newer_progress_document_does_not_hide_the_c1_route(tmp_path):
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+    newer = define_doc(
+        "pi.tool.progress", 2, "task", dict, checkpoint_when=lambda *_: True
+    )
+
+    def control(product):
+        session = product._session
+        child = session.read_on_line(
+            lambda: next(
+                r for r in tasks(session._owner.storage) if r["kind"] == "pi.tool"
+            )
+        )
+        intent = child["state"]["checkpoint"]["intent"]
+
+        def change(tx):
+            tx.retire_doc(PROGRESS_DOC, task_id=child["id"])
+            tx.doc(newer, task_id=child["id"]).update({"opaque": "CONTROL"})
+            tx.set_task(
+                {
+                    **child,
+                    "state": {
+                        "status": "running",
+                        "checkpoint": {
+                            "phase": "execute",
+                            "version": 1,
+                            "intent": intent,
+                        },
+                    },
+                }
+            )
+
+        session.commit(change)
+        return child["id"]
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            await product.submit("input")
+            assert (await product.resume()).status == "held"
+            return await asyncio.to_thread(control, product)
+
+    task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
+    assert reclassify(tmp_path, task_id, registry) == {
+        "action": "route",
+        "detail": "c1",
+    }

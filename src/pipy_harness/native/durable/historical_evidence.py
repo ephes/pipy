@@ -13,10 +13,11 @@ import re
 from dataclasses import dataclass
 from typing import Any, cast
 
-from pipy_harness.native.agent.messages import AgentToolCall
+from pipy_harness.native.agent.messages import AgentToolCall, AgentToolResultMessage
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
 from . import tool_recovery
+from .canonical_codec import decode_canonical
 from .codec import OwnedJson
 from .documents import DocFamily, define_doc_family
 from .generation_tasks import tool_row
@@ -27,7 +28,7 @@ from .recovery_catalog import RecoveryCatalog
 from .resolution_policy import _prefix, leaf
 from .resolution_values import ResolutionError
 from .storage import DocumentQuery, Storage
-from .tool_execution import RECEIPT_DOC
+from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
 from .tool_graph import _parent_leaf_round, nested_child
 from .tool_progress_values import progress
 from .tool_recovery import committed
@@ -187,9 +188,14 @@ def _memo(row: Tree) -> str | None:
     return memo
 
 
-def _unclaimed(facts: Tree) -> None:
-    """No result entry may already claim the blocked child's slot."""
+def _unclaimed(facts: Tree, call: AgentToolCall) -> None:
+    """No result entry may already claim the blocked child's slot.
+
+    A claim is the child's task, the slot's assistant and call ID in either
+    carrier, or a result of this round correlated to the same call.
+    """
     row = facts["task"]
+    slot = (row["input"]["assistant"], row["input"]["callId"])
     for entry in facts["entries"]:
         if entry.get("kind") != "pi.tool-result":
             continue
@@ -198,14 +204,36 @@ def _unclaimed(facts: Tree) -> None:
         if carriers and type(data.get("nativeToolReceipt")) is dict:
             carriers.append(data["nativeToolReceipt"])
         if entry.get("byTaskId") == row["id"] or any(
-            c.get("call") == row["input"] for c in carriers
+            type(c.get("call")) is dict
+            and (c["call"].get("assistant"), c["call"].get("callId")) == slot
+            for c in carriers
         ):
             raise ResolutionError("incompatible")
+        if entry["id"] > slot[0]:
+            # Only this leaf round's results follow its assistant entry.
+            model = entry.get("model")
+            message = (
+                decode_canonical(model[0])
+                if type(model) is list and len(model) == 1
+                else None
+            )
+            if (
+                type(message) is not AgentToolResultMessage
+                or message.provider_correlation_id == call.provider_correlation_id
+            ):
+                raise ResolutionError("incompatible")
+
+
+def _progress_doc(facts: Tree) -> Tree | None:
+    retained = facts.get("progress")
+    if retained is not None and retained["version"] != PROGRESS_DOC.version:
+        raise ResolutionError("incompatible")
+    return cast(Tree | None, retained)
 
 
 def _bound_progress(facts: Tree, memo: str | None) -> None:
     """Retained progress of an intent-less call must name its call and key."""
-    retained = facts.get("progress")
+    retained = _progress_doc(facts)
     if retained is None or retained["value"] == {}:
         return
     value = cast(Tree, progress(retained["value"]).thaw())
@@ -301,6 +329,8 @@ def _decided(storage: Storage, facts: Tree) -> bool:
 
     row = facts["task"]
     nonces = decision_nonces(storage, row["conversationId"], row["id"])
+    if len(nonces) > 1:
+        raise ResolutionError("incompatible")  # an ambiguous winner
     for nonce in nonces:
         if winner(storage, facts["header"], row["id"], nonce) is None:
             raise ResolutionError("incompatible")
@@ -319,7 +349,7 @@ def _classify(
     if route is not None:
         return BlockedEvidence(ROUTE, route)
     call, snapshot = verify_graph(storage, facts)
-    _unclaimed(facts)
+    _unclaimed(facts, call)
     catalog.next_snapshot(facts["header"], row["conversationId"], snapshot)
     catalog_admission(storage, facts, catalog)
     frame = checkpoint(row["state"]["checkpoint"])
@@ -345,7 +375,7 @@ def _classify(
         raise ResolutionError("incompatible")
     # C1's exact saved-intent/progress/counter validation over a pure phase
     # projection: broken synthesis evidence refuses here, before any class.
-    retained = facts.get("progress")
+    retained = _progress_doc(facts)
     recovery = tool_recovery.classify(
         {
             **row,
