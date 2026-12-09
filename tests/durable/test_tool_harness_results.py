@@ -212,6 +212,28 @@ def test_a_hook_that_makes_a_success_drops_the_diagnostic(session, tmp_path):
     assert stored(entry)["version"] == 1
 
 
+def test_a_later_error_after_a_success_keeps_no_diagnostic(session, tmp_path):
+    """Once a hook made the result a success, a later hook's error is its
+    own: the Harness's diagnostic does not come back (review round 1)."""
+
+    def converts(call, result, api, context):
+        return AgentToolResultTransform(ProductContent("converted"), is_error=False)
+
+    def fails(call, result, api, context):
+        return AgentToolResultTransform(ProductContent("own error"), is_error=True)
+
+    conversation, _, _ = run(
+        session,
+        tmp_path,
+        tool_hooks("a", beforeTool=lambda *_: {"block": "no"}, afterTool=converts),
+        tool_hooks("b", afterTool=fails),
+    )
+    (entry,) = results(session, conversation)
+    message = model(entry)
+    assert (message.content.value, message.is_error) == ("own error", True)
+    assert stored(entry)["version"] == 1
+
+
 def test_a_long_block_reason_is_shortened_to_the_diagnostic_budget(session, tmp_path):
     seen = []
 

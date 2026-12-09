@@ -182,7 +182,7 @@ async def after_tool(
     arguments: Callable[[], object],
     outcome: ToolExecutionOutcome,
     code: str | None,
-    build: Callable[[ToolExecutionOutcome], Tree],
+    build: Callable[[ToolExecutionOutcome, bool], Tree],
     *,
     message: str | None = None,
 ) -> tuple[ToolExecutionOutcome, Tree]:
@@ -190,17 +190,20 @@ async def after_tool(
 
     ``arguments`` makes a fresh copy of what the hooks see for each
     handler. ``build`` makes the stored output of an outcome and raises when it
-    cannot hold it; ``hooks`` is ``None`` where the hooks must not run
-    (past the restart limit). ``message`` is the Harness diagnostic's
+    cannot hold it; its flag says whether the result stayed an error through
+    every hook accepted so far (a Harness diagnostic still applies: one hook
+    that made a success drops it for good, DE24e2d). ``hooks`` is ``None``
+    where the hooks must not run (past the restart limit). ``message`` is the Harness diagnostic's
     message of a result without output (``ToolHookCall.message``).
     """
 
-    current: tuple[ToolExecutionOutcome, Tree] = (outcome, build(outcome))
+    erred = outcome.result.is_error
+    current: tuple[ToolExecutionOutcome, Tree] = (outcome, build(outcome, erred))
     if hooks is None or not hooks.has("afterTool"):
         return current
 
     async def apply(handler: Callable[..., Any]) -> None:
-        nonlocal current
+        nonlocal current, erred
         # Detached copies: a handler changes the result only by returning.
         seen = ToolHookCall(
             call.provider_correlation_id,
@@ -218,10 +221,11 @@ async def after_tool(
         # An owned snapshot: the hook cannot change an accepted value later.
         result = replace(result, structured_content=_owned(result.structured_content))
         candidate = replace(current[0], result=result)
+        still = erred and result.is_error
         # Built before it is kept: an output the ending cannot hold raises.
-        output = build(_stored(candidate, code))
+        output = build(_stored(candidate, code), still)
         # Later hooks see what an earlier one returned, as in Pi.
-        current = (candidate, output)
+        current, erred = (candidate, output), still
 
     await hooks.each("afterTool", apply)
     return _stored(current[0], code), current[1]

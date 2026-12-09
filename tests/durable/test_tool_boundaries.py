@@ -772,10 +772,16 @@ def test_unsupported_current_registration_blocks_before_prepare_and_effect(
         session.close(timeout=10)
 
 
+@pytest.mark.parametrize("store", ["current", "historical"])
 def test_malformed_prepared_args_commit_actual_flag_without_invoking(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, store
 ):
+    """Version 2 since DE24e2d; a version 1 store from before still reads."""
     isolated(monkeypatch, tmp_path)
+    if store == "historical":
+        from tool_support import legacy_harness_results
+
+        legacy_harness_results(monkeypatch)
     port = KeyedTool("keyed", [])
 
     def malformed(raw):
@@ -801,7 +807,14 @@ def test_malformed_prepared_args_commit_actual_flag_without_invoking(
         entry = next(
             e.to_tree() for e in entries if e.to_tree()["kind"] == "pi.tool-result"
         )
-        _, outcome = read_native_tool_output(entry["data"]["nativeToolOutput"])
+        data = entry["data"]
+        if store == "historical":
+            output = data["nativeToolOutput"]
+            assert output["version"] == 1
+        else:
+            output = data["nativeToolReceipt"]["nativeToolOutput"]
+            assert [d["code"] for d in output["diagnostics"]] == ["invalid_arguments"]
+        _, outcome = read_native_tool_output(output)
         assert outcome.malformed_arguments and outcome.result.is_error
         assert outcome.execution_seconds is None and not outcome.cancelled
         assert port.prepared == 1 and not port.calls and len(wire.calls) == 2

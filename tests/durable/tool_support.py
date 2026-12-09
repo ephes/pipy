@@ -228,3 +228,31 @@ def definitions(
         replace(seed(root).request, available_tools=declared)
     )
     return generation, tool, snapshot
+
+
+def legacy_harness_results(monkeypatch):
+    """Store call-phase Harness results as a pipy before DE24e2d did: the
+    message as the result's text, as version 1 output and receipt, so the
+    current readers are checked against such a historical store."""
+    from datetime import datetime, timezone
+
+    from pipy_harness.native.durable import tool_execution
+    from pipy_harness.native.durable.tool_hooks import after_tool
+    from pipy_harness.native.durable.tool_values import native_tool_output
+
+    async def legacy_reject(
+        self, runtime, previous, record, key, hooks, call, outcome, code, arguments
+    ):
+        outcome, output = await after_tool(
+            hooks,
+            call,
+            arguments,
+            outcome,
+            code,
+            lambda value, _erred: native_tool_output(value, datetime.now(timezone.utc)),
+        )
+        await self.receive(
+            runtime, previous, None, record["input"], key, outcome, output=output
+        )
+
+    monkeypatch.setattr(tool_execution._Tool, "_reject", legacy_reject)

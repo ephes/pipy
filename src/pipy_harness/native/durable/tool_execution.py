@@ -698,9 +698,10 @@ class _Tool:
 
         ``outcome`` carries the Harness's message as its text. The stored
         result has no output and the message as one coded ``error``
-        diagnostic (Pi ``harnessError``, DE24e2d), which stays while the
-        hooks leave it an error: native hooks cannot change diagnostics, and
-        a success keeps no error code.
+        diagnostic (Pi ``harnessError``, DE24e2d), which stays while every
+        hook leaves it an error: native hooks cannot change diagnostics, and
+        a hook that made a success dropped it (a later error is the hook's
+        own).
         """
         diagnostic = harness_error_diagnostic(code, outcome.result.content.value)
         empty = replace(outcome.result, content=ProductContent(""))
@@ -710,10 +711,10 @@ class _Tool:
             arguments,
             replace(outcome, result=empty),
             code,
-            lambda value: native_tool_output(
+            lambda value, erred: native_tool_output(
                 value,
                 datetime.now(timezone.utc),
-                diagnostics=[diagnostic] if value.result.is_error else None,
+                diagnostics=[diagnostic] if erred else None,
             ),
             message=diagnostic["message"],
         )
@@ -1015,7 +1016,7 @@ class _Tool:
                 stored_arguments(final["arguments"]),
                 outcome,
                 None,
-                lambda value: native_tool_output(
+                lambda value, _erred: native_tool_output(
                     value, datetime.now(timezone.utc), diagnostics=reported
                 ),
             )
@@ -1040,7 +1041,7 @@ class _Tool:
                 stored_arguments(final["arguments"]),
                 outcome,
                 None,
-                lambda value: native_tool_output(
+                lambda value, _erred: native_tool_output(
                     value,
                     datetime.now(timezone.utc),
                     diagnostics=[
@@ -1199,7 +1200,7 @@ class _Tool:
             raw_arguments(call),
             outcome,
             "restart_limit",
-            lambda value: native_tool_output(
+            lambda value, _erred: native_tool_output(
                 value,
                 datetime.now(timezone.utc),
                 diagnostics=[],
@@ -1290,7 +1291,7 @@ def _interrupted_outcome(
     )
     reason = "restart_limit" if cut_off else "interrupted"
 
-    def build(value: ToolExecutionOutcome) -> Tree:
+    def build(value: ToolExecutionOutcome, _erred: bool = True) -> Tree:
         return native_tool_output(
             value,
             datetime.now(timezone.utc),

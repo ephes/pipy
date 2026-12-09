@@ -398,10 +398,11 @@ diagnostic with the result's code.
   carries the code, without a value.
 - **Hooks.** `afterTool` sees the result without output; `ToolHookCall.code`
   names the result and `ToolHookCall.message` holds the diagnostic's
-  message. The diagnostic stays while the result stays an error, also when
-  a hook changes the text (the text comes before the block); a hook that
-  turns the result into a success drops it (native hooks cannot change
-  diagnostics, and a success keeps no error code).
+  message. The diagnostic stays while every hook leaves the result an
+  error, also when a hook changes the text (the text comes before the
+  block); once a hook turns the result into a success it is gone, also if
+  a later hook returns an error (native hooks cannot change diagnostics,
+  and a success keeps no error code).
 - **Generation-written results.** The generation's abort closure writes the
   `aborted` and `tool_unavailable` results of calls without a task result
   as `<harness>` blocks too; their `details` keep `{"code": ...}`, by which

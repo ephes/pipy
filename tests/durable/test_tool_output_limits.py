@@ -159,9 +159,10 @@ def test_a_calling_tool_reads_the_nested_tool_s_bounded_output(session, tmp_path
     ]
     conversation, rows = run(session, tmp_path, tools, calls=("probe",))
     assert completed(rows)
-    assert "\n".join(lines(tmp_path)[1:]) == (
-        "lines:False:line 1\nline 2\n<harness>\n[tool output truncated]\n</harness>"
-    )
+    # The probe records a result on one line (DE24e2d).
+    assert lines(tmp_path)[1:] == [
+        "lines:False:line 1\\nline 2\\n<harness>\\n[tool output truncated]\\n</harness>"
+    ]
 
 
 @pytest.mark.parametrize(

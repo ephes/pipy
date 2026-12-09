@@ -354,6 +354,23 @@ records why. Numbered from 1 for this spec.
    Pi's case "permission denied" (a schema-less error whose text is the
    message) and a structured tool's refusal without a value (message from
    the diagnostics) pin both paths.
+   **DE24e2d changed the stored shape (2026-12-09); DE37b must account
+   for it.** `_reject` now stores every call-phase rejection
+   (`blocked`, `tool_unavailable`, `invalid_arguments`) as Pi does, for
+   model-issued and nested calls alike: version 2 output with an empty
+   text and one coded `error` diagnostic carrying the message, rendered in
+   the model's `<harness>` block. The message is shortened to a
+   diagnostic's budget (`DIAGNOSTIC_CHARACTERS`, about 13 KiB), not
+   16 384 characters, and the diagnostic is dropped once a hook turned
+   the result into a success, also if a later hook makes it an error
+   again ([DE24e2d decisions](2026-12-02-durable-de24-slices.md#de24e2d-decisions)).
+   So the paragraph below no longer holds as written: the reason is in
+   the stored diagnostics, top-level rejections are version 2, and a
+   rejection does gain `<harness>` text. DE37b can read the rejection
+   from that diagnostic (its code names it) instead of adding a
+   `rejection` field; the runtime `ToolArgumentError` path and
+   `_store_ended` are unchanged. Results stored before DE24e2d keep the
+   message as version 1 text, which DE37b maps as legacy.
    **Call-phase rejections keep their reason.** Pi's harness writes a
    rejection decided before the tool runs (a `beforeTool` block, an
    unavailable tool, invalid arguments) with an error diagnostic carrying

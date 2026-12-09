@@ -803,8 +803,9 @@ the tool `abort` handler) and `generation.ts` (`abort`):
 3. **Hooks.** `afterTool` sees Pi's result: no output. `ToolHookCall` gains
    `message`, the diagnostic's message (Pi's hooks read it from
    `result.diagnostics`), beside the existing `code`. The diagnostic stays
-   while the hooks leave the result an error (a hook's text comes first,
-   then the block) and is dropped when a hook turns it into a success:
+   while every accepted hook leaves the result an error (a hook's text
+   comes first, then the block) and is dropped for good once a hook turns
+   it into a success (a later hook's error is that hook's own):
    native hooks cannot change diagnostics, and an error code on a success
    would tell a nested caller two things. This matches a Pi hook that
    returns a new success result; one that spreads the old result keeps it.
@@ -863,14 +864,20 @@ transcript and stored output read again after a reopen):
   `aborted` and `tool_unavailable` blocks for calls never started; the
   result-less endings map as decision 6 says.
 
-Sixteen of the eighteen cases fail without the change (the two
+- **A later error after a success** keeps no diagnostic (review round 1).
+
+Eighteen of the twenty cases fail without the change (the two
 success-drop cases guard decision 3). `test_tool_callers_structured.py`
 now declares only the rendered code for these results and fails without
 the change (the nested codes are missing). Updated expectations:
 `test_tool_hooks.py`, `test_tool_rounds.py`, `test_round_settlement.py`,
 `test_agent_generation.py`, `test_tool_adapters.py`,
 `test_tool_mcp_extension.py`, `test_tool_nested.py` (the probes record a
-result on one line).
+result on one line), `test_tool_interrupted_readers.py` and
+`test_tool_boundaries.py` (the live malformed-arguments receipt is version
+2; a store written with the pre-DE24e2d `_reject`,
+`tool_support.legacy_harness_results`, keeps the version 1 receipt
+covered).
 
 ## Not adapted in DE24e2d
 
@@ -881,3 +888,16 @@ result on one line).
   tool `abort` handler runs it), as before.
 - A Harness result a hook turns into a nested success still gets no output
   value (DE24d).
+
+## DE24e2d review round 1
+
+Codex `gpt-6.2-sol` (effort high, baseline `03c93dc7`) found four
+Warnings, all taken: the manifests' closures still pinned the docs as they
+were before the docs edit (rehashed again); the live malformed-arguments
+receipt tests in `test_tool_interrupted_readers.py` and
+`test_tool_boundaries.py` still expected version 1 (now version 2, with a
+historical store for version 1); a hook that made a success followed by
+one that returned an error brought the diagnostic back (`after_tool` now
+tells the builder whether the result stayed an error through every
+accepted hook; the new case fails without the fix); and the open DE37b
+work order still described the old stored shape (a dated note there).

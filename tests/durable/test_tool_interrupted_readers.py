@@ -295,11 +295,43 @@ def test_c1_repeated_public_terminal_reopen_does_not_reissue(actual_interrupted)
     assert counts(base) == before
 
 
-def test_actual_normal_malformed_arguments_intent_none_remains_old_abi(
+def test_actual_normal_malformed_arguments_intent_none_is_a_harness_result(
     tmp_path, monkeypatch
 ):
+    """Since DE24e2d the live malformed-arguments result is a version 2
+    receipt without intent whose output is the ``invalid_arguments``
+    diagnostic; every reader takes it."""
     from interrupted_reader_support import produce_normal_malformed_sdk, read_predicate
 
+    base = asyncio.run(
+        asyncio.wait_for(produce_normal_malformed_sdk(tmp_path, monkeypatch), 20)
+    )
+    saved = base["saved"]
+    assert saved["version"] == 2 and saved["intent"] is None
+    output = saved["nativeToolOutput"]
+    assert output["version"] == 2 and output["ending"] == "completed"
+    assert [d["code"] for d in output["diagnostics"]] == ["invalid_arguments"]
+    raw = decode_canonical(output["outcome"])
+    assert raw.malformed_arguments and raw.result.is_error
+    assert raw.result.content.value == ""
+    assert base["child"]["state"]["outcome"]["status"] == "completed"
+    assert set(base["entries"][base["entry_id"]].to_tree()["data"]) == {
+        "nativeToolReceipt"
+    }
+    for reader in baseline.READERS:
+        read_predicate(base, reader)
+    assert base["prepared"] == base["invoked"] == ["second"]
+    assert len(base["wire"].calls) == 2
+
+
+def test_historical_malformed_arguments_intent_none_remains_old_abi(
+    tmp_path, monkeypatch
+):
+    """A version 1 receipt a pipy before DE24e2d stored still reads."""
+    from interrupted_reader_support import produce_normal_malformed_sdk, read_predicate
+    from tool_support import legacy_harness_results
+
+    legacy_harness_results(monkeypatch)
     base = asyncio.run(
         asyncio.wait_for(produce_normal_malformed_sdk(tmp_path, monkeypatch), 20)
     )
