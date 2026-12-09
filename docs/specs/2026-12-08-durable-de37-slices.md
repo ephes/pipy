@@ -381,15 +381,17 @@ records why. Numbered from 1 for this spec.
    only diagnostic such an output can hold is the Harness's coded one,
    and it holds it exactly while every `afterTool` hook left the result
    an error. A final error with both markers and that diagnostic is a
-   call-phase rejection, whose message is the diagnostic's; one without a
-   diagnostic is a hook's own error (a hook made it a success, a later one
-   an error) and maps as an ordinary error. `nested_result` copies only the native
+   call-phase rejection, whose message is the diagnostic's. Every error
+   without that diagnostic maps as an ordinary error, whatever its output
+   version: a hook's own error (a hook made it a success, a later one an
+   error) and a rejection stored before DE24e2d (its message as text, in
+   version 1 output, or version 2 when the text exceeded the output
+   bound). `nested_result` copies only the native
    output into the parent's keyed `NESTED_CALL_DOC`, so DE37b adds that
    provenance there (for example the receipt's `intent` being null),
    which `returned()` then reads live and on a replay. The runtime
-   `ToolArgumentError` path keeps its `rejection` field (above). Results
-   stored before DE24e2d keep the message as version 1 text, which DE37b
-   maps as an ordinary error. `returned()` fills `error_messages` from the
+   `ToolArgumentError` path keeps its `rejection` field (above).
+   `returned()` fills `error_messages` from the
    rejection ahead of the other
    error diagnostics, live and replayed alike. Precedence follows Pi
    (pinned revision): for a call-phase rejection that is still an error

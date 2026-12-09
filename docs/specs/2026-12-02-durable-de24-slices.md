@@ -934,3 +934,11 @@ fix only states the stored facts (the tool never ran, so a diagnostic
 there is the Harness's and present exactly while every hook left an
 error) instead of adding rules. The reviewer already runs at `high`, the
 harness's highest effort.
+
+## DE24e2d review round 5
+
+Codex `gpt-6.2-sol` (effort high, baseline `2cd7a3de`) found one Warning in
+the same DE37b text: a pre-DE24e2d rejection whose text exceeded the output
+bound was stored as version 2 without diagnostics. Taken as one rule: every
+error without the coded diagnostic maps as an ordinary error, whatever its
+output version.
