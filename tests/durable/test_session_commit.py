@@ -2805,9 +2805,9 @@ MUTANTS: dict[str, dict[str, list[tuple[str, str]]]] = {
     "pending-check": {
         "tx": [
             (
-                "        if self._pending:\n"
+                "        if pending := tuple(h for h in self._pending if not h.done()):\n"
                 "            self._abort()\n"
-                "            raise PendingTxOperations(tuple(self._pending))\n",
+                "            raise PendingTxOperations(pending)\n",
                 "",
             )
         ]

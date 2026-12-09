@@ -3,7 +3,7 @@
   "phase": "inspection-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "completed": "e2c12122deea654e2570d4901b9fe199e48c3eb5a7a5956d93f9816b0c11da42"
+    "completed": "a10b2144aadaa7ca119f9f9baaf1fbbf3d4f4674ff65dccc491a4b23e52a1af7"
   },
   "closure": {
     "CHANGELOG.md": "7cfdf31302448d5d1ee6af8f1e769651f2cc39a864be1dc4c601b1d0511ef323",
@@ -530,7 +530,7 @@
     "tests/durable/test_resolution_races.py": "88ccac325e9351016f05175baf2a060ba79550aa347129215cf06fdb8d6b8186",
     "tests/durable/test_restart_policy_runtime.py": "063d7e5a157d779f60ae76f1f835f654fead8c22a3f698cdd098e71178c4532a",
     "tests/durable/test_restart_retained_progress.py": "72a5f2c82b1639e64f0509a09de1dbb51a58e18aa1e4abdf228007bd3d2c9773",
-    "tests/durable/test_session_commit.py": "6cfce23f5e687860eb2b490e0c5534e52d0b4fbbe9b0ce6f555bcd63bf6b3d32",
+    "tests/durable/test_session_commit.py": "82060658b43549d296773fd2131de4d729f2101bca8c322c5c53fa71b8ca0c62",
     "tests/durable/test_session_commit_comparison.py": "fa1181091a2f4001820fa6d08c5c3f96b75e9f62fa0fe4c3975fece7a806e72f",
     "tests/durable/test_session_deltas.py": "a2211e3574390724119b5739809b657d461e41f6a16f9af0a12d570ac3e0e559",
     "tests/durable/test_session_documents.py": "855208beeb421e49821543289748017673cae908a5e61135dbb44e56a21dcc90",

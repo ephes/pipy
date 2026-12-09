@@ -7,9 +7,9 @@
     "a1": "3110979ba12eec36ea8a2ed621fbc74dd1d0d028277d7822524e73b104511887",
     "a2b": "5d920ae3eb1a33b76ab4efd61bab6aaf42640c31dfe758b5a60cc07aa4e94f69",
     "b1b": "4e881d81f17d30ffdc0419408732daec0af93c55629ad0dc0c743b8a26a38ba5",
-    "b3": "03cc438f6bb095074fa1ec4d1496ffe7dcdb6f469222f8491212f1adb8bbb0d4",
-    "sqlite": "cc6a12169d8fed24ee4092b201b9e4f6a384535c88c8915a638e43365b2dec50",
-    "documents": "adbc0fe0a790f89eaf684159ccd8c158bebfd501e69f5fa96b6ed7379e41c539",
+    "b3": "fb690fbe2e1688112ee1b0de1002553058f830158ab56f0c5e692ef76e3c5880",
+    "sqlite": "556c49076e3c9647191a65a2b5b8e73a4d2bdf250d7667dd6d6102132e2ebcc7",
+    "documents": "56ba42a3278c42ccb6a273f5063c3f42e9af3fe0a610c6f82e491242e25e35bc",
     "tracker": "5fb1422de1048d4058a2d5a1532dcb120e2d664d578d6360d0ea924c422b5993"
   },
   "closure": {
@@ -70,7 +70,7 @@
     "tests/durable/test_session_callback_authority.py": "191f1e3795fb0422800b8d85b2aa6eeb83b48b2101964c1a1ab648ab874d9574",
     "tests/durable/test_session_checkpoints.py": "12b2b56802cae9f42d0878c39261cc20ade8ca342813a72296742e7933b4dd3d",
     "tests/durable/test_session_checkpoints_comparison.py": "eccf5f5fc2bf255758759aa5646f35145b6e07e3403e12cd4f0f8497ff676fb4",
-    "tests/durable/test_session_commit.py": "6cfce23f5e687860eb2b490e0c5534e52d0b4fbbe9b0ce6f555bcd63bf6b3d32",
+    "tests/durable/test_session_commit.py": "82060658b43549d296773fd2131de4d729f2101bca8c322c5c53fa71b8ca0c62",
     "tests/durable/test_session_commit_comparison.py": "fa1181091a2f4001820fa6d08c5c3f96b75e9f62fa0fe4c3975fece7a806e72f",
     "tests/durable/test_session_deltas.py": "a2211e3574390724119b5739809b657d461e41f6a16f9af0a12d570ac3e0e559",
     "tests/durable/test_session_documents.py": "855208beeb421e49821543289748017673cae908a5e61135dbb44e56a21dcc90",

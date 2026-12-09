@@ -3,7 +3,7 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "7808e07d54ca739884b0cbe0e2f7558ab0be07207fd6c2c7bf2b500ad9c0f601"
+    "canonical-checkpoint": "0302fc3863eb18fc2d1731f46c76269bf6dcd78f664f47c16a95397a7a6e19f2"
   },
   "closure": {
     "CHANGELOG.md": "7cfdf31302448d5d1ee6af8f1e769651f2cc39a864be1dc4c601b1d0511ef323",
@@ -503,7 +503,7 @@
     "tests/durable/test_records.py": "0bd8d39c1f97cf7287ea8a2b648d402efaf1e746fd8066d2d6292f4f8f2c7735",
     "tests/durable/test_restart_policy_runtime.py": "063d7e5a157d779f60ae76f1f835f654fead8c22a3f698cdd098e71178c4532a",
     "tests/durable/test_restart_retained_progress.py": "72a5f2c82b1639e64f0509a09de1dbb51a58e18aa1e4abdf228007bd3d2c9773",
-    "tests/durable/test_session_commit.py": "6cfce23f5e687860eb2b490e0c5534e52d0b4fbbe9b0ce6f555bcd63bf6b3d32",
+    "tests/durable/test_session_commit.py": "82060658b43549d296773fd2131de4d729f2101bca8c322c5c53fa71b8ca0c62",
     "tests/durable/test_session_commit_comparison.py": "fa1181091a2f4001820fa6d08c5c3f96b75e9f62fa0fe4c3975fece7a806e72f",
     "tests/durable/test_session_deltas.py": "a2211e3574390724119b5739809b657d461e41f6a16f9af0a12d570ac3e0e559",
     "tests/durable/test_session_documents.py": "855208beeb421e49821543289748017673cae908a5e61135dbb44e56a21dcc90",

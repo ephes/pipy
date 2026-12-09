@@ -3,7 +3,7 @@
   "phase": "task-runtime-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "documents": "adbc0fe0a790f89eaf684159ccd8c158bebfd501e69f5fa96b6ed7379e41c539"
+    "documents": "56ba42a3278c42ccb6a273f5063c3f42e9af3fe0a610c6f82e491242e25e35bc"
   },
   "closure": {
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
@@ -490,7 +490,7 @@
     "tests/durable/test_records.py": "0bd8d39c1f97cf7287ea8a2b648d402efaf1e746fd8066d2d6292f4f8f2c7735",
     "tests/durable/test_restart_policy_runtime.py": "063d7e5a157d779f60ae76f1f835f654fead8c22a3f698cdd098e71178c4532a",
     "tests/durable/test_restart_retained_progress.py": "72a5f2c82b1639e64f0509a09de1dbb51a58e18aa1e4abdf228007bd3d2c9773",
-    "tests/durable/test_session_commit.py": "6cfce23f5e687860eb2b490e0c5534e52d0b4fbbe9b0ce6f555bcd63bf6b3d32",
+    "tests/durable/test_session_commit.py": "82060658b43549d296773fd2131de4d729f2101bca8c322c5c53fa71b8ca0c62",
     "tests/durable/test_session_commit_comparison.py": "fa1181091a2f4001820fa6d08c5c3f96b75e9f62fa0fe4c3975fece7a806e72f",
     "tests/durable/test_session_deltas.py": "a2211e3574390724119b5739809b657d461e41f6a16f9af0a12d570ac3e0e559",
     "tests/durable/test_session_documents.py": "855208beeb421e49821543289748017673cae908a5e61135dbb44e56a21dcc90",

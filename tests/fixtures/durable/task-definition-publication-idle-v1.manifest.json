@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "da1f1e1e1b2bdf1d99c6445358e416e298dd968689f0b1cc769e0c71323aad0b"
+    "restart_policy_live": "166090363d132e71fc65b598a9c75f8f7becaa7eac403c9dfc1c1754629d615f"
   },
   "closure": {
     "CHANGELOG.md": "7cfdf31302448d5d1ee6af8f1e769651f2cc39a864be1dc4c601b1d0511ef323",
@@ -625,7 +625,7 @@
     "tests/durable/test_restart_receipt_authority.py": "37f687db936fafdb732841f5f308a7ae9e357cc253fb5457f99abaf9754c7abe",
     "tests/durable/test_restart_retained_progress.py": "72a5f2c82b1639e64f0509a09de1dbb51a58e18aa1e4abdf228007bd3d2c9773",
     "tests/durable/test_scheduler_pause.py": "c890da25bc6e6fd9013dcfd4f5ccbe8c5415d0bfa78114acfc2891adf4a5b6d3",
-    "tests/durable/test_session_commit.py": "6cfce23f5e687860eb2b490e0c5534e52d0b4fbbe9b0ce6f555bcd63bf6b3d32",
+    "tests/durable/test_session_commit.py": "82060658b43549d296773fd2131de4d729f2101bca8c322c5c53fa71b8ca0c62",
     "tests/durable/test_session_commit_comparison.py": "fa1181091a2f4001820fa6d08c5c3f96b75e9f62fa0fe4c3975fece7a806e72f",
     "tests/durable/test_session_deltas.py": "a2211e3574390724119b5739809b657d461e41f6a16f9af0a12d570ac3e0e559",
     "tests/durable/test_session_documents.py": "855208beeb421e49821543289748017673cae908a5e61135dbb44e56a21dcc90",
