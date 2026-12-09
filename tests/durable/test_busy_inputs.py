@@ -451,3 +451,39 @@ def test_idle_steer_policy_does_not_jump_kept_follow_ups(tmp_path):
                 assert status.to_tree()["status"] == "done"
 
     asyncio.run(asyncio.wait_for(run(), 25))
+
+
+@pytest.mark.usefixtures("stores")
+def test_concurrent_inputs_before_the_first_resume_start_one_run_and_queue(tmp_path):
+    """Only the idle start is reserved: concurrent inputs beside it, and on its
+    run before the first ``resume()``, queue on the Session line."""
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            first, second = await asyncio.wait_for(
+                asyncio.gather(
+                    product.submit("first", request_id="first"),
+                    product.submit("second", request_id="second"),
+                ),
+                10,
+            )
+            assert first.generation_task_id is not None
+            assert second.generation_task_id is None
+            a, b = await asyncio.wait_for(
+                asyncio.gather(
+                    product.submit("a", request_id="a"),
+                    product.submit("b", request_id="b"),
+                ),
+                10,
+            )
+            assert (a.generation_task_id, b.generation_task_id) == (None, None)
+            items, _rows = await snapshot(product)
+            assert [i["content"] for i in items] == ["second", "a", "b"]
+            await product.resume()
+            for receipt in (first, second, a, b):
+                status = await product.submission_status(receipt.submission_id)
+                assert status.to_tree()["status"] == "done"
+            assert len(wire.calls) == 4
+
+    asyncio.run(asyncio.wait_for(run(), 25))

@@ -210,21 +210,24 @@ Idle admission behind kept items drives the successor even when the new input
 itself remains queued. Idle, the busy policy does not apply: the new input
 queues as a follow-up behind the kept items, also with `when_busy="steer"`.
 
-While a `resume()` or an idle `compact()` owns execution (the product control),
-an SDK `submit()` meets the active run on the Session line without the control
-and without the idle reservation. Concurrent busy inputs with distinct keys
-then each queue in commit order. The DE18a reservation (a different call is
-`busy` at once) covers only a pending idle admission. Decision (review round
-1): the compaction-driven successor is a run like any other, so it must not
-hide behind the control; a reservation for busy inputs would refuse what Pi's
-Session line orders.
+Only an idle start is reserved. Beside a pending idle start, and while a
+`resume()` or an idle `compact()` owns execution (the product control), an SDK
+`submit()` meets the run on the Session line without the control or the
+reservation: a known key replays, an active run queues the input. An idle
+result waits for the pending start or the owner and admits again. Decision
+(review rounds 1 and 2): the compaction-driven successor is a run like any
+other and must not hide behind the control, and a reservation for non-idle
+inputs would refuse what Pi's Session line orders. This replaces DE18a's
+"a different request ID is `busy` at once": beside a start blocked in its
+commit, the second call now waits on the line and queues on that run
+(`test_initial_submission_identity.py`).
 
 Pi 1.5.0 at `f9a26365`: `harness-submissions` covers idle placement, busy
 rejection, key replay and reopen. `harness-ownership` covers a held owner
 remaining busy. `harness-failed-run-inbox` covers keep, continue and
 withdraw. Native acceptance uses `test_busy_inputs.py` (Memory/SQLite,
-host rollback, finishing resume, concurrent busy inputs, idle steer behind
-kept items, RPC and sync SDK SIGKILL before and after the busy commit),
+host rollback, finishing resume, concurrent busy inputs and inputs beside
+an idle start, idle steer behind kept items, RPC and sync SDK SIGKILL before and after the busy commit),
 `test_compaction_busy.py` (busy input on a compaction-driven run),
 `test_product_hold_cases.py` and `test_submission_settlement.py`.
 

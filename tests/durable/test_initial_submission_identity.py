@@ -86,12 +86,20 @@ def test_same_request_shares_commit_survives_cancel_and_terminal_reopen(
                 first.cancel()
                 with pytest.raises(asyncio.CancelledError):
                     await first
-                with pytest.raises(DurableProductError, match="busy"):
-                    await product.submit("second", request_id="other")
+                # DE43c3: a different request beside the pending idle start
+                # meets it on the Session line and queues on its run.
+                second = asyncio.create_task(
+                    product.submit("second", request_id="other")
+                )
+                for _ in range(5):
+                    await asyncio.sleep(0)
+                assert not second.done()
             finally:
                 release.set()
             receipt = await duplicate
-            assert len(storage.commits) == 2  # create and admit
+            queued = await second
+            assert (queued.entry_id, queued.generation_task_id) == (None, None)
+            assert len(storage.commits) == 3  # create, admit, queue
             rows, generations = await contents(product)
             assert list(rows) == [receipt.entry_id]
             assert [g["id"] for g in generations] == [receipt.generation_task_id]
@@ -108,13 +116,16 @@ def test_same_request_shares_commit_survives_cancel_and_terminal_reopen(
                 wire.release.set()
             result = await running
             assert result.completed.messages[0].decode().content.value == "first"
+            assert (await product.submission_status(queued.submission_id)).to_tree()[
+                "status"
+            ] == "done"
 
         async with await api.open_durable_product_session(
             path, workspace=tmp_path, tools={}
         ) as reopened:
             assert receipt == await reopened.submit("after answer", request_id="🚀")
             assert stores[str(path)].commits == []
-        assert len(wire.calls) == 1
+        assert len(wire.calls) == 2
 
     asyncio.run(asyncio.wait_for(exercise(), 20))
 

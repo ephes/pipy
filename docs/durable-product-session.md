@@ -314,11 +314,14 @@ each run keeps its own request and retries. A keyed
 form through the public host commit (DE43e, below); a task's conversation
 handle (DE31b) reuses its shared admission for an idle product
 conversation, with the same in-commit rules, and queues busy input as Pi
-does ([conversation handles](durable-conversation-handles.md)). A different request ID
-answers `busy` while another idle admission is pending (pinned by the DE18a
-test). While a `resume()` or an idle `compact()` executes, `submit()` meets the
-active run on the Session line without that reservation, so concurrent busy
-inputs each queue in commit order (DE43c3).
+does ([conversation handles](durable-conversation-handles.md)). Only the idle
+start is reserved (DE43c3). A different call beside a pending idle start, and
+any `submit()` while a `resume()` or an idle `compact()` executes, meets the
+run on the Session line, as Pi's admission does: a known key replays and an
+active run queues the input in commit order. An idle result there waits for the
+pending start or the executing owner and admits again; a continue during a
+`resume()` stays `busy`. Concurrent inputs therefore never refuse `busy` for
+the reservation alone (DE18a answered `busy` at once).
 
 ### Host commit (DE43e)
 

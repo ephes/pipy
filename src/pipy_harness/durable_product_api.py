@@ -763,66 +763,65 @@ class DurableProductSession:
             _HOST_COMMIT.reset(token)
 
     async def _submit(self, draft: InputDraft) -> DurableAdmission:
-        shared = self._pending_admission(draft)
-        if shared is not None:
-            return await asyncio.shield(shared)
-        busy_only = (draft.kind == "input" and self._executing()) or (
-            draft.kind == "continue" and self._resuming()
-        )
-        if busy_only:
-            # A resume or an idle compaction owns execution. The control
-            # meets the active run on the Session line, without the product
-            # control and without the idle reservation, so concurrent inputs
-            # serialize there (Pi ``admitSubmission``). A known key replays.
-            try:
-                return await asyncio.shield(
-                    self._spawn(
-                        lambda: self._admit(
-                            replace(draft, when_idle="reject"), pause=False
-                        )
-                    )
-                )
-            except DurableProductError as error:
-                if error.code != "idle":
-                    raise
-                if draft.kind == "continue":
-                    raise DurableProductError("busy") from None
-                if draft.when_idle == "reject":
-                    raise
-            # The final boundary committed first: the idle start below waits
-            # for the owner. The old resume must never drive an unrelated input.
-        return await self._reserve(draft)
+        """Admit on the active run, or start an idle run under the reservation.
 
-    def _pending_admission(
-        self, draft: InputDraft
-    ) -> asyncio.Task[DurableAdmission] | None:
-        """The pending idle admission this same-key call shares, if any.
-
-        DE18a: a different call beside it is busy at once; a lookup would
-        wait on the Session line behind its commit.
+        Only an idle start is reserved (one in flight, queued on the product
+        control before the first await, so same-key callers share the first
+        payload and a later ``resume()`` runs it). Every other admission meets
+        the run on the Session line (Pi ``admitSubmission``): beside a pending
+        idle start, and while a ``resume()`` or an idle ``compact()`` owns
+        execution. There a known key replays and an active run queues the
+        input. An idle result waits for the pending start, or for the owner
+        of execution, and admits again (DE43c3).
         """
-        pending = self._submission_inflight
-        if pending is None or pending[1].done():
-            return None
-        if draft.key is not None and _signature(draft) == pending[0]:
-            return pending[1]
-        raise DurableProductError("busy")
+        while True:
+            pending = self._submission_inflight
+            if pending is not None and pending[1].done():
+                pending = None
+            if pending is not None and draft.key is not None:
+                if _signature(draft) == pending[0]:
+                    return await asyncio.shield(pending[1])
+            executing = self._resuming() or (
+                draft.kind == "input" and self._control.locked()
+            )
+            if pending is None and not executing:
+                return await self._reserve(draft)
+            try:
+                return await self._busy_only(draft)
+            except DurableProductError as error:
+                self._idle_refusal(draft, error)
+            if pending is not None:
+                # The pending idle start decides; admit again after it.
+                await asyncio.wait([pending[1]])
+                continue
+            if self._submission_inflight is None:
+                # The final boundary committed first: the idle start waits
+                # for the owner. The old resume must never drive an unrelated
+                # input.
+                return await self._reserve(draft)
+
+    def _idle_refusal(self, draft: InputDraft, error: DurableProductError) -> None:
+        """Re-raise unless an idle busy-only result may admit again."""
+        if error.code != "idle":
+            raise error
+        if draft.kind == "continue" and self._resuming():
+            # The finishing resume would otherwise run it.
+            raise DurableProductError("busy") from None
+        if draft.kind == "input" and draft.when_idle == "reject":
+            raise error
+
+    async def _busy_only(self, draft: InputDraft) -> DurableAdmission:
+        """Replay or queue on the active run; ``idle`` before any write."""
+        return await asyncio.shield(
+            self._spawn(
+                lambda: self._admit(replace(draft, when_idle="reject"), pause=False)
+            )
+        )
 
     def _resuming(self) -> bool:
         return self._current is not None and not self._current.task.done()
 
-    def _executing(self) -> bool:
-        return self._resuming() or self._control.locked()
-
     async def _reserve(self, draft: InputDraft) -> DurableAdmission:
-        """The idle admission: one in flight, queued on the product control.
-
-        Reserved before the first await, so same-key callers share the first
-        payload and the control is queued ahead of a later ``resume()``.
-        """
-        shared = self._pending_admission(draft)
-        if shared is not None:
-            return await asyncio.shield(shared)
         signature = _signature(draft)
 
         async def owned() -> DurableAdmission:
