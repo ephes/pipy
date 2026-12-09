@@ -329,8 +329,10 @@ table above, then take exactly one of these paths:
 | Stored evidence | Operator action | What resume then does |
 | --- | --- | --- |
 | Supported receipt (`receipt`, or a null-intent receipt bound by the memo key) | `verify_blocked(task_id, nonce=...)`, no witness | Settles the stored receipt unchanged. This preserves the first winner; it repairs nothing. |
-| Absent or `{}` receipt, intact prepared intent (`interrupted`) | Repair path 1: `adjudicate_interrupted(task_id, nonce=...)` | Settles one correlated interrupted error. The original call ran zero times or once; it never runs again. |
+| Absent or `{}` receipt, intact prepared intent (`interrupted`) | Repair path 1: `adjudicate_interrupted(task_id, nonce=...)` | Settles one correlated interrupted error. The original call never runs again. (In the acceptance stores it had run zero times or once.) |
 | Absent or `{}` receipt, intent-less frame (`witness`) | Repair path 2: `verify_blocked(task_id, nonce=..., witness=export)` with the original journal or effect-ledger record | Settles one correlated failure: "The operation was not applied." or "An effect was recorded. The original tool result is unavailable." The original call never runs. |
+| A decision already committed (`decided`), even if settlement reblocked | Replay the winning operation with its original nonce; it acknowledges and never decides again | Follows that decision's own recovery. |
+| Another recovery route (`route`: a running execute, a settle) | None; C1 or settlement owns it | Recovers it normally. |
 | Anything else | None. The call is held permanently. | Holds again. |
 
 In both repair paths the next provider request carries the result once, in
@@ -352,17 +354,20 @@ A permanent hold is a supported outcome, not a failure to repair:
   even with the original journal;
 - a broken or ambiguous graph.
 
-A missing, revised or added tool cannot run a historical round either:
-resume refuses `incompatible` until the saved catalog is restored, and a
-tool added later never enters the saved offer. Held calls never block or
+A missing, revised or added tool cannot run a historical round either.
+While any call of the round is still to start, or a result of the round asks
+to `terminate`, resume refuses `incompatible` until the saved catalog is
+restored. A round whose calls all have results continues under the changed
+catalog, and a tool added later never enters the saved offer. Held calls never block or
 change unrelated healthy runs. An explicitly authorized DE10 retry stays a
 separate decision that starts a new attempt and can repeat an effect;
 neither repair path calls it.
 
 The [acceptance tests](../tests/durable/test_de13_acceptance.py) take actual
-DE12 and B stores (cut before invocation and after the append) and the
-original journal and effect-ledger exports through the CLI on SQLite and the
-SDK on Memory. They compare every record, revision and counter and the
+DE12 and B stores (cut before invocation and after the append) through repair
+path 1, and current-producer stores with their original journal and
+effect-ledger exports through repair path 2, by the CLI on SQLite and the
+SDK on Memory. Actual B stores supply the permanent holds. They compare every record, revision and counter and the
 independent prepare, invocation, application and provider ledgers.
 
 ## Scope and remaining work

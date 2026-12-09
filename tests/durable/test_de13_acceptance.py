@@ -53,6 +53,7 @@ from pipy_harness.sdk import (
 INTERRUPTED = "interrupted"
 NOT_APPLIED = "The operation was not applied."
 APPLIED = "An effect was recorded. The original tool result is unavailable."
+UNCERTAIN = "<harness>\nTool execution interrupted; result is uncertain.\n</harness>"
 
 
 @pytest.fixture(scope="module")
@@ -135,6 +136,18 @@ async def settled_once(product, handles, root):
     return result, state, prior
 
 
+def replies(messages):
+    """Each call's reply content in this request, by the call's position."""
+    calls_in(messages)
+    assistant = [m for m in messages if m["role"] == "assistant"][-1]
+    ids = [call["id"] for call in assistant["tool_calls"]]
+    return {
+        "call:%d" % ids.index(m["tool_call_id"]): m["content"]
+        for m in messages
+        if m["role"] == "tool"
+    }
+
+
 def decide(root, label, task_id, action, extra=()):
     """The SQLite decision through the CLI, as a separate process."""
     code, out, err, _ = cli(
@@ -202,6 +215,10 @@ def test_historical_cut_continues_once_after_the_interrupted_decision(
             )
             assert len(prior["applications"]) == len(first["applications"]) + 1
             assert calls_in(tool_messages(root)[-1]) == ["call:0", "call:1"]
+            assert replies(tool_messages(root)[-1]) == {
+                "call:0": UNCERTAIN,
+                "call:1": "actual fixture output",
+            }
             replay = await product.adjudicate_interrupted(task_id, nonce=NONCE)
             assert replay.to_tree() == {"task_id": task_id, "decision": INTERRUPTED}
             assert snapshot(handles, root) == state
@@ -327,10 +344,8 @@ def test_verified_witness_continues_once_end_to_end(
             assert len(entry["model"]) == 1
             assert prior == {**first, "providers": first["providers"] + 1}
             assert offers(root)[-1] == offers(root)[0] == ["keyed", "later"]
-            messages = tool_messages(root)[-1]
-            assert calls_in(messages) == ["call:0"]
-            (reply,) = [m for m in messages if m["role"] == "tool"]
-            assert error in json.dumps(reply)
+            (reply,) = replies(tool_messages(root)[-1]).values()
+            assert error in reply and "actual fixture output" not in reply
             replay = await product.verify_blocked(task, nonce=NONCE, witness=witness)
             assert replay.to_tree() == {"task_id": task, "decision": decision}
             assert snapshot(handles, root) == state
