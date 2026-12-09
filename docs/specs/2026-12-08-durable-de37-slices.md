@@ -1,0 +1,382 @@
+# DE37 — Python codemode durable store, result mapping and output files
+
+Target: Pi durable `v1.5.0` (`f9a26365568127461c47a07a37dcb42c140a3ac5`),
+package `packages/durable`: `src/codemode/codemode.ts`
+(`CodemodeStoreDoc`; the store read into `Start.store` in `execute`'s
+first commit; `complete`, which stores the result and the store writes in
+one commit; `decide` with `details`; `outcomeOf`, `textOf`; `RunState.
+outputDir`, `outputFiles`, `outputDir`; `CodemodeNestedCall`,
+`CodemodeToolDetails`, `started`, `finishRow`, `details`, `cut`;
+`OUTPUT_LIMITS`; `CODEMODE_MODULE_VERSION`) and `src/codemode/output.ts`
+(`formatResult`, `formatItems`, `joinAdjacentText`, `truncate`,
+`saveImages`, `formatError`, `DEFAULT_MAX_OUTPUT_TOKENS`); tests
+`test/codemode.test.ts` (the store, details, result-mapping and output
+cases listed under each slice) and `test/codemode-checkpoints.test.ts`.
+Plan row
+[DE37 / DE36](2026-10-19-durable-execution-plan.md#milestone-c-full-workflows-python-codemode-and-host-facilities),
+parity row P38 (globals and discovery with DE34; the rewindable fork/as-of
+store, the atomic successful store and result, stable output and image
+paths and limits). DE37d's evidence passes P38 at branch level; it closes
+with the delivered revision's gates. Docs: [Python codemode](../codemode.md),
+[durable tools](../durable-tools.md), and [durable forks](../durable-forks.md)
+with [document history](../durable-document-history.md) (the store as a
+rewindable, as-of document).
+
+Builds on [the DE35 spec](2026-12-08-durable-de35-slices.md) (its
+decisions 1–33, "DE35 decision n" below) and
+[the DE36 spec](2026-12-08-durable-de36-slices.md) ("DE36 decision n").
+
+Paths below are relative to `src/pipy_harness/native/`.
+
+## What Pi does
+
+1. **A durable store per conversation.** `pi.codemode.store` (conversation
+   scope, `history: "rewindable"`, `fork: "asOf"`, initial `{values: {}}`,
+   checkpointed after 64 deltas) holds what scripts `store()`. The first
+   commit of a call copies its values into `Start.store`, so `load()` reads
+   the values as they were when the script started, on every rerun. A fork
+   at an entry sees the values as of that entry; historical reads
+   (`snapshotAsOf`) and forks are unchanged by checkpoints.
+2. **The outcome and the writes commit together.** `complete` stores the
+   result and, only when the script succeeded and wrote something, applies
+   its writes (deletes, then sets) in the same commit; a result already
+   there is returned and nothing is applied, so a rerun after a cut writes
+   once. A failed script, and every outcome `decide` stores (refusals,
+   divergence), changes no value.
+3. **What a script gets for a tool call (`outcomeOf`).** A tool with an
+   output schema resolves with its structured value, also on an error
+   result that carries one; a schema-less tool resolves with its text
+   (`textOf`: the text blocks of its collapsed output, images left out).
+   Any other error rejects with the schema-less tool's text, else its
+   error diagnostics, else `Tool <name> failed`, and carries
+   `properties: {structuredOutput}` when the result had a value; the guest
+   sees it as `error.structuredOutput`.
+4. **Details.** Every stored outcome carries `details.calls`: one row per
+   tool call the script made, in call order (`id`, the name without the
+   internal prefix, `args` compact JSON cut to 200 characters, `status`
+   `running`/`ok`/`error`/`cancelled`, `durationMs`, `error` cut to 500);
+   a row still running when the outcome is decided is `cancelled`. Rows are
+   built from `onCall` and `callTool`, so a rerun rebuilds them from the
+   replayed calls. `details.fullOutputPath` names the full output file
+   when the text was cut.
+5. **The result layout (`output.ts`).** A header ("Script completed" or
+   "Script failed", "Wall time <s.s> seconds", "Output:"), the text items
+   (`==> text N/M <==` when there are several), `console` lines in one
+   `<console_output>` block, the returned value, on failure "Script
+   error:" with the error and the calls already made, a note when
+   `models.generateImages()` images were never shown; adjacent texts
+   joined. Text past `min(max_output_tokens * 4, maxBytes / 4)` characters
+   or the line budget is cut to its start and end with a warning, and the
+   whole text is written to `output.txt`. Each image is written to
+   `image-<n>.<ext>` (shown twice, saved once) with a label before it.
+   The tool's output limits are 4 MiB and 100 000 lines.
+6. **Output files are stable across reruns.** The run's output directory
+   is recorded in `pi.codemode.run.outputDir` before any file is written
+   (the recorded one, else a new `createTempDir("pi-codemode-")`); files
+   have fixed names, so a rerun after a crash overwrites the same paths. A
+   failed write, or no execution environment, becomes part of the text and
+   never discards the result.
+
+## What main already has
+
+- **The durable tool (DE35b) and replay (DE36).** `pi.codemode.run`
+  stores `{"output": [one text block], "isError"}`; the text is the
+  ordinary layout (`codemode/result.py`) within `maxOutputTokens`;
+  `start.store` is `{}` and a durable script's writes are dropped (DE35
+  decision 23); `_outcome_of` is DE35b's part of `outcomeOf` (DE35
+  decision 24), raising `ToolError` with `tool_error_text`; no details.
+  DE36 adds replay, release and divergence, all through `_decide`.
+- **The guest's store.** `codemode/prelude.py` `ScriptStore` (`store`,
+  `load`, value and total limits, `store(key, None)` deletes) reports
+  `StoreWrites` in the run's outcome (`ScriptOutcome.store_writes`);
+  `deterministic.start_script(store=...)` passes the start's values.
+- **The ordinary store.** `coding/codemode_store.py` and
+  `repl/codemode_session_store.py`: `codemode-store` custom entries on the
+  session branch, read root first, for the ordinary loop's codemode tool.
+  No durable module reads or writes them; legacy import does not carry
+  custom entries.
+- **Documents.** `define_doc(..., history="rewindable", fork="asOf",
+  checkpoint_when=...)` with `deltas_since_base` (DE27b's as-of reads and
+  forks, `durable/forks.py`, `snapshot_as_of`).
+- **Environment and output limits.** `ToolContext.env`
+  (`durable/call_env.py`, DE32b) with `create_temp_dir(prefix)` and
+  `write_file(path, data)`; `ToolRegistration.output_limits`
+  (`OutputLimits`, DE33).
+- **Images.** `ScriptImage` items in `ScriptOutcome.output`; native tool
+  results with image blocks (DE33a/DE33g).
+- Not on main: `pi.codemode.store`, the atomic store commit, `details`,
+  error properties, Pi's output layout, output files and their directory.
+
+## Slices
+
+| Slice | Scope | Depends on | Status |
+| --- | --- | --- | --- |
+| DE37a | The durable store: `STORE_DOC` (`pi.codemode.store`, decision 1) in `durable/codemode_docs.py`; the first commit copies its values into `start.store` (decision 2); `_complete` commits the result and a successful script's writes in one commit (decision 3); writes that are not durable JSON fail the script's outcome (decision 4); no other outcome writes. Pi's store, fork and checkpoint cases. | DE36b | Open |
+| DE37b | The result mapping: Pi's `outcomeOf` complete (decision 6), `ToolError.structured_output` in the prelude and the outcome's `properties` on the wire (decision 7), `details.calls` on every stored outcome, rebuilt on a rerun (decision 8), `CODEMODE_MODULE_VERSION = 2` (decision 5); the DE35c fixture rewritten and the host-Python matrix rerun (decision 7). | DE37a, DE36c | Open |
+| DE37c | Pi's output: `durable/codemode_output.py` (`format_result`, decision 9), the registration's output limits, the recorded output directory and fixed file names (decision 10), images saved and labelled (decision 11), `details.fullOutputPath`, the stored result's image blocks; timeout and expiry outcomes in Pi's form (decision 12). | DE37b | Open |
+| DE37d | Evidence and docs: the pinned comparison `codemode-output-v1` of `formatResult` (decision 13), the native fixture rewritten, the declared differences, the store, result and output sections of the docs; P38 passes at branch level. | DE37c | Open |
+
+Order: a, b, c, d, each after the one before, each about one worker run.
+DE37a needs DE36b, because "a rerun after a cut writes once" needs a rerun
+that completes; DE37b needs DE36c, because divergence outcomes carry
+details. a, b and c all change `_complete`/`_decide` in
+`durable/codemode_journal.py`, so they do not run in parallel. The DE35
+outline cut DE37 into two slices (a: store; b: output, mapping, details);
+this spec splits its b into DE37b (what the script sees, which changes the
+prelude and the module version) and DE37c (what the model sees), and adds
+DE37d for the comparison and docs, because the prelude change carries a
+fixture rewrite and a host-Python matrix of its own.
+
+### Pi's cases by slice
+
+| Pi case | Slice |
+| --- | --- |
+| keeps store() values per conversation, as of a fork's entry | DE37a |
+| checkpoints the codemode store after 64 deltas without changing historical reads or forks (`codemode-checkpoints.test.ts`) | DE37a |
+| keeps task-scoped documents as deltas until their task retires (`codemode-checkpoints.test.ts`) | DE37a (the store's neighbours, already true) |
+| rejects a failed tool call with its error text and structured output | DE37b |
+| resolves a schema tool's error result that carries its value, and rejects one without with its text | DE37b |
+| resolves a schema-less tool with its text, as its declaration says, also when it returned images | DE37b |
+| lists the script's tool calls in its result's details | DE37b |
+| lays out text items, console lines, and the returned value under a header | DE37c |
+| cuts text past the token budget to its start and end, with the full text in a file | DE37c |
+| keeps a result inside the tool's output limits whatever max_output_tokens says, spilling the rest | DE37c |
+| writes the result's files to the same paths when it reruns after a crash | DE37c |
+| saves images to files and names them next to the image | DE37c |
+| resolves the built-in read with an image's block, which image() shows, and with a text file's text | DE37c |
+| reports a failed script with its error and the calls already made | DE37c |
+| times a script out across a restart, without admitting new calls | DE37c (the stored form; DE36a has the behaviour) |
+
+### Items earlier slices deferred to DE37
+
+| Deferred item | From | Slice |
+| --- | --- | --- |
+| The durable store; `start.store` is `{}`, writes dropped | DE35 decision 23 | DE37a |
+| Error `properties`, image blocks in `outcomeOf` | DE35 decisions 10, 24 | DE37b |
+| `details` (call rows), Pi's `output.ts`, output files, images | DE35 decision 23 | DE37b, DE37c |
+| Code Mode `image()` of a `read` image (U53's open cell) | DE33g evidence | DE37c |
+| Code mode's script-facing discovery in P38 | DE34e evidence | DE37d (P38 evidence with DE34's) |
+| "Replace custom-entry-only durable path" | plan row | DE37a (decision 2) |
+
+### Overlaps
+
+| Area | Other work | Who takes what |
+| --- | --- | --- |
+| Ordinary codemode (`codemode/result.py`, `coding/codemode_store.py`, `repl/codemode_session_store.py`, the session tool) | CM1, done | Unchanged. The durable output is a new module (decision 9); the ordinary store stays on custom entries for the ordinary loop. |
+| Prelude and worker | DE35a | DE37b changes the prelude (`ToolError.structured_output`) and the reply's outcome; nothing else. |
+| Forks, as-of reads, checkpoints | DE27b, done | Used, not changed. |
+| Environment, output limits, image results | DE32b, DE33 | Used, not changed. |
+| `models.generateImages()` and its "not shown" note | DE38b | DE37c ports the note with a count that stays 0 until DE38b feeds it. |
+| Host installation, MCP `codemode` exposure | DE38c | Not touched. |
+
+## Design decisions
+
+Decided here without an owner question; a later slice that changes one
+records why. Numbered from 1 for this spec.
+
+1. **The store document is Pi's.** `STORE_DOC = define_doc(
+   "pi.codemode.store", 1, "conversation", lambda: {"values": {}},
+   history="rewindable", fork="asOf", checkpoint_when=lambda _v, _o, info:
+   info.deltas_since_base >= 64)`.
+2. **The start pins the store, and the durable tool reads only it.** The
+   first commit reads `STORE_DOC` of the call's conversation and copies
+   its `values` into `start["store"]` in the same commit that pins the
+   start; reruns pass `start["store"]` to the run (DE35b already does).
+   The durable tool never reads or writes `codemode-store` custom entries,
+   and the ordinary loop never reads `pi.codemode.store`: the two stores
+   are separate, as the two tools are. This is the plan row's "replace the
+   custom-entry-only durable path".
+3. **One commit for the outcome and the writes.** `_complete` commits:
+   if `result` is there, return it and apply nothing; else store the
+   result and, when the script succeeded and its `StoreWrites` is not
+   empty, delete `deleted` and then set `values` in `STORE_DOC`. `_decide`
+   never touches the store. Values are stored as the JSON values the
+   guest's `store_json` text parses to.
+4. **Writes that are not durable JSON fail the script.** The guest's
+   `store()` accepts JSON that strict durable JSON refuses (an integer
+   beyond 2^53). `_complete` checks the writes (`OwnedJson`) before the
+   commit; a refused write makes the outcome an error result ("store()
+   value for <key> is not durable JSON: <reason>") stored without writes.
+   It depends only on the run, so a rerun decides the same; a commit
+   that fails for it, and so reruns for ever, cannot happen.
+5. **Module version 2.** DE37b changes what a replayed tool call hands
+   the script (error properties, Pi's message order), so a call started
+   under version 1 is refused on its rerun with the stored version
+   message (the plan's "module upgrade outcome"). The number is pipy's own
+   counter (DE35 decision 13); that it equals Pi's is a coincidence.
+   DE37a changes nothing a script sees from stored results (a version-1
+   start's store is `{}` and replays the same), so it keeps version 1.
+6. **`outcomeOf` complete.** A structured tool: its structured value,
+   also on an error result that carries one; else, on success, `None`.
+   A schema-less tool on success: the text blocks of its output joined by
+   newlines, images left out. An error: the message is the schema-less
+   tool's text, else its error diagnostics joined by newlines, else
+   `Tool <name> failed` (replacing DE35b's `tool_error_text`), with
+   `properties: {"structuredOutput": value}` when the result had a value.
+   The diagnostics are those the native nested result carries; where the
+   stored nested output has none, the slice records which cases fall
+   through to the fixed text.
+7. **Properties on the wire and in the guest.** `Outcome` gains
+   `properties` (a JSON object, default none); the deterministic reply
+   carries it; the prelude's `ToolError` gets attribute
+   `structured_output` set only when the outcome has the property (Pi's
+   `error.structuredOutput` is absent otherwise). A global's error has no
+   properties. This changes `prelude.py` and so its hash in the
+   fingerprint: DE37b reruns `codemode-journal-v1` (and DE36's
+   `codemode-replay-v1`) and DE35c's host-Python matrix (DE35 decision 33).
+8. **Details rows.** Built as Pi's: a row on `_on_call` of a tool call
+   (`status: "running"`), finished when the keyed call returns (status
+   `error` for an error result even when the script got a value, `ok`
+   otherwise; `error` cut to 500), `args` compact JSON
+   (`json.dumps(..., separators=(",", ":"), ensure_ascii=False)`) cut to
+   200 with `...`; the internal `pi_codemode__` prefix (DE34c) dropped
+   from the name; rows sorted by id, running ones reported `cancelled`;
+   stored with every outcome, `_decide`'s included. Cuts count code
+   points, Pi counts UTF-16 units (a declared difference for astral
+   characters). `durationMs` is measured by the attempt around the keyed
+   call (the native nested result carries no duration); on a replay it is
+   the time to reattach.
+9. **Pi's layout in its own module.** `durable/codemode_output.py` ports
+   `output.ts`: `format_result(outcome, *, generated_images, wall_ms,
+   max_output_tokens, calls, limits, write)` returning the content blocks
+   and `full_output_path`. `codemode/result.py` (the coding agent's
+   layout, which the ordinary tool keeps) is not changed. Lengths are
+   counted as Pi counts them (UTF-16 units for the budget, so an astral
+   character counts twice) and lines split on `"\n"`; the cut keeps Pi's
+   head and tail arithmetic. Wall time is `now - startedAt` of the call's
+   clock (including time the call was interrupted, as Pi). The
+   registration declares `OutputLimits` of 4 MiB and 100 000 lines.
+10. **The output directory is recorded before any file.** `write(name,
+    data)` reads `outputDir` from `pi.codemode.run`; if none, it creates
+    `env.create_temp_dir("pi-codemode-")` and commits `outputDir` unless
+    another value is there (which then wins; the created directory stays
+    empty, as Pi's). Files are `output.txt` and `image-<n>.<ext>` (`.png`,
+    `.jpg`, `.gif`, `.webp`, else `.bin`), written with `env.write_file`,
+    overwritten on a rerun. No environment: "no execution environment";
+    a failed write: its error text, in the label or the full-output line.
+    The directory is never removed by DE37 (Pi does not either).
+11. **Images.** A script's `ScriptImage` items become image blocks of the
+    stored result, each after a text label "[Image saved to <path>
+    (<mime>, <n> bytes)]" (or "[Image (<mime>, <n> bytes) could not be
+    saved: <error>]"); an image shown twice is saved once; images follow
+    the cut text when the text was cut. The stored result holds the image
+    data, as Pi's does; the tool result returned to the model carries the
+    blocks (native `ToolExecutionResult` blocks, DE33).
+12. **Timeouts and expiry.** A live timeout is a failed script ("Script
+    timed out: <message>" with the calls made); a deadline that passed
+    while the call was interrupted is DE35b's stored refusal, now with
+    `details` and in Pi's shape, without a worker, a new call or an output
+    directory. A refusal's or divergence's result has no header (Pi's
+    `errorResult` is the text alone).
+13. **A pinned comparison of the layout.** `formatResult` is pure but for
+    `write`, so DE37d captures Pi's `formatResult` over JSON inputs
+    (`CodemodeResult` values with text, console, images, values, the four
+    error kinds, budgets that cut by characters and by lines, failed and
+    missing writes) with a recording `write`, as reference phase
+    `codemode-output-v1`, and compares native `format_result` over the
+    same inputs; the wall time is an input. Pi's script-level cases stay
+    native (Python scripts), as DE35c's fixture (DE35 decision 30).
+14. **No pin raised, no session change.** `durable/scheduler.py` and
+    `durable/session_core.py` are not changed; the store is an ordinary
+    document of the conversation.
+
+## DE37a acceptance
+
+`tests/durable/test_durable_codemode_store.py` against the real runtime,
+Memory and SQLite (SQLite with a reopen between steps):
+
+- **Per conversation, as of a fork.** Pi's case in Python: `store("k", 1);
+  return load("k")`, then `return [load("k")]` sees `[1]`; a fork at the
+  first input sees `[None]`; a write in the fork is not seen by the parent
+  and the reverse.
+- **Checkpoints.** Pi's checkpoint case on the store document: 64 deltas,
+  a checkpoint at the 65th, `snapshot_as_of` at the 32nd entry and a fork
+  there unchanged.
+- **Atomic.** SIGKILL after the result's commit (the hook blocks after the
+  kill): the rerun returns the stored result without a worker and the
+  store holds each write once; SIGKILL after the script ended and before
+  the commit: the rerun replays (DE36) and the writes land once; a failed
+  script, a diverged rerun, a fingerprint, version or deadline refusal
+  change no value; a write that is not durable JSON is an error outcome
+  and changes no value.
+- **Pinned on start.** A value written by another call between a call's
+  start and its rerun is not seen by the rerun's `load()`.
+- **Separate from the ordinary store.** No `codemode-store` custom entry
+  is written; the ordinary session store test stays green.
+
+## DE37b acceptance
+
+`tests/durable/test_durable_codemode_tool.py` (extended), Memory and
+SQLite:
+
+- Pi's three result-mapping cases in Python (`error.structured_output`,
+  a structured tool's error with and without a value, a schema-less tool
+  with images resolving with its text), live and replayed after a SIGKILL
+  (the replay hands the script the same values).
+- Pi's details case: rows `echo` ok, `fails` error with its text, `hold`
+  cancelled, `durationMs >= 0`; details on a refusal and a divergence; a
+  rerun's details list the replayed calls.
+- A version-1 start is refused on its rerun with the version text.
+- The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
+  (DE35 decision 31) with the new fingerprint, manifests rehashed; the
+  DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
+  recorded as DE35c recorded them.
+
+## DE37c acceptance
+
+`tests/durable/test_durable_codemode_output.py`, Memory and SQLite, with a
+local environment in a temp directory:
+
+- Pi's output cases of the table above in Python, with the header, the
+  item markers, the console block, the cut text with its warning and
+  full-output line, the line budget, the image labels and blocks.
+- **Stable paths.** Pi's crash case: the environment's `write_file` blocks
+  after writing `output.txt` and the host is SIGKILLed; the rerun's
+  `fullOutputPath` is the first path and the directory holds only
+  `output.txt`. A second case cuts after `outputDir`'s commit before any
+  file: the rerun writes into the recorded directory.
+- **Errors.** No environment, and a `write_file` that fails, give the
+  labels of decision 10 and keep the result.
+- **`read` and `image()`.** The durable `read` tool's image result shown
+  with `image()` is saved and labelled (U53's code mode cell).
+- **Expiry.** A deadline passed during the interruption: stored refusal
+  with details, no worker, no new admission, no `outputDir`.
+
+## DE37d acceptance
+
+- `scripts/durable_reference/` capture of `codemode-output-v1` (Pi's
+  `formatResult` at the pin, Node from a verified archive, as DE34e and
+  DE33g) and `tests/durable/test_codemode_output_comparison.py`: every
+  input equal, under the declared projections.
+- The native fixtures cover a store write, details, an image and a cut
+  output; their declared differences gain decision 8's and decision 9's
+  unit counting, the separate ordinary store (decision 2), and keyword
+  argument globals unchanged.
+- Docs: the durable store (scope, fork, atomic commit, limits) in
+  [Python codemode](../codemode.md), [durable forks](../durable-forks.md)
+  and [document history](../durable-document-history.md); details,
+  output files and their lifetime in [durable tools](../durable-tools.md).
+- P38: branch evidence with DE34's discovery half; closes with the
+  delivered revision's gates.
+
+## Expected declared differences to Pi
+
+| Difference | Pi | Pipy | Owner |
+| --- | --- | --- | --- |
+| Error property spelling | `error.structuredOutput` | `ToolError.structured_output` | DE37b |
+| Character counting in cuts | UTF-16 units | Budget in UTF-16 units (decision 9); row previews in code points (decision 8) | DE37b, DE37c |
+| `durationMs` source | The nested result's | Measured by the attempt around the keyed call | DE37b |
+| Ordinary store | Pi has one store | The ordinary loop keeps `codemode-store` custom entries; the durable tool uses `pi.codemode.store` | DE37a |
+| Script language | JavaScript scripts in the script-level cases | Python scripts; the layout itself is compared with Pi's | DE35c, DE37d |
+
+## Open questions for the owner
+
+1. **Carry an ordinary session's store into a durable one?** Legacy import
+   does not carry `codemode-store` custom entries, so a session moved to
+   the durable host starts with an empty `pi.codemode.store`.
+   Recommendation: leave it so in DE37 (a declared difference of legacy
+   import); if wanted, a later legacy-import slice folds the branch's
+   entries into the store document at import.
+2. **Output directories are never removed** (as in Pi). Recommendation:
+   keep Pi's behaviour; temp-directory cleanup belongs to the environment's
+   lifetime, not to codemode.
