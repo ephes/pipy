@@ -521,11 +521,17 @@ records why.
     loading them accidentally in those phases still fails attestation
     (decision 14). Pi's safe-integer checks admit an integral number
     written as `1.0`; the parser accepts it the same way and returns the
-    framing numbers (`format`, `seq`, `ordinal`, a marker operation's or
-    a document payload's `id`) as `int`, so a validated line replays
-    directly, while every stored value (records, task values, contents)
-    keeps the numeric type it was written with. The capture driver
-    records the Node version it ran under next to the pin.
+    framing numbers it validated (`format`, `seq`, an `ordinal`, the `id`
+    of a `task.sidecar`, `document.change` or `document.retire` operation
+    or of a document payload) as `int`, so the sequence, ordinals and
+    sidecar names replay directly; any other field of an operation is
+    left as written. Every stored value (records, task values, contents)
+    keeps the numeric type it was written with, so a record ID written
+    as `1.0`, which neither implementation writes, passes the line parser
+    and is refused by the storage port's exact-integer check when the
+    write is rebuilt; DE40b's recovery reports that refusal as
+    `JsonlCorruptionError`. The capture driver records the Node version
+    it ran under next to the pin.
 
 ## DE40a acceptance
 

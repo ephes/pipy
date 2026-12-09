@@ -2265,10 +2265,11 @@ Document versions use the finite numeric domain of native Storage. The
 [format decisions](specs/2026-12-08-durable-de40-slices.md#design-decisions)
 describe where native and Pi bytes differ. DE40b owns writing and reopening files.
 
-To reproduce the captured marker and sidecar text, use Node 26 and a local
-pi-mono clone containing the pinned release. The driver reads the encoder
-directly from Git at `f9a26365` and records the Node version it ran under in
-the fixture (`v26.14.0` for the committed capture).
+To reproduce the captured marker and sidecar text, use Node v26.14.0 (the
+version the fixture records) and a local pi-mono clone containing the pinned
+release. The driver reads the encoder directly from Git at `f9a26365` and
+writes the Node version it ran under into its output, so under another Node
+release the comparison below also shows that `node` line.
 
 ```sh
 python3 -I scripts/durable_reference/jsonl_format_cases.py |

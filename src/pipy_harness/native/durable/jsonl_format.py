@@ -244,8 +244,10 @@ def parse_main_marker(raw: bytes, line: int) -> dict[str, Any]:
     if not isinstance(writes, list) or not all(_operation(op) for op in writes):
         raise JsonlCorruptionError(f"Invalid writes in main.jsonl line {line}")
     for op in writes:
-        if op["type"] in ("task.sidecar", "document.change", "document.retire"):
+        if op["type"] in ("task.sidecar", "document.change"):
             _framing(op, "id", "ordinal")
+        elif op["type"] == "document.retire":
+            _framing(op, "id")
         elif op["type"] == "document.create":
             _framing(op, "ordinal")
     return row

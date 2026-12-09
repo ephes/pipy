@@ -15,6 +15,7 @@ from pipy_harness.native.durable.jsonl_format import (
     parse_sidecar_record,
 )
 from pipy_harness.native.durable.memory import MemoryStorage
+from pipy_harness.native.durable.records import RecordError
 from pipy_harness.native.durable.sqlite_schema import StorageCorruption
 from pipy_harness.native.durable.storage import StorageClosedError, StorageWrite
 
@@ -286,7 +287,7 @@ def test_framing_numbers_written_as_floats_replay_as_integers():
         b'{"type":"task.sidecar","id":4.0,"ordinal":0.0},'
         b'{"type":"document.change","id":5.0,"ordinal":1.0},'
         b'{"type":"document.create","record":{"id":6.0},"ordinal":2.0},'
-        b'{"type":"entry","value":{"id":7.0,"x":1.0}}]}',
+        b'{"type":"entry","value":{"id":7.0,"conversationId":1,"kind":"k","data":1.0}}]}',
         1,
     )
     assert type(marker["seq"]) is int and marker["seq"] == 2
@@ -296,7 +297,7 @@ def test_framing_numbers_written_as_floats_replay_as_integers():
     assert type(marker["writes"][3]["ordinal"]) is int
     # Stored values keep their numeric types.
     assert type(marker["writes"][3]["record"]["id"]) is float
-    assert type(marker["writes"][4]["value"]["x"]) is float
+    assert type(marker["writes"][4]["value"]["data"]) is float
     record = parse_sidecar_record(
         b'{"format":1,"type":"record","seq":3.0,"ordinal":1.0,"payload":'
         b'{"type":"document","id":5.0,"content":{"kind":"base","version":1.0,"value":{}}}}',
@@ -308,3 +309,23 @@ def test_framing_numbers_written_as_floats_replay_as_integers():
     assert type(record["payload"]["id"]) is int
     assert type(record["payload"]["content"]["version"]) is float
     assert _JsonlMemory().prepare((), seq=marker["seq"]).seq == 2
+    # Stored values are not normalized: the storage port refuses a record ID
+    # written as 1.0, which neither implementation writes (DE40b: corruption).
+    with pytest.raises(RecordError, match="exact safe integer"):
+        StorageWrite(marker["writes"][4])
+
+
+@pytest.mark.parametrize("extra", [None, 2.5, "x"])
+def test_retire_ignores_an_unvalidated_ordinal(extra):
+    marker = parse_main_marker(
+        json.dumps(
+            {
+                **MAIN,
+                "writes": [{"type": "document.retire", "id": 5.0, "ordinal": extra}],
+            }
+        ).encode(),
+        1,
+    )
+    (op,) = marker["writes"]
+    assert op == {"type": "document.retire", "id": 5, "ordinal": extra}
+    assert type(op["id"]) is int
