@@ -3,7 +3,7 @@
   "phase": "product-session-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "inspection": "48a73b656aae5bdaab8afe3bd44057da7c074675b692dac8a9a95711283c8e17"
+    "inspection": "07e61390d44cdbe5377685d2ec51cbc5c6f5850e32f073cecb54068925eb67ac"
   },
   "closure": {
     "CHANGELOG.md": "97cbcc1b80daca6e0bf4e1ca885ead5b737a2f2c6feff4749b38b1a7e0329dd3",

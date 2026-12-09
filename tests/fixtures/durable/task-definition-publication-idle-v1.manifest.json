@@ -3,7 +3,7 @@
   "phase": "task-definition-publication-idle-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "restart_policy_live": "45f9b1360920f4ae9cc89329c5b98718aefe56cd0ee82f7bc5a0003eb868cbff"
+    "restart_policy_live": "9cd477ef71fd73febbdeabecac208c11d7f6175d3d799d370c49cd4e8eee1d45"
   },
   "closure": {
     "CHANGELOG.md": "97cbcc1b80daca6e0bf4e1ca885ead5b737a2f2c6feff4749b38b1a7e0329dd3",
