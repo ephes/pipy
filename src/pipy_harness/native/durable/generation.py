@@ -726,18 +726,17 @@ async def _adopt_handle(
                 await remote.cancel(
                     provider, response.handle, TaskContext(TaskSignal())
                 )
-            except (Exception, asyncio.CancelledError):  # noqa: BLE001 - payload-free host report
-                _cancel_failed(runtime)
+            except (Exception, asyncio.CancelledError) as error:  # noqa: BLE001 - reported
+                _cancel_failed(runtime, error)
         raise
 
 
-def _cancel_failed(runtime: TaskRuntime) -> None:
+def _cancel_failed(runtime: TaskRuntime, error: BaseException) -> None:
     """Pi ``cancelDeferred``: a provider cancellation that failed is a
-    ``host_error`` about ``models`` with the task (payload-free error)."""
+    ``host_error`` about ``models`` with the task and the error it raised."""
     from .reports import ReportFrom
     from .scheduler_reports import runtime_report
 
-    error = GenerationError("Deferred provider cancellation failed")
     from_ = ReportFrom("host", callback="models")
     runtime_report(runtime._scheduler, runtime._invocation, error, from_)
 
@@ -1426,13 +1425,26 @@ class _Generation:
     ) -> None:
         if attempt.handle is None:
             return
+        # Best effort, retryable after a crash. Only the host's provider
+        # (its reconstruction and its cancellation) is reported as ``models``;
+        # a refused binding or a failed check commit is not a host callback.
         try:
             remote = self._remote(attempt)
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - best effort
+            return
+        try:
             provider = await self._provider(frame)
+        except (Exception, asyncio.CancelledError) as error:  # noqa: BLE001 - best effort
+            _cancel_failed(runtime, error)
+            return
+        try:
             await runtime.commit(lambda tx, current: _current(current, frame))
+        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - best effort
+            return
+        try:
             await remote.cancel(provider, attempt.handle, context)
-        except (Exception, asyncio.CancelledError):  # noqa: BLE001 - best effort, retryable after a crash
-            _cancel_failed(runtime)
+        except (Exception, asyncio.CancelledError) as error:  # noqa: BLE001 - best effort
+            _cancel_failed(runtime, error)
 
     async def retry(
         self, record: Tree, runtime: TaskRuntime, context: TaskContext
@@ -1551,11 +1563,15 @@ class _Generation:
                 "checkpoint": _continuation(frame, "retry", next_attempt),
             }
 
-        await runtime.commit(charge)
-        if decision.at is None:
-            from .scheduler_reports import interrupted
+        from .scheduler_reports import after_ending
 
-            interrupted(runtime, text, "interrupted", restarts[0] if restarts else None)
+        await after_ending(
+            runtime,
+            runtime.commit(charge),
+            lambda: text,
+            lambda: "interrupted" if decision.at is None else None,
+            lambda: restarts[0] if restarts else None,
+        )
         return True
 
     async def _dispatch(
@@ -2073,10 +2089,15 @@ async def _end_cut_off(
             },
         }
 
-    await runtime.commit(ended)
-    from .scheduler_reports import interrupted
+    from .scheduler_reports import after_ending
 
-    interrupted(runtime, text, "restart_limit", record.get("restarts"))
+    await after_ending(
+        runtime,
+        runtime.commit(ended),
+        lambda: text,
+        lambda: "restart_limit",
+        lambda: record.get("restarts"),
+    )
 
 
 async def _background_compaction(

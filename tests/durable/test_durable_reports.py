@@ -600,8 +600,9 @@ def test_a_sink_cancelled_error_cannot_fail_the_scheduler_clock_or_retention(hos
 
 
 def test_a_raising_settings_getter_is_reported_when_an_agent_resolves(host):
-    """Review round 1: ``Conversation.agent()`` with a raising settings
-    getter reports ``host_error``/``settings`` and the defaults serve."""
+    """Review rounds 1–2: ``Conversation.agent()`` with a raising settings
+    getter reports ``host_error``/``settings`` and raises it: no settings
+    serve in its place (the defaults would select excluded extensions)."""
     broken = RuntimeError("settings getter")
 
     def settings():
@@ -610,8 +611,9 @@ def test_a_raising_settings_getter_is_reported_when_an_agent_resolves(host):
     h = host(settings=settings)
     conversations = Conversations(h.session)
     conversations.attach(h.scheduler)
-    agent = conversations.root().agent()
-    assert agent.model is None
+    with pytest.raises(RuntimeError) as raised:
+        conversations.root().agent()
+    assert raised.value is broken
     assert h.of("host_error") == [Report("host_error", broken, callback="settings")]
 
 
@@ -619,7 +621,7 @@ def test_a_raising_settings_getter_in_a_phase_reports_with_the_task(
     backend, tmp_path, monkeypatch
 ):
     """The generation's phase snapshot reports the raising getter with its
-    task and runs with the default settings."""
+    task; the phase then faults (``task_faulted``/``threw``)."""
     isolated(monkeypatch, tmp_path)
     store = (
         MemoryStorage()
@@ -636,15 +638,16 @@ def test_a_raising_settings_getter_in_a_phase_reports_with_the_task(
     try:
         rig = Rig(tmp_path, ((),), settings=settings)
         conversation, record = rig.run(session)
-        assert record["state"]["outcome"]["status"] == "completed", record
+        assert record["state"]["outcome"]["status"] == "faulted", record
     finally:
         session.close(timeout=TIMEOUT)
     generation = ReportTask(record["id"], "pi.generation", conversation)
-    found = [r for r in reports if r.kind == "host_error"]
-    assert found and set(found) == {
-        Report("host_error", broken, task=generation, callback="settings")
-    }
-    assert [r for r in reports if r.kind != "host_error"] == []
+    # The generation refuses the phase in its own terms (incompatible).
+    assert [r.kind for r in reports] == ["host_error", "task_faulted"]
+    assert reports[0] == Report(
+        "host_error", broken, task=generation, callback="settings"
+    )
+    assert reports[1].task == generation and reports[1].reason == "threw"
 
 
 def test_a_host_task_failing_with_a_crash_reason_reports_no_interruption(host):
@@ -677,15 +680,25 @@ def test_a_host_task_failing_with_a_crash_reason_reports_no_interruption(host):
     assert h.reports == []
 
 
+@pytest.mark.parametrize("owned", [False, True], ids=["terminal", "completing"])
 @pytest.mark.parametrize("cut", ["before", "after"])
-def test_a_cut_off_is_reported_when_the_backend_stored_it_before_raising(host, cut):
-    """Review round 1: a reservation commit that raises after the backend
+def test_a_cut_off_is_reported_when_the_backend_stored_it_before_raising(
+    host, cut, owned
+):
+    """Review rounds 1–2: a reservation commit that raises after the backend
     stored it (the Session publishes, then fails) still reports the stored
-    fault; one refused before storage reports no fault."""
+    fault, also one held ``completing`` for an owned live child; one refused
+    before storage reports no fault."""
     looping = _task("test.looping", {"run": lambda *_: None})
     h = host(storage=ObservedStorage, restart_limit=2)
     h.registry.install(Extension("jobs", tasks=(looping,)))
     cid, task_id = h.create(looping)
+    if owned:
+        h.session.commit(
+            lambda tx: tx.create_task(
+                looping, None, ownership={"kind": "task", "taskId": task_id}
+            )
+        )
 
     def crashed(tx):
         row = tx.task(task_id).to_tree()
@@ -702,8 +715,9 @@ def test_a_cut_off_is_reported_when_the_backend_stored_it_before_raising(host, c
             if (
                 tree["type"] == "task"
                 and value["id"] == task_id
-                and value["state"]["status"] == "terminal"
+                and value["state"]["status"] in ("terminal", "completing")
             ):
+                assert (value["state"]["status"] == "completing") is owned
                 raise boom
 
     if cut == "before":
@@ -731,6 +745,50 @@ def test_a_cut_off_is_reported_when_the_backend_stored_it_before_raising(host, c
         extension="jobs",
         reason="restart_limit",
     )
+
+
+def test_a_phase_fault_the_backend_stored_before_raising_is_reported(host):
+    """Review round 2: a phase that threw faults its task in the step commit;
+    when the backend stored that commit and then raised, the fault is still
+    reported (Pi: once it is durable), next to ``storage_failed``."""
+    thrown = RuntimeError("phase threw")
+
+    async def run(task, runtime, context):
+        raise thrown
+
+    failing = _task("test.failing", {"run": run})
+    h = host(storage=ObservedStorage)
+    h.registry.install(Extension("jobs", tasks=(failing,)))
+    cid, task_id = h.create(failing)
+    boom = RuntimeError("backend raised")
+
+    def after(writes):
+        for write in writes:
+            tree = write.to_tree()
+            if (
+                tree["type"] == "task"
+                and tree["value"]["id"] == task_id
+                and tree["value"]["state"]["status"] == "terminal"
+            ):
+                raise boom
+
+    h.storage.after_commit = after
+    h.scheduler.resume()
+    h.eventually(lambda: bool(h.of("storage_failed")) and bool(h.of("task_faulted")))
+    try:
+        h.close()
+    except Exception:  # noqa: BLE001 - the Session failed on purpose
+        pass
+    assert h.of("storage_failed") == [Report("storage_failed", boom)]
+    assert h.of("task_faulted") == [
+        Report(
+            "task_faulted",
+            thrown,
+            task=ReportTask(task_id, "test.failing", cid),
+            extension="jobs",
+            reason="threw",
+        )
+    ]
 
 
 def test_a_raising_session_clock_is_reported_once_and_wall_time_serves(

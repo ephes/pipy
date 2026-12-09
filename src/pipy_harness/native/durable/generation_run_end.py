@@ -342,7 +342,7 @@ async def _end_cut_off(
     tasks it would still have waited for, and reports ``task_interrupted``
     (``restart_limit``, with the stored restart count) once that stored."""
     from .restart_policy import cut_off_count
-    from .scheduler_reports import interrupted
+    from .scheduler_reports import after_ending
 
     checkpoint = record["state"]["checkpoint"]
     text = (
@@ -352,8 +352,13 @@ async def _end_cut_off(
         + checkpoint["phase"]
         + " phase"
     )
-    await _end_answered(driver, runtime, checkpoint, answer, boundary=False)
-    interrupted(runtime, text, "restart_limit", record.get("restarts"))
+    await after_ending(
+        runtime,
+        _end_answered(driver, runtime, checkpoint, answer, boundary=False),
+        lambda: text,
+        lambda: "restart_limit",
+        lambda: record.get("restarts"),
+    )
 
 
 def run_end_wait(

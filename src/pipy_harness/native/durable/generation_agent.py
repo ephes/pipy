@@ -136,7 +136,8 @@ def phase_snapshot(
     the phase's first awaits applies from the next phase; settings are read
     here. A settings getter that raises is reported (``host_error``,
     ``settings``; with the task in a phase, from ``scheduler`` outside one)
-    and the default settings serve, as a raising retention gives 0."""
+    and raises on: no settings would serve in its place, since the defaults
+    select every installed extension a host's settings may exclude."""
     snapshot = None
     if runtime is not None and runtime._scheduler._agent is source:
         snapshot = runtime._invocation.snapshot
@@ -154,9 +155,7 @@ def phase_snapshot(
                 runtime.report(error, ReportFrom("host", callback="settings"))
             elif scheduler is not None:
                 report(scheduler, Report("host_error", error, callback="settings"))
-            else:
-                raise
-            given = None
+            raise
     return PhaseInputs(snapshot, current_settings(cast(SettingsSource, given))())
 
 

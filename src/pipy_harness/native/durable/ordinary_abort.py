@@ -748,16 +748,18 @@ async def _step(
     try:
         stepped: Tree | None = await scheduler._session.acommit(change)
     except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
+        from .scheduler_reports import fault_stored
+
         scheduler._end(invocation)
         with scheduler._guard:
             closing = scheduler._owner._line_sealed
         if not closing:
             scheduler._session.fail(error)
+        fault_stored(scheduler, invocation, fault, False)
         return None
-    if fault:  # Pi: reported once the fault is durable
-        from .scheduler_reports import faulted
+    from .scheduler_reports import fault_stored
 
-        faulted(scheduler, invocation, fault[0])
+    fault_stored(scheduler, invocation, fault, True)  # once the fault is durable
     return stepped
 
 

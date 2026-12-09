@@ -597,9 +597,16 @@ Defaults unchanged: nothing uses the package yet.
   drops `Exception`, so a report never cancels the step that sent it.
 - **Reports of a reservation's cut-off are queued per transaction** and
   delivered after the outcome is known, so a rolled-back cut-off
-  reports nothing. A commit that raised after the backend stored it
-  still reports: the task's published row (the scheduler's index, kept
-  by the publication) is terminal.
+  reports nothing.
+- **A stored ending reports even when its commit raised** (review rounds
+  1–2). A backend may acknowledge a commit and then raise; the Session
+  publishes what it received before it fails. Every site that reports an
+  ending (reservation cut-offs, phase and abort faults, the built-in
+  `task_interrupted` endings) reports after a commit that returned, and
+  after one that raised when the task's published row (the scheduler's
+  index, kept by the publication) has ended: `terminal`, or `completing`
+  while it holds its outcome for owned work. The task was live when the
+  commit began, so an ended row is that commit's.
 - **`task_interrupted` comes from the built-in endings only** (review
   round 1): generation, compaction and answered-run endings report after
   their commit, a tool call from its recovery receipt when it settles
@@ -610,8 +617,14 @@ Defaults unchanged: nothing uses the package yet.
   holds it), not truncated to an integer.
 - **A raising settings getter while the agent resolves** (a phase's
   snapshot, `Conversation.agent()`) is reported (`host_error`, `settings`)
-  and the default settings serve, as a raising retention gives 0: a
-  report is for a failure that does not fail its caller (decision 5).
+  and raises on (review round 2): the default settings would select every
+  installed extension, also those the host's settings exclude, so no
+  settings serve in its place. A phase then faults (`task_faulted`), as
+  before DE39b; the context retention keeps Pi's 0.
+- **A failed deferred-job cancellation reports what it raised** (review
+  round 2): only the host's provider (its reconstruction and its
+  `cancel`) is `models`; a refused binding or a failed check commit is
+  not a host callback and stays a silent best effort.
 
 ## DE39c acceptance
 

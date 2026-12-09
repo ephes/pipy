@@ -42,8 +42,8 @@ A `Report` checks its fields against its kind when built.
 | Kind | Fields | When |
 | --- | --- | --- |
 | `storage_failed` | — | The error failed the Session (also its own bookkeeping); reported once, after the Session is sealed. |
-| `task_faulted` | `task`, `extension`, `reason` `threw` or `restart_limit` | A phase or abort handler threw or returned without durable progress (`threw`); a generic task or an abort handler cut off the restart limit times (`restart_limit`). Reported once the fault is stored: also when the backend stored the commit and then raised (the task's published row is terminal); a rolled-back cut-off reports nothing. |
-| `task_interrupted` | `task`, `extension`, `reason` `restart_limit` or `interrupted`, `restarts` | A built-in task (generation, tool call, compaction) ended itself `failed` for crashes, or a generation's run ended because the host stopped while the model answered; also an answered generation whose `finish`/`drain` was cut off the limit times (it ends `completed`). Only the built-in endings report it, after the ending stored; a tool call reports the reason and count its recovery receipt holds when it settles. A task of the host's own that fails with such a reason reports nothing. |
+| `task_faulted` | `task`, `extension`, `reason` `threw` or `restart_limit` | A phase or abort handler threw or returned without durable progress (`threw`); a generic task or an abort handler cut off the restart limit times (`restart_limit`). Reported once the fault is stored: also when the backend stored the commit and then raised (the task's published row has ended, `terminal` or `completing`); a rolled-back fault reports nothing. |
+| `task_interrupted` | `task`, `extension`, `reason` `restart_limit` or `interrupted`, `restarts` | A built-in task (generation, tool call, compaction) ended itself `failed` for crashes, or a generation's run ended because the host stopped while the model answered; also an answered generation whose `finish`/`drain` was cut off the limit times (it ends `completed`). Only the built-in endings report it, after the ending stored (also when the commit raised after the backend stored it); a tool call reports the reason and count its recovery receipt holds when it settles. A task of the host's own that fails with such a reason reports nothing. |
 | `migration_failed` | `task`, `extension` | A task's stored state could not migrate; the error is what `migrate` raised (traceback detached), else a `MigrationFailed`. |
 | `task_outdated` | `task`, `extension`, `reason` `missing_task`, `task_too_old`, `migration_failed` | A running task keeps its old definition. |
 | `task_error` | `task`, `extension` | `runtime.report(error)`. |
@@ -74,7 +74,10 @@ invocation ended, as every runtime call does.
 * Settings that raise (context retention) are reported (`settings`) and the
   retention is 0, as in Pi. A settings getter that raises when a phase or
   `Conversation.agent()` resolves the agent is reported (`settings`, with
-  the task in a phase) and the default settings serve.
+  the task in a phase) and raises on: the defaults would select extensions
+  the host's settings exclude. The phase then faults.
+* A deferred job whose provider cancellation raises reports `models` with
+  the exception the provider raised.
 * The scheduler's clock and settings reports go through the scheduler's
   own delivery, which also drops a sink's `CancelledError`.
 

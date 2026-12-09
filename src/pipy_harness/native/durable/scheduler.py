@@ -2292,10 +2292,10 @@ class TaskScheduler(TaskGraphViewing):
                 closing = self._owner._line_sealed
             if not closing:
                 self._session.fail(error)
+            reports.fault_stored(self, invocation, fault, False)
             return None
         report_outdated(self, invocation, outdated)
-        if fault:  # Pi: reported once the fault is durable
-            reports.faulted(self, invocation, fault[0])
+        reports.fault_stored(self, invocation, fault, True)
         return stepped
 
     async def _run(self, invocation: _Invocation) -> None:

@@ -450,6 +450,51 @@ def test_cut_poll_at_restart_limit_cancels_job(owners, tmp_path):
     assert remote.requests == 1 and remote.polls == remote.cancelled == ["job-47"]
 
 
+def test_a_failing_job_cancellation_reports_the_error_it_raised(owners, tmp_path):
+    """DE39b review 2: a provider cancellation that raises is a ``host_error``
+    about ``models`` with the task and the exception it raised, unwrapped."""
+    from report_routes import SINKS
+
+    from pipy_harness.native.durable.reports import Report, ReportTask
+
+    failed = RuntimeError("cancel failed")
+
+    class Refusing(Deferred):
+        async def cancel(self, provider, handle, context):
+            self.cancelled.append(handle)
+            raise failed
+
+    reports: list[Report] = []
+    SINKS.append(reports.append)
+    try:
+        clock, remote = Timers(), Refusing()
+        task = definition(tmp_path, Wire(), deferred=remote)
+        session, scheduler = owners(task, clock)
+        cid, _, tid = admit(session, task, seed(tmp_path))
+        scheduler.resume()
+        alarm = clock.armed.get(timeout=5)
+        clock.advance_to(alarm.at)
+        alarm.late_fire()
+        assert remote.entered.wait(5)
+        cut(session)
+        session, scheduler = owners(task, clock)
+        scheduler.set_restart_limit(1)
+        done, _ = completion(session, tid)
+        scheduler.resume()
+        assert done.wait(5)
+    finally:
+        SINKS.remove(reports.append)
+    assert remote.cancelled == ["job-47"]
+    assert [r for r in reports if r.kind == "host_error"] == [
+        Report(
+            "host_error",
+            failed,
+            task=ReportTask(tid, "pi.generation", cid),
+            callback="models",
+        )
+    ]
+
+
 def test_late_retry_poll_with_zero_delay_advances_deadline(owners, tmp_path):
     from pipy_harness.native.durable.generation_transport import DeferredResponse
 

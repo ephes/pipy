@@ -54,10 +54,11 @@ the registry's current one for the kind:
   phases keep their order: none runs twice and none is skipped.
 - **No replacement that can take it** (uninstalled, older, or newer without
   a migration): the run keeps going under the old definition to its end.
-  The agent source's report sink gets one `TaskOutdated` error for that
+  The Session's `on_report` sink gets one `task_outdated` report for that
   replacement (its `reason` is `missing_task`, `task_too_old` or
-  `migration_failed`, with the extension that installed the running code),
-  not one per phase. Once the run ends, the next reservation treats the task
+  `migration_failed`, its `error` a `TaskOutdated`, with the extension that
+  installed the running code), not one per phase
+  ([Reports](durable-reports.md)). Once the run ends, the next reservation treats the task
   as blocked.
 
 An abort handler runs to its end on the definition it was reserved with. A
@@ -94,13 +95,14 @@ blocked tasks that run once reinstalled and orphaning versus abort handlers.
 
 When a pending task's stored state cannot be migrated to its newer
 definition, the scheduler remembers the failure for that task and
-definition (Task object) and reports it once to the agent source's report
-sink: a `MigrationFailed` error with the task's `task_id`, `kind` and
-`conversation_id`, and the extension that installed the definition. Its
-`cause` is the error `migrate` raised, with its traceback detached so a
-kept report does not keep the scheduler's frames alive. For a newer
-definition without `migrate` the cause is `None` and the message is Pi's
-(`Task <kind> version <n> has no migration from <m>`). The task stays
+definition (Task object) and reports it once to the Session's `on_report`
+sink: a `migration_failed` report with the task (`id`, `kind`,
+`conversation_id`) and the extension that installed the definition. Its
+`error` is the exception `migrate` raised itself, not wrapped, with its
+traceback detached so a kept report does not keep the scheduler's frames
+alive. For a newer definition without `migrate` (or a `migrate` that
+returned no usable value) the error is a `MigrationFailed` with Pi's
+message (`Task <kind> version <n> has no migration from <m>`). The task stays
 blocked with inspection reason `migration_failed`.
 
 As in Pi 1.5.0 (`migration_failed` from the scheduler's `#resolve`), the

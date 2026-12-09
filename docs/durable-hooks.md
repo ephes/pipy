@@ -209,8 +209,9 @@ created yet; decisions belong in `api.memo`). Once `drain` is stored they
 are never asked again; the tasks recover under their own replay policy.
 A `finish` or `drain` cut off the restart limit times ends `completed`
 without the tasks it would still have waited for; the text
-`The generation was interrupted … in its finish phase` goes to the agent
-source's report sink (Pi reports `task_interrupted`). An abort of the
+`The generation was interrupted … in its finish phase` is reported to the
+Session's `on_report` sink as `task_interrupted` (`restart_limit`, with the
+stored restart count; [Reports](durable-reports.md)). An abort of the
 generation in `finish` or `drain` ends it `aborted` without a run failure,
 as Pi does (native has no public abort of a generation outside its provider
 phases yet). A task whose definition the scheduler does not have keeps the

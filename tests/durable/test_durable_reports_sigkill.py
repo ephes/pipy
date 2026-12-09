@@ -25,6 +25,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
@@ -137,15 +138,16 @@ class Store:
         self.image: Any = None
         self.path = str(root / "gen.sqlite")
 
-    def open(self, **options: Any) -> Session:
+    def open(self, wrap: Any = None, **options: Any) -> Session:
         if self.backend == "sqlite":
             mode = "open" if Path(self.path).exists() else "create"
-            return Session(open_sqlite_storage(self.path, mode=mode), **options)
-        store = MemoryStorage()
-        if self.image is not None:
-            with store._lock:
-                store._state = self.image
-        return Session(store, **options)
+            backend: Any = open_sqlite_storage(self.path, mode=mode)
+        else:
+            backend = MemoryStorage()
+            if self.image is not None:
+                with backend._lock:
+                    backend._state = self.image
+        return Session(backend if wrap is None else wrap(backend), **options)
 
     def keep(self, session: Session) -> None:
         if self.backend == "memory":
@@ -300,3 +302,65 @@ def test_a_tool_call_ended_by_a_crash_reports_from_its_receipt(
         restarts=1,
     )
     assert str(report.error) == after["state"]["outcome"]["error"]["message"]
+
+
+def test_an_interrupted_ending_the_backend_stored_before_raising_is_reported(
+    store: Store,
+) -> None:
+    """Review round 2: the reopened owner ends the cut generation
+    ``interrupted``; the backend stores that commit and then raises. The
+    Session publishes it before it fails, and ``task_interrupted`` is still
+    reported (a rolled-back ending would report nothing)."""
+    from task_migration_support import ObservedStorage
+
+    root = store.root
+    session = store.open()
+    conversation, _, task_id = admit(session, definition(root, Answers()), seed(root))
+    store.keep(session)
+    store.cut()
+    boom = RuntimeError("backend raised")
+
+    def after(writes: Any) -> None:
+        for write in writes:
+            tree = write.to_tree()
+            value = tree["value"]
+            if (
+                tree["type"] == "task"
+                and value["id"] == task_id
+                and value["state"]["status"] == "terminal"
+            ):
+                raise boom
+
+    def wrap(inner: Any) -> Any:
+        observed = ObservedStorage(inner)
+        observed.after_commit = after
+        return observed
+
+    reports: list[Report] = []
+    session = store.open(wrap=wrap, on_report=reports.append)
+    try:
+        scheduler = TaskScheduler(
+            session, [definition(root, Answers(), retry=OFF)], restart_limit=5
+        )
+        scheduler.open()
+        scheduler.resume()
+        deadline = time.monotonic() + TIMEOUT
+        while not {"storage_failed", "task_interrupted"} <= {r.kind for r in reports}:
+            assert time.monotonic() < deadline, reports
+            time.sleep(0.01)
+    finally:
+        try:
+            session.close(timeout=TIMEOUT)
+        except Exception:  # noqa: BLE001 - the Session failed on purpose
+            pass
+    (interrupted,) = [r for r in reports if r.kind == "task_interrupted"]
+    assert interrupted == Report(
+        "task_interrupted",
+        interrupted.error,
+        task=ReportTask(task_id, "pi.generation", conversation),
+        reason="interrupted",
+        restarts=1,
+    )
+    assert [r for r in reports if r.kind == "storage_failed"] == [
+        Report("storage_failed", boom)
+    ]

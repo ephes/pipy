@@ -395,17 +395,25 @@ class _Compaction:
         if not runtime.cut_off_too_often(record):
             return False
         message = f"Compaction was interrupted {cut_off_count(record['restarts'])}"
-        await self._end(
-            runtime,
-            {
-                "status": "failed",
-                "error": {"message": message, "detail": {"reason": "restart_limit"}},
-            },
-            message,
-        )
-        from .scheduler_reports import interrupted
+        from .scheduler_reports import after_ending
 
-        interrupted(runtime, message, "restart_limit", record.get("restarts"))
+        await after_ending(
+            runtime,
+            self._end(
+                runtime,
+                {
+                    "status": "failed",
+                    "error": {
+                        "message": message,
+                        "detail": {"reason": "restart_limit"},
+                    },
+                },
+                message,
+            ),
+            lambda: message,
+            lambda: "restart_limit",
+            lambda: record.get("restarts"),
+        )
         return True
 
     async def _place(self, runtime: TaskRuntime, record: Tree, entry: Tree) -> None:

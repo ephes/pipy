@@ -1181,19 +1181,17 @@ class _Tool:
                     ended.append(full)
             return terminal
 
-        await runtime.commit(settled)
-        if ended:
-            # The receipt holds the recovery's decision: its reason and the
-            # restart count it was made at (the row's count is gone by now).
-            from .scheduler_reports import interrupted
+        # The receipt holds the recovery's decision: its reason and the
+        # restart count it was made at (the row's count is gone by now).
+        from .scheduler_reports import after_ending
 
-            recovery = ended[0]["recovery"]
-            interrupted(
-                runtime,
-                ending_text(ended[0]),
-                recovery["reason"],
-                recovery["restarts"],
-            )
+        await after_ending(
+            runtime,
+            runtime.commit(settled),
+            lambda: ending_text(ended[0]) if ended else "",
+            lambda: ended[0]["recovery"]["reason"] if ended else None,
+            lambda: ended[0]["recovery"]["restarts"] if ended else None,
+        )
 
     async def end_cut_off(
         self,
