@@ -118,17 +118,24 @@ ambiguity check or latest choice: one migrated identity is one candidate,
 listed in the frozen source's bucket, with the routed kind and target,
 wherever the SQLite destination lives. The frozen JSONL and its store are
 never two candidates, and an out-of-bucket destination is not listed on
-its own. Decision: a routed candidate's recency is the latest file
-modification time among its route record and the selected target's files
-(the SQLite database, its WAL only when non-empty, or the JSONL file),
-read by `stat` without a writer and never from the frozen file. An empty
-WAL is ignored because a read-only preflight may create one without
-activity. This needs no new metadata, so migrations activated by earlier
-releases rank the same way. Discovery, preview, inspection and the viewer
-open read-only and never checkpoint, so they cannot change the order. A
-writer open that only checkpoints on release counts as use of that
-session; this is an accepted difference from JSONL, where only an append
-moves the time, because opening a writer is a deliberate resume. After `reverse` the JSONL is selected
+its own. Decision (simplified after review round 5): SQLite recency
+never comes from database or WAL file times, which checkpoints and
+passive opens can move or leave unchanged. Every product writer of a
+SQLite session (born-durable or routed) atomically replaces one private,
+owner-only activity marker beside its writer lock state with the
+wall-clock time, by write and rename, when it acquires the writer and
+when it releases it. A crashed writer leaves its acquisition time, which
+is still the time of the latest deliberate use. Discovery ranks a SQLite
+candidate by its marker, read as one file, and a JSONL candidate by the
+JSONL file's modification time as today. Discovery, preview, the viewer
+and `pipy durable inspect` never write the marker, so they cannot change
+the order, whatever they do to the database files. A routed store created
+before DE44a has no marker until its first writer open; it ranks by its
+route record's modification time (its activation), which is stable. This
+transitional under-ranking is accepted: such stores came only from
+user-invoked migrations before the default switch, the picker lists them,
+and their first resume records a marker. The marker is never a candidate
+and confers no write authority. After `reverse` the JSONL is selected
 again; the retained store is reachable by exact path only for passive
 inspection and the viewer, and an exact-path writer open still refuses
 with DE41's `staged_import`. A damaged route is one candidate that refuses
@@ -136,8 +143,12 @@ with the recovery action. Test activation and reversal with an in-bucket
 and an out-of-bucket destination, by ID, prefix, `-c`, `-r` and the
 picker, including another session whose last activity falls between
 activation and a later SQLite write, and a migration activated before this
-slice that already has writes. Inspect and view an older routed session
-and verify that `-c` and non-interactive `-r` still choose the newer one.
+slice that already has writes (ranked at activation until its first
+writer open, then by its marker). Run `pipy durable inspect` and the
+viewer against an older routed session that still has committed frames
+in its WAL, and verify that `-c` and non-interactive `-r` still choose the
+newer session; also cut a writer between its marker replacement and its
+first commit, and verify the marker stays valid.
 
 *New sessions from an existing one.* Every ordinary child creation keeps
 its native contract: startup `--fork`, a confirmed foreign-workspace copy,
