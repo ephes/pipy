@@ -2308,9 +2308,10 @@ revision, including after retirement. The markers remain in `main.jsonl`.
 
 Reclamation holds the commit lock until the replacement or removal finishes.
 Receipts run after the lock is released, so a receipt can safely commit
-another delta. With `fsync=True`, a single flush of `main.jsonl` authorizes
-the call's reclamations. Each replacement is written to a sibling
-`.reclaim` file and flushed before rename. A failed authorizing flush
+another delta. A replacement is written to a sibling `.reclaim` file and
+renamed over its sidecar. With `fsync=True`, the store flushes `main.jsonl`
+once before reclamation and flushes each replacement before rename.
+A failed authorizing flush
 defers all reclamation. A failed file operation defers work on that file.
 The published state remains usable and opening the store retries the work.
 Plain `fsync` and the absence of a directory flush still allow a power

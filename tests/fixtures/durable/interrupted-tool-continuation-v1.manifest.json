@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "2b82e80a3852f58133f9c0e3d4f234cedcbb352665077d8e637742ba6b6343cf"
+    "retained_reporting": "e8f51a074684156b816be8aa20f177aee1a29aa69deea598500760fa5892f995"
   },
   "closure": {
     "CHANGELOG.md": "d616884b080f589afbccb05506447a030a8d54c6d917c24e8ff91e04ab472986",
@@ -16,7 +16,7 @@
     "docs/durable-headless.md": "53bd48018bd10382e73eb4fe5f467713d0f5c8bf4e13653442713c2fac6e63e2",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
     "docs/durable-product-session.md": "7944599fcf0133a244051ac3ea5f09c10ce5b57f87695a3ee9c997424c3a5a46",
-    "docs/durable-reference.md": "58a54483a1cc621d04f85a8a4f06a5d10beb1c141268b1b7b7546773653f840f",
+    "docs/durable-reference.md": "693c995ef1d049d78490d014ea5cdc565ebbc685b035b8486ba5069956fa97f8",
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
