@@ -118,22 +118,26 @@ ambiguity check or latest choice: one migrated identity is one candidate,
 listed in the frozen source's bucket, with the routed kind and target,
 wherever the SQLite destination lives. The frozen JSONL and its store are
 never two candidates, and an out-of-bucket destination is not listed on
-its own. Decision: a routed candidate's recency is the later of the route
-publication time and the selected target's last committed write, read
-passively from its private metadata (file modification time for a JSONL
-target), never from the frozen file. After `reverse` the JSONL is selected
+its own. Decision: a routed candidate's recency is the latest file
+modification time among its route record and the selected target's files
+(SQLite database and WAL, or the JSONL file), read by `stat` without a
+writer and never from the frozen file. This needs no new metadata, so
+migrations activated by earlier releases rank the same way. After `reverse` the JSONL is selected
 again; the retained store is reachable by exact path only for passive
 inspection and the viewer, and an exact-path writer open still refuses
 with DE41's `staged_import`. A damaged route is one candidate that refuses
 with the recovery action. Test activation and reversal with an in-bucket
 and an out-of-bucket destination, by ID, prefix, `-c`, `-r` and the
 picker, including another session whose last activity falls between
-activation and a later SQLite write.
+activation and a later SQLite write, and a migration activated before this
+slice that already has writes.
 
 *New sessions from an existing one.* Every ordinary child creation keeps
 its native contract: startup `--fork`, a confirmed foreign-workspace copy,
-TUI `/fork` and `/clone`, RPC `fork` and `clone`, and
-`ProductSession.fork()`/`clone()` (sync and async). Each creates a fresh
+TUI `/fork` and `/clone`, RPC `fork` and `clone`, and the ordinary
+synchronous `ProductSession.fork()`/`clone()`. DE44 adds no ordinary async
+facade; the explicit `DurableProductSession` keeps its published DE30
+in-store `fork`/`clone` contract. Each creates a fresh
 outer identity and file in the native child directory and moves the
 lifetime to the child; the source file, route, branch, head and run stay
 unchanged. None of them uses the DE30 in-store `fork`/`clone`, which
@@ -149,9 +153,11 @@ like a DE41 stage), maps IDs as the native fork does, and publishes a new
 store whose header binds its own identity and records the source only as
 provenance, with no route. Cuts: before and after the child's publish and
 after a lost acknowledgement. The child is either absent or a playable
-store with zero inputs under its own identity; the source route and file
-are byte-identical; both identities reopen independently in fresh
-processes. DE44c, e and f call this builder from their adapters.
+store with zero inputs under its own identity. A JSONL source and any
+route record stay byte-identical. A SQLite source may change bytes only
+through checkpointing when its writer is released; its commit sequence,
+binding, branch, head and run stay unchanged. Both identities reopen
+independently in fresh processes. DE44c, e and f call this builder from their adapters.
 
 **DE44b — migration controls.** Expose explicit `pipy durable migrate`
 actions `stage`, `validate`, `activate` and `reverse` for one source,
