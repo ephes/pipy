@@ -416,7 +416,7 @@ def test_writer_in_another_process_fails_defined_after_external_removal(
     tree = NativeSessionTree.create(tmp_path, session_dir=tmp_path)
     assert tree.path is not None
     tree.close_writer()
-    code = """
+    code = r"""
 import os, sys
 from pathlib import Path
 from pipy_harness.native.session_tree import NativeSessionTree
