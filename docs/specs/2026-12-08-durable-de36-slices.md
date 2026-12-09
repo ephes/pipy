@@ -292,8 +292,15 @@ records why. Numbered from 1 for this spec.
    result's receipt. A crash before the closing commit leaves neither,
    and the reopen replays. Only a host that is closing interrupts instead
    (the tool call's cancel event has fired: nothing is stored, DE35
-   decision 28, decision 10); a failing closing commit is the session's
-   failure, as any failed commit, and stores nothing. DE35b's tests that
+   decision 28, decision 10). A closing commit that fails is the
+   session's failure, as any failed commit; because it is one commit,
+   storage holds both the outcome and the children's end or neither,
+   also when the commit reached storage and failed only before its
+   acknowledgement (SQLite can do that): the reopen's first commit then
+   finds `result` and returns it (DE35b), and otherwise replays. The
+   error text is made valid UTF-8 before it is stored (lone surrogates
+   replaced by U+FFFD), so the result can be measured and saved as a
+   receipt. DE35b's tests that
    expected an invocation failure from an attempt error now expect the
    stored error result. (c) Before its closing commit, the
    attempt waits until every tool call it launched has passed its
@@ -319,17 +326,21 @@ records why. Numbered from 1 for this spec.
    invocation's `TaskSignal` as it does for an abort mark (`_observe`
    signals only nonterminal marks today); its late commits meet the
    terminal row and change nothing. This is a general fix: `end_nested`
-   at any settlement has the same gap. **The fence at the invocation.**
-   A reserved child can pass `_Tool.run`'s cancellation check and then
-   wait (building its environment in `_transport`) while the closing
-   commit ends it. DE36a makes `_Tool.run` check its task signal as the
-   last synchronous step before it hands the call to the executor's
-   `invoke`, with no await between that check and the handoff; a set
-   signal settles the call `aborted` without invoking the tool (its row
-   is already terminal, so this stores nothing). A child past the fence
-   is the tool's own invocation and is cancelled cooperatively through
-   that signal, the window Pi has between a script's end and its
-   settlement. A crash before the closing commit leaves no outcome and
+   at any settlement has the same gap. **The fence at the tool port.**
+   Between reservation and the tool's code lie `_Tool.run`'s checks,
+   `_transport` (building the environment) and the hand-off through
+   `owned_call` to the worker that enters the port; any check before the
+   last of these leaves a window. DE36a puts the fence where the tool
+   starts: on the worker thread, as the last step before it calls the
+   tool port, it reads the task's `TaskSignal`. The scheduler sets that
+   signal in the same step in which it publishes the commit that made
+   the row terminal, before the publication returns, so the ordering is:
+   a port not yet entered when the closing commit is published is never
+   entered (the call ends `aborted`, its row is already terminal, nothing
+   is stored); a port entered before it is the tool's own invocation and
+   is cancelled cooperatively through that signal, as every aborted tool
+   call in the harness is. That second case is the final boundary and is
+   the same window Pi has between a script's end and its settlement. A crash before the closing commit leaves no outcome and
    no ended children, and the rerun decides again.
 5. **JSON equality is the keyed executor's.** Every comparison of
    arguments (a journaled global's, `earlier`'s) uses the equality
@@ -572,9 +583,13 @@ event:
   `hold` runs: the error result and the hold's end are stored in one
   commit and the codemode call settles with that result; a SIGKILL
   before that commit (the hook blocks after the kill) leaves neither,
-  and the reopen replays to the uninterrupted output. A child held
+  and the reopen replays to the uninterrupted output; a closing commit
+  that lands and then fails before its acknowledgement (test hook)
+  leaves both, and the reopen returns the stored result. An error whose
+  message holds a lone surrogate is stored as valid UTF-8 and saved. A child held
   (test hook) in `_transport` until the closing commit is published
-  never invokes its tool. A SIGKILL before
+  never invokes its tool; one held after the hand-off, before the worker
+  enters the port, never enters it. A SIGKILL before
   the closing commit leaves neither outcome nor ended children. An
   ordinary tool that cancels its wait right after admitting a slow child
   still settles only after the child finished its work (DE25d).
