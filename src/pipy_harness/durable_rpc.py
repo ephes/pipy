@@ -833,12 +833,18 @@ class DurableRpcServer:
         """A run executes here and its written events have not ended it
         (without events, after the projection refused a shape: it executes).
 
-        Only while this server's ``product.resume()`` runs: once it returned,
-        a run a compaction handoff starts belongs to that compaction, even
-        while the resume task still waits for its drain (DE43c3 round 19).
-        ``get_state`` drains first, so the returned run's end is written."""
-        return self._product_resuming and (
-            self._events.run_open or self._events.refused
+        Only while this server's ``product.resume()`` holds the product
+        control and executes: before (waiting behind a compaction drive) and
+        after it, a run a compaction handoff drives belongs to that
+        compaction, even while the resume task still drains (DE43c3 rounds
+        19 and 33). ``get_state`` drains first, so the returned run's end is
+        written."""
+        product = self._product
+        executing = product is not None and product._resume_executing()
+        return (
+            self._product_resuming
+            and executing
+            and (self._events.run_open or self._events.refused)
         )
 
     async def _get_state(self) -> dict[str, Any]:

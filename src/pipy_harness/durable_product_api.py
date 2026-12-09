@@ -826,6 +826,13 @@ class DurableProductSession:
     def _resuming(self) -> bool:
         return self._current is not None and not self._current.task.done()
 
+    def _resume_executing(self) -> bool:
+        """A ``resume()`` holds the product control and executes (private
+        for the RPC ``isStreaming``; one waiting for the control does not)."""
+        return (
+            self._resuming() and self._current is not None and self._current.executing
+        )
+
     def _pending_compactions(self) -> list[asyncio.Task[DurableCompaction]]:
         return [work for work in self._compaction_work if not work.done()]
 
@@ -1379,6 +1386,7 @@ class DurableProductSession:
         async def serialized() -> DurableRunResult:
             assert operation is not None
             async with self._control:
+                operation.executing = True
                 try:
                     self._mutation_gate()
                     return await self._run_to_rest(selection)

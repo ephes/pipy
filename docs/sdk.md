@@ -96,9 +96,10 @@ active run is placed and answered by the unselected `resume()` or the
 compaction drive that already executes that run. Calling `resume()` after the
 commit is safe in those cases: it joins a resume already executing, or runs
 what the commit started. Beside an explicitly selected retry
-(`resume(selection)`), which runs no boundary, the input stays queued and a
-bare `resume()` refuses `selection_required` until the retry returns; resume
-after it:
+(`resume(selection)`), which runs no boundary, the input stays queued, and a
+bare `resume()` refuses `selection_required` while that retry is the newest
+generation, also after it ended. A fresh input or `submit_continue()` then
+starts a newer run with the queued items, which `resume()` executes:
 
 ```python
 async def send(product, text: str, request_id: str):

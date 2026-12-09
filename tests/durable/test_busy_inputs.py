@@ -688,13 +688,34 @@ def test_rpc_prompt_beside_a_draining_resume_on_a_handoff_run_is_resumed(
     assert "LATE" in users
 
 
+def _hold_handoff_idle_check(product, window, release):
+    """With ``window == "idle check"``, hold the handoff's idle read (under
+    the product control, before it counts as driving) until ``release``;
+    returns the event set when it is held."""
+    held = threading.Event()
+    if window != "idle check":
+        return held
+    read_once = product._read
+
+    async def hold_idle_check(job):
+        if "_drive_when_idle.<locals>" in job.__qualname__:
+            held.set()
+            assert await asyncio.to_thread(release.wait, 10)
+        return await read_once(job)
+
+    product._read = hold_idle_check
+    return held
+
+
+@pytest.mark.parametrize("window", ["driving", "idle check"])
 def test_rpc_follow_up_resume_waits_for_a_handoff_that_starts_during_its_drain(
-    tmp_path,
+    tmp_path, window
 ):
-    """DE43c3 round 32: a prompt replay schedules a resume behind the RPC
-    resume still draining; a compaction handoff starts driving before that
-    drain ends. The scheduled resume then leaves the run to the compaction
-    (and resumes after it), so ``isStreaming`` stays false meanwhile."""
+    """DE43c3 rounds 32 and 33: a prompt replay schedules a resume behind the
+    RPC resume still draining; a compaction handoff starts driving before
+    that drain ends, or holds the control in its idle check while it ends.
+    The scheduled resume does not execute beside the compaction (it waits
+    for it), so ``isStreaming`` stays false meanwhile."""
     from compaction_task_support import MANUAL
 
     from pipy_harness.sdk import HarnessSettings
@@ -704,6 +725,7 @@ def test_rpc_follow_up_resume_waits_for_a_handoff_that_starts_during_its_drain(
     run_done, let_run_return = threading.Event(), threading.Event()
     handoff_pending, let_handoff_drive = threading.Event(), threading.Event()
     in_rpc_drain, let_rpc_drain = threading.Event(), threading.Event()
+    let_check_finish = threading.Event()
     try:
         for i in range(3):
             message = f"W{i} " + "x" * 400
@@ -737,6 +759,7 @@ def test_rpc_follow_up_resume_waits_for_a_handoff_that_starts_during_its_drain(
         product._run = hold_run
         product._compaction_result = hold_handoff
         watch.drain = hold_drain
+        checking_idle = _hold_handoff_idle_check(product, window, let_check_finish)
         rpc.send({"id": "fails", "type": "prompt", "message": "FAILS"})
         assert rpc.response("fails")["success"]
         assert wire.holds[3][0].wait(5)
@@ -751,16 +774,23 @@ def test_rpc_follow_up_resume_waits_for_a_handoff_that_starts_during_its_drain(
         rpc.send({"id": "kept", "type": "prompt", "message": "replay"})
         assert rpc.response("kept")["data"] == {"disposition": "queued"}
         let_handoff_drive.set()
+        if window == "idle check":
+            # The handoff holds the control before it counts as driving.
+            assert checking_idle.wait(5)
+            let_rpc_drain.set()
+            server._owner.schedule(lambda: asyncio.sleep(0.1)).result(5)
+            let_check_finish.set()
         assert wire.holds[5][0].wait(5)
         let_rpc_drain.set()
         # The old RPC resume finishes draining; its scheduled follow-up must
-        # not register beside the compaction's drive.
+        # not execute beside the compaction's drive.
         server._owner.schedule(lambda: asyncio.sleep(0.1)).result(5)
         rpc.send({"id": "state", "type": "get_state"})
         assert rpc.response("state")["data"]["isStreaming"] is False
         wire.holds[5][1].set()
         assert rpc.response("compact")["success"]
     finally:
+        let_check_finish.set()
         let_run_return.set()
         let_handoff_drive.set()
         let_rpc_drain.set()

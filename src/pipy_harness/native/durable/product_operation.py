@@ -16,3 +16,6 @@ class RunOperation:
     task: asyncio.Task[DurableRunResult]
     # Set on the caller loop only after this Product actually requested close.
     close_requested: bool = False
+    # Set once the operation holds the product control and executes (not
+    # while it waits behind a compaction drive or another holder).
+    executing: bool = False
