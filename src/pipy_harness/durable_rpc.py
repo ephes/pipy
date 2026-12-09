@@ -315,6 +315,8 @@ class DurableRpcServer:
         self._active: asyncio.Task[None] | None = None
         # Running ``compact`` commands (DE29h), joined at close.
         self._compactions: set[asyncio.Task[None]] = set()
+        # Compactions admitted during a resume: they drive nothing until one.
+        self._awaiting_resume: set[asyncio.Task[None]] = set()
         # A prompt admitted while an idle compaction here owned execution.
         self._resume_after_compaction = False
         # ``self._events.run_open``: whether the last run the written events
@@ -684,7 +686,11 @@ class DurableRpcServer:
 
     def _compacting_here(self) -> list[asyncio.Task[None]]:
         current = asyncio.current_task()
-        return [t for t in self._compactions if not t.done() and t is not current]
+        return [
+            t
+            for t in self._compactions
+            if not t.done() and t is not current and t not in self._awaiting_resume
+        ]
 
     def _start_resume(self, *, startup: bool) -> None:
         previous = self._active
@@ -739,6 +745,7 @@ class DurableRpcServer:
         try:
             await self._compact_once(cid, instructions)
         finally:
+            self._awaiting_resume.discard(asyncio.current_task())
             if self._resume_after_compaction and not self._compacting_here():
                 self._resume_after_compaction = False
                 if not self._closing:
@@ -747,6 +754,11 @@ class DurableRpcServer:
     async def _compact_once(self, cid: Any, instructions: str | None) -> None:
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
+        work = asyncio.current_task()
+        if product._resuming() and work is not None:
+            # compact() decides before its first await: admitted during a
+            # resume, it waits for one and drives no prompt (DE43c3 round 17).
+            self._awaiting_resume.add(work)
         try:
             result = await product.compact(instructions)
         except DurableProductError as error:

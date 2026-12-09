@@ -510,6 +510,8 @@ class DurableProductSession:
         self._admission_tail: asyncio.Task[DurableAdmission] | None = None
         self._close_work: asyncio.Task[None] | None = None
         self._current: RunOperation | None = None
+        # Compactions a busy compact() admitted wait here for a resume().
+        self._resume_waiters: list[asyncio.Future[None]] = []
         # Host queue settings for the inbox boundaries (Pi steeringMode and
         # followUpMode). Changing them requires durable configuration.
         self._queue_modes: tuple[str, str] = DEFAULT_QUEUE_MODES
@@ -776,8 +778,7 @@ class DurableProductSession:
         # busy even if that resume ends before the admission ahead of it.
         resuming = self._resuming()
         if previous is None and not self._executing():
-            first = self._start_owned(lambda: self._admit_unless_compacting(draft))
-            work = self._spawn(lambda: self._idle_admission(draft, first))
+            work = self._start_owned(lambda: self._admit(draft))
         else:
             ahead = [previous]
             previous = None
@@ -815,34 +816,7 @@ class DurableProductSession:
                     raise DurableProductError("busy") from None
             # The final boundary committed first: the idle admission waits
             # for the owner. The old resume must never drive an unrelated input.
-        return await self._idle_admission(draft, None)
-
-    async def _idle_admission(
-        self, draft: InputDraft, attempt: asyncio.Task[DurableAdmission | None] | None
-    ) -> DurableAdmission:
-        """Admit under the product control once no ``compact()`` is pending:
-        its drive would run a fresh start (it resumes the whole scheduler)."""
-        while True:
-            if attempt is None:
-                while pending := self._pending_compactions():
-                    await asyncio.wait(pending)
-                attempt = self._start_owned(
-                    lambda: self._admit_unless_compacting(draft)
-                )
-            admitted = await asyncio.shield(attempt)
-            attempt = None
-            if admitted is not None:
-                return admitted
-
-    async def _admit_unless_compacting(
-        self, draft: InputDraft
-    ) -> DurableAdmission | None:
-        # Under the control. A registered resume() runs every live task
-        # before a pending compaction can drive, so it runs this start too.
-        # Without one the compaction's drive would: it goes first.
-        if self._pending_compactions() and not self._resuming():
-            return None
-        return await self._admit(draft)
+        return await self._owned(lambda: self._admit(draft))
 
     def _resuming(self) -> bool:
         return self._current is not None and not self._current.task.done()
@@ -851,13 +825,9 @@ class DurableProductSession:
         return [work for work in self._compaction_work if not work.done()]
 
     def _executing(self) -> bool:
-        """A ``resume()``, a pending ``compact()`` or another holder of the
-        product control owns execution."""
-        return (
-            self._resuming()
-            or self._control.locked()
-            or bool(self._pending_compactions())
-        )
+        """A ``resume()`` or another holder of the product control owns
+        execution."""
+        return self._resuming() or self._control.locked()
 
     async def _lookup(self, kind: str, key: str) -> SubmissionRecord | None:
         def lookup() -> SubmissionRecord | None:
@@ -1394,6 +1364,10 @@ class DurableProductSession:
             nonlocal operation
             operation = RunOperation(selection, work)
             self._current = operation
+            waiters, self._resume_waiters = self._resume_waiters, []
+            for waiter in waiters:
+                if not waiter.done():
+                    waiter.set_result(None)
 
         async def serialized() -> DurableRunResult:
             assert operation is not None
@@ -2156,6 +2130,13 @@ class DurableProductSession:
             raise DurableProductError("unavailable")
         return done
 
+    async def _drive_when_idle(self, task_id: int) -> DurableCompaction | None:
+        # Under the control: no admission can start a run meanwhile.
+        storage = self._session._owner.storage
+        if await self._read(lambda: latest_active(storage, self._header())):
+            return None
+        return await self._drive_compaction(task_id)
+
     async def _compacting(self) -> bool:
         """Pi ``isCompacting``: the committed ``pipy.live`` lists a
         compaction status. Private for the RPC ``get_state``."""
@@ -2165,7 +2146,10 @@ class DurableProductSession:
 
     async def _compaction_result(self, task_id: int) -> DurableCompaction:
         """Wait for a compaction admitted during a ``resume()``; once that
-        resume returns with the compaction still live, drive it."""
+        resume returns with the compaction still live, drive it. The drive
+        resumes the whole scheduler: while the latest run is active (a
+        refused or failed resume, or a run admitted since) only the next
+        explicit ``resume()`` executes it, the compaction waits for that."""
         storage = self._session._owner.storage
         wake = asyncio.Event()
         bridge = ProductWake(self._session, wake)
@@ -2177,21 +2161,32 @@ class DurableProductSession:
                 if done is not None:
                     return done
                 current = self._current
+                started: asyncio.Future[None] | None = None
                 if current is None or current.task.done():
-                    return await asyncio.shield(
-                        self._start_owned(lambda: self._drive_compaction(task_id))
+                    started = asyncio.get_running_loop().create_future()
+                    self._resume_waiters.append(started)
+                    driven = await asyncio.shield(
+                        self._start_owned(lambda: self._drive_when_idle(task_id))
                     )
+                    if driven is not None:
+                        return driven
+                    if self._resuming():
+                        continue
                 changed = asyncio.create_task(wake.wait())
+                waits: list[asyncio.Future[Any]] = [changed, closed]
+                if started is not None:
+                    waits.append(started)
+                elif current is not None:
+                    waits.append(current.task)
                 try:
-                    await asyncio.wait(
-                        (changed, closed, current.task),
-                        return_when=asyncio.FIRST_COMPLETED,
-                    )
+                    await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
                     if closed.done():
                         raise DurableProductError("closed")
                 finally:
                     changed.cancel()
                     await asyncio.gather(changed, return_exceptions=True)
+                    if started is not None and started in self._resume_waiters:
+                        self._resume_waiters.remove(started)
         finally:
             bridge.stop()
             closed.cancel()

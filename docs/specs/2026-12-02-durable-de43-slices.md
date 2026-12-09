@@ -224,11 +224,16 @@ the compaction and admits (round 11). The host commit refuses a fresh idle
 start while a `compact()` call is pending (admission to result, also in the
 handoff after a resume it was admitted during), as during a finishing
 `resume()`: that owner would run it (rounds 13 and 14); queueing on a run the
-compaction drives stays allowed. An ordinary fresh start waits instead until no
-`compact()` is pending, re-checked under the product control, because the drive
-resumes the whole scheduler and would run it (round 15). A `resume()`
-registered behind the start runs every live task before that drive, so then
-the start keeps its place (round 16). On a
+compaction drives stays allowed. Decision (round 17, replacing the ordinary
+fence of rounds 15 and 16): the handoff of a `compact()` admitted during a
+`resume()` drives only when, under the product control, the latest run is
+inactive. Otherwise (a refused or failed resume, or a fresh start admitted
+since) it waits for the next explicit `resume()`, whose scheduler finishes it,
+so a compaction never executes a run nobody resumed. An ordinary fresh start
+is then admitted at once, with no compaction fence. RPC tracks the compactions
+it sent during a run; they drive nothing a later prompt starts, so that prompt
+resumes at once instead of waiting behind them, and `isStreaming` stays false
+for a run only an idle `compact` drives (documented). On a
 legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
 Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
 reservation, under which a different request ID was `busy` at once. The

@@ -48,8 +48,10 @@ entries oldest-first, and a version bump shows the new entries at startup.
   A string request ID can be replayed after reopen. SDK admissions
   run in call order: a concurrent input waits for the one ahead and queues,
   also on a run an idle `compact()` drives, instead of refusing `busy`. The
-  durable TUI keeps refusing a prompt beside a held run (`busy`).
-  See `docs/durable-rpc.md`.
+  durable TUI keeps refusing a prompt beside a held run (`busy`). A
+  `compact()` called during a run never executes a run nobody resumed: if
+  the latest run is still active when that run's resume ends, it waits for
+  the next `resume()`. See `docs/durable-rpc.md`.
 
 - Durable RPC and both SDKs accept keyed `steer` and `follow_up` text on
   an active run (DE43c2). A lost acknowledgement can be retried after reopen.

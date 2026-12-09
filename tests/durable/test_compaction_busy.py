@@ -534,7 +534,9 @@ def test_host_commit_refuses_a_fresh_start_before_a_pending_compaction_drives(
 ) -> None:
     """DE43c3: a ``compact()`` admitted during a resume drives what is left
     once that resume returns. Until its result the host commit refuses a
-    fresh start, also in the handoff before the drive holds the control."""
+    fresh start, also in the handoff before the drive holds the control. An
+    ordinary fresh start is admitted; the drive then runs nothing and the
+    compaction waits for the next explicit resume (round 17)."""
 
     async def exercise() -> None:
         wire = Script()
@@ -573,27 +575,62 @@ def test_host_commit_refuses_a_fresh_start_before_a_pending_compaction_drives(
                 with pytest.raises(DurableProductError, match="already_admitted"):
                     await p.commit(lambda tx: tx.submit("host"))
                 assert len((await state(p))["submissions"]) == rows
-                # An ordinary fresh start waits for the compaction instead.
-                ordinary = asyncio.create_task(p.submit("ordinary"))
-                for _ in range(10):
-                    await asyncio.sleep(0)
-                assert not ordinary.done()
-                assert len((await state(p))["submissions"]) == rows
+                # An ordinary fresh start is admitted; the handoff then
+                # leaves the compaction to the next explicit resume.
+                requests = len(wire.bodies)
+                admitted = await asyncio.wait_for(p.submit("ordinary"), 10)
+                assert admitted.generation_task_id is not None
             finally:
                 release.set()
                 drive.set()
-            outcome = await asyncio.wait_for(compacting, 20)
-            assert outcome.status == "completed"
-            requests = len(wire.bodies)
-            admitted = await asyncio.wait_for(ordinary, 10)
-            assert admitted.generation_task_id is not None
+            for _ in range(50):
+                await asyncio.sleep(0.01)
+            assert not compacting.done()
             # The compaction ran nothing of it; the explicit resume does.
             assert len(wire.bodies) == requests
-            assert all(
-                ("user", "ordinary") not in wire.texts(n) for n in range(requests)
-            )
             assert (await p.resume()).task_id == admitted.generation_task_id
-            assert wire.texts(len(wire.bodies) - 1)[-1] == ("user", "ordinary")
+            assert any(
+                ("user", "ordinary") in wire.texts(n)
+                for n in range(requests, len(wire.bodies))
+            )
+            outcome = await asyncio.wait_for(compacting, 20)
+            assert outcome.status == "completed"
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_a_refused_resume_leaves_its_compaction_to_the_next_resume(
+    product: Product,
+) -> None:
+    """DE43c3 round 17: a ``compact()`` admitted during a ``resume()`` that
+    refuses (an unknown retry selection) does not drive the fresh run that
+    resume was asked for; only the next explicit resume executes it."""
+    from pipy_harness.sdk import DurableRunSelection
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            await product.turns("1", "2", "3")
+            admitted = await p.submit("fresh")
+            requests = len(wire.bodies)
+            refused = asyncio.create_task(
+                p.resume(DurableRunSelection(999_999, "a" * 32))
+            )
+            await asyncio.sleep(0)
+            compacting = asyncio.create_task(p.compact())
+            with pytest.raises(DurableProductError):
+                await asyncio.wait_for(refused, 10)
+            for _ in range(50):
+                await asyncio.sleep(0.01)
+            assert not compacting.done()
+            assert len(wire.bodies) == requests
+            assert (await p.resume()).task_id == admitted.generation_task_id
+            assert any(
+                ("user", "fresh") in wire.texts(n)
+                for n in range(requests, len(wire.bodies))
+            )
+            outcome = await asyncio.wait_for(compacting, 20)
+            assert outcome.status == "completed"
 
     asyncio.run(asyncio.wait_for(exercise(), 60))
 

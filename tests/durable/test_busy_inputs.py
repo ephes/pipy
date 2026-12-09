@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -669,6 +670,73 @@ def test_rpc_prompt_on_a_compaction_driven_run_starts_no_second_owner(tmp_path):
     ]
     assert users[:2] == ["KEPT", "LATE " + "y" * 400]
     assert "run refused" not in rpc.errors.read_text()
+
+
+def test_rpc_prompt_beside_a_compaction_awaiting_a_resume_resumes(tmp_path):
+    """DE43c3 round 17: a ``compact`` sent during an RPC run waits for a
+    resume once a prompt started a fresh run before its drive; RPC starts
+    that resume instead of deferring it behind the compaction."""
+    from compaction_task_support import MANUAL
+    from test_durable_rpc import Client, TextWire
+
+    from pipy_harness.sdk import HarnessSettings
+
+    wire = TextWire()
+    rpc = Client(tmp_path, wire, settings=HarnessSettings(compaction=MANUAL))
+    ran, release = threading.Event(), threading.Event()
+    handed, drive = threading.Event(), threading.Event()
+    try:
+        for index in range(3):
+            rpc.send({"id": f"p{index}", "type": "prompt", "message": f"W{index}"})
+            assert rpc.response(f"p{index}")["success"] is True
+            rpc.until(lambda r: r.get("type") == "agent_end")
+        product = rpc.server._product
+        assert product is not None
+        run_once, result_of = product._run, product._compaction_result
+
+        async def finishing(*args, **kwargs):
+            # The run returned; its resume is still registered.
+            result = await run_once(*args, **kwargs)
+            product._run = run_once
+            ran.set()
+            await asyncio.to_thread(release.wait, 10)
+            return result
+
+        async def held(task_id):
+            handed.set()
+            await asyncio.to_thread(drive.wait, 10)
+            return await result_of(task_id)
+
+        product._run = finishing
+        product._compaction_result = held
+        rpc.send({"id": "b", "type": "prompt", "message": "BUSY"})
+        assert rpc.response("b")["success"] is True
+        assert ran.wait(10)
+        rpc.send({"id": "c", "type": "compact"})
+        assert handed.wait(10)
+        release.set()
+        rpc.until(lambda r: r.get("type") == "agent_end")
+        deadline = time.monotonic() + 10
+        while not (rpc.server._active is not None and rpc.server._active.done()):
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        calls = len(wire.calls)
+        rpc.send({"id": "n", "type": "prompt", "message": "NEXT"})
+        assert rpc.response("n")["data"] == {"disposition": "started"}
+        drive.set()
+        assert rpc.response("c")["success"] is True
+        rpc.until(lambda r: r.get("type") == "agent_end")
+    finally:
+        release.set()
+        drive.set()
+        assert rpc.close() == 0
+    users = [
+        m["content"]
+        for _url, call in wire.calls[calls:]
+        for m in call["body"]["messages"][-1:]
+        if m["role"] == "user"
+    ]
+    assert "NEXT" in users
 
 
 def test_busy_admission_validates_retry_evidence_before_writing(tmp_path, stores):  # noqa: F811

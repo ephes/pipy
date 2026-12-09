@@ -471,7 +471,11 @@ knows it too.
   scheduler itself; a summary that drains items a failed run kept starts
   their run, which the call executes (no other run). While a `resume()` executes, the
   running scheduler takes it and the summary queues for that run's
-  boundary; the call drives what is left once the run returns. Refusals
+  boundary; the call drives what is left once the run returns, unless the
+  latest run is still active then (a refused or failed `resume()`, or a
+  run admitted since): the drive would execute it, so the call waits for
+  the next explicit `resume()`, whose scheduler finishes it (DE43c3).
+  Refusals
   before any write: `no_input` (no run yet), `busy` (a run is active but no
   `resume()` executes it), `foreign_live_task`, `incompatible` (a changed
   tool catalog), `profile_required`, `invalid_request` (instructions not a
