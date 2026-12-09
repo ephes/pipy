@@ -190,18 +190,19 @@ async def phase(task, runtime, context):
   scope has live work refuses `not_supported` and marks nothing; an idle
   one returns after withdrawing its queued inputs. A background task may
   abort its own or an ownerless conversation (DE31j): it parks and the
-  main drain runs the abort handlers of the marked tasks. Reserved work
-  there without cleanup authority (a generation of an ownerless
-  conversation, see below) refuses `not_supported` and marks nothing, as
-  the host's conversation abort refuses it. With `background=True` on its
+  main drain runs the abort handlers of the marked tasks. A generation of
+  an ownerless conversation (the product's run) still refuses
+  `not_supported` there and marks nothing: the product owns its run's
+  abort (`abort()`, DE43c4), and only the host's conversation abort
+  reaches it besides. With `background=True` on its
   own conversation the abort reaches the calling task too: its invocation
   ends (`InvocationEnded`) and its abort handler runs, as in Pi.
-- Generations and tool tasks get abort cleanup authority only from an
-  ordinary owner's cascade (DE16j). A plainly marked task in a
-  task-owned conversation now has it too: only its owner's handle, the
-  host's conversation abort (DE31h) or a cascade can mark it, so the
-  authority is derived from durable state and a mark that survives a
-  restart is still cleaned up.
+- Generations and tool tasks get abort cleanup authority from an
+  ordinary owner's cascade (DE16j) or a plain mark (DE43c4: no
+  `abortReason`), in any conversation: only a handle, the host's
+  conversation abort (DE31h), the product's `abort()` or a cascade mark
+  them plainly, so the authority is derived from durable state and a mark
+  that survives a restart is still cleaned up.
 - `submission.abort()` (Pi `Submission.abort`) withdraws a queued
   submission (`aborted`; it settles `unanswered` and leaves the inbox); a
   placed one returns `already_placed`, a settled one `settled`. It is
@@ -254,8 +255,8 @@ page = conversations.scan({"ownerTaskId": task_id}, 50)
   conversation's generations and tool tasks are now aborted too: the
   plain mark in a task-owned conversation carries their cleanup
   authority, also after a restart. An ownerless conversation's live
-  generation still refuses (`UnsupportedTaskExecution`, nothing marked):
-  the product aborts its own through its leaf abort.
+  generation is not reached from a phase's handle (see above); the
+  product aborts its own run with `abort()` (DE43c4).
 - `agent()`/`aagent()` resolve the committed `pi.agent` with the
   scheduler's `AgentSource` (its registry's current snapshot and
   settings), per conversation (Pi `Conversation.agent`).

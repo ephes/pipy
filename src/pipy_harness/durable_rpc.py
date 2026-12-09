@@ -824,10 +824,17 @@ class DurableRpcServer:
 
     async def _abort_run(self, cid: Any) -> None:
         """Pi RPC ``abort``: answer once the run's cleanup has retired; the
-        events it committed are written first."""
+        events it committed are written first. RPC drives its runs, so when
+        nothing executes here the cleanup gets a resume of its own (it runs
+        abort handlers only)."""
         product, gate = self._product, self._gate
         assert product is not None and gate is not None
         await product.abort()
+        if not self._running_here() and await self._live_work():
+            self._drive_after_compactions()
+        active = self._active
+        if active is not None and not active.done():
+            await asyncio.gather(active, return_exceptions=True)
         await self._view()
         async with gate:
             self._respond(cid, "abort", None)

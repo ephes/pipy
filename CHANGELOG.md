@@ -34,7 +34,8 @@ entries oldest-first, and a version bump shows the new entries at startup.
   `DurableSyncSession.abort()` and the `abort` command of `pipy durable rpc`
   mark the conversation's live work and withdraw its queued inputs in one
   commit; the run ends `aborted` (a tool round closes with an error result
-  per call) and the call returns once the cleanup has retired. The host's
+  per call). The executing `resume()` runs the cleanup and `abort()` waits
+  for it; an idle run ends on the next `resume()` (RPC starts it). The host's
   conversation abort now reaches an ownerless conversation's generation
   root, and the committed view reads the round an abort closed.
   `abort_retry` and the configuration controls keep refusing `incompatible`.

@@ -41,6 +41,7 @@ from .storage import DocumentQuery, EntryQuery, Storage, SubmissionQuery, TaskQu
 from .submissions import RETRY_RUN, RUN
 from .tool_graph import (
     _round_calls,
+    aborted_result_id,
     aborted_round_slot,
     child_result_id,
     result_value,
@@ -251,6 +252,9 @@ def _prefix(
             break
         if "taskId" in slot:
             id = child_result_id(parent, assistant_id, call, slot, rows, by_id)
+            if id is None:
+                # An abort's saved receipt (DE43c4), before the round closes.
+                id = aborted_result_id(parent, assistant_id, call, slot, rows, by_id)
             if id is None:
                 held = True
                 continue

@@ -600,9 +600,9 @@ task.
   result `Tool <name> was aborted` for it, or `tool_unavailable` (`Tool
   <name> is not available`) when it was unoffered (DE24e2d). A started
   unoffered task that ended without a result gets the same
-  `tool_unavailable` result. Native has
-  no public abort of a generation waiting on its tools yet (DE22d2); the
-  acceptance case drives the closure on a real stored round.
+  `tool_unavailable` result. The product's `abort()` (DE43c4) aborts a
+  generation waiting on its tools; `test_product_abort.py` covers it, and
+  the DE22d2 case drives the closure on a real stored round.
 - **Crash.** A committed result is never run again: after a kill in a
   sequential round's second call, the first call's effect stays single and
   the second runs again only under its stored replay rule.

@@ -67,7 +67,7 @@ from .native.durable.inspection_values import (
     TaskInspection,
 )
 from .native.durable.legacy_import import SEED_KIND, import_record
-from .native.durable.ordinary_abort import mark_conversation, withdraw_idle
+from .native.durable.ordinary_abort import mark_scope
 from .native.durable.ownership import StoreGuardHeld
 from .native.durable.product_acquisition import acquire
 from .native.durable.product_binding import (
@@ -142,6 +142,7 @@ from .native.durable.submissions import (
     unanswered_reason,
     wait_submission,
 )
+from .native.durable.task_values import identity
 from .native.durable.tasks import Task
 from .native.durable.tool_execution import (
     RECEIPT_DOC,
@@ -507,8 +508,6 @@ class DurableProductSession:
         # drive the scheduler, which runs every live task, so no fresh start
         # commits meanwhile (DE43c3).
         self._compaction_work: set[asyncio.Task[DurableCompaction]] = set()
-        # abort() calls (DE43c4): their drive may execute the scheduler.
-        self._abort_work: set[asyncio.Task[None]] = set()
         # The last ordinary admission (DE43c3): each one waits for it.
         self._admission_tail: asyncio.Task[DurableAdmission] | None = None
         self._close_work: asyncio.Task[None] | None = None
@@ -648,6 +647,9 @@ class DurableProductSession:
         return header(self._session._owner.storage, self._path, self._workspace)
 
     def _support(self) -> InspectionSupport:
+        return InspectionSupport(self._definitions())
+
+    def _definitions(self) -> tuple[Task[Any, Any, Any], ...]:
         definitions: tuple[Task[Any, Any, Any], ...] = (
             (self._tool,)
             if self._profile is None
@@ -660,7 +662,7 @@ class DurableProductSession:
             snapshot = self._agent.registry.snapshot()
             found = (snapshot.task(name) for name in snapshot.task_names())
             definitions += tuple(task for task in found if task is not None)
-        return InspectionSupport(definitions)
+        return definitions
 
     async def submit(
         self,
@@ -974,9 +976,7 @@ class DurableProductSession:
             return await admit_product_queue(
                 tx, cid, InputDraft(kind, key, message, when_busy=when_busy)
             )
-        if in_commit and (
-            self._resuming() or self._pending_compactions() or self._abort_work
-        ):
+        if in_commit and (self._resuming() or self._pending_compactions()):
             # The owner of execution would run a fresh start; the commit
             # holds the Session line and cannot wait for it.
             raise DurableProductError("already_admitted" if kind == "input" else "busy")
@@ -2326,96 +2326,70 @@ class DurableProductSession:
         One commit marks every live foreground task of the conversation (the
         run's generation, its tool calls, a live compaction) and withdraws
         its queued inputs; the generation's abort handler then ends the run
-        ``aborted``. While a ``resume()`` executes, its scheduler runs that
-        cleanup and this call waits for it; otherwise this call drives the
-        cleanup itself under the product control: it runs abort handlers
-        only, never a run admitted after the mark. Returns once that work has
-        physically retired (``resume()``, ``inspect()`` and ``completed()``
-        read the aborted run). With nothing live it only withdraws the
-        queued inputs. An input admitted after the mark stays queued for the
-        next run; a host commit's fresh start refuses ``already_admitted``
-        while the abort is pending, as beside a finishing ``resume()``.
-        Refusals: ``profile_required`` (live work and no profile), ``closed``,
-        ``incompatible`` for options.
+        ``aborted``. This call executes nothing itself: a ``resume()`` or a
+        compaction drive that executes runs the cleanup, and this call waits
+        for it (its pause joins the work physically). Otherwise the next
+        ``resume()`` runs the cleanup (abort handlers only; the selected
+        ``resume(selection)`` for an authorized retry). With nothing live it
+        only withdraws the queued inputs. An input admitted after the mark
+        stays queued for the next run. Refusals before any write:
+        ``profile_required`` (live work and no profile), the resume
+        preflight's ``foreign_live_task`` and ``incompatible`` (also for a
+        changed tool catalog, whose recovery cannot clean up a marked run),
+        ``closed``, ``incompatible`` for options.
         """
         _options(unsupported)
         self._check("durable_abort")
         self._mutation_gate()
-        work = self._spawn(self._abort)
-        self._abort_work.add(work)
-        work.add_done_callback(self._abort_work.discard)
-        await asyncio.shield(work)
-
-    def _scheduler_open(self) -> TaskScheduler | None:
-        scheduler = self._scheduler
-        if scheduler is None:
-            return None
-        with scheduler._guard:
-            return scheduler if scheduler._opened else None
+        await asyncio.shield(self._spawn(self._abort))
 
     async def _abort(self) -> None:
-        scheduler = self._scheduler_open()
-        if scheduler is None:
-            # Nothing ran here yet: mark and drive under the control.
-            await self._owned(self._abort_owned)
-            return
-        # Marks are commits: the open scheduler's publication fences the
-        # running work at once, whoever executes it.
-        try:
-            reached = await mark_conversation(
-                scheduler, self._conversation_id, False, wake=False
+        # The owners of execution when the mark commits run its cleanup.
+        executing = [
+            work
+            for work in (
+                None if self._current is None else self._current.task,
+                *self._pending_compactions(),
             )
+            if work is not None and not work.done()
+        ]
+        cid = self._conversation_id
+        definitions = {identity(d.name): d for d in self._definitions()}
+
+        async def mark(tx: AsyncTx) -> tuple[int, ...]:
+            return await mark_scope(
+                tx, cid, False, definitions, check=self._abort_check
+            )
+
+        try:
+            reached: tuple[int, ...] = await self._session.acommit(mark)
         except Exception as error:  # noqa: BLE001 - payload-free refusals
             raise self._product_error(error) from None
-        if not reached:
-            return
-        current = self._current
-        if current is not None and not current.task.done():
-            # That resume's scheduler runs the cleanup; its pause joins the
-            # work physically.
-            await asyncio.gather(current.task, return_exceptions=True)
-        await self._owned(lambda: self._abort_drive(reached))
+        if reached and executing:
+            await asyncio.gather(*executing, return_exceptions=True)
 
-    async def _abort_owned(self) -> None:
-        cid = self._conversation_id
-        reached: tuple[int, ...] = await self._session.acommit(
-            lambda tx: withdraw_idle(tx, cid)
-        )
+    def _abort_check(self, reached: tuple[int, ...]) -> None:
+        """On the line, before the mark's first write: refuse what no
+        ``resume()`` could clean up afterwards (as its preflight would)."""
         if not reached:
             return
         if self._profile is None:
             raise DurableProductError("profile_required")
-        value, root = await self._read(lambda: self._selected(None))
-        catalog = await self._read(lambda: self._preflight(root, value))
-        scheduler = await self._scheduler_for_run(value, catalog)
-        await scheduler.apause()
-        reached = await mark_conversation(scheduler, cid, False, wake=False)
-        await self._abort_drive(reached)
-
-    async def _abort_drive(self, reached: tuple[int, ...]) -> None:
-        """Under the control: execute the cleanup a mark left, unless a run
-        newer than the marked work started meanwhile (its own ``resume()``
-        finishes both then)."""
         storage = self._session._owner.storage
-
-        def pending() -> bool:
-            def terminal(task_id: int) -> bool:
-                row = storage.task(TaskId(task_id))
-                return (
-                    row is None
-                    or cast(Tree, row.to_tree())["state"]["status"] == "terminal"
-                )
-
-            live = [id for id in reached if not terminal(id)]
-            latest = self._header().get("latest_generation")
-            if not live or latest is None or latest in reached:
-                return bool(live)
-            return terminal(latest)
-
-        if await self._read(pending):
-            # No deferred boundary: the abort starts no run behind the one
-            # it ends.
-            await self._run_to_rest(None, boundary=False)
+        value = self._header()
+        catalog = RecoveryCatalog.capture(value, _tool_tree(self._tool))
+        for id in reached:
+            found = storage.task(TaskId(id))
+            row = None if found is None else cast(Tree, found.to_tree())
+            if (
+                row is not None
+                and row["kind"] == GENERATION_NAME
+                and "owner" not in row
+            ):
+                catalog = self._preflight(row, value)
+        if not catalog.unchanged:
+            # A changed catalog's recovery refuses a marked root.
+            raise DurableProductError("incompatible")
 
     async def abort_retry(self, *args: object, **kwargs: object) -> None:
         """Refused ``incompatible`` (DE43c4): no durable cancellation of one

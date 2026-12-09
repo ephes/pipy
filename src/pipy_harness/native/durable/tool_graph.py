@@ -267,9 +267,38 @@ def _child_result_id(
     return id
 
 
-HARNESS_ABORT_CODES = frozenset(
-    {"aborted", "interrupted", "tool_unavailable", "failed", "faulted", "orphaned"}
-)
+def aborted_result_id(
+    parent: Tree,
+    assistant_id: int,
+    call: AgentToolCall,
+    slot: Tree,
+    rows: list[Tree],
+    by_id: dict[int, EntryRecord],
+) -> int | None:
+    """The result a model call's task saved from its receipt when an abort
+    ended it (``tool_execution.settle_aborted_tool``), validated as its own
+    result; ``None`` when it has none. The completed view reads it before
+    and after the generation's abort handler closes the round (DE43c4)."""
+    child = owned_child(parent, assistant_id, call, slot, rows)
+    state = child["state"]
+    ending = state.get("outcome", {}) if state["status"] == "terminal" else {}
+    written = ending.get("result")
+    if ending.get("status") != "aborted" or written is None:
+        return None
+    if (
+        not child["abortRequested"]
+        or type(written) is not dict
+        or set(written) != {"kind", "entryId"}
+        or written["kind"] != "model"
+        or _descendants(child, rows)
+    ):
+        refuse()
+    found = by_id.get(safe_integer(written["entryId"]))
+    if found is None:
+        refuse()
+    assert found is not None
+    result_value(found, parent, assistant_id, call, slot)
+    return found.id
 
 
 def aborted_round_slot(
@@ -282,9 +311,12 @@ def aborted_round_slot(
 ) -> Tree:
     """The slot of a call in the round a generation's abort handler closed
     (``generation._close_aborted_round``, DE43c4): the result its task's
-    abort saved from a receipt, its task's own result, or one the
-    generation wrote (``unstarted_result``, ``ended_result``) for a call
-    never started or whose task ended without one. Validated as written."""
+    abort saved from a receipt, its task's own result, or the one the
+    generation wrote (``unstarted_result`` for a call never started,
+    ``ended_result`` for one whose task ended without a result), each
+    validated as that writer writes it."""
+    from .tool_rounds import ended_result, unstarted_result
+
     flagged = not offered
     expected = model_input(assistant_id, call.provider_correlation_id, flagged)
     child = next(
@@ -303,36 +335,37 @@ def aborted_round_slot(
         owned_child(parent, assistant_id, call, slot, [child])
     tree = cast(Tree, found.to_tree())
     if child is not None and tree.get("byTaskId") == child["id"]:
-        ending = child["state"].get("outcome", {})
-        written = ending.get("result")
-        if (
-            ending.get("status") != "aborted"
-            or type(written) is not dict
-            or written.get("entryId") != found.id
-        ) and child_result_id(
-            parent, assistant_id, call, slot, rows, {found.id: found}
-        ) != found.id:
+        by_id = {found.id: found}
+        if aborted_result_id(
+            parent, assistant_id, call, slot, rows, by_id
+        ) != found.id and (
+            child_result_id(parent, assistant_id, call, slot, rows, by_id) != found.id
+        ):
             refuse()
-        result_value(found, parent, assistant_id, call, slot)
         return slot
     if tree.get("byTaskId") != parent["id"]:
         refuse()
-    if child is not None and (
-        child["state"]["status"] != "terminal" or "result" in child["state"]["outcome"]
-    ):
+    if child is not None and child["state"]["status"] != "terminal":
         refuse()
+    ending = {} if child is None else child["state"]["outcome"]
+    if "result" in ending:
+        refuse()
+    harness = (
+        unstarted_result(call, slot)
+        if child is None or flagged
+        else ended_result(call, ending)
+    )
     message = decode_canonical(tree["model"][0]) if len(tree["model"]) == 1 else None
     if (
         tree["kind"] != "pi.tool-result"
         or type(message) is not AgentToolResultMessage
-        or not message.is_error
-        or type(message.details) is not dict
-        or set(message.details) != {"code"}
-        or message.details["code"] not in HARNESS_ABORT_CODES
+        or message.is_error is not True
+        or message.details != harness.details
+        or message.content != harness.content
+        or message.tool_name != harness.tool_name
+        or message.provider_correlation_id != harness.provider_correlation_id
     ):
         refuse()
-    assert type(message) is AgentToolResultMessage
-    match_result(message, call)
     return slot
 
 

@@ -478,10 +478,12 @@ await the same drain. An idle scope requires no storage writes or task creation.
 Only live foreground descendants hold ordinary cleanup. Even with an inbound
 wait or a terminal ancestor, an explicitly marked task with missing code can
 settle as `orphaned/missing_task`. Reserved generation and tool descendants
-use DE16j's ordinary-owner cascade. Selecting a reserved root outside that
-authority or an undecided task with a mismatched definition version rejects
-the transaction. DE16k owns blocked-task resolution. The single-run SDK abort
-and submission handling remain deferred.
+use DE16j's ordinary-owner cascade; since DE43c4 a plainly marked reserved
+root (a conversation abort's mark) holds cleanup authority too, so a
+conversation abort also reaches a bare generation root. An undecided task
+with a mismatched definition version rejects the transaction. DE16k owns
+blocked-task resolution. The product's `abort()` (DE43c4,
+[product session](durable-product-session.md)) is this conversation abort.
 
 With the private DE19a inbox, `test_abort_queued_inbox.py` replays Pi's
 queued-input cases from `harness-ownership` (lines 609, 656 and 695) through an
@@ -567,8 +569,9 @@ targets an ordinary task. An owner may also join a generation or tool child
 already marked for restart cleanup. DE16l covers ordinary conversation abort.
 DE19d makes conversation abort submission-aware: it withdraws queued inputs
 and keeps queued writes (`test_abort_queued_inbox.py`,
-[product session](durable-product-session.md)). Public conversation abort
-still refuses a bare generation root. Every DE16/P10 condition holds on 2026-12-09.
+[product session](durable-product-session.md)). Since DE43c4 public
+conversation abort marks a bare generation root too. Every DE16/P10
+condition holds on 2026-12-09.
 
 With `package` set to the pinned release snapshot’s `packages/durable`, run
 the eight paired programs alongside the five upstream cases. The Pi programs

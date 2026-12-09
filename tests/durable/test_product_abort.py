@@ -161,7 +161,62 @@ def test_abort_during_the_tool_round_aborts_the_round(tmp_path):
     asyncio.run(asyncio.wait_for(run(), 30))
 
 
-def test_idle_abort_ends_an_unresumed_run_and_withdraws_inputs(tmp_path):
+def test_abort_after_the_call_saved_its_receipt_keeps_its_result(tmp_path, monkeypatch):
+    """The mark lands after the call's receipt commit and before its settle:
+    the call's abort keeps the receipt as its result, which the completed
+    view reads while the round is open and after the generation's abort
+    closed it (review round 1)."""
+    from pipy_harness.native.durable import tool_execution
+
+    entered, release = threading.Event(), threading.Event()
+    settle = tool_execution._Tool.settle
+
+    async def held(self, record, runtime, context):
+        entered.set()
+        await asyncio.to_thread(release.wait, 10)
+        return await settle(self, record, runtime, context)
+
+    monkeypatch.setattr(tool_execution._Tool, "settle", held)
+
+    async def run():
+        wire = Script(tool_at={0})
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, wire),
+            tools=tools(tmp_path),
+        ) as product:
+            first = await product.submit("first")
+            running = asyncio.create_task(product.resume())
+            try:
+                assert await asyncio.to_thread(entered.wait, 10)
+                aborting = asyncio.create_task(product.abort())
+                await marked(product)
+            finally:
+                release.set()
+            assert await aborting is None
+            resumed = await running
+            assert resumed.task_id == first.generation_task_id
+            assert resumed.inspection.outcome == "aborted"
+            (result_message,) = [
+                m.decode()
+                for m in resumed.completed.messages
+                if type(m.decode()).__name__ == "AgentToolResultMessage"
+            ]
+            assert result_message.content.value == "actual fixture output"
+            assert not result_message.is_error
+            rows = await product._read(lambda: tasks(product._session._owner.storage))
+            (tool,) = [r for r in rows if r["kind"] == "pi.tool"]
+            assert tool["state"]["outcome"]["status"] == "aborted"
+            assert "result" in tool["state"]["outcome"]
+            assert len(resumed.completed.messages) == 3
+        assert counts(tmp_path)["applications"] == 1
+        assert len(wire.bodies) == 1
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_idle_abort_marks_an_unresumed_run_for_the_next_resume(tmp_path):
     async def run():
         wire = Wire()
         async with await create(tmp_path / "product.sqlite", wire) as product:
@@ -171,23 +226,83 @@ def test_idle_abort_ends_an_unresumed_run_and_withdraws_inputs(tmp_path):
             assert await state(product) == before
             first = await product.submit("first")
             later = await product.submit("later")
-            # Nobody resumed: the abort drives the cleanup itself.
+            # Nobody executes: the abort marks and withdraws, nothing runs.
             assert await product.abort() is None
             seen = await state(product)
             assert unanswered(seen, later.submission_id) == ("unanswered", "aborted")
-            assert unanswered(seen, first.submission_id) == ("unanswered", "aborted")
             assert seen["items"] == []
-            assert set(seen["tasks"].values()) == {"terminal"}
-            # No request was sent; a later resume reads the aborted run.
+            assert set(seen["tasks"].values()) == {"pending"}
             assert wire.calls == []
+            # The next resume runs the abort handler only: no request.
             again = await product.resume()
             assert again.task_id == first.generation_task_id
             assert again.inspection.outcome == "aborted"
+            seen = await state(product)
+            assert unanswered(seen, first.submission_id) == ("unanswered", "aborted")
+            assert set(seen["tasks"].values()) == {"terminal"}
             assert wire.calls == []
             # A second abort finds nothing live and writes nothing.
-            settled = await state(product)
             await product.abort()
-            assert await state(product) == settled
+            assert await state(product) == seen
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_abort_while_the_first_resume_opens_its_scheduler(tmp_path, monkeypatch):
+    """The mark is a commit, not a scheduler call: a resume opening the
+    scheduler reads it and runs the cleanup; nothing is requested."""
+    from pipy_harness.native.durable.scheduler import TaskScheduler
+
+    entered, release = threading.Event(), threading.Event()
+    opening = TaskScheduler.aopen
+
+    async def held_open(self):
+        entered.set()
+        await asyncio.to_thread(release.wait, 10)
+        return await opening(self)
+
+    monkeypatch.setattr(TaskScheduler, "aopen", held_open)
+
+    async def run():
+        wire = Wire()
+        async with await create(tmp_path / "product.sqlite", wire) as product:
+            first = await product.submit("first")
+            running = asyncio.create_task(product.resume())
+            try:
+                assert await asyncio.to_thread(entered.wait, 10)
+                aborting = asyncio.create_task(product.abort())
+                await marked(product)
+                assert not aborting.done()
+            finally:
+                release.set()
+            assert await aborting is None
+            result = await running
+            assert result.task_id == first.generation_task_id
+            assert result.inspection.outcome == "aborted"
+        assert wire.calls == []
+
+    asyncio.run(asyncio.wait_for(run(), 30))
+
+
+def test_abort_refuses_a_changed_catalog_before_writing(tmp_path):
+    """Recovery with a changed tool catalog refuses a marked run, so the
+    abort refuses ``incompatible`` before its mark (review round 1)."""
+    from pipy_harness.sdk import open_durable_product_session
+
+    async def run():
+        path = tmp_path / "product.sqlite"
+        async with await create(path, Wire()) as product:
+            await product.submit("first")
+        async with await open_durable_product_session(
+            path,
+            workspace=tmp_path,
+            profile=profile(tmp_path, Wire()),
+            tools=tools(tmp_path),
+        ) as reopened:
+            before = await state(reopened)
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await reopened.abort()
+            assert await state(reopened) == before
 
     asyncio.run(asyncio.wait_for(run(), 30))
 

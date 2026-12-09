@@ -354,11 +354,11 @@ cuts no further than its summary; its write, admitted later, settles
 The native generation waits only on graphs the scheduler admits; the
 blocking wait is admitted and woken next to the after-run drain in
 `generation_run_end.py` (one new `pi.compaction` the generation owns,
-created in the waiting commit). Esc does not reach it yet: a conversation
-abort refuses every generation root (DE16l; the product has no abort,
-DE43c), so the refusal rolls back and the compaction keeps running. Pi
-aborts the compaction first, then the generation; native gets that once the
-conversation abort admits generation roots.
+created in the waiting commit). A conversation abort (the product's
+`abort()`, DE43c4) marks the compaction and the waiting generation in one
+commit; both end `aborted` without a provider request, as Pi aborts the
+compaction with its generation. The durable TUI's Escape is not wired to
+it yet.
 
 A crash before the waiting commit prepares again and creates the
 compaction then; after it, the generation keeps waiting across reopen and

@@ -350,29 +350,34 @@ Decided in the slice:
    `Conversation.abort()` returns nothing; RPC's response has no data);
    `resume()`, `inspect()` and `completed()` read the aborted run. It takes
    no options (`incompatible`).
-4. **Who executes the cleanup.** The mark is `mark_conversation(...,
-   wake=False)`: it never enables the product scheduler itself, so it races
-   no `resume()`'s pause. With an open scheduler `abort()` marks at once and
-   waits for a current `resume()` (whose scheduler runs the cleanup and
-   whose pause joins the work physically); otherwise, or for what that
-   resume left (a held or refused one), it drives under the product control,
-   but only while no run newer than the marked work exists, with
-   `_run_to_rest(None, boundary=False)`: no deferred boundary, so the abort
-   never starts or executes a prompt. While an abort is pending a host
-   commit's fresh start refuses `already_admitted`, as beside a finishing
-   `resume()` (the drive would otherwise execute it).
+4. **Who executes the cleanup.** `abort()` executes nothing itself
+   (review round 1: a drive of its own enabled the whole scheduler, so a
+   background compaction could drain and run an input admitted after the
+   mark, and it raced a first `resume()` opening its scheduler). The mark
+   is one scheduler-free commit (`ordinary_abort.mark_scope` in
+   `Session.acommit`) behind the same checks a `resume()` makes before it
+   writes: `profile_required` without a profile, `incompatible` when the
+   tool catalog or a version changed (`_preflight`), so a mark a later
+   `resume()` would refuse is never written. A resume or a compaction
+   drive that already executes runs the cleanup (its scheduler sees the
+   mark), and `abort()` waits for it; otherwise the next `resume()` ends
+   the run `aborted` (no provider request), also a retry's
+   `resume(selection)` and a marked compaction beside a newer run. RPC
+   drives its runs, so its `abort` starts a resume when nothing executes
+   there, and answers after that resume. No host-commit admission changes.
 5. **Inbox.** As Pi's `abortConversation`, the mark's commit withdraws the
    queued inputs (`unanswered`/`aborted`); an input admitted after the
    mark stays queued for the next run (an abort is no `afterFailedRun`
-   ending). Idle, `abort()` only withdraws (`ordinary_abort.withdraw_idle`,
-   no scheduler needed).
+   ending). Idle with nothing marked, `abort()` writes nothing.
 6. **Completed view of an aborted round.** The round the abort handler
    closes holds results the tool task's abort saved from a receipt, the
    task's own result, or ones the generation wrote (`unstarted_result`,
    `ended_result`: `aborted`, `interrupted`, `tool_unavailable`, or the
    task's ending). `tool_graph.aborted_round_slot` validates those for a
    generation whose outcome is `aborted`; before DE43c4 the view refused
-   such a store (`capture_error`). The tool-details ABI is unchanged.
+   such a store (`capture_error`). While the round is still open,
+   `aborted_result_id` reads a receipt the call's abort saved before the
+   generation closes it (review round 1). The tool-details ABI is unchanged.
 7. **`abort_retry`.** Refused `incompatible` in RPC and both SDKs: no
    operation cancels one retry attempt (DE17 backoff, DE19c operator
    retries); a later slice owns it.
@@ -392,8 +397,12 @@ abort while the provider request runs (follow-up withdrawn, run and its
 input `aborted`, the next input answers); abort during a tool round (the
 call's effect blocks: the abort waits for its physical exit; one result,
 one application, the completed view reads the closed round, the next
-request carries it); idle abort of an unresumed run (no provider request)
-and with nothing live (no write); `profile_required` without a profile;
+request carries it); abort after the call saved its receipt (the result
+is kept, readable in the open round); abort while the first `resume()`
+opens its scheduler; idle abort of an unresumed run (marked, the next
+`resume()` ends it with no provider request) and with nothing live (no
+write); `incompatible` before any write when the catalog changed;
+`profile_required` without a profile;
 `abort_retry`/`configure` refused running and idle; the sync SDK from
 another thread; RPC `abort` running and idle (`agent_end` before the
 response, `isStreaming` false, no pending message); SIGKILL before and
@@ -404,9 +413,9 @@ process finishes the run and its follow-up; after: it ends the run
 (Pi "is aborted with its generation by Esc": compaction and generation
 both `aborted`), `test_conversation_abort.py` (a reserved root is marked
 with its siblings), `test_conversation_host.py` (the host's abort of an
-ownerless conversation ends its run). Without the change 15 of the 19 new
-product cases and all six core cases fail; the four refusal pins pass on
-both.
+ownerless conversation ends its run). Without the change 19 of the 25 new
+product cases and all six core cases fail; the six refusal pins (changed
+catalog, `abort_retry`/`configure`) pass on both.
 
 Work order as written:
 

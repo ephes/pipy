@@ -213,8 +213,7 @@ without the tasks it would still have waited for; the text
 Session's `on_report` sink as `task_interrupted` (`restart_limit`, with the
 stored restart count; [Reports](durable-reports.md)). An abort of the
 generation in `finish` or `drain` ends it `aborted` without a run failure,
-as Pi does (native has no public abort of a generation outside its provider
-phases yet). A task whose definition the scheduler does not have keeps the
+as Pi does (the product's `abort()`, DE43c4, reaches it in any phase). A task whose definition the scheduler does not have keeps the
 generation waiting.
 
 `first` is the newest user message before the generation's first own entry

@@ -268,45 +268,17 @@ async def _mark(
 
 
 async def mark_conversation(
-    scheduler: TaskScheduler, scope: int, background: bool, *, wake: bool = True
+    scheduler: TaskScheduler, scope: int, background: bool
 ) -> tuple[int, ...]:
-    """Pi ``abortConversation``'s commit. ``wake=False`` (the product's
-    ``abort``, DE43c4) leaves dispatch to the product's own drive: only a
-    ``resume()`` or an abort drive enables its scheduler."""
-    from .scheduler import UnsupportedTaskExecution
+    """Pi ``abortConversation``'s commit on the scheduler's Session."""
 
     async def change(tx: AsyncTx) -> tuple[int, ...]:
-        records: dict[int, TaskRecord] = {}
-        ownership = await _capture_async(tx, records=records)
-        reached = ownership.conversation_targets(scope, background=background)
-        records.update((r.id, r) for r in tx.staged_tasks())
         scheduler._sync_registry()
         with scheduler._guard:
             generation = scheduler._definition_generation
-        for id in reached:
-            row = cast(Tree, records[id].to_tree())
-            _mark_row(tx, row)
-            if row["state"]["status"] != "completing":
-                definition = generation.definitions.get(identity(row["kind"]))
-                if (
-                    definition is not None
-                    and definition.version != row["version"]
-                    and not generation_migrates(row, definition)
-                ):
-                    raise UnsupportedTaskExecution(
-                        "Conversation abort requires matching task versions"
-                    )
-        # Reserved work has cleanup authority from its plain mark
-        # (``conversation_children.plainly_marked``): DE31h for a task-owned
-        # conversation, DE43c4 for an ownerless one (the product's run).
-        # Pi abortConversation: the mark's commit withdraws the queued inputs
-        # of every conversation in scope; queued writes stay.
-        from .inbox import withdraw_queued_inputs
-
-        for cid in ownership.conversations_in_scope(scope, background=background):
-            await withdraw_queued_inputs(tx, cid)
+        reached = await mark_scope(tx, scope, background, generation.definitions)
         _healthy(scheduler)
-        if reached and wake:
+        if reached:
             # The next reservation queues behind this mark. Cancellation of the
             # caller during storage settlement cannot strand a paused scheduler.
             scheduler.resume()
@@ -315,16 +287,51 @@ async def mark_conversation(
     return await scheduler._session.acommit(change)
 
 
-async def withdraw_idle(tx: AsyncTx, scope: int) -> tuple[int, ...]:
-    """The foreground work a conversation abort of ``scope`` would reach;
-    with none, Pi ``abortConversation``'s commit of an idle scope: withdraw
-    the queued inputs of every conversation in it (DE43c4, no scheduler)."""
-    ownership = await _capture_async(tx)
-    reached = ownership.conversation_targets(scope, background=False)
-    if not reached:
-        await withdraw_inputs(
-            tx, ownership.conversations_in_scope(scope, background=False)
-        )
+async def mark_scope(
+    tx: AsyncTx,
+    scope: int,
+    background: bool,
+    definitions: Mapping[Any, Task[Any, Any, Any]],
+    check: Callable[[tuple[int, ...]], None] | None = None,
+) -> tuple[int, ...]:
+    """Mark the live work a conversation abort of ``scope`` reaches and
+    withdraw the queued inputs of every conversation in it, validated
+    against ``definitions`` (by task identity) before the first write.
+
+    ``check`` sees the reached tasks first and may refuse (the product's
+    ``abort``, DE43c4, which marks without a scheduler: a scheduler that is
+    open observes the commit and fences the marked runs). Reserved work has
+    cleanup authority from its plain mark
+    (``conversation_children.plainly_marked``): DE31h for a task-owned
+    conversation, DE43c4 for an ownerless one (the product's run).
+    """
+    from .scheduler import UnsupportedTaskExecution
+
+    records: dict[int, TaskRecord] = {}
+    ownership = await _capture_async(tx, records=records)
+    reached = ownership.conversation_targets(scope, background=background)
+    records.update((r.id, r) for r in tx.staged_tasks())
+    if check is not None:
+        check(reached)
+    rows = [cast(Tree, records[id].to_tree()) for id in reached]
+    for row in rows:
+        if row["state"]["status"] != "completing":
+            definition = definitions.get(identity(row["kind"]))
+            if (
+                definition is not None
+                and definition.version != row["version"]
+                and not generation_migrates(row, definition)
+            ):
+                raise UnsupportedTaskExecution(
+                    "Conversation abort requires matching task versions"
+                )
+    for row in rows:
+        _mark_row(tx, row)
+    # Pi abortConversation: the mark's commit withdraws the queued inputs of
+    # every conversation in scope; queued writes stay.
+    await withdraw_inputs(
+        tx, ownership.conversations_in_scope(scope, background=background)
+    )
     return reached
 
 

@@ -189,15 +189,18 @@ queued inputs. The plain mark gives the generation root its cleanup
 authority, also in a tool round, so its abort handler ends the run
 `aborted` and closes the round with an error result per call (`aborted` for
 a call that cannot have run, `interrupted` for one that may have; a call
-whose task saved its receipt keeps that result). While a `resume()`
-executes, its scheduler runs the cleanup and returns the aborted run;
-otherwise `abort()` drives the cleanup under the product control and runs
-no prompt (also not one admitted after the mark). It returns `None` once
-that work has physically retired; with nothing live it only withdraws.
-While it is pending a host commit's fresh start refuses `already_admitted`,
-as beside a finishing `resume()`. Without a profile and with live work it
-refuses `profile_required`. After a SIGKILL behind the mark's commit the
-next `resume()` finishes the abort without a provider request.
+whose task saved its receipt keeps that result). `abort()` itself
+executes nothing. While a `resume()` (or a compaction's drive) executes,
+its scheduler runs the cleanup and `abort()` returns `None` once that work
+has physically retired, after the aborted run's result. Otherwise the mark
+waits for the next `resume()`, which ends the run `aborted` without a
+provider request (`resume(selection)` for a run that needs a retry
+selection); an input admitted after the mark stays queued for the run
+after it. With nothing live `abort()` writes nothing. Before writing it
+makes the checks `resume()` makes: with live work and without a profile it
+refuses `profile_required`, and with a changed tool catalog or task
+version `incompatible`. After a SIGKILL behind the mark's commit the next
+`resume()` finishes the abort without a provider request.
 `DurableRunResult` is unchanged; the inputs' submission records carry the
 reason, and the CLI reports a completed generation whose run ended unanswered
 as failed.

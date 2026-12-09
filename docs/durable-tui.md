@@ -154,10 +154,10 @@ Each item names the durable capability it waits for; the
 [DE42u follow-ups](specs/2026-12-09-durable-de42-followups.md) cut the
 ones whose capability exists into slices.
 
-- Abort while a run executes: the product session has no abort yet. DE16l
-  aborts a conversation's tasks on the scheduler, and DE19d withdraws queued
-  inputs, but no product call settles the run's submissions through them.
-  Escape shows a notice; Ctrl+C disconnects and reopening resumes.
+- Abort while a run executes: the product's `abort()` exists (DE43c4,
+  [product session](durable-product-session.md)), but Escape is not wired
+  to it yet and still shows a notice; Ctrl+C disconnects and reopening
+  resumes.
 - Running an authorized retry from the TUI (it needs the nonce; see above).
 - Subagent tool calls in the product: the product does not install the
   opt-in `subagent` extension (DE31e decision 53); a store whose runs made
