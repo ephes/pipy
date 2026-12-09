@@ -164,8 +164,6 @@ class _Invocation:
     outdated: object = _UNREPORTED
     # The agent source's registry snapshot of the running phase (DE23b).
     snapshot: RegistrySnapshot[Any] | None = None
-    # DE39b: the transaction of the commit that ended the task, if any.
-    ending: AsyncTx | None = None
     retired: concurrent.futures.Future[None] = field(
         default_factory=concurrent.futures.Future
     )
@@ -568,8 +566,6 @@ class TaskRuntime(TaskWatching, TaskConversations):
                 raise UnsupportedTaskExecution("Unsupported task state transition")
             _validate_deadline(state)
             state = hold_terminal(current, state, ownership)
-            if state["status"] in ("terminal", "completing"):
-                self._invocation.ending = tx  # its receipt decides DE39b reports
             tx.set_task(
                 _state(current, state, progress=not json_equal(current["state"], state))
             )

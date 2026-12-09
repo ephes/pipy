@@ -1136,9 +1136,12 @@ class _Tool:
         nested = is_nested(record)
         ended: list[Tree] = []  # an interrupted receipt this commit settles
 
+        ending_tx: list[Any] = []  # this commit's transaction (DE39b)
+
         async def settled(tx: TaskTx, current: Tree) -> Tree:
             _same(current, previous)
             ended.clear()
+            ending_tx[:] = [tx._tx]
             if REFERENCE in current.get("memos", {}) or "failure" in previous:
                 from .verified_settlement import settle
 
@@ -1187,6 +1190,7 @@ class _Tool:
 
         await after_ending(
             runtime,
+            ending_tx,
             runtime.commit(settled),
             lambda: ending_text(ended[0]) if ended else "",
             lambda: ended[0]["recovery"]["reason"] if ended else None,

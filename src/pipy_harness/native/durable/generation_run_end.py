@@ -321,13 +321,17 @@ async def _end_answered(
     answer: int,
     *,
     boundary: bool = True,
+    receipt: list[Any] | None = None,
 ) -> None:
     """Pi ``endAnsweredRun``: the generation completes with its answer; a
-    held product run ends, at the final boundary unless cut off."""
+    held product run ends, at the final boundary unless cut off. ``receipt``
+    gets the ending commit's transaction (DE39b reports)."""
     from .product_hold import end_held
 
     async def ended(tx: TaskTx, current: Tree) -> Tree:
         _same(current, checkpoint)
+        if receipt is not None:
+            receipt[:] = [tx._tx]
         await end_held(driver, tx, current, boundary=boundary)
         return _completed(answer)
 
@@ -352,9 +356,13 @@ async def _end_cut_off(
         + checkpoint["phase"]
         + " phase"
     )
+    receipt: list[Any] = []
     await after_ending(
         runtime,
-        _end_answered(driver, runtime, checkpoint, answer, boundary=False),
+        receipt,
+        _end_answered(
+            driver, runtime, checkpoint, answer, boundary=False, receipt=receipt
+        ),
         lambda: text,
         lambda: "restart_limit",
         lambda: record.get("restarts"),

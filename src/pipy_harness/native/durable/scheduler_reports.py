@@ -184,6 +184,7 @@ T = TypeVar("T")
 
 async def after_ending(
     runtime: TaskRuntime,
+    receipt: list[AsyncTx],
     commit: Awaitable[T],
     message: Callable[[], str],
     reason: Callable[[], Literal["restart_limit", "interrupted"] | None],
@@ -191,19 +192,18 @@ async def after_ending(
 ) -> T:
     """Await a built-in task's ending ``commit`` and then report it as
     ``task_interrupted`` (Pi): after a commit that returned, or one that
-    raised after its storage receipt (:func:`stored`): the receipt of the
-    runtime commit that ended the task (``_Invocation.ending``; only a commit
-    writing ``terminal`` or ``completing`` sets it, and a task ends once, so
-    no other call of the task can replace it). ``reason`` gives ``None``
+    raised after its storage receipt (:func:`stored`). ``receipt`` is this
+    ending's own holder: the commit callback of the ending puts its
+    transaction there, so no other commit of the task (one that ended it
+    first, a read, a memo) can stand in for it. ``reason`` gives ``None``
     when the commit did not end the task for crashes. ``restarts`` is the
     restart count the ending decided on, as stored (a missing or unreadable
     count reports 0). The callables are read after the commit, so a commit
     callback may fill them in."""
-    invocation = runtime._invocation
     try:
         result = await commit
     except BaseException:
-        if stored(invocation.ending):
+        if stored(receipt):
             _interrupted(runtime, message(), reason(), restarts())
         raise
     _interrupted(runtime, message(), reason(), restarts())

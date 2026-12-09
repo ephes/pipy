@@ -1526,10 +1526,11 @@ class _Generation:
         )
         text = f"The host stopped while {cause}, on attempt {attempt.number}"
         restarts: list[object] = []
+        receipt: list[Any] = []  # this commit's transaction (DE39b)
 
         async def charge(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
-            restarts[:] = [current.get("restarts")]
+            receipt[:], restarts[:] = [tx._tx], [current.get("restarts")]
             ending = await self._failure(tx, current) if decision.at is None else None
             if failed is None:
                 await _convert_partial(tx, frame)
@@ -1567,6 +1568,7 @@ class _Generation:
 
         await after_ending(
             runtime,
+            receipt,
             runtime.commit(charge),
             lambda: text,
             lambda: "interrupted" if decision.at is None else None,
@@ -2072,8 +2074,11 @@ async def _end_cut_off(
         + " phase"
     )
 
+    receipt: list[Any] = []  # this commit's transaction (DE39b)
+
     async def ended(tx: TaskTx, current: Tree) -> Tree:
         _current(current, frame)
+        receipt[:] = [tx._tx]
         ending = await driver._failure(tx, current)
         if salvage:
             await _convert_partial(tx, frame)
@@ -2093,6 +2098,7 @@ async def _end_cut_off(
 
     await after_ending(
         runtime,
+        receipt,
         runtime.commit(ended),
         lambda: text,
         lambda: "restart_limit",

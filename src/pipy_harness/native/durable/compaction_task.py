@@ -360,9 +360,15 @@ class _Compaction:
     queue_modes: QueueModes
 
     async def _end(
-        self, runtime: TaskRuntime, outcome: Tree, failure: str | None
+        self,
+        runtime: TaskRuntime,
+        outcome: Tree,
+        failure: str | None,
+        receipt: list[Any] | None = None,
     ) -> None:
         async def commit(tx: TaskTx, _current: Tree) -> Tree:
+            if receipt is not None:
+                receipt[:] = [tx._tx]  # the ending commit's (DE39b reports)
             live = await tx.doc(LIVE)
             if failure is None:
                 remove_compaction_status(live, runtime.task_id)
@@ -397,8 +403,10 @@ class _Compaction:
         message = f"Compaction was interrupted {cut_off_count(record['restarts'])}"
         from .scheduler_reports import after_ending
 
+        receipt: list[Any] = []
         await after_ending(
             runtime,
+            receipt,
             self._end(
                 runtime,
                 {
@@ -409,6 +417,7 @@ class _Compaction:
                     },
                 },
                 message,
+                receipt,
             ),
             lambda: message,
             lambda: "restart_limit",

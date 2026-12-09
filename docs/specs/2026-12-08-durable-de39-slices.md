@@ -606,12 +606,11 @@ Defaults unchanged: nothing uses the package yet.
   after one that raised only when that commit's transaction has a storage
   receipt (`_TxCore.stored`, set by the receive callback as the backend
   acknowledges the batch, also when the Session fails meanwhile). A
-  built-in ending reads the receipt of the commit that ended its task:
-  the runtime commit that writes `terminal` or `completing` records its
-  transaction on the invocation (`_Invocation.ending`). A task ends once,
-  so no other runtime call of the task (a read, a memo, a progress
-  commit, also from a task that inherited the context) can replace it
-  (review rounds 4–5).
+  built-in ending reads the receipt of its own commit only: the ending's
+  commit callback puts its transaction into a holder that ending alone
+  passes to `scheduler_reports.after_ending`. No other call of the task
+  (a commit that ended it first, a read, a memo, a progress commit) can
+  stand in for it (review rounds 4–6).
   The task's current row is no proof: another commit may have ended it,
   and a publication scope that raises leaves the scheduler's index
   behind.
