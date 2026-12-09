@@ -614,7 +614,17 @@ def _inherit(
     """``own`` behind the parent's projection through the fork entry ``at``."""
     at = safe_integer(at)
     messages = tuple(m for m in parent.messages if m.entry_id <= at)
-    displays = tuple(d for d in parent.displays if d.entry_id <= at)
+    # A display's ``after`` counts the parent's messages before it, some of
+    # which may be past the fork entry (a tool round's results committed
+    # after a display recorded during the round): count the kept ones.
+    kept = [0]
+    for m in parent.messages:
+        kept.append(kept[-1] + (m.entry_id <= at))
+    displays = tuple(
+        CompletedDisplay(d.entry_id, d.commit_seq, d.kind, d.data, kept[d.after])
+        for d in parent.displays
+        if d.entry_id <= at
+    )
     rounds = tuple(
         r
         for r in parent.rounds

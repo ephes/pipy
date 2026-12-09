@@ -17,6 +17,7 @@ import sys
 from dataclasses import replace
 
 import pytest
+import test_legacy_seed as legacy
 from generation_support import Wire
 from test_initial_submission_identity import contents, stores  # noqa: F401
 from test_product_session import profile, tools
@@ -31,6 +32,13 @@ from pipy_harness.durable_tui import (
     FORK_USAGE,
     fork_refusal,
     fork_request,
+)
+from pipy_harness.native.durable.codec import OwnedJson
+from pipy_harness.native.durable.completed_values import (
+    CompletedDisplay,
+    CompletedMessage,
+    CompletedSnapshot,
+    _inherit,
 )
 from pipy_harness.native.durable.product_values import IMPORTED_UNREPLAYABLE
 from pipy_harness.native.local_shell_record import BASH_EXECUTION_KIND
@@ -283,6 +291,79 @@ def test_an_inherited_message_after_an_own_one_is_refused_once(
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
+def test_an_inherited_display_counts_only_the_kept_messages() -> None:
+    """A display recorded while a tool round ran precedes the round's later
+    result in committed order; a fork at the display keeps the call but not
+    the result, so the display's place is after the kept messages only."""
+
+    def message(entry_id):
+        return CompletedMessage(1, entry_id, entry_id, None, OwnedJson({}))
+
+    shell = CompletedDisplay(3, 3, BASH_EXECUTION_KIND, None, 3)
+    parent = CompletedSnapshot(
+        1, 0, None, tuple(message(i) for i in (1, 2, 4, 5)), (), (), None,
+        displays=(shell,),
+    )  # fmt: skip
+    own = CompletedSnapshot(2, 0, None, (), (), (), None)
+    forked = _inherit(parent, 3, own)
+    assert [m.entry_id for m in forked.messages] == [1, 2]
+    assert [(d.entry_id, d.after) for d in forked.displays] == [(3, 2)]
+    # A fork of that fork keeps it there and the child's own display behind.
+    child = CompletedSnapshot(
+        2, 0, None, (replace(message(6), conversation_id=2),), (), (), None,
+        displays=(replace(shell, entry_id=7, after=1),),
+    )  # fmt: skip
+    grandchild = _inherit(_inherit(parent, 3, child), 7, own)
+    assert [(d.entry_id, d.after) for d in grandchild.displays] == [(3, 2), (7, 3)]
+
+
+def test_a_fork_of_a_migrated_store_before_its_first_prompt(tmp_path) -> None:
+    """The store has no entries until its first prompt seeds the imported
+    history: ``/clone`` and ``/fork N`` refuse ``imported_history`` (the
+    TUI's "send a prompt first"), not ``invalid_request``."""
+    source, workspace = legacy.rich_tree(tmp_path)
+    path = legacy.migrate(tmp_path, source, workspace)
+
+    async def exercise():
+        async with await api.open_durable_product_session(
+            path,
+            workspace=workspace,
+            profile=legacy.profile(tmp_path, Wire()),
+            tools={},
+        ) as product:
+            for call, entry_id in ((product.clone, None), (product.fork, 1)):
+                args = () if entry_id is None else (entry_id,)
+                with pytest.raises(DurableProductError) as refused:
+                    await call(*args)
+                assert refused.value.code == "imported_history"
+                assert refused.value.reason is None
+                line = fork_refusal(refused.value, entry_id)
+                assert line is not None and line.startswith("Send a prompt first")
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
+def test_a_replaced_watch_is_not_kept_by_the_session(tmp_path, stores):  # noqa: F811
+    """The TUI replaces its watch after each fork: the product keeps no
+    watch that ended, so old snapshots are not retained until close."""
+
+    async def exercise():
+        async with await api.create_durable_product_session(
+            tmp_path / "session.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, Wire()),
+            tools={},
+        ) as product:
+            first = await product.observe_completed()
+            first.stop()
+            await first.wait_closed()
+            second = await product.observe_completed()
+            assert product._watches == [second]
+            second.stop()
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
 # -- commands ------------------------------------------------------------------
 
 
@@ -298,6 +379,10 @@ def test_an_inherited_message_after_an_own_one_is_refused_once(
         ("/fork 1 2", "usage"),
         ("/fork -3", "usage"),
         ("/fork 0", "usage"),
+        pytest.param("/fork " + "9" * 17, "usage", id="17-digits"),
+        pytest.param("/fork " + "9" * 4301, "usage", id="4301-digits"),
+        pytest.param("/fork \u0661\u0662", "usage", id="arabic-indic-digits"),
+        ("/fork " + "9" * 16, 9999999999999999),
         ("/clone 3", "usage"),
         ("/forked", None),
         ("/clones", None),

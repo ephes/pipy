@@ -7,6 +7,7 @@ Submit admits one literal input. Only explicit resume enables execution.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import functools
 import inspect
@@ -1095,6 +1096,15 @@ class DurableProductSession:
         if self._closing:
             watch.stop()
             raise DurableProductError("closed")
+        # Watches that ended and run no callback are not kept (the reentry
+        # check needs only running callbacks): a caller that replaces its
+        # watch (the TUI after each fork) would otherwise retain every old
+        # snapshot until close.
+        self._watches[:] = [
+            w
+            for w in self._watches
+            if not w._closed.done() or w._consumer_task is not None
+        ]
         self._watches.append(watch)
         return watch
 
@@ -1400,7 +1410,8 @@ class DurableProductSession:
         finally:
             bridge.stop()
             watch.stop()
-            self._watches.remove(watch)
+            with contextlib.suppress(ValueError):  # observe_completed may prune it
+                self._watches.remove(watch)
             watcher.cancel()
             closed.cancel()
             await asyncio.gather(watcher, closed, return_exceptions=True)
@@ -1883,8 +1894,10 @@ class DurableProductSession:
         async def fork(tx: AsyncTx) -> int:
             value = self._header()
             storage = self._session._owner.storage
-            at = target(storage, value["conversation"])
+            # Before the entry lookup: an unseeded migrated store has no
+            # entries yet, and its refusal is ``imported_history``.
             product_forks.seeded(value)
+            at = target(storage, value["conversation"])
             self._admission_gates(value, "continue", None)
             return await product_forks.fork_binding(tx, storage, value, at)
 

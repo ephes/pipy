@@ -17,7 +17,13 @@ entries oldest-first, and a version bump shows the new entries at startup.
   <entry-id>` at that entry, and the TUI redraws the fork's view. A forked
   store (also one forked through the SDKs) now paints its inherited
   history once as restored rows, followed by its own, in the writer TUI
-  and the read-only viewer, instead of refusing to show it.
+  and the read-only viewer, instead of refusing to show it. Product
+  fixes on the way: a fork's completed view places an inherited display
+  after the messages the fork keeps (a display recorded during a tool
+  round was drawn after the fork's first own message); `fork`/`clone` of
+  a migrated store before its first prompt refuse `imported_history` as
+  documented (`clone` refused `invalid_request`); the product session no
+  longer keeps watches that ended.
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a

@@ -310,7 +310,8 @@ found = conversation.tree(limit)                   # the DE30b handle (atree too
   refuses `busy` while items a failed run kept are queued (they would stay
   behind in the parent: reset or continue first). After `close()` every
   call refuses `closed`. A migrated store (DE41) whose imported history is
-  not seeded yet refuses `imported_history`.
+  not seeded yet refuses `imported_history` (checked before the entry, so
+  `clone` of such a store, which has no entries yet, refuses it too).
 - **Tree** reads the DE30e tree of the bound conversation (its path from
   the root, the first `limit` (1–256, default 128) fork children);
   `children(conversation_id=None, limit=..., cursor=..., order=...)`
@@ -319,7 +320,9 @@ found = conversation.tree(limit)                   # the DE30b handle (atree too
 - **The completed view of a fork** shows the parent's messages, displays
   and closed rounds through the fork entry (recursively through a fork of
   a fork), then the fork's own; outcomes, usage and run links are the
-  fork's own. A watch observes the conversation it was opened on: after a
+  fork's own. An inherited display keeps its place among the messages the
+  fork keeps (a display recorded while a tool round ran stays before the
+  fork's own messages even though the round's later results are cut). A watch observes the conversation it was opened on: after a
   fork an async host opens a new one, the sync SDK's `completed()`
   reattaches by itself.
 - **Store compatibility.** The header check accepts a bound conversation

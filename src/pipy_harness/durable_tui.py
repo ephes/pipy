@@ -83,6 +83,7 @@ QUIT_COMMANDS = frozenset({"/quit", "/exit"})
 COMPACT_COMMAND = "/compact"
 FORK_COMMAND, CLONE_COMMAND = "/fork", "/clone"
 FORK_USAGE = "Usage: /fork [entry-id] or /clone"
+ENTRY_ID_DIGITS = 16
 FORKED = "Forked into conversation {child}."
 FORK_REDRAW_FAILED = (
     "Error: forked into conversation {child}, but its transcript could not be "
@@ -483,8 +484,16 @@ def fork_request(text: str) -> int | str | None:
         return None
     if len(words) == 1:
         return "clone"
-    if words[0] == FORK_COMMAND and len(words) == 2 and words[1].isdecimal():
-        entry_id = int(words[1])
+    argument = words[1] if len(words) == 2 else ""
+    # ASCII digits, at most a safe integer's 16: a longer one is no entry
+    # and ``int()`` would refuse a very long one.
+    if (
+        words[0] == FORK_COMMAND
+        and 0 < len(argument) <= ENTRY_ID_DIGITS
+        and argument.isascii()
+        and argument.isdecimal()
+    ):
+        entry_id = int(argument)
         if entry_id > 0:
             return entry_id
     return "usage"

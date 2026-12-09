@@ -69,7 +69,7 @@ path). Each slice is sized for about one worker run.
 | Area | Other milestone | Who takes what |
 | --- | --- | --- |
 | Event projection of a fork for RPC | DE43 | DE42u1 does not change `CommittedEventProjection`: RPC keeps refusing a fork's snapshot until DE43 decides how `get_messages` and the events show inherited history. The TUI feed splits the snapshot before the projection. |
-| Fork, clone, tree on the product | DE30f | Used as is; no product change in DE42u1–u2. |
+| Fork, clone, tree on the product | DE30f | Used as is apart from decision 11's three fixes; no new product call in DE42u1–u2. |
 | Bash record | DE43f | DE42u3 reuses the record shape and the host commit; the RPC runner stays RPC's. |
 | Partials | DE26, DE28, DE43 | DE42u7 adds the product read; RPC's `message_update` is DE43's. |
 
@@ -126,8 +126,10 @@ records why.
    notice naming the fork. The editor is idle: the TUI takes no input
    while a run executes, so the product's `busy` is only the kept-items
    case.
-6. **Defaults unchanged.** No new store record, no product change; a
-   store that never forks paints exactly as before.
+6. **Defaults unchanged.** No new store record; a store that never
+   forks paints exactly as before (the product fixes of decision 11 change
+   only a fork's display offsets, an unseeded store's fork refusal code
+   and watch bookkeeping).
 
 ## DE42u1 acceptance
 
@@ -165,8 +167,9 @@ and `/clone` show the commands notice).
 
 ### DE42u1 delivered (2026-12-09)
 
-`tests/durable/test_tui_forks.py`: 32 cases (feed cases on Memory and
-SQLite, routing, refusal lines, the session's `fork` with a stub product:
+`tests/durable/test_tui_forks.py`: 40 cases (feed cases on Memory and
+SQLite, a fork's inherited display offset, a migrated store's fork before
+its first prompt, the replaced watch, routing, refusal lines, the session's `fork` with a stub product:
 each refusal line, the unseedable store turning read-only, `busy`, a
 stopped view, a failed redraw after the fork; one PTY case). Without the feed change the
 seven feed and PTY cases that paint a fork fail (the projection refuses the
@@ -177,8 +180,10 @@ Implementation: `native/ui/durable_transcript.py` (`DurableTranscriptFeed._own`,
 `DurableTranscriptSink.history`), `native/ui/components/session_history.py`
 (`render_restored_messages`, the ordinary branch renderer's message
 drawing over plain messages), `durable_tui.py` (`fork_request`,
-`fork_refusal`, `DurableTerminalSession.fork`). No product, projection or
-store change.
+`fork_refusal`, `DurableTerminalSession.fork`), and the three small
+product fixes of decision 11 (`completed_values._inherit`,
+`DurableProductSession._rebind`, `observe_completed`); no event
+projection or store change. Without them their new cases fail (7 of 40).
 
 Decisions taken while implementing:
 
@@ -190,8 +195,23 @@ Decisions taken while implementing:
    transcript must not keep showing the parent; reopening paints the fork.
 9. **A view that already stopped refuses the fork** (review round 1):
    `/fork` reports it as a prompt or `/compact` does and commits nothing.
-10. **`/fork` takes positive decimal entry IDs only**; `/clone` takes no
-   argument (`/clone 3` shows the usage line), as the ordinary `/clone`.
+10. **`/fork` takes positive decimal entry IDs only** (ASCII digits, at
+   most 16, a safe integer's length; anything else shows the usage line
+   and never reaches `int()`); `/clone` takes no argument (`/clone 3`
+   shows the usage line), as the ordinary `/clone`.
+11. **Three product fixes after all** (Codex review round 1; decision 6's
+   "no product change" is amended, no store record or projection change):
+   a fork's completed view (`completed_values._inherit`) recounts an
+   inherited display's `after` over the messages the fork keeps (a display
+   recorded while a tool round ran sits after the round's results in
+   committed order; a fork at the display cuts those results, and the old
+   offset drew the display after the fork's own first message); `fork` and
+   `clone` check the seeded state before the entry (an unseeded migrated
+   store has no entries, so `clone` refused `invalid_request` and the TUI
+   showed "nothing to fork yet" instead of "send a prompt first", against
+   `docs/durable-forks.md`); `observe_completed` drops watches that ended
+   and run no callback (the TUI replaces its watch on every fork, and each
+   old one kept its snapshot until close).
 
 The execution plan's DE42 row and the evidence row keep their text: both
 cells are copied into the pinned coverage contract
