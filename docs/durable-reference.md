@@ -2410,3 +2410,26 @@ restart cases also run on SQLite and JSONL, including the cut before a
 Session receives its durable sequence and the restart-limit fault after
 repeated process loss. These tests exercise the process-crash guarantees in
 [DE40 decision 8](specs/2026-12-08-durable-de40-slices.md#design-decisions).
+
+## Portable JSONL comparison with Pi (DE40e)
+
+Phase `storage-jsonl-v1` attests the Pi side:
+`scripts/durable_storage_jsonl_comparison.py` reruns Pi's `JsonlStorage`
+over the cases of `scripts/durable_reference/jsonl_storage_cases.py` (Pi
+`jsonl-storage.test.ts`'s publication, recovery and batch cases as steps,
+DE40's decision 16 task histories and decision 3 values, one corrupt line
+per parser message) in fresh directories and over the directories native
+wrote (`storage-jsonl-v1.native.json`), and compares the output with
+`storage-jsonl-v1.expected.json` (0 equal, 1 mismatch, 2 invalid). The
+manifest pins Pi's `storage/jsonl/*.ts`, `storage/memory.ts`,
+`testing/storage-conformance.ts`, `test/jsonl-storage.test.ts` and their
+support modules, and the native closure. The pytest files of the closure
+compare native with Pi both ways: file bytes, operation order, outcomes and
+reads, with the declared differences of
+`storage-jsonl-v1.declared.json`. The capture ran on Node 26.13.0 from the
+official `node-v26.13.0-darwin-arm64.tar.gz` (SHA-256
+`d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6`,
+checked against `SHASUMS256.txt`), first on `PATH`. The behaviour, the
+durability claims and the full list of differences are in
+[portable JSONL storage](durable-storage-jsonl.md#comparison-with-pi-storage-jsonl-v1);
+[DE40e acceptance](specs/2026-12-08-durable-de40-slices.md#de40e-acceptance).

@@ -153,7 +153,7 @@ Paths below are relative to `src/pipy_harness/native/durable/`.
 | DE40b2 | Reclamation (item 4, decision 6): replacement and removal after a new base, a retirement or a terminal task, under the lock before the receipts, `main.jsonl` flushed to authorize it with `fsync`, failures ignored; recovery's optional records (decision 16: reclaimed document records replayed with the placeholder, task records a later terminal write makes optional) and reclamation after recovery; Pi's reclaim cases (rename, remove, authorizing and temporary flush failures, later deltas in a replacement, rewindable history never reclaimed, retired task/session/latest sidecars, unconfirmed tails without resurrecting terminal tasks, the reclaim half of the flush-order case) and DE40b's acceptance items that name reclamation. | DE40b | Implemented |
 | DE40c | Conformance and the local factory: `jsonl` and `jsonl-reopen` join `storage_contract_cases.py`'s backends (every case, with JSONL backend hooks), the history, batch and batch-copy cases; a seeded differential workload over Memory, SQLite and JSONL compares the whole stored state after every call and after reopen; the ownership matrix of the factory (aliases, fork, umask, filesystems, linked and non-regular store files; decision 7). | DE40b2 | Implemented |
 | DE40d | Crash evidence: real SIGKILL of a child at every file operation of a commit and of a reclamation, with and without `fsync`; the byte-exact torn-tail matrix; stale descriptors after reclamation; a Session and a scheduler run on JSONL killed mid-run and reopened (the SQLite restart cases that use only the port, decision 11). | DE40c | Implemented |
-| DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Open |
+| DE40e | The pinned comparison and docs: reference phase `storage-jsonl-v1` (Pi's JSONL cases on Pi and native, and directories written by one implementation opened by the other, decision 12), the declared differences, `docs/durable-storage-jsonl.md`; closes U07 and P03. | DE40d | Implemented on the slice branch |
 
 Order: a, b, b2, c; d and e after c (d first if one worker runs both,
 since e's declared differences cite d's cuts). Each slice is sized for
@@ -631,6 +631,63 @@ records why.
     phase runs its normal Session and scheduler path. SQLite keeps its
     transaction hooks for the existing before/after-COMMIT evidence.
 
+23. **DE40e comparison (2026-12-10).**
+
+    - **One step list, two drivers.** The cases are data
+      (`jsonl_storage_cases.py`): the Pi driver and the native runner
+      interpret the same steps and record the same fields per step
+      (`before` and `files` bytes, the mutating file operations in order,
+      the commit outcome with receipts, the read value). Reason: the
+      comparison is then field by field without a hand-written port per
+      case, and a new case lands on both sides at once. Pi's test file
+      ports to steps with three adjustments: explicit IDs (Pi's `mintId`
+      order) instead of mints, so a step list is static; Pi's
+      concurrent reads during an append are left out (native calls are
+      synchronous, a declared difference); Pi's `FailingJoin` is the
+      `join` failure, which fails every later join.
+    - **Read values as JSON text.** Both drivers keep a read value as its
+      JSON text and the test parses it. Reason: Pi reads decision 3's big
+      integer as `1000000000000000100`, which the repository's strict
+      evidence loader refuses as a JSON number.
+    - **Truncation is an operation.** The instrumented file systems record
+      `truncate` besides Pi's append, flush, write, rename and remove, so
+      recovery's tail truncations are compared in order.
+    - **Native's directories are a fixture.** `storage-jsonl-v1.native.json`
+      is native's own run; the test requires it to equal what native writes
+      now, and the Pi capture opens its directories (`onNative`). Reason:
+      the Pi side needs native's bytes as input without running Python in
+      the reference runtime.
+    - **Declared differences are pinned by value.** Every remaining field
+      difference is listed in `storage-jsonl-v1.declared.json` with a
+      reason and the SHA-256 of the exact value each side shows; an
+      undeclared or vanished difference fails, as in the release 1.5
+      declared divergences. Decision 3's mask (numbers as binary64, `-0`
+      as `0`, surrogate pairs joined, JavaScript key order) applies only to
+      the two value cases.
+    - **Pi's messages.** The capture showed native's parser collapsing Pi's
+      shape messages into `Invalid commit`, `Invalid writes` and `Invalid
+      record`. Decision 15 keeps Pi's messages, so `jsonl_format.py` now
+      raises Pi's message per branch (`Invalid commit marker`, `Invalid
+      write`, `Invalid <type> write`, `Invalid terminal task write`,
+      `Invalid document retirement`, `Invalid task sidecar write`,
+      `Invalid document creation`, `Invalid document change`, `Unknown
+      write type`, `Invalid sidecar record`, `Invalid live task record`,
+      `Invalid document record`, `Invalid document content`, `Unknown
+      sidecar record type`); a corrupt-line case per message pins them.
+    - **What the capture showed for decision 16.** Pi replaces the sidecar
+      after a live, terminal, live history in one call and also after a
+      terminal, then live one (a `.reclaim` write and rename keeping the
+      final record), and refuses to reopen both and the three-call
+      history (`Missing confirmed sidecar record task-2.jsonl at sequence
+      2`). Pi *opens* native's one-call directories (they keep every live
+      record) and reads the final state; native opens Pi's. Pi also
+      refuses its own directory with version `0.5` and a sidecar line with
+      version `0`, which native reads (an unconfirmed `0` line is then
+      truncated).
+    - **P03 and U07.** The phase is their comparison evidence; their rows
+      in `coverage.json` and the plan are closed by the coordinator with
+      the delivered revision's gates, not by this branch.
+
 ## DE40a acceptance
 
 `tests/durable/test_durable_jsonl_format.py`, pure functions (no files,
@@ -874,7 +931,9 @@ with the committed fixtures (0 equal, 1 mismatch, 2 invalid):
   native directory holding a document version `0.5`, and of a
   directory (written by either side) where a task went live, terminal
   and live in one call and in three calls, are pinned refusals with
-  Pi's error in the capture; native opens all of them.
+  Pi's error in the capture; native opens all of them. (The capture
+  showed one exception: Pi opens native's one-call directories, which
+  keep every live record; decision 23.)
   Both recoveries leave the same `main.jsonl` and sidecar files (bytes
   equal except decision 3's values) and perform the same truncations,
   `.reclaim` removals and reclamations in the same order; the comparison
@@ -906,27 +965,40 @@ JSONL; they close with the delivered revision's gates. P42 stays OPEN
 | DE40d | replay of the confirmed prefix | same Session and scheduler restart cases | publication, reclamation, inode and creation cuts | state, file bytes and next sequence | each marker and sidecar byte, including confirmed-data refusals | before/after every publication and reclamation operation, first/last receipt, umask 0777 | same operation matrix with flushes enabled |
 | DE40e | — | — | Pi vs native, both directions | Pi's and native's recovery of each other's files | Pi-written torn tails | — | Pi's flush order compared |
 
-## Declared differences to Pi (expected; DE40e declares the final list)
+## Declared differences to Pi (final, DE40e)
+
+Pinned by `tests/fixtures/durable/storage-jsonl-v1.declared.json` where a
+case observes them; the others are outside what the comparison records.
 
 - Values outside the shared subset: integral floats, `-0.0`, big
   integers, escaped surrogate pairs and key order are written losslessly
   by native and read by Pi as the nearest JavaScript value (decisions
-  2–3).
+  2–3); compared through decision 3's mask.
 - Ownership: native's factory locks the directory, refuses a second
   owner, shared filesystems, linked or non-regular entries and names
   that are not store names, sets owner-only modes as the SQLite owner
-  does, and distinguishes `create` from `open` (decision 7); Pi's `open` creates and does not lock.
+  does, and distinguishes `create` from `open` (decision 7); Pi's `open`
+  creates and does not lock. Observed: native's first `create` writes an
+  empty `main.jsonl` (`create`); not recorded: the `lock` file, modes and
+  the lock and `lstat` operations.
 - Adoption timing: native adopts after the marker write (decision 5); Pi
   applies first and poisons on failure. Both poison on every failed
   publication operation; the files and the recovered state are the same.
+  A path join that fails after preparation and before the first append
+  poisons Pi and not native (decision 18; `join`).
+- A value the storage port refuses: Pi's encoder throws `TypeError` on a
+  bigint after preparation, native refuses the write when it is built;
+  neither stores anything or issues a file operation (`invalid-value`).
 - Reclamation runs before the receipts, under the backend's lock
   (decision 6); Pi reclaims after them and relies on the Session's line.
+  The file operations are the same.
 - Native refuses non-regular or linked store files (decision 7); Pi
   follows them.
 - Document versions that are not positive safe integers are written and
-  reopened by native and refused by Pi's parser; a live task record
-  superseded by a later terminal write is optional on native's replay
-  (decision 16).
+  reopened by native and refused by Pi's parser (`version`); a live task
+  record superseded by a later terminal write is optional on native's
+  replay, and in one call native keeps every live record where Pi
+  replaces the sidecar (decision 16; `task-layout`, `task-reopen`).
 - No public `FileSystem`-generic writable open, `open` refuses a
   directory without `main.jsonl` or with any entry that is not a store
   name, and `create` needs a missing or empty directory or one holding
@@ -935,4 +1007,5 @@ JSONL; they close with the delivered revision's gates. P42 stays OPEN
 - Synchronous calls: native readers block during an append; Pi's
   readers await it.
 - Error classes: `JsonlCorruptionError` is a `StorageCorruption`,
-  `JsonlStoragePoisonedError` a `StorageClosedError` (decision 15).
+  `JsonlStoragePoisonedError` a `StorageClosedError` (decision 15); the
+  messages are Pi's.

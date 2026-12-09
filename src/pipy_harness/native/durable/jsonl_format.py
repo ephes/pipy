@@ -10,6 +10,7 @@ import json
 import math
 import re
 from collections import defaultdict
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
@@ -185,9 +186,12 @@ def _parse(raw: bytes, file: str, line: int, kind: str) -> dict[str, Any]:
         or row.get("type") != kind
         or not _integer(row.get("seq"), minimum=1)
     ):
-        raise JsonlCorruptionError(f"Invalid {kind} in {file} line {line}")
+        raise JsonlCorruptionError(f"Invalid {_KINDS[kind]} in {file} line {line}")
     _framing(row, "format", "seq")
     return row
+
+
+_KINDS = {"commit": "commit marker", "record": "sidecar record"}
 
 
 def _framing(row: dict[str, Any], *fields: str) -> None:
@@ -221,28 +225,51 @@ def _task(value: Any, *, terminal: bool) -> bool:
     )
 
 
-def _operation(op: Any) -> bool:
-    if not isinstance(op, dict):
-        return False
-    kind = op.get("type")
-    if kind in ("entry", "conversation", "submission"):
-        return _record(op.get("value"))
-    if kind == "task":
-        return _task(op.get("value"), terminal=True)
-    if kind == "document.retire":
-        return _integer(op.get("id"))
-    if not _integer(op.get("ordinal"), minimum=0):
-        return False
-    if kind == "document.create":
-        return _record(op.get("record"))
-    return kind in ("task.sidecar", "document.change") and _integer(op.get("id"))
+def _ordinal(op: dict[str, Any]) -> bool:
+    return _integer(op.get("ordinal"), minimum=0)
+
+
+# Pi's validateMainOperation: each write type's check and its message.
+_OPERATIONS: dict[str, tuple[Callable[[dict[str, Any]], bool], str]] = {
+    "conversation": (lambda op: _record(op.get("value")), "conversation write"),
+    "entry": (lambda op: _record(op.get("value")), "entry write"),
+    "submission": (lambda op: _record(op.get("value")), "submission write"),
+    "task": (lambda op: _task(op.get("value"), terminal=True), "terminal task write"),
+    "document.retire": (lambda op: _integer(op.get("id")), "document retirement"),
+    "task.sidecar": (
+        lambda op: _integer(op.get("id")) and _ordinal(op),
+        "task sidecar write",
+    ),
+    "document.create": (
+        lambda op: _record(op.get("record")) and _ordinal(op),
+        "document creation",
+    ),
+    "document.change": (
+        lambda op: _integer(op.get("id")) and _ordinal(op),
+        "document change",
+    ),
+}
+
+
+def _operation(op: Any, where: str) -> None:
+    if not isinstance(op, dict) or not isinstance(op.get("type"), str):
+        raise JsonlCorruptionError(f"Invalid write in {where}")
+    check = _OPERATIONS.get(op["type"])
+    if check is None:
+        raise JsonlCorruptionError(f"Unknown write type in {where}")
+    valid, label = check
+    if not valid(op):
+        raise JsonlCorruptionError(f"Invalid {label} in {where}")
 
 
 def parse_main_marker(raw: bytes, line: int) -> dict[str, Any]:
     row = _parse(raw, "main.jsonl", line, "commit")
+    where = f"main.jsonl line {line}"
     writes = row.get("writes")
-    if not isinstance(writes, list) or not all(_operation(op) for op in writes):
-        raise JsonlCorruptionError(f"Invalid writes in main.jsonl line {line}")
+    if not isinstance(writes, list):
+        raise JsonlCorruptionError(f"Invalid commit marker in {where}")
+    for op in writes:
+        _operation(op, where)
     for op in writes:
         if op["type"] in ("task.sidecar", "document.change"):
             _framing(op, "id", "ordinal")
@@ -253,14 +280,9 @@ def parse_main_marker(raw: bytes, line: int) -> dict[str, Any]:
     return row
 
 
-def _payload(payload: Any) -> bool:
-    if not isinstance(payload, dict):
-        return False
-    if payload.get("type") == "task":
-        return _task(payload.get("value"), terminal=False)
-    if payload.get("type") != "document" or not _integer(payload.get("id")):
-        return False
-    content = payload.get("content")
+def _content(content: Any) -> bool:
+    # Pi's validateDocumentContent without its version rule (decision 16):
+    # any number the storage port admits as a version is read back.
     if not isinstance(content, dict) or type(content.get("version")) not in (
         int,
         float,
@@ -273,9 +295,25 @@ def _payload(payload: Any) -> bool:
 
 def parse_sidecar_record(raw: bytes, file: str, line: int) -> dict[str, Any]:
     row = _parse(raw, file, line, "record")
-    if not _integer(row.get("ordinal"), minimum=0) or not _payload(row.get("payload")):
-        raise JsonlCorruptionError(f"Invalid sidecar record in {file} line {line}")
+    where = f"{file} line {line}"
+    payload = row.get("payload")
+    if (
+        not _ordinal(row)
+        or not isinstance(payload, dict)
+        or not isinstance(payload.get("type"), str)
+    ):
+        raise JsonlCorruptionError(f"Invalid sidecar record in {where}")
+    if payload["type"] == "task":
+        if not _task(payload.get("value"), terminal=False):
+            raise JsonlCorruptionError(f"Invalid live task record in {where}")
+    elif payload["type"] == "document":
+        if not _integer(payload.get("id")):
+            raise JsonlCorruptionError(f"Invalid document record in {where}")
+        if not _content(payload.get("content")):
+            raise JsonlCorruptionError(f"Invalid document content in {where}")
+    else:
+        raise JsonlCorruptionError(f"Unknown sidecar record type in {where}")
     _framing(row, "ordinal")
-    if row["payload"]["type"] == "document":
-        _framing(row["payload"], "id")
+    if payload["type"] == "document":
+        _framing(payload, "id")
     return row

@@ -514,7 +514,7 @@ def test_invalid_confirmed_document_content_fails_open(stores, tmp_path):
     storage.close()
     path = directory / f"doc-{id}.jsonl"
     path.write_bytes(path.read_bytes().replace(b',"value":{}', b""))
-    with pytest.raises(JsonlCorruptionError, match="Invalid sidecar record"):
+    with pytest.raises(JsonlCorruptionError, match="Invalid document content"):
         stores(directory)
 
 

@@ -128,6 +128,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
 - JSONL process-crash tests cover publication, reclamation and interrupted
   creation, every byte of torn marker and sidecar appends, and Session and
   scheduler recovery on the same restart cases as SQLite (DE40d).
+- Pinned JSONL comparison with Pi (DE40e, phase `storage-jsonl-v1`): Pi's
+  JSONL storage cases run on Pi and native, and each implementation opens
+  the directories the other wrote, comparing file bytes, the order of
+  file operations (including Pi's flush order and the single marker append)
+  and reads; the remaining differences are declared. JSONL corruption
+  errors now carry Pi's messages (`Invalid commit marker`,
+  `Invalid document content`, ...). New page
+  [Portable JSONL storage](docs/durable-storage-jsonl.md).
 
 - Frozen parity inventory for the final durable audit (DE45a):
   `scripts/durable_parity_inventory.py check` compares the worksheet

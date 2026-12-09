@@ -1,0 +1,236 @@
+"""Pinned JSONL storage comparison, phase ``storage-jsonl-v1`` (DE40e):
+0 equal, 1 mismatch, 2 invalid.
+
+Over a verified Pi 1.5.0 reference (``durable_pi_comparison.py reference``),
+in the pinned Node, this runs Pi's ``JsonlStorage`` with
+``durable_reference/jsonl_storage_capture.mts`` over the cases of
+``durable_reference/jsonl_storage_cases.py`` (Pi ``jsonl-storage.test.ts``'s
+publication, recovery and batch cases as steps, decision 16's task
+histories, the values outside decision 2's shared subset and one corrupt line
+per parser message), once in fresh directories and once over the
+directories native wrote (``storage-jsonl-v1.native.json``), and compares the
+output with the committed capture ``storage-jsonl-v1.expected.json``. The
+native side is pinned by the manifest's closure:
+``tests/durable/test_jsonl_storage_comparison.py`` runs every case on native,
+opens Pi's directories with native and compares all three views with Pi's
+run under the declared differences of ``storage-jsonl-v1.declared.json``,
+which ``pytest`` runs; this script attests the Pi side only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import runpy
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location(
+    "storage_jsonl_reference_parent", ROOT / "scripts/durable_pi_comparison.py"
+)
+assert spec and spec.loader
+o = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(o)
+
+FIXTURES = ROOT / "tests/fixtures/durable"
+MANIFEST = FIXTURES / "storage-jsonl-v1.manifest.json"
+EXPECTED = FIXTURES / "storage-jsonl-v1.expected.json"
+NATIVE = FIXTURES / "storage-jsonl-v1.native.json"
+CAPTURE = ROOT / "scripts/durable_reference/jsonl_storage_capture.mts"
+CASES = ROOT / "scripts/durable_reference/jsonl_storage_cases.py"
+SOURCES = {
+    "packages/durable/src/storage/jsonl/storage.ts",
+    "packages/durable/src/storage/jsonl/index.ts",
+    "packages/durable/src/storage/jsonl/node.ts",
+    "packages/durable/src/storage/memory.ts",
+    "packages/durable/src/testing/storage-conformance.ts",
+    "packages/durable/src/testing/commit-writes.ts",
+    "packages/durable/src/env/index.ts",
+    "packages/durable/src/env/node.ts",
+    "packages/durable/src/ids.ts",
+    "packages/durable/src/types.ts",
+    "packages/durable/test/jsonl-storage.test.ts",
+    "packages/chord/src/context/index.ts",
+    o.RESOLVER,
+}
+_DURABLE = "src/pipy_harness/native/durable/"
+NATIVE_MODULES = (
+    "jsonl.py",
+    "jsonl_format.py",
+    "memory.py",
+    "ownership.py",
+    "records.py",
+    "sqlite.py",
+    "sqlite_schema.py",
+    "storage.py",
+    "env/local.py",
+    "env/results.py",
+    "env/types.py",
+)
+CLOSURE = {
+    "scripts/durable_storage_jsonl_comparison.py",
+    "scripts/durable_pi_comparison.py",
+    "scripts/durable_reference_contract.py",
+    "scripts/durable_reference_acceptance.py",
+    "scripts/durable_reference/jsonl_storage_capture.mts",
+    "scripts/durable_reference/jsonl_storage_cases.py",
+    *(_DURABLE + name for name in NATIVE_MODULES),
+    "tests/durable/jsonl_storage_runner.py",
+    "tests/durable/test_jsonl_storage_comparison.py",
+    "tests/durable/test_storage_jsonl_phase.py",
+    "tests/fixtures/durable/storage-jsonl-v1.expected.json",
+    "tests/fixtures/durable/storage-jsonl-v1.native.json",
+    "tests/fixtures/durable/storage-jsonl-v1.declared.json",
+}
+# About a hundred cases, each a few file operations (a run takes seconds).
+TIMEOUT = 600
+
+
+def manifest() -> dict[str, Any]:
+    config = o.load(MANIFEST)
+    o.contract.shape(
+        config,
+        {"schema_version", "reference_commit", "sources", "closure"},
+        "storage-jsonl manifest",
+    )
+    if (
+        type(config["schema_version"]) is not int
+        or config["schema_version"] != 1
+        or config["reference_commit"] != o.PIN
+    ):
+        raise o.EvidenceError("Storage-jsonl manifest identity drift")
+    o.contract.shape(config["sources"], SOURCES, "storage-jsonl source closure")
+    o.contract.shape(config["closure"], CLOSURE, "storage-jsonl native closure")
+    for name, digest in config["closure"].items():
+        o.contract.digest(digest)
+        if o.sha(ROOT / name) != digest:
+            raise o.EvidenceError("Storage-jsonl closure drift")
+    for digest in config["sources"].values():
+        o.contract.digest(digest)
+    return config
+
+
+def verified_snapshot(reference: Path) -> Path:
+    """The snapshot of a verified pinned reference run: its receipt, runtime
+    and inventories."""
+
+    reference = reference.resolve()
+    receipt = o.load(reference / "run.json")
+    if (
+        type(receipt) is not dict
+        or receipt.get("status") != "reference-verified"
+        or receipt.get("reference") != o.manifest()["reference"]
+        or receipt.get("runtime") != o.contract.RUNTIME
+    ):
+        raise o.EvidenceError("Verified pinned reference required")
+    snapshot = reference / "snapshot"
+    for filename, field in [
+        ("source-sha256.json", "source_inventory_sha256"),
+        ("dependency-sha256.json", "dependency_inventory_sha256"),
+    ]:
+        inventory = reference / filename
+        if o.sha(inventory) != receipt[field]:
+            raise o.EvidenceError("Reference inventory changed")
+        o.verify_sources(snapshot, o.load(inventory))
+    return snapshot
+
+
+def parse(raw: bytes) -> Any:
+    try:
+        value = json.loads(raw, object_pairs_hook=o._pairs, parse_constant=o._constant)
+    except ValueError as error:
+        raise o.EvidenceError("Invalid storage-jsonl output") from error
+    o.finite(value)
+    if type(value) is not dict or set(value) != {"pin", "node", "cases", "onNative"}:
+        raise o.EvidenceError("Invalid storage-jsonl output")
+    return value
+
+
+def same(left: Any, right: Any) -> bool:
+    """Exact JSON equality with the order of lists (steps, operations), types
+    included (never bool/int coercion)."""
+    return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+
+def run(reference: Path, output: Path) -> int:
+    config = manifest()
+    manifest_hash = o.sha(MANIFEST)
+    snapshot = verified_snapshot(reference)
+    # Preserve the requested directory entry: resolving it would follow a
+    # dangling symlink and create its previously absent target.
+    output = output.absolute()
+    if output.exists() or output.is_symlink():
+        raise o.EvidenceError("Output entry already exists")
+    if output.resolve().is_relative_to(snapshot.parent):
+        raise o.EvidenceError("Output must be outside the reference")
+    output.mkdir(mode=0o700, exist_ok=False)
+    env = o.child_env(output)
+
+    version = o.run(
+        ["node", "--version"], snapshot, output, "node-version", env, timeout=120
+    )
+    if version.decode().strip() != o.contract.RUNTIME["node"]:
+        raise o.EvidenceError("Storage-jsonl runtime pin drift")
+    o.verify_sources(snapshot, config["sources"])
+    cases = output / "cases.json"
+    cases.write_text(json.dumps(runpy.run_path(str(CASES))["cases"]()))
+    captured = parse(
+        o.run(
+            [
+                "node",
+                "--import",
+                str(snapshot / o.RESOLVER),
+                str(CAPTURE),
+                str(snapshot),
+                str(cases),
+                str(NATIVE),
+            ],
+            snapshot,
+            output,
+            "node-storage-jsonl",
+            env,
+            timeout=TIMEOUT,
+        )
+    )
+    equal = same(captured, o.load(EXPECTED))
+    o.verify_sources(snapshot, config["sources"])
+    if manifest() != config or o.sha(MANIFEST) != manifest_hash:
+        raise o.EvidenceError("Storage-jsonl identity changed during execution")
+    o.dump(
+        output / "result.json",
+        {
+            "equal": equal,
+            "reference_commit": o.PIN,
+            "runtime": o.contract.RUNTIME,
+            "sources": config["sources"],
+            "closure": config["closure"],
+            "manifest_sha256": manifest_hash,
+            "artifacts": {
+                "cases.json": o.sha(cases),
+                "node-storage-jsonl.stdout": o.sha(
+                    output / "node-storage-jsonl.stdout"
+                ),
+            },
+            "pi_side_only": True,
+        },
+    )
+    return 0 if equal else 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reference", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        return run(args.reference, args.output)
+    except (o.EvidenceError, OSError, ValueError, KeyError) as error:
+        print(str(error), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
