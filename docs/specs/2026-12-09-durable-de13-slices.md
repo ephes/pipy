@@ -226,6 +226,48 @@ process. [Deterministic kill example](../../tests/durable/test_initial_submissio
 | **DE13g** | Enable verified decisions through the same SDK/CLI operation. Complete atomic revalidation, cross-operation conflicts, ACK replay and lifecycle integration. | Race equal/different nonces and evidence, C2, retry, abort, late receipt, caller cancellation and live resume. Assert one winner or an unchanged hold on both backends. Inject before-commit failure and commit-before-ACK loss. Under a changed catalog an unstarted later sequential slot refuses at admission and at resume, and no tool runs. Physically kill SQLite at both decision boundaries, after settle reservation, before entry COMMIT and after entry COMMIT before parent continuation. Reopen twice. Validate the original nonce before/after settlement, after fault/abort, and on supported reblock. No duplicate audit, entry, accounting, prep, invocation or effect. |
 | **DE13h** | Prove parent acceptance through old public stores, current SDK/CLI, and the existing 1.5 comparison. Document the two repair paths and permanent hold. | Join historical pre-invoke and post-append fixtures to current resume. Require exactly one correlated interrupted/error result, unchanged original call/effect counts (zero or one original append), next provider sees the result once in the closed round and completes, repeated resume/reopen adds nothing. Drive keyless and keyed verified cases end to end. A changed/missing tool never runs and a new tool cannot enter the saved offer. Unprovable and contradictory rows remain held through repeated ordinary resume. Compare task/entry/document/revision and independent prepare/invoke/application/provider ledgers, including a healthy unrelated control. Run privacy, v1/v2, C1/C2, retry-successor and restart-limit regressions. |
 
+## Status
+
+**DE13d delivered** (classifier and matrix). `historical_evidence.classify` is
+the one read-only classifier; C2's preflight and its committing line both call
+it through `adjudication_policy.decide`. It returns `decided`, `receipt`,
+`pre_intent_receipt`, `receipt_held_needs_repair`, `interrupted`, `witness`
+(`keyed`/`keyless`) or `route` (`c1`/`settle`/`other`), and refuses a broken graph
+with the fixed codes. [Matrix](../../tests/durable/test_historical_evidence_matrix.py)
+reclassifies every case on SQLite, a cold SQLite reopen and a Memory copy with
+records, revisions and invocation counters unchanged. DE13e–h are open.
+
+Decisions taken in DE13d:
+
+- **Decision check before the frontier.** An existing audit naming the task is
+  `decided` whatever the frontier (settle, terminal or a validation reblock), so
+  no later operation can apply a second decision. Any other non-blocked frontier
+  is a `route`, without graph checks: its own recovery owns them.
+- **The memo key is independent authority for every receipt class.** A prepared
+  receipt or intent whose key differs from the child's `pi.tool.call-key` memo is
+  held (receipt) or refused (`incompatible`, intact intent). Real producers derive
+  the key from that memo, so no actual store changes class.
+- **The unknown-document-version check moved after the graph.** C2 previously
+  returned `receipt_held_needs_repair` before verifying the graph; the table is
+  applied after it, so a broken graph now refuses first.
+- **C2 maps the classes without new behaviour.** `receipt` stays C2's `receipt`;
+  `pre_intent_receipt` and `receipt_held_needs_repair` stay
+  `receipt_held_needs_repair` (C2 records only a prepared authority); `decided`,
+  `witness` and `route` stay `not_supported`. Migration of the null-intent class
+  is DE13e's.
+- **The genuine parser case is B writer → DE12 reader.** No archived B reader
+  refuses a receipt any archived writer produced, and a current store is refused by
+  B as a v3 downgrade. Archived B writes a version 2 receipt for an invalid result
+  and is cut after that commit; archived DE12, whose settle handler is the same
+  code, cannot parse it and blocks with a null intent. Both open each other's
+  stores. That store classifies as `receipt`.
+- **The changed-catalog frontier predicate is not part of DE13d.** The classifier
+  keeps C2's existing catalog admission; DE13e owns the shared predicate and its
+  acceptance.
+- **Memory runs over a copy.** Historical stores exist only as SQLite. The Memory
+  case copies their current records into a fresh `MemoryStorage` and must
+  classify identically.
+
 ## Pi comparison and parent closure
 
 In Pi durable 1.5.0 (`f9a26365568127461c47a07a37dcb42c140a3ac5`),

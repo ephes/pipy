@@ -129,8 +129,9 @@ file was removed". The branch has nothing left to land.
 
 The DE13 parent remains parked. Some historical blocked records lack enough
 evidence to tell whether a tool acted. Automatic resume leaves them held
-until a migration or verifier establishes what happened.
-[Adjudication contract](durable-adjudication.md)
+until a migration or verifier establishes what happened. DE13d landed the
+shared read-only classifier of those records and its old-store matrix; DE13e–h
+remain. [Adjudication contract](durable-adjudication.md)
 
 ## Next work packages
 

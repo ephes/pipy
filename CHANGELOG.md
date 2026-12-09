@@ -47,6 +47,14 @@ entries oldest-first, and a version bump shows the new entries at startup.
   items fail. The worksheet also preregisters the DE45 workloads, SIGKILL
   cuts, projections, D1 decision rule and budgets under a digest recorded
   in the work order. No runtime change. See `docs/durable-reference.md`.
+- A shared read-only classifier for historical blocked model-tool calls
+  (DE13d): the explicit adjudication's preflight and commit now name the
+  stored evidence class (existing decision, receipt to preserve,
+  null-intent receipt, receipt to repair, interrupted, needs a witness, or
+  another recovery route). Actual DE12 and B stores, including a B receipt
+  that DE12 could not parse, are classified identically on SQLite, a cold
+  reopen and Memory without writes. A receipt or intent whose key differs
+  from the call's saved key is now held. See `docs/durable-adjudication.md`.
 - Per-conversation execution environments and the environment
   conformance comparison (DE32b7): a host's `Conversations(env=...)`
   builder can give each conversation its own environment from a

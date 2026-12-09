@@ -2,6 +2,8 @@
 
 All storage reads run on the existing Session line. A preserved receipt is
 selected before acquiring synthesis-only progress or restart dependencies.
+The shared classifier (``historical_evidence``) decides the evidence class for
+the preflight and again on the committing line; this module only maps it.
 """
 
 from __future__ import annotations
@@ -12,20 +14,24 @@ from typing import Any, cast
 
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 
+from . import tool_recovery
 from .codec import OwnedJson
-from .generation_tasks import tool_row
-from .inspection_read import peek_document, round_facts, tasks
-from .product_binding import owns_round
+from .historical_evidence import (
+    INTERRUPTED,
+    PRE_INTENT_RECEIPT,
+    RECEIPT,
+    REPAIR,
+    classify,
+)
+from .inspection_read import peek_document, tasks
 from .recovery_catalog import RecoveryCatalog
-from .resolution_policy import _prefix, leaf
 from .resolution_read import capture_facts
 from .resolution_values import ResolutionError
 from .storage import Storage
 from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
-from .tool_graph import _parent_leaf_round, nested_child
+from .tool_graph import nested_child
 from .tool_progress_values import detail_value
-from .tool_recovery import classify, committed
-from .tool_values import checkpoint, match_result, native_tool_output, receipt
+from .tool_values import checkpoint, native_tool_output, receipt
 
 Tree = dict[str, Any]
 
@@ -37,50 +43,16 @@ class Decision:
     decision: str
 
 
-def _graph(storage: Storage, facts: Tree) -> tuple[Any, Any]:
-    row = facts["task"]
-    if not tool_row(row):
-        raise ResolutionError("not_supported")
-    if row["state"]["status"] != "pending":
-        raise ResolutionError("not_supported")
-    frame = checkpoint(row["state"]["checkpoint"])
-    if frame["phase"] != "blocked":
-        raise ResolutionError("not_supported")
-    leaf(facts)
-    parent = next((r for r in facts["tasks"] if r["id"] == row.get("owner")), None)
-    if (
-        parent is None
-        or parent["state"]["status"] != "waiting"
-        or parent["abortRequested"]
-        or parent["background"]
-        or parent.get("abandonOnRestart")
-    ):
-        raise ResolutionError("incompatible")
-    doc, assistant, snapshot, entries = round_facts(storage, parent, facts["tasks"])
-    if OwnedJson(doc) != OwnedJson(facts["round"]):
-        raise ResolutionError("stale")
-    value = doc["value"]
-    if not _parent_leaf_round(parent, value, facts["tasks"], facts["conversations"]):
-        raise ResolutionError("incompatible")
-    call = _prefix(parent, value, assistant, facts["tasks"], entries, row["id"])
-    if row["input"] != {
-        "kind": "model",
-        "assistant": value["assistant"],
-        "callId": call.provider_correlation_id,
-    } or not snapshot.authorizes(call.tool_name):
-        raise ResolutionError("incompatible")
-    return call, snapshot
-
-
 def capture(storage: Storage, task_id: int, header: Tree) -> Tree:
     facts = capture_facts(storage, task_id)
     facts["tasks"] = tasks(storage)
     facts["header"] = header
     found = facts["receipt"]
-    if found is not None and found["version"] != RECEIPT_DOC.version:
-        raise ResolutionError("receipt_held_needs_repair")
     raw = {} if found is None else found["value"]
-    if type(raw) is dict and not raw:
+    # An unknown document version is classified (and held) after the graph.
+    if (found is None or found["version"] == RECEIPT_DOC.version) and (
+        type(raw) is dict and not raw
+    ):
         facts["progress"] = peek_document(
             storage,
             PROGRESS_DOC,
@@ -96,65 +68,22 @@ def capture(storage: Storage, task_id: int, header: Tree) -> Tree:
     return facts
 
 
-def catalog_admission(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -> None:
-    row, header = facts["task"], facts["header"]
-    parent = next(r for r in facts["tasks"] if r["id"] == row["owner"])
-    if not owns_round(storage, header, parent["id"]):
-        raise ResolutionError("incompatible")
-    allowed = {parent["id"], *facts["round"]["value"]["tools"]}
-    for child in facts["tasks"]:
-        if child["state"]["status"] == "terminal":
-            continue
-        if (
-            child["conversationId"] != row["conversationId"]
-            or child["id"] not in allowed
-        ):
-            raise ResolutionError("incompatible")
-        if child["id"] in (row["id"], parent["id"]) or catalog.unchanged:
-            continue
-        if (
-            committed(storage, child, cast(Tree, catalog.current.thaw())).disposition
-            == "replay"
-        ):
-            raise ResolutionError("incompatible")
-        frame = child["state"]["checkpoint"]
-        if frame["phase"] == "execute":
-            _, assistant, _, _ = round_facts(storage, parent, facts["tasks"])
-            call = next(
-                c
-                for c in assistant.tool_calls
-                if c.provider_correlation_id == child["input"]["callId"]
-            )
-            catalog.validate_intent(frame["intent"], call.tool_name)
-
-
 def decide(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -> Decision:
-    call, snapshot = _graph(storage, facts)
+    evidence = classify(storage, facts, catalog)
     row = facts["task"]
-    catalog.next_snapshot(facts["header"], row["conversationId"], snapshot)
-    catalog_admission(storage, facts, catalog)
-    frame = checkpoint(row["state"]["checkpoint"])
-    found = facts["receipt"]
-    raw = {} if found is None else found["value"]
-    if type(raw) is not dict or raw:
-        try:
-            saved, outcome = receipt(raw)
-            final = saved["intent"]
-            if (
-                final is None
-                or saved["call"] != row["input"]
-                or frame["intent"] is not None
-                and OwnedJson(frame["intent"]) != OwnedJson(final)
-            ):
-                raise ValueError
-            catalog.validate_intent(final, call.tool_name)
-            match_result(outcome.result, call)
-        except (ValueError, TypeError, KeyError, IndexError):
-            raise ResolutionError("receipt_held_needs_repair") from None
+    if evidence.action == RECEIPT:
+        saved, _ = receipt(facts["receipt"]["value"])
         return Decision(OwnedJson(facts), OwnedJson(saved), "receipt")
-    final = frame["intent"]
-    if final is None:
+    if evidence.action in (REPAIR, PRE_INTENT_RECEIPT):
+        # C2 records a prepared authority; a null-intent winner awaits DE13e.
+        raise ResolutionError("receipt_held_needs_repair")
+    if evidence.action != INTERRUPTED:
+        # A decision replays by nonce; other routes and the witness class
+        # are not this operation's.
         raise ResolutionError("not_supported")
+    assert evidence.call is not None and evidence.snapshot is not None
+    call, snapshot = evidence.call, evidence.snapshot
+    final = checkpoint(row["state"]["checkpoint"])["intent"]
     # Its ended nested calls stay owned by it; the interrupted result settles
     # without them (DE25d). Any other owned work is refused.
     if any(
@@ -165,7 +94,6 @@ def decide(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -> Decision:
         c.get("owner", {}).get("taskId") == row["id"] for c in facts["conversations"]
     ):
         raise ResolutionError("incompatible")
-    catalog.validate_intent(final, call.tool_name)
     retained = facts["progress"]
     # Reuse C1's exact saved-intent/progress/counter validation. The temporary
     # phase projection is pure; no prepared intent is invented or persisted.
@@ -180,7 +108,7 @@ def decide(storage: Storage, facts: Tree, catalog: RecoveryCatalog) -> Decision:
             },
         },
     }
-    recovery = classify(
+    recovery = tool_recovery.classify(
         recovering,
         call,
         snapshot,

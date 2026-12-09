@@ -154,9 +154,9 @@ def actor(root, role, action, cut):
         }
         dump(root / (label + "-LAUNCH.json"), receipt)
         try:
-            if (action == "produce" and cut in ["effect", "intent-after"]) or (
-                action == "recover" and cut == "receipt-after"
-            ):
+            if (
+                action == "produce" and cut in ["effect", "intent-after", "parser"]
+            ) or (action == "recover" and cut == "receipt-after"):
                 deadline = time.monotonic() + 40
                 while time.monotonic() < deadline:
                     events = [

@@ -19,8 +19,9 @@ from . import run_slots
 from .adjudication_policy import Decision, capture, decide
 from .canonical_codec import decode_canonical, encode_canonical
 from .codec import OwnedJson
-from .documents import DocFamily, define_doc_family, resolve
+from .documents import resolve
 from .generation_tasks import generation_row, tool_row
+from .historical_evidence import AUDIT, decision_nonces
 from .inspection_read import entries, peek_document, tasks
 from .product_binding import header, owns_round
 from .product_values import DurableAdjudication
@@ -29,22 +30,13 @@ from .recovery_catalog import RecoveryCatalog
 from .resolution_values import ResolutionError
 from .scheduler import TaskScheduler
 from .session_core import Session, SyncTx
-from .storage import DocumentQuery, Storage
+from .storage import Storage
 from .tool_execution import RECEIPT_DOC
 from .tool_graph import _round_calls, child_result_id, owned_child
 from .tool_values import checkpoint, intent, receipt
 from .tx import CommittedDocument, _Created
 
 Tree = dict[str, Any]
-AUDIT: DocFamily[None, Tree] = define_doc_family(
-    "pipy.operator.adjudication",
-    1,
-    "conversation",
-    lambda _: {},
-    "latest",
-    "initial",
-    checkpoint_when=lambda _value, _ops, _info: False,
-)
 
 
 def fingerprint(value: object) -> str:
@@ -377,37 +369,9 @@ def refuse_second_decision(storage: Storage, actual: Tree, task_id: int) -> None
 
 
 def _existing_decisions(storage: Storage, actual: Tree, task_id: int) -> None:
-    cursor = None
-    while True:
-        page = storage.scan_documents(
-            DocumentQuery(
-                {
-                    "scope": {
-                        "kind": "conversation",
-                        "conversationId": actual["conversation"],
-                    },
-                    "at": "current",
-                    "kind": AUDIT.kind,
-                }
-            ),
-            128,
-            cursor,
-        )
-        for row in page.items:
-            record = row.to_tree()
-            nonce = record.get("key")
-            if type(nonce) is not str or re.fullmatch("[0-9a-f]{32}", nonce) is None:
-                raise ResolutionError("incompatible")
-            found = peek_document(storage, AUDIT, actual["conversation"], key=nonce)
-            if found is None:
-                raise ResolutionError("incompatible")
-            proposal = shape(found["value"].get("proposal"), {"task_id"})
-            if safe_integer(proposal["task_id"]) == task_id:
-                winner(storage, actual, task_id, nonce)
-                raise ResolutionError("not_supported")
-        cursor = page.next
-        if cursor is None:
-            return
+    for nonce in decision_nonces(storage, actual["conversation"], task_id):
+        winner(storage, actual, task_id, nonce)
+        raise ResolutionError("not_supported")
 
 
 def commit(

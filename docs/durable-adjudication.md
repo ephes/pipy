@@ -104,6 +104,28 @@ Audit authority, prepared arguments, workspace, keys and fingerprints stay
 private. Inspection, completed messages, CLI output and provider requests do not
 export them. The existing fact1, fact2 and canonical formats remain unchanged.
 
+## Evidence classes (DE13d)
+
+One read-only classifier decides the evidence class for the preflight and
+again on the committing line. It never writes, invokes or resolves a tool.
+Inspection and open stay passive; nothing classifies a store on its own.
+
+| Class | Stored evidence | C2 answer |
+| --- | --- | --- |
+| `decided` | An explicit decision audit already names the task, on any frontier | Replay by nonce; a new nonce is `not_supported` |
+| `route` | Not a pending blocked checkpoint: running execute (C1), settle, other | `not_supported` |
+| `receipt` | Supported receipt with prepared intent bound to call, key, memo, declaration, workspace and result | `receipt` |
+| `pre_intent_receipt` | Supported null-intent receipt, intent-less frame, key equal to the child's memo | `receipt_held_needs_repair` (migration is DE13e) |
+| `receipt_held_needs_repair` | Any other nonempty receipt, or an unknown document version even with `{}` | `receipt_held_needs_repair` |
+| `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt |
+| `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` until the DE13f/g verifier |
+
+A broken graph, a contradictory memo beside an intact intent, or a changed
+catalog with a sibling still to replay refuses (`incompatible`/`stale`)
+without writes. Actual DE12 and B stores classify the same with zero or one
+application; their pre-intent sequential call is `keyless`, and B's version
+2 receipt that DE12 could not parse is `receipt`.
+
 ## Scope and remaining work
 
 C1 landed at `5897353`; this bounded C2 operation landed at `06823ad`.

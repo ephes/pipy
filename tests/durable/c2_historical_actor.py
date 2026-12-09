@@ -87,6 +87,19 @@ def registry_for_cut():
         else:
             from tool_support import InfrastructureFailureFirst as ErrorPort
         registry = tools(ROOT, port_type=ErrorPort)
+    elif ACTION == "produce" and CUT == "parser":
+        # An invalid result the writer settles into its own receipt version 2
+        # (an ending of "failed"), cut right after that receipt commits.
+        from dataclasses import replace
+
+        class InvalidFirst(Keyed):
+            def invoke(self, request, context):
+                result = super().invoke(request, context)
+                if self.definition.name == "keyed" and counts(self.root)["calls"] == 1:
+                    return replace(result, details={"private": object()})
+                return result
+
+        registry = tools(ROOT, port_type=InvalidFirst)
     else:
 
         def port(root, name, **kwargs):
@@ -118,7 +131,7 @@ def registry_for_cut():
 
 def install_hooks():
     injections = []
-    if (ACTION == "produce" and CUT == "intent-after") or (
+    if (ACTION == "produce" and CUT in ("intent-after", "parser")) or (
         ACTION == "recover" and CUT == "receipt-after"
     ):
 

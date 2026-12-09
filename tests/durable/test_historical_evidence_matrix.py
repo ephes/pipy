@@ -1,0 +1,405 @@
+"""DE13d: one passive classifier over actual old stores and typed controls.
+
+The original public stores come from the pinned DE12 ``df5c3137`` and B
+``a069a8a8`` SDKs (see ``c2_historical_join_support``). The typed controls
+rewrite one field of a current hold and are never historical evidence. Every
+classification runs on SQLite, on a cold SQLite reopen and on a Memory copy,
+and must leave records, revisions and invocation counters unchanged.
+"""
+
+import asyncio
+import json
+from dataclasses import replace
+from datetime import datetime, timezone
+
+import pytest
+from c2_historical_join_support import (
+    actor,
+    dump,
+    graph,
+    historical,
+    historical_sources,
+    keyed_counts,
+)
+from historical_evidence_support import classify_memory, classify_sqlite
+from test_product_session import profile, tools
+from tool_support import CountedWire, InfrastructureFailureFirst, Keyed, counts
+
+from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
+from pipy_harness.native.durable.documents import define_doc
+from pipy_harness.native.durable.inspection_read import round_facts, tasks
+from pipy_harness.native.durable.tool_execution import RECEIPT_DOC
+from pipy_harness.native.durable.tool_values import native_tool_output, receipt
+from pipy_harness.sdk import (
+    DurableProductError,
+    create_durable_product_session,
+    open_durable_product_session,
+)
+
+
+@pytest.fixture(scope="module")
+def pinned_sources(tmp_path_factory):
+    return historical_sources(tmp_path_factory.mktemp("de13d-pinned-sources"))
+
+
+@pytest.fixture(autouse=True)
+def isolated_sources(tmp_path, monkeypatch, pinned_sources):
+    monkeypatch.setenv("PIPY_C2_HISTORICAL_SOURCE_ROOT", str(pinned_sources))
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        path = tmp_path / "current-private" / name
+        path.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv(name, str(path))
+
+
+class SequentialPort(Keyed):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.definition.name == "keyed":
+            self.definition = replace(self.definition, execution_mode="sequential")
+
+
+def reclassify(root, task_id, registry):
+    """SQLite, a cold SQLite reopen and Memory agree; nothing is written."""
+    path = root / "product.sqlite"
+    before, invocations = graph(root), counts(root)
+    first = classify_sqlite(path, root, task_id, registry)
+    cold = classify_sqlite(path, root, task_id, registry)
+    memory = classify_memory(path, root, task_id, registry, before)
+    assert first == cold == memory, (first, cold, memory)
+    assert graph(root) == before and counts(root) == invocations
+    return first
+
+
+@pytest.mark.parametrize("role", ["DE12", "B"])
+def test_old_pre_invoke_and_post_effect_cuts_share_one_action(tmp_path, role):
+    """Zero and one independent application yield the same stored class."""
+    found = {}
+    for cut in ("intent-after", "effect"):
+        root = tmp_path / cut
+        value = historical(root, role, cut)
+        task = value["child"]
+        frame = task["state"]["checkpoint"]
+        key = frame["intent"]["key"]
+        applied = keyed_counts(root, key)
+        assert applied == {
+            "calls": int(cut == "effect"),
+            "applications": int(cut == "effect"),
+        }
+        found[cut] = reclassify(root, task["id"], tools(root))
+        assert keyed_counts(root, key) == applied
+    assert (
+        found["intent-after"]
+        == found["effect"]
+        == {
+            "action": "interrupted",
+            "detail": None,
+        }
+    )
+    dump(tmp_path / "DE13D-CUTS.json", {"role": role, "classes": found})
+
+
+@pytest.mark.parametrize("role", ["DE12", "B"])
+def test_old_invalid_result_and_reporting_loss_keep_the_c2_class(tmp_path, role):
+    value = historical(tmp_path, role, "error")
+    task = value["child"]
+    assert task["state"]["checkpoint"]["reason"] == "invalid_result"
+    assert reclassify(tmp_path, task["id"], tools(tmp_path)) == {
+        "action": "interrupted",
+        "detail": None,
+    }
+
+
+def test_old_sequential_pre_intent_hold_is_the_keyless_witness_class(tmp_path):
+    value = historical(tmp_path, "B", "preintent")
+    task = value["child"]
+    frame = task["state"]["checkpoint"]
+    assert frame["intent"] is None and "pi.tool.call-key" not in task.get("memos", {})
+    # The saved catalog marks the sequential tool unsupported; the current one
+    # supports it, so it is changed, and the unstarted sibling would run.
+    for registry in (tools(tmp_path), tools(tmp_path, port_type=SequentialPort)):
+        assert reclassify(tmp_path, task["id"], registry) == {"refused": "incompatible"}
+    # Under the restored saved catalog the call needs an independent witness.
+    assert reclassify(tmp_path, task["id"], None) == {
+        "action": "witness",
+        "detail": "keyless",
+    }
+
+
+def test_old_failed_block_write_still_running_routes_to_c1(tmp_path):
+    actor(tmp_path, "B", "produce", "backend")
+    value = json.loads((tmp_path / "HISTORICAL-FRONTIER.json").read_text())
+    task = value["child"]
+    assert task["state"]["status"] == "running"
+    assert task["state"]["checkpoint"]["phase"] == "execute"
+    assert reclassify(tmp_path, task["id"], tools(tmp_path)) == {
+        "action": "route",
+        "detail": "c1",
+    }
+
+
+def test_genuine_old_settle_parser_refusal_preserves_the_receipt_class(tmp_path):
+    """Archived B writes a version 2 receipt; archived DE12 cannot parse it.
+
+    Both archived SDKs open each other's stores, so this is a genuine
+    historical parser refusal: the DE12 settle handler blocks the child with
+    a null intent and leaves the receipt with its prepared intent in place.
+    """
+    actor(tmp_path, "B", "produce", "parser")
+    actor(tmp_path, "DE12", "recover", "parser")
+    value = json.loads((tmp_path / "HISTORICAL-FRONTIER.json").read_text())
+    task = value["child"]
+    assert task["state"]["checkpoint"] == {
+        "phase": "blocked",
+        "version": 1,
+        "intent": None,
+        "reason": "incompatible",
+        "call": task["input"],
+    }
+    stored = [d for d in value["graph"]["documents"] if d["kind"] == "pi.tool.receipt"]
+    assert len(stored) == 1
+    assert counts(tmp_path) == {
+        "calls": 1,
+        "applications": 1,
+        "prepares": 1,
+        "providers": 1,
+    }
+    assert reclassify(tmp_path, task["id"], tools(tmp_path)) == {
+        "action": "receipt",
+        "detail": None,
+    }
+
+
+def test_current_receipt_keeps_the_v3_downgrade_refusal_and_settle_route(tmp_path):
+    actor(tmp_path, "B", "produce", "intent-after")
+    actor(tmp_path, "C1", "recover", "receipt-after")
+    child = next(
+        r
+        for r in graph(tmp_path)["tasks"]
+        if r["kind"] == "pi.tool" and r["input"]["callId"] == "call:0"
+    )
+    assert child["version"] == 3
+    frozen, prior = graph(tmp_path), counts(tmp_path)
+    with pytest.raises(AssertionError) as refused:
+        actor(tmp_path, "B", "recover", "parser")
+    assert "Durable product unavailable: unavailable" in str(refused.value)
+    assert graph(tmp_path) == frozen and counts(tmp_path) == prior
+    assert reclassify(tmp_path, child["id"], tools(tmp_path)) == {
+        "action": "route",
+        "detail": "settle",
+    }
+
+
+# Typed controls: one field of a current reporting-loss hold is rewritten.
+NEWER: object = None
+
+
+def newer_receipt_doc():
+    global NEWER
+    if NEWER is None:
+        NEWER = define_doc(
+            "pi.tool.receipt",
+            2,
+            "task",
+            dict,
+            checkpoint_when=lambda _value, _ops, _info: False,
+        )
+    return NEWER
+
+
+def _receipt(original, call, *, key=None, intent=True):
+    outcome = ToolExecutionOutcome(ToolExecutor({}).error_result(call, "CONTROL"))
+    saved = {
+        "version": 1,
+        "call": original["call"],
+        "key": original["key"] if key is None else key,
+        "intent": original if intent else None,
+        "nativeToolOutput": native_tool_output(
+            outcome, datetime(2026, 12, 9, tzinfo=timezone.utc)
+        ),
+    }
+    receipt(saved)
+    return saved
+
+
+CONTROLS = {
+    # name: (frame intent kept, memo, receipt, expected class)
+    "empty": (True, "keep", "empty", {"action": "interrupted", "detail": None}),
+    "empty-intentless": (
+        False,
+        "keep",
+        "empty",
+        {"action": "witness", "detail": "keyed"},
+    ),
+    "absent-keyless": (
+        False,
+        "drop",
+        None,
+        {"action": "witness", "detail": "keyless"},
+    ),
+    "keyed-receipt": (True, "keep", "keyed", {"action": "receipt", "detail": None}),
+    "keyed-receipt-intentless": (
+        False,
+        "keep",
+        "keyed",
+        {"action": "receipt", "detail": None},
+    ),
+    "null-intent-memo": (
+        False,
+        "keep",
+        "null",
+        {"action": "pre_intent_receipt", "detail": None},
+    ),
+    "null-intent-prepared-frame": (
+        True,
+        "keep",
+        "null",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+    "null-intent-no-memo": (
+        False,
+        "drop",
+        "null",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+    "null-intent-wrong-key": (
+        False,
+        "keep",
+        "null-wrong",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+    "keyed-wrong-memo": (
+        True,
+        "wrong",
+        "keyed",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+    "malformed": (
+        True,
+        "keep",
+        "malformed",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+    "newer-empty": (
+        True,
+        "keep",
+        "newer",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+}
+
+
+def install_control(product, name):
+    keep_intent, memo, kind, _ = CONTROLS[name]
+    session = product._session
+
+    def read():
+        storage = session._owner.storage
+        rows = tasks(storage)
+        child = next(r for r in rows if r["kind"] == "pi.tool")
+        parent = next(r for r in rows if r["id"] == child["owner"])
+        _, assistant, _, _ = round_facts(storage, parent, rows)
+        return child, assistant.tool_calls[0]
+
+    child, call = session.read_on_line(read)
+    original = child["state"]["checkpoint"]["intent"]
+    frame = {
+        "phase": "blocked",
+        "version": 1,
+        "intent": original if keep_intent else None,
+        "reason": "invalid_result" if keep_intent else "incompatible",
+    }
+    if not keep_intent:
+        frame["call"] = child["input"]
+    memos = dict(child.get("memos", {}))
+    if memo == "drop":
+        memos.pop("pi.tool.call-key")
+    elif memo == "wrong":
+        memos["pi.tool.call-key"] = "pipy-tool-" + "0" * 32
+    row = {**child, "state": {"status": "pending", "checkpoint": frame}}
+    row["memos"] = memos
+    if not memos:
+        row.pop("memos")
+
+    values = {
+        "empty": lambda: {},
+        "keyed": lambda: _receipt(original, call),
+        "null": lambda: _receipt(original, call, intent=False),
+        "null-wrong": lambda: _receipt(
+            original, call, intent=False, key="pipy-tool-" + "1" * 32
+        ),
+        "malformed": lambda: {"opaque": "CONTROL"},
+        "newer": lambda: {},
+    }
+
+    def change(tx):
+        if kind is not None:
+            token = newer_receipt_doc() if kind == "newer" else RECEIPT_DOC
+            tx.doc(token, task_id=child["id"]).update(values[kind]())
+        tx.set_task(row)
+
+    session.commit(change)
+    return child["id"]
+
+
+@pytest.mark.parametrize("name", sorted(CONTROLS))
+def test_typed_controls_over_a_current_hold(tmp_path, name):
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            await product.submit("input")
+            assert (await product.resume()).status == "held"
+            return await asyncio.to_thread(install_control, product, name)
+
+    task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
+    assert counts(tmp_path)["applications"] == 1
+    assert reclassify(tmp_path, task_id, registry) == CONTROLS[name][3]
+
+
+def test_an_existing_decision_is_replayed_even_after_settle(tmp_path):
+    registry = tools(tmp_path, port_type=InfrastructureFailureFirst)
+
+    async def scenario():
+        async with await create_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            await product.submit("input")
+            assert (await product.resume()).status == "held"
+            child = next(
+                t for t in (await product.inspect()).tasks if t.phase == "blocked"
+            )
+            assert (
+                await product.adjudicate_interrupted(child.task_id, nonce="a" * 32)
+            ).decision == "interrupted"
+            return child.task_id
+
+    task_id = asyncio.run(asyncio.wait_for(scenario(), 20))
+    assert reclassify(tmp_path, task_id, registry) == {
+        "action": "decided",
+        "detail": None,
+    }
+
+    async def resumed():
+        async with await open_durable_product_session(
+            tmp_path / "product.sqlite",
+            workspace=tmp_path,
+            profile=profile(tmp_path, CountedWire(tmp_path)),
+            tools=registry,
+        ) as product:
+            assert (await product.resume()).status == "terminal"
+            with pytest.raises(DurableProductError, match="not_supported"):
+                await product.adjudicate_interrupted(task_id, nonce="b" * 32)
+
+    asyncio.run(asyncio.wait_for(resumed(), 20))
+    assert reclassify(tmp_path, task_id, registry) == {
+        "action": "decided",
+        "detail": None,
+    }
