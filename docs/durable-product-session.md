@@ -293,7 +293,7 @@ before it reads or writes, even for a submission without a request ID, and
 the callback may catch that refusal. An admission that fails after its first
 table write, a cancellation included, refuses the whole commit even if the
 callback catches the failure, and so does a callback that returns while its
-admission still runs. Once the run has settled, while its `resume()` or an idle `compact()` still
+admission still runs. Once the run has settled, while its `resume()` or a pending `compact()` still
 owns execution, the in-commit form refuses a new input (`already_admitted`)
 or continue (`busy`) after request-ID deduplication, since that owner would
 otherwise run it. The admission is

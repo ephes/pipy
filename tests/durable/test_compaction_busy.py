@@ -529,6 +529,59 @@ def test_host_commit_refuses_a_fresh_start_while_an_idle_compaction_executes(
     asyncio.run(asyncio.wait_for(exercise(), 60))
 
 
+def test_host_commit_refuses_a_fresh_start_before_a_pending_compaction_drives(
+    product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DE43c3: a ``compact()`` admitted during a resume drives what is left
+    once that resume returns. Until its result the host commit refuses a
+    fresh start, also in the handoff before the drive holds the control."""
+
+    async def exercise() -> None:
+        wire = Script()
+        async with await product.open(wire) as p:
+            await product.turns("1", "2", "3")
+            await p.submit("busy turn")
+            ran, release = asyncio.Event(), asyncio.Event()
+            run_once = p._run
+
+            async def finishing(*args: Any, **kwargs: Any) -> Any:
+                result = await run_once(*args, **kwargs)
+                ran.set()
+                await release.wait()
+                return result
+
+            handoff, drive = asyncio.Event(), asyncio.Event()
+            result_of = p._compaction_result
+
+            async def handed_off(task_id: int) -> Any:
+                handoff.set()
+                await drive.wait()
+                return await result_of(task_id)
+
+            monkeypatch.setattr(p, "_run", finishing)
+            running = asyncio.create_task(p.resume())
+            try:
+                await asyncio.wait_for(ran.wait(), 20)
+                monkeypatch.setattr(p, "_run", run_once)
+                monkeypatch.setattr(p, "_compaction_result", handed_off)
+                compacting = asyncio.create_task(p.compact())
+                await asyncio.wait_for(handoff.wait(), 10)
+                release.set()
+                await asyncio.wait_for(running, 10)
+                # The resume ended; the compaction has not driven yet.
+                rows = len((await state(p))["submissions"])
+                with pytest.raises(DurableProductError, match="already_admitted"):
+                    await p.commit(lambda tx: tx.submit("host"))
+                assert len((await state(p))["submissions"]) == rows
+            finally:
+                release.set()
+                drive.set()
+            outcome = await asyncio.wait_for(compacting, 20)
+            assert outcome.status == "completed"
+
+    asyncio.run(asyncio.wait_for(exercise(), 60))
+
+
 # ─── Without a product run: abort and idle waits ──────────────────────────
 
 

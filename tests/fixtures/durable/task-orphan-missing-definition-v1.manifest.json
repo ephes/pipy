@@ -3,7 +3,7 @@
   "phase": "task-orphan-missing-definition-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "definition_publication": "6edd19a6535f1b568a0cd37df6ee92ba402e06c3e3d28045e0d524acdec07675"
+    "definition_publication": "8354da9c32b1c360fbe9a3a54177522bf9e447e3eac6eb057dcb8704b48f53e7"
   },
   "closure": {
     "CHANGELOG.md": "631197a56dcded5039f4fe45cf30ed6f5f515d724b0b3b03b1f3af8182ca294f",
@@ -15,7 +15,7 @@
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",
     "docs/durable-headless.md": "8cb437acedb81d293c3128c9d2ea5e6c039ebd10a7997ec59e97e15160852e46",
     "docs/durable-inspection.md": "8326e239f64c7708ca323c7314b789f820a48ce9b8d91d6d72b894c1f868bd77",
-    "docs/durable-product-session.md": "e3e7ba3c6e01dad5af241e13b38ef1e8a508e36fedf369e8d45cee8459acc20d",
+    "docs/durable-product-session.md": "e158bd4f730527b1bcb8dc92ab111780ac8a150f764bb605b3832ed6b73b2d77",
     "docs/durable-reference.md": "c16b87f8382b48210abfca65bb657b76d7e5eb677b9321c03cce3e8257d59bd3",
     "docs/durable-restart-parking.md": "7a18102f2f39b9c5f74c4a66f4d76f59b4e03441525672c01efe5dc051f3a511",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
@@ -118,7 +118,7 @@
     "src/pipy_harness/capture.py": "b7dad7389afa4b791cb5114f08f8718e7865e0647c48be01ef831380a674dc78",
     "src/pipy_harness/cli.py": "e7a60cbb81a79963a0001e90a14cd858e626ee783f30c35a05b59715111d66e7",
     "src/pipy_harness/durable_cli.py": "a1e20754c4ca84b56995e4c62027538a677491c84d1a220ed2e0fc613aea37f8",
-    "src/pipy_harness/durable_product_api.py": "776adb0ef880099a5f5888a80d503096ba10c951d2552ae20cd57610d111463e",
+    "src/pipy_harness/durable_product_api.py": "c43a5ae9715ec6db0e38709bb3e478d8fe8be6bc2263309d4258b1fde2a026f3",
     "src/pipy_harness/exit_signals.py": "608a9c7f2cbb0f3e7439d1c3de58ae6a0dbf7005f29d70e0575ec5fd566f89c8",
     "src/pipy_harness/extensions.py": "24695c5d4c50704330badf3111616134f707a9c93cdcd036fdd7215d1d3594c3",
     "src/pipy_harness/models.py": "bf55b18a0f105b871eeada3a14fc9b84d7b059a3a014dd395434315989156ef3",

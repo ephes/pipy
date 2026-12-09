@@ -502,8 +502,9 @@ class DurableProductSession:
         self._watches: list[CompletedWatch] = []
         self._scheduler: TaskScheduler | None = None
         self._closing = False
-        # Idle compactions driving the scheduler under the control: like a
-        # resume, they run what a fresh start commits (DE43c3 host fence).
+        # compact() calls from admission to result: like a resume, they may
+        # drive the scheduler and run what a fresh start commits (DE43c3
+        # host fence).
         self._compaction_drives = 0
         # The last ordinary admission (DE43c3): each one waits for it.
         self._admission_tail: asyncio.Task[DurableAdmission] | None = None
@@ -2061,14 +2062,14 @@ class DurableProductSession:
         try:
             current = self._current
             if current is None or current.task.done():
-                return await asyncio.shield(
-                    self._start_owned(lambda: self._compact_idle(instructions))
-                )
-            admitted = self._spawn(
-                lambda: self._admit_compaction(instructions, busy=True)
-            )
-            task_id = await asyncio.shield(admitted)
-            return await self._compaction_result(task_id)
+                work = self._start_owned(lambda: self._compact_idle(instructions))
+            else:
+                work = self._spawn(lambda: self._compact_busy(instructions))
+            # From admission until its result this compaction may drive the
+            # scheduler: the host commit fences fresh starts meanwhile.
+            self._compaction_drives += 1
+            work.add_done_callback(self._compaction_ended)
+            return await asyncio.shield(work)
         except asyncio.CancelledError:
             raise
         except Exception as error:  # noqa: BLE001 - payload-free refusals only
@@ -2101,23 +2102,22 @@ class DurableProductSession:
 
         return await owned_call(lambda: self._session.commit(admit))
 
+    def _compaction_ended(self, _work: asyncio.Task[DurableCompaction]) -> None:
+        self._compaction_drives -= 1
+
+    async def _compact_busy(self, instructions: str | None) -> DurableCompaction:
+        task_id = await self._admit_compaction(instructions, busy=True)
+        return await self._compaction_result(task_id)
+
     async def _compact_idle(self, instructions: str | None) -> DurableCompaction:
-        self._compaction_drives += 1
-        try:
-            task_id = await self._admit_compaction(instructions, busy=False)
-            return await self._drive_compaction(task_id)
-        finally:
-            self._compaction_drives -= 1
+        task_id = await self._admit_compaction(instructions, busy=False)
+        return await self._drive_compaction(task_id)
 
     async def _drive_compaction(self, task_id: int) -> DurableCompaction:
         """Run the scheduler until the compaction is terminal (under the
         control). No deferred boundary is committed first: a summary that
         drains kept items starts their run itself (DE29c)."""
-        self._compaction_drives += 1
-        try:
-            await self._run(None, (task_id,), boundary=False)
-        finally:
-            self._compaction_drives -= 1
+        await self._run(None, (task_id,), boundary=False)
         storage = self._session._owner.storage
         done = await self._read(lambda: terminal_compaction(storage, task_id))
         if done is None:

@@ -221,8 +221,9 @@ decided when it is called, even if that resume ends while it waits (round 10).
 A continue during an idle `compact()` meets the run it drives on the Session
 line too and refuses `busy` without a write; with no active run it waits for
 the compaction and admits (round 11). The host commit refuses a fresh idle
-start while an idle `compact()` drives the scheduler, as during a finishing
-`resume()`: that owner would run it (round 13); queueing on a run the
+start while a `compact()` call is pending (admission to result, also in the
+handoff after a resume it was admitted during), as during a finishing
+`resume()`: that owner would run it (rounds 13 and 14); queueing on a run the
 compaction drives stays allowed. On a
 legacy unkeyed store the ordinary input keeps `already_admitted` throughout.
 Decision (review rounds 1 to 3): one FIFO chain replaces DE18a's in-flight
