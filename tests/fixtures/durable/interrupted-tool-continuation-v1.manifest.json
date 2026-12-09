@@ -3,7 +3,7 @@
   "phase": "interrupted-tool-continuation-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "retained_reporting": "5b4ae0b3d2fd97464c53886a371cc9aeeafd554fd49d7414340d5311dde6904c"
+    "retained_reporting": "ab91f579ab122ce5fbdc42c5c9aa14e973614c9a2481df9114a161c0d4beacf3"
   },
   "closure": {
     "CHANGELOG.md": "8f0f8f08df6ba4a817b87fc639f1c7df97d03862bd54230a6a33bc2b1ecd6b8b",
@@ -27,7 +27,7 @@
     "docs/sdk.md": "67bc61a284792a7ce12f1a9cf27b1968bb31b29cf63d2479641d9bef269f57de",
     "docs/session-storage.md": "084afb08855ad68f7653fd3acb90b72bb21a6bfe1f6526d581b7c1381cf96cc5",
     "docs/specs/2026-10-19-durable-execution-evidence.md": "baabe2122bbe9d77d3ba8228c18289027822d5643cf049559f19dba6928a9abf",
-    "docs/specs/2026-10-19-durable-execution-plan.md": "6de9c4607772ec4e1bd31d0088798e31e6ef95272192843b60bf57b61c1f0bf8",
+    "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-27-de13c1-interrupted-continuation-plan.md": "4dadbf722734c313860f1e2a70b081f3663578efe34eeccf7618c26c7aaabc92",
     "docs/specs/2026-10-27-de13c2-explicit-historical-adjudication-plan.md": "083d1ba8b339792a76c77d9c33e19c90cb8071e3f650ac9c76d8086f152328b2",
