@@ -281,97 +281,85 @@ records why.
    deferred to the next open) and does not delay the receipts beyond the
    attempt. A forked
    child is refused as SQLite refuses one.
-7. **Ownership: one writer per directory.** Pi has no locking; the plan
-   requires "never dual writer". `open_jsonl_storage(path, *, mode:
-   "create" | "open", fsync=False)` takes an exclusive `flock` on a
-   never-deleted `lock` file in the directory, refuses a second owner in
-   the process before `flock` (inode registry), closes its descriptors on
-   exec and poisons owners in a forked child, refuses shared and network
-   filesystems, creates the directory `0700` and new files `0600`
-   whatever the umask, refuses in both modes, before any write, a
-   directory (existing or just created) or store file with any group
-   or other permission bit, so a store `create` accepted always
-   reopens, and keeps SQLite's explicit modes (D9: `create`
-   refuses a non-empty directory (below) and writes an empty
-   `main.jsonl` before anything else, `open` refuses a missing directory
-   and a directory without `main.jsonl` before any file is changed, so a
-   directory of sidecars alone is never treated as unconfirmed and
-   truncated; neither touches the disk on invalid input). Pi treats a
-   missing `main.jsonl` as empty; DE40e declares the difference. It reuses
-   `ownership.py`'s classifier, registry and fork hook where they fit and
-   adds a directory variant; it does not change the SQLite owner's
-   behaviour. Pi's recovery lists only sidecar and `.reclaim` names, so
-   the `lock` file does not disturb a Pi reader. The factory is the only
-   writable opener: Pi's `JsonlStorage.open(directory, fs)` over any
-   `FileSystem` would let two callers recover the same next sequence and
-   both append a marker for it, so native keeps the `FileSystem`-generic
-   constructor private, and tests that inject failures pass an
-   instrumented wrapper of the local file system through a private
-   parameter of the factory, which still takes the lock on the real
-   directory.
+7. **Ownership: one writer per directory, SQLite's rules.** Pi has no
+   locking; the plan requires "never dual writer". `open_jsonl_storage(
+   path, *, mode: "create" | "open", fsync=False)` applies the SQLite
+   owner's rules (`ownership.py`, Root decisions D5, D8, D9) to a
+   directory, reusing its classifier, registry, fork hook and mode
+   helpers and adding a directory variant without changing the SQLite
+   owner's behaviour:
 
-   **The directory holds only store files.** Instead of guessing which
-   names a filesystem treats as aliases (case folding, Unicode
-   normalization, HFS+ ignoring characters such as U+200C), the
-   factory keeps the directory exclusive: `create` requires a missing
-   or empty directory, and `open`, before any write, lists the
-   directory with a raw enumeration (`os.scandir`, which returns every
-   entry, FIFOs, sockets and devices included; `LocalExecutionEnv.list_dir`
-   omits some kinds and is not used for this check) and refuses it if any entry's name is not exactly one of
-   the names the backend generates: `main.jsonl`, `lock`,
-   `doc-<id>.jsonl`, `task-<id>.jsonl` and `<sidecar>.reclaim` for
-   those sidecars, with `<id>` the canonical decimal spelling of a
-   safe integer. An alias of a store file therefore exists only as an
-   entry with another name, which refuses the open, and recovery's
-   removal of leftover `.reclaim` files touches only names the backend
-   generates, never an unrelated file. Pi's directories hold only these
-   names (plus no `lock`), so they pass. DE40c covers a case variant, a
-   normalization variant and a U+200C variant of a sidecar, of a
-   `.reclaim` link and of `main.jsonl`, and an unrelated `notes.reclaim`
-   and `notes.txt`, and a FIFO and a socket named `doc-2.jsonl`: each
-   refuses the open with every file unchanged, and `create` on a
-   non-empty directory (a FIFO alone included) is refused.
+   - **Lock.** An exclusive `flock` on a never-deleted `lock` file in
+     the directory, opened with `O_NOFOLLOW` (created with `O_EXCL` when
+     missing), its descriptor's `fstat` the inode the `lstat` checked; a
+     second owner in this process is refused before `flock` (inode
+     registry); descriptors are close-on-exec; owners in a forked child
+     are poisoned. Shared and network filesystems are refused before
+     any filesystem effect (D8).
+   - **Modes, as SQLite's (D5).** Missing directories are created
+     `0700`; every file the backend creates (`lock`, `main.jsonl`, a
+     sidecar's first append, a `.reclaim` write) is created by
+     `os.open(..., O_CREAT | O_NOFOLLOW, 0o600)` and `fchmod`ed to
+     `0600` before its first byte, whatever the umask
+     (`LocalExecutionEnv` would create `0666 & ~umask`). An existing
+     store directory or file that is a regular file (or directory)
+     owned by this user with one link is set to `0700`/`0600` when its
+     mode differs, before it is opened; this covers Pi's `0755`/`0644`
+     and the `0000` a restrictive umask and a crash between a creation
+     and its `fchmod` can leave (the `lock` file included, which is
+     fixed by name after the `lstat` check and before it is opened).
+     Anything else (a symbolic link, also with a `.reclaim` name, a
+     hard link, another owner, a FIFO, socket or device) refuses the
+     open before any file is changed. Only POSIX mode bits are
+     enforced, as for the SQLite store: ACLs (for example an inherited
+     macOS `everyone` grant) are host configuration, neither inspected
+     nor changed; `docs/durable-storage-jsonl.md` says so. Diverging
+     from the SQLite store's guarantee here would give the product's
+     two backends different privacy contracts; an ACL rule, if wanted,
+     is one change for both owners.
+   - **Only store files in the directory.** Instead of guessing which
+     names a filesystem treats as aliases (case folding, Unicode
+     normalization, HFS+ ignoring characters such as U+200C), the
+     directory is exclusive: listed by a raw enumeration (`os.scandir`,
+     every entry including FIFOs, sockets and devices;
+     `LocalExecutionEnv.list_dir` omits some kinds), it may hold only
+     names the backend generates: `main.jsonl`, `lock`,
+     `doc-<id>.jsonl`, `task-<id>.jsonl` and `<sidecar>.reclaim` for
+     those, `<id>` the canonical decimal spelling of a safe integer.
+     Any other entry refuses the open, so an alias exists only under
+     another name and recovery's removal of leftover `.reclaim` files
+     never touches an unrelated file. Pi's directories hold only these
+     names.
+   - **Explicit modes (D9), checked twice.** `create` accepts a missing
+     directory, an empty one, or one holding only a valid `lock` (a
+     `create` killed before its marker), and writes an empty
+     `main.jsonl` with `O_EXCL` before anything else; `open` refuses a
+     missing directory and one without `main.jsonl`, so a directory of
+     sidecars alone is never treated as unconfirmed and truncated (Pi
+     treats a missing `main.jsonl` as empty; DE40e declares it). Every
+     check runs once without writing (invalid input changes nothing on
+     disk) and again, authoritatively, after the `flock` is held, so of
+     two creators that both passed the first check exactly one creates
+     the store and the other is refused, possibly leaving only the
+     `lock` it created, from which a later `create` resumes.
+   - **One writable opener.** Pi's `JsonlStorage.open(directory, fs)`
+     over any `FileSystem` would let two callers recover the same next
+     sequence and both append a marker for it, so native keeps the
+     `FileSystem`-generic constructor private; tests that inject
+     failures pass an instrumented wrapper of the factory's file system
+     through a private parameter, and the factory still takes the lock
+     on the real directory. Pi's recovery lists only sidecar and
+     `.reclaim` names, so the `lock` file does not disturb a Pi reader.
+     During ownership, replacing or linking store files by another
+     actor is outside the contract, as for SQLite's store files
+     (`sqlite_connection.py`, "Contract boundary").
 
-   **Store files are regular files.** Recovery truncates and appends to
-   every sidecar it lists, and `LocalExecutionEnv` follows symbolic links,
-   so before any write the open `lstat`s every entry of the directory
-   (`main.jsonl`, `lock`, each `doc-*`/`task-*` sidecar, each `.reclaim`
-   file): anything that is not a regular file owned by this user with
-   one link and no group or other permission bit refuses the open
-   before any file is changed; a `.reclaim` entry that is a symbolic
-   link is refused like any other, not unlinked. The `lock` file is
-   opened with `O_NOFOLLOW` (created with `O_EXCL` when missing), and
-   `fstat` of the descriptor must name the same inode the `lstat` saw,
-   so the object `flock` holds is the checked private regular file.
-
-   **Private at creation.** The factory's file system is the local one
-   with a private difference: every file it creates (a sidecar's first
-   append, a `.reclaim` write, `main.jsonl`, `lock`) is created by
-   `os.open(..., O_CREAT | O_NOFOLLOW, 0o600)` and `fchmod`ed to `0600`
-   on the descriptor before its first byte, so no file is ever group-
-   or world-accessible, whatever the umask, even across a crash right
-   after its creation (`LocalExecutionEnv` would create `0666 & ~umask`).
-   A restrictive umask (`0777`) and a crash between creation and the
-   `fchmod` can leave an owner file with fewer bits (`0000`); `open`
-   sets a store file of this user whose mode has no group or other bit
-   but lacks owner read or write to `0600` before reading it (no other
-   state leaves such a file, and nothing in it changes), so acknowledged
-   commits stay readable. DE40d cuts under umask `0777` between the
-   creation and the `fchmod` of a sidecar and of a `.reclaim` file, and
-   the reopen holds every acknowledged commit.
-
-   **Checks under the lock.** The checks above run once without writing
-   (so invalid input changes nothing) and again, authoritatively, after
-   the `flock` is held: `create` then requires that the directory holds
-   nothing but `lock` and creates `main.jsonl` with `O_EXCL`, so of two
-   creators that both passed the first check exactly one creates the
-   store and the other is refused (it may leave only the `lock` file it
-   created, a store name). `open` likewise re-lists and re-checks every
-   entry under the lock. DE40c pauses a creator after its first check,
-   lets another creator create, commit and close, and resumes it: it is
-   refused and every file is byte-identical. During ownership, replacing or
-   linking store files by another actor is outside the contract, as for
-   SQLite's store files (`sqlite_connection.py`, "Contract boundary").
+   DE40c covers the ownership matrix (below); DE40d adds the crash
+   cuts: SIGKILL under umask `0777` between the creation and the
+   `fchmod` of `lock` (on the first native open of a Pi store), of a
+   sidecar and of a `.reclaim` file, and between `lock` and
+   `main.jsonl` in a `create`; each reopen (or resumed `create`)
+   succeeds and holds every acknowledged commit.
 8. **Durability claims, exactly Pi's, written down.** Without `fsync`:
    every acknowledged commit survives the end of the process (SIGKILL,
    exception) because its bytes are in the page cache; nothing is
@@ -611,24 +599,27 @@ Without the change the file fails at import (no `durable.jsonl`).
   after every call the receipts, `CommitResult`, every record, scan page
   and document at every retained point are equal; SQLite and JSONL are
   reopened at random points and still equal Memory.
-- **The factory's ownership (decision 7).** A second owner in another process and in
-  this process is refused; aliases (symlinked parent, `..`, relative,
-  case variant) meet the same lock; fork and exec leave no lock holder;
-  umask 0 still gives `0700` and `0600`; `create` in an existing empty
-  `0755` directory is refused before any write, and `create`, commit,
-  close and `open` of a `0700` one succeed; under umask 0, a SIGKILL
-  right after a sidecar's first append and right after a `.reclaim`
-  file's creation leaves `0600` files and a reopen succeeds; a `lock`
-  that is a symbolic link, a hard link, a FIFO or a directory, and a
-  `.reclaim` symbolic link with an exact name, each refuse the open
-  with the link and its target unchanged; `open` of a directory or store file
-  with a group or other permission bit is refused and changes nothing; a network or shared filesystem
-  is refused; a symbolic link, a hard-linked file or a non-regular file in
-  place of `main.jsonl` or of any sidecar refuses the open and leaves the
-  link's target byte-identical (a sidecar link to a file outside the
-  store with a torn tail is not truncated); `create` on an existing store,
-  `open` on a missing one and invalid input change nothing on disk; the
-  lock is free after close and after a SIGKILL of the owner.
+- **The factory's ownership (decision 7).** A second owner in another
+  process and in this process is refused; aliases of the path
+  (symlinked parent, `..`, relative, case variant) meet the same lock;
+  fork and exec leave no lock holder; umask 0 and `0777` still give
+  `0700` and `0600`; an existing `0755` directory and `0644`/`0000`
+  store files are set to `0700`/`0600` and open, and `create`, commit,
+  close and `open` round-trip; a network or shared filesystem is
+  refused; a symbolic link (an exact `.reclaim` name included), a hard
+  link, a FIFO, a socket or a directory in place of `main.jsonl`,
+  `lock` or any sidecar refuses the open and leaves the link and its
+  target byte-identical (a sidecar link to a file outside the store
+  with a torn tail is not truncated); a case variant, a normalization
+  variant and a U+200C variant of a sidecar, of `main.jsonl` and of a
+  `.reclaim` name, an unrelated `notes.reclaim` or `notes.txt`, and a
+  FIFO named `doc-2.jsonl` each refuse the open with every file
+  unchanged; `create` on an existing store, on a directory with any
+  other entry, `open` on a missing one and invalid input change
+  nothing on disk; `create` resumes from a lock-only directory; a
+  creator paused after its first check while another creates,
+  commits and closes is refused on resuming, every file unchanged;
+  the lock is free after close and after a SIGKILL of the owner.
 
 ## DE40d acceptance
 
@@ -662,6 +653,11 @@ after the kill as in earlier cut tests:
   falls after its marker's newline, or both), never to an error; cutting
   a sidecar record that a complete marker confirms is the only refusal
   (`JsonlCorruptionError`, missing confirmed data).
+- **Creation cuts (decision 7).** Under umask `0777`, SIGKILL between
+  the creation and the `fchmod` of `lock` on the first native open of
+  a Pi store, of a sidecar and of a `.reclaim` file, and between `lock`
+  and `main.jsonl` in a `create`: the reopen (or the resumed `create`)
+  succeeds and holds every acknowledged commit.
 - **Stale descriptors.** After a replacement rename, the next commit's
   append lands in the new sidecar's inode (checked by `os.stat` before
   and after) and the old inode's content is not extended.
@@ -700,10 +696,8 @@ with the committed fixtures (0 equal, 1 mismatch, 2 invalid):
   sidecar tails, an unconfirmed tail) and native opens it, recovers it and
   reads Pi's state; native writes the same scenarios (document versions
   positive safe integers, decision 3's interoperable subset) and Pi
-  opens them. Pi's side runs with umask `077`, so Node's default
-  creation modes give `0700` and `0600` and the directory passes
-  decision 7's ownership checks without being changed; native's
-  recovery of it is then exercised as is. Separately, Pi's open of a
+  opens them. Native's open sets Pi's default modes to `0700`/`0600`
+  (decision 7), which the comparison excludes. Separately, Pi's open of a
   native directory holding a document version `0.5`, and of a
   directory (written by either side) where a task went live, terminal
   and live in one call and in three calls, are pinned refusals with
@@ -745,8 +739,9 @@ JSONL; they close with the delivered revision's gates. P42 stays OPEN
   by native and read by Pi as the nearest JavaScript value (decisions
   2–3).
 - Ownership: native's factory locks the directory, refuses a second
-  owner, shared filesystems and wrong modes, and distinguishes `create`
-  from `open` (decision 7); Pi's `open` creates and does not lock.
+  owner, shared filesystems, linked or non-regular entries and names
+  that are not store names, sets owner-only modes as the SQLite owner
+  does, and distinguishes `create` from `open` (decision 7); Pi's `open` creates and does not lock.
 - Adoption timing: native adopts after the marker write (decision 5); Pi
   applies first and poisons on failure. Both poison on every failed
   publication operation; the files and the recovered state are the same.
