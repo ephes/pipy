@@ -14,11 +14,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from pipy_harness.native.agent.messages import AgentToolCall
+
 from .adjudication import fingerprint
 from .codec import OwnedJson
-from .historical_evidence import MEMO, REPAIR, WITNESS, classify
+from .historical_evidence import MEMO, REPAIR, WITNESS, _memo, classify
 from .product_binding import generation_run, run_membership, run_seed
-from .records import SubmissionId, safe_integer, shape
+from .records import EntryId, SubmissionId, safe_integer, shape
 from .recovery_catalog import RecoveryCatalog
 from .resolution_values import ResolutionError
 from .storage import Storage, SubmissionQuery
@@ -36,6 +38,9 @@ class Witness:
     digest: str
     decision: str
     attempt: OwnedJson
+
+    def identity(self) -> Tree:
+        return {"source": self.source, "id": self.record_id, "digest": self.digest}
 
 
 def _unique(pairs: list[tuple[str, object]]) -> Tree:
@@ -128,7 +133,7 @@ def _open_readonly(path: str, flags: int) -> int:
 
 
 def _submission(
-    storage: Storage, header: Tree, parent: int
+    storage: Storage, header: Tree, parent: int, *, require_active: bool
 ) -> tuple[int, int, str | None]:
     cid = header["conversation"]
     root = generation_run(storage, header, parent)
@@ -148,9 +153,9 @@ def _submission(
         )
     run = run_membership(storage, cid, root)
     if (
-        not run["active"]
-        or safe_integer(run["runId"]) != root
-        or safe_integer(run["taskId"]) != parent
+        safe_integer(run["runId"]) != root
+        or require_active
+        and (not run["active"] or safe_integer(run["taskId"]) != parent)
     ):
         raise ResolutionError("incompatible")
     first = storage.submission(SubmissionId(safe_integer(run["inputs"][0])))
@@ -196,13 +201,37 @@ def bind_witness(
     ):
         # The journal rejected before dispatch, but the tool recorded an execution epoch.
         raise ResolutionError("incompatible")
+    match_attempt(
+        storage,
+        header,
+        task,
+        evidence.call,
+        witness,
+        require_active=True,
+    )
+    return witness.decision
+
+
+def match_attempt(
+    storage: Storage,
+    header: Tree,
+    task: Tree,
+    call: AgentToolCall,
+    witness: Witness,
+    *,
+    require_active: bool,
+) -> None:
+    """Bind the export to the original source even after its run ends."""
     try:
-        root, entry_id, request_id = _submission(storage, header, task["owner"])
-        (seed,) = [
-            e
-            for e in facts["entries"]
-            if e["id"] == entry_id and e["conversationId"] == task["conversationId"]
-        ]
+        root, entry_id, request_id = _submission(
+            storage, header, task["owner"], require_active=require_active
+        )
+        found = storage.entry(EntryId(entry_id))
+        if found is None:
+            raise ResolutionError("incompatible")
+        seed = found.entry.to_tree()
+        if seed["conversationId"] != task["conversationId"]:
+            raise ResolutionError("incompatible")
         expected = {
             "store": header["path"],
             "workspace": header["workspace"],
@@ -214,12 +243,11 @@ def bind_witness(
             "parent": task["owner"],
             "task": task["id"],
             "assistant": safe_integer(task["input"]["assistant"]),
-            "call_id": evidence.call.provider_correlation_id,
-            "tool": evidence.call.tool_name,
-            "key": key,
+            "call_id": call.provider_correlation_id,
+            "tool": call.tool_name,
+            "key": _memo(task),
         }
     except (ValueError, KeyError, TypeError, IndexError):
         raise ResolutionError("incompatible") from None
     if witness.attempt.thaw() != expected:
         raise ResolutionError("incompatible")
-    return witness.decision

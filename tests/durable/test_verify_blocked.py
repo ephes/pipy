@@ -158,7 +158,7 @@ def test_held_or_unsupported_evidence_refuses_without_writes(tmp_path, backends,
             unchanged = frozen(backends, tmp_path)
             with pytest.raises(DurableProductError, match=HELD[name]):
                 await product.verify_blocked(task_id, nonce=NONCE)
-            # A witness is not admitted by this slice.
+            # Only a local export path can supply a witness.
             with pytest.raises(DurableProductError, match="not_supported"):
                 await product.verify_blocked(task_id, nonce=NONCE, witness={})
             assert (await product.resume()).status == "held"

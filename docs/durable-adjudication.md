@@ -1,10 +1,13 @@
-# Explicit historical tool adjudication (DE13c2, DE13e)
+# Explicit historical tool adjudication and verification
 
 An old blocked tool may have applied an effect even when it has no saved result.
 `adjudicate_interrupted` explicitly ends that uncertain attempt without invoking
 it again. It acknowledges a committed decision; it does not claim success,
 completion, an absent effect or a provider answer. Ordinary automatic resume
-continues to hold historical blocked records.
+continues to hold historical blocked records. Use `verify_blocked` to preserve
+a valid stored receipt. For an intent-less leaf with an absent or empty receipt,
+the same operation can verify an original journal or effect-ledger export.
+Both decisions leave settlement to a separate resume.
 
 ## SDK and CLI
 
@@ -128,7 +131,7 @@ Inspection and open stay passive; nothing classifies a store on its own.
 | `pre_intent_receipt` | Supported null-intent receipt, intent-less frame, key equal to the child's memo | `receipt_held_needs_repair` | `receipt` |
 | `receipt_held_needs_repair` | Any other nonempty receipt, an unknown document version even with `{}`, or a competing receipt at another address or scope (including another task's, naming this call) | `receipt_held_needs_repair` | `receipt_held_needs_repair` |
 | `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt | `not_supported` (C2's path) |
-| `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` | `not_supported` until the DE13f/g witness |
+| `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` | With a bound original witness, `not_applied` or `applied`. Otherwise held |
 
 Which checks refuse depends on how far the classification gets:
 
@@ -196,10 +199,10 @@ and two audits naming one task refuse `incompatible`. A held receipt (wrong or
 missing memo, a null intent beside a prepared frame, a frame intent that
 differs, an opaque, malformed or newer document) refuses
 `receipt_held_needs_repair`; invalid retained progress beside a valid receipt
-does not matter. The interrupted class stays C2's and the absent/empty
-intent-less class needs DE13f/g's witness, so both refuse `not_supported`, as
-does any supplied `witness` for now. A refusal of the operation writes
-nothing. Opening the store is the ordinary writer open, for the SDK and the CLI
+does not matter. The interrupted class stays C2's. Verification of an
+intent-less child with an absent or default-empty receipt requires its
+original witness export. Omitting it refuses `not_supported`.
+A refusal of the operation writes nothing. Opening the store is the ordinary writer open, for the SDK and the CLI
 alike (`adjudicate-interrupted` included): it applies its existing startup
 repairs, such as settling a stranded run's submission or linking legacy
 retries, before any operation runs, so a CLI refusal can follow those repair
@@ -208,7 +211,7 @@ ANY-receipt fence, so a migrated call never gets a new attempt from it.
 
 ## Reading an original witness export (DE13f1)
 
-The private verifier reads a regular local UTF-8 file of at most 65,536 bytes.
+The verifier reads a regular local UTF-8 file of at most 65,536 bytes.
 It accepts one JSON object with exactly `version` (integer 1), `record` and
 `digest`. Every object has unique member names. The digest is the existing
 adjudication fingerprint of the original record, including its source, ID,
@@ -261,8 +264,32 @@ still unavailable.
 
 The private reader checks the graph and receipt class again on the Session
 line. A nonempty or unknown receipt keeps its existing disposition. The
-SDK and CLI currently admit only the receipt migration described above.
-Public witness admission and acknowledgement recovery belong to DE13g.
+SDK accepts the export as a local path (a string or `Path`). The CLI takes
+the same file with `--witness` on `verify-blocked`. Use the profile recorded
+for the store.
+
+```bash
+pipy durable verify-blocked --store ./run.sqlite --workspace . \
+  --provider openai-codex --model gpt-6.2-sol --task 8 \
+  --nonce 0123456789abcdef0123456789abcdef --witness ./original-record.json
+```
+
+The operation reads the file once and holds its detached record while checking
+the store. A matching journal rejection acknowledges
+`{"task_id": 8, "decision": "not_applied"}` in the SDK. CLI JSON adds its usual
+operation and format fields. A changed target before commit refuses `stale`.
+An unreadable, malformed or incorrectly bound export refuses with a fixed
+policy error. The source path and record ID stay out of public output.
+
+Repeat the nonce with the same task and export to recover a lost ACK. A
+different path containing the identical export works. Omitting the export,
+changing its identity, or naming another task with that nonce is a `conflict`.
+A damaged stored proposal refuses `incompatible`. A fresh nonce cannot
+decide the task twice. Replay checks the actual settle
+checkpoint or the linked result entry. A terminal abort or fault permits
+a decision-only ACK. An exact validation reblock also requires its nonce memo,
+original receipt absence or empty incarnation, and retained fields that still
+reproduce the frozen failure. Retry stays fenced if the child reblocks.
 
 ## Settling a verified failure (DE13f2)
 
@@ -293,7 +320,7 @@ ledger. A damaged checkpoint, entry or child link cannot authorize a new call.
 ## Scope and remaining work
 
 C1 landed at `5897353`; this bounded C2 operation landed at `06823ad`; DE13d's
-classifier, DE13e's receipt migration and DE13f's private witness settlement followed.
+classifier, DE13e's receipt migration, DE13f's witness settlement and DE13g's public admission and replay followed.
 Unsupported intent-less/opaque historical authority remains owned by later DE13
 repair. The [restart limits](durable-restart-parking.md) are a separate increment; broader DE14
 policy, P15/P16, nested DE24, ownership/retention and whole DE13/P21 parity

@@ -135,6 +135,17 @@ def decisions(storage: Storage, cid: int, task_id: int) -> list[tuple[str, str]]
     return found
 
 
+def task_decisions(storage: Storage, row: Tree) -> list[tuple[str, str]]:
+    """A surviving verified-settle memo requires its unique original audit."""
+    from .verified_failure import REFERENCE
+
+    found = decisions(storage, row["conversationId"], row["id"])
+    memos = row.get("memos", {})
+    if REFERENCE in memos and found != [(VERIFICATION.kind, memos[REFERENCE])]:
+        raise ResolutionError("incompatible")
+    return found
+
+
 def _current(storage: Storage, scope: Tree, kind: str) -> list[Tree]:
     rows: list[Tree] = []
     cursor = None
@@ -286,6 +297,27 @@ def _memo(row: Tree) -> str | None:
     return memo
 
 
+def claims_slot(entry: Tree, row: Tree) -> bool:
+    """An entry names the original child or its exact assistant/call slot."""
+    if entry.get("kind") != "pi.tool-result":
+        return False
+    if entry.get("byTaskId") == row["id"]:
+        return True
+    data = entry.get("data")
+    if type(data) is not dict:
+        return False
+    slot = (row["input"]["assistant"], row["input"]["callId"])
+    for carrier in (
+        data,
+        data.get("nativeToolReceipt"),
+        data.get("nativeVerifiedFailure"),
+    ):
+        call = carrier.get("call") if type(carrier) is dict else None
+        if type(call) is dict and (call.get("assistant"), call.get("callId")) == slot:
+            return True
+    return False
+
+
 def _unclaimed(facts: Tree, call: AgentToolCall) -> None:
     """No result entry may already claim the blocked child's slot.
 
@@ -293,25 +325,12 @@ def _unclaimed(facts: Tree, call: AgentToolCall) -> None:
     carrier, or a result of this round correlated to the same call.
     """
     row = facts["task"]
-    slot = (row["input"]["assistant"], row["input"]["callId"])
     for entry in facts["entries"]:
         if entry.get("kind") != "pi.tool-result":
             continue
-        data = entry.get("data")
-        carriers = [data] if type(data) is dict else []
-        if carriers:
-            carriers.extend(
-                data[k]
-                for k in ("nativeToolReceipt", "nativeVerifiedFailure")
-                if type(data.get(k)) is dict
-            )
-        if entry.get("byTaskId") == row["id"] or any(
-            type(c.get("call")) is dict
-            and (c["call"].get("assistant"), c["call"].get("callId")) == slot
-            for c in carriers
-        ):
+        if claims_slot(entry, row):
             raise ResolutionError("incompatible")
-        if entry["id"] > slot[0]:
+        if entry["id"] > row["input"]["assistant"]:
             # Only this leaf round's results follow its assistant entry.
             model = entry.get("model")
             message = (
@@ -432,11 +451,21 @@ def _decided(storage: Storage, facts: Tree) -> bool:
     from .adjudication import winner
 
     row = facts["task"]
-    found = decisions(storage, row["conversationId"], row["id"])
+    found = task_decisions(storage, row)
     if len(found) > 1:
         raise ResolutionError("incompatible")  # an ambiguous winner
     for kind, nonce in found:
-        if winner(storage, facts["header"], row["id"], nonce, FAMILIES[kind]) is None:
+        if (
+            winner(
+                storage,
+                facts["header"],
+                row["id"],
+                nonce,
+                FAMILIES[kind],
+                compare_proposal=False,
+            )
+            is None
+        ):
             raise ResolutionError("incompatible")
     return bool(found)
 

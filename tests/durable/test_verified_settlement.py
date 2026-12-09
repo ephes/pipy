@@ -214,6 +214,10 @@ def test_damage_refuses_cold_readers(tmp_path, monkeypatch, backend, wrong, capf
             damage_record(handles, path, "task", task)
         before = counts(tmp_path)
         async with await open_durable_product_session(path, **options) as product:
+            with pytest.raises(DurableProductError, match="incompatible"):
+                await product.verify_blocked(
+                    task_id, nonce=NONCE, witness=path.parent / "export.json"
+                )
             assert (await product.inspect(task_id)).compatibility == "unsupported"
             with pytest.raises(ProjectionClosed, match="capture_error"):
                 await product.observe_completed()
@@ -281,7 +285,8 @@ def test_parent_abort_preserves_verified_failure(
             )
 
         async with await open_durable_product_session(path, **options) as product:
-            await decide(product, path, record)
+            witness = export(tmp_path / "abort-witness.json", record)
+            ack = await product.verify_blocked(task_id, nonce=NONCE, witness=witness)
             await product._session.acommit(mark)
             await product._session._acommit(
                 abort_child, conversation_id=cid, task_id=task_id
@@ -294,6 +299,10 @@ def test_parent_abort_preserves_verified_failure(
             (entry,) = saved["results"]
             decision = "applied" if source == "effect" else "not_applied"
             assert entry["data"]["nativeVerifiedFailure"]["decision"] == decision
+            assert (
+                await product.verify_blocked(task_id, nonce=NONCE, witness=witness)
+                == ack
+            )
             outcome = saved["task"]["state"]["outcome"]
             assert outcome["status"] == "failed"
             assert outcome["result"] == {"kind": "model", "entryId": entry["id"]}

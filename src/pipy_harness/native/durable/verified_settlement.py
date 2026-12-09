@@ -14,14 +14,17 @@ from .codec import OwnedJson
 from .generation import message_entry
 from .generation_tasks import generation_row, tool_row
 from .historical_evidence import (
+    MEMO,
     VERIFICATION,
+    _bound_progress,
     _unclaimed,
+    claims_slot,
     competing_carriers,
     decisions,
     verify_graph,
 )
 from .inspection_read import peek_document, round_facts, tasks
-from .records import EntryRecord, TaskRecord, shape
+from .records import DocumentCreate, EntryRecord, TaskRecord, shape
 from .recovery_catalog import HEADER, RecoveryCatalog
 from .resolution_policy import leaf
 from .resolution_read import capture_facts
@@ -31,7 +34,7 @@ from .session_core import SyncTx
 from .storage import Storage
 from .tool_execution import RECEIPT_DOC
 from .tool_values import checkpoint, refuse
-from .verification_witness import Witness, _digest, bind_witness
+from .verification_witness import Witness, _digest, bind_witness, match_attempt
 from .verified_failure import (
     CARRIER,
     ERRORS,
@@ -56,7 +59,7 @@ def stage_witness(
     witness: Witness,
     reference: str,
 ) -> None:
-    """Stage only on the committing line. Public admission and ACK belong to DE13g."""
+    """Revalidate detached evidence and stage the decision on the committing line."""
     nonce(reference)
     row = facts["task"]
     cid = row["conversationId"]
@@ -64,21 +67,14 @@ def stage_witness(
         raise ResolutionError("conflict")
     if OwnedJson(capture(storage, row["id"], facts["header"])) != OwnedJson(facts):
         raise ResolutionError("stale")
-    decision = bind_witness(storage, facts, catalog, witness)
+    try:
+        decision = bind_witness(storage, facts, catalog, witness)
+    except ValueError:
+        # The submission/run join is read independently of the task capture.
+        # It authorized this proposal in preflight and no longer does.
+        raise ResolutionError("stale") from None
     original = cast(Tree, witness.attempt.thaw())
-    retained = {"output": "", "details": {"present": False}, "diagnostics": []}
-    progress = facts["progress"]
-    if progress is not None and progress["value"]:
-        retained = {k: progress["value"][k] for k in retained}
-    fact = failure(
-        {
-            "version": 1,
-            "decision": decision,
-            "call": row["input"],
-            "tool": original["tool"],
-            "retained": retained,
-        }
-    )
+    fact = _failure(row, original["tool"], decision, facts["progress"])
     if REFERENCE in row.get("memos", {}):
         refuse()
     token = tx.doc(HEADER)
@@ -93,11 +89,7 @@ def stage_witness(
             "nonce": reference,
             "proposal": {
                 "task_id": row["id"],
-                "witness": {
-                    "source": witness.source,
-                    "id": witness.record_id,
-                    "digest": witness.digest,
-                },
+                "witness": witness.identity(),
             },
             "source": row,
             "round": facts["round"]["value"],
@@ -119,6 +111,21 @@ def stage_witness(
                     "failure": fact,
                 },
             },
+        }
+    )
+
+
+def _failure(row: Tree, tool: str, decision: str, progress: Tree | None) -> Tree:
+    retained = {"output": "", "details": {"present": False}, "diagnostics": []}
+    if progress is not None and progress["value"]:
+        retained = {k: progress["value"][k] for k in retained}
+    return failure(
+        {
+            "version": 1,
+            "decision": decision,
+            "call": row["input"],
+            "tool": tool,
+            "retained": retained,
         }
     )
 
@@ -162,6 +169,19 @@ def bound_audit(storage: Storage, row: Tree, reference: str) -> Tree:
     if type(witness["id"]) is not str or not witness["id"]:
         refuse()
     _digest(witness["digest"])
+    _digest(audit["failure"])
+    shape(audit["round"], {"assistant", "slots", "tools"})
+    if audit["receipt"] is not None:
+        identity = shape(audit["receipt"], {"version", "record"})
+        record = DocumentCreate(identity["record"]).to_tree()
+        if (
+            type(identity["version"]) is not int
+            or identity["version"] != RECEIPT_DOC.version
+            or set(record) != {"id", "kind", "scope"}
+            or record["kind"] != RECEIPT_DOC.kind
+            or record["scope"] != {"kind": "task", "taskId": row["id"]}
+        ):
+            refuse()
     frame = checkpoint(source["state"]["checkpoint"])
     if (
         type(audit["version"]) is not int
@@ -223,10 +243,17 @@ def pending(storage: Storage, row: Tree) -> Tree:
         or frame["phase"] != "settle"
     ):
         refuse()
-    audit = bound_audit(storage, row, reference)
     fact = cast(Tree, frame["failure"])
+    _bound_failure(storage, row, reference, fact, bound_audit(storage, row, reference))
+    return fact
+
+
+def _bound_failure(
+    storage: Storage, row: Tree, reference: str, fact: Tree, audit: Tree
+) -> None:
     if (
-        fingerprint(fact) != audit["failure"]
+        row.get("memos", {}).get(REFERENCE) != reference
+        or fingerprint(fact) != audit["failure"]
         or fact["decision"] != audit["decision"]
         or fact["call"] != row["input"]
         or OwnedJson({k: v for k, v in row["memos"].items() if k != REFERENCE})
@@ -253,7 +280,66 @@ def pending(storage: Storage, row: Tree) -> Tree:
     ):
         refuse()
     _unclaimed(facts, call)
-    return fact
+
+
+def acknowledge(
+    storage: Storage,
+    header: Tree,
+    row: Tree,
+    reference: str,
+    call: AgentToolCall,
+    witness: Witness | None,
+    *,
+    compare_proposal: bool,
+) -> str:
+    """Check the persisted disposition without resuming or repairing the child."""
+    from .inspection_read import entries
+
+    audit = bound_audit(storage, row, reference)
+    if compare_proposal and (
+        witness is None or audit["proposal"]["witness"] != witness.identity()
+    ):
+        raise ResolutionError("conflict")
+    if witness is not None:
+        if witness.decision != audit["decision"]:
+            refuse()
+        match_attempt(
+            storage,
+            header,
+            audit["source"],
+            call,
+            witness,
+            require_active=row["state"]["status"] != "terminal",
+        )
+    state = row["state"]
+    cid = row["conversationId"]
+    if state["status"] == "terminal":
+        by_id = entries(storage, cid)
+        outcome = state["outcome"]
+        if outcome["status"] in ("faulted", "aborted"):
+            if (
+                any(claims_slot(cast(Tree, e.to_tree()), row) for e in by_id.values())
+                or "result" in outcome
+                or "memos" in row
+                or (outcome["status"] == "aborted" and not row["abortRequested"])
+            ):
+                refuse()
+        else:
+            check_read(storage, row, tasks(storage, cid), by_id)
+    elif (
+        state["status"] == "pending"
+        and checkpoint(state["checkpoint"]).get("call") == row["input"]
+    ):
+        # Only the supported intent-less validation reblock has a top-level call.
+        # The C2 validation reblock lost its settle frame. Acknowledge only
+        # when independent retained material still reproduces its exact digest.
+        facts = capture(storage, row["id"], header)
+        _bound_progress(storage, facts, row.get("memos", {}).get(MEMO))
+        fact = _failure(row, call.tool_name, audit["decision"], facts["progress"])
+        _bound_failure(storage, row, reference, fact, audit)
+    else:
+        pending(storage, row)
+    return cast(str, audit["decision"])
 
 
 async def settle(tx: TaskTx, row: Tree) -> Tree:
@@ -309,7 +395,10 @@ def check_read(
         if slot.get("taskId") != row["id"]:
             continue
         result = child_result_id(parent, assistant_id, call, slot, rows, by_id)
-        if result is None:
+        if result is None or any(
+            e.id != result and claims_slot(cast(Tree, e.to_tree()), row)
+            for e in by_id.values()
+        ):
             refuse()
         fact = entry_failure(by_id[result].to_tree()["data"])
         if (

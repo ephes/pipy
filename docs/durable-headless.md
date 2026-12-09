@@ -155,8 +155,11 @@ retained-control reason. C1 does not migrate historical blocked states. The sepa
 [C2 adjudication command](durable-adjudication.md) can acknowledge an eligible
 same-attempt decision without invoking it; it does not weaken retry guards.
 `verify-blocked` (DE13e) migrates a held call's supported stored receipt to its
-ordinary settlement, unchanged. Missing/current capabilities never waive
-provider/material guards or authorize replay.
+ordinary settlement, unchanged. For an intent-less call with an absent or
+default-empty receipt, `verify-blocked --witness FILE` reads a local export
+from the original admission journal or effect ledger. The public decision is
+`not_applied` or `applied`. A lost reply can be recovered with the same
+`--task`, `--nonce` and export, including after resume.
 
 ## Output, signals and physical lifetime
 

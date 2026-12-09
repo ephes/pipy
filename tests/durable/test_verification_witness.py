@@ -165,10 +165,10 @@ def instrument_sources(tmp_path, monkeypatch, source, attempt):
     return tools(tmp_path, port_type=LedgerPort)
 
 
-async def original_call(tmp_path, path, source, attempt, registry):
+async def original_call(tmp_path, path, source, attempt, registry, *, names=("keyed",)):
     options = dict(
         workspace=tmp_path,
-        profile=profile(tmp_path, CountedWire(tmp_path, ("keyed",))),
+        profile=profile(tmp_path, CountedWire(tmp_path, names)),
         tools=registry,
     )
 

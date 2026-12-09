@@ -280,7 +280,11 @@ async def _operator(
         payload = decision.to_tree()
     elif command.action == "verify-blocked":
         decision = await owner.stage(
-            owner.accept(product.verify_blocked(command.task_id, nonce=command.nonce))
+            owner.accept(
+                product.verify_blocked(
+                    command.task_id, nonce=command.nonce, witness=command.witness
+                )
+            )
         )
         payload = decision.to_tree()
     else:

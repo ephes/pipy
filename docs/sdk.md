@@ -134,8 +134,10 @@ different authority. An existing retry selector remains required for subsequent
 resume of a successor root. Opaque or unverifiable historical records stay held.
 `verify_blocked(task_id, nonce=...)` (DE13e) migrates a historical blocked call
 whose stored receipt is supported, unchanged, to its ordinary settlement and
-acknowledges `decision == "receipt"`; it follows the same profile and replay
-rules.
+acknowledges `decision == "receipt"`. For an intent-less leaf with an absent or
+empty receipt, pass `witness=path` with its original journal or effect record.
+The SDK acknowledges `not_applied` or `applied` and the next resume settles
+the original child as failed. Repeat the same nonce and export for recovery.
 
 The factory keyword `restart_limit` captures an immutable host policy, defaulting
 to five surviving-process restarts. Inspection exposes `restart_count` and

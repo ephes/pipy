@@ -146,6 +146,8 @@ class DurableAdjudication:
         if type(self.decision) is not str or self.decision not in (
             "interrupted",
             "receipt",
+            "applied",
+            "not_applied",
         ):
             raise DurableProductError("incompatible")
 

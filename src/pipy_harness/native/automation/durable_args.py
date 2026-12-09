@@ -60,6 +60,7 @@ class DurableCommand:
     restart_limit: float = 5.0
     # ``tui`` / ``rpc --read-only`` (DE43d2): the viewer, without a profile.
     read_only: bool = False
+    witness: Path | None = None
 
 
 def _profile(parser: argparse.ArgumentParser, *, required: bool) -> None:
@@ -116,6 +117,8 @@ def build_parser() -> argparse.ArgumentParser:
         if action == "resume":
             sub.add_argument("--task")
             sub.add_argument("--resolution-nonce", dest="nonce")
+        if action == "verify-blocked":
+            sub.add_argument("--witness")
         if action in OPERATOR_ACTIONS:
             sub.add_argument("--task", required=True)
             sub.add_argument("--nonce", required=True)
@@ -196,6 +199,9 @@ def parse_args(argv: list[str]) -> DurableCommand:
         and (not workspace or "\0" in workspace)
     ):
         raise DurableCLIError
+    witness = values.get("witness")
+    if witness is not None and (not witness or "\0" in witness):
+        raise DurableCLIError
     return DurableCommand(
         values["action"],
         Path(store),
@@ -214,4 +220,5 @@ def parse_args(argv: list[str]) -> DurableCommand:
             "5" if values["restart_limit"] is None else values["restart_limit"]
         ),
         read_only,
+        None if witness is None else Path(witness),
     )

@@ -75,6 +75,11 @@ def tool_retry(
         _refuse("receipt_held_needs_repair")
     if task["state"]["status"] != "pending" or not blocked_record(task):
         _refuse("not_supported")
+    # The receipt may have been absent when a verifier decided this child.
+    from .historical_evidence import VERIFICATION, task_decisions
+
+    if any(kind == VERIFICATION.kind for kind, _ in task_decisions(storage, task)):
+        _refuse("not_supported")
     leaf(facts)
     parent = next((r for r in facts["tasks"] if r["id"] == task.get("owner")), None)
     if (

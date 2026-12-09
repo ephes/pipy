@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.native.agent.messages import AgentAssistantMessage, AgentToolCall
 from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
@@ -28,6 +28,7 @@ from .historical_evidence import (
     PROPOSALS,
     VERIFICATION,
     decisions,
+    task_decisions,
 )
 from .inspection_read import entries, peek_document, tasks
 from .product_binding import header, owns_round
@@ -42,6 +43,9 @@ from .tool_execution import RECEIPT_DOC
 from .tool_graph import _round_calls, child_result_id, owned_child
 from .tool_values import checkpoint, intent, receipt
 from .tx import CommittedDocument, _Created
+
+if TYPE_CHECKING:
+    from .verification_witness import Witness
 
 Tree = dict[str, Any]
 # The action each decision family records (C2 ``interrupted``, DE13e ``verify``).
@@ -121,11 +125,17 @@ def prepare(
     task_id: int,
     current: Tree,
     family: DocFamily[None, Tree] = AUDIT,
+    witness: Witness | None = None,
 ) -> Decision:
     try:
         actual = header(storage, path, workspace)
         catalog = RecoveryCatalog.capture(actual, current)
         found = capture(storage, task_id, actual)
+        if witness is not None:
+            from .verification_witness import bind_witness
+
+            decision = bind_witness(storage, found, catalog, witness)
+            return Decision(OwnedJson(found), None, decision, witness)
         return decide(storage, found, catalog, ACTIONS[family.kind])
     except ResolutionError:
         raise
@@ -187,7 +197,7 @@ def _source(
 
 def _authority(
     storage: Storage, actual: Tree, row: Tree, parent: Tree, audit: Tree
-) -> AgentToolCall:
+) -> tuple[AgentToolCall, RecoveryCatalog]:
     by_id = entries(storage, row["conversationId"])
     found = by_id.get(row["input"]["assistant"])
     if found is None:
@@ -220,8 +230,7 @@ def _authority(
         raise ResolutionError("incompatible")
     catalog = RecoveryCatalog.capture(actual, actual["tools"])
     catalog.next_snapshot(actual, row["conversationId"], snapshot)
-    _bound_authority(catalog, row, audit, chosen)
-    return chosen
+    return chosen, catalog
 
 
 def _bound_authority(
@@ -376,13 +385,35 @@ def winner(
     task_id: int,
     nonce: str,
     family: DocFamily[None, Tree] = AUDIT,
+    witness: Witness | None = None,
+    *,
+    compare_proposal: bool = True,
 ) -> DurableAdjudication | None:
     try:
         found = peek_document(storage, family, actual["conversation"], key=nonce)
         if found is None:
             return None
-        audit = shape(
-            found["value"],
+        audit = found["value"]
+        stored = shape(audit["proposal"], PROPOSALS[family.kind])
+        if safe_integer(stored["task_id"]) != task_id:
+            raise ResolutionError("conflict")
+        row, parent = _source(storage, actual, audit, task_id)
+        call, catalog = _authority(storage, actual, row, parent, audit)
+        if family is VERIFICATION and stored["witness"] is not None:
+            from .verified_settlement import acknowledge
+
+            decision = acknowledge(
+                storage,
+                actual,
+                row,
+                nonce,
+                call,
+                witness,
+                compare_proposal=compare_proposal,
+            )
+            return DurableAdjudication(task_id, decision)
+        shape(
+            audit,
             {
                 "version",
                 "action",
@@ -394,37 +425,28 @@ def winner(
                 "round",
             },
         )
-        proposal = shape(audit["proposal"], PROPOSALS[family.kind])
-        if safe_integer(proposal["task_id"]) != task_id:
-            raise ResolutionError("conflict")
-        # A witness proposal is a different proposal (DE13f/g admit one).
-        if proposal.get("witness", None) is not None:
-            raise ResolutionError("conflict")
         # Exactly one decision may name a task, across both families; two
         # are an ambiguous winner.
-        if decisions(storage, actual["conversation"], task_id) != [
-            (family.kind, nonce)
-        ]:
+        if task_decisions(storage, row) != [(family.kind, nonce)]:
             raise ResolutionError("incompatible")
         if (
             type(audit["version"]) is not int
             or audit["version"] != 1
             or audit["action"] != ACTIONS[family.kind]
             or family is VERIFICATION
-            and audit["decision"] != "receipt"
+            and (audit["decision"] != "receipt" or MARKER not in actual)
+            or audit["decision"] not in ("interrupted", "receipt")
         ):
             raise ResolutionError("incompatible")
         _audit_binding(audit, task_id)
-        row, parent = _source(storage, actual, audit, task_id)
-        call = _authority(storage, actual, row, parent, audit)
+        _bound_authority(catalog, row, audit, call)
         if row["state"]["status"] == "terminal":
             _terminal(storage, row, parent, audit, call)
         else:
             _preterminal(storage, row, audit)
-        decision = audit["decision"]
-        if type(decision) is not str:
-            raise ResolutionError("incompatible")
-        return DurableAdjudication(task_id, decision)
+        if witness is not None:
+            raise ResolutionError("conflict")
+        return DurableAdjudication(task_id, audit["decision"])
     except ResolutionError:
         raise
     except (
@@ -459,7 +481,12 @@ def _existing_decisions(storage: Storage, actual: Tree, task_id: int) -> None:
     found = decisions(storage, actual["conversation"], task_id)
     for kind, nonce in found:
         # The same validation as the classifier's: one valid winner only.
-        if winner(storage, actual, task_id, nonce, FAMILIES[kind]) is None:
+        if (
+            winner(
+                storage, actual, task_id, nonce, FAMILIES[kind], compare_proposal=False
+            )
+            is None
+        ):
             raise ResolutionError("incompatible")
     if found:
         raise ResolutionError("not_supported")
@@ -483,20 +510,28 @@ def commit(
         storage = session._owner.storage
         metadata(scheduler)
         actual = header(storage, path, workspace)
-        prior = winner(storage, actual, task_id, nonce, family)
+        prior = winner(storage, actual, task_id, nonce, family, expected.witness)
         if prior is not None:
             return prior
         refuse_second_decision(storage, actual, task_id)
+        catalog = RecoveryCatalog.capture(actual, current)
+        if expected.witness is not None:
+            from .verified_settlement import stage_witness
+
+            if OwnedJson(actual) != OwnedJson(facts["header"]):
+                raise ResolutionError("stale")
+            stage_witness(tx, storage, facts, catalog, expected.witness, nonce)
+            return DurableAdjudication(task_id, expected.decision)
         captured = capture(storage, task_id, actual)
         if OwnedJson(captured) != expected.facts:
             raise ResolutionError("stale")
-        catalog = RecoveryCatalog.capture(actual, current)
         if decide(storage, captured, catalog, action).decision != expected.decision:
             raise ResolutionError("stale")
         if family is VERIFICATION and MARKER not in actual:
             # Older C2 openers cannot enforce this decision family after a
             # reblock: they reject an unknown header member (DE13e).
             tx.doc(HEADER)[MARKER] = 1
+        assert expected.saved is not None
         saved = cast(Tree, expected.saved.thaw())
         doc = tx.doc(RECEIPT_DOC, task_id=task_id)
         if expected.decision == "interrupted":
@@ -505,9 +540,11 @@ def commit(
             raise ResolutionError("stale")
         identity = _acquired_receipt_identity(tx, task_id)
         audit = tx.doc(family, conversation_id=cid, key=nonce, seed=None)
-        proposal: Tree = {"task_id": task_id}
-        if family is VERIFICATION:
-            proposal["witness"] = None
+        proposal = (
+            {"task_id": task_id, "witness": None}
+            if family is VERIFICATION
+            else {"task_id": task_id}
+        )
         audit.update(
             {
                 "version": 1,

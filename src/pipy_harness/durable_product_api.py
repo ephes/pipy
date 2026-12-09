@@ -1714,22 +1714,19 @@ class DurableProductSession:
         task_id: int,
         *,
         nonce: str,
-        witness: object = None,
+        witness: str | Path | None = None,
         **unsupported: object,
     ) -> DurableAdjudication:
-        """Migrate a historical blocked call's stored first winner (DE13e).
-
-        Evidence only: a supported receipt moves to its ordinary settlement,
-        preserved unchanged. A supplied witness is not admitted yet. Replay
-        and profiles work as for ``adjudicate_interrupted``.
-        """
+        """Verify a stored receipt or a local witness export for this blocked call."""
         from .native.durable.historical_evidence import VERIFICATION
 
         _options(unsupported)
         task_id = self._operator_admit("durable_verify_blocked", task_id, nonce)
-        if witness is not None:
-            raise DurableProductError("not_supported")  # DE13f/g's verifier
-        return await self._decide(task_id, nonce, VERIFICATION)
+        if witness is not None and not isinstance(witness, (str, Path)):
+            raise DurableProductError("not_supported")
+        return await self._decide(
+            task_id, nonce, VERIFICATION, None if witness is None else Path(witness)
+        )
 
     def _operator_admit(self, method: str, task_id: int, nonce: str) -> int:
         self._check(method)
@@ -1739,11 +1736,12 @@ class DurableProductSession:
         return task_id
 
     async def _decide(
-        self, task_id: int, nonce: str, family: Any
+        self, task_id: int, nonce: str, family: Any, witness_path: Path | None = None
     ) -> DurableAdjudication:
         from .native.durable import adjudication
+        from .native.durable.verification_witness import Witness, read_witness
 
-        def target() -> Any:
+        def target(witness: Witness | None) -> Any:
             value = self._header()
             if (
                 self._profile is not None
@@ -1751,7 +1749,7 @@ class DurableProductSession:
             ):
                 raise DurableProductError("incompatible")
             storage = self._session._owner.storage
-            found = adjudication.winner(storage, value, task_id, nonce, family)
+            found = adjudication.winner(storage, value, task_id, nonce, family, witness)
             if found is not None:
                 return found
             if self._profile is None:
@@ -1762,7 +1760,7 @@ class DurableProductSession:
             if self._scheduler is not None and self._catalog != catalog:
                 raise DurableProductError("incompatible")
             return adjudication.prepare(
-                storage, self._path, self._workspace, task_id, current, family
+                storage, self._path, self._workspace, task_id, current, family, witness
             )
 
         async def authorize() -> DurableAdjudication:
@@ -1772,7 +1770,14 @@ class DurableProductSession:
                     await self._scheduler.apause()
                 adjudication.metadata(self._scheduler)
                 # Keep private fixed policy codes across this operation only.
-                chosen = await owned_call(lambda: self._session.read_on_line(target))
+                witness = (
+                    None
+                    if witness_path is None
+                    else await owned_call(lambda: read_witness(witness_path))
+                )
+                chosen = await owned_call(
+                    lambda: self._session.read_on_line(lambda: target(witness))
+                )
                 if type(chosen) is DurableAdjudication:
                     return chosen
                 return await owned_call(

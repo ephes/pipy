@@ -438,7 +438,7 @@ The factories and `DurableProductSession`, `DurableHostTransaction`,
 | `await product.observe_completed()` | Actual DE09 completed replacement watch; no accumulator or durable replay cursor. |
 | `await product.authorize_retry(task_id, nonce=...)` | A new DE10 attempt under the paused control lease. Same nonce recovers its winner; a fresh sibling generation refuses. No request override is accepted. A generation retry stores its run link in the audit commit and may follow later runs (DE19c). |
 | `await product.adjudicate_interrupted(task_id, nonce=...)` | Explicit same-attempt historical decision; preserve a valid receipt or commit an uncertain interruption, then acknowledge only the decision. Resume remains separate. |
-| `await product.verify_blocked(task_id, nonce=...)` | Explicit evidence-only migration of a historical blocked call's supported stored receipt (DE13e) to its ordinary settlement; acknowledges `receipt`. A `witness` is not admitted yet. Resume remains separate. |
+| `await product.verify_blocked(task_id, nonce=..., witness=None)` | A supported stored receipt yields `receipt`. For an intent-less leaf with an absent or default-empty receipt, supply a local journal or effect-ledger export path to establish `not_applied` or `applied`. Replay uses the same nonce and evidence. Resume settles the original child. |
 | `await product.close()` / `async with` | Seal, stop future watch admission and await actual ownership, then report native close failure under the rules below. |
 
 Waiting is passive. Run `resume()` concurrently when the input still needs

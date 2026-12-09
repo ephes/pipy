@@ -270,6 +270,39 @@ and receipt2 controls remain in the
 DE13g owns witness admission, cross-operation replay, race and process-death
 evidence. DE13h owns the historical end-to-end comparison.
 
+**DE13g implemented** (public admission and recovery). The same SDK and CLI
+operation accepts both original export formats. The [public admission
+tests](../../tests/durable/test_public_witness.py) race proposals, retry, C2
+and resume on retained Memory and SQLite stores. They exercise cancellation,
+a changed run/abort/late receipt, rollback, reply loss, fault, validation
+reblock and the unstarted sequential slot. The [SQLite process
+cuts](../../tests/durable/test_public_witness_crash.py) stop the writer before
+and after decision COMMIT, after settle reservation, and on both sides of
+entry COMMIT. Two cold opens recover one audit, one result and the original
+invocation and application counts.
+
+**DE13g decisions**
+
+- Accept a file path in both interfaces. Detach the bounded export once under
+  the product lease so changing a file during the call cannot substitute a
+  new proposal. Compare its source, record ID and digest on replay. The digest
+  covers its terminal state and attempt. Match the attempt to the original
+  submission and seed again, allowing that run to have since ended. Check the
+  stored proposal before reporting a conflict. An unreadable audit cannot
+  establish a different winner.
+- A supported validation reblock has lost its settle frame. Acknowledge it
+  only when its saved nonce memo, exact receipt absence/incarnation, round,
+  retained fields and audit still bind the same frozen failure. This permits
+  a decision-only reply without writing a replacement checkpoint. A retry of
+  a blocked task also checks the verification audit because a witness may
+  have decided a task whose receipt never existed. A surviving nonce memo
+  without its audit refuses. After settlement, another entry claiming the
+  same assistant/call slot invalidates the ACK even if its writer differs.
+- An injected storage failure after draft allocation uses the existing
+  rollback semantics. Memory can consume an unused document ID while every
+  record and revision rolls back. Policy refusals and nonce replay allocate
+  nothing.
+
 Decisions taken in DE13f2:
 
 - Keep the existing tool definition and scheduler phase. Within v1 `settle`,

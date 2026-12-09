@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
 
@@ -32,14 +32,18 @@ from .tool_execution import PROGRESS_DOC, RECEIPT_DOC
 from .tool_progress_values import detail_value
 from .tool_values import checkpoint, native_tool_output, receipt
 
+if TYPE_CHECKING:
+    from .verification_witness import Witness
+
 Tree = dict[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
 class Decision:
     facts: OwnedJson
-    saved: OwnedJson
+    saved: OwnedJson | None
     decision: str
+    witness: Witness | None = None
 
 
 def capture(storage: Storage, task_id: int, header: Tree) -> Tree:

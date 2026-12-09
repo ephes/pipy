@@ -248,7 +248,7 @@ class DurableSyncSession:
         task_id: int,
         *,
         nonce: str,
-        witness: object = None,
+        witness: str | Path | None = None,
         **unsupported: object,
     ) -> DurableAdjudication:
         return self._call(
