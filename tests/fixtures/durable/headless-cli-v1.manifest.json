@@ -3,13 +3,13 @@
   "phase": "headless-cli-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "product": "2a7eda1ad41878dbce5165b7a6ade0153b8f4307ca5f7b57a46e90d8425be4b7"
+    "product": "45f832b7fd91b0c89d246318b180391a587dd72289eb3d522f76e5248358fba2"
   },
   "closure": {
     "CHANGELOG.md": "aa2e8cca2e1ed8d187f9362f13bad3eadb84661c63bcbe2b7e007f1443f23cec",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "42338ed82697daecbb563ead2aed4c99b3ab1218e6ba59c886272c61d4da22e9",
-    "docs/durable-adjudication.md": "0fbb805dd8db5f48a93c3cae887ab75464025c3a1e5e799aba7ff353ecaf4a0d",
+    "docs/durable-adjudication.md": "60d2fda64653fabef6d50fe332857edfc8c252ca5d0f78da24623eefdea1a9fc",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
     "docs/durable-completed-projection.md": "2bc1e77ec2aa197a28596aa22771983e85e38512c873ec98394e1c4db4d1eb85",
     "docs/durable-generation.md": "33e9a5dd8b2aec7a5816dfe97906ce657fff14854aecc95a7a02aec888237e26",
@@ -781,7 +781,7 @@
     "src/pipy_harness/native/durable/env/list_files.py": "80b841a130e0dd5d224a8ab3ba6bb7a9f0a19d1c24d9461649cafe3a12c3fd0f",
     "src/pipy_harness/native/durable/usage_ledger.py": "93d4a5ea64e7ecfe2fb14c0762ec978ecf90e029a325540e0930c89082cb8629",
     "src/pipy_harness/durable_tui_tree.py": "5a3d10c287a8fc4c51adce93e8ac806b5cc566003a2f065d06ceec4a628e61ec",
-    "src/pipy_harness/native/durable/historical_evidence.py": "ede6b655d43b9ae6272e98f09ea0ead51a1e6aa0a614cff36d2341c23927a692"
+    "src/pipy_harness/native/durable/historical_evidence.py": "e61ac0eb16567219131fad67b7d2cbceae8c5b1fa4e353c62e72b9cbb60e02df"
   },
   "reference_sources": {
     "packages/durable/src/harness/submissions.ts": "aeb4fa1fbe9fb843784f62e74359c95335e1051c2a4488cc00ffd89bf4ee08b0",

@@ -116,12 +116,12 @@ Inspection and open stay passive; nothing classifies a store on its own.
 | `route` | Not a pending blocked checkpoint: running execute (C1), settle, other | `not_supported` |
 | `receipt` | Supported receipt with prepared intent bound to call, key, memo, declaration, workspace and result | `receipt` |
 | `pre_intent_receipt` | Supported null-intent receipt, intent-less frame, key equal to the child's memo | `receipt_held_needs_repair` (migration is DE13e) |
-| `receipt_held_needs_repair` | Any other nonempty receipt, or an unknown document version even with `{}` | `receipt_held_needs_repair` |
+| `receipt_held_needs_repair` | Any other nonempty receipt, an unknown document version even with `{}`, or a receipt at a malformed address or beside a second carrier | `receipt_held_needs_repair` |
 | `interrupted` | Absent or exact `{}` receipt, intact prepared intent | Commits the interrupted receipt |
 | `witness` (`keyed`/`keyless`) | Absent or exact `{}` receipt, intent-less frame | `not_supported` until the DE13f/g verifier |
 
 A broken graph (including a frame call that differs from the task, a result
-entry already claiming the child, unbound retained progress, a malformed or
+entry already claiming the child, unbound, misaddressed or duplicate retained progress, a malformed or
 contradictory memo key, or an audit that does not validate), or a changed
 catalog with a sibling still to replay, refuses (`incompatible`/`stale`)
 without writes. Actual DE12 and B stores classify the same with zero or one

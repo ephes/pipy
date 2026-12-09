@@ -245,8 +245,10 @@ Decisions taken in DE13d:
   is a `route`, without graph checks: its own recovery owns them.
 - **`decided` needs exactly one validated winner.** Two audits naming one task
   are an ambiguous winner and refuse `incompatible`, in the classifier, in the
-  C2 second-decision fence and in C2 nonce replay alike. Audits naming other
-  tasks are ignored, even under a malformed key. The C2 winner check now also
+  C2 second-decision fence and in C2 nonce replay alike. An audit names a task
+  by its proposal's integer `task_id`; audits naming other tasks are ignored,
+  even with a malformed key or extra fields, while an audit without a readable
+  `task_id` may be this task's decision and refuses. The C2 winner check now also
   binds an intent-less saved source frame's `call` to the task. The classifier
   validates the audit naming the task with the C2 nonce winner check; an audit it cannot validate
   refuses `incompatible` instead of reporting a decision.
@@ -258,6 +260,10 @@ Decisions taken in DE13d:
   call and the memo key (none for a keyless call), or the `witness` class refuses. The
   `interrupted` class also runs C1's saved-intent/progress/counter validation and
   the owned-work check, so unbound progress refuses before any class is reported.
+- **A carrier must be the only one.** The singleton receipt or progress lookup is
+  confirmed by scanning the child's current documents of that kind: a keyed
+  (malformed) address or a second carrier makes the receipt
+  `receipt_held_needs_repair` and progress-dependent classes `incompatible`.
 - **Retained progress is read opaquely.** Its document version is checked only by
   the classes that use it, so a newer progress document cannot hide a `route`.
 - **The memo key is independent authority for every receipt class.** A memo that

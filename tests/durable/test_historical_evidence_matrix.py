@@ -26,7 +26,7 @@ from test_product_session import profile, tools
 from tool_support import CountedWire, InfrastructureFailureFirst, Keyed, counts
 
 from pipy_harness.native.agent.tools import ToolExecutionOutcome, ToolExecutor
-from pipy_harness.native.durable.documents import define_doc
+from pipy_harness.native.durable.documents import define_doc, define_doc_family
 from pipy_harness.native.durable.inspection_read import round_facts, tasks
 from pipy_harness.native.durable.tool_execution import PROGRESS_DOC, RECEIPT_DOC
 from pipy_harness.native.durable.tool_values import native_tool_output, receipt
@@ -227,6 +227,13 @@ CONTROLS = {
     "frame-call-mismatch": (False, "keep", "frame-call", REFUSED),
     "memo-null": (True, "null", "keyed", REFUSED),
     "memo-null-empty": (True, "null", "empty", REFUSED),
+    "keyed-address-receipt": (
+        True,
+        "keep",
+        "keyed-address",
+        {"action": "receipt_held_needs_repair", "detail": None},
+    ),
+    "keyed-address-progress": (True, "keep", "keyed-progress", REFUSED),
     "output-null": (
         True,
         "keep",
@@ -318,6 +325,29 @@ def _rewrite_progress(tx, name, task_id):
         doc.update(value)
 
 
+def _stray_carrier(tx, kind, task_id, saved):
+    """A second carrier of the same kind at a keyed (malformed) task address."""
+    family = define_doc_family(
+        "pi.tool.receipt" if kind == "keyed-address" else "pi.tool.progress",
+        1,
+        "task",
+        lambda _: {},
+        checkpoint_when=lambda *_: False,
+    )
+    tx.doc(family, task_id=task_id, key="stray", seed=None).update(
+        saved if kind == "keyed-address" else {"output": "CONTROL"}
+    )
+
+
+def _memos(child, memo):
+    memos = dict(child.get("memos", {}))
+    if memo == "drop":
+        memos.pop("pi.tool.call-key")
+    elif memo in ("wrong", "null"):
+        memos["pi.tool.call-key"] = None if memo == "null" else "pipy-tool-" + "0" * 32
+    return memos
+
+
 def install_control(product, name):
     keep_intent, memo, kind, _ = CONTROLS[name]
     session = product._session
@@ -340,13 +370,7 @@ def install_control(product, name):
     }
     if not keep_intent:
         frame["call"] = child["input"]
-    memos = dict(child.get("memos", {}))
-    if memo == "drop":
-        memos.pop("pi.tool.call-key")
-    elif memo == "wrong":
-        memos["pi.tool.call-key"] = "pipy-tool-" + "0" * 32
-    elif memo == "null":
-        memos["pi.tool.call-key"] = None
+    memos = _memos(child, memo)
     if kind == "frame-call":
         frame["call"] = {**child["input"], "callId": "call:9"}
     row = {**child, "state": {"status": "pending", "checkpoint": frame}}
@@ -368,7 +392,9 @@ def install_control(product, name):
 
     def change(tx):
         _rewrite_progress(tx, name, child["id"])
-        if kind not in (None, "frame-call"):
+        if kind in ("keyed-address", "keyed-progress"):
+            _stray_carrier(tx, kind, child["id"], _receipt(original, call))
+        elif kind not in (None, "frame-call"):
             token = newer_receipt_doc() if kind == "newer" else RECEIPT_DOC
             tx.doc(token, task_id=child["id"]).update(values[kind]())
         tx.set_task(row)
@@ -683,7 +709,9 @@ def test_a_newer_progress_document_does_not_hide_the_c1_route(tmp_path):
     }
 
 
-@pytest.mark.parametrize("change", ["source-call", "other-task-bad-key"])
+@pytest.mark.parametrize(
+    "change", ["source-call", "other-task-bad-key", "other-task-extra-field"]
+)
 def test_decided_binds_the_source_call_and_ignores_other_tasks(tmp_path, change):
     """A receipt decision over an intent-less frame; then one audit change."""
     from pipy_harness.native.durable.historical_evidence import AUDIT
@@ -704,9 +732,13 @@ def test_decided_binds_the_source_call_and_ignores_other_tasks(tmp_path, change)
                 doc = tx.doc(AUDIT, conversation_id=cid, key="a" * 32, seed=None)
                 doc.clear()
                 doc.update(value)
-            else:
+            elif change == "other-task-bad-key":
                 tx.doc(AUDIT, conversation_id=cid, key="NOT-A-NONCE", seed=None).update(
                     {"proposal": {"task_id": task_id + 1000}}
+                )
+            else:
+                tx.doc(AUDIT, conversation_id=cid, key="d" * 32, seed=None).update(
+                    {"proposal": {"task_id": task_id + 1000, "extra": True}}
                 )
 
         product._session.commit(write)

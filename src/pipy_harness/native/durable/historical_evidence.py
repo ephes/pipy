@@ -74,9 +74,10 @@ class BlockedEvidence:
 def decision_nonces(storage: Storage, cid: int, task_id: int) -> list[str]:
     """Every explicit decision audit of the conversation naming this task.
 
-    An audit naming another task is not this task's concern; an audit whose
-    proposal cannot be read, or that names this task under a malformed key,
-    refuses.
+    An audit names a task by its proposal's integer ``task_id``; one naming
+    another task is not this task's concern. An audit without a readable
+    ``task_id`` may be this task's decision and refuses, as does one naming
+    this task without an exact proposal and a nonce key.
     """
     found: list[str] = []
     cursor = None
@@ -96,11 +97,14 @@ def decision_nonces(storage: Storage, cid: int, task_id: int) -> list[str]:
             record = row.to_tree()
             stored = storage.document(DocumentId(safe_integer(record["id"])))
             value = None if stored is None else stored.to_tree()["value"]
-            if type(value) is not dict:
+            proposal = value.get("proposal") if type(value) is dict else None
+            named = None if type(proposal) is not dict else proposal.get("task_id")
+            if type(named) is not int:
+                # Unreadable: it may be this task's decision, so it refuses.
                 raise ResolutionError("incompatible")
-            proposal = shape(value.get("proposal"), {"task_id"})
-            if safe_integer(proposal["task_id"]) != task_id:
+            if named != task_id:
                 continue
+            shape(proposal, {"task_id"})
             nonce = record.get("key")
             if type(nonce) is not str or re.fullmatch("[0-9a-f]{32}", nonce) is None:
                 raise ResolutionError("incompatible")
@@ -108,6 +112,41 @@ def decision_nonces(storage: Storage, cid: int, task_id: int) -> list[str]:
         cursor = page.next
         if cursor is None:
             return found
+
+
+def single_carrier(
+    storage: Storage, task_id: int, kind: str, found: Tree | None
+) -> bool:
+    """The task's only current document of ``kind`` is the singleton ``found``.
+
+    A keyed (malformed) address or a second current document is a competing
+    carrier that the singleton lookup alone would not see.
+    """
+    rows: list[Tree] = []
+    cursor = None
+    while True:
+        page = storage.scan_documents(
+            DocumentQuery(
+                {
+                    "scope": {"kind": "task", "taskId": task_id},
+                    "at": "current",
+                    "kind": kind,
+                }
+            ),
+            128,
+            cursor,
+        )
+        rows += [row.to_tree() for row in page.items]
+        cursor = page.next
+        if cursor is None:
+            break
+    if found is None:
+        return not rows
+    return (
+        len(rows) == 1
+        and "key" not in rows[0]
+        and rows[0]["id"] == found["record"]["id"]
+    )
 
 
 def verify_graph(
@@ -232,16 +271,18 @@ def _unclaimed(facts: Tree, call: AgentToolCall) -> None:
                 raise ResolutionError("incompatible")
 
 
-def _progress_doc(facts: Tree) -> Tree | None:
+def _progress_doc(storage: Storage, facts: Tree) -> Tree | None:
     retained = facts.get("progress")
-    if retained is not None and retained["version"] != PROGRESS_DOC.version:
+    if not single_carrier(
+        storage, facts["task"]["id"], PROGRESS_DOC.kind, retained
+    ) or (retained is not None and retained["version"] != PROGRESS_DOC.version):
         raise ResolutionError("incompatible")
     return cast(Tree | None, retained)
 
 
-def _bound_progress(facts: Tree, memo: str | None) -> None:
+def _bound_progress(storage: Storage, facts: Tree, memo: str | None) -> None:
     """Retained progress of an intent-less call must name its call and key."""
-    retained = _progress_doc(facts)
+    retained = _progress_doc(storage, facts)
     if retained is None or retained["value"] == {}:
         return
     value = cast(Tree, progress(retained["value"]).thaw())
@@ -345,6 +386,25 @@ def _decided(storage: Storage, facts: Tree) -> bool:
     return bool(nonces)
 
 
+def _stored_receipt(
+    storage: Storage,
+    facts: Tree,
+    frame: Tree,
+    call: AgentToolCall,
+    catalog: RecoveryCatalog,
+) -> str | None:
+    """The class a stored receipt decides, or None for absent/exact ``{}``."""
+    row, found = facts["task"], facts["receipt"]
+    if not single_carrier(storage, row["id"], RECEIPT_DOC.kind, found):
+        return REPAIR  # A malformed address or a competing carrier.
+    if found is not None and found["version"] != RECEIPT_DOC.version:
+        return REPAIR  # An unknown document version, even with ``{}``.
+    raw = {} if found is None else found["value"]
+    if type(raw) is not dict or raw:
+        return _receipt_class(raw, row, frame, call, catalog)
+    return None
+
+
 def _classify(
     storage: Storage, facts: Tree, catalog: RecoveryCatalog
 ) -> BlockedEvidence:
@@ -361,18 +421,13 @@ def _classify(
     catalog.next_snapshot(facts["header"], row["conversationId"], snapshot)
     catalog_admission(storage, facts, catalog)
     frame = checkpoint(row["state"]["checkpoint"])
-    found = facts["receipt"]
-    if found is not None and found["version"] != RECEIPT_DOC.version:
-        # An unknown document version, even with an empty value.
-        return BlockedEvidence(REPAIR, None, call, snapshot)
-    raw = {} if found is None else found["value"]
-    if type(raw) is not dict or raw:
-        action = _receipt_class(raw, row, frame, call, catalog)
-        return BlockedEvidence(action, None, call, snapshot)
+    stored = _stored_receipt(storage, facts, frame, call, catalog)
+    if stored is not None:
+        return BlockedEvidence(stored, None, call, snapshot)
     final = frame["intent"]
     memo = _memo(row)
     if final is None:
-        _bound_progress(facts, memo)
+        _bound_progress(storage, facts, memo)
         return BlockedEvidence(
             WITNESS, "keyless" if memo is None else "keyed", call, snapshot
         )
@@ -383,7 +438,7 @@ def _classify(
         raise ResolutionError("incompatible")
     # C1's exact saved-intent/progress/counter validation over a pure phase
     # projection: broken synthesis evidence refuses here, before any class.
-    retained = _progress_doc(facts)
+    retained = _progress_doc(storage, facts)
     recovery = tool_recovery.classify(
         {
             **row,
