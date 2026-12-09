@@ -126,8 +126,9 @@ charge time. Once charged, a retry sleeps until its committed absolute deadline
 even after another reopen or a change to the host policy. The frozen request,
 construction target and pricing remain authoritative for subsequent dispatch.
 Each normal transport call receives one logical attempt allowance; an
-adapter's bounded transport fallback (Codex WebSocket, then SSE) stays inside
-it. The native
+adapter's bounded transport fallback stays inside it (Codex: one fresh
+WebSocket after a connection-limit error, then SSE; at most three physical
+requests). The native
 error classifier excludes billing failures and context overflow from reissue.
 
 A running request or poll recovered with a restart count consumes its stored

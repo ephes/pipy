@@ -238,7 +238,7 @@ until the restart limit. U50 stays open (a separate requested-level field).
 | P08 | DE17 criteria hold: deadline across reopen, no busy loop, post-adoption wake | Integrated validation (the two wake differences stay declared differences, decision below) |
 | P10 | Every DE16/P10 checklist condition holds, the host-death writer limit shared with Pi | Integrated validation |
 | P17 | Charge once, same handle, clean-close resend, cancel on run end | DE26 live partials |
-| P18 | Retry, backoff, abort while sleeping or polling, one logical attempt allowance per durable attempt (the layered bound; an adapter's transport fallback stays inside it) | Integrated validation |
+| P18 | Retry, backoff, abort while sleeping or polling, one logical attempt allowance per durable attempt (the layered bound; an adapter's transport fallback, at most three Codex requests, stays inside it) | Integrated validation |
 | P15, P16 | None new | U50 (requested thinking level on stored answers) and the other P15/P16 boundaries above |
 
 **Closure check.** P08, P10 and P18 now lack only `just test-full` and the

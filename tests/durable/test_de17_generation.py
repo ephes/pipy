@@ -424,6 +424,7 @@ def test_changed_binding_refuses_saved_poll(owners, tmp_path, host):
         == "faulted"
     )
     assert not other.requests and not other.polls and not other.cancelled
+    assert not remote.cancelled
     assert not wire.calls and remote.requests == 1 and not remote.polls
 
 
