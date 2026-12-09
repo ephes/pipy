@@ -849,14 +849,16 @@ def test_a_carrier_appearing_before_the_commit_is_stale(tmp_path, monkeypatch):
 
     original = adjudication.commit
 
-    def race(session, path, workspace, current, expected, nonce, scheduler):
+    def race(session, path, workspace, current, expected, nonce, scheduler, *family):
         task = expected.facts.thaw()["task"]
 
         def stray(tx):
             _stray_carrier(tx, "conversation-receipt", task, {"call": task["input"]})
 
         session.commit(stray)
-        return original(session, path, workspace, current, expected, nonce, scheduler)
+        return original(
+            session, path, workspace, current, expected, nonce, scheduler, *family
+        )
 
     monkeypatch.setattr(adjudication, "commit", race)
     registry = tools(tmp_path, port_type=InfrastructureFailureFirst)

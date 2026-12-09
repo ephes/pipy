@@ -137,7 +137,7 @@ def _child(product):
 
 def install(product, name):
     """A matrix control, or one of DE13e's own over the same hold."""
-    if name in ("corrupt-progress", "differing-frame-intent", "terminate"):
+    if name in ("corrupt-progress", "differing-frame-intent", "terminate", "plain"):
         child, call = _child(product)
         original = child["state"]["checkpoint"]["intent"]
         if name == "terminate":

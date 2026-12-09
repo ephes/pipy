@@ -156,7 +156,7 @@ def test_same_line_revalidation_refuses_actual_intervening_commit(
     original = adjudication.commit
     reached = []
 
-    def race(session, path, workspace, current, expected, nonce, scheduler):
+    def race(session, path, workspace, current, expected, nonce, scheduler, *family):
         facts = expected.facts.thaw()
         task_id = facts["task"]["id"]
 
@@ -173,7 +173,9 @@ def test_same_line_revalidation_refuses_actual_intervening_commit(
 
         session.commit(change)
         reached.append(logical(session))
-        return original(session, path, workspace, current, expected, nonce, scheduler)
+        return original(
+            session, path, workspace, current, expected, nonce, scheduler, *family
+        )
 
     monkeypatch.setattr(adjudication, "commit", race)
 

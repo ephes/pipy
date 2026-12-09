@@ -32,6 +32,7 @@ from verify_blocked_support import (
     tool_messages,
 )
 
+from pipy_harness.native.durable.resolution_values import ResolutionError
 from pipy_harness.sdk import DurableProductError, open_durable_product_session
 
 MIGRATED = ["keyed-receipt", "keyed-receipt-intentless", "null-intent-memo"]
@@ -108,6 +109,9 @@ def test_receipt_migration_preserves_the_winner_and_settles_once(
             # C2 consults both decision families, and the other way round.
             with pytest.raises(DurableProductError, match="not_supported"):
                 await product.adjudicate_interrupted(task_id, nonce="f" * 32)
+            # Retry keeps its ANY-receipt fence: no new attempt for this task.
+            with pytest.raises(ResolutionError, match="not_supported"):
+                await product.authorize_retry(task_id, nonce="d" * 32)
             assert frozen(backends, tmp_path) == unchanged
             result = await product.resume()
             assert result.status == "terminal", result.inspection
@@ -219,7 +223,7 @@ def test_changed_catalog_admits_a_nonterminating_receipt(tmp_path, backends, nam
     """The control: the same changed catalog without ``terminate`` admits."""
 
     async def scenario():
-        _, task_id = await held(tmp_path, "keyed-receipt", names=names)
+        _, task_id = await held(tmp_path, "plain", names=names)
         saved = tools(tmp_path, port_type=InfrastructureFailureFirst)
         changed = {"keyed": saved["keyed"]}
         async with await opened(tmp_path, changed, names=names) as product:
