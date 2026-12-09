@@ -3,10 +3,10 @@
   "phase": "generation-b-v1",
   "reference_commit": "f9a26365568127461c47a07a37dcb42c140a3ac5",
   "parents": {
-    "canonical-checkpoint": "75ef979f69b81cc3ec7a26289549c15570a28d85ee88a020638d66c0b8537169"
+    "canonical-checkpoint": "1c6b7020cd04fc7b0e857f82f633f6f56fc8ba0f785f2a11fd46f675504cd1b0"
   },
   "closure": {
-    "CHANGELOG.md": "a12a34ce516bc33a7fc3bfbe181beff1d2bb15150ed9b9022651bfaabbfba58d",
+    "CHANGELOG.md": "6982c9c0cc0090a5ccc64a5322ca17939d31d50e66abb1ad6f63061527e661ad",
     "docs/architecture.md": "c806ea7a69b611e74ad72b2833b48652a0e500ba229180685e349e1330fc762b",
     "docs/backlog.md": "87d84ff4170923ac1ce284c603fcbacf55a537e5aa9e8f57b22d27e40d39894d",
     "docs/durable-canonical-codec.md": "7314fd01a459312411babaddec592d44400b6383b36f3fe71bce9b97a968a1dd",
@@ -15,10 +15,10 @@
     "docs/durable-restart-parking.md": "3cc77d706edef243616666ed9f5ab7bdc3f863a7bd42954cdcf5a149829872b7",
     "docs/durable-session-deltas.md": "6ff362d097945e7e0cb761cf2222b379e49617d595cfa6a6bd24de0de004a9bd",
     "docs/durable-task-migration.md": "dc6bcb1fe6f0d0a9d50dd69efee05dbcf291cfe59519af48e2e7f79235b82d2b",
-    "docs/durable-task-runtime.md": "1cd651cccbfd0dea760ec707cbe50e6888426fbbd9a00f0de153e298a29da5b3",
+    "docs/durable-task-runtime.md": "444413b9fac1ac6da070dd66ba007f15498e1cd29fe61b9f95d96c7d219d7587",
     "docs/harness-spec.md": "95092bc375396af917c5f40a6a4a2491482f84df80676d7666556c841ebecb39",
     "docs/providers.md": "756e1e761090792b27a0f95b38fbc2f26cd6fde5c51e3112a708798f81eeebff",
-    "docs/specs/2026-10-19-durable-execution-evidence.md": "baabe2122bbe9d77d3ba8228c18289027822d5643cf049559f19dba6928a9abf",
+    "docs/specs/2026-10-19-durable-execution-evidence.md": "591dac34e661857681374510fe3b35b801f749db671633fda26df5c63aaf28a8",
     "docs/specs/2026-10-19-durable-execution-plan.md": "4ff357bd7afc8dea35517273fc605302b618b45a850cff886ee3b3a5f61d9d76",
     "docs/specs/2026-10-19-durable-upstream-audit.md": "310f5e7b48bac08acd69b1d7994f5c7b7029f2fda25edac5121eaf5f84550cb7",
     "docs/specs/2026-10-28-de14a-restart-parking-plan.md": "318fcb43e983a7f5743e7b6fcc0e1ab2ded9df7103adfc170fda13d71beb5afd",
@@ -169,7 +169,7 @@
     "src/pipy_harness/native/durable/env/__init__.py": "e1f995c35d77f403c514bcf602689ba93ff3fb25209fdfafbfb50a4edb7fdb98",
     "src/pipy_harness/native/durable/env/line_scan.py": "94c3422c5982b36d5480cfb69ff76b5de2ada1fdf00d8574af459c9155e29012",
     "src/pipy_harness/native/durable/execution_support.py": "2c9ea609c83faf61f04050a6b575e01dd9b059b17322421ed1b247dbde5595df",
-    "src/pipy_harness/native/durable/generation.py": "6b4b6de559a654d876e4f665d5e643cc83eaa61425b8607211c357a9aab6cfd5",
+    "src/pipy_harness/native/durable/generation.py": "9be8ee55a645b4497bce5806b05afc04069fff1dccc482a34d29f6f365c085cf",
     "src/pipy_harness/native/durable/generation_tasks.py": "12237ad7dd97aa13de067e832d61c5d218671c568adfc36ad39b2ff8e91d2695",
     "src/pipy_harness/native/durable/generation_transport.py": "aadbe713ff20c3ab2ea4d54242e8df9484d1289e5431f6e35194f6a417079828",
     "src/pipy_harness/native/durable/inspection.py": "64e8b01729794b66db85cbccece8b211458174a171daab54eb7da286134ef458",

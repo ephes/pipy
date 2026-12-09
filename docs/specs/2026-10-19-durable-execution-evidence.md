@@ -206,8 +206,8 @@ that coverage here. A local validation result is not a landed slice.
 | DE14b7 | Absent migration-handler generic-root orphan | LANDED | [Delivered `5a9bb487`](#de14b7-absent-migration-handler-orphan); historical development epochs retained |
 | DE15a | Private ordinary-owned-live query prerequisite | LANDED | [2026-10-29 core checkpoint](#de15a-ordinary-owned-live-core); no parent closure |
 | DE15 | Ownership, waiting and completing | OPEN | None; all gates OPEN |
-| DE16 | Durable cancellation and close | OPEN | None; all gates OPEN |
-| DE17 | Sleep, retry, deferred poll and wake | OPEN | None; all gates OPEN |
+| DE16 | Durable cancellation and close | OPEN | Every [DE16/P10 condition](2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01) holds (2026-12-09); `just test-full` and the pinned chain on the integrated revision remain (coordinator) |
+| DE17 | Sleep, retry, deferred poll and wake | OPEN | Every [DE17 criterion](2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09) holds (2026-12-09), U50 included; the same integrated gate remains |
 | DE18 | Submission admission and deduplication | OPEN | None; all gates OPEN |
 | DE19 | Inbox and failed-run policies | OPEN | None; all gates OPEN |
 | DE20 | Historical context and named system state | OPEN | DE20a–d implemented (context, system planner, generation requests, task raw reads); hook reads wait for DE22; [slices](2026-12-01-durable-de20-slices.md); all gates OPEN |

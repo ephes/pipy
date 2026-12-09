@@ -978,7 +978,7 @@ was reaped. The host-death cut records the guard refusal followed by a gated wri
 `bash-crash.json`. The detached control drops the guard and writes after takeover.
 `bash-drop-takeover.json` records the running shell that drops its guard,
 the first-attempt takeover and the marker written under the new owner. Neither cut races an admitted commit. Bridge D1's
-single-batch scheduling stays in effect. DE16/P10 was accepted on 2026-12-09.
+single-batch scheduling stays in effect. Every DE16/P10 condition holds on 2026-12-09.
 
 ## Pi durable's coding tools (DE33)
 

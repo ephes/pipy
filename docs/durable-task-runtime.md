@@ -222,7 +222,7 @@ and restart count in pending, including a propagated InvocationEnded or a swallo
 refusal followed by a no-progress return. Actual finalizers still join before
 close releases backend/lease ownership. Ordinary allSettled waiting and cycle
 rejection have the bounded DE15c consumer below. Later slices add failFast (DE16m)
-and abort cascades (DE16j). DE14/DE15/P09 acceptance remains open; DE16/P10 was accepted on 2026-12-09.
+and abort cascades (DE16j). DE14/DE15/P09 acceptance remains open; every DE16/P10 condition holds on 2026-12-09.
 
 ## Ordinary allSettled waiting (DE15c)
 
@@ -436,7 +436,8 @@ one correlated result per call in assistant order.
 
 In the pinned reference snapshot, the following commands retain the upstream
 MemoryStorage calls and the native publications and SQLite process evidence.
-P10 and the broader cancellation contract remain open.
+Every DE16/P10 condition holds on 2026-12-09
+([checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01)).
 
 ```sh
 cp scripts/durable_reference/cascade/*.mts "$package/"
@@ -564,7 +565,7 @@ after reopen. Pi may already have dispatched the child’s normal phase. Native 
 owner’s normal slot and dispatches the requested cleanup. A new public mark
 targets an ordinary task. An owner may also join a generation or tool child
 already marked for restart cleanup. DE16l covers ordinary conversation abort.
-Submission-aware product abort awaits DE18/DE19. DE16/P10 was accepted on 2026-12-09.
+Submission-aware product abort awaits DE18/DE19. Every DE16/P10 condition holds on 2026-12-09.
 
 With `package` set to the pinned release snapshot’s `packages/durable`, run
 the eight paired programs alongside the five upstream cases. The Pi programs
@@ -669,7 +670,7 @@ invocation-bound handle (`runtime.conversation(id).submit(draft)` with a
 write draft, `test_conversation_handles.py`): the queued submit raises
 `InvocationEnded` at grant with the same zero counts. DE31b repeats it with
 an input draft (`test_conversation_inputs.py`): no entry, submission, run
-document or generation reaches the destination. DE16e/j extend the fence to marked foreground descendants. With these replays DE16/P10 was accepted on 2026-12-09 ([checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01)).
+document or generation reaches the destination. DE16e/j extend the fence to marked foreground descendants. With these replays every DE16/P10 condition holds on 2026-12-09 ([checklist](specs/2026-11-30-durable-de16-remainder-slices.md#de16p10-acceptance-checklist-2026-12-01)).
 
 To reproduce both traces, start in the pipy checkout with the [reference
 runner prerequisites](durable-reference.md#reproduction). The upstream checkout
@@ -770,8 +771,8 @@ uv run pytest tests/durable/test_session_batch_writer.py \
 
 Pi writes `pi-close-admitted.json` in the durable package. The native Memory
 and SQLite directories contain `native-close.json`. DE26 will extend the
-writer drain to deferred changes. DE16/P10, the wider cancellation contract,
-was accepted on 2026-12-09.
+writer drain to deferred changes. Every condition of DE16/P10, the wider
+cancellation contract, holds on 2026-12-09.
 
 
 ## Ordinary failFast waits (DE16m)

@@ -178,5 +178,9 @@ COMMIT the replacement clock determines the deadline. After COMMIT the saved
 deadline and aborted entry survive together. The final host issues one retry
 or polls the same job, with no second conversion of the partial.
 
-DE17 was accepted on 2026-12-09 on the DE16k–n scheduler.
+A stored answer, streamed or polled, records the thinking level the
+provider reported, else the one its frozen request asked for (bridge U50).
+
+Every DE17 criterion holds on 2026-12-09 on the DE16k–n scheduler; formal
+acceptance shares DE16/P10's integrated gate.
 [Acceptance table](specs/2026-11-30-durable-de16-remainder-slices.md#de17-acceptance-2026-12-09)

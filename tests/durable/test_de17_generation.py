@@ -510,3 +510,135 @@ def test_abort_rechecks_route_after_task_replacement(owners, tmp_path, monkeypat
     assert asyncio.run(scheduler.aabort_leaf(tid)) == "marked"
     saved = session.commit(lambda tx: tx.task(tid)).to_tree()
     assert saved["kind"] == task.name and saved["abortRequested"]
+
+
+@pytest.mark.parametrize("path", ["request", "poll"])
+def test_stored_answer_records_the_requested_thinking_level(owners, tmp_path, path):
+    """Bridge U50 (Pi `answer-thinking`): the stored answer carries the
+    thinking level its request asked for, also after polling a deferred
+    response whose result reports none."""
+    clock, remote = Timers(), Deferred()
+    remote.entered.set()  # The first poll answers at once.
+
+    async def poll(provider, request, handle, context):
+        remote.polls.append(handle)
+        return answer(provider)
+
+    remote.poll = poll
+    task = definition(
+        tmp_path,
+        Wire(),
+        thinking="high",
+        deferred=remote if path == "poll" else None,
+    )
+    session, scheduler = owners(task, clock)
+    cid, _, tid = admit(session, task, seed(tmp_path))
+    done, _ = completion(session, tid)
+    scheduler.resume()
+    if path == "poll":
+        alarm = clock.armed.get(timeout=5)
+        clock.advance_to(alarm.at)
+        alarm.late_fire()
+    assert done.wait(5)
+    (stored,) = [
+        decode_canonical(entry.to_tree()["model"][0])
+        for entry in entries(session, cid)
+        if entry.to_tree()["kind"] == "pi.assistant"
+    ]
+    assert stored.provider_thinking_level == "high"
+    assert remote.polls == (["job-47"] if path == "poll" else [])
+
+
+class _ChargeCut(Exception):
+    pass
+
+
+@pytest.mark.parametrize("backend", ["memory", "sqlite"])
+@pytest.mark.parametrize("phase", ["request", "poll"])
+def test_restart_limit_bounds_a_charge_that_keeps_being_cut(
+    tmp_path, monkeypatch, backend, phase
+):
+    """Bridge U04: an in-flight request or poll is cut, then every recovery
+    dies inside its charge commit. Each reopen counts one restart; at the
+    limit the task ends `restart_limit` with no second request or poll, and
+    the deferred job is cancelled."""
+    from generation_support import agent_of
+    from task_migration_support import ObservedStorage
+
+    for name in ("HOME", "PIPY_AUTH_DIR", "PIPY_CONFIG_HOME", "XDG_STATE_HOME"):
+        monkeypatch.setenv(name, str(tmp_path / name.lower()))
+    memory = MemoryStorage()
+    monkeypatch.setattr(memory, "close", lambda: None)
+    wire, remote, clock = Wire(), Deferred(), Timers()
+    wire.release.clear()
+    task = definition(
+        tmp_path,
+        wire,
+        retry=GenerationRetry(True, 5, 100),
+        deferred=remote if phase == "poll" else None,
+    )
+    opened = []
+
+    def owner():
+        inner = (
+            memory
+            if backend == "memory"
+            else open_sqlite_storage(
+                str(tmp_path / "store.sqlite"), mode="open" if opened else "create"
+            )
+        )
+        storage = ObservedStorage(inner)
+        session = Session(storage)
+        opened.append(session)
+        scheduler = TaskScheduler(
+            session,
+            [task],
+            now=lambda: clock.now,
+            set_timer=clock.set_timer,
+            agent=agent_of([task]),
+        )
+        scheduler.open()
+        scheduler.set_restart_limit(3)
+        return storage, session, scheduler
+
+    def charge(writes):
+        for write in writes:
+            tree = write.to_tree()
+            if tree["type"] == "task" and tree["value"]["state"]["status"] in (
+                "sleeping",
+                "terminal",
+            ):
+                raise _ChargeCut
+
+    try:
+        _, session, scheduler = owner()
+        _, _, tid = admit(session, task, seed(tmp_path))
+        scheduler.resume()
+        if phase == "poll":
+            alarm = clock.armed.get(timeout=5)
+            clock.advance_to(alarm.at)
+            alarm.late_fire()
+        assert (remote.entered if phase == "poll" else wire.entered).wait(5)
+        cut(session, release=wire.release)
+        for restarts in (1, 2):
+            storage, session, scheduler = owner()
+            row = session.commit(lambda tx: tx.task(tid)).to_tree()
+            assert row["restarts"] == restarts and row["state"]["status"] == "pending"
+            storage.before_commit = charge
+            scheduler.resume()
+            assert session.wait_closed(timeout=5).kind == "failed"
+        _, session, scheduler = owner()
+        assert session.commit(lambda tx: tx.task(tid)).to_tree()["restarts"] == 3
+        done, _ = completion(session, tid)
+        scheduler.resume()
+        assert done.wait(5)
+        outcome = session.commit(lambda tx: tx.task(tid)).to_tree()["state"]["outcome"]
+        assert outcome["error"]["detail"]["reason"] == "restart_limit"
+        assert len(wire.calls) + remote.requests == 1
+        assert remote.polls == (["job-47"] if phase == "poll" else [])
+        assert remote.cancelled == (["job-47"] if phase == "poll" else [])
+    finally:
+        wire.release.set()
+        for session in reversed(opened):
+            if session.end is None:
+                session.close(timeout=5)

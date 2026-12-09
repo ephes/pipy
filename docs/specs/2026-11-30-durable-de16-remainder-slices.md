@@ -6,10 +6,12 @@ DE16j supersedes DE16e’s initial built-in refusal. DE16k’s owner-bound abort
 now joins DE16n restart cleanup, preserving the child’s reason. A writer
 that drops its store guard and acts after takeover is an explicit,
 Pi-equivalent limit with a pinning test, accepted on 2026-12-01 as a known limit.
-**DE16/P10 and DE17 were accepted on 2026-12-09.** Every condition below holds:
-DE31a and DE31b replay the literal handle submit and DE19d withdraws queued inputs.
-See the [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01) and the
-[DE17 acceptance](#de17-acceptance-2026-12-09).
+**On 2026-12-09 every DE16/P10 condition and every DE17 criterion holds** on
+branch evidence: DE31a and DE31b replay the literal handle submit, DE19d
+withdraws queued inputs, and DE17 settles U50. Formal acceptance completes when
+the coordinator's `just test-full` and pinned reference chain pass on the
+integrated revision. See the [acceptance checklist](#de16p10-acceptance-checklist-2026-12-01)
+and the [DE17 acceptance](#de17-acceptance-2026-12-09).
 [Owner-mark behavior and paired traces](../durable-task-runtime.md#marking-an-ordinary-owner-de16e) ·
 [Delivery status](../durable-plan.md) ·
 [October handoff](https://github.com/ephes/pipy/blob/35f23ee9a8b9248ba0ee75b607a0de36a03d23eb/docs/handoffs/2026-10-31-durable-paused.md)
@@ -60,7 +62,7 @@ where the condition concerns process death.
 | Abort keeps queued and passive writes; withdraws queued inputs (DE16l/j with the DE19a inbox) | `test_abort_queued_inbox.py::test_abort_keeps_queued_writes_and_withdraws_queued_inputs` (public task abort of a waiting owner, and conversation abort): queued writes and a passive entry survive both scopes and two SQLite reopens, the owner's own queued input survives an owner abort, and the queued inputs in scope settle `unanswered/aborted` (below the owner for an owner abort, also the conversation's own for a conversation abort), as in Pi (DE19d) | — | Holds |
 | failFast (DE16m) | `test_ordinary_waiting.py::test_fail_fast_held_failure_marks_only_the_wait_subset`, `::test_fail_fast_sequential_subsets`, `::test_fail_fast_reopens_between_failure_and_sibling_mark` | — | Holds |
 | Restart abandonment (DE16n) | `test_restart_abandonment.py::test_first_pass_only_marks_work_captured_at_open`, `::test_upgrade_down_tree_holds_missing_child_across_reopen`, `::test_reopened_abort_cutoff_precedes_missing_definition` | — | Holds |
-| Integrated validation | Per-slice focused tests, durable tier and reviews. On 2026-12-09 every file named in this table and the [DE17 table](#de17-acceptance-2026-12-09) ran together on studio with the process tests (616 passed, none skipped), and `tests/durable` passed on the same branch. | `just test-full` and the pinned reference chain on the integrated revision run with the coordinator's gates before push | Holds on the branch; the coordinator's integration gate confirms the revision |
+| Integrated validation | Per-slice focused tests, durable tier and reviews. On 2026-12-09 every file named in this table and the [DE17 table](#de17-acceptance-2026-12-09) ran together on studio with the process tests (616 passed, none skipped), and `tests/durable` passed on the same branch. | `just test-full` and the pinned reference chain on the integrated revision (coordinator) | Open until the coordinator's gate passes |
 
 **Host-death limit shared with Pi.** Pi durable 1.5.0 has the same limit, without
 pipy's guard. Its SQLite storage opens the database in WAL mode with no
@@ -279,7 +281,7 @@ withdrawal of queued inputs in scope.
 
 **Implemented on Memory and SQLite.** The [runtime contract and paired traces](../durable-task-runtime.md#ordinary-failfast-waits-de16m)
 cover held failure, sequential subsets, active sibling cancellation and SQLite reopen
-between the failure commit and its derived marks. DE16/P10 was accepted on 2026-12-09.
+between the failure commit and its derived marks. Every DE16/P10 condition holds on 2026-12-09.
 
 After DE16j, extend the existing ordinary wait validator and reconciler in
 `ordinary_ownership.py` and `scheduler.py`. Admit `failFast` only on directly owned
@@ -323,7 +325,9 @@ The plan orders delivery **DE16 → DE17 → DE18 → DE19**. Three parts of DE1
 prepared and reviewed independently of DE16e. DE17 now runs on the implemented
 DE16a–n scheduler on main, and DE18/DE19 implementation can build on it. The
 formal dependencies were unchanged: DE17 and Milestone B are accepted only after
-DE16/P10 acceptance. Both were accepted on 2026-12-09 (below).
+DE16/P10 acceptance. On 2026-12-09 every DE17 criterion holds (below); DE17's
+formal acceptance shares DE16/P10's integrated gate. Milestone B (DE13–DE28)
+stays open.
 
 | Preparatory work | Evidence available before DE16 | Integration after DE16 |
 | --- | --- | --- |
@@ -335,7 +339,7 @@ DE16/P10 acceptance. Both were accepted on 2026-12-09 (below).
 native scheduler on Memory and SQLite. Their tests replay the deadline and
 post-adoption wake observations from Pi 1.5.0 (`f9a26365`, `harness-sleep`,
 U15), including early and late SQLite reopen. They now run on the DE16k–n
-scheduler and were accepted on 2026-12-09. The U04 implementation executes the pinned
+scheduler; every DE17 criterion holds on 2026-12-09. The U04 implementation executes the pinned
 `harness-restart-failure` request, poll, clean-close and exhaustion cases on
 Memory and SQLite. A second SQLite SIGKILL before or after the recovery COMMIT
 distinguishes a rolled-back charge from a saved attempt, partial and deadline.
@@ -347,9 +351,11 @@ early timer after rollback. [Scheduler and retry status](../durable-sleep-retry.
 The criteria come from the DE17 row in [plan §5](2026-10-19-durable-execution-plan.md)
 (with its release 1.5 clauses, bridge U04 and U15) and item 2 of the
 [delivery plan](../durable-plan.md). Tests are in `tests/durable/`. Every named
-test runs on Memory and SQLite (its fixture or parameter); process cuts use
-real SQLite owners. Scheduler timers, sleeps, wake and provider recovery run on
-the DE16k–n scheduler.
+test that stores anything runs on Memory and SQLite (its fixture or parameter);
+`test_de17_clock.py` and `test_de17_attempts.py` exercise the manual clock and
+the pure classifier without storage, and process cuts use real SQLite owners.
+Scheduler timers, sleeps, wake and provider recovery run on the DE16k–n
+scheduler.
 
 | Criterion | Evidence | Verdict |
 | --- | --- | --- |
@@ -361,8 +367,10 @@ the DE16k–n scheduler.
 | The poll handle is reused, also on a replacement clock behind the original | `test_native_recovery_matches_pi[poll-crash, poll-clock]`, `test_de17_generation.py::test_clean_close_preserves_original_poll`, `::test_late_retry_poll_with_zero_delay_advances_deadline`, the poll cases of `test_atomic_charge_across_two_process_deaths`, `test_de17_attempts.py::test_no_budget_to_retry_a_cut_off_poll_on_an_earlier_clock` | Holds |
 | Cleanly closed work is resent within policy | `test_native_recovery_matches_pi[clean-close]`, `test_de17_attempts.py::test_due_poll_after_clean_close` | Holds |
 | Partial retention: an aborted entry once, before the retry | `test_de17_generation.py::test_cut_converts_streamed_partial_once` | Holds |
-| Fixed due times and bounded layered retries | `test_de17_attempts.py` (classifier, capped absolute due time); `test_de17_generation.py::test_retry_provider_error_until_budget` (one transport call per durable attempt over the real HTTP wire; a mutant that lets the inner provider retry fails it, checked 2026-12-09) | Holds |
-| Abort while sleeping or polling; a run that ends cancels the job; restart limit bounds a repeated cut | `test_de17_generation.py::test_abort_cancels_original_deferred_response`, `::test_abort_adopts_no_late_job`, `::test_abort_rechecks_route_after_task_replacement`, `::test_cut_poll_at_restart_limit_cancels_job`, `test_native_recovery_matches_pi[exhausted]` | Holds |
+| Fixed due times and bounded layered retries | `test_de17_attempts.py` (classifier, capped absolute due time); `test_de17_generation.py::test_retry_provider_error_until_budget`: the real provider adapter over an injected HTTP client that answers 503 makes one client call per durable attempt (a mutant that lets the adapter's own retry loop reissue fails it, checked 2026-12-09) | Holds |
+| Abort while sleeping or polling; a run that ends cancels the job | `test_de17_generation.py::test_abort_cancels_original_deferred_response`, `::test_abort_adopts_no_late_job`, `::test_abort_rechecks_route_after_task_replacement`, `::test_cut_poll_at_restart_limit_cancels_job` | Holds |
+| The restart limit bounds a charge that keeps being cut off (U04) | `test_de17_generation.py::test_restart_limit_bounds_a_charge_that_keeps_being_cut` (added 2026-12-09): after a cut request or poll, two recoveries die inside their charge commit; each reopen counts one restart, and at the limit the task ends `restart_limit` with one request, no second poll and the job cancelled. `test_native_recovery_matches_pi[exhausted]` covers the separate retry budget | Holds |
+| The stored answer records the requested thinking level, also after a poll (U50) | `test_de17_generation.py::test_stored_answer_records_the_requested_thinking_level[request, poll]` (added 2026-12-09; failed before the fix): the answer carries the provider's reported level, else the request's, as Pi's `answer-thinking` capture stores `high` on both | Holds |
 | An unknown deferred model refuses a saved poll | `test_de17_generation.py::test_changed_binding_refuses_saved_poll[changed, missing]`: the task faults with no poll, cancel or paid resend (the `missing` case was added on 2026-12-09; a mutant that falls back to a synchronous request fails it) | Holds |
 | Retry, deferred and host settings documented | [Sleep and retry](../durable-sleep-retry.md) | Holds |
 
@@ -373,6 +381,15 @@ inside a durable attempt, so the durable retry is the only layer. The parent
 P rows keep the closure rule of the
 [parity gap](2026-11-30-durable-parity-gap.md); they close on a delivered
 revision that carries `just test-full` and the pinned chain.
+
+**Decision (2026-12-09), U50.** Pi stores the requested level; native keeps a
+level the provider adapter reports and falls back to the frozen request's
+level. Native adapters report the configured level they sent, so both agree
+on every path Pi exercises, and the ordinary loop, which stores the reported
+level, stays equal to durable generation. A stored answer written before this
+change has no level and validates against the earlier rule only if the request
+asked for none; pipy has no users of durable stores yet (no-deprecation
+policy), so no compatibility path is kept.
 
 DE18 owns submission identity, admission and settlement. DE19 owns inbox boundaries and
 failed-run policy. Neither supplies a prerequisite for the ordinary task and Session races

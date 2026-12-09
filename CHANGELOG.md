@@ -2036,6 +2036,12 @@ entries oldest-first, and a version bump shows the new entries at startup.
   and SQLite, process tests included; DE31a/DE31b's handle submit was the
   last replay. A new case pins that a saved deferred poll whose binding is
   missing on the new host faults without a paid resend. No runtime change.
+- Every DE16/P10 condition and DE17 criterion holds (2026-12-09), each
+  naming passing tests on Memory and SQLite, process tests included;
+  DE31a/DE31b's handle submit was the last replay. Formal acceptance waits
+  for the integrated `just test-full` and pinned chain. New cases pin a
+  saved deferred poll whose binding is missing on the new host (faults
+  without a paid resend) and a charge cut off until the restart limit.
   See `docs/specs/2026-11-30-durable-de16-remainder-slices.md`.
 - Publication filters no longer thaw whole table writes (DE28f).
   `StorageWrite.head` gives a write's table, record, conversation, terminal
@@ -2263,6 +2269,11 @@ entries oldest-first, and a version bump shows the new entries at startup.
   other allowed files stay. `find` keeps fd's string-prefix rooting. With
   rg 15 the native search still reports that file (a version difference
   the differential tests name).
+- A durable generation's stored answer records the thinking level its
+  request asked for when the provider reports none, on the streamed and
+  the polled path, as Pi 1.5.0 does (bridge U50, DE17). A level the
+  provider reports still wins.
+
 - An async durable commit whose callback returns once an operation it did
   not await reports `done()` is no longer refused with
   `PendingTxOperations`: the operation's own done callback could still be
