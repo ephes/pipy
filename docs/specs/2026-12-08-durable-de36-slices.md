@@ -231,12 +231,12 @@ records why. Numbered from 1 for this spec.
    refused too, the recorded text is delivered and nothing is called;
    another tool, or valid arguments, diverge ("call <id> is <describe>,
    but was tools.<name>(...) with arguments that were refused"). An entry without a key and without `refusal` (a
-   call never admitted, or a refusal journaled by a DE35b build, which
-   cannot be told apart) diverges ("call <id> is <describe>, but no call
+   call never admitted) diverges ("call <id> is <describe>, but no call
    was admitted for it"). So a replay never creates a nested task before
-   the barrier, and a DE35b journal is never resumed past evidence it
-   lacks: such a call ends with the divergence, and running the script
-   again starts fresh. Only in case (a) with matching arguments does it call
+   the barrier. A DE35b journal never gets this far: decision 9 refuses
+   every DE35b start (no pinned `limits`) before any worker starts, with
+   the legacy text, so the missing-evidence divergence applies only to
+   starts eligible to replay (a call never admitted). Only in case (a) with matching arguments does it call
    `DurableNestedCalls.execute(name, args, key=f"c{id}", signal=stop)` on
    a thread of its own, which returns the stored nested result (or waits
    for the running call) without running the tool again. A
@@ -330,17 +330,22 @@ records why. Numbered from 1 for this spec.
    Between reservation and the tool's code lie `_Tool.run`'s checks,
    `_transport` (building the environment) and the hand-off through
    `owned_call` to the worker that enters the port; any check before the
-   last of these leaves a window. DE36a puts the fence where the tool
-   starts: on the worker thread, as the last step before it calls the
-   tool port, it reads the task's `TaskSignal`. The scheduler sets that
-   signal in the same step in which it publishes the commit that made
-   the row terminal, before the publication returns, so the ordering is:
-   a port not yet entered when the closing commit is published is never
-   entered (the call ends `aborted`, its row is already terminal, nothing
-   is stored); a port entered before it is the tool's own invocation and
-   is cancelled cooperatively through that signal, as every aborted tool
-   call in the harness is. That second case is the final boundary and is
-   the same window Pi has between a script's end and its settlement. A crash before the closing commit leaves no outcome and
+   last of these leaves a window, and so does a plain read of the
+   signal (the worker can read it unset, pause, and enter the port after
+   the publication). DE36a makes the port's entry a claim: `TaskSignal`
+   gets `claim()`, which under the signal's own lock returns false if
+   the signal is set and otherwise records the invocation as entered;
+   the worker calls it as the last step before it calls the tool port
+   and enters only on true. The scheduler sets the signal of a task
+   whose row a published commit made terminal under the same lock,
+   before the publication returns. The two are therefore totally
+   ordered: a claim after the signal fails and the port is never entered
+   (the call ends `aborted`, its row is already terminal, nothing is
+   stored); a claim before it means the tool started before the end was
+   published, and it is cancelled cooperatively through that signal, as
+   every aborted tool call in the harness is. That second case is the
+   final boundary, the same one Pi has between a script's end and its
+   settlement. A crash before the closing commit leaves no outcome and
    no ended children, and the rerun decides again.
 5. **JSON equality is the keyed executor's.** Every comparison of
    arguments (a journaled global's, `earlier`'s) uses the equality
@@ -589,7 +594,10 @@ event:
   message holds a lone surrogate is stored as valid UTF-8 and saved. A child held
   (test hook) in `_transport` until the closing commit is published
   never invokes its tool; one held after the hand-off, before the worker
-  enters the port, never enters it. A SIGKILL before
+  claims the port, never enters it; and a worker held right after a
+  failed or successful claim (test hook) shows the ordering: a failed
+  claim never enters, a successful one sees its signal set once the
+  closing commit is published. A SIGKILL before
   the closing commit leaves neither outcome nor ended children. An
   ordinary tool that cancels its wait right after admitting a slow child
   still settles only after the child finished its work (DE25d).

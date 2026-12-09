@@ -248,13 +248,17 @@ records why. Numbered from 1 for this spec.
    start is refused by both; the version check comes first (DE35).
 6. **`outcomeOf` complete.** As Pi's pinned `outcomeOf`: a structured
    tool resolves with its structured value, also on an error result that
-   carries one, else, on success, with `None`. A harness-written error
-   (a call-phase rejection, or any stored `ending` other than
-   `completed`) never resolves: Pi drops its `structuredOutput`, so it
-   rejects with the message below and no property, even when an
-   `afterTool` hook (which `_Tool.run` runs with `code=None` for a tool
-   that raised) added a schema-valid value that the stored output
-   kept. A schema-less tool's
+   carries one, else, on success, with `None`. **Harness-written
+   errors** are decided on the final result: a result that is still an
+   error after `afterTool` and is a call-phase rejection, has a stored
+   `ending` other than `completed`, or has no stored output at all
+   (`fallback_result()`, `held_result()`). Such an error never resolves,
+   even when an `afterTool` hook (which `_Tool.run` runs with
+   `code=None` for a tool that raised) added a schema-valid value the
+   stored output kept: Pi drops its `structuredOutput`. A rejection that
+   an `afterTool` hook turned into a success is an ordinary success (a
+   schema-less tool's bounded text, a structured tool's `None`). A
+   schema-less tool's
    value is its text (`textOf`: the text blocks of its output joined by
    newlines, images left out), on success and as the error's property.
    Any other error rejects with a message: the schema-less tool's text,
@@ -329,14 +333,13 @@ records why. Numbered from 1 for this spec.
    have retained progress text, and that text must not hide the cause or
    that the tool may already have taken effect); else
    the schema-less tool's text; else the other error diagnostics; else
-   `Tool <name> failed`. The property follows Pi too: for a
-   harness-written error (a call-phase rejection, an interruption, a
-   restart limit, a failed ending) Pi's `afterHarnessResult` drops
-   `structuredOutput`, so
-   a schema-less tool's property is `textOf` of nothing, the empty
-   string, and a structured tool's error has no property; retained
-   progress or hook-rewritten text is not exposed as the property. For
-   any other error a schema-less tool's property is its text.
+   `Tool <name> failed`. **The property, by schema** (Pi's `outcomeOf`
+   over the final result): a schema-less tool's error always carries
+   `structuredOutput`, its bounded text for an ordinary error and `""`
+   (`textOf` of the dropped value) for a harness-written one, so retained
+   progress or hook-rewritten text is never exposed; a structured tool's
+   error carries its value only when it has one and the error is not
+   harness-written, else no property.
    **Nested calls without a stored output keep their reasons.**
    `fallback_result()` (a child that faulted, was orphaned or ended
    without a result) and `held_result()` (a held child) carry their
@@ -344,7 +347,7 @@ records why. Numbered from 1 for this spec.
    `error_messages` on those two paths with that text, so the script's
    message is the fault, orphan, end or hold reason (as DE35b passes it
    today and Pi supplies it as a diagnostic), not `Tool <name> failed`;
-   they have no property. The model-facing projection
+   they are harness-written, so the property rule above applies. The model-facing projection
    ignores the field, so no rejection gains `<harness>` text and DE22b's
    rejection tests and reference traces stay as they are. Pinned
    separately: a structured and a schema-less tool blocked by `beforeTool`,
@@ -569,7 +572,12 @@ SQLite:
   would see, not `Tool <name> failed`, live and replayed; for a
   schema-less tool interrupted with retained progress text, the message
   is still that reason and the error's `structured_output` is `""` (Pi's
-  dropped property). A structured tool that raises, with an `afterTool`
+  dropped property). A nested child that faulted and one orphaned, for
+  a schema-less tool and for a structured one: the schema-less error's
+  `structured_output` is `""`, the structured one has none. A blocked
+  call that an `afterTool` hook turns into a success: the schema-less
+  script gets the hook's text, the structured one `None`. A structured
+  tool that raises, with an `afterTool`
   hook adding a schema-valid value: the script's call rejects with the
   failed ending's text and no `structured_output`, live and replayed. A
   schema-less tool that raises after retaining
