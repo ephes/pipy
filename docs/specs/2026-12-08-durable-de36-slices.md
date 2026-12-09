@@ -282,7 +282,12 @@ records why. Numbered from 1 for this spec.
    unexpected error (`_fail`). (c) Before its closing commit, the
    attempt waits until every tool call it launched has passed its
    admission (admitted, refused, or cancelled before admission;
-   `DurableNestedCalls` reports this per call, one commit each). (d) The
+   `DurableNestedCalls` reports this per call, one commit each), and
+   until the pump's commit in flight (at most one, DE35b) has landed or
+   failed; once `_stopped` is set the pump starts no further commit, and
+   a journal change that finds `result` already stored in its
+   transaction changes nothing. So no journal entry is written after the
+   closing commit, whichever commit reaches the store first. (d) The
    closing commit runs `end_nested(tx, caller, restart=False)` for the
    codemode task: every live nested child, of this attempt or an earlier
    one, is settled `aborted` with the tool abort handler's terminal state
@@ -370,8 +375,10 @@ records why. Numbered from 1 for this spec.
    `wall_seconds` is the time left until a pinned deadline (DE35b's
    remaining-time rule, now for every start), or `None` for a pinned
    `null`, whatever is configured now. **Legacy starts are refused.** A
-   start without the pinned `limits` and `deadline` fields (written by a
-   DE35b build, never released) cannot show what its deliveries were
+   start without the pinned `limits` field, or without the `deadline`
+   field (a DE35b start with an explicit `timeout_ms` has a deadline but
+   no limits), was written by a DE35b build (never released) and cannot
+   show what its deliveries were
    computed under, and a smaller limit could turn a stored success into
    an error with the same call count. Its rerun is refused before any
    worker starts, as a module-version refusal is: the stored text is
@@ -499,10 +506,10 @@ event:
   changed (longer, shorter): the rerun times out at the first attempt's
   deadline, and a rerun after the deadline is DE35b's stored refusal. A
   script started without any time limit (`deadline: null`), rerun under
-  a newly configured `wall_seconds`: the rerun has no time limit. A start
-  without `limits` and `deadline` (written into storage by the test) with
-  journal entries: refused with the legacy text before any worker
-  starts.
+  a newly configured `wall_seconds`: the rerun has no time limit. Starts
+  written into storage by the test with journal entries, one without
+  `limits` and `deadline` and one with a DE35b `deadline` but no
+  `limits`: both refused with the legacy text before any worker starts.
 - **Deadline.** A rerun of a journaled script whose remaining time runs
   out during the replay ends as a timeout without admitting a call.
 - **Interim.** A rerun that reaches release ends with decision 11's text
@@ -521,6 +528,11 @@ event:
   would be refused with another one; a rerun calling another tool with
   refused arguments at that id diverges; an entry without key and
   without `refusal` diverges.
+- **Closing after a held pump commit.** A divergence while the pump's
+  journal commit is held (test hook): the closing commit lands after it,
+  and no journal entry is written after the stored outcome; with the
+  pump's commit released after the closing commit instead, its change
+  finds the result and writes nothing.
 - **Reattachment errors.** An unexpected error from a reattachment with
   the session open settles the call as a failed tool call (receipt
   stored); the same error while the tool call's cancel event has fired

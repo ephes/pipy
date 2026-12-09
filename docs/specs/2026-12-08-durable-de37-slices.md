@@ -319,9 +319,21 @@ records why. Numbered from 1 for this spec.
    reason (an interrupted tool may have retained progress text, and that
    text must not hide that the tool may already have taken effect); else
    the schema-less tool's text; else the other error diagnostics; else
-   `Tool <name> failed`. The property is independent of the message: a
-   schema-less tool's text (retained progress included) is still its
-   `structuredOutput`. The model-facing projection
+   `Tool <name> failed`. The property follows Pi too: for a
+   harness-written error (a call-phase rejection, an interruption, a
+   restart limit) Pi's `afterHarnessResult` drops `structuredOutput`, so
+   a schema-less tool's property is `textOf` of nothing, the empty
+   string, and a structured tool's error has no property; retained
+   progress or hook-rewritten text is not exposed as the property. For
+   any other error a schema-less tool's property is its text.
+   **Nested calls without a stored output keep their reasons.**
+   `fallback_result()` (a child that faulted, was orphaned or ended
+   without a result) and `held_result()` (a held child) carry their
+   reason only as text and bypass `returned()`. DE37b fills
+   `error_messages` on those two paths with that text, so the script's
+   message is the fault, orphan, end or hold reason (as DE35b passes it
+   today and Pi supplies it as a diagnostic), not `Tool <name> failed`;
+   they have no property. The model-facing projection
    ignores the field, so no rejection gains `<harness>` text and DE22b's
    rejection tests and reference traces stay as they are. Pinned
    separately: a structured and a schema-less tool blocked by `beforeTool`,
@@ -332,7 +344,8 @@ records why. Numbered from 1 for this spec.
    without text or value reject with `Tool <name> failed`; with an
    `afterTool` hook that rewrites a blocked result's text and keeps it an
    error, both scripts get the original rejection reason, live and after
-   a SIGKILL replay.
+   a SIGKILL replay; the schema-less tool's `structured_output` is `""`
+   and the structured tool's error has none.
 7. **Properties on the wire and in the guest.** `Outcome` gains
    `properties` (a JSON object, default none); the deterministic reply
    carries it; the prelude's `ToolError` gets attribute
@@ -544,8 +557,9 @@ SQLite:
   message is the stored interruption or restart-limit reason the model
   would see, not `Tool <name> failed`, live and replayed; for a
   schema-less tool interrupted with retained progress text, the message
-  is still that reason and the error's `structured_output` is the
-  retained text.
+  is still that reason and the error's `structured_output` is `""` (Pi's
+  dropped property). A nested child that faulted, one orphaned and one
+  held: the script's message is the fault, orphan or hold reason.
 - The fixtures `codemode-journal-v1` and `codemode-replay-v1` rewritten
   (DE35 decision 31) with the new fingerprint, manifests rehashed; the
   DE35a, DE35b, DE35c and DE36 test files pass under CPython 3.11–3.15,
