@@ -26,9 +26,11 @@ writer fence; every native JSONL writer holds it shared
   user must share) replaces it. There is no fixed shared path such as `/tmp`;
   a directory that cannot be used raises `WriterFenceUnavailable`.
 - While a writer in this or another process has a session file open,
-  deleting it (picker or `delete` subcommand) is refused ("in use by a pipy
-  session") and an export that would replace it raises `LegacyWriterBusy`.
-  Refusing was chosen over letting the delete win: the writer would
+  deleting it or replacing it by an export is refused. When the fence makes
+  that refusal, deletion reports "in use by a pipy session" and export
+  raises `LegacyWriterBusy`; checks that run first keep their own errors
+  (the current session refuses its own deletion as active, and an export
+  onto its own source file raises `NativeExportError`). Refusing was chosen over letting the delete win: the writer would
   otherwise lose the file under its in-memory tree, and the fence already
   tells which files are open.
 - A file removed outside the fence, for example by `rm` or a pipy version
