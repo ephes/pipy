@@ -118,23 +118,23 @@ ambiguity check or latest choice: one migrated identity is one candidate,
 listed in the frozen source's bucket, with the routed kind and target,
 wherever the SQLite destination lives. The frozen JSONL and its store are
 never two candidates, and an out-of-bucket destination is not listed on
-its own. Decision (simplified after review round 5): SQLite recency
+its own. Decision (simplified after review rounds 5–6): SQLite recency
 never comes from database or WAL file times, which checkpoints and
-passive opens can move or leave unchanged. Every product writer of a
-SQLite session (born-durable or routed) atomically replaces one private,
-owner-only activity marker beside its writer lock state with the
-wall-clock time, by write and rename, when it acquires the writer and
-when it releases it. A crashed writer leaves its acquisition time, which
-is still the time of the latest deliberate use. Discovery ranks a SQLite
-candidate by its marker, read as one file, and a JSONL candidate by the
-JSONL file's modification time as today. Discovery, preview, the viewer
-and `pipy durable inspect` never write the marker, so they cannot change
-the order, whatever they do to the database files. A routed store created
-before DE44a has no marker until its first writer open; it ranks by its
-route record's modification time (its activation), which is stable. This
-transitional under-ranking is accepted: such stores came only from
-user-invoked migrations before the default switch, the picker lists them,
-and their first resume records a marker. The marker is never a candidate
+passive opens can move or leave unchanged. It comes from one private,
+owner-only activity marker beside the store's writer lock state, holding a
+wall-clock time and replaced atomically by write and rename. Exactly three
+holders write it, each while holding the store's exclusive writer lease or
+activation fence: activation, after it publishes the route; the product
+writer, after product validation at acquisition; and the product writer
+again at close, before the lease is released. A crashed writer leaves its
+acquisition time; a successor's marker cannot be overwritten by an
+earlier holder. Any SQLite candidate without a marker (a route activated
+before DE44a, or a store cut before its first acquisition) ranks by its
+route record's modification time, or by the store file's when not routed.
+Both are stable without writes. Discovery reads the marker as one file and
+ranks a JSONL candidate by its file modification time as today.
+Discovery, preview, the viewer and `pipy durable inspect` never write the
+marker, so they cannot change the order. The marker is never a candidate
 and confers no write authority. After `reverse` the JSONL is selected
 again; the retained store is reachable by exact path only for passive
 inspection and the viewer, and an exact-path writer open still refuses
@@ -144,11 +144,14 @@ and an out-of-bucket destination, by ID, prefix, `-c`, `-r` and the
 picker, including another session whose last activity falls between
 activation and a later SQLite write, and a migration activated before this
 slice that already has writes (ranked at activation until its first
-writer open, then by its marker). Run `pipy durable inspect` and the
-viewer against an older routed session that still has committed frames
-in its WAL, and verify that `-c` and non-interactive `-r` still choose the
-newer session; also cut a writer between its marker replacement and its
-first commit, and verify the marker stays valid.
+writer open, then by its marker). Discover a new migration right after
+route publication and before any product open. Open and close a session
+without new input and verify the release marker promotes it in `-c` and
+non-interactive `-r`. Run `pipy durable inspect` and the viewer against an
+older routed session that still has committed frames in its WAL, and
+verify the order is unchanged. Cut a writer after its acquisition marker
+and after its release marker but before unlock; a successor's acquisition
+marker is never replaced by the earlier holder.
 
 *New sessions from an existing one.* Every ordinary child creation keeps
 its native contract: startup `--fork`, a confirmed foreign-workspace copy,
