@@ -29,9 +29,11 @@ from test_generation import entries
 
 from pipy_harness.native.durable import generation
 from pipy_harness.native.durable.canonical_codec import decode_canonical
+from pipy_harness.native.durable.generation_agent import AgentSource
 from pipy_harness.native.durable.generation_backoff import GenerationRetry
 from pipy_harness.native.durable.memory import MemoryStorage
 from pipy_harness.native.durable.provider_checkpoint import PreparedProviderSettings
+from pipy_harness.native.durable.registry import Extension, Hook, Registry
 from pipy_harness.native.durable.scheduler import TaskScheduler
 from pipy_harness.native.durable.session_core import Session
 from pipy_harness.native.durable.sqlite import open_sqlite_storage
@@ -160,19 +162,53 @@ def fire(clock):
     alarm.late_fire()
 
 
+class Streaming:
+    """The reconstructed completions provider, answering by streaming
+    reasoning and text deltas through the durable sinks."""
+
+    supports_tool_calls = True
+
+    def __init__(self, provider):
+        self.name, self.model_id = provider.name, provider.model_id
+        # What the real adapter would send for the saved request settings.
+        self.requested = provider.reasoning_effort
+
+    def complete(self, request, **kwargs):
+        kwargs["reasoning_sink"]("idea")
+        kwargs["stream_sink"]("stre")
+        kwargs["stream_sink"]("amed")
+        now = datetime.now(UTC)
+        return ProviderResult(
+            HarnessStatus.SUCCEEDED, self.name, self.model_id, now, now, "streamed"
+        )
+
+
 def run_streamed(make, tmp_path, thinking="high"):
-    wire, clock = Said("streamed"), Timers()
-    task = definition(tmp_path, wire, spec=REASONING, thinking=thinking)
-    session, scheduler = make("streamed", task, clock)
-    conversation, _, task_id = admit(session, task, seed(tmp_path))
-    done, _ = completion(session, task_id)
-    scheduler.resume()
-    assert done.wait(5)
+    clock, providers = Timers(), []
+    real = generation.reconstruct_provider
+
+    def reconstruct(*args, **kwargs):
+        providers.append(Streaming(real(*args, **kwargs)))
+        return providers[-1]
+
+    task = definition(tmp_path, Wire(), spec=REASONING, thinking=thinking)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(generation, "reconstruct_provider", reconstruct)
+        session, scheduler = make("streamed", task, clock)
+        conversation, _, task_id = admit(session, task, seed(tmp_path))
+        done, _ = completion(session, task_id)
+        scheduler.resume()
+        assert done.wait(5)
     session.close(timeout=5)
     session, _ = make("streamed", task, clock)  # reopen before reading
     answer, version = stored_answer(session, conversation)
-    body = wire.calls[0][1]["body"]
-    return answer, version, body.get("reasoning_effort")
+    # The settled answer holds the streamed reasoning before its text.
+    assert [type(b).__name__ for b in answer.ordered_content()] == [
+        "ThinkingContent",
+        "TextContent",
+    ]
+    assert answer.ordered_content()[0].thinking == "idea"
+    return answer, version, providers[0].requested
 
 
 def run_polled(make, tmp_path, *, reopen_mid_poll=False):
@@ -249,12 +285,28 @@ def test_no_requested_level_keeps_the_previous_arena(stores, tmp_path):
 @pytest.mark.parametrize("written", [None, "low"], ids=["legacy", "different"])
 def test_receipt_recorded_without_the_level(stores, tmp_path, written):
     """A receipt written before U50 (no level) still settles and gains the
-    requested level; a receipt naming another level is refused."""
+    requested level, which the ``onYield`` hook already sees; a receipt
+    naming another level is refused."""
+    seen = []
+
+    async def on_yield(answer, api, context):
+        seen.append(answer.thinking_level)
+
+    registry = Registry()
+    registry.install(
+        Extension("seen", hooks=(Hook("pi.generation", {"onYield": on_yield}),))
+    )
     wire, clock = Said("streamed"), Timers()
-    task = definition(tmp_path, wire, spec=REASONING, thinking="high")
+    task = definition(
+        tmp_path,
+        wire,
+        spec=REASONING,
+        thinking="high",
+        agent=AgentSource(registry, None),
+    )
     entered = threading.Event()
 
-    async def held(driver, runtime, context, outcome):
+    async def held(driver, runtime, context, outcome, settings):
         entered.set()
         await context.signal.wait()
         return None, False
@@ -287,6 +339,7 @@ def test_receipt_recorded_without_the_level(stores, tmp_path, written):
         answer, version = stored_answer(session, conversation)
         assert (answer.thinking_level, version) == ("high", 4)
         assert answer.provider_thinking_level is None
+        assert seen == ["high"]
     else:
         assert outcome["status"] == "faulted"
 

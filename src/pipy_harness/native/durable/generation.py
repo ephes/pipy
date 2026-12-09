@@ -617,6 +617,16 @@ def _assistant(
     return replace(message, thinking_level=requested)
 
 
+def receipt_answer(
+    assistant: AgentAssistantMessage, codec_version: int, requested: str | None
+) -> AgentAssistantMessage:
+    """A receipt's answer as it settles: one saved before answers recorded
+    the requested thinking level (arena v1-v3, U50) gains ``requested``."""
+    if codec_version < 4 and assistant.thinking_level is None and requested:
+        return replace(assistant, thinking_level=requested)
+    return assistant
+
+
 def _validate_receipt(
     frame: CanonicalCheckpoint,
     outcome: ProviderTurnOutcome,
@@ -624,10 +634,8 @@ def _validate_receipt(
     assistant: AgentAssistantMessage,
     codec_version: int,
 ) -> AgentAssistantMessage:
-    """The receipt's answer, checked against the outcome it was built from.
-
-    A receipt saved before answers recorded the requested thinking level
-    (arena v1-v3, U50) carries none; it settles with the level added."""
+    """The receipt's answer as it settles (:func:`receipt_answer`), checked
+    against the outcome it was built from."""
     saved = frame.settings
     assert saved is not None
     settings = saved.to_tree()
@@ -649,12 +657,10 @@ def _validate_receipt(
         cast(tuple[TextContent | ThinkingContent, ...], buffered),
         saved.thinking,
     )
-    level = expected.thinking_level
-    if codec_version < 4 and assistant.thinking_level is None and level is not None:
-        expected = replace(expected, thinking_level=None)
+    assistant = receipt_answer(assistant, codec_version, saved.thinking)
     if OwnedJson(encode_canonical(expected)) != OwnedJson(encode_canonical(assistant)):
         _fail()
-    return replace(assistant, thinking_level=level)
+    return assistant
 
 
 def _outcome_api(
@@ -1792,7 +1798,9 @@ class _Generation:
         outcome = cast(ProviderTurnOutcome, frame.payload)
         # DE25c2: the first onYield continue, asked before the commit; and
         # (DE22d2) whether an answer's agent selects afterRun (to finish).
-        continuation, after_run = await answer_hooks(self, runtime, context, outcome)
+        continuation, after_run = await answer_hooks(
+            self, runtime, context, outcome, frame.settings
+        )
         if context.signal.cancelled:
             return
         mode = await _round_mode(self, runtime, outcome)

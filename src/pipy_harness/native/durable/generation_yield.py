@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from pipy_harness.native.agent.request import AgentProviderRequestSnapshot
 
     from .generation import _Generation
+    from .provider_checkpoint import PreparedProviderSettings
     from .scheduler import TaskContext, TaskRuntime, TaskTx
 
 Tree = dict[str, Any]
@@ -57,14 +58,17 @@ def _continuation(value: object) -> str | None:
     return text
 
 
-async def _answer(runtime: TaskRuntime) -> AgentAssistantMessage | None:
-    """The stored answer the hooks see, read in a commit that writes nothing."""
+async def _answer(
+    runtime: TaskRuntime, settings: PreparedProviderSettings | None
+) -> AgentAssistantMessage | None:
+    """The answer the hooks see, read in a commit that writes nothing: the
+    receipt's answer as it settles (with the requested level, U50)."""
     from pipy_harness.native.agent.messages import AgentAssistantMessage
 
     from .canonical_codec import decode_canonical
-    from .generation import RECEIPT_DOC
+    from .generation import RECEIPT_DOC, receipt_answer
 
-    found: list[object] = []
+    found: list[Any] = []
 
     async def read(tx: Any, _current: object) -> None:
         receipt = (await tx.doc(RECEIPT_DOC)).snapshot().thaw()
@@ -72,7 +76,10 @@ async def _answer(runtime: TaskRuntime) -> AgentAssistantMessage | None:
 
     await runtime.commit(read)
     message = None if found[0] is None else decode_canonical(found[0])
-    return message if type(message) is AgentAssistantMessage else None
+    if type(message) is not AgentAssistantMessage:
+        return None
+    requested = None if settings is None else settings.thinking
+    return receipt_answer(message, found[0]["codec_version"], requested)
 
 
 async def answer_hooks(
@@ -80,6 +87,7 @@ async def answer_hooks(
     runtime: TaskRuntime,
     context: TaskContext,
     outcome: ProviderTurnOutcome,
+    settings: PreparedProviderSettings | None,
 ) -> tuple[str | None, bool]:
     """Pi ``answer``: for a final answer, the first ``continue`` of the
     selected ``onYield`` hooks, asked before the answer's commit, and
@@ -105,7 +113,7 @@ async def answer_hooks(
     after_run = hooks.has("afterRun")
     if not hooks.has(ON_YIELD):
         return None, after_run
-    answer = await _answer(runtime)
+    answer = await _answer(runtime, settings)
     if answer is None:
         return None, after_run
     found: list[str] = []
