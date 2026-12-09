@@ -364,11 +364,11 @@ class _Compaction:
         runtime: TaskRuntime,
         outcome: Tree,
         failure: str | None,
-        receipt: list[Any] | None = None,
+        on_end: Callable[[TaskTx], None] | None = None,
     ) -> None:
         async def commit(tx: TaskTx, _current: Tree) -> Tree:
-            if receipt is not None:
-                receipt[:] = [tx._tx]  # the ending commit's (DE39b reports)
+            if on_end is not None:
+                on_end(tx)  # the ending commit's DE39b report
             live = await tx.doc(LIVE)
             if failure is None:
                 remove_compaction_status(live, runtime.task_id)
@@ -401,27 +401,19 @@ class _Compaction:
         if not runtime.cut_off_too_often(record):
             return False
         message = f"Compaction was interrupted {cut_off_count(record['restarts'])}"
-        from .scheduler_reports import after_ending
+        from .scheduler_reports import interrupted
 
-        receipt: list[Any] = []
-        await after_ending(
+        def report(tx: TaskTx) -> None:
+            interrupted(tx, runtime, message, "restart_limit", record.get("restarts"))
+
+        await self._end(
             runtime,
-            receipt,
-            self._end(
-                runtime,
-                {
-                    "status": "failed",
-                    "error": {
-                        "message": message,
-                        "detail": {"reason": "restart_limit"},
-                    },
-                },
-                message,
-                receipt,
-            ),
-            lambda: message,
-            lambda: "restart_limit",
-            lambda: record.get("restarts"),
+            {
+                "status": "failed",
+                "error": {"message": message, "detail": {"reason": "restart_limit"}},
+            },
+            message,
+            report,
         )
         return True
 

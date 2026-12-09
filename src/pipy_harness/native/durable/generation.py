@@ -1525,12 +1525,9 @@ class _Generation:
             else "the deferred answer was fetched"
         )
         text = f"The host stopped while {cause}, on attempt {attempt.number}"
-        restarts: list[object] = []
-        receipt: list[Any] = []  # this commit's transaction (DE39b)
 
         async def charge(tx: TaskTx, current: Tree) -> Tree:
             _current(current, frame)
-            receipt[:], restarts[:] = [tx._tx], [current.get("restarts")]
             ending = await self._failure(tx, current) if decision.at is None else None
             if failed is None:
                 await _convert_partial(tx, frame)
@@ -1543,6 +1540,10 @@ class _Generation:
                     from .submissions import end_failed_run
 
                     await end_failed_run(tx._tx, ending, "interrupted", detail=text)
+                from .scheduler_reports import interrupted
+
+                restarts = current.get("restarts")
+                interrupted(tx, runtime, text, "interrupted", restarts)
                 return {
                     "status": "terminal",
                     "outcome": {
@@ -1564,16 +1565,7 @@ class _Generation:
                 "checkpoint": _continuation(frame, "retry", next_attempt),
             }
 
-        from .scheduler_reports import after_ending
-
-        await after_ending(
-            runtime,
-            receipt,
-            runtime.commit(charge),
-            lambda: text,
-            lambda: "interrupted" if decision.at is None else None,
-            lambda: restarts[0] if restarts else None,
-        )
+        await runtime.commit(charge)
         return True
 
     async def _dispatch(
@@ -2074,11 +2066,11 @@ async def _end_cut_off(
         + " phase"
     )
 
-    receipt: list[Any] = []  # this commit's transaction (DE39b)
-
     async def ended(tx: TaskTx, current: Tree) -> Tree:
+        from .scheduler_reports import interrupted
+
         _current(current, frame)
-        receipt[:] = [tx._tx]
+        interrupted(tx, runtime, text, "restart_limit", record.get("restarts"))
         ending = await driver._failure(tx, current)
         if salvage:
             await _convert_partial(tx, frame)
@@ -2094,16 +2086,7 @@ async def _end_cut_off(
             },
         }
 
-    from .scheduler_reports import after_ending
-
-    await after_ending(
-        runtime,
-        receipt,
-        runtime.commit(ended),
-        lambda: text,
-        lambda: "restart_limit",
-        lambda: record.get("restarts"),
-    )
+    await runtime.commit(ended)
 
 
 async def _background_compaction(

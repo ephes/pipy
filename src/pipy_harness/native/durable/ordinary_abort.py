@@ -691,12 +691,7 @@ async def _step(
 ) -> Tree | None:
     from .scheduler import _run_ending, _state
 
-    fault: list[BaseException] = []
-    step: list[AsyncTx] = []
-
     async def change(tx: AsyncTx) -> Tree | None:
-        fault.clear()
-        step[:] = [tx]
         record = await tx.task(invocation.task_id)
         row = None if record is None else cast(Tree, record.to_tree())
         with scheduler._guard:
@@ -729,7 +724,11 @@ async def _step(
             if failure is not None
             else f"Abort handler of task {row['id']} returned without a terminal outcome"
         )
-        fault.append(failure if failure is not None else RuntimeError(message))
+        from .scheduler_reports import faulted, when_stored
+
+        # Pi: reported once the fault is durable (DE39b).
+        fault = failure if failure is not None else RuntimeError(message)
+        when_stored(tx, lambda: faulted(scheduler, invocation, fault))
         ending = await _run_ending(tx, row, message)
         tx.set_task(
             _state(
@@ -748,23 +747,14 @@ async def _step(
         return None
 
     try:
-        stepped: Tree | None = await scheduler._session.acommit(change)
+        return await scheduler._session.acommit(change)
     except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
-        from .scheduler_reports import fault_stored
-
         scheduler._end(invocation)
         with scheduler._guard:
             closing = scheduler._owner._line_sealed
         if not closing:
             scheduler._session.fail(error)
-        from .scheduler_reports import stored
-
-        fault_stored(scheduler, invocation, fault, stored(step))
         return None
-    from .scheduler_reports import fault_stored
-
-    fault_stored(scheduler, invocation, fault, True)  # once the fault is durable
-    return stepped
 
 
 async def run(scheduler: TaskScheduler, invocation: _Invocation) -> None:

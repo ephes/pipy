@@ -19,6 +19,7 @@ once ``drain`` is stored they are never asked again.
 from __future__ import annotations
 
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -321,17 +322,17 @@ async def _end_answered(
     answer: int,
     *,
     boundary: bool = True,
-    receipt: list[Any] | None = None,
+    on_end: Callable[[TaskTx], None] | None = None,
 ) -> None:
     """Pi ``endAnsweredRun``: the generation completes with its answer; a
-    held product run ends, at the final boundary unless cut off. ``receipt``
-    gets the ending commit's transaction (DE39b reports)."""
+    held product run ends, at the final boundary unless cut off. ``on_end``
+    sees the ending commit's transaction (its DE39b report)."""
     from .product_hold import end_held
 
     async def ended(tx: TaskTx, current: Tree) -> Tree:
         _same(current, checkpoint)
-        if receipt is not None:
-            receipt[:] = [tx._tx]
+        if on_end is not None:
+            on_end(tx)
         await end_held(driver, tx, current, boundary=boundary)
         return _completed(answer)
 
@@ -346,7 +347,7 @@ async def _end_cut_off(
     tasks it would still have waited for, and reports ``task_interrupted``
     (``restart_limit``, with the stored restart count) once that stored."""
     from .restart_policy import cut_off_count
-    from .scheduler_reports import after_ending
+    from .scheduler_reports import interrupted
 
     checkpoint = record["state"]["checkpoint"]
     text = (
@@ -356,16 +357,13 @@ async def _end_cut_off(
         + checkpoint["phase"]
         + " phase"
     )
-    receipt: list[Any] = []
-    await after_ending(
-        runtime,
-        receipt,
-        _end_answered(
-            driver, runtime, checkpoint, answer, boundary=False, receipt=receipt
-        ),
-        lambda: text,
-        lambda: "restart_limit",
-        lambda: record.get("restarts"),
+    restarts = record.get("restarts")
+
+    def report(tx: TaskTx) -> None:
+        interrupted(tx, runtime, text, "restart_limit", restarts)
+
+    await _end_answered(
+        driver, runtime, checkpoint, answer, boundary=False, on_end=report
     )
 
 

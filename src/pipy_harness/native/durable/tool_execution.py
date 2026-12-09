@@ -1134,14 +1134,9 @@ class _Tool:
         previous = checkpoint(record["state"]["checkpoint"])
 
         nested = is_nested(record)
-        ended: list[Tree] = []  # an interrupted receipt this commit settles
-
-        ending_tx: list[Any] = []  # this commit's transaction (DE39b)
 
         async def settled(tx: TaskTx, current: Tree) -> Tree:
             _same(current, previous)
-            ended.clear()
-            ending_tx[:] = [tx._tx]
             if REFERENCE in current.get("memos", {}) or "failure" in previous:
                 from .verified_settlement import settle
 
@@ -1181,21 +1176,18 @@ class _Tool:
             if full["version"] == 2 and full["ending"] in ("failed", "interrupted"):
                 terminal["outcome"].update(status="failed", error=ending_error(full))
                 if full["ending"] == "interrupted":
-                    ended.append(full)
+                    # The receipt holds the recovery's decision: its reason
+                    # and restart count (the row's count is gone by now).
+                    from .scheduler_reports import interrupted
+
+                    recovery = full["recovery"]
+                    text = ending_text(full)
+                    interrupted(
+                        tx, runtime, text, recovery["reason"], recovery["restarts"]
+                    )
             return terminal
 
-        # The receipt holds the recovery's decision: its reason and the
-        # restart count it was made at (the row's count is gone by now).
-        from .scheduler_reports import after_ending
-
-        await after_ending(
-            runtime,
-            ending_tx,
-            runtime.commit(settled),
-            lambda: ending_text(ended[0]) if ended else "",
-            lambda: ended[0]["recovery"]["reason"] if ended else None,
-            lambda: ended[0]["recovery"]["restarts"] if ended else None,
-        )
+        await runtime.commit(settled)
 
     async def end_cut_off(
         self,

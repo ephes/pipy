@@ -785,7 +785,6 @@ class TaskScheduler(TaskGraphViewing):
         self._loop = asyncio.new_event_loop()
         clock = now if now is not None else lambda: time.time_ns() // 1_000_000
         self._now = safe_now(clock, lambda value: reports.report(self, value))
-        self._stored_reports: dict[AsyncTx, list[Report]] = {}  # per reservation tx
         self._timers = ForegroundTimers(self._loop, set_timer, self._timer_error)
         self._kept = KeptContexts(self, context_retention_ms)
         self._on_wake = on_wake
@@ -1754,13 +1753,10 @@ class TaskScheduler(TaskGraphViewing):
     async def _reserve(self, owner: _Invocation | None = None) -> _Invocation | None:
         tentative: _Invocation | None = None
         deadline: list[float] = []
-        queued: list[Report] = []  # reports of what this reservation stores
 
         async def change(tx: AsyncTx) -> None:
             nonlocal tentative
             deadline.clear()
-            queued.clear()
-            self._stored_reports[tx] = queued
             used: list[DefinitionGeneration] = []
             candidate = await self._next_candidate(tx, owner, deadline, used)
             if candidate is None:
@@ -1797,14 +1793,12 @@ class TaskScheduler(TaskGraphViewing):
                 cast(Callable[[AsyncTx], Awaitable[object]], change)
             )
             del ignored
-            reports.deliver_stored(self, queued, True)
             if owner is None:
                 # The sequential slot cannot dispatch a sleeper during a phase.
                 # Owned cleanup reservations take marked rows only.
                 self._arm_sleep(deadline[0] if deadline and tentative is None else None)
             return tentative
         except BaseException as error:
-            reports.deliver_stored(self, queued, False)
             if tentative is not None:
                 self._retire(tentative, error)
             if type(error) is SessionClosedError and self._session.failure is None:
@@ -2200,7 +2194,6 @@ class TaskScheduler(TaskGraphViewing):
         error: BaseException | None = None,
     ) -> Tree | None:
         async def change(tx: AsyncTx) -> Tree | None:
-            step[:] = [tx]
             found = await tx.task(invocation.task_id)
             current = None if found is None else cast(Tree, found.to_tree())
             with self._guard:
@@ -2241,7 +2234,11 @@ class TaskScheduler(TaskGraphViewing):
                     if error is not None
                     else f"Task {current['kind']} phase {cast(Tree, previous).get('phase')} returned without durable progress"
                 )
-                fault.append(error if error is not None else RuntimeError(message))
+                # Pi: reported once the fault is durable (DE39b).
+                fault = error if error is not None else RuntimeError(message)
+                reports.when_stored(
+                    tx, lambda: reports.faulted(self, invocation, fault)
+                )
                 ending = await _run_ending(tx, current, message)
                 tx.set_task(
                     _state(
@@ -2284,8 +2281,6 @@ class TaskScheduler(TaskGraphViewing):
             return current
 
         outdated: Outdated = []
-        fault: list[BaseException] = []
-        step: list[AsyncTx] = []
         try:
             stepped: Tree | None = await self._session.acommit(change)
         except BaseException as error:  # noqa: BLE001 - failed decision cannot retry
@@ -2294,10 +2289,8 @@ class TaskScheduler(TaskGraphViewing):
                 closing = self._owner._line_sealed
             if not closing:
                 self._session.fail(error)
-            reports.fault_stored(self, invocation, fault, reports.stored(step))
             return None
         report_outdated(self, invocation, outdated)
-        reports.fault_stored(self, invocation, fault, True)
         return stepped
 
     async def _run(self, invocation: _Invocation) -> None:

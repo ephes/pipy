@@ -1187,6 +1187,7 @@ class _TxCore:
         # The batch has a storage receipt (DE39b): the commit is durable even
         # when the storage call raised after it (see ``receiver``).
         self.stored = False
+        self._on_stored: list[Callable[[], None]] = []
         self._has_table_write = False
         self._admitting = False
         self._broken: AdmissionInterrupted | CreationInterrupted | None = None
@@ -1217,6 +1218,25 @@ class _TxCore:
             self.stored = True
 
         return receive
+
+    def on_stored(self, callback: Callable[[], None]) -> None:
+        """Run ``callback`` once this async commit's settlement ended, only
+        if its batch has a storage receipt (DE39b: a report about what the
+        commit stored). The Session runs it after it leaves the line, also
+        when the commit then raised or its waiter was cancelled; never for a
+        rolled-back, discarded or held (deferred) commit."""
+        self._on_stored.append(callback)
+
+    def settled(self) -> None:
+        """The Session's settlement ended: run the ``on_stored`` callbacks
+        once if the batch was stored. A callback's ``Exception`` is dropped
+        (reports contain their own sink failures)."""
+        callbacks, self._on_stored = self._on_stored, []
+        for callback in callbacks if self.stored else ():
+            try:
+                callback()
+            except Exception:  # noqa: BLE001 - a report never fails a commit
+                pass
 
     def _enter(self) -> None:
         """Prologue: open first (Pi ``#assertOpen``), then thread affinity."""

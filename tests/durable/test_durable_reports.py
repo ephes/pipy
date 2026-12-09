@@ -907,6 +907,62 @@ def test_a_fault_acknowledged_while_the_session_failed_is_reported(host):
     ]
 
 
+@pytest.mark.parametrize("outcome", ["stored", "refused"])
+def test_a_report_runs_after_the_settlement_also_for_a_cancelled_waiter(
+    backend, tmp_path, outcome
+):
+    """Review round 7: a report about what a commit stores runs from the
+    commit's own settlement once its batch has a receipt, also when the
+    waiter was cancelled while storage held the batch; a refused batch runs
+    nothing."""
+    from pipy_harness.native.durable.scheduler_reports import when_stored
+
+    inner = (
+        MemoryStorage()
+        if backend == "memory"
+        else open_sqlite_storage(str(tmp_path / "s.sqlite"), mode="create")
+    )
+    storage = ObservedStorage(inner)
+    entered, gate = threading.Event(), threading.Event()
+    refused = RuntimeError("refused")
+
+    def hold(_writes):
+        entered.set()
+        assert gate.wait(TIMEOUT)
+        if outcome == "refused":
+            raise refused
+
+    session = Session(storage)
+    ran: list[int] = []
+
+    async def main():
+        async def change(tx):
+            await tx.create_conversation({"kind": "ownerless"})
+            when_stored(tx, lambda: ran.append(1))
+
+        storage.before_commit = hold
+        waiter = asyncio.create_task(session.acommit(change))
+        assert await asyncio.to_thread(entered.wait, TIMEOUT)
+        waiter.cancel()
+        gate.set()
+        with pytest.raises((asyncio.CancelledError, RuntimeError)):
+            await waiter
+        deadline = time.monotonic() + TIMEOUT
+        while session.failure is None and not ran:
+            assert time.monotonic() < deadline
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+
+    try:
+        asyncio.run(main())
+    finally:
+        try:
+            session.close(timeout=TIMEOUT)
+        except Exception:  # noqa: BLE001 - a refused batch failed the Session
+            pass
+    assert ran == ([1] if outcome == "stored" else [])
+
+
 def test_a_raising_session_clock_is_reported_once_and_wall_time_serves(
     backend, tmp_path
 ):

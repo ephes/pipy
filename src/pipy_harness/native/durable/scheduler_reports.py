@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import asyncio
 import math
-from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .reports import Report, ReportFrom, ReportTask
 from .task_values import identity
@@ -123,116 +123,54 @@ def faulted(
     )
 
 
+def when_stored(tx: Any, callback: Callable[[], None]) -> None:
+    """Run ``callback`` once the commit of ``tx`` (an ``AsyncTx`` or a task's
+    ``TaskTx``) is durable: after its settlement, if its batch has a storage
+    receipt, also when the commit then raised or its waiter was cancelled
+    (``_TxCore.on_stored``). A rolled-back commit runs nothing. Pi: a fault
+    or an ending is "reported once it is durable"."""
+    core = getattr(tx, "_tx", tx)._core
+    core.on_stored(callback)
+
+
 def cut_off(scheduler: TaskScheduler, tx: AsyncTx, row: Tree, message: str) -> None:
-    """Queue the ``task_faulted``/``restart_limit`` report of a task the
-    reservation commit ``tx`` faults; delivered once that commit stored."""
-    scheduler._stored_reports[tx].append(
-        Report(
-            "task_faulted",
-            RuntimeError(message),
-            task=row_task(row),
-            extension=installer(scheduler, row["kind"]),
-            reason="restart_limit",
-        )
+    """The ``task_faulted``/``restart_limit`` report of a task the reservation
+    commit ``tx`` faults, once that commit stored."""
+    value = Report(
+        "task_faulted",
+        RuntimeError(message),
+        task=row_task(row),
+        extension=installer(scheduler, row["kind"]),
+        reason="restart_limit",
     )
+    when_stored(tx, lambda: report(scheduler, value))
 
 
-def stored(transactions: list[AsyncTx] | AsyncTx | None) -> bool:
-    """Whether a commit that raised had stored its batch: its transaction
-    has a storage receipt. A backend may acknowledge a batch and then raise;
-    the Session publishes that commit before it fails, so what it ended is
-    reported, and a rolled-back commit reports nothing. ``transactions`` is
-    the commit's transaction, or a list holding the last attempt's."""
-    if isinstance(transactions, list):
-        transactions = transactions[-1] if transactions else None
-    return transactions is not None and bool(transactions._core.stored)
-
-
-def deliver_stored(
-    scheduler: TaskScheduler, queued: list[Report], committed: bool
-) -> None:
-    """Deliver the reports a reservation queued for the tasks its commit
-    ended: after a commit that returned, or one that raised after its
-    storage receipt (:func:`stored`); a rolled-back cut-off reports nothing.
-    Each reservation has its own queue, keyed by its transaction while it
-    runs."""
-    keys = [tx for tx, value in scheduler._stored_reports.items() if value is queued]
-    for tx in keys:
-        del scheduler._stored_reports[tx]
-    pending = list(queued)
-    queued.clear()
-    if committed or any(stored(tx) for tx in keys):
-        for value in pending:
-            report(scheduler, value)
-
-
-def fault_stored(
-    scheduler: TaskScheduler,
-    invocation: _Invocation,
-    fault: list[BaseException],
-    committed: bool,
-) -> None:
-    """Report the phase or abort fault a step commit stored (Pi: "reported
-    once the fault is durable"); ``committed`` also for a step commit that
-    raised after its storage receipt."""
-    if fault and committed:
-        faulted(scheduler, invocation, fault[0])
-
-
-T = TypeVar("T")
-
-
-async def after_ending(
-    runtime: TaskRuntime,
-    receipt: list[AsyncTx],
-    commit: Awaitable[T],
-    message: Callable[[], str],
-    reason: Callable[[], Literal["restart_limit", "interrupted"] | None],
-    restarts: Callable[[], object],
-) -> T:
-    """Await a built-in task's ending ``commit`` and then report it as
-    ``task_interrupted`` (Pi): after a commit that returned, or one that
-    raised after its storage receipt (:func:`stored`). ``receipt`` is this
-    ending's own holder: the commit callback of the ending puts its
-    transaction there, so no other commit of the task (one that ended it
-    first, a read, a memo) can stand in for it. ``reason`` gives ``None``
-    when the commit did not end the task for crashes. ``restarts`` is the
-    restart count the ending decided on, as stored (a missing or unreadable
-    count reports 0). The callables are read after the commit, so a commit
-    callback may fill them in."""
-    try:
-        result = await commit
-    except BaseException:
-        if stored(receipt):
-            _interrupted(runtime, message(), reason(), restarts())
-        raise
-    _interrupted(runtime, message(), reason(), restarts())
-    return result
-
-
-def _interrupted(
+def interrupted(
+    tx: Any,
     runtime: TaskRuntime,
     message: str,
-    reason: Literal["restart_limit", "interrupted"] | None,
+    reason: Literal["restart_limit", "interrupted"],
     restarts: object,
 ) -> None:
-    if reason is None:
-        return
+    """Report a built-in task that its commit ``tx`` ends for crashes (Pi
+    ``task_interrupted``), once that commit stored. Called from the ending's
+    own commit callback, so only that commit's receipt counts. ``restarts``
+    is the restart count the ending decided on, as stored (a missing or
+    unreadable count reports 0)."""
     scheduler, invocation = runtime._scheduler, runtime._invocation
     count: int | float = 0
     if type(restarts) in (int, float) and math.isfinite(cast(float, restarts)):
         count = cast("int | float", restarts)
-    report(
-        scheduler,
-        Report(
-            "task_interrupted",
-            RuntimeError(message),
-            task=invocation_task(invocation),
-            extension=invocation.extension,
-            reason=reason,
-            restarts=count,
-        ),
+    value = Report(
+        "task_interrupted",
+        RuntimeError(message),
+        task=invocation_task(invocation),
+        extension=invocation.extension,
+        reason=reason,
+        restarts=count,
     )
+    when_stored(tx, lambda: report(scheduler, value))
 
 
 def wrapper_sink(

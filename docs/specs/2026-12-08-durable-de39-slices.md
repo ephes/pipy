@@ -595,25 +595,22 @@ Defaults unchanged: nothing uses the package yet.
   would and runs the same assertions.
 - **The scheduler drops a sink's `CancelledError`** as `safe_report`
   drops `Exception`, so a report never cancels the step that sent it.
-- **Reports of a reservation's cut-off are queued per transaction** and
-  delivered after the outcome is known, so a rolled-back cut-off
-  reports nothing.
-- **A stored ending reports even when its commit raised** (review rounds
-  1–3). A backend may acknowledge a commit and then raise; the Session
-  publishes what it received before it fails. Every site that reports an
-  ending (reservation cut-offs, phase and abort faults, the built-in
-  `task_interrupted` endings) reports after a commit that returned, and
-  after one that raised only when that commit's transaction has a storage
-  receipt (`_TxCore.stored`, set by the receive callback as the backend
-  acknowledges the batch, also when the Session fails meanwhile). A
-  built-in ending reads the receipt of its own commit only: the ending's
-  commit callback puts its transaction into a holder that ending alone
-  passes to `scheduler_reports.after_ending`. No other call of the task
-  (a commit that ended it first, a read, a memo, a progress commit) can
-  stand in for it (review rounds 4–6).
-  The task's current row is no proof: another commit may have ended it,
-  and a publication scope that raises leaves the scheduler's index
-  behind.
+- **A report about what a commit stores rides on that commit** (review
+  rounds 1–7, simplified in round 7). The site registers the report on
+  its own transaction inside the commit callback
+  (`scheduler_reports.when_stored`, `_TxCore.on_stored`): reservation
+  cut-offs, phase and abort faults, and the built-in `task_interrupted`
+  endings. The Session runs it from that commit's own settlement, after it
+  leaves the line, only when the batch has a storage receipt
+  (`_TxCore.stored`, set by the receive callback as the backend
+  acknowledges it, also when the Session fails meanwhile). So a stored
+  fault or ending is reported once even when the backend raised after
+  acknowledging it, when the publication scope raised, or when the
+  caller's waiter was cancelled while storage held the batch; a refused
+  or rolled-back commit reports nothing; and no other commit of the task
+  (one that ended it first, a read, a memo) can stand in for it. The
+  task's current row is no proof of any of this. A held (deferred)
+  commit runs nothing; no reporting commit is deferred.
 - **`task_interrupted` comes from the built-in endings only** (review
   round 1): generation, compaction and answered-run endings report after
   their commit, a tool call from its recovery receipt when it settles

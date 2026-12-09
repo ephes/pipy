@@ -1395,8 +1395,10 @@ class Session(ConversationWatching):
                     self._release(taken)
         except BaseException:
             self._leave(ticket, raising=True)
+            core.settled()
             raise
         self._leave(ticket, raising=False)
+        core.settled()
         return result
 
     def _store(
